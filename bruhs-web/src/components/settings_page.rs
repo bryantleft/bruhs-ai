@@ -33,16 +33,21 @@ use crate::ui::{Breadcrumb, BreadcrumbSep, Dropdown, DropdownOption, Icon, Switc
 
 mod environment_parity;
 mod trusted_folders;
+mod web_parity_sections;
 use environment_parity::{load_labs_flags, DevicesSettings, EnvironmentsSettings, LabsSettings};
 use trusted_folders::TrustedFolders;
+use web_parity_sections::{AccessSettings, BrowserSettings, ProvidersAndVoiceSettings};
 
 /// `(id, icon, label)` for the section nav, in page order.
-pub const SECTIONS: [(&str, &str, &str); 17] = [
+pub const SECTIONS: [(&str, &str, &str); 20] = [
     ("general", "settings", "General"),
     ("updates", "download", "Updates"),
     ("beta", "activity", "Beta"),
     ("environments", "server", "Environments"),
     ("devices", "smartphone", "Devices"),
+    ("access", "lock", "Access"),
+    ("browser", "globe", "Browser"),
+    ("providers-voice", "sliders", "Providers & Voice"),
     ("labs", "zap", "Labs"),
     ("vault", "shield", "Vault"),
     ("trusted-folders", "shield", SETTINGS_TITLE),
@@ -803,6 +808,9 @@ pub fn SettingsPage() -> impl IntoView {
                         </SettingsSection>
                         <EnvironmentsSettings />
                         <DevicesSettings labs=labs_flags />
+                        <AccessSettings labs=labs_flags />
+                        <BrowserSettings />
+                        <ProvidersAndVoiceSettings />
                         <LabsSettings labs=labs_flags />
                         <SettingsSection id="vault" title=VAULT_TITLE description=VAULT_DESCRIPTION>
                             <VaultSettings />
@@ -864,20 +872,23 @@ mod tests {
 
     #[test]
     fn nav_and_shortcut_tables_are_well_formed() {
-        assert_eq!(SECTIONS.len(), 17);
+        assert_eq!(SECTIONS.len(), 20);
         assert_eq!(SECTIONS[1].0, "updates");
         assert_eq!(SECTIONS[3].0, "environments");
         assert_eq!(SECTIONS[4].0, "devices");
-        assert_eq!(SECTIONS[5].0, "labs");
+        assert_eq!(SECTIONS[5].0, "access");
+        assert_eq!(SECTIONS[6].0, "browser");
+        assert_eq!(SECTIONS[7].0, "providers-voice");
+        assert_eq!(SECTIONS[8].0, "labs");
         assert_eq!(
-            SECTIONS[6],
+            SECTIONS[9],
             ("vault", "shield", bruhs_models::vault::VAULT_TITLE)
         );
         assert_eq!(
-            SECTIONS[8],
+            SECTIONS[11],
             ("apps", "globe", bruhs_models::apps::APPS_TITLE)
         );
-        assert_eq!(SECTIONS[15].2, "Keybindings");
+        assert_eq!(SECTIONS[18].2, "Keybindings");
         let rules = bruhs_models::logic::keybindings::default_keybindings();
         assert!(rules.iter().all(|rule| {
             !rule.command.is_empty()

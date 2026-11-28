@@ -2,8 +2,11 @@
 //! spend breakdown, and daily usage history, backed by `bruhs-server`'s
 //! `/api/agent-extensions/usage*` endpoints.
 
+use std::collections::BTreeMap;
+
 use bruhs_models::agent_extensions::{
-    QuotaWindow, UsageLimitAccount, UsageLimitSnapshot, UsageSnapshot, UsageTotal,
+    ModelPrice, QuotaWindow, UsageLimitAccount, UsageLimitSnapshot, UsageModelPricing,
+    UsageModelPricingChange, UsageSnapshot, UsageTotal,
 };
 use bruhs_models::num::ToFloatLossy;
 use leptos::prelude::*;
@@ -17,16 +20,18 @@ enum UsageTab {
     Limits,
     Breakdown,
     History,
+    Pricing,
 }
 
 impl UsageTab {
-    const ALL: [Self; 3] = [Self::Limits, Self::Breakdown, Self::History];
+    const ALL: [Self; 4] = [Self::Limits, Self::Breakdown, Self::History, Self::Pricing];
 
     fn label(self) -> &'static str {
         match self {
             Self::Limits => "Limits & Pools",
             Self::Breakdown => "Models & Projects",
             Self::History => "Daily History",
+            Self::Pricing => "Model Pricing",
         }
     }
 
@@ -35,6 +40,7 @@ impl UsageTab {
             Self::Limits => "usage-tab-limits",
             Self::Breakdown => "usage-tab-breakdown",
             Self::History => "usage-tab-history",
+            Self::Pricing => "usage-tab-pricing",
         }
     }
 }
@@ -197,6 +203,120 @@ pub fn UsagePage() -> impl IntoView {
     let selected_env = RwSignal::new(String::new());
     let selected_provider = RwSignal::new(String::new());
 
+    let model_prices = RwSignal::new(BTreeMap::<String, UsageModelPricing>::new());
+    let editing_model = RwSignal::new(None::<String>);
+    let edit_model_name = RwSignal::new(String::new());
+    let edit_input_rate = RwSignal::new(String::new());
+    let edit_output_rate = RwSignal::new(String::new());
+    let edit_cache_read = RwSignal::new(String::new());
+    let edit_cache_write = RwSignal::new(String::new());
+    let edit_alias = RwSignal::new(String::new());
+    let pricing_saving = RwSignal::new(false);
+    let pricing_notice = RwSignal::new(None::<String>);
+
+    let start_edit_price = move |model: String, current: Option<UsageModelPricing>| {
+        edit_model_name.set(model.clone());
+        let price = current.as_ref().and_then(|c| c.price.as_ref());
+        edit_input_rate.set(price.map_or_else(String::new, |p| format!("{}", p.input_per_million)));
+        edit_output_rate
+            .set(price.map_or_else(String::new, |p| format!("{}", p.output_per_million)));
+        edit_cache_read
+            .set(price.map_or_else(String::new, |p| format!("{}", p.cache_read_per_million)));
+        edit_cache_write
+            .set(price.map_or_else(String::new, |p| format!("{}", p.cache_write_per_million)));
+        edit_alias.set(current.and_then(|c| c.alias).unwrap_or_default());
+        pricing_notice.set(None);
+        editing_model.set(Some(model));
+    };
+
+    let save_price = move || {
+        let model = edit_model_name.get_untracked().trim().to_string();
+        if model.is_empty() {
+            pricing_notice.set(Some("Enter a model ID.".to_string()));
+            return;
+        }
+        let alias_str = edit_alias.get_untracked().trim().to_string();
+        let alias = (!alias_str.is_empty()).then_some(alias_str);
+        let parse_rate = |s: String| -> Result<f64, String> {
+            let trimmed = s.trim();
+            if trimmed.is_empty() {
+                return Ok(0.0);
+            }
+            trimmed
+                .parse::<f64>()
+                .ok()
+                .filter(|v| v.is_finite() && *v >= 0.0)
+                .ok_or_else(|| format!("Invalid rate: {trimmed}"))
+        };
+        let input = match parse_rate(edit_input_rate.get_untracked()) {
+            Ok(v) => v,
+            Err(e) => {
+                pricing_notice.set(Some(e));
+                return;
+            }
+        };
+        let output = match parse_rate(edit_output_rate.get_untracked()) {
+            Ok(v) => v,
+            Err(e) => {
+                pricing_notice.set(Some(e));
+                return;
+            }
+        };
+        let cache_read = match parse_rate(edit_cache_read.get_untracked()) {
+            Ok(v) => v,
+            Err(e) => {
+                pricing_notice.set(Some(e));
+                return;
+            }
+        };
+        let cache_write = match parse_rate(edit_cache_write.get_untracked()) {
+            Ok(v) => v,
+            Err(e) => {
+                pricing_notice.set(Some(e));
+                return;
+            }
+        };
+        let has_rates = input > 0.0 || output > 0.0 || cache_read > 0.0 || cache_write > 0.0;
+        let expected = model_prices
+            .with_untracked(|map| map.get(&model).cloned())
+            .unwrap_or(UsageModelPricing {
+                price: None,
+                alias: None,
+            });
+        let edit = UsageModelPricing {
+            price: has_rates.then_some(ModelPrice {
+                input_per_million: input,
+                output_per_million: output,
+                cache_read_per_million: cache_read,
+                cache_write_per_million: cache_write,
+                fast: expected.price.as_ref().and_then(|p| p.fast),
+            }),
+            alias,
+        };
+        let change = UsageModelPricingChange {
+            model: model.clone(),
+            expected,
+            edit,
+        };
+        pricing_saving.set(true);
+        pricing_notice.set(None);
+        spawn_local(async move {
+            match api::save_usage_model_pricing(&change).await {
+                Ok(saved) => {
+                    model_prices.update(|map| {
+                        map.insert(model.clone(), saved);
+                    });
+                    editing_model.set(None);
+                    pricing_notice.set(Some(format!("Saved pricing for {model}.")));
+                }
+                Err(err) => {
+                    pricing_notice.set(Some(format!("Could not save model pricing ({err}).")));
+                }
+            }
+            pricing_saving.set(false);
+        });
+    };
+
     let fetch_all = move |force_refresh: bool| {
         if force_refresh {
             refreshing.set(true);
@@ -228,6 +348,9 @@ pub fn UsagePage() -> impl IntoView {
             }
             if let Ok(pool_data) = pools_res {
                 pools.set(Some(pool_data));
+            }
+            if let Ok(prices) = api::usage_model_prices().await {
+                model_prices.set(prices);
             }
             loading.set(false);
             refreshing.set(false);
@@ -883,6 +1006,175 @@ pub fn UsagePage() -> impl IntoView {
                                     </div>
                                 </section>
                             </div>
+                        }.into_any()
+                    }
+                    UsageTab::Pricing => {
+                        let prices = model_prices.get();
+                        view! {
+                            <section
+                                data-testid="usage-pricing-panel"
+                                class="flex flex-col gap-4 rounded-lychee bg-longan-900 p-4 inset-ring inset-ring-white/5"
+                            >
+                                <div class="flex flex-wrap items-center justify-between gap-2">
+                                    <div>
+                                        <h2 class="text-label font-semibold text-rambutan-100">"Model pricing overrides"</h2>
+                                        <p class="mt-0.5 text-label-sm text-rambutan-500">
+                                            "Per-million token rates (USD) and pricing aliases used to estimate spend."
+                                        </p>
+                                    </div>
+                                    <Button
+                                        variant=ButtonVariant::Outline
+                                        size=ButtonSize::Small
+                                        on_click=Callback::new(move |_| start_edit_price(String::new(), None))
+                                    >
+                                        "Add model rate"
+                                    </Button>
+                                </div>
+
+                                <Show when=move || pricing_notice.get().is_some()>
+                                    <p class="text-label-sm text-rambutan-300">
+                                        {move || pricing_notice.get().unwrap_or_default()}
+                                    </p>
+                                </Show>
+
+                                <Show when=move || editing_model.get().is_some()>
+                                    <div class="flex flex-col gap-3 rounded-grape bg-longan-950/60 p-3.5 inset-ring inset-ring-white/10">
+                                        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                                            <label class="flex flex-col gap-1.5">
+                                                <span class="text-label-sm text-rambutan-400">"Model ID"</span>
+                                                <input
+                                                    type="text"
+                                                    placeholder="claude-sonnet-4-6"
+                                                    class="h-9 rounded-grape bg-longan-950 px-3 font-mono text-body-sm text-rambutan-100 inset-ring inset-ring-white/10"
+                                                    prop:value=move || edit_model_name.get()
+                                                    on:input=move |ev| edit_model_name.set(event_target_value(&ev))
+                                                />
+                                            </label>
+                                            <label class="flex flex-col gap-1.5">
+                                                <span class="text-label-sm text-rambutan-400">"Alias (optional)"</span>
+                                                <input
+                                                    type="text"
+                                                    placeholder="claude-3-7-sonnet"
+                                                    class="h-9 rounded-grape bg-longan-950 px-3 font-mono text-body-sm text-rambutan-100 inset-ring inset-ring-white/10"
+                                                    prop:value=move || edit_alias.get()
+                                                    on:input=move |ev| edit_alias.set(event_target_value(&ev))
+                                                />
+                                            </label>
+                                        </div>
+                                        <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                                            <label class="flex flex-col gap-1.5">
+                                                <span class="text-label-sm text-rambutan-400">"Input $/1M"</span>
+                                                <input
+                                                    type="number"
+                                                    step="0.01"
+                                                    min="0"
+                                                    class="h-9 rounded-grape bg-longan-950 px-3 font-mono text-body-sm text-rambutan-100 inset-ring inset-ring-white/10"
+                                                    prop:value=move || edit_input_rate.get()
+                                                    on:input=move |ev| edit_input_rate.set(event_target_value(&ev))
+                                                />
+                                            </label>
+                                            <label class="flex flex-col gap-1.5">
+                                                <span class="text-label-sm text-rambutan-400">"Output $/1M"</span>
+                                                <input
+                                                    type="number"
+                                                    step="0.01"
+                                                    min="0"
+                                                    class="h-9 rounded-grape bg-longan-950 px-3 font-mono text-body-sm text-rambutan-100 inset-ring inset-ring-white/10"
+                                                    prop:value=move || edit_output_rate.get()
+                                                    on:input=move |ev| edit_output_rate.set(event_target_value(&ev))
+                                                />
+                                            </label>
+                                            <label class="flex flex-col gap-1.5">
+                                                <span class="text-label-sm text-rambutan-400">"Cache read $/1M"</span>
+                                                <input
+                                                    type="number"
+                                                    step="0.01"
+                                                    min="0"
+                                                    class="h-9 rounded-grape bg-longan-950 px-3 font-mono text-body-sm text-rambutan-100 inset-ring inset-ring-white/10"
+                                                    prop:value=move || edit_cache_read.get()
+                                                    on:input=move |ev| edit_cache_read.set(event_target_value(&ev))
+                                                />
+                                            </label>
+                                            <label class="flex flex-col gap-1.5">
+                                                <span class="text-label-sm text-rambutan-400">"Cache write $/1M"</span>
+                                                <input
+                                                    type="number"
+                                                    step="0.01"
+                                                    min="0"
+                                                    class="h-9 rounded-grape bg-longan-950 px-3 font-mono text-body-sm text-rambutan-100 inset-ring inset-ring-white/10"
+                                                    prop:value=move || edit_cache_write.get()
+                                                    on:input=move |ev| edit_cache_write.set(event_target_value(&ev))
+                                                />
+                                            </label>
+                                        </div>
+                                        <div class="flex items-center justify-end gap-2">
+                                            <Button
+                                                variant=ButtonVariant::Ghost
+                                                size=ButtonSize::Small
+                                                on_click=Callback::new(move |_| editing_model.set(None))
+                                            >
+                                                "Cancel"
+                                            </Button>
+                                            <Button
+                                                variant=ButtonVariant::Primary
+                                                size=ButtonSize::Small
+                                                disabled=Signal::derive(move || pricing_saving.get())
+                                                on_click=Callback::new(move |_| save_price())
+                                            >
+                                                {move || if pricing_saving.get() { "Saving…" } else { "Save rate" }}
+                                            </Button>
+                                        </div>
+                                    </div>
+                                </Show>
+
+                                {if prices.is_empty() {
+                                    view! {
+                                        <p class="py-6 text-center text-label-sm text-rambutan-500">
+                                            "No custom model prices saved yet."
+                                        </p>
+                                    }.into_any()
+                                } else {
+                                    view! {
+                                        <div class="flex flex-col gap-2">
+                                            {prices.into_iter().map(|(model, entry)| {
+                                                let edit_model = model.clone();
+                                                let edit_entry = entry.clone();
+                                                view! {
+                                                    <div class="flex flex-wrap items-center justify-between gap-3 rounded-grape bg-longan-950/50 px-3.5 py-2.5 inset-ring inset-ring-white/5">
+                                                        <div class="flex flex-wrap items-center gap-2 min-w-0">
+                                                            <span class="font-mono text-label-sm text-rambutan-100">{model}</span>
+                                                            {entry.alias.map(|alias| view! {
+                                                                <Badge tone=BadgeTone::Info>{format!("Alias: {alias}")}</Badge>
+                                                            })}
+                                                            {entry.price.map(|p| view! {
+                                                                <div class="flex flex-wrap items-center gap-1.5">
+                                                                    <Badge tone=BadgeTone::Neutral>{format!("In ${:.2}", p.input_per_million)}</Badge>
+                                                                    <Badge tone=BadgeTone::Neutral>{format!("Out ${:.2}", p.output_per_million)}</Badge>
+                                                                    {(p.cache_read_per_million > 0.0).then(|| view! {
+                                                                        <Badge tone=BadgeTone::Neutral>{format!("Read ${:.2}", p.cache_read_per_million)}</Badge>
+                                                                    })}
+                                                                    {(p.cache_write_per_million > 0.0).then(|| view! {
+                                                                        <Badge tone=BadgeTone::Neutral>{format!("Write ${:.2}", p.cache_write_per_million)}</Badge>
+                                                                    })}
+                                                                </div>
+                                                            })}
+                                                        </div>
+                                                        <Button
+                                                            variant=ButtonVariant::Outline
+                                                            size=ButtonSize::Small
+                                                            on_click=Callback::new(move |_| {
+                                                                start_edit_price(edit_model.clone(), Some(edit_entry.clone()));
+                                                            })
+                                                        >
+                                                            "Edit"
+                                                        </Button>
+                                                    </div>
+                                                }
+                                            }).collect_view()}
+                                        </div>
+                                    }.into_any()
+                                }}
+                            </section>
                         }.into_any()
                     }
                 }}

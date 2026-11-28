@@ -198,6 +198,96 @@ pub async fn redeem_usage_credit(handle: uuid::Uuid) -> Result<String, ApiError>
     .await
 }
 
+/// Custom & built-in per-model pricing rates and aliases.
+pub async fn usage_model_prices() -> Result<
+    std::collections::BTreeMap<String, bruhs_models::agent_extensions::UsageModelPricing>,
+    ApiError,
+> {
+    get_json("/api/agent-extensions/usage/model-prices").await
+}
+
+/// Save a single model's pricing override or alias.
+pub async fn save_usage_model_pricing(
+    change: &bruhs_models::agent_extensions::UsageModelPricingChange,
+) -> Result<bruhs_models::agent_extensions::UsageModelPricing, ApiError> {
+    send_json(
+        Method::POST,
+        "/api/agent-extensions/usage/model-pricing",
+        Some(change),
+    )
+    .await
+}
+
+/// Public access grant returned by `/api/coordination/access`.
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+pub struct WebAccessGrant {
+    pub id: String,
+    pub scope: serde_json::Value,
+    #[serde(default)]
+    pub provider_updates: bool,
+    #[serde(default)]
+    pub start_project_threads: bool,
+    #[serde(default)]
+    pub approve_project_threads: bool,
+    #[serde(default)]
+    pub share_project_threads: bool,
+    pub expires_at: bruhs_models::EpochMs,
+}
+
+impl WebAccessGrant {
+    /// Human-readable scope badge label for an access grant.
+    pub fn scope_label(&self) -> &'static str {
+        let kind = self
+            .scope
+            .get("kind")
+            .and_then(serde_json::Value::as_str)
+            .or_else(|| self.scope.as_str())
+            .unwrap_or("projects");
+        match kind {
+            "owner" => "Owner",
+            "keybindings" => "Keybindings",
+            "project_names" => "Project names",
+            "project_usage" => "Usage limits",
+            "project_usage_history" => "Usage & history",
+            "project_schedules" => "Schedules",
+            _ => "Guest read-only",
+        }
+    }
+}
+
+/// One-time token + grant metadata returned when issuing an access link.
+#[derive(Clone, Debug, Deserialize)]
+pub struct WebIssuedAccess {
+    pub grant: WebAccessGrant,
+    pub token: String,
+}
+
+pub async fn access_grants() -> Result<Vec<WebAccessGrant>, ApiError> {
+    get_json("/api/coordination/access").await
+}
+
+pub async fn issue_guest_access(lifetime_seconds: u32) -> Result<WebIssuedAccess, ApiError> {
+    send_json(
+        Method::POST,
+        "/api/coordination/access",
+        Some(&serde_json::json!({
+            "scope": { "kind": "projects" },
+            "lifetime_seconds": lifetime_seconds,
+        })),
+    )
+    .await
+}
+
+pub async fn revoke_access_grant(id: &str) -> Result<(), ApiError> {
+    let _ = send(
+        Method::DELETE,
+        &format!("/api/coordination/access/{}", segment(id)),
+        None::<&()>,
+    )
+    .await?;
+    Ok(())
+}
+
 /// Durable device policy, Simlock remote hosts, and active device leases.
 pub async fn simlock_snapshot(
 ) -> Result<bruhs_models::environment_parity::SimlockPoolSnapshot, ApiError> {

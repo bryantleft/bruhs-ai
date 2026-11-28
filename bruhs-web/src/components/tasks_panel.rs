@@ -17,8 +17,8 @@ fn kind_badge_class(kind: TaskKind) -> &'static str {
     }
 }
 
-fn task_subtitle(task: &BackgroundTask) -> Option<String> {
-    let mut parts: Vec<&str> = Vec::new();
+fn task_meta_badges(task: &BackgroundTask) -> Vec<String> {
+    let mut parts: Vec<String> = Vec::new();
     for key in ["swarm_title", "model", "workspace"] {
         if let Some(value) = task
             .meta
@@ -27,10 +27,10 @@ fn task_subtitle(task: &BackgroundTask) -> Option<String> {
             .map(str::trim)
             .filter(|s| !s.is_empty() && *s != "inherit")
         {
-            parts.push(value);
+            parts.push(value.to_string());
         }
     }
-    (!parts.is_empty()).then(|| parts.join(" · "))
+    parts
 }
 
 /// How long ago `at` was: "now", "3m", "2h", "40d".
@@ -134,7 +134,7 @@ pub fn TasksSurface() -> impl IntoView {
                                                     let id_for_expand = id.clone();
                                                     let id_for_stop = id.clone();
                                                     let kind = task.kind;
-                                                    let subtitle = task_subtitle(&task);
+                                                    let badges = task_meta_badges(&task);
                                                     let label = task.label.clone();
                                                     let started_at = relative_time(task.started_at);
                                                     let log_tail = task.log_tail;
@@ -156,10 +156,14 @@ pub fn TasksSurface() -> impl IntoView {
                                                                     <span class=format!("shrink-0 rounded px-1.5 py-0.5 text-[10px] leading-none {}", kind_badge_class(kind))>
                                                                         {kind.badge_label()}
                                                                     </span>
-                                                                    <span class="flex-1 min-w-0 flex flex-col">
+                                                                    <span class="flex-1 min-w-0 flex flex-col gap-0.5">
                                                                         <span class="text-body-sm text-rambutan-200 truncate">{label}</span>
-                                                                        {subtitle.map(|sub| view! {
-                                                                            <span class="text-[11px] text-rambutan-500 truncate">{sub}</span>
+                                                                        {(!badges.is_empty()).then(|| view! {
+                                                                            <span class="flex flex-wrap items-center gap-1">
+                                                                                {badges.into_iter().map(|part| view! {
+                                                                                    <span class="rounded-orb bg-longan-800 px-1.5 py-0.5 text-[10px] leading-none text-rambutan-400">{part}</span>
+                                                                                }).collect_view()}
+                                                                            </span>
                                                                         })}
                                                                     </span>
                                                                     <span class="text-label-sm text-rambutan-500 shrink-0">{started_at}</span>
@@ -217,7 +221,7 @@ pub fn TasksSurface() -> impl IntoView {
                                                     let id_for_expand = id.clone();
                                                     let id_for_dismiss = id.clone();
                                                     let kind = task.kind;
-                                                    let subtitle = task_subtitle(&task);
+                                                    let badges = task_meta_badges(&task);
                                                     let label = task.label.clone();
                                                     let ended_at = task.ended_at.map(relative_time).unwrap_or_default();
                                                     let success = task.status.succeeded(task.exit_code);
@@ -241,10 +245,14 @@ pub fn TasksSurface() -> impl IntoView {
                                                                     <span class=format!("shrink-0 rounded px-1.5 py-0.5 text-[10px] leading-none {}", kind_badge_class(kind))>
                                                                         {kind.badge_label()}
                                                                     </span>
-                                                                    <span class="flex-1 min-w-0 flex flex-col">
+                                                                    <span class="flex-1 min-w-0 flex flex-col gap-0.5">
                                                                         <span class="text-body-sm text-rambutan-200 truncate">{label}</span>
-                                                                        {subtitle.map(|sub| view! {
-                                                                            <span class="text-[11px] text-rambutan-500 truncate">{sub}</span>
+                                                                        {(!badges.is_empty()).then(|| view! {
+                                                                            <span class="flex flex-wrap items-center gap-1">
+                                                                                {badges.into_iter().map(|part| view! {
+                                                                                    <span class="rounded-orb bg-longan-800 px-1.5 py-0.5 text-[10px] leading-none text-rambutan-400">{part}</span>
+                                                                                }).collect_view()}
+                                                                            </span>
                                                                         })}
                                                                     </span>
                                                                     <span class="text-label-sm text-rambutan-500 shrink-0">{ended_at}</span>

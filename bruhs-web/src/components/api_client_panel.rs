@@ -418,7 +418,25 @@ pub fn ApiClientPanel() -> impl IntoView {
 fn Response(ui: Ui) -> impl IntoView {
     let draft = expect_context::<ComposerDraft>().0;
     view! {<Show when=move||ui.response.get().is_some()><section aria-label="API response" class="min-w-0 space-y-2 border-t border-longan-700 pt-3">
-        <h3 class="break-words text-rambutan-200">{move||ui.response.get().map(|response|format!("HTTP {} · {} ms · {} bytes{}",response.status,response.elapsed_ms,response.size_bytes,if response.redacted{" · credentials redacted"}else{""}))}</h3><p class="text-rambutan-500">"Response from the last send. HTML is displayed as text."</p>
+        <h3 class="flex flex-wrap items-center gap-1.5 text-rambutan-200">
+            {move || ui.response.get().map(|response| {
+                let status_cls = if response.status < 300 {
+                    "bg-pandan-500/15 text-pandan-300"
+                } else if response.status < 400 {
+                    "bg-blueberry-500/15 text-blueberry-300"
+                } else {
+                    "bg-lychee-500/15 text-lychee-300"
+                };
+                view! {
+                    <span class=format!("rounded-orb px-2 py-0.5 font-mono text-[11px] {status_cls}")>{format!("HTTP {}", response.status)}</span>
+                    <span class="rounded-orb bg-longan-800 px-2 py-0.5 font-mono text-[11px] text-rambutan-300">{format!("{} ms", response.elapsed_ms)}</span>
+                    <span class="rounded-orb bg-longan-800 px-2 py-0.5 font-mono text-[11px] text-rambutan-300">{format!("{} bytes", response.size_bytes)}</span>
+                    {response.redacted.then(|| view! {
+                        <span class="rounded-orb bg-durian-500/15 px-2 py-0.5 text-[11px] text-durian-300">"Credentials redacted"</span>
+                    })}
+                }
+            })}
+        </h3><p class="text-rambutan-500">"Response from the last send. HTML is displayed as text."</p>
         <div class="flex flex-wrap gap-2" role="tablist" aria-label="Response format">{["json","body","headers"].into_iter().map(move|tab|view!{<button type="button" role="tab" class=BUTTON aria-selected=move||(ui.response_tab.get()==tab).to_string() on:click=move |_|ui.response_tab.set(tab)>{match tab{"json"=>"JSON tree","body"=>"Body",_=>"Headers"}}</button>}).collect_view()}</div>
         {move||{let Some(response)=ui.response.get()else{return ().into_any();};match ui.response_tab.get(){
             "headers"=>view!{<pre class="max-h-80 overflow-auto whitespace-pre-wrap break-all rounded-grape border border-longan-700 p-2">{format_headers(&response.headers)}</pre>}.into_any(),

@@ -2233,7 +2233,8 @@ pub fn ChatPage() -> impl IntoView {
                                                     <div class="flex items-center justify-between gap-2">
                                                         <div class="flex items-center gap-2 min-w-0">
                                                             <span class="size-[7px] shrink-0 rounded-orb bg-blueberry-400 animate-status-pulse" aria-hidden="true"></span>
-                                                            <span class="text-label-sm text-rambutan-200 truncate">{format!("Working · {summary}")}</span>
+                                                            <span class="shrink-0 rounded-orb bg-blueberry-400/15 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-blueberry-300">"Working"</span>
+                                                            <span class="text-label-sm text-rambutan-200 truncate">{summary.clone()}</span>
                                                         </div>
                                                         <button
                                                             type="button"

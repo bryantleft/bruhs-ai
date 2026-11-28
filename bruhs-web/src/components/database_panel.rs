@@ -407,7 +407,10 @@ pub fn DatabasePanel() -> impl IntoView {
         <section data-database-panel class="flex h-full min-h-0 flex-col text-label-sm" aria-label="Databases">
             <div class="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
                 <div class="flex flex-wrap items-center gap-2"><h2 class="min-w-0 flex-1 font-medium text-rambutan-200">"Databases"</h2><button type="button" class=BUTTON disabled=move ||ui.busy.get() on:click=move |_|ui.reload()>"Refresh"</button><button type="button" class=BUTTON disabled=move ||project.get().is_none()||ui.busy.get() on:click=move |_|open_editor(None)>"Connect"</button></div>
-                <p class="text-rambutan-500">"Read-only · Results stay here until you attach rows. Agent access starts off."</p>
+                <div class="flex flex-wrap items-center gap-2 text-rambutan-500">
+                    <span class="rounded-orb bg-longan-800 px-2 py-0.5 text-[11px] text-rambutan-300">"Read-only"</span>
+                    <span>"Results stay here until you attach rows. Agent access starts off."</span>
+                </div>
                 {move ||project.get().is_none().then(||view!{<p>"Open a project to connect a database."</p>})}
                 {move ||ui.error.get().map(|error|view!{<p role="alert" class="break-words text-persimmon-300">{error}</p>})}
                 {move ||ui.notice.get().map(|notice|view!{<p role="status" class="text-rambutan-300">{notice}</p>})}
@@ -437,7 +440,14 @@ pub fn DatabasePanel() -> impl IntoView {
                 </Show>
                 {move ||ui.result.get().map(|result|{
                     let rows=result.rows.clone();let columns=result.columns.clone();
-                    view!{<div class="space-y-2" aria-label="Query results"><p class="text-rambutan-500">{format!("{} rows · {} ms{}",rows.len(),result.elapsed_ms,if result.truncated{" · Partial result: narrow the query or use the next table page"}else{""})}</p>
+                    view!{<div class="space-y-2" aria-label="Query results">
+                        <div class="flex flex-wrap items-center gap-1.5 text-rambutan-500">
+                            <span class="rounded-orb bg-longan-800 px-2 py-0.5 font-mono text-[11px] text-rambutan-300">{format!("{} rows", rows.len())}</span>
+                            <span class="rounded-orb bg-longan-800 px-2 py-0.5 font-mono text-[11px] text-rambutan-300">{format!("{} ms", result.elapsed_ms)}</span>
+                            {result.truncated.then(|| view! {
+                                <span class="rounded-orb bg-durian-500/15 px-2 py-0.5 text-[11px] text-durian-300">"Partial result: narrow the query or use the next table page"</span>
+                            })}
+                        </div>
                         <div class="flex flex-wrap gap-2"><button type="button" class=BUTTON on:click=move |_|{if ui.selected.get_untracked().len()==rows.len(){ui.selected.set(Vec::new());}else{ui.selected.set((0..rows.len()).collect());}}>"Select all rows"</button><button type="button" class=BUTTON disabled=move ||ui.selected.get().is_empty() on:click=attach>"Add selected to draft"</button></div>
                         <div class="max-h-80 max-w-full overflow-auto rounded-grape border border-longan-700"><table class="w-full border-collapse text-left text-label-sm"><thead><tr><th class="sticky top-0 bg-longan-900 p-2">"Select"</th>{columns.iter().map(|column|view!{<th class="sticky top-0 whitespace-nowrap bg-longan-900 p-2" title=column.data_type.clone()>{column.name.clone()}</th>}).collect_view()}</tr></thead><tbody>{result.rows.into_iter().enumerate().map(|(index,row)|view!{<tr><td class="border-t border-longan-800 p-2"><label class="bruhs-control inline-flex min-h-control min-w-control items-center justify-center"><input type="checkbox" aria-label=format!("Select row {}",index+1) prop:checked=move ||ui.selected.get().contains(&index) on:change=move |event|ui.selected.update(|selected|{if event_target_checked(&event){if !selected.contains(&index){selected.push(index);}}else{selected.retain(|value|*value!=index);}}) /></label><button type="button" class=BUTTON aria-label=format!("Inspect row {}",index+1) on:click=move |_|ui.detail.set(Some(index))>"Detail"</button></td>{row.into_iter().map(|cell|view!{<td class="max-w-64 truncate border-t border-longan-800 p-2" title=cell.unwrap_or_else(||"NULL".into())>{cell.clone().unwrap_or_else(||"NULL".into())}</td>}).collect_view()}</tr>}).collect_view()}</tbody></table></div>
                         <Show when=move ||ui.result_is_table.get()><Show when=move ||!ui.page_ready()><p class="text-rambutan-500">"Filters changed. Choose Browse rows to start from the first page."</p></Show><div class="flex gap-2"><button type="button" class=BUTTON disabled=move ||ui.offset.get()==0||ui.busy.get()||!ui.page_ready() on:click=move |_|{if let Some(offset)=ui.previous_offsets.try_update(|offsets|offsets.pop()).flatten(){ui.offset.set(offset);}ui.browse();}>"Previous rows"</button><button type="button" class=BUTTON disabled=move ||result.next_offset.is_none()||ui.busy.get()||!ui.page_ready() on:click=move |_|{if let Some(offset)=ui.result.get_untracked().and_then(|result|result.next_offset){ui.previous_offsets.update(|offsets|offsets.push(ui.offset.get_untracked()));ui.offset.set(offset);}ui.browse();}>"Next rows"</button></div></Show>
