@@ -103,16 +103,18 @@ pub fn SettingsRow(
 ) -> impl IntoView {
     view! {
         <div class=move || format!(
-            "flex flex-col gap-3 px-4 py-2.5 transition-opacity sm:flex-row sm:items-center sm:justify-between {}",
+            "flex flex-col gap-3 px-4 py-3.5 transition-opacity sm:flex-row sm:items-center sm:justify-between {}",
             if disabled.get() { "opacity-60" } else { "" }
         )>
             <div class="min-w-0 sm:max-w-[60%]">
                 <h3 class="text-label text-rambutan-100">{title}</h3>
                 {(!description.is_empty()).then(|| view! {
-                    <p class="mt-0.5 text-label-sm leading-relaxed text-rambutan-500">{description}</p>
+                    <p class="mt-1 text-label-sm leading-relaxed text-rambutan-500">{description}</p>
                 })}
                 {live_description.map(|d| view! {
-                    <p class="mt-0.5 text-label-sm leading-relaxed text-rambutan-500">{move || d.get()}</p>
+                    <Show when=move || !d.get().is_empty()>
+                        <p class="mt-1 text-label-sm leading-relaxed text-rambutan-500">{move || d.get()}</p>
+                    </Show>
                 })}
             </div>
             <div class="flex shrink-0 items-center gap-2 sm:justify-end">{children()}</div>
@@ -120,14 +122,14 @@ pub fn SettingsRow(
     }
 }
 
-/// Full-width content that belongs to the row above it (lists, sliders).
+/// Full-width content that belongs to the row above it (lists, sliders, forms).
 #[component]
 pub fn SettingsRowBody(children: Children) -> impl IntoView {
-    view! { <div class="px-4 pb-4">{children()}</div> }
+    view! { <div class="!border-t-0 px-4 pt-0.5 pb-4">{children()}</div> }
 }
 
 /// Width for row controls (dropdowns, steppers).
-pub const ROW_CONTROL: &str = "w-full sm:w-60";
+pub const ROW_CONTROL: &str = "w-full sm:w-64";
 
 #[component]
 fn GeneralSettings() -> impl IntoView {

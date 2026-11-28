@@ -215,74 +215,76 @@ pub fn EnvironmentsSettings() -> impl IntoView {
                 />
             </SettingsRow>
             <SettingsRowBody>
-                <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    <label class="flex flex-col gap-1">
-                        <span class="text-label-sm text-rambutan-400">"Relay URL (https://)"</span>
-                        <input
-                            type="url"
-                            placeholder="https://relay.bruhs.example"
-                            data-testid="settings-relay-url"
-                            class="min-h-control rounded-grape bg-longan-950 px-2.5 text-body-sm text-rambutan-100 inset-ring inset-ring-white/10 focus-visible:outline-1 focus-visible:outline-persimmon-400"
-                            prop:value=move || relay_url.get()
-                            on:input=move |ev| relay_url.set(event_target_value(&ev))
-                        />
-                    </label>
-                    <label class="flex flex-col gap-1">
-                        <span class="text-label-sm text-rambutan-400">"Environment label"</span>
-                        <input
-                            type="text"
-                            placeholder="Mac Studio"
-                            data-testid="settings-relay-label"
-                            class="min-h-control rounded-grape bg-longan-950 px-2.5 text-body-sm text-rambutan-100 inset-ring inset-ring-white/10 focus-visible:outline-1 focus-visible:outline-persimmon-400"
-                            prop:value=move || relay_label.get()
-                            on:input=move |ev| relay_label.set(event_target_value(&ev))
-                        />
-                    </label>
-                </div>
-                <div class="mt-3 flex flex-wrap items-center justify-between gap-3">
-                    <div class="flex flex-wrap items-center gap-4 text-label-sm text-rambutan-300">
-                        <label class="inline-flex items-center gap-2 cursor-pointer">
+                <div class="flex flex-col gap-3.5 rounded-grape bg-longan-950/45 p-3.5 inset-ring inset-ring-white/5">
+                    <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        <label class="flex flex-col gap-1.5">
+                            <span class="text-label-sm text-rambutan-400">"Relay URL (https://)"</span>
                             <input
-                                type="checkbox"
-                                class="accent-persimmon-400"
-                                prop:checked=move || relay_preview_tunnel.get()
-                                on:change=move |ev| relay_preview_tunnel.set(event_target_checked(&ev))
+                                type="url"
+                                placeholder="https://relay.bruhs.example"
+                                data-testid="settings-relay-url"
+                                class="h-9 rounded-grape bg-longan-950 px-3 text-body-sm text-rambutan-100 inset-ring inset-ring-white/10 focus-visible:outline-1 focus-visible:outline-persimmon-400"
+                                prop:value=move || relay_url.get()
+                                on:input=move |ev| relay_url.set(event_target_value(&ev))
                             />
-                            <span>"Preview tunnel"</span>
                         </label>
-                        <label class="inline-flex items-center gap-2 cursor-pointer">
+                        <label class="flex flex-col gap-1.5">
+                            <span class="text-label-sm text-rambutan-400">"Environment label"</span>
                             <input
-                                type="checkbox"
-                                class="accent-persimmon-400"
-                                prop:checked=move || relay_device_approval.get()
-                                on:change=move |ev| relay_device_approval.set(event_target_checked(&ev))
+                                type="text"
+                                placeholder="Mac Studio"
+                                data-testid="settings-relay-label"
+                                class="h-9 rounded-grape bg-longan-950 px-3 text-body-sm text-rambutan-100 inset-ring inset-ring-white/10 focus-visible:outline-1 focus-visible:outline-persimmon-400"
+                                prop:value=move || relay_label.get()
+                                on:input=move |ev| relay_label.set(event_target_value(&ev))
                             />
-                            <span>"Require device approval"</span>
-                        </label>
-                        <label class="inline-flex items-center gap-2 cursor-pointer">
-                            <input
-                                type="checkbox"
-                                class="accent-persimmon-400"
-                                prop:checked=move || relay_publish_activity.get()
-                                on:change=move |ev| relay_publish_activity.set(event_target_checked(&ev))
-                            />
-                            <span>"Publish agent activity"</span>
                         </label>
                     </div>
-                    <Button
-                        variant=ButtonVariant::Outline
-                        size=ButtonSize::Small
-                        disabled=Signal::derive(move || relay_saving.get())
-                        on_click=Callback::new(move |_| save_relay())
-                    >
-                        {move || if relay_saving.get() { "Saving…" } else { "Save relay" }}
-                    </Button>
+                    <div class="flex flex-wrap items-center justify-between gap-3 border-t border-longan-800/60 pt-3">
+                        <div class="flex flex-wrap items-center gap-x-5 gap-y-2 text-label-sm text-rambutan-300">
+                            <label class="inline-flex items-center gap-2 cursor-pointer">
+                                <input
+                                    type="checkbox"
+                                    class="accent-persimmon-400"
+                                    prop:checked=move || relay_preview_tunnel.get()
+                                    on:change=move |ev| relay_preview_tunnel.set(event_target_checked(&ev))
+                                />
+                                <span>"Preview tunnel"</span>
+                            </label>
+                            <label class="inline-flex items-center gap-2 cursor-pointer">
+                                <input
+                                    type="checkbox"
+                                    class="accent-persimmon-400"
+                                    prop:checked=move || relay_device_approval.get()
+                                    on:change=move |ev| relay_device_approval.set(event_target_checked(&ev))
+                                />
+                                <span>"Require device approval"</span>
+                            </label>
+                            <label class="inline-flex items-center gap-2 cursor-pointer">
+                                <input
+                                    type="checkbox"
+                                    class="accent-persimmon-400"
+                                    prop:checked=move || relay_publish_activity.get()
+                                    on:change=move |ev| relay_publish_activity.set(event_target_checked(&ev))
+                                />
+                                <span>"Publish agent activity"</span>
+                            </label>
+                        </div>
+                        <Button
+                            variant=ButtonVariant::Outline
+                            size=ButtonSize::Small
+                            disabled=Signal::derive(move || relay_saving.get())
+                            on_click=Callback::new(move |_| save_relay())
+                        >
+                            {move || if relay_saving.get() { "Saving…" } else { "Save relay" }}
+                        </Button>
+                    </div>
+                    <Show when=move || relay_status.get().is_some()>
+                        <p class="text-label-sm text-rambutan-300">
+                            {move || relay_status.get().unwrap_or_default()}
+                        </p>
+                    </Show>
                 </div>
-                <Show when=move || relay_status.get().is_some()>
-                    <p class="mt-2 text-label-sm text-rambutan-300">
-                        {move || relay_status.get().unwrap_or_default()}
-                    </p>
-                </Show>
             </SettingsRowBody>
 
             <SettingsRow
@@ -625,24 +627,30 @@ pub fn DevicesSettings(labs: RwSignal<WebLabsFlags>) -> impl IntoView {
             <Show when=move || labs.get().simlock_hosts>
                 <SettingsRowBody>
                     <Show when=move || adding_host.get()>
-                        <div class="mb-3 flex flex-col gap-3 rounded-grape bg-longan-950/70 p-3 inset-ring inset-ring-white/10">
-                            <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                                <input
-                                    type="text"
-                                    placeholder="Host label (e.g. Lab Studio)"
-                                    data-testid="settings-simlock-label"
-                                    class="min-h-control rounded-grape bg-longan-950 px-2.5 text-body-sm text-rambutan-100 inset-ring inset-ring-white/10"
-                                    prop:value=move || host_label.get()
-                                    on:input=move |ev| host_label.set(event_target_value(&ev))
-                                />
-                                <input
-                                    type="url"
-                                    placeholder="https://simlock.tailnet.ts.net:4700"
-                                    data-testid="settings-simlock-origin"
-                                    class="min-h-control rounded-grape bg-longan-950 px-2.5 text-body-sm text-rambutan-100 inset-ring inset-ring-white/10"
-                                    prop:value=move || host_origin.get()
-                                    on:input=move |ev| host_origin.set(event_target_value(&ev))
-                                />
+                        <div class="mb-3 flex flex-col gap-3 rounded-grape bg-longan-950/60 p-3.5 inset-ring inset-ring-white/10">
+                            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                                <label class="flex flex-col gap-1.5">
+                                    <span class="text-label-sm text-rambutan-400">"Host label"</span>
+                                    <input
+                                        type="text"
+                                        placeholder="Lab Studio"
+                                        data-testid="settings-simlock-label"
+                                        class="h-9 rounded-grape bg-longan-950 px-3 text-body-sm text-rambutan-100 inset-ring inset-ring-white/10"
+                                        prop:value=move || host_label.get()
+                                        on:input=move |ev| host_label.set(event_target_value(&ev))
+                                    />
+                                </label>
+                                <label class="flex flex-col gap-1.5">
+                                    <span class="text-label-sm text-rambutan-400">"Origin URL"</span>
+                                    <input
+                                        type="url"
+                                        placeholder="https://simlock.tailnet.ts.net:4700"
+                                        data-testid="settings-simlock-origin"
+                                        class="h-9 rounded-grape bg-longan-950 px-3 text-body-sm text-rambutan-100 inset-ring inset-ring-white/10"
+                                        prop:value=move || host_origin.get()
+                                        on:input=move |ev| host_origin.set(event_target_value(&ev))
+                                    />
+                                </label>
                             </div>
                             <div class="flex flex-wrap items-center justify-between gap-2">
                                 <div class="flex items-center gap-3 text-label-sm text-rambutan-400">
@@ -688,11 +696,11 @@ pub fn DevicesSettings(labs: RwSignal<WebLabsFlags>) -> impl IntoView {
                     {move || {
                         let snap = pool.get();
                         view! {
-                            <div class="flex flex-col gap-2">
+                            <div class="flex flex-col gap-2.5">
                                 {snap.hosts.into_iter().map(|host| {
                                     let host_id = host.id;
                                     view! {
-                                        <div class="flex flex-wrap items-center justify-between gap-2 rounded-grape bg-longan-950/60 px-3 py-2 inset-ring inset-ring-white/5">
+                                        <div class="flex flex-wrap items-center justify-between gap-3 rounded-grape bg-longan-950/50 px-3.5 py-2.5 inset-ring inset-ring-white/5">
                                             <div class="min-w-0">
                                                 <div class="flex flex-wrap items-center gap-1.5 text-label-sm font-medium text-rambutan-100">
                                                     <span>{host.label}</span>
@@ -737,7 +745,7 @@ pub fn DevicesSettings(labs: RwSignal<WebLabsFlags>) -> impl IntoView {
                                         bruhs_models::local_tools::DevicePlatform::Android => "Android",
                                     };
                                     view! {
-                                        <div class="flex flex-wrap items-center justify-between gap-2 rounded-grape bg-longan-950/60 px-3 py-2 inset-ring inset-ring-blueberry-400/20">
+                                        <div class="flex flex-wrap items-center justify-between gap-3 rounded-grape bg-longan-950/50 px-3.5 py-2.5 inset-ring inset-ring-blueberry-400/20">
                                             <div class="min-w-0 text-label-sm">
                                                 <div class="flex flex-wrap items-center gap-1.5 text-rambutan-100">
                                                     <Badge tone=BadgeTone::Info>"Lease"</Badge>
