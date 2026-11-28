@@ -1234,7 +1234,7 @@ impl AutomationEditor {
                 .enumerate()
                 .map(|(index, row)| {
                     row.build(cx)
-                        .map_err(|error| format!("Filter {} · {error}", index + 1))
+                        .map_err(|error| format!("Filter {}: {error}", index + 1))
                 })
                 .collect::<Result<_, _>>()?
         } else {
@@ -1266,7 +1266,7 @@ pub(super) fn source_summary(kind: &SourceKind, account: Option<&str>) -> String
         SourceKind::Folder { path, pattern, .. } => format!("Folder: {path} ({pattern})"),
         SourceKind::Http { url, .. } => format!("Website: {url}"),
         SourceKind::Command { command, .. } => format!("Command: {command}"),
-        SourceKind::Once { due_at } => format!("Once · {}", local_time(*due_at)),
+        SourceKind::Once { due_at } => format!("Once ({})", local_time(*due_at)),
         SourceKind::Schedule { every_ms } => format!("Every {} seconds", seconds(*every_ms)),
         SourceKind::Calendar {
             times,
@@ -1299,7 +1299,7 @@ fn source_details(kind: &SourceKind, account: Option<&str>) -> String {
         SourceKind::Folder{path,pattern,recursive,settle_ms,poll_ms}=>format!("Folder: {path}\nFiles: {pattern}\nSubfolders: {}\nFile settle time: {} seconds\nCheck interval: {} seconds",if *recursive{"Included"}else{"Excluded"},seconds(*settle_ms),seconds(*poll_ms)),
         SourceKind::Http{url,poll_ms}=>format!("URL: {url}\nCheck interval: {} seconds",seconds(*poll_ms)),
         SourceKind::Command{command,cwd,poll_ms,timeout_ms}=>format!("Command: {command}\nWorking folder: {cwd}\nCheck interval: {} seconds\nTimeout: {} seconds\n{COMMAND_SOURCE_ACCESS}",seconds(*poll_ms),seconds(*timeout_ms)),
-        SourceKind::Once {due_at} => format!("Once · {}", local_time(*due_at)),
+        SourceKind::Once { due_at } => format!("Once ({})", local_time(*due_at)),
         SourceKind::Schedule{every_ms}=>format!("Repeat every {} seconds",seconds(*every_ms)),
         SourceKind::Calendar{times,weekdays,time_zone}=>describe_calendar(times,weekdays,time_zone),
         SourceKind::Webhook=>"Authenticated incoming webhook. The source row provides its endpoint and token after saving.".into(),
@@ -1405,7 +1405,7 @@ fn review_fields_with(
         fields.push(("Webhook prompt", prompt.clone()));
     }
     if let Some(sig) = &setup.subscription.webhook_security.signature {
-        fields.push(("Require signature", format!("HMAC-SHA256 · {}", sig.header)));
+        fields.push(("Require signature", format!("HMAC-SHA256 ({})", sig.header)));
     }
     if let Some(age) = setup.subscription.webhook_security.max_delivery_age_minutes {
         fields.push(("Skip requests older than", format!("{age} minutes")));

@@ -358,12 +358,21 @@ impl Render for WhiteboardLibrary {
             },
         );
         let status = self.active().map(|seat| match &seat.writer {
-            None => "Read-only · another window owns this board".into(),
+            None => (
+                "Read-only".to_string(),
+                Some("Another window owns this board".to_string()),
+            ),
             Some(writer) => match writer.status() {
-                Ok(s) if s.error.is_some() => "Save failed · export a recovery copy".into(),
-                Ok(s) if s.busy => "Saving…".into(),
-                Ok(s) => format!("Saved · revision {}", s.revision),
-                Err(e) => e.to_string(),
+                Ok(s) if s.error.is_some() => (
+                    "Save failed".to_string(),
+                    Some("Export a recovery copy".to_string()),
+                ),
+                Ok(s) if s.busy => ("Saving…".to_string(), None),
+                Ok(s) => (
+                    "Saved".to_string(),
+                    Some(format!("Revision {}", s.revision)),
+                ),
+                Err(e) => ("Error".to_string(), Some(e.to_string())),
             },
         });
         let header = div()
@@ -456,15 +465,37 @@ impl Render for WhiteboardLibrary {
                     .is_err()
             });
             body = body
-                .child(div().p_3().child(format!(
-                    "Review agent edit · {}{}",
-                    proposal.description,
-                    if stale {
-                        " · stale: request a fresh proposal"
-                    } else {
-                        ""
-                    }
-                )))
+                .child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .items_center()
+                        .gap_1p5()
+                        .p_3()
+                        .child(
+                            div()
+                                .px(px(6.))
+                                .py(px(1.5))
+                                .rounded(px(4.))
+                                .bg(theme::blueberry_500().opacity(0.14))
+                                .text_xs()
+                                .text_color(theme::blueberry_300())
+                                .child("Review agent edit"),
+                        )
+                        .child(proposal.description.clone())
+                        .when(stale, |el| {
+                            el.child(
+                                div()
+                                    .px(px(6.))
+                                    .py(px(1.5))
+                                    .rounded(px(4.))
+                                    .bg(theme::persimmon_500().opacity(0.16))
+                                    .text_xs()
+                                    .text_color(theme::persimmon_300())
+                                    .child("Stale — request a fresh proposal"),
+                            )
+                        }),
+                )
                 .child(
                     div()
                         .flex()
@@ -510,11 +541,45 @@ impl Render for WhiteboardLibrary {
                 body = body.child(div().p_2().child(warning.clone()));
             }
             return body
-                .child(div().p_3().child(format!(
-                    "Import preview · {} · {} editable shapes · private copy",
-                    portable.board.title,
-                    portable.board.shapes.len()
-                )))
+                .child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .items_center()
+                        .gap_1p5()
+                        .p_3()
+                        .child(
+                            div()
+                                .px(px(6.))
+                                .py(px(1.5))
+                                .rounded(px(4.))
+                                .bg(theme::blueberry_500().opacity(0.14))
+                                .text_xs()
+                                .text_color(theme::blueberry_300())
+                                .child("Import preview"),
+                        )
+                        .child(portable.board.title.clone())
+                        .child(
+                            div()
+                                .px(px(6.))
+                                .py(px(1.5))
+                                .rounded(px(4.))
+                                .bg(theme::longan_800())
+                                .text_xs()
+                                .text_color(theme::rambutan_300())
+                                .child(format!("{} editable shapes", portable.board.shapes.len())),
+                        )
+                        .child(
+                            div()
+                                .px(px(6.))
+                                .py(px(1.5))
+                                .rounded(px(4.))
+                                .bg(theme::longan_800())
+                                .text_xs()
+                                .text_color(theme::rambutan_300())
+                                .child("Private copy"),
+                        ),
+                )
                 .child(div().h(px(320.0)).min_h_0().child(preview.clone()))
                 .child(
                     button("board-import-accept", "Save private copy")
@@ -539,19 +604,8 @@ impl Render for WhiteboardLibrary {
                 .document()
                 .sources
                 .values()
-                .map(|source| {
-                    format!(
-                        "{} · {}",
-                        source.path,
-                        if source.stale {
-                            "changed or unavailable"
-                        } else {
-                            "source matches"
-                        }
-                    )
-                })
-                .collect::<Vec<_>>()
-                .join(" · ");
+                .map(|source| (source.path.clone(), source.stale))
+                .collect::<Vec<_>>();
             let shared = input.editor.document().agent_read;
             drop(input);
             let pending = self
@@ -621,18 +675,97 @@ impl Render for WhiteboardLibrary {
                     .activate(cx, |this, w, cx| this.action(BoardAction::Share, w, cx)),
                 );
             if !sources.is_empty() {
-                body = body.child(div().p_2().text_size(px(12.0)).child(sources));
+                body = body.child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .items_center()
+                        .gap_2()
+                        .p_2()
+                        .text_size(px(12.0))
+                        .children(sources.into_iter().map(|(path, stale)| {
+                            div().flex().items_center().gap_1p5().child(path).child(
+                                div()
+                                    .px(px(6.))
+                                    .py(px(1.5))
+                                    .rounded(px(4.))
+                                    .bg(if stale {
+                                        theme::persimmon_500().opacity(0.16)
+                                    } else {
+                                        theme::pandan_500().opacity(0.14)
+                                    })
+                                    .text_xs()
+                                    .text_color(if stale {
+                                        theme::persimmon_300()
+                                    } else {
+                                        theme::pandan_300()
+                                    })
+                                    .child(if stale {
+                                        "Changed or unavailable"
+                                    } else {
+                                        "Source matches"
+                                    }),
+                            )
+                        })),
+                );
             }
             body = body
                 .child(toolbar)
-                .child(
-                    div()
-                        .p_2()
-                        .text_size(px(12.0))
-                        .child(status.unwrap_or_default()),
-                )
+                .when_some(status, |el, (badge, detail)| {
+                    el.child(
+                        div()
+                            .flex()
+                            .flex_wrap()
+                            .items_center()
+                            .gap_1p5()
+                            .p_2()
+                            .text_size(px(12.0))
+                            .child(
+                                div()
+                                    .px(px(6.))
+                                    .py(px(1.5))
+                                    .rounded(px(4.))
+                                    .bg(theme::longan_800())
+                                    .text_xs()
+                                    .text_color(theme::rambutan_200())
+                                    .child(badge),
+                            )
+                            .when_some(detail, |row, d| {
+                                row.child(div().text_color(theme::rambutan_400()).child(d))
+                            }),
+                    )
+                })
                 .child(div().flex_1().min_h_0().child(view));
-            body=body.child(div().p_2().text_size(px(12.0)).child(format!("Tab: next shape · arrows: move · C: connect next · Enter: edit · R then Enter: create · {selection}")));
+            body = body.child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .gap_1p5()
+                    .p_2()
+                    .text_size(px(12.0))
+                    .children(
+                        [
+                            "Tab: next shape",
+                            "Arrows: move",
+                            "C: connect next",
+                            "Enter: edit",
+                            "R then Enter: create",
+                        ]
+                        .into_iter()
+                        .map(|hint| {
+                            div()
+                                .px(px(6.))
+                                .py(px(1.5))
+                                .rounded(px(4.))
+                                .bg(theme::longan_800())
+                                .text_xs()
+                                .text_color(theme::rambutan_300())
+                                .child(hint)
+                        }),
+                    )
+                    .child(div().text_color(theme::rambutan_400()).child(selection)),
+            );
             for (index, link) in links.into_iter().enumerate() {
                 let project = self.project.clone();
                 body = body.child(button(("board-link", index), link.label()).activate(
@@ -668,7 +801,7 @@ impl Render for WhiteboardLibrary {
                 list = list.child(
                     button(
                         SharedString::from(format!("board-open-{id}")),
-                        format!("{} · {} shapes", board.title, board.shape_count),
+                        format!("{} ({} shapes)", board.title, board.shape_count),
                     )
                     .activate(cx, move |this, w, cx| this.open(id.clone(), w, cx)),
                 );

@@ -60,11 +60,19 @@ impl SourceSettings {
         let row = div()
             .flex()
             .items_center()
-            .gap_1()
+            .gap_1p5()
             .min_w_0()
             .text_xs()
             .text_color(theme::rambutan_400())
-            .child("1Password ·");
+            .child(
+                div()
+                    .px(px(6.))
+                    .py(px(1.5))
+                    .rounded(px(4.))
+                    .bg(theme::longan_800())
+                    .text_color(theme::rambutan_200())
+                    .child("1Password"),
+            );
         if source.account.is_empty() {
             return row.child("Default account").into_any_element();
         }
@@ -255,7 +263,7 @@ impl SourceSettings {
                             .target
                             .parse::<AgentProvider>()
                             .map_or(b.target.as_str(), |p| p.label());
-                        format!("{target} · {}", b.variable)
+                        format!("{target}: {}", b.variable)
                     })
                     .chain(consumers.iter().flatten().cloned())
                     .collect();

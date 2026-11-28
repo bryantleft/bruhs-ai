@@ -391,7 +391,7 @@ impl SourceSettings {
         let query = cx.background_spawn(async move {
             let mut uses = bruhs_core::text_generators::secret_source_consumers(&source)?
                 .into_iter()
-                .map(|g| format!("{g} · API key"))
+                .map(|g| format!("{g} (API key)"))
                 .collect::<Vec<_>>();
             uses.extend(
                 bruhs_core::agent_extensions::environment::source_consumers(&source)
@@ -618,12 +618,29 @@ impl SourceSettings {
                     });
                 if original.is_some() {
                     let target = if *runtime == AgentProvider::Acp {
-                        format!("ACP · {}", instance.read(cx).value())
+                        format!("ACP ({})", instance.read(cx).value())
                     } else {
                         runtime.label().into()
                     };
-                    wrap.child(format!("{target} · {}", variable.read(cx).value()))
-                        .child(field)
+                    wrap.child(
+                        div()
+                            .flex()
+                            .flex_wrap()
+                            .items_center()
+                            .gap_1p5()
+                            .child(
+                                div()
+                                    .px(px(6.))
+                                    .py(px(1.5))
+                                    .rounded(px(4.))
+                                    .bg(theme::longan_800())
+                                    .text_xs()
+                                    .text_color(theme::rambutan_300())
+                                    .child(target),
+                            )
+                            .child(variable.read(cx).value().to_string()),
+                    )
+                    .child(field)
                 } else {
                     wrap.child(self.variable_menu(
                         VariableMenu::Runtime,
@@ -752,7 +769,24 @@ impl Render for SourceSettings {
                                 .min_w_0()
                                 .flex()
                                 .flex_col()
-                                .child(format!("{} · {}", b.target, b.variable))
+                                .child(
+                                    div()
+                                        .flex()
+                                        .flex_wrap()
+                                        .items_center()
+                                        .gap_1p5()
+                                        .child(
+                                            div()
+                                                .px(px(6.))
+                                                .py(px(1.5))
+                                                .rounded(px(4.))
+                                                .bg(theme::longan_800())
+                                                .text_xs()
+                                                .text_color(theme::rambutan_300())
+                                                .child(b.target.clone()),
+                                        )
+                                        .child(b.variable.clone()),
+                                )
                                 .child(
                                     div()
                                         .text_xs()

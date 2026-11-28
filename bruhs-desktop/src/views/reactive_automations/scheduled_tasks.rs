@@ -409,11 +409,28 @@ fn task_timing_label(
         // Older hosts do not report deadlines.
         ("Enabled".into(), None)
     };
-    let summary = format!("{} · {label}", schedule_summary(kind));
-    muted(summary.clone())
+    let kind_label = schedule_summary(kind);
+    let summary = format!("{kind_label}, {label}");
+    div()
         .id(SharedString::from(format!("task-timing-{id}")))
         .role(Role::Label)
         .aria_label(summary)
+        .flex()
+        .flex_wrap()
+        .items_center()
+        .gap_1p5()
+        .child(
+            div()
+                .px(px(6.))
+                .py(px(1.5))
+                .rounded(px(4.))
+                .bg(theme::longan_800())
+                .text_size(px(11.))
+                .line_height(px(14.))
+                .text_color(theme::rambutan_300())
+                .child(kind_label),
+        )
+        .child(muted(label))
         .when_some(exact, |line, time| {
             line.aria_description(time.clone())
                 .tooltip(move |window, cx| {
@@ -1138,7 +1155,25 @@ impl ReactiveAutomations {
                 .iter()
                 .find(|run| run.subscription_id.as_ref() == Some(&sub.id))
             {
-                info = info.child(muted(format!("Last run · {}", run_label(run.status))));
+                info = info.child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .items_center()
+                        .gap_1p5()
+                        .child(muted("Last run"))
+                        .child(
+                            div()
+                                .px(px(6.))
+                                .py(px(1.5))
+                                .rounded(px(4.))
+                                .bg(theme::longan_800())
+                                .text_size(px(11.))
+                                .line_height(px(14.))
+                                .text_color(theme::rambutan_200())
+                                .child(run_label(run.status)),
+                        ),
+                );
             }
             if let Some(thread_id) = snapshot.task_threads.get(&sub.id) {
                 let selected = snapshot
@@ -1196,10 +1231,25 @@ impl ReactiveAutomations {
                     .max_by_key(|event| event.created_at)
                 {
                     if delivery.filtered_subscriptions.contains(&sub.id) {
-                        info = info.child(muted(format!(
-                            "Last delivery filtered · {}",
-                            local_time(delivery.created_at)
-                        )));
+                        info = info.child(
+                            div()
+                                .flex()
+                                .flex_wrap()
+                                .items_center()
+                                .gap_1p5()
+                                .child(
+                                    div()
+                                        .px(px(6.))
+                                        .py(px(1.5))
+                                        .rounded(px(4.))
+                                        .bg(theme::persimmon_500().opacity(0.16))
+                                        .text_size(px(11.))
+                                        .line_height(px(14.))
+                                        .text_color(theme::persimmon_300())
+                                        .child("Last delivery filtered"),
+                                )
+                                .child(muted(local_time(delivery.created_at))),
+                        );
                     }
                 }
             }

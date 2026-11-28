@@ -291,10 +291,25 @@ impl ReactiveAutomations {
                         ),
                     ))
                     .when(!detail.missing_fields.is_empty(), |c| {
-                        c.child(muted(format!(
-                            "Empty placeholders · {}",
-                            detail.missing_fields.join(", ")
-                        )))
+                        c.child(
+                            div()
+                                .flex()
+                                .flex_wrap()
+                                .items_center()
+                                .gap_1p5()
+                                .child(muted("Empty placeholders"))
+                                .children(detail.missing_fields.iter().map(|field| {
+                                    div()
+                                        .px(px(6.))
+                                        .py(px(1.5))
+                                        .rounded(px(4.))
+                                        .bg(theme::persimmon_500().opacity(0.16))
+                                        .text_size(px(11.))
+                                        .line_height(px(14.))
+                                        .text_color(theme::persimmon_300())
+                                        .child(field.clone())
+                                })),
+                        )
                     })
                     .child(section("Headers", &detail.headers))
                     .when(!detail.query.is_empty(), |c| {
@@ -415,9 +430,9 @@ impl ReactiveAutomations {
         );
         (
             match &history.origin {
-                DeliveryOrigin::Local { .. } => format!("Deliveries · {}", history.title),
+                DeliveryOrigin::Local { .. } => format!("Deliveries: {}", history.title),
                 DeliveryOrigin::Linked(host) => {
-                    format!("Deliveries · {} · {}", history.title, host.name())
+                    format!("Deliveries: {} ({})", history.title, host.name())
                 }
             },
             "Recent requests to this task’s webhook.",
@@ -444,7 +459,7 @@ fn delivery_label(row: &WebhookDeliverySummary) -> String {
     if row.missing_field_count > 0 {
         parts.push(missing_label(row.missing_field_count));
     }
-    parts.join(" · ")
+    parts.join(", ")
 }
 
 fn delivery_heading(row: &WebhookDeliverySummary) -> Div {

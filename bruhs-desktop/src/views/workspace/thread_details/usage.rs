@@ -168,7 +168,7 @@ fn label_and_minutes(w: &QuotaWindow) -> (String, Option<u32>) {
         "five_hour" => ("Session".into(), Some(300)),
         "seven_day" => ("Weekly".into(), Some(10080)),
         name if name.starts_with("seven_day_") => {
-            (format!("Weekly · {}", human_name(&name[10..])), Some(10080))
+            (format!("Weekly ({})", human_name(&name[10..])), Some(10080))
         }
         name => (human_name(name), w.duration_minutes),
     }
@@ -210,19 +210,19 @@ pub(in crate::views::workspace) fn window_row(w: &QuotaWindow, now: i64) -> AnyE
             "On pace"
         }
     });
-    let mut hint = format!("{label} · {left:.0}% left");
+    let mut hint = format!("{label}: {left:.0}% left");
     if let Some(f) = time_fraction {
-        hint.push_str(&format!(" · {:.0}% of the window left", f * 100.));
+        hint.push_str(&format!(", {:.0}% of the window left", f * 100.));
     }
     if let Some(p) = pace {
-        hint.push_str(&format!(" · {p}"));
+        hint.push_str(&format!(", {p}"));
     }
     if let Some(t) = w
         .resets_at
         .and_then(|s| chrono::DateTime::from_timestamp(s, 0))
     {
         hint.push_str(&format!(
-            " · Resets {}",
+            ", Resets {}",
             t.with_timezone(&chrono::Local)
                 .format(&format!("%b %-d {}", crate::clock_format::pattern()))
         ));

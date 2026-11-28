@@ -75,6 +75,33 @@ fn section_group_heading(id: &str) -> Option<&'static str> {
     }
 }
 
+/// Owning nav group for any section id in [`SECTIONS`].
+fn section_group_name(id: &str) -> &'static str {
+    let mut group = "Workspace";
+    for (section_id, _, _) in SECTIONS {
+        if let Some(heading) = section_group_heading(section_id) {
+            group = heading;
+        }
+        if section_id == id {
+            return group;
+        }
+    }
+    group
+}
+
+/// Case-insensitive section filter matching section label, id, or owning group name.
+pub fn section_matches_query(id: &str, label: &str, query: &str) -> bool {
+    let needle = query.trim().to_ascii_lowercase();
+    if needle.is_empty() {
+        return true;
+    }
+    label.to_ascii_lowercase().contains(&needle)
+        || id.to_ascii_lowercase().contains(&needle)
+        || section_group_name(id)
+            .to_ascii_lowercase()
+            .contains(&needle)
+}
+
 /// Which section owns the viewport: the last one whose top is above the
 /// fold line (`top` values are relative to the scroll container's top).
 pub fn active_section(tops: &[(String, f64)], fold_px: f64) -> Option<String> {
@@ -655,6 +682,7 @@ fn AboutSettings() -> impl IntoView {
 pub fn SettingsPage() -> impl IntoView {
     let SetActiveView(set_active_view) = expect_context::<SetActiveView>();
     let (current, set_current) = signal(SECTIONS[0].0.to_string());
+    let nav_query = RwSignal::new(String::new());
     let labs_flags = RwSignal::new(load_labs_flags());
     let content_ref = NodeRef::<Div>::new();
     // The Vault and Apps sections refresh each other (final review BC M4).
@@ -717,7 +745,7 @@ pub fn SettingsPage() -> impl IntoView {
             .find(|(id, _, _)| *id == current.get())
             .map_or("", |(_, _, label)| *label)
     };
-    let move_section_focus = |event: web_sys::KeyboardEvent, index: usize| {
+    let move_section_focus = move |event: web_sys::KeyboardEvent, index: usize| {
         if event.default_prevented()
             || event.is_composing()
             || event.alt_key()
@@ -726,14 +754,25 @@ pub fn SettingsPage() -> impl IntoView {
         {
             return;
         }
-        let last = SECTIONS.len() - 1;
-        let next = match event.key().as_str() {
-            "ArrowUp" => index.saturating_sub(1),
-            "ArrowDown" => (index + 1).min(last),
+        let query = nav_query.get_untracked();
+        let visible: Vec<usize> = SECTIONS
+            .iter()
+            .enumerate()
+            .filter(|(_, (id, _, label))| section_matches_query(id, label, &query))
+            .map(|(i, _)| i)
+            .collect();
+        let Some(pos) = visible.iter().position(|&i| i == index) else {
+            return;
+        };
+        let last = visible.len().saturating_sub(1);
+        let next_pos = match event.key().as_str() {
+            "ArrowUp" => pos.saturating_sub(1),
+            "ArrowDown" => (pos + 1).min(last),
             "Home" => 0,
             "End" => last,
             _ => return,
         };
+        let next = visible[next_pos];
         if let Some(button) = document()
             .get_element_by_id(&format!("settings-nav-{}", SECTIONS[next].0))
             .and_then(|element| element.dyn_into::<web_sys::HtmlElement>().ok())
@@ -775,37 +814,111 @@ pub fn SettingsPage() -> impl IntoView {
                     data-workspace-focus="settings-nav"
                     class="hidden w-[232px] shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-longan-800/60 p-3 md:flex focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-persimmon-400"
                 >
-                    {SECTIONS.iter().enumerate().map(|(index, (id, icon, label))| {
-                        let id: &'static str = id;
-                        let is_on = Signal::derive(move || current.get() == id);
-                        let heading = section_group_heading(id);
-                        let heading_pad = if index == 0 { "pt-1" } else { "pt-3.5" };
-                        view! {
-                            {heading.map(|title| view! {
-                                <div class=format!("px-2 {heading_pad} pb-1 text-[10px] font-semibold uppercase tracking-wider text-rambutan-500 select-none")>
-                                    {title}
-                                </div>
-                            })}
-                            <button
-                                id=format!("settings-nav-{id}")
-                                type="button"
-                                aria-current=move || if is_on.get() { "true" } else { "false" }
-                                class=move || format!(
-                                    "flex min-h-8 items-center gap-2 rounded-grape px-2 py-1.5 text-left text-label transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-persimmon-400 {}",
-                                    if is_on.get() {
-                                        "bg-longan-800/60 text-rambutan-100"
-                                    } else {
-                                        "text-rambutan-400 hover:bg-longan-800/40 hover:text-rambutan-100"
+                    <div class="relative mb-2">
+                        <span class="pointer-events-none absolute inset-y-0 left-2.5 flex items-center text-rambutan-500">
+                            <Icon name="search" size=13 />
+                        </span>
+                        <input
+                            id="settings-nav-filter"
+                            type="text"
+                            aria-label="Filter settings sections"
+                            placeholder="Filter settings..."
+                            class="h-8 w-full rounded-grape bg-longan-900 pl-7 pr-7 text-label-sm text-rambutan-100 placeholder:text-rambutan-500 inset-ring inset-ring-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-persimmon-400"
+                            prop:value=move || nav_query.get()
+                            on:input=move |ev| nav_query.set(event_target_value(&ev))
+                            on:keydown=move |ev: web_sys::KeyboardEvent| match ev.key().as_str() {
+                                "Escape" => {
+                                    if !nav_query.get_untracked().is_empty() {
+                                        nav_query.set(String::new());
+                                        ev.prevent_default();
+                                        ev.stop_propagation();
                                     }
-                                )
-                                on:click=move |_| jump(id)
-                                on:keydown=move |event| move_section_focus(event, index)
+                                }
+                                "Enter" => {
+                                    let query = nav_query.get_untracked();
+                                    if let Some((id, _, _)) = SECTIONS
+                                        .iter()
+                                        .find(|(id, _, label)| section_matches_query(id, label, &query))
+                                    {
+                                        jump(id);
+                                        ev.prevent_default();
+                                    }
+                                }
+                                _ => {}
+                            }
+                        />
+                        <Show when=move || !nav_query.get().is_empty()>
+                            <button
+                                type="button"
+                                aria-label="Clear settings filter"
+                                class="absolute inset-y-0 right-1.5 my-auto inline-flex size-5 items-center justify-center rounded-seed text-rambutan-500 hover:bg-longan-800 hover:text-rambutan-100 cursor-pointer"
+                                on:click=move |_| nav_query.set(String::new())
                             >
-                                <Icon name=*icon size=16 class="shrink-0 text-rambutan-500" />
-                                <span class="truncate">{*label}</span>
+                                <Icon name="x" size=12 />
                             </button>
+                        </Show>
+                    </div>
+                    {move || {
+                        let query = nav_query.get();
+                        let mut seen_groups: Vec<&'static str> = Vec::new();
+                        let mut rendered = Vec::new();
+                        for (index, &(id, icon, label)) in SECTIONS.iter().enumerate() {
+                            if !section_matches_query(id, label, &query) {
+                                continue;
+                            }
+                            let group = section_group_name(id);
+                            if !seen_groups.contains(&group) {
+                                let heading_pad = if seen_groups.is_empty() {
+                                    "pt-1"
+                                } else {
+                                    "pt-3.5"
+                                };
+                                seen_groups.push(group);
+                                rendered.push(
+                                    view! {
+                                        <div class=format!("px-2 {heading_pad} pb-1 text-[10px] font-semibold uppercase tracking-wider text-rambutan-500 select-none")>
+                                            {group}
+                                        </div>
+                                    }
+                                    .into_any(),
+                                );
+                            }
+                            let is_on = Signal::derive(move || current.get() == id);
+                            rendered.push(
+                                view! {
+                                    <button
+                                        id=format!("settings-nav-{id}")
+                                        type="button"
+                                        aria-current=move || if is_on.get() { "true" } else { "false" }
+                                        class=move || format!(
+                                            "flex min-h-8 items-center gap-2 rounded-grape px-2 py-1.5 text-left text-label transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-persimmon-400 {}",
+                                            if is_on.get() {
+                                                "bg-longan-800/60 text-rambutan-100"
+                                            } else {
+                                                "text-rambutan-400 hover:bg-longan-800/40 hover:text-rambutan-100"
+                                            }
+                                        )
+                                        on:click=move |_| jump(id)
+                                        on:keydown=move |event| move_section_focus(event, index)
+                                    >
+                                        <Icon name=icon size=16 class="shrink-0 text-rambutan-500" />
+                                        <span class="truncate">{label}</span>
+                                    </button>
+                                }
+                                .into_any(),
+                            );
                         }
-                    }).collect_view()}
+                        if rendered.is_empty() {
+                            view! {
+                                <p role="status" class="px-2 py-3 text-label-sm text-rambutan-500">
+                                    "No matching sections"
+                                </p>
+                            }
+                            .into_any()
+                        } else {
+                            rendered.into_any()
+                        }
+                    }}
                 </nav>
                 <div
                     node_ref=content_ref
@@ -923,5 +1036,19 @@ mod tests {
         assert!(rules
             .iter()
             .any(|rule| rule.command == "thread.pin" && rule.key == "mod+shift+p"));
+    }
+
+    #[test]
+    fn settings_nav_filter_matches_label_id_and_group() {
+        assert!(section_matches_query("access", "Access", ""));
+        assert!(section_matches_query("access", "Access", "  acc  "));
+        assert!(section_matches_query(
+            "providers-voice",
+            "Providers & Voice",
+            "voice"
+        ));
+        assert!(section_matches_query("access", "Access", "connections"));
+        assert!(section_matches_query("speakers", "Speakers", "meetings"));
+        assert!(!section_matches_query("access", "Access", "meetings"));
     }
 }
