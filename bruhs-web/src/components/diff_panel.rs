@@ -429,7 +429,16 @@ pub fn DiffPanel() -> impl IntoView {
         gloo_timers::callback::Timeout::new(50, move || reveal_diff(&hit.path, hit.line)).forget();
     });
 
-    let wrap = RwSignal::new(true);
+    let chat_diff_prefs = use_context::<crate::state::ChatDiffPrefsSignal>().map(|s| s.0);
+    let wrap = RwSignal::new(chat_diff_prefs.is_none_or(|p| p.get_untracked().diff_word_wrap));
+    if let Some(prefs) = chat_diff_prefs {
+        Effect::new(move |_| {
+            let pref_wrap = prefs.get().diff_word_wrap;
+            if wrap.get_untracked() != pref_wrap {
+                wrap.set(pref_wrap);
+            }
+        });
+    }
     let root_ref = NodeRef::<Div>::new();
     let scope_open = RwSignal::new(false);
     let scope_label = move || match current.get() {
@@ -557,7 +566,13 @@ pub fn DiffPanel() -> impl IntoView {
                     aria-label="Toggle line wrap"
                     title="Toggle line wrap"
                     class=move || icon_btn(wrap.get())
-                    on:click=move |_| wrap.update(|w| *w = !*w)
+                    on:click=move |_| {
+                        let next = !wrap.get_untracked();
+                        wrap.set(next);
+                        if let Some(prefs) = chat_diff_prefs {
+                            prefs.update(|p| p.diff_word_wrap = next);
+                        }
+                    }
                 >
                     <Icon name="wrap-text" size=16 />
                 </button>

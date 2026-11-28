@@ -817,7 +817,9 @@ fn AssistantMetaRow(
 #[component]
 fn ThinkingRow(key: String, text: String, live: bool, expanded: Expanded) -> impl IntoView {
     let k = StoredValue::new(key);
-    let is_open = move || expanded.is(&k.get_value(), false);
+    let appearance = use_context::<crate::state::AppearancePrefsSignal>().map(|s| s.0);
+    let default_open = move || appearance.is_some_and(|p| p.get().show_thinking_default);
+    let is_open = move || expanded.is(&k.get_value(), default_open());
     let label = if live { "Thinking" } else { "Thought process" };
     let label_cls = if live {
         "live-shimmer min-w-0 flex-1 truncate text-left text-body-sm text-rambutan-400"
@@ -831,7 +833,7 @@ fn ThinkingRow(key: String, text: String, live: bool, expanded: Expanded) -> imp
                 type="button"
                 class="flex min-h-[24px] w-full items-center gap-1.5 rounded-grape px-0.5 py-0.5 text-left transition-colors hover:bg-longan-800/30"
                 aria-expanded=move || is_open().to_string()
-                on:click=move |_| expanded.toggle(&k.get_value(), false)
+                on:click=move |_| expanded.toggle(&k.get_value(), default_open())
             >
                 <span class="flex size-6 shrink-0 items-center justify-center text-rambutan-500">
                     <Icon name="brain" size=14 />

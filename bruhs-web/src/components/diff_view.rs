@@ -76,6 +76,13 @@ pub fn DiffView(
     let highlight_ready = RwSignal::new(false);
     crate::highlight::arm_highlight(highlight_ready);
     let ready = Signal::derive(move || highlight_ready.get());
+    let chat_diff_prefs = use_context::<crate::state::ChatDiffPrefsSignal>().map(|s| s.0);
+    let wrap = RwSignal::new(chat_diff_prefs.is_none_or(|p| p.get_untracked().diff_word_wrap));
+    if let Some(prefs) = chat_diff_prefs {
+        Effect::new(move |_| {
+            wrap.set(prefs.get().diff_word_wrap);
+        });
+    }
 
     view! {
         <div class="overflow-hidden rounded-grape bg-longan-950 text-code-sm inset-ring inset-ring-white/5">
@@ -89,7 +96,7 @@ pub fn DiffView(
                 </div>
             })}
             <div class="max-h-64 overflow-auto py-1">
-                {lines.into_iter().map(|line| view! { <DiffRow line=line lang=lang highlight_ready=ready /> }).collect_view()}
+                {lines.into_iter().map(|line| view! { <DiffRow line=line wrap=wrap lang=lang highlight_ready=ready /> }).collect_view()}
             </div>
         </div>
     }

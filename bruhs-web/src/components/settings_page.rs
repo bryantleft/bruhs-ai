@@ -23,10 +23,9 @@ use crate::components::provider::model_dropdown_option;
 use crate::components::vault_settings::{CredentialSync, VaultSettings};
 use crate::components::whisper_model_settings::WhisperModelSettings;
 use crate::state::{
-    AppView, ClaudeAutoCompactSignal, CompactIdleSignal, EditorSignal, FollowUpSteerSignal,
-    KeybindingsSignal, PermissionMode, PermissionModeSignal, SetActiveView,
-    SetPermissionModeSignal, SidebarChrome, ThreadAccessSignal, ThreadHopsSignal,
-    TitleInstructionsSignal,
+    AppView, ClaudeAutoCompactSignal, CompactIdleSignal, EditorSignal, KeybindingsSignal,
+    PermissionMode, PermissionModeSignal, SetActiveView, SetPermissionModeSignal, SidebarChrome,
+    ThreadAccessSignal, ThreadHopsSignal, TitleInstructionsSignal,
 };
 use crate::ui::BrailleBruh;
 use crate::ui::{Breadcrumb, BreadcrumbSep, Dropdown, DropdownOption, Icon, Switch};
@@ -276,43 +275,12 @@ fn GeneralSettings() -> impl IntoView {
                 align_end=true
             />
         </SettingsRow>
-        <FollowUpBehavior />
         <AutoCompactAfter />
         <CompactIdleThreads />
         <ThreadMessages />
         <crate::components::role_settings::RoleSettings />
         <crate::components::role_settings::TaskModelSettings />
         <TextGeneration />
-    }
-}
-
-/// Queue or Steer. Steer writes into a running Claude turn. Codex still queues.
-#[component]
-fn FollowUpBehavior() -> impl IntoView {
-    let FollowUpSteerSignal(steer) = expect_context::<FollowUpSteerSignal>();
-    view! {
-        <SettingsRow
-            title="Follow up behavior"
-            description="Queue or steer when sending mid-turn."
-        >
-            <Dropdown
-                options=vec![
-                    DropdownOption::new("queue", "Queue"),
-                    DropdownOption::new("steer", "Steer"),
-                ]
-                value=Signal::derive(move || {
-                    if steer.get() {
-                        "steer".to_string()
-                    } else {
-                        "queue".to_string()
-                    }
-                })
-                on_change=Callback::new(move |value: String| steer.set(value == "steer"))
-                label="Follow up behavior"
-                class=ROW_CONTROL
-                align_end=true
-            />
-        </SettingsRow>
     }
 }
 

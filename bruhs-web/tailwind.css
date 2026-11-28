@@ -10,6 +10,26 @@
   --size-control-sm: 28px;
   --size-control-xs: 24px;
   --size-icon: 16px;
+  --bruhs-code-font-size: 13px;
+}
+
+:root[data-density="compact"] {
+  --size-control: 28px;
+  --size-control-sm: 24px;
+  --size-control-xs: 20px;
+}
+
+:root[data-code-font-size="12"] { --bruhs-code-font-size: 12px; }
+:root[data-code-font-size="13"] { --bruhs-code-font-size: 13px; }
+:root[data-code-font-size="14"] { --bruhs-code-font-size: 14px; }
+
+:root[data-color-scheme="dark"] { color-scheme: dark; }
+:root[data-color-scheme="light"] { color-scheme: light; }
+:root[data-color-scheme="system"] { color-scheme: dark light; }
+
+.text-code-sm,
+.prose-msg pre code {
+  font-size: var(--bruhs-code-font-size);
 }
 
 .bruhs-brand-logo {

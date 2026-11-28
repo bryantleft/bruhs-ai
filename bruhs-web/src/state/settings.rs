@@ -81,6 +81,94 @@ pub struct ClaudeEffortSignal(pub RwSignal<Option<String>>);
 #[derive(Copy, Clone)]
 pub struct FollowUpSteerSignal(pub RwSignal<bool>);
 
+fn default_true() -> bool {
+    true
+}
+
+fn default_color_scheme() -> String {
+    "system".to_string()
+}
+
+fn default_density() -> String {
+    "comfortable".to_string()
+}
+
+fn default_code_font_size() -> u8 {
+    13
+}
+
+fn default_diff_layout() -> String {
+    "unified".to_string()
+}
+
+/// Appearance preferences persisted under `bruhs.appearancePrefs` and reflected on `:root`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct WebAppearancePrefs {
+    #[serde(default = "default_color_scheme")]
+    pub color_scheme: String,
+    #[serde(default = "default_density")]
+    pub density: String,
+    #[serde(default = "default_code_font_size")]
+    pub code_font_size: u8,
+    #[serde(default)]
+    pub show_thinking_default: bool,
+}
+
+impl Default for WebAppearancePrefs {
+    fn default() -> Self {
+        Self {
+            color_scheme: default_color_scheme(),
+            density: default_density(),
+            code_font_size: default_code_font_size(),
+            show_thinking_default: false,
+        }
+    }
+}
+
+/// Chat & Diff display preferences persisted under `bruhs.chatDiffPrefs`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct WebChatDiffPrefs {
+    #[serde(default = "default_diff_layout")]
+    pub diff_layout: String,
+    #[serde(default = "default_true")]
+    pub diff_word_wrap: bool,
+    #[serde(default = "default_true")]
+    pub auto_scroll_timeline: bool,
+}
+
+impl Default for WebChatDiffPrefs {
+    fn default() -> Self {
+        Self {
+            diff_layout: default_diff_layout(),
+            diff_word_wrap: true,
+            auto_scroll_timeline: true,
+        }
+    }
+}
+
+/// Live appearance preferences signal (`bruhs.appearancePrefs`).
+#[derive(Copy, Clone)]
+pub struct AppearancePrefsSignal(pub RwSignal<WebAppearancePrefs>);
+
+/// Live chat & diff preferences signal (`bruhs.chatDiffPrefs`).
+#[derive(Copy, Clone)]
+pub struct ChatDiffPrefsSignal(pub RwSignal<WebChatDiffPrefs>);
+
+/// Reflects [`WebAppearancePrefs`] onto `document.documentElement` so CSS custom
+/// properties (`--size-control`, `--bruhs-code-font-size`, `color-scheme`) take effect immediately.
+pub fn apply_appearance_attributes(prefs: &WebAppearancePrefs) {
+    if let Some(root) = web_sys::window()
+        .and_then(|w| w.document())
+        .and_then(|d| d.document_element())
+    {
+        let _ = root.set_attribute("data-color-scheme", &prefs.color_scheme);
+        let _ = root.set_attribute("data-density", &prefs.density);
+        let _ = root.set_attribute("data-code-font-size", &prefs.code_font_size.to_string());
+    }
+}
+
 /// What agents may do with other threads. Stored as `bruhs.threadAccess`.
 #[derive(Copy, Clone)]
 pub struct ThreadAccessSignal(pub RwSignal<bruhs_models::thread_link::ThreadAccess>);
@@ -373,4 +461,23 @@ pub(super) fn provide() {
         save_json_pref("bruhs.keybindings", &rules);
     });
     provide_context(KeybindingsSignal(keybindings));
+
+    let appearance_prefs = RwSignal::new(
+        load_json_pref::<WebAppearancePrefs>("bruhs.appearancePrefs").unwrap_or_default(),
+    );
+    Effect::new(move |_| {
+        appearance_prefs.with(|prefs| {
+            save_json_pref("bruhs.appearancePrefs", prefs);
+            apply_appearance_attributes(prefs);
+        });
+    });
+    provide_context(AppearancePrefsSignal(appearance_prefs));
+
+    let chat_diff_prefs = RwSignal::new(
+        load_json_pref::<WebChatDiffPrefs>("bruhs.chatDiffPrefs").unwrap_or_default(),
+    );
+    Effect::new(move |_| {
+        chat_diff_prefs.with(|prefs| save_json_pref("bruhs.chatDiffPrefs", prefs));
+    });
+    provide_context(ChatDiffPrefsSignal(chat_diff_prefs));
 }

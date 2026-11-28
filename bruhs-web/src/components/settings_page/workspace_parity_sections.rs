@@ -1,137 +1,27 @@
 //! Daily-driver Workspace Settings parity sections for `bruhs-web`:
-//! - **Appearance**: color scheme, interface density, code font size, and thinking visibility.
-//! - **Chat & Diffs**: follow-up steer/queue default, diff layout, word wrap, and auto-scroll.
+//! - **Appearance**: live color scheme, interface density, code font size, and thinking visibility.
+//! - **Chat & Diffs**: live follow-up steer/queue mode (`FollowUpSteerSignal`), diff layout, word wrap, and auto-scroll.
 //! - **Diagnostics**: live server reachability probe, client runtime badges, and copyable report.
 
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use serde::{Deserialize, Serialize};
 
 use super::{SettingsRow, SettingsRowBody, SettingsSection, ROW_CONTROL};
 use crate::api;
+use crate::state::{
+    apply_appearance_attributes, AppearancePrefsSignal, ChatDiffPrefsSignal, FollowUpSteerSignal,
+    WebAppearancePrefs, WebChatDiffPrefs,
+};
 use crate::ui::{
     Badge, BadgeTone, Button, ButtonSize, ButtonVariant, CopyButton, Dropdown, DropdownOption,
     Switch,
 };
 
-const APPEARANCE_PREFS_KEY: &str = "bruhs.appearancePrefs";
-const CHAT_DIFF_PREFS_KEY: &str = "bruhs.chatDiffPrefs";
-
-fn default_true() -> bool {
-    true
-}
-
-fn default_color_scheme() -> String {
-    "system".to_string()
-}
-
-fn default_density() -> String {
-    "comfortable".to_string()
-}
-
-fn default_code_font_size() -> u8 {
-    13
-}
-
-fn default_follow_up_mode() -> String {
-    "steer".to_string()
-}
-
-fn default_diff_layout() -> String {
-    "unified".to_string()
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct WebAppearancePrefs {
-    #[serde(default = "default_color_scheme")]
-    pub color_scheme: String,
-    #[serde(default = "default_density")]
-    pub density: String,
-    #[serde(default = "default_code_font_size")]
-    pub code_font_size: u8,
-    #[serde(default = "default_true")]
-    pub show_thinking_default: bool,
-}
-
-impl Default for WebAppearancePrefs {
-    fn default() -> Self {
-        Self {
-            color_scheme: default_color_scheme(),
-            density: default_density(),
-            code_font_size: default_code_font_size(),
-            show_thinking_default: true,
-        }
-    }
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct WebChatDiffPrefs {
-    #[serde(default = "default_follow_up_mode")]
-    pub follow_up_mode: String,
-    #[serde(default = "default_diff_layout")]
-    pub diff_layout: String,
-    #[serde(default = "default_true")]
-    pub diff_word_wrap: bool,
-    #[serde(default = "default_true")]
-    pub auto_scroll_timeline: bool,
-}
-
-impl Default for WebChatDiffPrefs {
-    fn default() -> Self {
-        Self {
-            follow_up_mode: default_follow_up_mode(),
-            diff_layout: default_diff_layout(),
-            diff_word_wrap: true,
-            auto_scroll_timeline: true,
-        }
-    }
-}
-
-fn load_storage<T: Default + for<'de> Deserialize<'de>>(key: &str) -> T {
-    web_sys::window()
-        .and_then(|w| w.local_storage().ok().flatten())
-        .and_then(|s| s.get_item(key).ok().flatten())
-        .and_then(|raw| serde_json::from_str::<T>(&raw).ok())
-        .unwrap_or_default()
-}
-
-fn save_storage<T: Serialize>(key: &str, value: &T) {
-    if let Some(storage) = web_sys::window().and_then(|w| w.local_storage().ok().flatten()) {
-        if let Ok(json) = serde_json::to_string(value) {
-            let _ = storage.set_item(key, &json);
-        }
-    }
-}
-
-fn update_stored<T: Clone + Serialize + Send + Sync + 'static>(
-    signal: RwSignal<T>,
-    key: &'static str,
-    mutate: impl FnOnce(&mut T),
-) {
-    let mut next = signal.get_untracked();
-    mutate(&mut next);
-    save_storage(key, &next);
-    signal.set(next);
-}
-
-fn apply_appearance_attributes(prefs: &WebAppearancePrefs) {
-    if let Some(root) = web_sys::window()
-        .and_then(|w| w.document())
-        .and_then(|d| d.document_element())
-    {
-        let _ = root.set_attribute("data-color-scheme", &prefs.color_scheme);
-        let _ = root.set_attribute("data-density", &prefs.density);
-        let _ = root.set_attribute("data-code-font-size", &prefs.code_font_size.to_string());
-    }
-}
-
 /// Appearance settings: color scheme, interface density, code font size, and thinking visibility.
 #[component]
 pub fn AppearanceSettings() -> impl IntoView {
-    let prefs = RwSignal::new(load_storage::<WebAppearancePrefs>(APPEARANCE_PREFS_KEY));
-    apply_appearance_attributes(&prefs.get_untracked());
+    let prefs = use_context::<AppearancePrefsSignal>()
+        .map_or_else(|| RwSignal::new(WebAppearancePrefs::default()), |s| s.0);
 
     let scheme_options = vec![
         DropdownOption::new("system", "Match system"),
@@ -162,8 +52,10 @@ pub fn AppearanceSettings() -> impl IntoView {
                     options=Signal::derive(move || scheme_options.clone())
                     value=Signal::derive(move || prefs.get().color_scheme)
                     on_change=Callback::new(move |val| {
-                        update_stored(prefs, APPEARANCE_PREFS_KEY, |p| p.color_scheme = val);
-                        apply_appearance_attributes(&prefs.get_untracked());
+                        prefs.update(|p| {
+                            p.color_scheme = val;
+                            apply_appearance_attributes(p);
+                        });
                     })
                     label="Color scheme"
                     class=ROW_CONTROL
@@ -178,8 +70,10 @@ pub fn AppearanceSettings() -> impl IntoView {
                     options=Signal::derive(move || density_options.clone())
                     value=Signal::derive(move || prefs.get().density)
                     on_change=Callback::new(move |val| {
-                        update_stored(prefs, APPEARANCE_PREFS_KEY, |p| p.density = val);
-                        apply_appearance_attributes(&prefs.get_untracked());
+                        prefs.update(|p| {
+                            p.density = val;
+                            apply_appearance_attributes(p);
+                        });
                     })
                     label="Interface density"
                     class=ROW_CONTROL
@@ -195,8 +89,10 @@ pub fn AppearanceSettings() -> impl IntoView {
                     value=Signal::derive(move || prefs.get().code_font_size.to_string())
                     on_change=Callback::new(move |val: String| {
                         if let Ok(size) = val.parse::<u8>() {
-                            update_stored(prefs, APPEARANCE_PREFS_KEY, |p| p.code_font_size = size);
-                            apply_appearance_attributes(&prefs.get_untracked());
+                            prefs.update(|p| {
+                                p.code_font_size = size;
+                                apply_appearance_attributes(p);
+                            });
                         }
                     })
                     label="Code font size"
@@ -211,7 +107,7 @@ pub fn AppearanceSettings() -> impl IntoView {
                 <Switch
                     checked=Signal::derive(move || prefs.get().show_thinking_default)
                     on_change=Callback::new(move |val| {
-                        update_stored(prefs, APPEARANCE_PREFS_KEY, |p| p.show_thinking_default = val);
+                        prefs.update(|p| p.show_thinking_default = val);
                     })
                     label="Expand thinking blocks"
                 />
@@ -220,10 +116,12 @@ pub fn AppearanceSettings() -> impl IntoView {
     }
 }
 
-/// Chat & Diffs settings: follow-up delivery mode, diff layout, word wrap, and auto-scroll.
+/// Chat & Diffs settings: live follow-up delivery mode, diff layout, word wrap, and auto-scroll.
 #[component]
 pub fn ChatAndDiffsSettings() -> impl IntoView {
-    let prefs = RwSignal::new(load_storage::<WebChatDiffPrefs>(CHAT_DIFF_PREFS_KEY));
+    let steer = use_context::<FollowUpSteerSignal>().map_or_else(|| RwSignal::new(true), |s| s.0);
+    let prefs = use_context::<ChatDiffPrefsSignal>()
+        .map_or_else(|| RwSignal::new(WebChatDiffPrefs::default()), |s| s.0);
 
     let follow_up_options = vec![
         DropdownOption::new("steer", "Steer current turn"),
@@ -246,10 +144,14 @@ pub fn ChatAndDiffsSettings() -> impl IntoView {
             >
                 <Dropdown
                     options=Signal::derive(move || follow_up_options.clone())
-                    value=Signal::derive(move || prefs.get().follow_up_mode)
-                    on_change=Callback::new(move |val| {
-                        update_stored(prefs, CHAT_DIFF_PREFS_KEY, |p| p.follow_up_mode = val);
+                    value=Signal::derive(move || {
+                        if steer.get() {
+                            "steer".to_string()
+                        } else {
+                            "queue".to_string()
+                        }
                     })
+                    on_change=Callback::new(move |val: String| steer.set(val == "steer"))
                     label="Follow-up while running"
                     class=ROW_CONTROL
                 />
@@ -263,7 +165,7 @@ pub fn ChatAndDiffsSettings() -> impl IntoView {
                     options=Signal::derive(move || diff_layout_options.clone())
                     value=Signal::derive(move || prefs.get().diff_layout)
                     on_change=Callback::new(move |val| {
-                        update_stored(prefs, CHAT_DIFF_PREFS_KEY, |p| p.diff_layout = val);
+                        prefs.update(|p| p.diff_layout = val);
                     })
                     label="Diff layout"
                     class=ROW_CONTROL
@@ -277,7 +179,7 @@ pub fn ChatAndDiffsSettings() -> impl IntoView {
                 <Switch
                     checked=Signal::derive(move || prefs.get().diff_word_wrap)
                     on_change=Callback::new(move |val| {
-                        update_stored(prefs, CHAT_DIFF_PREFS_KEY, |p| p.diff_word_wrap = val);
+                        prefs.update(|p| p.diff_word_wrap = val);
                     })
                     label="Wrap long diff lines"
                 />
@@ -290,7 +192,7 @@ pub fn ChatAndDiffsSettings() -> impl IntoView {
                 <Switch
                     checked=Signal::derive(move || prefs.get().auto_scroll_timeline)
                     on_change=Callback::new(move |val| {
-                        update_stored(prefs, CHAT_DIFF_PREFS_KEY, |p| p.auto_scroll_timeline = val);
+                        prefs.update(|p| p.auto_scroll_timeline = val);
                     })
                     label="Auto-scroll active timeline"
                 />
@@ -404,13 +306,12 @@ mod tests {
         assert_eq!(appearance.color_scheme, "system");
         assert_eq!(appearance.density, "comfortable");
         assert_eq!(appearance.code_font_size, 13);
-        assert!(appearance.show_thinking_default);
+        assert!(!appearance.show_thinking_default);
         let appearance_back: WebAppearancePrefs =
             serde_json::from_str(&serde_json::to_string(&appearance).unwrap()).unwrap();
         assert_eq!(appearance_back, appearance);
 
         let chat_diffs = WebChatDiffPrefs::default();
-        assert_eq!(chat_diffs.follow_up_mode, "steer");
         assert_eq!(chat_diffs.diff_layout, "unified");
         assert!(chat_diffs.diff_word_wrap);
         assert!(chat_diffs.auto_scroll_timeline);
