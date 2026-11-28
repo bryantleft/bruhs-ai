@@ -3,7 +3,7 @@
 //! - **Browser**: appearance, floating preview, recording FPS, and search engine preferences.
 //! - **Providers & Voice**: shared favorite models, named built-in provider presets, and cross-env voice destination.
 
-use bruhs_models::time::{format_relative_ms, RelativeTimeStyle};
+use bruhs_models::time::EpochMs;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use serde::{Deserialize, Serialize};
@@ -301,17 +301,19 @@ pub fn AccessSettings(labs: RwSignal<WebLabsFlags>) -> impl IntoView {
                                 let grant_id = grant.id.clone();
                                 let short_id = grant.id.chars().take(8).collect::<String>();
                                 let scope_label = grant.scope_label();
-                                let expiry = format_relative_ms(
-                                    grant.expires_at,
-                                    now,
-                                    RelativeTimeStyle::CompactDays,
-                                );
+                                let expired = grant.expires_at.millis_since(now) <= 0;
+                                let expiry_label = format_expiry(grant.expires_at, now);
+                                let expiry_tone = if expired {
+                                    BadgeTone::Warning
+                                } else {
+                                    BadgeTone::Neutral
+                                };
                                 view! {
                                     <div class="flex flex-wrap items-center justify-between gap-2 rounded-grape bg-longan-950/50 px-3.5 py-2.5 inset-ring inset-ring-white/5">
                                         <div class="flex flex-wrap items-center gap-2 text-label-sm">
                                             <Badge tone=BadgeTone::Info>{scope_label}</Badge>
                                             <span class="font-mono text-rambutan-200">{short_id}</span>
-                                            <Badge tone=BadgeTone::Neutral>{format!("Expires {expiry}")}</Badge>
+                                            <Badge tone=expiry_tone>{expiry_label}</Badge>
                                             {grant.start_project_threads.then(|| view! {
                                                 <Badge tone=BadgeTone::Neutral>"Threads"</Badge>
                                             })}
@@ -399,7 +401,7 @@ pub fn BrowserSettings() -> impl IntoView {
                             }
                         })
                         label="Recording frame rate"
-                        class="w-24"
+                        class="w-28"
                     />
                     <Switch
                         checked=Signal::derive(move || prefs.get().record_browser_sessions)
@@ -528,9 +530,64 @@ pub fn ProvidersAndVoiceSettings() -> impl IntoView {
     }
 }
 
+fn format_expiry(expires_at: EpochMs, now: EpochMs) -> String {
+    let remaining_secs = expires_at.millis_since(now) / 1000;
+    if remaining_secs <= 0 {
+        return "Expired".to_string();
+    }
+    if remaining_secs < 60 {
+        return "Expires in <1m".to_string();
+    }
+    let minutes = remaining_secs / 60;
+    if minutes < 60 {
+        return format!("Expires in {minutes}m");
+    }
+    let hours = minutes / 60;
+    if hours < 24 {
+        return format!("Expires in {hours}h");
+    }
+    let days = hours / 24;
+    format!("Expires in {days}d")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn format_expiry_handles_future_and_past_grants() {
+        let now = EpochMs::saturating_from_i64(1_700_000_000_000);
+        assert_eq!(format_expiry(now, now), "Expired");
+        assert_eq!(
+            format_expiry(EpochMs::saturating_from_i64(now.as_millis() - 5_000), now),
+            "Expired"
+        );
+        assert_eq!(
+            format_expiry(EpochMs::saturating_from_i64(now.as_millis() + 30_000), now),
+            "Expires in <1m"
+        );
+        assert_eq!(
+            format_expiry(
+                EpochMs::saturating_from_i64(now.as_millis() + 45 * 60_000),
+                now
+            ),
+            "Expires in 45m"
+        );
+        assert_eq!(
+            format_expiry(
+                EpochMs::saturating_from_i64(now.as_millis() + 18 * 3_600_000),
+                now
+            ),
+            "Expires in 18h"
+        );
+        assert_eq!(
+            format_expiry(
+                EpochMs::saturating_from_i64(now.as_millis() + 5 * 86_400_000),
+                now
+            ),
+            "Expires in 5d"
+        );
+    }
 
     #[test]
     fn browser_and_provider_voice_defaults_round_trip() {

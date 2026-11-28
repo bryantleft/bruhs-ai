@@ -760,7 +760,7 @@ pub fn SettingsPage() -> impl IntoView {
                     aria-label="Settings sections"
                     tabindex="-1"
                     data-workspace-focus="settings-nav"
-                    class="hidden w-[184px] shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-longan-800/60 p-3 md:flex focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-persimmon-400"
+                    class="hidden w-[232px] shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-longan-800/60 p-3 md:flex focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-persimmon-400"
                 >
                     {SECTIONS.iter().enumerate().map(|(index, (id, icon, label))| {
                         let id: &'static str = id;
@@ -771,7 +771,7 @@ pub fn SettingsPage() -> impl IntoView {
                                 type="button"
                                 aria-current=move || if is_on.get() { "true" } else { "false" }
                                 class=move || format!(
-                                    "flex h-8 items-center gap-2 rounded-grape px-2 text-left text-label transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-persimmon-400 {}",
+                                    "flex min-h-8 items-center gap-2 rounded-grape px-2 py-1.5 text-left text-label transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-persimmon-400 {}",
                                     if is_on.get() {
                                         "bg-longan-800/60 text-rambutan-100"
                                     } else {
@@ -782,7 +782,7 @@ pub fn SettingsPage() -> impl IntoView {
                                 on:keydown=move |event| move_section_focus(event, index)
                             >
                                 <Icon name=*icon size=16 class="shrink-0 text-rambutan-500" />
-                                <span>{*label}</span>
+                                <span class="truncate">{*label}</span>
                             </button>
                         }
                     }).collect_view()}
