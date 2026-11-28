@@ -91,9 +91,16 @@ impl UsageWindow {
                             .min_w_0()
                             .flex()
                             .flex_col()
-                            .gap_1()
+                            .gap_1p5()
                             .child(title(page.label.clone()))
-                            .child(muted(page.sources.join(" · "))),
+                            .child(
+                                div()
+                                    .flex()
+                                    .flex_wrap()
+                                    .items_center()
+                                    .gap_1p5()
+                                    .children(page.sources.iter().cloned().map(meta_pill)),
+                            ),
                     )
                     .child(Self::button(
                         SharedString::from(format!("usage-management-{}", page.url)),
@@ -188,14 +195,29 @@ impl UsageWindow {
                 div()
                     .flex()
                     .flex_col()
-                    .gap_1()
-                    .child(title(format!(
-                        "{} · {} · {:.0}% left",
-                        window.provider,
-                        window.name,
-                        (100. - window.used_percent).clamp(0., 100.)
-                    )))
-                    .child(muted(format!("{} · Observed {observed}", window.account)))
+                    .gap_1p5()
+                    .child(
+                        div()
+                            .flex()
+                            .flex_wrap()
+                            .items_center()
+                            .gap_1p5()
+                            .child(info_pill(window.provider.clone()))
+                            .child(title(window.name.clone()))
+                            .child(meta_pill(format!(
+                                "{:.0}% left",
+                                (100. - window.used_percent).clamp(0., 100.)
+                            ))),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .flex_wrap()
+                            .items_center()
+                            .gap_1p5()
+                            .child(meta_pill(window.account.clone()))
+                            .child(muted(format!("Observed {observed}"))),
+                    )
             }))
     }
 
@@ -308,7 +330,7 @@ impl UsageWindow {
                                 account,
                             };
                             let label = format!(
-                                "{} · {} · {:.0}% left",
+                                "#{} {} ({:.0}% left)",
                                 position + 1,
                                 short_name(data),
                                 segment.left
@@ -475,13 +497,22 @@ impl UsageWindow {
                             ))
                             .child(reset.trim_start_matches("in ").to_owned())
                             .when(account.credits > 0, |el| {
-                                el.child("·")
-                                    .child(usage_icon(
-                                        bruhs_ui::icons::TICKET,
-                                        12.,
-                                        theme::rambutan_100(),
-                                    ))
-                                    .child(account.credits.to_string())
+                                el.child(
+                                    div()
+                                        .ml(px(4.))
+                                        .pl(px(4.))
+                                        .border_l_1()
+                                        .border_color(theme::longan_700())
+                                        .flex()
+                                        .items_center()
+                                        .gap_1()
+                                        .child(usage_icon(
+                                            bruhs_ui::icons::TICKET,
+                                            12.,
+                                            theme::rambutan_100(),
+                                        ))
+                                        .child(account.credits.to_string()),
+                                )
                             }),
                     )
                 }),
@@ -526,6 +557,16 @@ impl UsageWindow {
                 },
             )
         });
+        let mut badges = div().flex().flex_wrap().items_center().gap_1p5();
+        if let Some(plan) = account.plan.as_ref() {
+            badges = badges.child(info_pill(format!("Plan: {plan}")));
+        }
+        if let Some(workspace) = account.workspace.as_ref() {
+            badges = badges.child(meta_pill(format!("Workspace: {workspace}")));
+        }
+        for source in &account.sources {
+            badges = badges.child(meta_pill(source.clone()));
+        }
         let mut details = div()
             .flex()
             .flex_col()
@@ -533,13 +574,7 @@ impl UsageWindow {
             .gap_2()
             .child(title(short_name(account).to_owned()))
             .children(identity)
-            .when_some(account.plan.as_ref(), |el, plan| {
-                el.child(muted(format!("Plan · {plan}")))
-            })
-            .when_some(account.workspace.as_ref(), |el, workspace| {
-                el.child(muted(format!("Workspace · {workspace}")))
-            })
-            .child(muted(format!("Sources · {}", account.sources.join(" · "))))
+            .child(badges)
             .when_some(segment.reset, |el, reset| {
                 el.child(muted(format!("Resets {}", reset_label(reset, now))))
             })
@@ -598,7 +633,7 @@ impl UsageWindow {
         } else {
             details = details.child(Self::button(
                 "usage-credit-open",
-                format!("Reset credits available · {credits}"),
+                format!("Reset credits available ({credits})"),
                 WebButtonVariant::Outline,
                 self.limits.loading,
                 cx,

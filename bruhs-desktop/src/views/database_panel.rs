@@ -504,48 +504,72 @@ impl DatabasePanel {
     }
     fn render_results(&self, cx: &Context<'_, Self>) -> Option<AnyElement> {
         let result = self.result.as_ref()?;
-        let mut rows = div()
+        let mut meta = div()
             .flex()
-            .flex_col()
-            .gap_2()
-            .min_w_0()
-            .child(text(format!(
-                "{} rows · {} ms{}",
-                result.rows.len(),
-                result.elapsed_ms,
-                if result.truncated {
-                    " · Partial result; narrow the query or use the next table page"
-                } else {
-                    ""
-                }
-            )))
+            .flex_wrap()
+            .items_center()
+            .gap_1p5()
             .child(
                 div()
-                    .flex()
-                    .flex_wrap()
-                    .gap_2()
-                    .child(control("db-select-all", "Select all rows", false).activate(
-                        cx,
-                        |this, _, cx| {
-                            if let Some(result) = &this.result {
-                                if this.selected.len() == result.rows.len() {
-                                    this.selected.clear();
-                                } else {
-                                    this.selected = (0..result.rows.len()).collect();
-                                }
-                            }
-                            cx.notify();
-                        },
-                    ))
-                    .child(
-                        control(
-                            "db-attach",
-                            "Add selected to draft",
-                            self.selected.is_empty(),
-                        )
-                        .activate(cx, |this, _, cx| this.attach(cx)),
-                    ),
+                    .px(px(6.))
+                    .py(px(1.5))
+                    .rounded(px(4.))
+                    .bg(theme::longan_800())
+                    .text_xs()
+                    .text_color(theme::rambutan_200())
+                    .child(format!("{} rows", result.rows.len())),
+            )
+            .child(
+                div()
+                    .px(px(6.))
+                    .py(px(1.5))
+                    .rounded(px(4.))
+                    .bg(theme::longan_800())
+                    .text_xs()
+                    .text_color(theme::rambutan_300())
+                    .child(format!("{} ms", result.elapsed_ms)),
             );
+        if result.truncated {
+            meta = meta
+                .child(
+                    div()
+                        .px(px(6.))
+                        .py(px(1.5))
+                        .rounded(px(4.))
+                        .bg(theme::persimmon_500().opacity(0.16))
+                        .text_xs()
+                        .text_color(theme::persimmon_300())
+                        .child("Partial result"),
+                )
+                .child(text("Narrow the query or use the next table page."));
+        }
+        let mut rows = div().flex().flex_col().gap_2().min_w_0().child(meta).child(
+            div()
+                .flex()
+                .flex_wrap()
+                .gap_2()
+                .child(control("db-select-all", "Select all rows", false).activate(
+                    cx,
+                    |this, _, cx| {
+                        if let Some(result) = &this.result {
+                            if this.selected.len() == result.rows.len() {
+                                this.selected.clear();
+                            } else {
+                                this.selected = (0..result.rows.len()).collect();
+                            }
+                        }
+                        cx.notify();
+                    },
+                ))
+                .child(
+                    control(
+                        "db-attach",
+                        "Add selected to draft",
+                        self.selected.is_empty(),
+                    )
+                    .activate(cx, |this, _, cx| this.attach(cx)),
+                ),
+        );
         let grid_width = 156.0 + result.columns.len().to_f32_lossy() * 160.0;
         let column_count = result.columns.len() + 1;
         let row_count = result.rows.len() + 1;
@@ -803,9 +827,26 @@ impl Render for DatabasePanel {
                             .activate(cx, |this, window, cx| this.edit(None, window, cx)),
                     ),
             )
-            .child(text(
-                "Read-only · Results stay here until you attach rows. Agent access starts off.",
-            ));
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .gap_2()
+                    .child(
+                        div()
+                            .px(px(6.))
+                            .py(px(1.5))
+                            .rounded(px(4.))
+                            .bg(theme::longan_800())
+                            .text_xs()
+                            .text_color(theme::rambutan_200())
+                            .child("Read-only"),
+                    )
+                    .child(text(
+                        "Results stay here until you attach rows. Agent access starts off.",
+                    )),
+            );
         if let Some(error) = &self.error {
             body = body.child(
                 text(error.clone())

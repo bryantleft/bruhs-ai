@@ -103,7 +103,7 @@ fn timeline(
                 })
             })
             .collect();
-        return (buckets, "Rolling 24 hours · UTC".into());
+        return (buckets, "Rolling 24 hours (UTC)".into());
     }
     let Period::Days(days) = period else {
         return (vec![], String::new());
@@ -124,7 +124,7 @@ fn timeline(
         })
         .collect();
     let label = buckets.first().map_or_else(String::new, |first| {
-        format!("{} – {} · UTC", first.label, today.format("%b %-d"))
+        format!("{} – {} (UTC)", first.label, today.format("%b %-d"))
     });
     (buckets, label)
 }
@@ -557,9 +557,9 @@ fn cli_reported_costs(breakdown: &UsageHistoryBreakdown) -> impl IntoElement {
                     .items_center()
                     .gap_2()
                     .child(provider_mark(provider))
-                    .child(muted(format!(
-                        "{} · {} {}",
-                        provider.label(),
+                    .child(muted(provider.label()))
+                    .child(meta_pill(format!(
+                        "{} {}",
                         cost.runs,
                         if cost.runs == 1 { "run" } else { "runs" }
                     )))
@@ -812,7 +812,7 @@ fn time_breakdown(
     let table = div().flex().flex_col();
     let header = row()
         .text_color(theme::rambutan_400())
-        .child(date_cell(if hourly { "Hour · UTC" } else { "Day" }.into()))
+        .child(date_cell(if hourly { "Hour (UTC)" } else { "Day" }.into()))
         .when(!narrow, |el| {
             el.children(providers.iter().map(|&provider| {
                 div()

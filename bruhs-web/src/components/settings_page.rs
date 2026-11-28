@@ -62,6 +62,19 @@ pub const SECTIONS: [(&str, &str, &str); 20] = [
     ("about", "help-circle", "About"),
 ];
 
+/// Optional category heading rendered above the first section in each Settings nav group,
+/// mirroring `bruhs-desktop`'s `SettingsSection::group_heading`.
+fn section_group_heading(id: &str) -> Option<&'static str> {
+    match id {
+        "general" => Some("Workspace"),
+        "environments" => Some("Connections"),
+        "vault" => Some("Security & Apps"),
+        "recording" => Some("Meetings"),
+        "backup" => Some("System"),
+        _ => None,
+    }
+}
+
 /// Which section owns the viewport: the last one whose top is above the
 /// fold line (`top` values are relative to the scroll container's top).
 pub fn active_section(tops: &[(String, f64)], fold_px: f64) -> Option<String> {
@@ -765,7 +778,14 @@ pub fn SettingsPage() -> impl IntoView {
                     {SECTIONS.iter().enumerate().map(|(index, (id, icon, label))| {
                         let id: &'static str = id;
                         let is_on = Signal::derive(move || current.get() == id);
+                        let heading = section_group_heading(id);
+                        let heading_pad = if index == 0 { "pt-1" } else { "pt-3.5" };
                         view! {
+                            {heading.map(|title| view! {
+                                <div class=format!("px-2 {heading_pad} pb-1 text-[10px] font-semibold uppercase tracking-wider text-rambutan-500 select-none")>
+                                    {title}
+                                </div>
+                            })}
                             <button
                                 id=format!("settings-nav-{id}")
                                 type="button"

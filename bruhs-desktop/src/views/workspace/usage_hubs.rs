@@ -6,6 +6,34 @@ use bruhs_core::{
     usage_hubs::{self as api, AccountUsage, Hub, ManagementKey},
 };
 
+fn hub_pill(text: impl Into<SharedString>) -> Div {
+    div()
+        .flex()
+        .items_center()
+        .px(px(6.))
+        .py(px(1.5))
+        .rounded(px(4.))
+        .bg(theme::longan_800())
+        .text_size(px(11.))
+        .line_height(px(14.))
+        .text_color(theme::rambutan_300())
+        .child(text.into())
+}
+
+fn hub_info_pill(text: impl Into<SharedString>) -> Div {
+    div()
+        .flex()
+        .items_center()
+        .px(px(6.))
+        .py(px(1.5))
+        .rounded(px(4.))
+        .bg(theme::blueberry_500().opacity(0.14))
+        .text_size(px(11.))
+        .line_height(px(14.))
+        .text_color(theme::blueberry_300())
+        .child(text.into())
+}
+
 struct AddForm {
     url: Entity<InputState>,
     key: Entity<InputState>,
@@ -535,16 +563,17 @@ impl Workspace {
             .gap_2();
         let mut choice = None;
         if let Some(bank) = bank {
-            let mut summary = match bank.count {
+            let summary = match bank.count {
                 0 => "No reset credits banked".into(),
                 1 => "1 reset credit banked".into(),
                 n => format!("{n} reset credits banked"),
             };
+            let mut expiry_badge = None;
             if let Some(credit) = &bank.next {
                 let remaining = credit.expires_at.signed_duration_since(chrono::Utc::now());
                 if remaining > chrono::Duration::zero() {
                     let time = super::thread_details::usage::countdown(remaining.num_seconds());
-                    summary.push_str(&format!(" · next expires in {time}"));
+                    expiry_badge = Some(format!("Next expires in {time}"));
                     choice = Some(CreditChoice {
                         hub: hub.clone(),
                         account: id.to_owned(),
@@ -553,7 +582,9 @@ impl Workspace {
                     });
                 }
             }
-            line = line.child(summary);
+            line = line
+                .child(hub_pill(summary))
+                .when_some(expiry_badge, |el, badge| el.child(hub_pill(badge)));
         }
         let label = if retry.is_some() {
             "Retry reset"
@@ -644,14 +675,23 @@ impl Workspace {
     ) -> AnyElement {
         let sample = group.quota.account;
         let label = &group.readings[0].account.label;
-        let mut title = if label == sample.provider {
-            label.clone()
-        } else {
-            format!("{} · {label}", sample.provider)
-        };
+        let mut header = div().flex().flex_wrap().items_center().gap_1p5();
+        if label != sample.provider {
+            header = header.child(hub_info_pill(sample.provider.to_owned()));
+        }
+        header = header.child(
+            div()
+                .text_sm()
+                .text_color(theme::rambutan_100())
+                .child(label.clone()),
+        );
         if group.show_workspace {
-            title.push_str(" · ");
-            title.push_str(group.workspace.unwrap_or("Unspecified workspace"));
+            header = header.child(hub_pill(
+                group
+                    .workspace
+                    .unwrap_or("Unspecified workspace")
+                    .to_owned(),
+            ));
         }
         let mut sources = Vec::new();
         for reading in &group.readings {
@@ -664,18 +704,20 @@ impl Workspace {
             .id(("usage-account", index))
             .flex()
             .flex_col()
-            .gap_1()
+            .gap_1p5()
             .px_4()
             .py_2()
             .text_xs()
             .text_color(theme::rambutan_400())
+            .child(header)
             .child(
                 div()
-                    .text_sm()
-                    .text_color(theme::rambutan_100())
-                    .child(title),
-            )
-            .child(sources.join(" · "));
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .gap_1p5()
+                    .children(sources.into_iter().map(hub_pill)),
+            );
         row = match &sample.windows {
             Err(e) => row.child(e.to_string()),
             Ok(w) if w.is_empty() => row.child("No quota windows reported."),
@@ -686,9 +728,27 @@ impl Workspace {
         if sample.windows.as_ref().is_ok_and(|w| !w.is_empty()) {
             for reading in &group.readings {
                 match &reading.account.windows {
-                    Err(e) => row = row.child(format!("{} · {e}", reading.origin.label())),
+                    Err(e) => {
+                        row = row.child(
+                            div()
+                                .flex()
+                                .flex_wrap()
+                                .items_center()
+                                .gap_1p5()
+                                .child(hub_pill(reading.origin.label()))
+                                .child(e.to_string()),
+                        )
+                    }
                     Ok(w) if matches!(reading.origin, api::Origin::Device) && w.is_empty() => {
-                        row = row.child(format!("{} · No limits reported.", reading.origin.label()))
+                        row = row.child(
+                            div()
+                                .flex()
+                                .flex_wrap()
+                                .items_center()
+                                .gap_1p5()
+                                .child(hub_pill(reading.origin.label()))
+                                .child("No limits reported."),
+                        )
                     }
                     _ => {}
                 }
@@ -759,7 +819,7 @@ impl Workspace {
             rows.push(self.settings_row(
                 format!("usage-hub-{}", hub.url),
                 hub.label.clone(),
-                format!("CLI Proxy · {}", hub.url),
+                format!("CLI Proxy ({})", hub.url),
                 remove,
             ));
             let status = match state.reports.get(&hub.url) {
@@ -793,9 +853,14 @@ impl Workspace {
                 div()
                     .px_4()
                     .py_2()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .gap_2()
                     .text_xs()
                     .text_color(theme::rambutan_400())
-                    .child(format!("{name} · {status}"))
+                    .child(hub_pill(name.clone()))
+                    .child(status.to_owned())
                     .into_any_element(),
             );
         }
@@ -820,10 +885,15 @@ impl Workspace {
                     .flex()
                     .flex_col()
                     .gap_1()
-                    .child(div().text_sm().child(format!(
-                        "{} · {}",
-                        action.choice.hub.label, action.choice.label
-                    )))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_wrap()
+                            .items_center()
+                            .gap_1p5()
+                            .child(hub_pill(action.choice.hub.label.clone()))
+                            .child(div().text_sm().child(action.choice.label.clone())),
+                    )
                     .child(self.credit_controls(
                         &action.choice.hub,
                         &action.choice.account,
@@ -985,7 +1055,16 @@ impl Workspace {
                 )
             }
             Dialog::Redeem(choice) => {
-                body=body.child(div().text_sm().child(format!("{} · {}", choice.hub.label,choice.label)))
+                body = body
+                    .child(
+                        div()
+                            .flex()
+                            .flex_wrap()
+                            .items_center()
+                            .gap_1p5()
+                            .child(hub_pill(choice.hub.label.clone()))
+                            .child(div().text_sm().child(choice.label.clone())),
+                    )
                     .child(div().text_sm().text_color(theme::rambutan_400()).child("Using one credit clears this account’s current rate-limit windows. This action is permanent."));
                 (
                     "Use a reset credit?".into(),

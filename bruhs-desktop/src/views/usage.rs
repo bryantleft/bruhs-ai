@@ -151,7 +151,7 @@ impl HistoryData {
                 );
                 data.report = snapshot.into();
             }
-            Some(Err(error)) => data.notices.push(format!("{LOCAL} · {error}")),
+            Some(Err(error)) => data.notices.push(format!("{LOCAL}: {error}")),
             None => {}
         }
         match linked {
@@ -161,7 +161,7 @@ impl HistoryData {
                     selected.filter(|name| *name != LOCAL && linked.reports.is_empty())
                 {
                     data.notices.push(format!(
-                        "{name} · Cost and token history isn’t shared with this computer."
+                        "{name}: Cost and token history isn’t shared with this computer."
                     ));
                 }
                 for (name, report) in linked.reports {
@@ -170,7 +170,7 @@ impl HistoryData {
                             data.has_source = true;
                             data.report.merge(report);
                         }
-                        Err(error) => data.notices.push(format!("{name} · {error}")),
+                        Err(error) => data.notices.push(format!("{name}: {error}")),
                     }
                 }
             }
@@ -808,6 +808,34 @@ fn muted(text: impl Into<SharedString>) -> Div {
         .text_size(px(12.))
         .line_height(px(16.))
         .text_color(theme::rambutan_400())
+        .child(text.into())
+}
+
+fn meta_pill(text: impl Into<SharedString>) -> Div {
+    div()
+        .flex()
+        .items_center()
+        .px(px(6.))
+        .py(px(1.5))
+        .rounded(px(4.))
+        .bg(theme::longan_800())
+        .text_size(px(11.))
+        .line_height(px(14.))
+        .text_color(theme::rambutan_300())
+        .child(text.into())
+}
+
+fn info_pill(text: impl Into<SharedString>) -> Div {
+    div()
+        .flex()
+        .items_center()
+        .px(px(6.))
+        .py(px(1.5))
+        .rounded(px(4.))
+        .bg(theme::blueberry_500().opacity(0.14))
+        .text_size(px(11.))
+        .line_height(px(14.))
+        .text_color(theme::blueberry_300())
         .child(text.into())
 }
 
