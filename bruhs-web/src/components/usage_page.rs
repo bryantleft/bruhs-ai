@@ -415,7 +415,7 @@ pub fn UsagePage() -> impl IntoView {
     view! {
         <div
             data-testid="usage-page"
-            class="flex min-h-0 flex-1 flex-col overflow-y-auto bg-longan-950 px-6 py-6"
+            class="flex min-h-0 flex-1 flex-col overflow-y-auto bg-longan-950 px-4 py-4 sm:px-6 sm:py-6"
         >
             <div class="mx-auto flex w-full max-w-5xl flex-col gap-5">
                 // Page header
@@ -449,9 +449,9 @@ pub fn UsagePage() -> impl IntoView {
                 <Show when=move || error_banner.get().is_some()>
                     <div
                         role="status"
-                        class="flex items-center gap-2.5 rounded-lychee bg-longan-900 px-4 py-3 text-label-sm text-rambutan-300 inset-ring inset-ring-persimmon-500/25"
+                        class="flex items-start gap-2.5 rounded-lychee bg-longan-900 px-4 py-3 text-label-sm text-rambutan-300 inset-ring inset-ring-persimmon-500/25"
                     >
-                        <Icon name="alert-triangle" size=15 class="shrink-0 text-persimmon-400" />
+                        <Icon name="alert-triangle" size=15 class="mt-[2px] shrink-0 text-persimmon-400" />
                         <span>{move || error_banner.get().unwrap_or_default()}</span>
                     </div>
                 </Show>
@@ -548,7 +548,7 @@ pub fn UsagePage() -> impl IntoView {
                 <div
                     role="tablist"
                     aria-label="Usage views"
-                    class="flex items-center gap-1 border-b border-longan-800/80 pb-2"
+                    class="flex items-center gap-1 overflow-x-auto border-b border-longan-800/80 pb-2"
                 >
                     {UsageTab::ALL.into_iter().map(|tab| {
                         let is_active = Signal::derive(move || active_tab.get() == tab);
@@ -559,7 +559,7 @@ pub fn UsagePage() -> impl IntoView {
                                 data-testid=tab.test_id()
                                 aria-selected=move || is_active.get().to_string()
                                 class=move || format!(
-                                    "rounded-grape px-3 py-1.5 text-label-sm font-medium transition-colors cursor-pointer focus-visible:outline-1 focus-visible:outline-persimmon-400 {}",
+                                    "shrink-0 whitespace-nowrap rounded-grape px-3 py-1.5 text-label-sm font-medium transition-colors cursor-pointer focus-visible:outline-1 focus-visible:outline-persimmon-400 {}",
                                     if is_active.get() {
                                         "bg-longan-800/80 text-rambutan-100"
                                     } else {

@@ -1260,7 +1260,7 @@ fn thread_details_measures_the_selected_checkout(cx: &mut gpui::TestAppContext) 
     workspace.update_in(cx, |w, _, cx| {
         let (id, _, result) = w.details.last_measurement().unwrap();
         assert_eq!(id, &code);
-        assert!(result.contains("No active local CLI") && result.contains("Checkout size ·"));
+        assert!(result.contains("No active local CLI") && result.contains("Checkout size:"));
         w.select_thread_by_id(&general, cx);
     });
     cx.run_until_parked();

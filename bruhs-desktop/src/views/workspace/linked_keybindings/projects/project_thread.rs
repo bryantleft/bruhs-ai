@@ -636,7 +636,7 @@ impl Workspace {
         let Destination::Ssh { host, ssh_port, .. } = peer.destination() else {
             return;
         };
-        let title = format!("SSH · {}", peer.name());
+        let title = format!("SSH ({})", peer.name());
         self.open_terminal_view(&OpenTerminalView, window, cx);
         self.terminal_panel.update(cx, |panel, cx| {
             panel.open_ssh(host, ssh_port, path.to_owned(), title, window, cx);
@@ -901,8 +901,20 @@ impl Workspace {
                                     div()
                                         .min_w_0()
                                         .flex_1()
-                                        .truncate()
-                                        .child(format!("{host_name} · {project}")),
+                                        .flex()
+                                        .items_center()
+                                        .gap_1p5()
+                                        .child(
+                                            div()
+                                                .flex_shrink_0()
+                                                .px(px(5.0))
+                                                .py(px(1.0))
+                                                .rounded(px(4.0))
+                                                .bg(theme::longan_800())
+                                                .text_color(theme::rambutan_300())
+                                                .child(host_name),
+                                        )
+                                        .child(div().min_w_0().truncate().child(project)),
                                 )
                                 .child(div().flex_shrink_0().child(age)),
                         )
@@ -2200,15 +2212,22 @@ impl Render for Composer {
             .when_some(self.checkout.as_ref(), |el, checkout| {
                 let label = bruhs_models::agent::model_label(&checkout.model);
                 let provider = bruhs_models::agent::AgentProvider::for_model(&checkout.model);
-                let el = el
-                    .child(div().text_color(theme::rambutan_500()).child("·"))
-                    .child(
-                        checkout
-                            .branch
-                            .as_deref()
-                            .unwrap_or("No active branch")
-                            .to_owned(),
-                    );
+                let el = el.child(
+                    div()
+                        .px(px(6.0))
+                        .py(px(1.5))
+                        .rounded(px(4.0))
+                        .bg(theme::longan_800())
+                        .text_xs()
+                        .text_color(theme::rambutan_300())
+                        .child(
+                            checkout
+                                .branch
+                                .as_deref()
+                                .unwrap_or("No active branch")
+                                .to_owned(),
+                        ),
+                );
                 let model = div()
                     .flex()
                     .items_center()

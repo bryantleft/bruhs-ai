@@ -160,10 +160,10 @@ pub(super) fn header(
     let inspector = &panel.inspector;
     let picking = inspector.picking;
     let status = if picking {
-        "Select an element · Esc to cancel".into()
+        "Select an element (Esc to cancel)".into()
     } else if let Some(role) = inspector.selected {
         format!(
-            "{} · {} {}",
+            "{} ({} {})",
             label(role, advanced),
             inspector.count,
             if inspector.count == 1 { "use" } else { "uses" }

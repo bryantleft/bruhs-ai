@@ -570,7 +570,9 @@ impl Workspace {
             .take(TASK_LIST_PAGE_SIZE)
             .map(|item| {
                 let id = item.id.clone();
-                let title = format!("{} · {}", item.title, item.status.label());
+                let item_title = item.title.clone();
+                let status_label = item.status.label();
+                let aria = format!("{item_title} ({status_label})");
                 web_button(
                     SharedString::from(format!("meeting-task-{}", item.id)),
                     WebButtonVariant::Ghost,
@@ -578,11 +580,23 @@ impl Workspace {
                     ButtonState::Enabled,
                 )
                 .debug_selector(|| "desktop-meeting-linked-task".into())
-                .aria_label(title.clone())
+                .aria_label(aria)
                 .w_full()
                 .min_w_0()
-                .justify_start()
-                .child(div().min_w_0().text_ellipsis().child(title))
+                .justify_between()
+                .gap_2()
+                .child(div().min_w_0().flex_1().text_ellipsis().child(item_title))
+                .child(
+                    div()
+                        .flex_shrink_0()
+                        .px(px(6.))
+                        .py(px(1.5))
+                        .rounded(px(4.))
+                        .bg(theme::longan_800())
+                        .text_xs()
+                        .text_color(theme::rambutan_300())
+                        .child(status_label),
+                )
                 .map(|el| {
                     on_press_view(el, cx, move |this, window, cx| {
                         this.active_view = AppView::Tasks;

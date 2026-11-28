@@ -340,8 +340,8 @@ impl Workspace {
         };
         let summary = match count {
             0 => origin.to_owned(),
-            1 => format!("{origin} · 1 project override"),
-            _ => format!("{origin} · {count} project overrides"),
+            1 => format!("{origin} (1 project override)"),
+            _ => format!("{origin} ({count} project overrides)"),
         };
         let open = self.settings_open_dropdown() == Some(row);
         let bounds = Rc::new(std::cell::Cell::new(Bounds::default()));

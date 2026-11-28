@@ -769,9 +769,29 @@ impl Workspace {
                             .child(agent.name.clone())
                             .child(
                                 div()
+                                    .flex()
+                                    .flex_wrap()
+                                    .items_center()
+                                    .gap_1p5()
                                     .text_xs()
-                                    .text_color(theme::rambutan_400())
-                                    .child(format!("v{} · {}", agent.version, agent.method())),
+                                    .child(
+                                        div()
+                                            .px(px(6.))
+                                            .py(px(1.5))
+                                            .rounded(px(4.))
+                                            .bg(theme::longan_800())
+                                            .text_color(theme::rambutan_200())
+                                            .child(format!("v{}", agent.version)),
+                                    )
+                                    .child(
+                                        div()
+                                            .px(px(6.))
+                                            .py(px(1.5))
+                                            .rounded(px(4.))
+                                            .bg(theme::longan_800())
+                                            .text_color(theme::rambutan_400())
+                                            .child(agent.method()),
+                                    ),
                             ),
                     );
                 }
@@ -824,10 +844,41 @@ impl Workspace {
             }
             if e.page == Page::Edit {
                 if let Some(origin) = e.original.as_ref().and_then(|i| i.registry.as_ref()) {
-                    body = body.child(div().text_sm().child(format!(
-                        "ACP Registry · {} · v{}",
-                        origin.agent_id, origin.version
-                    )));
+                    body = body.child(
+                        div()
+                            .flex()
+                            .flex_wrap()
+                            .items_center()
+                            .gap_1p5()
+                            .text_xs()
+                            .child(
+                                div()
+                                    .px(px(6.))
+                                    .py(px(1.5))
+                                    .rounded(px(4.))
+                                    .bg(theme::blueberry_500().opacity(0.14))
+                                    .text_color(theme::blueberry_300())
+                                    .child("ACP Registry"),
+                            )
+                            .child(
+                                div()
+                                    .px(px(6.))
+                                    .py(px(1.5))
+                                    .rounded(px(4.))
+                                    .bg(theme::longan_800())
+                                    .text_color(theme::rambutan_200())
+                                    .child(origin.agent_id.clone()),
+                            )
+                            .child(
+                                div()
+                                    .px(px(6.))
+                                    .py(px(1.5))
+                                    .rounded(px(4.))
+                                    .bg(theme::longan_800())
+                                    .text_color(theme::rambutan_300())
+                                    .child(format!("v{}", origin.version)),
+                            ),
+                    );
                 }
             }
             if e.page == Page::Edit && e.original.as_ref().is_some_and(|i| i.registry.is_some()) {

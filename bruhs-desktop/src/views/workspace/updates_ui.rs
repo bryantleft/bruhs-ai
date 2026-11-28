@@ -57,7 +57,7 @@ impl AppInstall {
         };
         Some(match progress {
             StageProgress::Downloading(Some(percent)) => {
-                format!("Downloading v{version} · {percent}%")
+                format!("Downloading v{version} ({percent}%)")
             }
             StageProgress::Downloading(None) => format!("Downloading v{version}…"),
             StageProgress::Verifying => format!("Verifying v{version}…"),
@@ -1623,7 +1623,7 @@ impl Workspace {
                     if row.target().is_some() {
                         registry_status(row)
                     } else {
-                        format!("ACP Registry · {}", row.version())
+                        format!("ACP Registry ({})", row.version())
                     }
                 });
             rows.push(self.settings_row(
@@ -2223,7 +2223,7 @@ fn registry_status(row: &registry::Installed) -> String {
     match &row.state {
         registry::State::Update(agent) => format!("{} → {}", row.version(), agent.version),
         registry::State::Repair(_) => {
-            format!("{} · Launcher missing or unavailable", row.version())
+            format!("{} — Launcher missing or unavailable", row.version())
         }
         registry::State::Current => "Up to date".into(),
         registry::State::Installed => "Installed".into(),

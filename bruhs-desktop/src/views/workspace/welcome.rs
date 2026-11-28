@@ -14,7 +14,7 @@ impl Workspace {
                         .map(|v| format!("{} {v}", p.provider.label()))
                 })
                 .collect::<Vec<_>>()
-                .join(" · ")
+                .join(", ")
         });
         let description = match providers.as_deref() {
             Some("") => "Choose a coding agent for this machine.",

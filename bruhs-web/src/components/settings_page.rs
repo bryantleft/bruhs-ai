@@ -34,13 +34,17 @@ use crate::ui::{Breadcrumb, BreadcrumbSep, Dropdown, DropdownOption, Icon, Switc
 mod environment_parity;
 mod trusted_folders;
 mod web_parity_sections;
+mod workspace_parity_sections;
 use environment_parity::{load_labs_flags, DevicesSettings, EnvironmentsSettings, LabsSettings};
 use trusted_folders::TrustedFolders;
 use web_parity_sections::{AccessSettings, BrowserSettings, ProvidersAndVoiceSettings};
+use workspace_parity_sections::{AppearanceSettings, ChatAndDiffsSettings, DiagnosticsSettings};
 
 /// `(id, icon, label)` for the section nav, in page order.
-pub const SECTIONS: [(&str, &str, &str); 20] = [
+pub const SECTIONS: [(&str, &str, &str); 23] = [
     ("general", "settings", "General"),
+    ("appearance", "sun", "Appearance"),
+    ("chat-diffs", "message-square", "Chat & Diffs"),
     ("updates", "download", "Updates"),
     ("beta", "activity", "Beta"),
     ("environments", "server", "Environments"),
@@ -59,6 +63,7 @@ pub const SECTIONS: [(&str, &str, &str); 20] = [
     ("people", "book-open", "People"),
     ("backup", "archive", BACKUP_TITLE),
     ("keyboard", "keyboard", "Keybindings"),
+    ("diagnostics", "activity", "Diagnostics"),
     ("about", "help-circle", "About"),
 ];
 
@@ -807,6 +812,34 @@ pub fn SettingsPage() -> impl IntoView {
                     <Icon name="x" size=16 />
                 </button>
             </header>
+            <div class="flex items-center gap-2 border-b border-longan-800/60 bg-longan-950 px-4 py-2 md:hidden">
+                <span class="shrink-0 text-[11px] font-medium uppercase tracking-wider text-rambutan-500">
+                    "Section"
+                </span>
+                <div class="min-w-0 flex-1">
+                    <Dropdown
+                        options=Signal::derive(|| {
+                            SECTIONS
+                                .iter()
+                                .map(|&(id, _, label)| {
+                                    DropdownOption::new(
+                                        id,
+                                        format!("{} / {label}", section_group_name(id)),
+                                    )
+                                })
+                                .collect::<Vec<_>>()
+                        })
+                        value=Signal::derive(move || current.get())
+                        on_change=Callback::new(move |val: String| {
+                            if let Some(&(id, _, _)) = SECTIONS.iter().find(|(id, _, _)| *id == val) {
+                                jump(id);
+                            }
+                        })
+                        label="Jump to settings section"
+                        class="w-full"
+                    />
+                </div>
+            </div>
             <div class="flex min-h-0 flex-1">
                 <nav
                     aria-label="Settings sections"
@@ -929,10 +962,12 @@ pub fn SettingsPage() -> impl IntoView {
                     class="min-h-0 flex-1 overflow-y-auto focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-persimmon-400"
                     on:scroll=on_scroll
                 >
-                    <div class="mx-auto flex w-full max-w-3xl flex-col gap-6 px-5 py-5 md:px-6">
+                    <div class="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-4 sm:px-5 sm:py-5 md:px-6">
                         <SettingsSection id="general" title="General">
                             <GeneralSettings />
                         </SettingsSection>
+                        <AppearanceSettings />
+                        <ChatAndDiffsSettings />
                         <SettingsSection id="updates" title="Updates">
                             <crate::components::updates::UpdatesSettings />
                         </SettingsSection>
@@ -975,6 +1010,7 @@ pub fn SettingsPage() -> impl IntoView {
                         <SettingsSection id="keyboard" title="Keybindings" description="Some keys are reserved by your browser.">
                             <KeyboardSettings />
                         </SettingsSection>
+                        <DiagnosticsSettings />
                         <SettingsSection id="about" title="About">
                             <AboutSettings />
                         </SettingsSection>
@@ -1005,23 +1041,26 @@ mod tests {
 
     #[test]
     fn nav_and_shortcut_tables_are_well_formed() {
-        assert_eq!(SECTIONS.len(), 20);
-        assert_eq!(SECTIONS[1].0, "updates");
-        assert_eq!(SECTIONS[3].0, "environments");
-        assert_eq!(SECTIONS[4].0, "devices");
-        assert_eq!(SECTIONS[5].0, "access");
-        assert_eq!(SECTIONS[6].0, "browser");
-        assert_eq!(SECTIONS[7].0, "providers-voice");
-        assert_eq!(SECTIONS[8].0, "labs");
+        assert_eq!(SECTIONS.len(), 23);
+        assert_eq!(SECTIONS[1].0, "appearance");
+        assert_eq!(SECTIONS[2].0, "chat-diffs");
+        assert_eq!(SECTIONS[3].0, "updates");
+        assert_eq!(SECTIONS[5].0, "environments");
+        assert_eq!(SECTIONS[6].0, "devices");
+        assert_eq!(SECTIONS[7].0, "access");
+        assert_eq!(SECTIONS[8].0, "browser");
+        assert_eq!(SECTIONS[9].0, "providers-voice");
+        assert_eq!(SECTIONS[10].0, "labs");
         assert_eq!(
-            SECTIONS[9],
+            SECTIONS[11],
             ("vault", "shield", bruhs_models::vault::VAULT_TITLE)
         );
         assert_eq!(
-            SECTIONS[11],
+            SECTIONS[13],
             ("apps", "globe", bruhs_models::apps::APPS_TITLE)
         );
-        assert_eq!(SECTIONS[18].2, "Keybindings");
+        assert_eq!(SECTIONS[20].2, "Keybindings");
+        assert_eq!(SECTIONS[21].0, "diagnostics");
         let rules = bruhs_models::logic::keybindings::default_keybindings();
         assert!(rules.iter().all(|rule| {
             !rule.command.is_empty()

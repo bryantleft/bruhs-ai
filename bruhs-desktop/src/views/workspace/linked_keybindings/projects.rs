@@ -154,7 +154,7 @@ impl LinkedProjects {
                 }
                 _ => "Could not save the project name.",
             };
-            Err(format!("{} · {problem}", host.name()))
+            Err(format!("{}: {problem}", host.name()))
         })
     }
 
@@ -802,7 +802,7 @@ impl Workspace {
         let summary = if status.is_empty() {
             checkout_count(count, "linked")
         } else {
-            status.join(" · ")
+            status.join("; ")
         };
         let mut rows = Vec::new();
         if !state.hosts.is_empty() {

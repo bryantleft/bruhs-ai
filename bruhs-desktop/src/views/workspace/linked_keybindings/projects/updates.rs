@@ -122,7 +122,7 @@ impl LinkedProjects {
                 } else {
                     return None;
                 };
-                Some(format!("{} · {why}", h.name()))
+                Some(format!("{}: {why}", h.name()))
             })
             .collect()
     }
@@ -355,7 +355,7 @@ impl Workspace {
                                 format!("{a} → {b}")
                             }
                             (Some(a), _, ProviderUpdateState::UpToDate) => {
-                                format!("{a} · Up to date")
+                                format!("{a} (Up to date)")
                             }
                             (Some(a), _, _) => a.clone(),
                             _ => String::new(),

@@ -357,7 +357,7 @@ impl PaletteItem {
     pub(super) fn hint(&self) -> String {
         match self {
             Self::Action(action) => action.hint.to_string(),
-            Self::LinkedProject(p) => format!("{} · {}", p.environment, p.path),
+            Self::LinkedProject(p) => format!("{}: {}", p.environment, p.path),
             Self::Project { path, .. } => path.clone(),
             Self::Thread { hint, .. } | Self::LinkedThread { hint, .. } => hint.clone(),
             Self::Server { command, .. } => command.clone(),
@@ -932,7 +932,7 @@ impl Workspace {
                                     host,
                                     id: thread.id.clone(),
                                     title: thread.title.clone(),
-                                    hint: format!("{name} · {}", thread.checkout.path),
+                                    hint: format!("{name}: {}", thread.checkout.path),
                                 })
                             })
                             .take(PALETTE_THREAD_LIMIT_MIXED),

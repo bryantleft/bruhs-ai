@@ -512,12 +512,12 @@ impl Workspace {
                     } else {
                         "View in Settings"
                     };
-                    format!("{action} · {} · {}", project.environment, project.path)
+                    format!("{action} — {} ({})", project.environment, project.path)
                 } else {
                     project.path.clone()
                 };
                 let display = if project.has_custom_name {
-                    format!("{} · {display}", project.name)
+                    format!("{}: {display}", project.name)
                 } else {
                     display
                 };

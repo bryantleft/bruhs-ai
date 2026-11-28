@@ -621,9 +621,9 @@ impl Workspace {
                     || "\nCheckout size unavailable".to_owned(),
                     |n| {
                         if n < 1024 {
-                            format!("\nCheckout size · {n} KiB")
+                            format!("\nCheckout size: {n} KiB")
                         } else {
-                            format!("\nCheckout size · {:.1} MiB", n.to_f64_lossy() / 1024.)
+                            format!("\nCheckout size: {:.1} MiB", n.to_f64_lossy() / 1024.)
                         }
                     },
                 ));

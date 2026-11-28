@@ -486,6 +486,61 @@ impl ApiClientPanel {
     }
     fn render_response(&self, cx: &Context<'_, Self>) -> Option<Div> {
         let response = self.response.as_ref()?;
+        let mut meta = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap_1p5()
+            .child(
+                div()
+                    .px(px(6.))
+                    .py(px(1.5))
+                    .rounded(px(4.))
+                    .bg(if response.status < 400 {
+                        theme::pandan_500().opacity(0.14)
+                    } else {
+                        theme::lychee_500().opacity(0.16)
+                    })
+                    .text_xs()
+                    .text_color(if response.status < 400 {
+                        theme::pandan_300()
+                    } else {
+                        theme::lychee_300()
+                    })
+                    .child(format!("HTTP {}", response.status)),
+            )
+            .child(
+                div()
+                    .px(px(6.))
+                    .py(px(1.5))
+                    .rounded(px(4.))
+                    .bg(theme::longan_800())
+                    .text_xs()
+                    .text_color(theme::rambutan_300())
+                    .child(format!("{} ms", response.elapsed_ms)),
+            )
+            .child(
+                div()
+                    .px(px(6.))
+                    .py(px(1.5))
+                    .rounded(px(4.))
+                    .bg(theme::longan_800())
+                    .text_xs()
+                    .text_color(theme::rambutan_300())
+                    .child(format!("{} bytes", response.size_bytes)),
+            );
+        if response.redacted {
+            meta = meta.child(
+                div()
+                    .px(px(6.))
+                    .py(px(1.5))
+                    .rounded(px(4.))
+                    .bg(theme::persimmon_500().opacity(0.16))
+                    .text_xs()
+                    .text_color(theme::persimmon_300())
+                    .child("Credentials redacted"),
+            );
+        }
         let mut section = div()
             .min_w_0()
             .w_full()
@@ -495,17 +550,7 @@ impl ApiClientPanel {
             .pt_3()
             .border_t_1()
             .border_color(theme::longan_700())
-            .child(text(format!(
-                "HTTP {} · {} ms · {} bytes{}",
-                response.status,
-                response.elapsed_ms,
-                response.size_bytes,
-                if response.redacted {
-                    " · credentials redacted"
-                } else {
-                    ""
-                }
-            )))
+            .child(meta)
             .child(text(
                 "Response from the last send. HTML is displayed as text.",
             ));

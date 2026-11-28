@@ -444,7 +444,7 @@ impl Workspace {
                                     {
                                         "Connected"
                                     } else {
-                                        "Connected · Read only"
+                                        "Connected (Read only)"
                                     },
                                 ),
                         )
@@ -529,7 +529,7 @@ impl Workspace {
             } else if host.data.schedules_allowed != Some(false) {
                 Some("Loading scheduled tasks…")
             } else {
-                Some("Link a Projects · Read scheduled tasks token in Environments to view tasks on this host.")
+                Some("Link a Projects / Read scheduled tasks token in Environments to view tasks on this host.")
             };
             if let Some(status) = status {
                 rows.push(

@@ -81,10 +81,35 @@ impl Targets {
             .flex()
             .flex_col()
             .gap_2()
-            .child(meta(match &self.version {
-                Some(v) => format!("Bruhs v{v} · {count} {noun}"),
-                None => format!("{count} {noun}"),
-            }))
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .gap_1p5()
+                    .when_some(self.version.as_ref(), |el, v| {
+                        el.child(
+                            div()
+                                .px(px(6.))
+                                .py(px(1.5))
+                                .rounded(px(4.))
+                                .bg(theme::blueberry_500().opacity(0.14))
+                                .text_xs()
+                                .text_color(theme::blueberry_300())
+                                .child(format!("Bruhs v{v}")),
+                        )
+                    })
+                    .child(
+                        div()
+                            .px(px(6.))
+                            .py(px(1.5))
+                            .rounded(px(4.))
+                            .bg(theme::longan_800())
+                            .text_xs()
+                            .text_color(theme::rambutan_300())
+                            .child(format!("{count} {noun}")),
+                    ),
+            )
             .child(
                 div()
                     .id("combined-update-table")
@@ -545,7 +570,7 @@ impl Workspace {
                 .progress_label()
                 .unwrap_or_else(|| "Preparing restart…".into())
         } else {
-            format!("Providers · {} of {}", run.completed(), run.total)
+            format!("Providers ({} of {})", run.completed(), run.total)
         };
         let later = run.seconds.is_some();
         pill("desktop-sidebar-update", tone_info())

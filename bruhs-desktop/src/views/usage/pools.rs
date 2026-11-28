@@ -67,7 +67,7 @@ fn window_key(window: &QuotaWindow, provider: &str) -> (Kind, String, String) {
         if let Some(first) = model.get_mut(..1) {
             first.make_ascii_uppercase();
         }
-        format!("Weekly · {model}")
+        format!("Weekly ({model})")
     } else {
         let mut label = window.name.replace('_', " ");
         if let Some(first) = label.get_mut(..1) {
