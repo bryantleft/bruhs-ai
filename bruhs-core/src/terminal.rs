@@ -272,6 +272,28 @@ impl TerminalManager {
         self.create_command(spec, None, None)
     }
 
+    /// Open a fresh shell with a reviewable line of input. Only the user
+    /// supplies the Enter key. Never append this text to an existing session.
+    pub fn create_prefilled(
+        &self,
+        spec: TerminalSpec,
+        command: &str,
+    ) -> Result<TerminalInfo, TerminalError> {
+        if command.is_empty() || command.chars().any(char::is_control) {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "Terminal prefill must be one line of plain text.",
+            )
+            .into());
+        }
+        let info = self.create(spec)?;
+        if let Err(error) = self.write(&info.id, command.as_bytes()) {
+            self.close(&info.id);
+            return Err(error);
+        }
+        Ok(info)
+    }
+
     /// Run OpenSSH in the same PTY used by a local terminal. The checkout is
     /// a remote shell argument and is never used as the local working directory.
     #[cfg(unix)]
@@ -692,6 +714,31 @@ mod tests {
             .unwrap_err();
         assert!(matches!(err, TerminalError::MissingCwd(_)), "{err}");
         assert!(manager.list().is_empty());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn prefilled_shell_waits_for_enter() {
+        let dir = tempfile::tempdir().unwrap();
+        let manager = TerminalManager::new();
+        let spec = sh_spec(dir.path());
+        assert!(manager
+            .create_prefilled(spec.clone(), "echo execute\r")
+            .is_err());
+        assert!(manager.list().is_empty());
+
+        let command = "printf 'bruhs-setup-%s\\n' 42";
+        let info = manager.create_prefilled(spec, command).unwrap();
+        let replay =
+            || String::from_utf8_lossy(&manager.attach(&info.id).unwrap().replay).into_owned();
+        wait_for(|| replay().contains(command), "prefilled input");
+        assert!(!replay().contains("bruhs-setup-42"));
+        manager.write(&info.id, b"\r").unwrap();
+        wait_for(
+            || replay().contains("bruhs-setup-42"),
+            "output after pressing Enter",
+        );
+        assert!(manager.close(&info.id));
     }
 
     #[test]

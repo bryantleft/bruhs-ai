@@ -23,6 +23,8 @@ use axum::response::Response;
 use axum::Json;
 use bruhs_core::terminal::{TerminalError, TerminalInfo, TerminalManager, TerminalSpec};
 use bruhs_core::AppState;
+use bruhs_models::agent::AgentProvider;
+use bruhs_models::logic::cli_login::{CliSetup, CliSetupStep};
 use flate2::{write::GzEncoder, Compression};
 use futures_util::{SinkExt, StreamExt};
 use serde::{Deserialize, Serialize};
@@ -110,25 +112,43 @@ pub struct CreateSessionBody {
     pub cols: Option<u16>,
     #[serde(default)]
     pub rows: Option<u16>,
+    /// Prefill the installer for a managed CLI in this new shell.
+    pub setup_provider: Option<AgentProvider>,
 }
 
 pub async fn create_session(
     State(state): State<Arc<AppState>>,
     Json(body): Json<CreateSessionBody>,
 ) -> Result<(StatusCode, Json<TerminalInfo>), AppError> {
+    let setup = body
+        .setup_provider
+        .map(|provider| {
+            let command = CliSetup::for_provider(provider)
+                .and_then(|setup| CliSetupStep::Install.command(setup))
+                .ok_or_else(|| AppError::BadRequest("This CLI uses its own installer.".into()))?;
+            Ok::<_, AppError>((format!("{} setup", provider.label()), command))
+        })
+        .transpose()?;
     let cwd = match body.cwd.filter(|c| !c.trim().is_empty()) {
         Some(c) => Some(HomePath::resolve(&c).await?.into_path_buf()),
         None => None,
     };
     let manager = state.terminals().clone();
     let info = tokio::task::spawn_blocking(move || {
-        manager.create(TerminalSpec {
+        let mut spec = TerminalSpec {
             cwd,
             title: body.title,
             project_name: body.project_name,
             cols: body.cols,
             rows: body.rows,
-        })
+        };
+        match setup {
+            Some((title, command)) => {
+                spec.title = Some(title);
+                manager.create_prefilled(spec, &command)
+            }
+            None => manager.create(spec),
+        }
     })
     .await
     .map_err(|error| AppError::internal_in("terminal launch failed", error))?

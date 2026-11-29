@@ -4,10 +4,9 @@ use axum::extract::{rejection::PathRejection, Path};
 use axum::Json;
 use bruhs_models::agent::AgentProvider;
 use bruhs_models::logic::cli_login::{
-    codex_login_status, says_logged_out, unrecognized_status, CliLogin,
+    codex_login_status, says_logged_out, unrecognized_status, AuthStatus, CliLogin,
 };
 use bruhs_models::runtime_models::RuntimeModels;
-use serde::Serialize;
 use serde_json::Value;
 
 use crate::error::AppError;
@@ -16,31 +15,6 @@ use crate::routes::cli;
 /// `claude auth status` / `codex login status` answer at once; a CLI that
 /// takes longer is stuck and is killed.
 const STATUS_TIMEOUT: Duration = Duration::from_secs(15);
-
-#[derive(Debug, Serialize, Default)]
-pub struct AuthStatus {
-    pub authenticated: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub user: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub subscription_type: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub auth_method: Option<String>,
-    /// Set when the status could not be determined (as opposed to a clear
-    /// "not logged in").
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub error: Option<String>,
-}
-
-impl AuthStatus {
-    fn unknown(error: impl Into<String>) -> Self {
-        Self {
-            authenticated: false,
-            error: Some(error.into()),
-            ..Default::default()
-        }
-    }
-}
 
 /// GET /api/agent/auth — Claude status (kept for backward compatibility).
 pub async fn get_auth() -> Json<AuthStatus> {
@@ -85,7 +59,12 @@ async fn auth_status(provider: AgentProvider) -> AuthStatus {
     };
     let output = match cli::run(cli::cli_name(provider), program, args, STATUS_TIMEOUT).await {
         Ok(output) => output,
-        Err(error) => return AuthStatus::unknown(error.to_string()),
+        Err(error) => {
+            return AuthStatus {
+                cli_missing: matches!(error, cli::CliError::NotFound(..)),
+                ..AuthStatus::unknown(error.to_string())
+            };
+        }
     };
     let stdout = String::from_utf8_lossy(&output.stdout);
     let stderr = String::from_utf8_lossy(&output.stderr);
@@ -160,7 +139,7 @@ fn parse_claude_json(exit_ok: bool, value: &Value, stderr: &str) -> AuthStatus {
         user: text(&["user", "email", "account"]),
         subscription_type: text(&["subscription_type", "subscriptionType", "plan"]),
         auth_method: text(&["auth_method", "authMethod"]),
-        error: None,
+        ..AuthStatus::default()
     }
 }
 
