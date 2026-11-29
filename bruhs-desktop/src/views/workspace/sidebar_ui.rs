@@ -804,6 +804,7 @@ impl Workspace {
             .child(
                 div()
                     .text_size(px(SIDEBAR_BRAND_TEXT_PX))
+                    .line_height(px(SIDEBAR_BRAND_TEXT_PX))
                     .text_color(theme::rambutan_100())
                     .child(SIDEBAR_BRAND_LABEL),
             )

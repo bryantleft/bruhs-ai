@@ -1536,18 +1536,19 @@ pub fn Sidebar() -> impl IntoView {
             aria-label="Threads"
             tabindex="-1"
             data-workspace-focus="sidebar"
-            class="flex h-full w-[248px] shrink-0 flex-col bg-longan-900 inset-ring inset-ring-white/5 text-rambutan-300 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-persimmon-400"
+            class="flex h-full w-[248px] shrink-0 flex-col border-r border-longan-800/60 bg-longan-900 text-rambutan-300 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-persimmon-400"
         >
-            // Chrome header
-            <div class="flex h-11 shrink-0 items-center gap-2 px-4">
+            // Chrome header — aligns height, optical centerline, and bottom hairline with WorkspaceNavigation.
+            <div class="relative flex h-11 shrink-0 items-center gap-2 px-4">
+                <span aria-hidden="true" class="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-longan-800/50"></span>
                 <img src="/bruhs.svg" alt="" aria-hidden="true" class="bruhs-brand-logo" />
-                <span class="text-label text-rambutan-100">"bruhs"</span>
+                <span class="translate-y-[0.5px] text-label leading-none text-rambutan-100">"bruhs"</span>
             </div>
 
             // One control row: search, then choose project folder and new
             // thread. Search matches project names too, so it replaces the
             // old project filter.
-            <div class="flex items-center gap-1 px-2 pb-2">
+            <div class="flex items-center gap-1 px-2 py-2">
                 <label class="flex h-control min-w-0 flex-1 items-center gap-2 rounded-grape px-2 text-rambutan-400 transition-colors focus-within:bg-longan-800/40 hover:bg-longan-800/40">
                     <Icon name="search" size=16 class="shrink-0 text-rambutan-500" />
                     <input
