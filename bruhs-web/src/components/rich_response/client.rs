@@ -35,18 +35,36 @@ fn export_states(scope: &str) -> std::collections::BTreeMap<String, WidgetState>
 
 fn export_state_keys(scope: &str, markdown: &str) -> Vec<String> {
     use bruhs_models::logic::rich_response::{response_blocks, widget_state_key, ResponseBlock};
+    let prefix = format!("{scope}/");
     WIDGET_SNAPSHOTS.with(|snapshots| {
         let snapshots = snapshots.borrow();
         let mut keys = Vec::new();
+        let mut used = std::collections::HashSet::new();
         for (index, block) in response_blocks(markdown, false).into_iter().enumerate() {
             if !matches!(block, ResponseBlock::Html(_) | ResponseBlock::Artifact(_)) {
                 continue;
             }
             let selected = format!("{scope}/{index}");
-            if let Some((key, _)) = snapshots.iter().find(|(_, (scope, _))| scope == &selected) {
+            if let Some((key, _)) = snapshots.iter().find(|(_, (s, _))| s == &selected) {
+                used.insert(key.clone());
                 keys.push(key.clone());
             } else if let ResponseBlock::Html(html) = block {
-                keys.push(widget_state_key(&selected, &html.html));
+                if let Some((key, _)) = snapshots.iter().find(|(k, (s, _))| {
+                    !used.contains(*k)
+                        && s.starts_with(&prefix)
+                        && widget_state_key(s, &html.html) == **k
+                }) {
+                    used.insert(key.clone());
+                    keys.push(key.clone());
+                } else {
+                    keys.push(widget_state_key(&selected, &html.html));
+                }
+            } else if let Some((key, _)) = snapshots
+                .iter()
+                .find(|(k, (s, _))| !used.contains(*k) && s.starts_with(&prefix))
+            {
+                used.insert(key.clone());
+                keys.push(key.clone());
             } else {
                 return Vec::new();
             }

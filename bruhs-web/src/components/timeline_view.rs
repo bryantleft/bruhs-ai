@@ -20,7 +20,9 @@ use wasm_bindgen::JsCast;
 
 use crate::components::diff_view::DiffView;
 use crate::components::mention_editor::insert_chip_at_caret;
-use crate::components::rich_response::{ArtifactResponse, RichResponse};
+use crate::components::rich_response::{
+    ArtifactResponse, ExportResponsePanel, ExportResponseTrigger, RichResponse,
+};
 use crate::components::terminal_output::TerminalOutput;
 use crate::components::timeline::{
     work_summary, ChangedFile, TimelineRow, ToolKind, ToolState, ToolView, Turn,
@@ -553,16 +555,31 @@ fn render_row(row: TimelineRow, ctx: RowCtx) -> AnyView {
         }
         .into_any(),
         TimelineRow::AssistantMeta {
+            message_id,
             model,
             duration_ms,
             usage,
             at_ms,
             text,
             ..
-        } => view! {
-            <AssistantMetaRow model=model duration_ms=duration_ms usage=usage at_ms=at_ms text=text />
+        } => {
+            let scope = format!(
+                "{}/{message_id}",
+                ctx.thread_id.get_untracked().unwrap_or_default()
+            );
+            view! {
+                <AssistantMetaRow
+                    model=model
+                    duration_ms=duration_ms
+                    usage=usage
+                    at_ms=at_ms
+                    text=text
+                    project_path=ctx.project_path
+                    scope=scope
+                />
+            }
+            .into_any()
         }
-        .into_any(),
     }
 }
 
@@ -779,6 +796,8 @@ fn AssistantMetaRow(
     usage: Option<UsageInfo>,
     at_ms: Option<f64>,
     text: String,
+    project_path: Signal<Option<String>>,
+    scope: String,
 ) -> impl IntoView {
     let time = at_ms.map(clock_time);
     let tokens = usage.as_ref().map(|u| {
@@ -799,15 +818,41 @@ fn AssistantMetaRow(
         )
     });
     let has_text = !text.trim().is_empty();
+    let export_open = RwSignal::new(false);
+    let export_markdown = Signal::stored(text.clone());
     view! {
-        <div class="flex min-h-[24px] items-center gap-2 px-1 pb-4 text-label-sm tabular-nums text-rambutan-500 opacity-0 transition-opacity focus-within:opacity-100 group-hover/turn:opacity-100">
-            {has_text.then(|| view! { <CopyButton text=text.clone() label="Copy response" /> })}
-            {model.map(|m| view! { <span class="truncate">{m}</span> })}
-            {duration_ms.map(|d| view! { <span>{format_duration_ms(d)}</span> })}
-            {tokens.map(|(short, long)| view! {
-                <Tooltip tip=long><span>{short}</span></Tooltip>
+        <div class="flex flex-col pb-4" data-response-export=has_text.then_some("")>
+            <div class=move || {
+                let vis = if export_open.get() {
+                    "opacity-100"
+                } else {
+                    "opacity-0 focus-within:opacity-100 group-hover/turn:opacity-100"
+                };
+                format!(
+                    "flex min-h-[24px] items-center gap-2 px-1 text-label-sm tabular-nums text-rambutan-500 transition-opacity {vis}"
+                )
+            }>
+                {has_text.then(|| view! {
+                    <CopyButton text=text.clone() label="Copy response" />
+                    <ExportResponseTrigger open=export_open />
+                })}
+                {model.map(|m| view! { <span class="truncate">{m}</span> })}
+                {duration_ms.map(|d| view! { <span>{format_duration_ms(d)}</span> })}
+                {tokens.map(|(short, long)| view! {
+                    <Tooltip tip=long><span>{short}</span></Tooltip>
+                })}
+                {time.map(|t| view! { <span>{t}</span> })}
+            </div>
+            {has_text.then(|| view! {
+                <div class="px-1">
+                    <ExportResponsePanel
+                        open=export_open
+                        markdown=export_markdown
+                        project_path=project_path
+                        scope=scope
+                    />
+                </div>
             })}
-            {time.map(|t| view! { <span>{t}</span> })}
         </div>
     }
 }

@@ -23,6 +23,7 @@ mod widget;
 
 #[cfg(test)]
 use media::InlineMedia;
+pub(super) use export::{ExportResponsePanel, ExportResponseTrigger};
 pub(super) use widget::ArtifactResponse;
 use widget::InteractiveResponse;
 
@@ -79,7 +80,6 @@ pub fn RichResponse(
                     }
                 }
             />
-            <export::ExportResponse markdown project_path scope=scope.get_value() streaming />
         </div>
     }
 }

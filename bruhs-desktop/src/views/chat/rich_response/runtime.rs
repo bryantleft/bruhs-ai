@@ -1,8 +1,17 @@
 use super::*;
 use bruhs_models::logic::rich_response::HtmlBlock;
 use bruhs_ui::press::on_press_view;
+use bruhs_ui::tooltip::Tooltip;
 use bruhs_ui::zoom::px;
 use futures_util::FutureExt as _;
+
+fn icon(path: &'static str, size: f32, color: Hsla) -> Svg {
+    svg()
+        .path(path)
+        .size(px(size))
+        .text_color(color)
+        .flex_shrink_0()
+}
 
 pub(super) fn action_button(
     id: impl Into<ElementId>,
@@ -20,11 +29,12 @@ pub(super) fn action_button(
     .map(|el| on_press_view(el, cx, action))
 }
 
-/// A labelled checkbox for the export panel (web `<input type=checkbox>`):
+/// A labelled checkbox row for the export panel (web `<input type=checkbox>`):
 /// Space toggles it, like the other desktop checkboxes.
 fn export_checkbox(
     id: impl Into<ElementId>,
     label: &'static str,
+    description: &'static str,
     checked: bool,
     cx: &Context<'_, ChatView>,
     toggle: impl Fn(&mut RichEmbeds) + 'static,
@@ -33,10 +43,12 @@ fn export_checkbox(
     let toggle_for_key = Rc::clone(&toggle);
     div()
         .id(id)
-        .min_h(px(28.0))
+        .w_full()
+        .px_2p5()
+        .py_2()
         .flex()
-        .items_center()
-        .gap_2()
+        .items_start()
+        .gap_2p5()
         .role(Role::CheckBox)
         .aria_label(label)
         .aria_toggled(if checked {
@@ -45,9 +57,11 @@ fn export_checkbox(
             Toggled::False
         })
         .tab_index(0)
-        .rounded(px(4.0))
+        .rounded(px(6.0))
+        .bg(theme::longan_950().opacity(0.5))
         .border_1()
-        .border_color(gpui::transparent_black())
+        .border_color(theme::longan_800().opacity(0.8))
+        .hover(|el| el.bg(theme::longan_800().opacity(0.4)))
         .focus_visible(|el| el.border_color(theme::persimmon_400()))
         .cursor_pointer()
         .on_click(cx.listener(move |this, event: &ClickEvent, _, cx| {
@@ -66,6 +80,7 @@ fn export_checkbox(
         }))
         .child(
             div()
+                .mt(px(2.0))
                 .size(px(14.0))
                 .flex_shrink_0()
                 .rounded(px(4.0))
@@ -87,7 +102,26 @@ fn export_checkbox(
                 .text_color(theme::longan_950())
                 .child(if checked { "✓" } else { "" }),
         )
-        .child(label)
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(2.0))
+                .min_w_0()
+                .child(
+                    div()
+                        .text_size(px(12.0))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(theme::rambutan_200())
+                        .child(label),
+                )
+                .child(
+                    div()
+                        .text_size(px(11.0))
+                        .text_color(theme::rambutan_500())
+                        .child(description),
+                ),
+        )
 }
 
 /// Persist directly on Tokio: GPUI stops ordinary foreground dispatch while
@@ -338,30 +372,43 @@ impl ChatView {
         .detach();
     }
 
-    /// Web `ExportResponse`: one quiet "Export reply" toggle; its choices
-    /// open in a panel under the turn's meta row.
+    /// Web `ExportResponseTrigger`: one quiet icon-only "Export reply" toggle
+    /// alongside Copy and Fork; its choices open in a panel under the turn's meta row.
     pub(in crate::views::chat) fn render_response_export(
         &self,
         message: usize,
         cx: &Context<'_, Self>,
     ) -> AnyElement {
         let open = self.rich_embeds.borrow().export_open.contains(&message);
-        action_button(
+        let button = web_button(
             ("export-reply", message),
-            "Export reply",
-            cx,
-            move |this, _, cx| {
-                {
-                    let mut embeds = this.rich_embeds.borrow_mut();
-                    if !embeds.export_open.remove(&message) {
-                        embeds.export_open.insert(message);
-                    }
-                }
-                cx.notify();
-            },
+            WebButtonVariant::Ghost,
+            WebButtonSize::IconSmall,
+            ButtonState::Enabled,
         )
+        .when(open, |el| el.bg(theme::longan_800().opacity(0.7)))
         .debug_selector(move || format!("desktop-export-reply-{message}"))
+        .aria_label("Export reply")
         .aria_expanded(open)
+        .tooltip(|w, cx| Tooltip::new("Export reply").build(w, cx))
+        .child(icon(
+            assets::DOWNLOAD_ICON_PATH,
+            14.,
+            if open {
+                theme::rambutan_100()
+            } else {
+                theme::rambutan_400()
+            },
+        ));
+        on_press_view(button, cx, move |this, _, cx| {
+            {
+                let mut embeds = this.rich_embeds.borrow_mut();
+                if !embeds.export_open.remove(&message) {
+                    embeds.export_open.insert(message);
+                }
+            }
+            cx.notify();
+        })
         .into_any_element()
     }
 
@@ -393,76 +440,161 @@ impl ChatView {
                 embeds.export_remote.contains(&message),
             )
         };
-        let note = |text: &'static str| div().text_color(theme::rambutan_500()).child(text);
+        let close_btn = web_button(
+            ("export-close", message),
+            WebButtonVariant::Ghost,
+            WebButtonSize::IconSmall,
+            ButtonState::Enabled,
+        )
+        .aria_label("Close export options")
+        .tooltip(|w, cx| Tooltip::new("Close").build(w, cx))
+        .child(icon(assets::CLOSE_ICON_PATH, 13., theme::rambutan_500()));
         Some(
             div()
                 .id(("export-panel", message))
                 .debug_selector(move || format!("desktop-export-panel-{message}"))
                 .role(Role::Group)
                 .aria_label("Export reply")
-                .mt_1()
+                .mt_1p5()
+                .w_full()
+                .max_w(px(360.0))
                 .flex()
                 .flex_col()
-                .gap_2()
-                .p_3()
+                .gap_2p5()
+                .p_3p5()
                 .rounded(px(8.0))
-                .bg(theme::longan_900().opacity(0.6))
+                .bg(theme::longan_900().opacity(0.95))
                 .border_1()
-                .border_color(theme::longan_800())
+                .border_color(theme::longan_700().opacity(0.7))
                 .text_size(px(12.0))
                 .font_family(theme::UI_SMALL_FONT_FAMILY)
                 .text_color(theme::rambutan_300())
                 .child(
-                    export_checkbox(
-                        ("export-external-media", message),
-                        "Include external media",
-                        include_remote,
-                        cx,
-                        move |embeds| {
-                            if !embeds.export_remote.remove(&message) {
-                                embeds.export_remote.insert(message);
-                            }
-                        },
-                    )
-                    .debug_selector(move || format!("desktop-export-external-media-{message}")),
-                )
-                .child(note(if include_remote {
-                    "Downloads linked media for this bundle."
-                } else {
-                    "External media stays as links. Local media and interactive content are included."
-                }))
-                .child(
-                    export_checkbox(
-                        ("export-widget-state", message),
-                        "Include saved widget values",
-                        include_state,
-                        cx,
-                        move |embeds| {
-                            if !embeds.export_state.remove(&message) {
-                                embeds.export_state.insert(message);
-                            }
-                        },
-                    )
-                    .debug_selector(move || format!("desktop-export-widget-state-{message}")),
-                )
-                .child(note("Saved values can include text entered in widget forms."))
-                .child(
-                    div().flex().child(
-                        web_button(
-                            ("export-response", message),
-                            WebButtonVariant::Outline,
-                            WebButtonSize::Small,
-                            ButtonState::Enabled,
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .gap_2()
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap_1p5()
+                                .child(icon(
+                                    assets::DOWNLOAD_ICON_PATH,
+                                    13.,
+                                    theme::persimmon_400(),
+                                ))
+                                .child(
+                                    div()
+                                        .text_size(px(12.0))
+                                        .font_weight(FontWeight::MEDIUM)
+                                        .text_color(theme::rambutan_100())
+                                        .child("Export reply"),
+                                )
+                                .child(
+                                    div()
+                                        .px_1p5()
+                                        .py(px(1.0))
+                                        .rounded_full()
+                                        .bg(theme::longan_800().opacity(0.8))
+                                        .border_1()
+                                        .border_color(theme::longan_700().opacity(0.6))
+                                        .text_size(px(10.0))
+                                        .font_weight(FontWeight::MEDIUM)
+                                        .text_color(theme::rambutan_400())
+                                        .child("ZIP"),
+                                ),
                         )
-                        .debug_selector(move || format!("desktop-export-save-{message}"))
-                        .aria_label("Save ZIP")
-                        .child("Save ZIP")
-                        .map(|el| {
-                            on_press_view(el, cx, move |this, _, cx| {
-                                this.export_response_bundle(message, cx);
-                            })
-                        }),
-                    ),
+                        .child(on_press_view(close_btn, cx, move |this, _, cx| {
+                            this.rich_embeds.borrow_mut().export_open.remove(&message);
+                            cx.notify();
+                        })),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap_1p5()
+                        .child(
+                            export_checkbox(
+                                ("export-external-media", message),
+                                "Include external media",
+                                if include_remote {
+                                    "Downloads linked remote media into the archive."
+                                } else {
+                                    "Keeps remote links; local media and widgets are included."
+                                },
+                                include_remote,
+                                cx,
+                                move |embeds| {
+                                    if !embeds.export_remote.remove(&message) {
+                                        embeds.export_remote.insert(message);
+                                    }
+                                },
+                            )
+                            .debug_selector(move || {
+                                format!("desktop-export-external-media-{message}")
+                            }),
+                        )
+                        .child(
+                            export_checkbox(
+                                ("export-widget-state", message),
+                                "Include saved widget values",
+                                "Includes text and inputs entered in interactive widgets.",
+                                include_state,
+                                cx,
+                                move |embeds| {
+                                    if !embeds.export_state.remove(&message) {
+                                        embeds.export_state.insert(message);
+                                    }
+                                },
+                            )
+                            .debug_selector(move || {
+                                format!("desktop-export-widget-state-{message}")
+                            }),
+                        ),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .gap_2()
+                        .pt(px(2.0))
+                        .child(
+                            web_button(
+                                ("export-response", message),
+                                WebButtonVariant::Primary,
+                                WebButtonSize::Small,
+                                ButtonState::Enabled,
+                            )
+                            .gap_1p5()
+                            .debug_selector(move || format!("desktop-export-save-{message}"))
+                            .aria_label("Save ZIP")
+                            .child(icon(assets::DOWNLOAD_ICON_PATH, 12., theme::longan_950()))
+                            .child("Save ZIP")
+                            .map(|el| {
+                                on_press_view(el, cx, move |this, _, cx| {
+                                    this.export_response_bundle(message, cx);
+                                })
+                            }),
+                        )
+                        .child(
+                            web_button(
+                                ("export-cancel", message),
+                                WebButtonVariant::Ghost,
+                                WebButtonSize::Small,
+                                ButtonState::Enabled,
+                            )
+                            .child("Close")
+                            .map(|el| {
+                                on_press_view(el, cx, move |this, _, cx| {
+                                    this.rich_embeds.borrow_mut().export_open.remove(&message);
+                                    cx.notify();
+                                })
+                            }),
+                        ),
                 )
                 .into_any_element(),
         )
