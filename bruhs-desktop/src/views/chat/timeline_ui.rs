@@ -652,7 +652,7 @@ impl ChatView {
 
     /// Web `CopyButton`: a 24px icon button that copies `text`, then shows
     /// a green check for a moment.
-    fn render_copy_button(
+    pub(super) fn render_copy_button(
         &self,
         key: SharedString,
         label: &'static str,

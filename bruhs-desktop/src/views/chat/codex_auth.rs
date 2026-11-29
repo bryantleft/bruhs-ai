@@ -11,10 +11,7 @@ use bruhs_models::logic::cli_login::{codex_login_status, CliLogin};
 const CODEX_PROGRAM: &str = "codex";
 const CODEX_STATUS_ARGS: &[&str] = &["login", "status"];
 const CODEX_LOGIN_ARGS: &[&str] = &["login"];
-pub(super) const CODEX_AUTH_NOT_AUTHENTICATED_LABEL: &str = "Codex is not authenticated.";
-pub(super) const CODEX_LOGIN_ACTION_LABEL: &str = "Log in with Codex";
-pub(super) const CODEX_LOGIN_WAITING_MESSAGE: &str =
-    "Waiting for Codex login… complete the flow in the terminal where bruhs-server is running.";
+pub(super) const CODEX_LOGIN_WAITING_MESSAGE: &str = super::auth::CLAUDE_LOGIN_WAITING_MESSAGE;
 
 /// The desktop's status for what `codex login status` said.
 fn desktop_codex_status(login: CliLogin) -> DesktopAuthStatus {
@@ -24,10 +21,7 @@ fn desktop_codex_status(login: CliLogin) -> DesktopAuthStatus {
             ..ClaudeAccount::default()
         }),
         CliLogin::SignedOut => DesktopAuthStatus::SignedOut(SignedOut::default()),
-        CliLogin::Unknown(error) => DesktopAuthStatus::SignedOut(SignedOut {
-            error: Some(error),
-            ..SignedOut::default()
-        }),
+        CliLogin::Unknown(error) => DesktopAuthStatus::check_failed(error, false),
     }
 }
 
@@ -44,15 +38,18 @@ pub(super) async fn fetch_codex_status_with(program: &str) -> DesktopAuthStatus 
         .args(CODEX_STATUS_ARGS)
         .kill_on_drop(true)
         .output();
-    desktop_codex_status(match timeout(CLAUDE_AUTH_STATUS_TIMEOUT, output).await {
-        Ok(Ok(output)) => codex_login_status(
+    match timeout(CLAUDE_AUTH_STATUS_TIMEOUT, output).await {
+        Ok(Ok(output)) => desktop_codex_status(codex_login_status(
             output.status.success(),
             &String::from_utf8_lossy(&output.stdout),
             &String::from_utf8_lossy(&output.stderr),
+        )),
+        Ok(Err(error)) => DesktopAuthStatus::check_failed(
+            codex_command_error(&error),
+            error.kind() == std::io::ErrorKind::NotFound,
         ),
-        Ok(Err(error)) => CliLogin::Unknown(codex_command_error(&error)),
-        Err(_) => CliLogin::Unknown("`codex login status` timed out.".to_string()),
-    })
+        Err(_) => DesktopAuthStatus::check_failed("`codex login status` timed out.".into(), false),
+    }
 }
 
 async fn poll_codex_until_signed_in(
@@ -187,7 +184,7 @@ impl ChatView {
                     entity
                         .update(cx, |view, cx| {
                             // A check the chat started since then is newer.
-                            if view.codex_auth.is_none() {
+                            if view.codex_auth.is_none() && !view.codex_auth_checking {
                                 view.codex_auth = Some(status.clone());
                                 cx.notify();
                             }
@@ -200,10 +197,19 @@ impl ChatView {
     }
 
     pub(super) fn start_codex_auth_check(&mut self, cx: &mut Context<'_, Self>) {
+        if self.codex_auth_checking
+            || self
+                .codex_auth
+                .as_ref()
+                .is_some_and(DesktopAuthStatus::login_in_flight)
+        {
+            return;
+        }
         let Some(program) = codex_program(cx, self.provider_enabled_for_chat(AgentProvider::Codex))
         else {
             return;
         };
+        self.codex_auth_checking = true;
         let previous_message = self
             .codex_auth
             .as_ref()
@@ -214,17 +220,20 @@ impl ChatView {
             let _ = tx.send(fetch_codex_status_with(&program).await);
         });
         cx.spawn(async move |entity, cx| {
-            if let Some(status) = rx.recv().await {
-                entity
-                    .update(cx, |view, cx| {
+            let status = rx.recv().await;
+            entity
+                .update(cx, |view, cx| {
+                    view.codex_auth_checking = false;
+                    if let Some(status) = status {
                         view.codex_auth =
                             Some(desktop_auth_status_after_check(status, previous_message));
-                        cx.notify();
-                    })
-                    .ok();
-            }
+                    }
+                    cx.notify();
+                })
+                .ok();
         })
         .detach();
+        cx.notify();
     }
 
     pub(super) fn start_codex_login(&mut self, cx: &mut Context<'_, Self>) {
@@ -236,7 +245,7 @@ impl ChatView {
         let Some(DesktopAuthStatus::SignedOut(signed_out)) = &mut self.codex_auth else {
             return;
         };
-        if signed_out.login_in_flight {
+        if self.codex_auth_checking || !signed_out.can_sign_in() {
             return;
         }
         signed_out.login_in_flight = true;
@@ -279,10 +288,10 @@ impl ChatView {
 #[cfg(all(test, unix))]
 mod tests {
     // Named imports: `use super::*` here recurses through `#[gpui::test]`.
-    use super::super::{ChatView, DesktopAuthStatus};
+    use super::super::{ChatView, ChatViewEvent, DesktopAuthStatus};
     use super::{desktop_codex_status, CodexProbe, CODEX_LOGIN_WAITING_MESSAGE};
     use bruhs_models::agent::AgentProvider;
-    use bruhs_models::logic::cli_login::CliLogin;
+    use bruhs_models::logic::cli_login::{CliLogin, CliSetupStep};
     use gpui::{AppContext as _, Entity, TestAppContext};
     use std::os::unix::fs::PermissionsExt;
     use std::time::Duration;
@@ -324,15 +333,56 @@ mod tests {
     }
 
     #[gpui::test]
-    fn a_codex_thread_shows_the_web_sign_in_banner_until_codex_login(cx: &mut TestAppContext) {
+    fn codex_setup_guides_installation_then_sign_in(cx: &mut TestAppContext) {
         cx.executor().allow_parking();
         let dir = tempfile::tempdir().expect("fixture dir");
-        let program = fixture(dir.path());
+        let program = dir.path().join("codex").to_string_lossy().into_owned();
         let (chat, visual) = super::super::behavior_tests::chat_window(cx);
-        visual.update(|_, cx| cx.set_global(CodexProbe(Some(program))));
+        let terminal_request = std::rc::Rc::new(std::cell::Cell::new(None));
+        let requested = terminal_request.clone();
+        let _subscription = visual.update(|_, cx| {
+            cx.set_global(CodexProbe(Some(program)));
+            cx.subscribe(&chat, move |_, event, _| {
+                if let ChatViewEvent::OpenCliSetupTerminal(provider) = event {
+                    requested.set(Some(*provider));
+                }
+            })
+        });
+        visual.simulate_resize(gpui::size(gpui::px(640.0), gpui::px(480.0)));
 
         chat.update(visual, |chat, cx| chat.set_model("gpt-5.5", cx));
         wait_for(visual, &chat, |chat| chat.codex_auth.is_some());
+        chat.read_with(visual, |chat, _| {
+            assert_eq!(
+                chat.model_picker_notice(AgentProvider::Codex).as_deref(),
+                Some("Codex CLI not found")
+            );
+        });
+        visual.update(|window, _| window.refresh());
+        visual.run_until_parked();
+        let panel = visual.debug_bounds("desktop-auth-banner").unwrap();
+        let copy = visual.debug_bounds("desktop-cli-copy-codex").unwrap();
+        let guide = visual.debug_bounds("desktop-cli-install-guide").unwrap();
+        let terminal = visual.debug_bounds("desktop-cli-open-terminal").unwrap();
+        assert!(visual.debug_bounds("desktop-cli-sign-in").is_none());
+        for control in [copy, guide, terminal] {
+            assert!(control.left() >= panel.left() && control.right() <= panel.right());
+            assert!(control.top() >= panel.top() && control.bottom() <= panel.bottom());
+        }
+        visual.simulate_click(copy.center(), gpui::Modifiers::default());
+        let copied = visual.update(|_, cx| cx.read_from_clipboard().and_then(|item| item.text()));
+        assert_eq!(copied.as_deref(), Some("npm install -g @openai/codex"));
+        visual.simulate_click(terminal.center(), gpui::Modifiers::default());
+        assert_eq!(terminal_request.get(), Some(AgentProvider::Codex));
+
+        fixture(dir.path());
+        let check = visual.debug_bounds("desktop-cli-check").unwrap();
+        visual.simulate_click(check.center(), gpui::Modifiers::default());
+        wait_for(
+            visual,
+            &chat,
+            |chat| matches!(&chat.codex_auth, Some(DesktopAuthStatus::SignedOut(status)) if status.step() == CliSetupStep::SignIn),
+        );
         chat.read_with(visual, |chat, _| {
             assert!(!chat.codex_auth.as_ref().unwrap().is_authenticated());
             assert_eq!(
@@ -343,9 +393,12 @@ mod tests {
         visual.update(|window, _| window.refresh());
         visual.run_until_parked();
         assert!(visual.debug_bounds("desktop-auth-banner").is_some());
+        assert!(visual.debug_bounds("desktop-cli-install-guide").is_none());
+        assert!(visual.debug_bounds("desktop-cli-open-terminal").is_none());
 
         // Log in: the poll sees the fixture signed in and the banner goes.
-        chat.update(visual, |chat, cx| chat.start_codex_login(cx));
+        let sign_in = visual.debug_bounds("desktop-cli-sign-in").unwrap();
+        visual.simulate_click(sign_in.center(), gpui::Modifiers::default());
         chat.read_with(visual, |chat, _| {
             assert_eq!(
                 chat.codex_auth

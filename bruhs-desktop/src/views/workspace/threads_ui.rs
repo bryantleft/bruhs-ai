@@ -397,6 +397,9 @@ impl Workspace {
                 ChatViewEvent::OpenProjectPicker => {
                     this.open_project_picker(&OpenProjectPicker, window, cx);
                 }
+                ChatViewEvent::OpenCliSetupTerminal(provider) => {
+                    this.open_cli_setup_terminal(*provider, window, cx);
+                }
                 ChatViewEvent::Handoff { brief } => {
                     this.open_handoff(chat, brief.clone(), window, cx);
                 }

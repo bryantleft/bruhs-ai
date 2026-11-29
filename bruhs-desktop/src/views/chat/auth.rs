@@ -1,15 +1,11 @@
 //! Claude CLI sign-in: status checks, the login flow with polling, and the banner.
 
 use super::*;
-use bruhs_ui::banner::{banner, BannerTone};
+use bruhs_models::logic::cli_login::{CliSetup, CliSetupStep};
 use bruhs_ui::press::on_press_view;
 use std::borrow::Cow;
-/// Web's wording: `cli_login::sign_in_banner_title("Claude", None)`.
-pub(super) const CLAUDE_AUTH_NOT_AUTHENTICATED_LABEL: &str = "Claude is not authenticated.";
-pub(super) const CLAUDE_LOGIN_ACTION_LABEL: &str = "Log in with Claude";
-pub(super) const CLAUDE_LOGIN_WAITING_LABEL: &str = "Waiting…";
 pub(super) const CLAUDE_LOGIN_WAITING_MESSAGE: &str =
-    "Waiting for Claude login… complete the flow in the terminal where bruhs-server is running.";
+    "Complete sign-in in the browser opened by the CLI.";
 pub(super) const CLAUDE_AUTH_STATUS_ARGS: &[&str] = &["auth", "status"];
 pub(super) const CLAUDE_AUTH_POLL_INTERVAL_MS: u64 = 2_000;
 pub(super) const CLAUDE_AUTH_POLL_ATTEMPTS: usize = 30;
@@ -21,6 +17,14 @@ impl Default for DesktopAuthStatus {
 }
 
 impl DesktopAuthStatus {
+    pub(super) fn check_failed(error: String, cli_missing: bool) -> Self {
+        Self::SignedOut(SignedOut {
+            error: Some(error),
+            cli_missing,
+            ..SignedOut::default()
+        })
+    }
+
     pub(super) fn is_authenticated(&self) -> bool {
         matches!(self, Self::SignedIn(_))
     }
@@ -40,7 +44,6 @@ impl DesktopAuthStatus {
         }
     }
 
-    #[cfg(all(test, unix))]
     pub(super) fn login_in_flight(&self) -> bool {
         matches!(
             self,
@@ -48,6 +51,27 @@ impl DesktopAuthStatus {
                 login_in_flight: true,
                 ..
             })
+        )
+    }
+}
+
+impl SignedOut {
+    pub(super) fn step(&self) -> CliSetupStep {
+        if self.login_in_flight {
+            CliSetupStep::SigningIn
+        } else {
+            CliSetupStep::after_check(
+                self.cli_missing,
+                self.error.as_deref(),
+                self.message.is_some(),
+            )
+        }
+    }
+
+    pub(super) fn can_sign_in(&self) -> bool {
+        matches!(
+            self.step(),
+            CliSetupStep::SignIn | CliSetupStep::SignInIncomplete
         )
     }
 }
@@ -85,10 +109,10 @@ pub(super) async fn fetch_auth_status_with(program: &str) -> DesktopAuthStatus {
             let stderr = String::from_utf8_lossy(&output.stderr).to_string();
             parse_desktop_auth_status(&stdout, &stderr, None)
         }
-        Ok(Err(error)) => {
-            let message = normalize_claude_command_error(&error);
-            parse_desktop_auth_status("", "", Some(&message))
-        }
+        Ok(Err(error)) => DesktopAuthStatus::check_failed(
+            normalize_claude_command_error(&error),
+            error.kind() == std::io::ErrorKind::NotFound,
+        ),
         Err(_) => parse_desktop_auth_status("", "", Some("`claude auth status` timed out.")),
     }
 }
@@ -100,7 +124,7 @@ pub(super) fn desktop_auth_status_after_check(
     previous_message: Option<String>,
 ) -> DesktopAuthStatus {
     if let DesktopAuthStatus::SignedOut(signed_out) = &mut status {
-        if signed_out.message.is_none() {
+        if signed_out.error.is_none() && signed_out.message.is_none() {
             signed_out.message = previous_message;
         }
     }
@@ -251,17 +275,6 @@ pub(super) fn normalize_claude_command_error(error: &std::io::Error) -> String {
     }
 }
 
-/// What a CLI's sign-in banner says and which actions it offers.
-struct CliAuthBanner<'a> {
-    provider: AgentProvider,
-    title: String,
-    signed_out: &'a SignedOut,
-    login_label: &'static str,
-    login_id: &'static str,
-    recheck_id: &'static str,
-    recheck_label: &'static str,
-}
-
 #[derive(Default)]
 struct InitialAuthChecks {
     // Keep the flight open until foreground delivery, including synchronous restore.
@@ -406,20 +419,26 @@ impl ChatView {
     }
 
     fn start_auth_check_with(&mut self, program: Cow<'static, str>, cx: &mut Context<'_, Self>) {
+        if self.claude_auth_checking || self.auth_status.login_in_flight() {
+            return;
+        }
+        self.claude_auth_checking = true;
         let previous_message = self.auth_status.message().map(str::to_string);
         let mut rx = spawn_auth_check(program, cx);
         cx.spawn(async move |entity, cx| {
-            if let Some(status) = rx.recv().await {
-                entity
-                    .update(cx, |view, cx| {
+            let status = rx.recv().await;
+            entity
+                .update(cx, |view, cx| {
+                    view.claude_auth_checking = false;
+                    if let Some(status) = status {
                         view.auth_status =
                             desktop_auth_status_after_check(status, previous_message);
-                        cx.notify();
                         #[cfg(feature = "native-performance")]
                         crate::native_performance::auth_status_delivered(cx);
-                    })
-                    .ok();
-            }
+                    }
+                    cx.notify();
+                })
+                .ok();
         })
         .detach();
         cx.notify();
@@ -430,7 +449,7 @@ impl ChatView {
         let DesktopAuthStatus::SignedOut(signed_out) = &mut self.auth_status else {
             return false;
         };
-        if signed_out.login_in_flight {
+        if self.claude_auth_checking || !signed_out.can_sign_in() {
             return false;
         }
         self.initial_auth_pending = false;
@@ -470,61 +489,20 @@ impl ChatView {
         cx.notify();
     }
 
-    /// The sign-in banner for the selected model's CLI, anchored directly above
-    /// the composer: Claude and Codex offer a login here; other runtimes manage
-    /// it in their CLI.
+    /// Setup for the selected model's CLI, anchored directly above the composer.
     pub(super) fn render_auth_banner(&self, cx: &Context<'_, Self>) -> Option<AnyElement> {
-        match AgentProvider::for_model(&self.model_id) {
-            AgentProvider::Claude => match &self.auth_status {
-                DesktopAuthStatus::SignedOut(signed_out) => Some(self.render_cli_auth_banner(
-                    CliAuthBanner {
-                        provider: AgentProvider::Claude,
-                        title: signed_out.error.as_ref().map_or_else(
-                            || CLAUDE_AUTH_NOT_AUTHENTICATED_LABEL.to_string(),
-                            |error| {
-                                bruhs_models::logic::cli_login::sign_in_banner_title(
-                                    "Claude",
-                                    Some(error),
-                                )
-                            },
-                        ),
-                        signed_out,
-                        login_label: CLAUDE_LOGIN_ACTION_LABEL,
-                        login_id: "desktop-claude-login",
-                        recheck_id: "desktop-claude-auth-recheck",
-                        recheck_label: "Check Claude authentication again",
-                    },
-                    cx,
-                )),
-                DesktopAuthStatus::SignedIn(_) => None,
-            },
-            AgentProvider::Codex => match &self.codex_auth {
-                Some(DesktopAuthStatus::SignedOut(signed_out)) => {
-                    Some(self.render_cli_auth_banner(
-                        CliAuthBanner {
-                            provider: AgentProvider::Codex,
-                            title: signed_out.error.as_ref().map_or_else(
-                                || codex_auth::CODEX_AUTH_NOT_AUTHENTICATED_LABEL.to_string(),
-                                |error| {
-                                    bruhs_models::logic::cli_login::sign_in_banner_title(
-                                        "Codex",
-                                        Some(error),
-                                    )
-                                },
-                            ),
-                            signed_out,
-                            login_label: codex_auth::CODEX_LOGIN_ACTION_LABEL,
-                            login_id: "desktop-codex-login",
-                            recheck_id: "desktop-codex-auth-recheck",
-                            recheck_label: "Check Codex authentication again",
-                        },
-                        cx,
-                    ))
-                }
-                _ => None,
-            },
-            _ => None,
-        }
+        let setup = CliSetup::for_provider(AgentProvider::for_model(&self.model_id))?;
+        let (status, checking) = match setup.provider {
+            AgentProvider::Claude if !self.initial_auth_pending => {
+                (&self.auth_status, self.claude_auth_checking)
+            }
+            AgentProvider::Codex => (self.codex_auth.as_ref()?, self.codex_auth_checking),
+            _ => return None,
+        };
+        let DesktopAuthStatus::SignedOut(signed_out) = status else {
+            return None;
+        };
+        Some(self.render_cli_setup(setup, signed_out, checking, cx))
     }
 
     fn start_cli_login(&mut self, provider: AgentProvider, cx: &mut Context<'_, Self>) {
@@ -541,80 +519,233 @@ impl ChatView {
         }
     }
 
-    fn render_cli_auth_banner(
+    fn render_cli_setup(
         &self,
-        cli_banner: CliAuthBanner<'_>,
+        setup: CliSetup,
+        signed_out: &SignedOut,
+        checking: bool,
         cx: &Context<'_, Self>,
     ) -> AnyElement {
-        let CliAuthBanner {
-            provider,
-            title,
-            signed_out,
-            login_label,
-            login_id,
-            recheck_id,
-            recheck_label,
-        } = cli_banner;
-        let message = signed_out.message.clone();
-        let login_in_flight = signed_out.login_in_flight;
-        let login_label = if login_in_flight {
-            CLAUDE_LOGIN_WAITING_LABEL
+        let provider = setup.provider;
+        let step = signed_out.step();
+        let title = step.title(setup);
+        let detail = step.detail("on this computer");
+        let icon_color = if matches!(step, CliSetupStep::Install | CliSetupStep::CheckFailed) {
+            theme::durian_300()
         } else {
-            login_label
+            theme::rambutan_400()
         };
-
-        let login_btn = web_button(
-            login_id,
-            WebButtonVariant::Primary,
-            WebButtonSize::Small,
-            ButtonState::disabled_if(login_in_flight),
-        )
-        .aria_label(login_label)
-        .child(login_label)
-        .when(!login_in_flight, |el| {
-            el.tab_index(0)
-                .role(Role::Button)
-                .focus_visible(|el| el.border_color(theme::persimmon_400()))
-                .map(|el| {
-                    on_press_view(el, cx, move |this, _window, cx| {
-                        this.start_cli_login(provider, cx);
-                    })
-                })
-        });
-
-        let recheck_btn = web_button(
-            recheck_id,
-            WebButtonVariant::Outline,
-            WebButtonSize::Small,
-            ButtonState::Enabled,
-        )
-        .aria_label(recheck_label)
-        .child("Check again")
-        .tab_index(0)
-        .role(Role::Button)
-        .focus_visible(|el| el.border_color(theme::persimmon_400()))
-        .map(|el| {
-            on_press_view(el, cx, move |this, _window, cx| {
-                this.start_cli_auth_check(provider, cx);
-            })
-        });
-
         div()
+            .id("desktop-auth-banner")
+            .debug_selector(|| "desktop-auth-banner".into())
             .w_full()
             .mb_2()
+            .flex_shrink_0()
+            .flex()
+            .flex_wrap()
+            .items_end()
+            .gap_x_4()
+            .gap_y_2()
+            .px_3()
+            .py_2()
+            .rounded(px(bruhs_ui::banner::BANNER_RADIUS_PX))
+            .border_1()
+            .border_color(theme::ring_card())
+            .bg(theme::longan_800().opacity(0.75))
             .child(
-                banner("desktop-auth-banner", BannerTone::Warning, title)
-                    .debug_selector("desktop-auth-banner")
-                    .detail_opt(message)
-                    .action(login_btn)
-                    .action(recheck_btn),
+                div()
+                    .min_w_0()
+                    .flex_grow(1.0)
+                    .flex_basis(px(250.0))
+                    .flex()
+                    .flex_col()
+                    .gap_2()
+                    .child(
+                        div()
+                            .id("desktop-cli-setup-status")
+                            .role(Role::Status)
+                            .aria_label(format!("{title}. {detail}"))
+                            .flex()
+                            .items_start()
+                            .gap_2p5()
+                            .child(
+                                svg()
+                                    .path(bruhs_ui::icons::TERMINAL)
+                                    .size(px(theme::ICON_PX))
+                                    .mt_0p5()
+                                    .flex_shrink_0()
+                                    .text_color(icon_color),
+                            )
+                            .child(
+                                div()
+                                    .min_w_0()
+                                    .flex_1()
+                                    .flex()
+                                    .flex_col()
+                                    .gap_0p5()
+                                    .child(
+                                        div()
+                                            .text_size(px(theme::APP_UI_TEXT_SIZE_PX))
+                                            .font_weight(FontWeight::MEDIUM)
+                                            .text_color(theme::rambutan_100())
+                                            .child(title),
+                                    )
+                                    .child(
+                                        div()
+                                            .text_size(px(12.0))
+                                            .text_color(theme::rambutan_400())
+                                            .child(detail),
+                                    )
+                                    .when_some(
+                                        signed_out
+                                            .error
+                                            .as_ref()
+                                            .filter(|_| step == CliSetupStep::CheckFailed),
+                                        |el, problem| {
+                                            el.child(
+                                                div()
+                                                    .text_size(px(12.0))
+                                                    .text_color(theme::durian_200())
+                                                    .line_clamp(2)
+                                                    .child(problem.clone()),
+                                            )
+                                        },
+                                    ),
+                            ),
+                    )
+                    .when_some(step.command(setup), |el, command| {
+                        el.child(self.render_setup_command(provider, command, cx))
+                    }),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .max_w_full()
+                    .gap_1p5()
+                    .when(step == CliSetupStep::Install, |el| {
+                        el.child(setup_button(
+                            "desktop-cli-open-terminal",
+                            "Open terminal",
+                            WebButtonVariant::Primary,
+                            false,
+                            cx,
+                            move |_, _, cx| cx.emit(ChatViewEvent::OpenCliSetupTerminal(provider)),
+                        ))
+                    })
+                    .when(signed_out.can_sign_in(), |el| {
+                        let label = if step == CliSetupStep::SignIn {
+                            "Sign in"
+                        } else {
+                            "Try sign-in again"
+                        };
+                        el.child(setup_button(
+                            "desktop-cli-sign-in",
+                            label,
+                            WebButtonVariant::Primary,
+                            checking,
+                            cx,
+                            move |this, _, cx| this.start_cli_login(provider, cx),
+                        ))
+                    })
+                    .child(setup_button(
+                        "desktop-cli-check",
+                        if checking {
+                            "Checking…"
+                        } else {
+                            "Check again"
+                        },
+                        WebButtonVariant::Outline,
+                        checking || signed_out.login_in_flight,
+                        cx,
+                        move |this, _, cx| this.start_cli_auth_check(provider, cx),
+                    ))
+                    .when(step == CliSetupStep::Install, |el| {
+                        el.child(
+                            setup_button(
+                                "desktop-cli-install-guide",
+                                "Install guide",
+                                WebButtonVariant::Ghost,
+                                false,
+                                cx,
+                                move |_, _, cx| cx.open_url(setup.install_guide),
+                            )
+                            .child(
+                                svg()
+                                    .path(bruhs_ui::icons::EXTERNAL_LINK)
+                                    .size(px(theme::ICON_XS_PX)),
+                            ),
+                        )
+                    }),
             )
             .into_any_element()
+    }
+
+    fn render_setup_command(
+        &self,
+        provider: AgentProvider,
+        command: String,
+        cx: &Context<'_, Self>,
+    ) -> impl IntoElement {
+        let copy = self.render_copy_button(
+            format!("desktop-cli-copy-{}", provider.as_str()).into(),
+            "Copy command",
+            command.clone(),
+            bruhs_ui::icons::COPY,
+            cx,
+        );
+        div()
+            .flex()
+            .min_w_0()
+            .items_center()
+            .rounded(px(bruhs_ui::banner::BANNER_RADIUS_PX))
+            .bg(theme::longan_950().opacity(0.50))
+            .pl_2()
+            .pr_0p5()
+            .gap_1()
+            .child(
+                div()
+                    .min_w_0()
+                    .flex_1()
+                    .py_1()
+                    .text_size(px(12.0))
+                    .text_color(theme::rambutan_200())
+                    .child(command),
+            )
+            .child(copy.size(px(theme::CONTROL_SM_PX)).flex_shrink_0())
     }
 
     pub(super) fn is_claude_model(&self) -> bool {
         AgentProvider::for_model(&self.model_id) == AgentProvider::Claude
     }
+}
+
+fn setup_button(
+    id: &'static str,
+    label: &'static str,
+    variant: WebButtonVariant,
+    disabled: bool,
+    cx: &Context<'_, ChatView>,
+    press: impl Fn(&mut ChatView, &mut Window, &mut Context<'_, ChatView>) + 'static,
+) -> Stateful<Div> {
+    web_button(
+        id,
+        variant,
+        WebButtonSize::Small,
+        ButtonState::disabled_if(disabled),
+    )
+    .debug_selector(move || id.into())
+    .aria_label(label)
+    .role(Role::Button)
+    .child(label)
+    .when(!disabled, |el| {
+        on_press_view(
+            el.tab_index(0)
+                .focus_visible(|el| el.border_color(theme::persimmon_400())),
+            cx,
+            press,
+        )
+    })
 }
 
 #[cfg(all(test, unix))]

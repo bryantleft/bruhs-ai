@@ -251,6 +251,27 @@ impl TerminalPanelView {
         self.open_with_command(cwd, project_name, None, true, window, cx);
     }
 
+    /// Open and focus a fresh terminal with an unsubmitted setup command.
+    pub(crate) fn open_prefilled(
+        &mut self,
+        title: String,
+        command: String,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let spec = TerminalSpec {
+            title: Some(title),
+            ..TerminalSpec::default()
+        };
+        self.open_session(
+            move |manager| manager.create_prefilled(spec, &command),
+            None,
+            true,
+            window,
+            cx,
+        );
+    }
+
     /// Run a user-saved action in its own terminal so the output remains available.
     pub(crate) fn open_with_command(
         &mut self,

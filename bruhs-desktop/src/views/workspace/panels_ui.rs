@@ -495,6 +495,26 @@ impl Workspace {
         self.persist_and_notify(cx);
     }
 
+    pub(super) fn open_cli_setup_terminal(
+        &mut self,
+        provider: AgentProvider,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        use bruhs_models::logic::cli_login::{CliSetup, CliSetupStep};
+        let Some(command) =
+            CliSetup::for_provider(provider).and_then(|setup| CliSetupStep::Install.command(setup))
+        else {
+            return;
+        };
+        self.close_transient_surfaces();
+        self.terminal_drawer_open = true;
+        self.terminal_panel.update(cx, |panel, cx| {
+            panel.open_prefilled(format!("{} setup", provider.label()), command, window, cx);
+        });
+        cx.notify();
+    }
+
     /// "Choose folder…" from the terminal: a shell there, no thread.
     pub(super) fn open_terminal_in_project(
         &mut self,

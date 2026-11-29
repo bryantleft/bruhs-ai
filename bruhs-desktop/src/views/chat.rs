@@ -166,6 +166,7 @@ struct ClaudeAccount {
 struct SignedOut {
     /// The status check itself failed (CLI missing, timed out, …).
     error: Option<String>,
+    cli_missing: bool,
     /// Guidance under the banner title (waiting for login, what failed).
     message: Option<String>,
     /// `claude auth login` is running.
@@ -553,6 +554,8 @@ pub enum ChatViewEvent {
     TogglePanel,
     /// The hero heading / context strip project buttons.
     OpenProjectPicker,
+    /// Open a fresh terminal with a managed CLI's install command ready to review.
+    OpenCliSetupTerminal(AgentProvider),
     /// The user picked a model in the popover; the workspace makes it current.
     SelectModel(String),
     ToggleFavoriteModel(String),
@@ -919,9 +922,11 @@ pub struct ChatView {
     composer_hint_scroll: ScrollHandle,
     composer_hints_suppressed_value: Option<String>,
     auth_status: DesktopAuthStatus,
-    /// The Codex CLI login, once checked (web `CodexAuthSignal`).
+    /// The Codex CLI login, once checked.
     codex_auth: Option<DesktopAuthStatus>,
     initial_auth_pending: bool,
+    claude_auth_checking: bool,
+    codex_auth_checking: bool,
     pending_permission: Option<DesktopPermissionRequest>,
     question_prompt: Option<Entity<question_prompt::QuestionPrompt>>,
     question_response: Option<question_prompt::QuestionResponse>,
@@ -1495,6 +1500,8 @@ impl ChatView {
             auth_status: DesktopAuthStatus::default(),
             codex_auth: None,
             initial_auth_pending: false,
+            claude_auth_checking: false,
+            codex_auth_checking: false,
             pending_permission: None,
             question_prompt: None,
             question_response: None,

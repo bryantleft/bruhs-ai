@@ -3,7 +3,7 @@
 use super::*;
 use crate::views::model_browser::{self, Browser, Favorites, FAVORITES};
 use bruhs_models::delivery::writer_catalog::WriterCatalog;
-use bruhs_models::logic::cli_login::CODEX_SIGNED_OUT_LINE;
+use bruhs_models::logic::cli_login::{CliSetup, CliSetupStep, CODEX_SIGNED_OUT_LINE};
 use bruhs_models::runtime_models::{
     highlighted_id, listed_models, listing_error_line, reanchor_highlight, replace_listing,
     ModelChoice, RuntimeModels,
@@ -1154,19 +1154,21 @@ impl ChatView {
     }
 
     pub(super) fn model_picker_notice(&self, provider: AgentProvider) -> Option<String> {
-        listing_error_line(&self.runtime_models, provider).or_else(|| match provider {
-            AgentProvider::Claude if !self.auth_status.is_authenticated() => {
-                Some("Sign in to Claude Code to use these models.".into())
-            }
-            AgentProvider::Codex
-                if self
-                    .codex_auth
-                    .as_ref()
-                    .is_some_and(|status| !status.is_authenticated()) =>
-            {
-                Some(CODEX_SIGNED_OUT_LINE.into())
-            }
-            _ => None,
+        listing_error_line(&self.runtime_models, provider).or_else(|| {
+            let setup = CliSetup::for_provider(provider)?;
+            let status = match provider {
+                AgentProvider::Claude => &self.auth_status,
+                AgentProvider::Codex => self.codex_auth.as_ref()?,
+                _ => return None,
+            };
+            let DesktopAuthStatus::SignedOut(signed_out) = status else {
+                return None;
+            };
+            Some(match signed_out.step() {
+                step @ (CliSetupStep::Install | CliSetupStep::CheckFailed) => step.title(setup),
+                _ if provider == AgentProvider::Codex => CODEX_SIGNED_OUT_LINE.into(),
+                _ => "Sign in to Claude Code to use these models.".into(),
+            })
         })
     }
 
