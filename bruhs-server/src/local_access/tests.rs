@@ -299,6 +299,7 @@ async fn merged_workbench_services_preserve_the_local_origin_boundary() {
     for (method, path) in [
         (reqwest::Method::POST, "/api/terminal/sessions"),
         (reqwest::Method::GET, "/api/terminal/sessions"),
+        (reqwest::Method::GET, "/api/agent/setup/acp"),
         (reqwest::Method::POST, "/api/agent"),
         (
             reqwest::Method::POST,
