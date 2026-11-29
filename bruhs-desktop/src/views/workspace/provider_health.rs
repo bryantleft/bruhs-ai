@@ -218,7 +218,7 @@ impl Workspace {
                 .and_then(|row| row.model_count)
             {
                 details.push_str(&format!(
-                    " · {count} {}",
+                    ", {count} {}",
                     if count == 1 { "model" } else { "models" }
                 ));
             }

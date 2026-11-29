@@ -235,9 +235,22 @@ impl LicenseBrowser {
                     div()
                         .max_w(relative(0.42))
                         .truncate()
+                        .flex()
+                        .flex_wrap()
+                        .items_center()
+                        .gap_1p5()
                         .text_xs()
                         .text_color(theme::rambutan_400())
-                        .child(format!("{} · {}", c.license_label(), c.bundle)),
+                        .child(
+                            div()
+                                .px(px(6.0))
+                                .py(px(1.0))
+                                .rounded(px(4.0))
+                                .bg(theme::longan_800())
+                                .text_color(theme::rambutan_300())
+                                .child(c.license_label()),
+                        )
+                        .child(c.bundle.clone()),
                 ),
             cx,
             move |this, _, cx| {

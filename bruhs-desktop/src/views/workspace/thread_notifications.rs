@@ -76,7 +76,7 @@ impl Workspace {
         if window.is_window_active() {
             if prefs.in_app && !reading_thread {
                 self.meetings_hub.update(cx, |hub, cx| {
-                    hub.show_notice_with_action(format!("{reason} · {title}"), action, cx)
+                    hub.show_notice_with_action(format!("{reason}: {title}"), action, cx)
                 });
             }
         } else if matches!(

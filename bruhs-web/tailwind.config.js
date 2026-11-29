@@ -51,24 +51,23 @@ module.exports = {
           300: "#b39c7d",
           400: "#917a5b",
           500: "#6f5d44",
-          600: "#594a36",
-          700: "#443a2c",
-          800: "#2f2922",
-          900: "#1d1916",
-          950: "#141210",
+          600: "rgb(var(--bruhs-longan-600) / <alpha-value>)",
+          700: "rgb(var(--bruhs-longan-700) / <alpha-value>)",
+          800: "rgb(var(--bruhs-longan-800) / <alpha-value>)",
+          900: "rgb(var(--bruhs-longan-900) / <alpha-value>)",
+          950: "rgb(var(--bruhs-longan-950) / <alpha-value>)",
         },
-        // sRGB of the oklch stops in vendor/bruhs.css. 400 is the darkest
-        // informative text that stays above 4.5:1 on longan-950, 900, and
-        // 800. 500 is placeholder and subtle text. 600 and darker are
-        // separators and tracks: 600 clears the canvas only.
+        // sRGB of the oklch stops in vendor/bruhs.css, backed by CSS channel
+        // variables so Appearance → Color scheme (Dark / Light / System) re-themes
+        // the entire surface & typography hierarchy cleanly.
         rambutan: {
-          50: "#f8f5f1",
-          100: "#f5ede7",
-          200: "#ede1d8",
-          300: "#dfcfc3",
-          400: "#c3afa1",
-          500: "#ab998f",
-          600: "#8b7c74",
+          50: "rgb(var(--bruhs-rambutan-50) / <alpha-value>)",
+          100: "rgb(var(--bruhs-rambutan-100) / <alpha-value>)",
+          200: "rgb(var(--bruhs-rambutan-200) / <alpha-value>)",
+          300: "rgb(var(--bruhs-rambutan-300) / <alpha-value>)",
+          400: "rgb(var(--bruhs-rambutan-400) / <alpha-value>)",
+          500: "rgb(var(--bruhs-rambutan-500) / <alpha-value>)",
+          600: "rgb(var(--bruhs-rambutan-600) / <alpha-value>)",
           700: "#716560",
           800: "#5d524f",
           900: "#4d4542",

@@ -41,7 +41,7 @@ pub(super) fn load() -> std::io::Result<Vec<Instance>> {
                 .into_iter()
                 .map(|(id, label)| ModelChoice {
                     id: format!("acp/{}/{id}", agent.id),
-                    label: format!("{} · {label}", agent.name),
+                    label: format!("{}: {label}", agent.name),
                     provider: AgentProvider::Acp,
                 })
                 .collect();

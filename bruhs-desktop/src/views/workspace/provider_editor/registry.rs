@@ -806,9 +806,29 @@ impl Workspace {
                                         .child(
                                             div()
                                                 .flex_shrink_0()
+                                                .flex()
+                                                .flex_wrap()
+                                                .items_center()
+                                                .gap_1p5()
                                                 .text_xs()
-                                                .text_color(theme::rambutan_400())
-                                                .child(format!("v{} · {}", a.version, a.method())),
+                                                .child(
+                                                    div()
+                                                        .px(px(6.0))
+                                                        .py(px(1.0))
+                                                        .rounded(px(4.0))
+                                                        .bg(theme::longan_800())
+                                                        .text_color(theme::rambutan_200())
+                                                        .child(format!("v{}", a.version)),
+                                                )
+                                                .child(
+                                                    div()
+                                                        .px(px(6.0))
+                                                        .py(px(1.0))
+                                                        .rounded(px(4.0))
+                                                        .bg(theme::longan_800())
+                                                        .text_color(theme::rambutan_400())
+                                                        .child(a.method()),
+                                                ),
                                         ),
                                 )
                                 .child(

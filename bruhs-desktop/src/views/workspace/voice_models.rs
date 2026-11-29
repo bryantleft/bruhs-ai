@@ -290,7 +290,7 @@ impl Workspace {
             let name = d.label.split(',').next().unwrap_or(d.label);
             let selected = self.dictation_prefs.model == model;
             let mut detail = format!(
-                "{} MB · {}",
+                "{} MB — {}",
                 d.size_mb,
                 if entry.installed {
                     "Downloaded"

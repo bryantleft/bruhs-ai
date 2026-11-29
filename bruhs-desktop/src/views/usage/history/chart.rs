@@ -43,7 +43,7 @@ pub(super) fn render(
         .iter()
         .map(|bucket| LineChartInterval {
             axis_label: bucket.axis_label.clone().into(),
-            tooltip_title: format!("{} · UTC", bucket.label).into(),
+            tooltip_title: format!("{} (UTC)", bucket.label).into(),
         })
         .collect();
     let series: Vec<_> = providers

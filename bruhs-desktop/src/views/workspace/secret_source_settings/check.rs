@@ -91,7 +91,7 @@ impl RenderOnce for CheckButton {
                 assets::LOADER_ICON_PATH,
                 theme::rambutan_400(),
                 "Checking the secret",
-                format!("{} · Checking", self.label),
+                format!("{} — Checking", self.label),
                 "checking",
             ),
             Status::Resolved => (

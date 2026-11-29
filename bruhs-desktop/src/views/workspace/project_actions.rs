@@ -693,7 +693,7 @@ impl Workspace {
                 if local {
                     action.command.clone()
                 } else {
-                    format!("Environment action · {}", action.command)
+                    format!("Environment action: {}", action.command)
                 },
                 actions.into_any_element(),
             ));

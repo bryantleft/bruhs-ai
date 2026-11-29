@@ -35,7 +35,7 @@ impl VariableRow {
             None => (Source::Device, "", None),
         };
         let hint = if saved.is_some() {
-            "Saved value · type to replace"
+            "Saved value (type to replace)"
         } else if matches!(source, Source::Vault(_)) {
             "op://vault/item/field"
         } else {

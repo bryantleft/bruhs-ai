@@ -166,7 +166,7 @@ impl RenderOnce for ModeSwatches {
                 });
             }
         };
-        let tooltip = format!("{} · {mode_name}", chosen.1);
+        let tooltip = format!("{} ({mode_name})", chosen.1);
         let primary = picker_button(format!("{key}-current"), label, active)
             .when(multiple, |el| el.aria_expanded(expanded))
             .tooltip(move |window, cx| Tooltip::new(tooltip.clone()).build(window, cx))

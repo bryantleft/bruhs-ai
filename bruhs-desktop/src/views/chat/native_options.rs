@@ -60,7 +60,7 @@ impl ChatView {
                 }
             })
             .collect::<Vec<_>>()
-            .join(" · ");
+            .join(", ");
         let button = bruhs_ui::press::focusable_control(
             div()
                 .id("composer-model-options")

@@ -9,17 +9,18 @@ use leptos::prelude::*;
 use wasm_bindgen::JsCast;
 
 use crate::api;
-use crate::components::diff_view::DiffRow;
+use crate::components::diff_view::{line_style, DiffRow};
 use crate::components::find_bar::{clear_diff_mark, reveal_diff, FindBar, FindCommands};
 use crate::components::timeline::changed_files;
 use crate::components::timeline_view::split_path;
 use crate::format::truncate_chars;
+use crate::highlight::highlight_html;
 use crate::state::{
     load_json_pref, save_json_pref, AgentMessage, DiffFocusPath, DiffScope, DiffScopeSignal,
     EditorSignal, GitStatusSignal, ThreadNotice, Turns,
 };
 use crate::ui::{Checkbox, CopyButton, Icon, Menu, MenuAlign, MenuItem};
-use bruhs_models::logic::diff::{lcs_diff, parse_unified, DiffStats, Hunk};
+use bruhs_models::logic::diff::{lcs_diff, parse_unified, DiffLine, DiffStats, Hunk, LineKind};
 use bruhs_models::logic::review::{
     classify_path, content_fingerprint, review_scope_key, set_viewed, viewed_count, viewed_state,
     DiffReviewFilter, ViewedBook, ViewedState,
@@ -431,11 +432,17 @@ pub fn DiffPanel() -> impl IntoView {
 
     let chat_diff_prefs = use_context::<crate::state::ChatDiffPrefsSignal>().map(|s| s.0);
     let wrap = RwSignal::new(chat_diff_prefs.is_none_or(|p| p.get_untracked().diff_word_wrap));
+    let split =
+        RwSignal::new(chat_diff_prefs.is_some_and(|p| p.get_untracked().diff_layout == "split"));
     if let Some(prefs) = chat_diff_prefs {
         Effect::new(move |_| {
-            let pref_wrap = prefs.get().diff_word_wrap;
-            if wrap.get_untracked() != pref_wrap {
-                wrap.set(pref_wrap);
+            let current = prefs.get();
+            if wrap.get_untracked() != current.diff_word_wrap {
+                wrap.set(current.diff_word_wrap);
+            }
+            let pref_split = current.diff_layout == "split";
+            if split.get_untracked() != pref_split {
+                split.set(pref_split);
             }
         });
     }
@@ -560,6 +567,24 @@ pub fn DiffPanel() -> impl IntoView {
                     _ => None,
                 })}
                 <span class="flex-1"></span>
+                <button
+                    type="button"
+                    aria-pressed=move || split.get().to_string()
+                    aria-label="Toggle split diff"
+                    title=move || if split.get() { "Switch to unified diff" } else { "Switch to split diff" }
+                    class=move || icon_btn(split.get())
+                    on:click=move |_| {
+                        let next = !split.get_untracked();
+                        split.set(next);
+                        if let Some(prefs) = chat_diff_prefs {
+                            prefs.update(|p| {
+                                p.diff_layout = if next { "split" } else { "unified" }.to_string();
+                            });
+                        }
+                    }
+                >
+                    <Icon name="columns-2" size=16 />
+                </button>
                 <button
                     type="button"
                     aria-pressed=move || wrap.get().to_string()
@@ -753,6 +778,7 @@ pub fn DiffPanel() -> impl IntoView {
                                     <FileSection
                                         file=f
                                         wrap=wrap
+                                        split=split
                                         initially_open=open_all
                                         reveal_path=reveal_path
                                         fold_cmd=fold_cmd.into()
@@ -792,10 +818,90 @@ fn scroll_to_file(path: &str) {
     }
 }
 
+/// Pairs hunk lines into aligned `(old_side, new_side)` rows for side-by-side split diffs.
+pub fn split_hunk_pairs(lines: &[DiffLine]) -> Vec<(Option<DiffLine>, Option<DiffLine>)> {
+    let mut pairs = Vec::with_capacity(lines.len());
+    let mut i = 0;
+    while i < lines.len() {
+        match lines[i].kind {
+            LineKind::Context => {
+                pairs.push((Some(lines[i].clone()), Some(lines[i].clone())));
+                i += 1;
+            }
+            LineKind::Remove | LineKind::Add => {
+                let mut removed = Vec::new();
+                let mut added = Vec::new();
+                while i < lines.len() && lines[i].kind != LineKind::Context {
+                    match lines[i].kind {
+                        LineKind::Remove => removed.push(lines[i].clone()),
+                        LineKind::Add => added.push(lines[i].clone()),
+                        LineKind::Context => unreachable!(),
+                    }
+                    i += 1;
+                }
+                let len = removed.len().max(added.len());
+                for idx in 0..len {
+                    pairs.push((removed.get(idx).cloned(), added.get(idx).cloned()));
+                }
+            }
+        }
+    }
+    pairs
+}
+
+#[component]
+fn SplitDiffCell(
+    line: Option<DiffLine>,
+    is_new: bool,
+    wrap: RwSignal<bool>,
+    #[prop(optional_no_strip)] lang: Option<&'static str>,
+    highlight_ready: Signal<bool>,
+) -> impl IntoView {
+    let Some(line) = line else {
+        return view! {
+            <div class="grid min-w-0 grid-cols-[2.5rem_1fr] bg-longan-950/35">
+                <span class="select-none pr-2 text-right text-rambutan-600">""</span>
+                <span class="pr-2">""</span>
+            </div>
+        }
+        .into_any();
+    };
+    let (row_cls, sign) = line_style(line.kind);
+    let line_no = if is_new { line.new_no } else { line.old_no }
+        .map(|n| n.to_string())
+        .unwrap_or_default();
+    let text_cls = move || {
+        if wrap.get() {
+            "min-w-0 whitespace-pre-wrap break-all pr-2"
+        } else {
+            "min-w-0 whitespace-pre pr-2"
+        }
+    };
+    let armed = highlight_ready.get();
+    let highlighted = lang
+        .filter(|_| armed)
+        .and_then(|language| highlight_html(language, &line.text));
+    let body = match highlighted {
+        Some(html) => view! { <span class="diff-code" inner_html=html></span> }.into_any(),
+        None => view! { <span>{line.text}</span> }.into_any(),
+    };
+    view! {
+        <div class=format!("grid min-w-0 grid-cols-[2.5rem_1fr] {row_cls}")>
+            <span class="select-none pr-2 text-right tabular-nums text-rambutan-500">{line_no}</span>
+            <span class=text_cls>
+                <span class="select-none opacity-60">{sign}" "</span>
+                {body}
+            </span>
+        </div>
+    }
+    .into_any()
+}
+
 #[component]
 fn FileSection(
     file: PanelFile,
     wrap: RwSignal<bool>,
+    split: RwSignal<bool>,
     initially_open: bool,
     /// Path of the current find hit. Matching this path opens the section.
     reveal_path: Signal<Option<String>>,
@@ -917,15 +1023,40 @@ fn FileSection(
                     let gap = if is_git { unmodified_gap(prev_header.as_deref(), &h.header) } else { None };
                     prev_header = Some(h.header.clone());
                     let header = h.header.clone();
-                    let rows = h.lines.into_iter().map(|l| {
-                        let index = line_index;
-                        line_index += 1;
-                        view! {
-                            <div data-diff-line=index.to_string()>
-                                <DiffRow line=l wrap=wrap lang=lang highlight_ready=ready />
-                            </div>
-                        }
-                    }).collect_view();
+                    let is_split = split.get();
+                    let rows = if is_split {
+                        split_hunk_pairs(&h.lines)
+                            .into_iter()
+                            .map(|(left, right)| {
+                                let index = line_index;
+                                line_index += 1;
+                                view! {
+                                    <div
+                                        data-diff-line=index.to_string()
+                                        class="grid grid-cols-2 divide-x divide-longan-800/70"
+                                    >
+                                        <SplitDiffCell line=left is_new=false wrap=wrap lang=lang highlight_ready=ready />
+                                        <SplitDiffCell line=right is_new=true wrap=wrap lang=lang highlight_ready=ready />
+                                    </div>
+                                }
+                            })
+                            .collect_view()
+                            .into_any()
+                    } else {
+                        h.lines
+                            .into_iter()
+                            .map(|l| {
+                                let index = line_index;
+                                line_index += 1;
+                                view! {
+                                    <div data-diff-line=index.to_string()>
+                                        <DiffRow line=l wrap=wrap lang=lang highlight_ready=ready />
+                                    </div>
+                                }
+                            })
+                            .collect_view()
+                            .into_any()
+                    };
                     view! {
                         <div>
                             {if is_git {
@@ -1116,5 +1247,43 @@ mod tests {
         );
         assert_eq!(classify_path("README.md").kind_name(), "docs");
         assert_eq!(DiffReviewFilter::Code.empty_label(), "No code changes.");
+    }
+
+    #[test]
+    fn split_hunk_pairs_aligns_changes_and_pads_unbalanced_blocks() {
+        let lines = vec![
+            DiffLine {
+                kind: LineKind::Context,
+                old_no: Some(1),
+                new_no: Some(1),
+                text: "ctx".into(),
+            },
+            DiffLine {
+                kind: LineKind::Remove,
+                old_no: Some(2),
+                new_no: None,
+                text: "old".into(),
+            },
+            DiffLine {
+                kind: LineKind::Add,
+                old_no: None,
+                new_no: Some(2),
+                text: "new1".into(),
+            },
+            DiffLine {
+                kind: LineKind::Add,
+                old_no: None,
+                new_no: Some(3),
+                text: "new2".into(),
+            },
+        ];
+        let pairs = split_hunk_pairs(&lines);
+        assert_eq!(pairs.len(), 3);
+        assert_eq!(pairs[0].0.as_ref().unwrap().text, "ctx");
+        assert_eq!(pairs[0].1.as_ref().unwrap().text, "ctx");
+        assert_eq!(pairs[1].0.as_ref().unwrap().text, "old");
+        assert_eq!(pairs[1].1.as_ref().unwrap().text, "new1");
+        assert!(pairs[2].0.is_none());
+        assert_eq!(pairs[2].1.as_ref().unwrap().text, "new2");
     }
 }

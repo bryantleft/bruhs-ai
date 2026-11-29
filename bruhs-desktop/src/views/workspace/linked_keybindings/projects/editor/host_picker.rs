@@ -52,7 +52,7 @@ impl Workspace {
                             ssh_port,
                             remote_port,
                             ..
-                        }) => Some(format!("{host}:{ssh_port} · port {remote_port}")),
+                        }) => Some(format!("{host}:{ssh_port} (port {remote_port})")),
                         _ => Some(h.endpoint.origin().ascii_serialization()),
                     },
                 });

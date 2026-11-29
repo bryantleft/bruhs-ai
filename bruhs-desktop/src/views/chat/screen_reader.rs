@@ -109,7 +109,7 @@ impl ChatView {
             }
         };
         format!(
-            "{status} · {} · {}",
+            "{status} — {} — {}",
             self.thread_title,
             crate::DESKTOP_WINDOW_TITLE
         )

@@ -455,9 +455,22 @@ impl Browser {
                         .child(
                             div()
                                 .text_xs()
-                                .truncate()
+                                .flex()
+                                .flex_wrap()
+                                .items_center()
+                                .gap_1p5()
                                 .text_color(theme::rambutan_400())
-                                .child(format!("{} · {count} downloads", ext.publisher)),
+                                .child(div().truncate().child(ext.publisher.clone()))
+                                .child(
+                                    div()
+                                        .flex_shrink_0()
+                                        .px(px(6.0))
+                                        .py(px(1.0))
+                                        .rounded(px(4.0))
+                                        .bg(theme::longan_800())
+                                        .text_color(theme::rambutan_300())
+                                        .child(format!("{count} downloads")),
+                                ),
                         ),
                 ),
             )

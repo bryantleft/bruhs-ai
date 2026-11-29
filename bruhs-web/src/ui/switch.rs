@@ -44,7 +44,7 @@ pub fn Switch(
             <span
                 aria-hidden="true"
                 class=move || format!(
-                    "pointer-events-none block size-5 rounded-orb bg-rambutan-100 transition-transform {}",
+                    "pointer-events-none block size-5 rounded-orb bg-white transition-transform {}",
                     if checked.get() { "translate-x-[1.375rem]" } else { "translate-x-0.5" }
                 )
             ></span>

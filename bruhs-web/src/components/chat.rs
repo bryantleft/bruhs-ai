@@ -518,6 +518,9 @@ pub fn ChatPage() -> impl IntoView {
             at_bottom.set(false);
         }),
     ));
+    let chat_diff_prefs = use_context::<crate::state::ChatDiffPrefsSignal>().map(|s| s.0);
+    let auto_scroll_enabled =
+        move || chat_diff_prefs.is_none_or(|p| p.get_untracked().auto_scroll_timeline);
     // Deferred callers may outlive this page (view switch, thread change), so
     // never unwrap the node ref.
     let scroll_to_bottom = move || {
@@ -548,7 +551,7 @@ pub fn ChatPage() -> impl IntoView {
             return;
         };
         let callback = Closure::wrap(Box::new(move || {
-            if at_bottom.try_get_untracked() == Some(true) {
+            if at_bottom.try_get_untracked() == Some(true) && auto_scroll_enabled() {
                 scroll_to_bottom();
             }
         }) as Box<dyn FnMut()>);
@@ -574,7 +577,7 @@ pub fn ChatPage() -> impl IntoView {
     Effect::new(move |_| {
         settled_turns.track();
         live_turn.track();
-        if at_bottom.get_untracked() {
+        if at_bottom.get_untracked() && auto_scroll_enabled() {
             scroll_soon();
         }
     });

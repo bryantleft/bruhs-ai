@@ -74,7 +74,7 @@ impl Workspace {
                             Ok::<_, String>(if reply.text.trim().is_empty() {
                                 "No speech detected.".to_owned()
                             } else if let Some(warning) = reply.warning {
-                                format!("{} · {warning}", reply.text)
+                                format!("{} ({warning})", reply.text)
                             } else {
                                 reply.text
                             })

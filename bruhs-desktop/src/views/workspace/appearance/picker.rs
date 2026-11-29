@@ -329,7 +329,7 @@ impl Workspace {
                         let p = choice.palette(mode)?;
                         let active = self.choice_active(&choice, mode);
                         let id = format!("settings-theme-{key}-{name}");
-                        let tooltip = format!("{label} · {name}");
+                        let tooltip = format!("{label} ({name})");
                         let button =
                             picker_button(id, format!("Use {label} for {name} mode"), active)
                                 .relative()

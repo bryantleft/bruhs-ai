@@ -1141,7 +1141,7 @@ pub(super) fn command_label(command: &str) -> String {
                 label
             })
             .collect::<Vec<_>>()
-            .join(" · "),
+            .join(", "),
     }
 }
 

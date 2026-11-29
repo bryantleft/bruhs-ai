@@ -334,7 +334,7 @@ impl Workspace {
                                     .child(if project.is_empty() {
                                         timing
                                     } else {
-                                        format!("{project} · {timing}")
+                                        format!("{project} ({timing})")
                                     }),
                             ),
                     )

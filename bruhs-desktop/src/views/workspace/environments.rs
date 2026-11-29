@@ -576,7 +576,7 @@ impl Workspace {
                     ));
                 rows.push(self.settings_row(
                     format!("settings-lb-weight-{key}"),
-                    format!("Preference weight · {label}"),
+                    format!("Preference weight: {label}"),
                     "Relative preference when balancing new shared-project threads (10% to 200%).",
                     controls.into_any_element(),
                 ));

@@ -555,7 +555,7 @@ impl Workspace {
         } else {
             let connected = hosts.iter().filter(|(_, _, ok)| *ok).count();
             format!(
-                "This computer · {connected} linked environment{} connected. Connect a model API for titles, commits, and voice cleanup.",
+                "This computer ({connected} linked environment{} connected). Connect a model API for titles, commits, and voice cleanup.",
                 if connected == 1 { "" } else { "s" }
             )
         };

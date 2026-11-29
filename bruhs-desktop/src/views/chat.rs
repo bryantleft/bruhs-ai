@@ -2479,9 +2479,21 @@ impl ChatView {
                                     .child(
                                         div()
                                             .font_family(theme::UI_SMALL_FONT_FAMILY)
+                                            .flex()
+                                            .items_center()
+                                            .gap_1p5()
                                             .text_size(px(12.0))
                                             .text_color(theme::rambutan_200())
-                                            .child(format!("Working · {summary}")),
+                                            .child(
+                                                div()
+                                                    .px(px(6.0))
+                                                    .py(px(1.0))
+                                                    .rounded(px(4.0))
+                                                    .bg(theme::blueberry_500().opacity(0.14))
+                                                    .text_color(theme::blueberry_300())
+                                                    .child("Working"),
+                                            )
+                                            .child(summary),
                                     ),
                             )
                             .child(

@@ -174,7 +174,7 @@ pub(super) fn process_snapshot(pid: u32) -> Option<String> {
     }
     let usage = snapshot.total;
     Some(format!(
-        "CPU {} · RAM {}\nRead {} · Write {}",
+        "CPU {} | RAM {}\nRead {} | Write {}",
         Metric::Cpu.display(usage),
         Metric::Memory.display(usage),
         Metric::Read.display(usage),

@@ -567,7 +567,7 @@ fn task_meta_subtitle(task: &BackgroundTask) -> Option<String> {
     if parts.is_empty() {
         None
     } else {
-        Some(parts.join(" · "))
+        Some(parts.join(", "))
     }
 }
 

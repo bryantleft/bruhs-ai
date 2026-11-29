@@ -209,7 +209,7 @@ impl Workspace {
                 "voice-cloud-active",
                 "Cloud dictation",
                 format!(
-                    "{} · {}",
+                    "{} ({})",
                     provider.label(),
                     provider
                         .fixed_model()
