@@ -260,6 +260,7 @@ dialog.palette-dialog .palette-item[aria-selected="true"] { background: var(--lo
 .dot-tasks { color: var(--pandan-300); }
 .dot-meetings { color: var(--mangosteen-300); }
 .dot-agent { color: var(--durian-300); }
+.dot-usage { color: var(--persimmon-300); }
 .dot-people { color: var(--longan-300); }
 .dot-notes { color: var(--rambutan-400); }
 .dot-life { color: var(--dragonfruit-300); }

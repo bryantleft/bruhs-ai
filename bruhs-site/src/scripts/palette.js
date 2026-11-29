@@ -2,7 +2,7 @@
 // No DOM here, so the tests can import it under Node.
 
 /**
- * @typedef {"calendar" | "tasks" | "meetings" | "agents" | "people" | "notes" | "life" | "page"} Tag
+ * @typedef {"calendar" | "tasks" | "meetings" | "agents" | "usage" | "people" | "notes" | "life" | "page"} Tag
  * @typedef {object} Command
  * @property {string} id
  * @property {Tag} tag
@@ -53,6 +53,14 @@ export const COMMANDS = [
     target: "#agents",
     hint: "⌘N",
     featured: true,
+  },
+  {
+    id: "usage",
+    tag: "usage",
+    label: "Usage & limits",
+    detail: "live rate limits, account pools, and token spend",
+    keywords: "usage cost tokens spend limits quota pricing claude codex pools",
+    target: "#usage",
   },
   {
     id: "people",

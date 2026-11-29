@@ -43,7 +43,7 @@ describe("index.html", () => {
   });
   it("loads only the first tour image until another tab is selected", () => {
     const panels = [...html.matchAll(/<div class="panel"([^>]*)>([\s\S]*?)<\/figure>/g)];
-    assert.equal(panels.length, 7);
+    assert.equal(panels.length, 8);
     for (const [, attributes, content] of panels) {
       const image = content?.match(/<img\s[^>]*>/)?.[0];
       assert.ok(image, "every surface needs its screenshot");

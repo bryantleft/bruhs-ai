@@ -180,9 +180,10 @@ const shots = {
   },
   'notes-doc': async () => { await go('#/knowledge/documents/doc-pilot'); },
   'life-health': async () => { await go('#/life'); await clickText('button[role="tab"]', 'Health'); await sleep(600); },
+  usage: async () => { await go('#/usage', 3500); },
 };
 
-const DEFAULT = ['hero-agents', 'hero-palette', 'hero-palette-empty', 'tasks', 'today', 'calendar', 'meetings', 'people', 'notes', 'life', 'life-health'];
+const DEFAULT = ['hero-agents', 'hero-palette', 'hero-palette-empty', 'tasks', 'today', 'calendar', 'meetings', 'people', 'notes', 'life', 'life-health', 'usage'];
 const wanted = only.length ? only : DEFAULT;
 const report = [];
 for (const [name, run] of Object.entries(shots)) {
