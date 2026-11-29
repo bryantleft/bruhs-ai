@@ -20,12 +20,16 @@ use crate::state::{
     SetSidebarOpen, ShelfClock, SidebarChrome, SidebarUndo, Thread, TitleInstructionsSignal, Turns,
     UndoEntry, UndoRestore, UnreadThreads,
 };
-use crate::ui::{BrandMark, DateTimePicker, Dropdown, DropdownOption, Icon};
+use crate::ui::{
+    BrandMark, Button, ButtonSize, ButtonVariant, DateTimePicker, Dropdown, DropdownOption, Icon,
+};
 
 use bruhs_models::logic::menu::{menu_origin, menu_step, MenuRect};
 use bruhs_models::logic::sidebar::{
-    custom_snooze_until, is_thread_menu_key, snooze_presets, thread_menu, FoldOpen, SidebarSection,
-    SnoozeUnit, ThreadMenuEntry, ThreadMenuFacts, SNOOZE_CUSTOM_TITLE,
+    custom_snooze_until, is_thread_delete_key, is_thread_menu_key, snooze_presets,
+    thread_archive_question, thread_delete_question, thread_menu, FoldOpen, SidebarSection,
+    SnoozeUnit, ThreadMenuEntry, ThreadMenuFacts, SNOOZE_CUSTOM_TITLE, THREAD_ARCHIVE_DETAIL,
+    THREAD_DELETE_DETAIL, THREAD_DELETE_LABEL,
 };
 
 /// An idle thread without unread messages moves to Settled after this interval.
@@ -299,6 +303,13 @@ enum CardStatus {
     Idle,
 }
 
+/// What the sidebar's question dialog asks before acting on a thread.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ThreadAsk {
+    Delete,
+    Archive,
+}
+
 #[component]
 pub fn Sidebar() -> impl IntoView {
     let threads = expect_context::<crate::state::ThreadsSignal>().0;
@@ -405,6 +416,53 @@ pub fn Sidebar() -> impl IntoView {
         catalog.forget(original);
         if let Some(links) = prompt_links {
             links.forget(&id);
+        }
+    };
+    // Delete asks first unless Settings turned the question off; Archive
+    // asks only when Settings turned its question on (desktop defaults).
+    // The question names the thread as its card shows it.
+    let confirm_delete = use_context::<crate::state::ConfirmThreadDeleteSignal>()
+        .map_or_else(|| RwSignal::new(true), |signal| signal.0);
+    let confirm_archive = use_context::<crate::state::ConfirmThreadArchiveSignal>()
+        .map_or_else(|| RwSignal::new(false), |signal| signal.0);
+    let pending_ask = RwSignal::new(None::<(ThreadAsk, String, String)>);
+    let archive_now = move |id: String| {
+        if turns.is_running(&id) || !catalog.archive(&id) {
+            return;
+        }
+        unread_threads.update(|s| {
+            s.remove(&id);
+        });
+        if active_thread_id.get_untracked().as_deref() == Some(id.as_str()) {
+            set_active_thread_id.set(None);
+            set_messages.set(vec![]);
+        }
+    };
+    let ask = move |kind: ThreadAsk, id: String| {
+        let Some(title) = threads.with_untracked(|ts| {
+            ts.iter()
+                .find(|thread| thread.id == id)
+                .map(|thread| bruhs_models::logic::text::plain_title(&thread.title).into_owned())
+        }) else {
+            return;
+        };
+        let asks = match kind {
+            ThreadAsk::Delete => confirm_delete.get_untracked(),
+            ThreadAsk::Archive => confirm_archive.get_untracked(),
+        };
+        if asks {
+            pending_ask.set(Some((kind, id, title)));
+        } else {
+            match kind {
+                ThreadAsk::Delete => delete_thread(id),
+                ThreadAsk::Archive => archive_now(id),
+            }
+        }
+    };
+    let request_delete = move |id: String| ask(ThreadAsk::Delete, id);
+    let request_archive = move |id: String| {
+        if !turns.is_running(&id) {
+            ask(ThreadAsk::Archive, id);
         }
     };
 
@@ -885,7 +943,7 @@ pub fn Sidebar() -> impl IntoView {
         let id_active = id.clone();
         let id_status = id.clone();
         let id_select = id.clone();
-        let id_delete = id.clone();
+        let id_delete_key = id.clone();
         let id_live = id.clone();
         let id_position = id.clone();
         let id_focus = id.clone();
@@ -1119,6 +1177,12 @@ pub fn Sidebar() -> impl IntoView {
                         open_menu(id_context.clone());
                     }
                     on:keydown=move |ev: web_sys::KeyboardEvent| {
+                        if is_thread_delete_key(&ev.key(), ev.meta_key() || ev.ctrl_key(), ev.shift_key(), ev.alt_key()) {
+                            ev.prevent_default();
+                            ev.stop_propagation();
+                            if !ev.repeat() { request_delete(id_delete_key.clone()); }
+                            return;
+                        }
                         if ev.meta_key() || ev.ctrl_key() || ev.alt_key() { return; }
                         if ev.key() == "F2" && !ev.shift_key() {
                             ev.prevent_default();
@@ -1258,9 +1322,9 @@ pub fn Sidebar() -> impl IntoView {
                     aria-expanded=move || menu_open.get().to_string()
                     data-thread-menu-for=menu_id.clone()
                     class=move || if menu_shown.get() {
-                        "absolute right-9 top-2 inline-flex size-control-xs items-center justify-center rounded-seed bg-longan-700/60 text-rambutan-100 transition-colors"
+                        "absolute right-2 top-2 inline-flex size-control-xs items-center justify-center rounded-seed bg-longan-700/60 text-rambutan-100 transition-colors"
                     } else {
-                        "absolute right-9 top-2 hidden size-control-xs items-center justify-center rounded-seed text-rambutan-500 transition-colors hover:bg-longan-700/60 hover:text-rambutan-100 group-hover/row:inline-flex group-focus-within/row:inline-flex"
+                        "absolute right-2 top-2 hidden size-control-xs items-center justify-center rounded-seed text-rambutan-500 transition-colors hover:bg-longan-700/60 hover:text-rambutan-100 group-hover/row:inline-flex group-focus-within/row:inline-flex"
                     }
                     on:click=move |ev: web_sys::MouseEvent| {
                         ev.stop_propagation();
@@ -1273,22 +1337,6 @@ pub fn Sidebar() -> impl IntoView {
                     }
                 >
                     <Icon name="ellipsis" size=16 />
-                </button>
-                <button
-                    type="button"
-                    aria-label="Delete thread"
-                    title="Delete thread"
-                    class=move || if menu_shown.get() {
-                        "absolute right-2 top-2 inline-flex size-control-xs items-center justify-center rounded-seed text-rambutan-500 transition-colors hover:bg-longan-700/60 hover:text-lychee-400"
-                    } else {
-                        "absolute right-2 top-2 hidden size-control-xs items-center justify-center rounded-seed text-rambutan-500 transition-colors hover:bg-longan-700/60 hover:text-lychee-400 group-hover/row:inline-flex group-focus-within/row:inline-flex"
-                    }
-                    on:click=move |ev| {
-                        ev.stop_propagation();
-                        delete_thread(id_delete.clone());
-                    }
-                >
-                    <Icon name="x" size=16 />
                 </button>
             </li>
         }
@@ -1505,6 +1553,8 @@ pub fn Sidebar() -> impl IntoView {
         ThreadMenuEntry::Rename => start_rename(id),
         ThreadMenuEntry::RegenerateTitle { .. } => regenerate_title(id),
         ThreadMenuEntry::DiscardDraft => discard_draft(),
+        ThreadMenuEntry::Archive { .. } => request_archive(id),
+        ThreadMenuEntry::Delete => request_delete(id),
         ThreadMenuEntry::Separator => {}
     };
     let menu_row = move |id: String, row: ThreadMenuEntry| -> AnyView {
@@ -1513,13 +1563,19 @@ pub fn Sidebar() -> impl IntoView {
         }
         let label = row.label();
         let enabled = row.enabled();
+        let class = if row.destructive() {
+            "flex min-h-control w-full items-center rounded-seed px-2 text-left text-label-sm text-lychee-400 hover:bg-lychee-500/10 disabled:opacity-50"
+        } else {
+            "flex min-h-control w-full items-center rounded-seed px-2 text-left text-label-sm text-rambutan-200 hover:bg-longan-800/60 disabled:opacity-50"
+        };
         view! {
             <button
                 type="button"
                 role="menuitem"
                 tabindex="-1"
                 disabled=!enabled
-                class="flex min-h-control w-full items-center rounded-seed px-2 text-left text-label-sm text-rambutan-200 hover:bg-longan-800/60 disabled:opacity-50"
+                data-destructive=row.destructive().then_some("")
+                class=class
                 on:click=move |_| {
                     close_menu(row != ThreadMenuEntry::Rename);
                     run_menu_row(id.clone(), row.clone());
@@ -1585,7 +1641,7 @@ pub fn Sidebar() -> impl IntoView {
             <crate::components::crew::rail::CrewRail on_open=Callback::new(move |()| dismiss_mobile_navigation()) />
 
             // Thread cards: fresh first, older seen threads under "Settled".
-            <span id="thread-navigation-help" class="sr-only">"Use Up and Down to move between threads, Home and End to reach the first or last, Enter to open, F2 to rename, and Shift+F10 for thread actions. Search includes settled threads."</span>
+            <span id="thread-navigation-help" class="sr-only">"Use Up and Down to move between threads, Home and End to reach the first or last, Enter to open, F2 to rename, Shift+F10 for thread actions, and Command+Backspace to delete. Search includes settled threads."</span>
             <ul node_ref=viewport.node role="list" aria-label="Threads" class="relative min-h-0 flex-1 overflow-y-auto px-2 pb-2"
                 data-thread-count=move || layout.with(|layout| layout.count())
                 style="overflow-anchor:none"
@@ -1672,6 +1728,7 @@ pub fn Sidebar() -> impl IntoView {
                                 title_action_disabled: turns.is_running(&id),
                                 has_draft: active_thread_id.get().as_deref() == Some(id.as_str())
                                     && !composer_draft.with(String::is_empty),
+                                archive: Some(!turns.is_running(&id)),
                             })
                         })
                     }
@@ -1778,6 +1835,59 @@ pub fn Sidebar() -> impl IntoView {
                     </div>
                 })
             }}
+            {[ThreadAsk::Delete, ThreadAsk::Archive].map(|kind| {
+                let archive = kind == ThreadAsk::Archive;
+                view! {
+                    <crate::ui::Dialog
+                        open=Signal::derive(move || pending_ask.with(|ask| ask.as_ref().is_some_and(|(k, _, _)| *k == kind)))
+                        on_close=Callback::new(move |_| pending_ask.set(None))
+                        max_width="max-w-sm".to_string()
+                        label=if archive { "Archive thread" } else { THREAD_DELETE_LABEL }.to_string()
+                    >
+                        <div
+                            data-thread-delete-confirm=(!archive).then_some("")
+                            data-thread-archive-confirm=archive.then_some("")
+                            class="space-y-4 p-4"
+                        >
+                            <h2 class="text-body text-rambutan-100">
+                                {move || pending_ask.get().map(|(_, _, title)| if archive {
+                                    thread_archive_question(&title)
+                                } else {
+                                    thread_delete_question(&title)
+                                }).unwrap_or_default()}
+                            </h2>
+                            // rambutan-300 clears WCAG AA on the modal surface.
+                            <p class="text-label-sm text-rambutan-300">
+                                {if archive { THREAD_ARCHIVE_DETAIL } else { THREAD_DELETE_DETAIL }}
+                            </p>
+                            <div class="flex justify-end gap-2">
+                                <Button
+                                    variant=ButtonVariant::Ghost
+                                    size=ButtonSize::Small
+                                    on_click=Callback::new(move |_| pending_ask.set(None))
+                                >
+                                    "Cancel"
+                                </Button>
+                                <Button
+                                    variant=if archive { ButtonVariant::Primary } else { ButtonVariant::Destructive }
+                                    size=ButtonSize::Small
+                                    on_click=Callback::new(move |_| {
+                                        if let Some((kind, id, _)) = pending_ask.get_untracked() {
+                                            pending_ask.set(None);
+                                            match kind {
+                                                ThreadAsk::Delete => delete_thread(id),
+                                                ThreadAsk::Archive => archive_now(id),
+                                            }
+                                        }
+                                    })
+                                >
+                                    {if archive { "Archive" } else { "Delete" }}
+                                </Button>
+                            </div>
+                        </div>
+                    </crate::ui::Dialog>
+                }
+            })}
             <crate::ui::Dialog
                 open=Signal::derive(move || custom_for.get().is_some())
                 on_close=Callback::new(move |_| custom_for.set(None))
@@ -2126,6 +2236,7 @@ mod tests {
             instructions_stamp: None,
             import_context: None,
             import_key: None,
+            archived_at: None,
         }
     }
 

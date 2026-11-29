@@ -44,6 +44,7 @@ fn thread(id: &str, project: &str) -> Thread {
         instructions_stamp: None,
         import_context: None,
         import_key: None,
+        archived_at: None,
     }
 }
 
@@ -99,4 +100,42 @@ fn deleted_snapshot_record_is_not_resurrected() {
     edits.edit(&deleted.id, Some(&deleted));
     edits.edit(&deleted.id, None);
     assert!(edits.merge_by(vec![deleted], |row| &row.id).is_empty());
+}
+
+#[test]
+fn archived_threads_load_apart_newest_archive_first() {
+    let at = |ms| Some(bruhs_models::EpochMs::new(ms).unwrap());
+    let mut old = thread("old", "");
+    old.archived_at = at(10);
+    let mut recent = thread("recent", "");
+    recent.archived_at = at(20);
+    let (archived, live) =
+        split_archived(vec![old, thread("live", ""), recent, thread("other", "")]);
+    assert_eq!(
+        archived.iter().map(|t| t.id.as_str()).collect::<Vec<_>>(),
+        ["recent", "old"]
+    );
+    assert_eq!(
+        live.iter().map(|t| t.id.as_str()).collect::<Vec<_>>(),
+        ["live", "other"],
+        "the live list keeps its order"
+    );
+}
+
+#[test]
+fn archived_at_round_trips_and_older_records_are_live() {
+    let mut archived = thread("a", "");
+    archived.archived_at = Some(bruhs_models::EpochMs::new(42).unwrap());
+    let json = serde_json::to_value(&archived).unwrap();
+    assert_eq!(json["archived_at"], 42);
+    assert_eq!(serde_json::from_value::<Thread>(json).unwrap(), archived);
+    let live = serde_json::to_value(thread("b", "")).unwrap();
+    assert!(
+        live.get("archived_at").is_none(),
+        "live records stay as they were"
+    );
+    assert_eq!(
+        serde_json::from_value::<Thread>(live).unwrap().archived_at,
+        None
+    );
 }

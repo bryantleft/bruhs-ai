@@ -205,7 +205,7 @@ impl SettingsSection {
             Self::Devices => "Devices",
             Self::Labs => "Labs",
             Self::Access => "Sharing & access",
-            Self::Archived => "Archived threads",
+            Self::Archived => bruhs_models::logic::sidebar::ARCHIVED_THREADS_TITLE,
             Self::Calendar => "Calendar",
             Self::Meetings => "Meetings",
             Self::Keyboard => "Keybindings",

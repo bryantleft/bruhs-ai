@@ -17,6 +17,51 @@ pub fn is_thread_menu_key(key: &str, shift: bool) -> bool {
         || (shift && key.eq_ignore_ascii_case("f10"))
 }
 
+/// Whether a focused thread row received the delete shortcut: ⌘⌫ (or
+/// Ctrl+Backspace), or the same with Delete. `command` is ⌘ or Ctrl; Shift
+/// and Option/Alt make it another shortcut.
+pub fn is_thread_delete_key(key: &str, command: bool, shift: bool, alt: bool) -> bool {
+    command
+        && !shift
+        && !alt
+        && (key.eq_ignore_ascii_case("backspace") || key.eq_ignore_ascii_case("delete"))
+}
+
+/// The thread menu's destructive row, and the card shortcut's name.
+pub const THREAD_DELETE_LABEL: &str = "Delete thread";
+/// What deleting a thread removes, under the question.
+pub const THREAD_DELETE_DETAIL: &str = "This deletes the thread and its chat history.";
+
+/// The question before a thread is deleted.
+pub fn thread_delete_question(title: &str) -> String {
+    format!("Delete \u{201c}{title}\u{201d}?")
+}
+
+/// Settings section that lists archived threads, and its empty state.
+pub const ARCHIVED_THREADS_TITLE: &str = "Archived threads";
+pub const ARCHIVED_THREADS_EMPTY: &str = "No archived threads";
+/// Under the archive question: where the thread can come back from.
+pub const THREAD_ARCHIVE_DETAIL: &str = "Restore this thread from Archived threads in Settings.";
+/// What deleting an archived thread removes, under the question.
+pub const ARCHIVED_DELETE_DETAIL: &str =
+    "This deletes the archived thread, its draft and its chat history.";
+
+/// The question before a thread is archived (when Settings asks first).
+pub fn thread_archive_question(title: &str) -> String {
+    format!("Archive \u{201c}{title}\u{201d}?")
+}
+
+/// An archived row's timing line: when it was archived, or for an older
+/// record without that time, when it was last active. `age` is the app's
+/// compact relative time ("3m", "2d").
+pub fn archived_timing(archived: bool, age: &str) -> String {
+    if archived {
+        format!("Archived {age}")
+    } else {
+        format!("Last active {age}")
+    }
+}
+
 /// Sidebar shelves, top to bottom.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SidebarSection {
@@ -404,6 +449,9 @@ pub struct ThreadMenuFacts {
     pub title_action_disabled: bool,
     /// The thread is open and its composer holds a draft.
     pub has_draft: bool,
+    /// Whether this client archives threads (desktop), and whether it can
+    /// archive this one now. `None` leaves the row out.
+    pub archive: Option<bool>,
 }
 
 /// One row of a thread card's menu.
@@ -427,6 +475,12 @@ pub enum ThreadMenuEntry {
         enabled: bool,
     },
     DiscardDraft,
+    /// Disabled while the thread runs.
+    Archive {
+        enabled: bool,
+    },
+    /// Always the last row, in the destructive color.
+    Delete,
     /// Hairline between groups.
     Separator,
 }
@@ -444,6 +498,8 @@ impl ThreadMenuEntry {
             Self::Rename => "Rename",
             Self::RegenerateTitle { .. } => "Regenerate title",
             Self::DiscardDraft => "Discard draft",
+            Self::Archive { .. } => "Archive thread",
+            Self::Delete => THREAD_DELETE_LABEL,
             Self::Separator => "",
         }
     }
@@ -451,16 +507,21 @@ impl ThreadMenuEntry {
     /// Whether the row can be chosen. Separators cannot.
     pub fn enabled(&self) -> bool {
         match self {
-            Self::RegenerateTitle { enabled } => *enabled,
+            Self::RegenerateTitle { enabled } | Self::Archive { enabled } => *enabled,
             Self::Separator => false,
             _ => true,
         }
     }
+
+    /// Whether the row destroys data, so it reads in the danger color.
+    pub fn destructive(&self) -> bool {
+        matches!(self, Self::Delete)
+    }
 }
 
 /// A thread card's menu, the same rows on web and desktop: the shelf
-/// actions, the snooze times, then the title and draft actions, split by
-/// hairlines.
+/// actions, the snooze times, the title and draft actions, then Archive
+/// (where the client has it) and Delete, split by hairlines.
 pub fn thread_menu(
     facts: ThreadMenuFacts,
     now_ms: i64,
@@ -492,6 +553,11 @@ pub fn thread_menu(
     if facts.has_draft {
         rows.push(ThreadMenuEntry::DiscardDraft);
     }
+    rows.push(ThreadMenuEntry::Separator);
+    if let Some(enabled) = facts.archive {
+        rows.push(ThreadMenuEntry::Archive { enabled });
+    }
+    rows.push(ThreadMenuEntry::Delete);
     rows
 }
 
@@ -789,6 +855,8 @@ mod tests {
                 "---",
                 "Rename",
                 "Regenerate title",
+                "---",
+                "Delete thread",
             ]
         );
         let busy = ThreadMenuFacts {
@@ -797,6 +865,7 @@ mod tests {
             snoozed: true,
             title_action_disabled: true,
             has_draft: true,
+            archive: Some(false),
         };
         assert_eq!(
             labels(busy),
@@ -814,6 +883,9 @@ mod tests {
                 "Rename",
                 "Regenerate title",
                 "Discard draft",
+                "---",
+                "Archive thread",
+                "Delete thread",
             ]
         );
         let rows = thread_menu(busy, 0, 0);
@@ -821,8 +893,42 @@ mod tests {
             !rows.contains(&ThreadMenuEntry::RegenerateTitle { enabled: true }),
             "the client can disable title regeneration"
         );
+        assert!(
+            rows.contains(&ThreadMenuEntry::Archive { enabled: false }),
+            "a running thread can't be archived"
+        );
+        assert_eq!(rows.last(), Some(&ThreadMenuEntry::Delete));
+        assert!(rows
+            .iter()
+            .filter(|row| row.destructive())
+            .eq([&ThreadMenuEntry::Delete]));
         assert!(!ThreadMenuEntry::Separator.enabled());
         assert!(ThreadMenuEntry::SnoozeCustom.enabled());
+    }
+
+    #[test]
+    fn archive_copy_is_shared() {
+        assert_eq!(
+            thread_archive_question("Plan"),
+            "Archive \u{201c}Plan\u{201d}?"
+        );
+        assert_eq!(archived_timing(true, "3m"), "Archived 3m");
+        assert_eq!(archived_timing(false, "2d"), "Last active 2d");
+    }
+
+    #[test]
+    fn the_delete_shortcut_is_command_backspace() {
+        for key in ["Backspace", "backspace", "Delete", "delete"] {
+            assert!(is_thread_delete_key(key, true, false, false), "{key}");
+        }
+        assert!(!is_thread_delete_key("Backspace", false, false, false));
+        assert!(!is_thread_delete_key("Backspace", true, true, false));
+        assert!(!is_thread_delete_key("Backspace", true, false, true));
+        assert!(!is_thread_delete_key("d", true, false, false));
+        assert_eq!(
+            thread_delete_question("Fix parser"),
+            "Delete \u{201c}Fix parser\u{201d}?"
+        );
     }
 
     #[test]

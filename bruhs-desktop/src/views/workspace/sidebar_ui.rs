@@ -39,7 +39,8 @@ use crate::views::sidebar_order::relative_age;
 use crate::{assets, theme};
 use bruhs_models::logic::menu::menu_step;
 use bruhs_models::logic::sidebar::{
-    is_thread_menu_key, snooze_presets, thread_menu, SnoozeWhen, ThreadMenuEntry, ThreadMenuFacts,
+    is_thread_delete_key, is_thread_menu_key, snooze_presets, thread_menu, SnoozeWhen,
+    ThreadMenuEntry, ThreadMenuFacts,
 };
 use bruhs_models::num::ToIntSaturating;
 use bruhs_models::{AppView, EpochMs};
@@ -141,8 +142,8 @@ const SIDEBAR_CARD_SETTLE_WIDTH_PX: f32 = 62.0;
 const SIDEBAR_CARD_QUICK_GAP_PX: f32 = 2.0;
 const SIDEBAR_CARD_QUICK_WIDTH_PX: f32 =
     SIDEBAR_CARD_DELETE_PX + SIDEBAR_CARD_QUICK_GAP_PX + SIDEBAR_CARD_SETTLE_WIDTH_PX;
-/// Web `right-9`: the actions button sits 4px left of delete.
-const SIDEBAR_CARD_MENU_RIGHT_PX: f32 = SIDEBAR_CARD_DELETE_INSET_PX + SIDEBAR_CARD_DELETE_PX + 4.0;
+/// Web `right-2`: the actions button sits in the card's top right corner.
+const SIDEBAR_CARD_MENU_RIGHT_PX: f32 = SIDEBAR_CARD_DELETE_INSET_PX;
 
 #[derive(Clone)]
 struct CardModel {
@@ -465,7 +466,6 @@ pub const SIDEBAR_EMPTY_LABEL: &str = "No threads yet. Press ⌘⇧O to start on
 pub const SIDEBAR_NO_MATCH_LABEL: &str = "No threads match.";
 pub const SIDEBAR_NEW_THREAD_LABEL: &str = "New thread (⌘⇧O)";
 pub const SIDEBAR_NEW_PROJECT_LABEL: &str = "Choose project folder";
-pub const SIDEBAR_DELETE_LABEL: &str = "Delete thread";
 
 /// What a card shows at its right edge instead of the age.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -554,6 +554,8 @@ impl ThreadMenuItem {
             ThreadMenuEntry::Rename => Self::Rename,
             ThreadMenuEntry::RegenerateTitle { .. } => Self::Regenerate,
             ThreadMenuEntry::DiscardDraft => Self::Discard,
+            ThreadMenuEntry::Archive { .. } => Self::Archive,
+            ThreadMenuEntry::Delete => Self::Delete,
             ThreadMenuEntry::Separator => return None,
         })
     }
@@ -633,6 +635,12 @@ fn thread_menu_action(entry: ThreadMenuEntry) -> ThreadMenuAction {
         }
         ThreadMenuEntry::DiscardDraft => {
             menu_action(|this, _id, window, cx| this.discard_active_draft(window, cx))
+        }
+        ThreadMenuEntry::Archive { .. } => {
+            menu_action(|this, id, window, cx| this.request_thread_archive(id, window, cx))
+        }
+        ThreadMenuEntry::Delete => {
+            menu_action(|this, id, window, cx| this.request_thread_delete(id, window, cx))
         }
         ThreadMenuEntry::Separator => menu_action(|_this, _id, _window, _cx| {}),
     }
@@ -1223,11 +1231,10 @@ impl Workspace {
         let debug_key = element_key(&thread.id);
         let row_group: SharedString = format!("desktop-thread-row-{key}").into();
         let menu_group: SharedString = format!("desktop-thread-actions-{key}").into();
-        let delete_group: SharedString = format!("desktop-thread-delete-{key}").into();
         let age = relative_age(thread.updated_at_ms, EpochMs::now());
         let id_for_select = thread.id.clone();
         let id_for_file_drop = thread.id.clone();
-        let id_for_delete = thread.id.clone();
+        let id_for_delete_key = thread.id.clone();
         let id_for_menu = thread.id.clone();
         let id_for_menu_key = thread.id.clone();
         let id_for_context_key = thread.id.clone();
@@ -1397,46 +1404,6 @@ impl Workspace {
                 .mt(px(SIDEBAR_CARD_LINE_GAP_PX))
         });
 
-        let delete_button = div()
-            .id(("desktop-thread-delete", key))
-            .track_focus(&focus.delete)
-            .debug_selector(move || format!("desktop-thread-delete-{debug_key}"))
-            .absolute()
-            .right(px(SIDEBAR_CARD_DELETE_INSET_PX))
-            .top(px(SIDEBAR_CARD_DELETE_INSET_PX))
-            .size(px(SIDEBAR_CARD_DELETE_PX))
-            .rounded(px(SIDEBAR_RADIUS_SEED_PX))
-            .flex()
-            .items_center()
-            .justify_center()
-            .group(delete_group.clone())
-            .invisible()
-            .when(!quick_actions, |el| {
-                el.group_hover(row_group.clone(), |el| el.visible())
-            })
-            .when(menu_open && !snooze_open, |el| el.visible())
-            .hover(|el| el.bg(theme::longan_700().opacity(ACTIVE_BG_OPACITY_60)))
-            .tab_index(0)
-            .role(Role::Button)
-            .aria_label(SIDEBAR_DELETE_LABEL)
-            .border_1()
-            .border_color(gpui::transparent_black())
-            .focus_visible(|el| el.visible().border_color(theme::persimmon_400()))
-            .cursor_pointer()
-            .map(|el| {
-                on_press_view(el, cx, move |this, window, cx| {
-                    this.request_thread_delete(&id_for_delete, window, cx);
-                })
-            })
-            .child(
-                icon(
-                    assets::CLOSE_ICON_PATH,
-                    SIDEBAR_ICON_PX,
-                    theme::rambutan_500(),
-                )
-                .group_hover(delete_group, |el| el.text_color(theme::lychee_400())),
-            );
-
         // Web: an `ellipsis` icon button, `hover:bg-longan-700/60
         // hover:text-rambutan-100`. Enter and Space click it too (GPUI
         // keyboard clicks), and the menu takes focus when it opens.
@@ -1511,7 +1478,7 @@ impl Workspace {
                 .size(px(SIDEBAR_CARD_DELETE_PX))
                 .child(menu_popover::menu_popover(
                     size(px(SIDEBAR_CARD_DELETE_PX), px(SIDEBAR_CARD_DELETE_PX)),
-                    self.render_thread_menu(thread, quick_actions, cx),
+                    self.render_thread_menu(thread, cx),
                 ))
         });
 
@@ -1605,6 +1572,21 @@ impl Workspace {
                     return;
                 }
                 let modifiers = event.keystroke.modifiers;
+                if card_focus.is_focused(window)
+                    && is_thread_delete_key(
+                        &event.keystroke.key,
+                        modifiers.platform || modifiers.control,
+                        modifiers.shift,
+                        modifiers.alt,
+                    )
+                {
+                    window.prevent_default();
+                    cx.stop_propagation();
+                    if !event.is_held {
+                        this.request_thread_delete(&id_for_delete_key, window, cx);
+                    }
+                    return;
+                }
                 if !card_focus.is_focused(window)
                     || modifiers.platform
                     || modifiers.control
@@ -1658,7 +1640,6 @@ impl Workspace {
             })
             .children(meta_line)
             .child(menu_button)
-            .child(delete_button)
             .children(menu_anchor)
             .into_any_element()
     }
@@ -1769,7 +1750,7 @@ impl Workspace {
         let Some(thread) = self.threads.iter().find(|thread| thread.id == id) else {
             return;
         };
-        let Some([return_focus, _, _]) = self
+        let Some([return_focus, _]) = self
             .sidebar_viewport
             .borrow()
             .row_targets(thread.chat.entity_id())
@@ -1899,15 +1880,11 @@ impl Workspace {
 
     /// The card's action menu (web `data-thread-menu`): the floating tone and
     /// the rows both apps share (`thread_menu`): shelf actions, snooze times,
-    /// then title and draft actions, split by hairlines. Arrow keys, Home and
+    /// title and draft actions, then Archive and a red Delete, split by
+    /// hairlines. Arrow keys, Home and
     /// End move between items; Tab and Escape close it and return focus to
     /// its button.
-    fn render_thread_menu(
-        &self,
-        thread: &DesktopThread,
-        quick_actions: bool,
-        cx: &Context<'_, Self>,
-    ) -> AnyElement {
+    fn render_thread_menu(&self, thread: &DesktopThread, cx: &Context<'_, Self>) -> AnyElement {
         let id = thread.id.clone();
         let chat = thread.chat.read(cx);
         let now = EpochMs::now().as_millis();
@@ -1918,6 +1895,7 @@ impl Workspace {
             title_action_disabled: self.title_requests.contains_key(&id),
             has_draft: self.active_thread_id.as_deref() == Some(id.as_str())
                 && !chat.input_state.read(cx).value().is_empty(),
+            archive: Some(!chat.is_streaming),
         };
         // Focusable items in visual order, for the arrow keys.
         let mut enabled: Vec<ThreadMenuItem> = Vec::new();
@@ -1977,32 +1955,6 @@ impl Workspace {
             };
             rows.push(self.thread_menu_item(item, label, on, &id, cx, thread_menu_action(entry)));
         }
-        if !self.thread_menu_snooze_only {
-            let can_archive = !chat.is_streaming;
-            rows.push(thread_menu_separator());
-            rows.push(self.thread_menu_item(
-                ThreadMenuItem::Archive,
-                "Archive thread",
-                can_archive,
-                &id,
-                cx,
-                menu_action(|this, id, window, cx| this.request_thread_archive(id, window, cx)),
-            ));
-            if can_archive {
-                enabled.push(ThreadMenuItem::Archive);
-            }
-            if quick_actions {
-                enabled.push(ThreadMenuItem::Delete);
-                rows.push(self.thread_menu_item(
-                    ThreadMenuItem::Delete,
-                    SIDEBAR_DELETE_LABEL,
-                    true,
-                    &id,
-                    cx,
-                    menu_action(|this, id, window, cx| this.request_thread_delete(id, window, cx)),
-                ));
-            }
-        }
         div()
             .id("desktop-thread-menu")
             .debug_selector(|| "desktop-thread-menu".to_string())
@@ -2058,6 +2010,8 @@ impl Workspace {
     ) -> AnyElement {
         let label = label.into();
         let id = item.id();
+        // Delete reads in the danger color (web `text-lychee-400`).
+        let danger = item == ThreadMenuItem::Delete;
         let thread_id = thread_id.to_string();
         let run =
             move |this: &mut Workspace, window: &mut Window, cx: &mut Context<'_, Workspace>| {
@@ -2083,7 +2037,11 @@ impl Workspace {
             .border_color(gpui::transparent_black())
             .text_size(px(SIDEBAR_LABEL_TEXT_PX))
             .font_family(theme::UI_SMALL_FONT_FAMILY)
-            .text_color(theme::rambutan_200())
+            .text_color(if danger {
+                theme::lychee_400()
+            } else {
+                theme::rambutan_200()
+            })
             .role(Role::MenuItem)
             .aria_label(label.clone())
             .when(!enabled, |el| el.opacity(0.5).cursor_not_allowed())
@@ -2092,7 +2050,13 @@ impl Workspace {
                     .tab_index(0)
                     .cursor_pointer()
                     .focus_visible(|el| el.border_color(theme::persimmon_400()))
-                    .hover(|el| el.bg(theme::longan_800().opacity(0.6)))
+                    .hover(move |el| {
+                        el.bg(if danger {
+                            theme::lychee_500().opacity(0.1)
+                        } else {
+                            theme::longan_800().opacity(0.6)
+                        })
+                    })
                     .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
                         cx.stop_propagation();
                         if !event.is_keyboard() {

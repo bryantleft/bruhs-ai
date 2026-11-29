@@ -2603,10 +2603,13 @@ fn desktop_workspace_sidebar_controls_and_cards_should_match_web_flow(
     });
     assert_rendered_bounds(cx, thread_row_debug_selector(&new_general_id));
 
-    // Delete shows on hover at the card's top right.
+    // The card has no delete button; Delete is the thread menu's last row,
+    // and ⌘⌫ on the focused card asks the same question.
     hover_debug_selector(cx, thread_row_debug_selector(&new_general_id));
     cx.run_until_parked();
-    click_debug_selector(cx, thread_delete_debug_selector(&new_general_id));
+    assert_no_rendered_bounds(cx, thread_delete_debug_selector(&new_general_id));
+    open_thread_menu_by_right_click(cx, &new_general_id);
+    click_debug_selector(cx, "desktop-thread-menu-delete");
     cx.run_until_parked();
     assert!(cx.has_pending_prompt());
     cx.simulate_prompt_answer("Cancel");
@@ -2615,8 +2618,17 @@ fn desktop_workspace_sidebar_controls_and_cards_should_match_web_flow(
         assert_eq!(workspace.active_thread_id.as_ref(), Some(&new_general_id));
         assert_eq!(workspace.threads.len(), 3);
     });
-    click_debug_selector(cx, thread_delete_debug_selector(&new_general_id));
-    cx.run_until_parked();
+    workspace.update_in(cx, |workspace, window, cx| {
+        let entity = workspace.active_thread().unwrap().chat.entity_id();
+        workspace
+            .sidebar_viewport
+            .borrow()
+            .row_targets(entity)
+            .unwrap()[0]
+            .focus(window, cx);
+    });
+    press_key(cx, "cmd-backspace");
+    assert!(cx.has_pending_prompt(), "⌘⌫ asks before deleting");
     cx.simulate_prompt_answer("Delete");
     cx.run_until_parked();
     workspace.update_in(cx, |workspace, _window, _cx| {
@@ -3086,6 +3098,20 @@ fn sidebar_arrows_move_focus_without_opening_a_thread(cx: &mut gpui::TestAppCont
     workspace.read_with(cx, |ws, _| {
         assert_eq!(ws.active_thread_id.as_deref(), Some(active.as_str()));
     });
+}
+
+fn open_thread_menu_by_right_click(cx: &mut gpui::VisualTestContext, thread_id: &str) {
+    let row = cx
+        .debug_bounds(thread_row_debug_selector(thread_id))
+        .expect("the thread's card is visible");
+    cx.simulate_event(gpui::MouseDownEvent {
+        button: gpui::MouseButton::Right,
+        position: row.center(),
+        modifiers: gpui::Modifiers::default(),
+        click_count: 1,
+        first_mouse: false,
+    });
+    cx.run_until_parked();
 }
 
 fn open_thread_menu_by_pointer(cx: &mut gpui::VisualTestContext, thread_id: &str) {
@@ -3690,7 +3716,7 @@ fn desktop_thread_menu_should_keep_focus_and_dismiss_like_a_menu(cx: &mut gpui::
     });
     // The focused item's slot: Pin 0, Settle 1, Wake 2, In 1 hour 3, Later
     // today 4, Tomorrow 5, Next week 6, Regenerate title 7, Discard draft 8,
-    // Custom… 9.
+    // Custom… 9, Archive 10, Delete 11.
     let item_focused = |workspace: &Entity<Workspace>, cx: &mut gpui::VisualTestContext| {
         workspace.update_in(cx, |workspace, window, _cx| {
             workspace
@@ -3699,7 +3725,7 @@ fn desktop_thread_menu_should_keep_focus_and_dismiss_like_a_menu(cx: &mut gpui::
                 .position(|handle| handle.is_focused(window))
         })
     };
-    // Which of the card's targets has focus: card 0, "…" 1, delete 2.
+    // Which of the card's targets has focus: card 0, "…" 1.
     let row_focused = |workspace: &Entity<Workspace>, cx: &mut gpui::VisualTestContext| {
         workspace.update_in(cx, |workspace, window, _cx| {
             workspace
@@ -3731,13 +3757,19 @@ fn desktop_thread_menu_should_keep_focus_and_dismiss_like_a_menu(cx: &mut gpui::
     cx.simulate_keystrokes("up up");
     assert_eq!(
         item_focused(&workspace, cx),
+        Some(11),
+        "Up from Pin reaches Delete, the last row"
+    );
+    cx.simulate_keystrokes("up");
+    assert_eq!(
+        item_focused(&workspace, cx),
         Some(10),
-        "Up from Pin reaches Archive"
+        "Archive is above it"
     );
     cx.simulate_keystrokes("home");
     assert_eq!(item_focused(&workspace, cx), Some(0));
     cx.simulate_keystrokes("end");
-    assert_eq!(item_focused(&workspace, cx), Some(10));
+    assert_eq!(item_focused(&workspace, cx), Some(11));
 
     cx.simulate_keystrokes("escape");
     workspace.update_in(cx, |workspace, _window, _cx| {
@@ -3746,7 +3778,7 @@ fn desktop_thread_menu_should_keep_focus_and_dismiss_like_a_menu(cx: &mut gpui::
     assert_eq!(row_focused(&workspace, cx), Some(1), "Escape returns to …");
 
     // Enter on the focused button opens the menu; Tab closes it and moves
-    // on to delete, Shift+Tab back to the card.
+    // on past the card, Shift+Tab back to the card.
     press_key(cx, "enter");
     workspace.update_in(cx, |workspace, _window, _cx| {
         assert_eq!(
@@ -3759,7 +3791,7 @@ fn desktop_thread_menu_should_keep_focus_and_dismiss_like_a_menu(cx: &mut gpui::
     workspace.update_in(cx, |workspace, _window, _cx| {
         assert_eq!(workspace.thread_menu_id, None, "Tab closes the menu");
     });
-    assert_eq!(row_focused(&workspace, cx), Some(2), "Tab moves on from …");
+    assert_eq!(row_focused(&workspace, cx), None, "Tab moves on from …");
     open_thread_menu_by_pointer(cx, &general_id);
     press_key(cx, "shift-tab");
     workspace.update_in(cx, |workspace, _window, _cx| {
@@ -7902,11 +7934,14 @@ fn desktop_sidebar_checks_for_updates_with_automatic_checks_off(cx: &mut gpui::T
         u.start_error = Some("Previous check".into());
     });
     cx.run_until_parked();
+    // The footer is one row (cb6d21bf): the check button sits just before
+    // Settings, the same size and on the same line.
     let button = rendered_bounds(cx, "desktop-sidebar-check-updates");
     let settings = rendered_bounds(cx, "desktop-sidebar-nav-settings");
     assert_eq!(button.size, settings.size);
-    assert_eq!(button.left(), settings.left());
-    assert!(button.bottom() <= settings.top());
+    assert_eq!(button.top(), settings.top());
+    assert!(button.right() <= settings.left());
+    assert!(settings.left() - button.right() <= px(4.));
     click_debug_selector(cx, "desktop-sidebar-check-updates");
     updates.read_with(cx, |u, _| {
         assert!(!u.enabled);

@@ -994,8 +994,8 @@ impl Workspace {
         }
         let answer = window.prompt(
             gpui::PromptLevel::Warning,
-            &format!("Delete “{title}”?"),
-            Some("This deletes the thread and its chat history."),
+            &bruhs_models::logic::sidebar::thread_delete_question(&title),
+            Some(bruhs_models::logic::sidebar::THREAD_DELETE_DETAIL),
             &[
                 gpui::PromptButton::Cancel("Cancel".into()),
                 gpui::PromptButton::Other("Delete".into()),

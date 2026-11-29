@@ -29,6 +29,7 @@ fn thread(title: &str) -> Record {
         instructions_stamp: None,
         import_context: None,
         import_key: None,
+        archived_at: None,
     })
 }
 

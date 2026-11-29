@@ -32,6 +32,7 @@ pub struct ThreadCatalog {
     touched: StoredValue<bool>,
     threads: ReadSignal<Vec<Thread>>,
     set_threads: WriteSignal<Vec<Thread>>,
+    archived: RwSignal<Vec<Thread>>,
     active: ReadSignal<Option<String>>,
     set_active: crate::state::ActiveThreadWriter,
     drafts: crate::state::Drafts,
@@ -58,6 +59,7 @@ impl ThreadCatalog {
             touched: StoredValue::new(false),
             threads: expect_context::<crate::state::ThreadsSignal>().0,
             set_threads: expect_context::<crate::state::SetThreadsSignal>().0,
+            archived: expect_context::<crate::state::ArchivedThreadsSignal>().0,
             active: expect_context::<crate::state::ActiveThreadId>().0,
             set_active: expect_context::<crate::state::SetActiveThreadId>().0,
             drafts: expect_context(),
@@ -91,6 +93,56 @@ impl ThreadCatalog {
         self.saves.delete_thread(original);
     }
 
+    /// Move thread `id` to Archived threads. It keeps its record, messages
+    /// and draft, but leaves the list (and so the sidebar, search and the
+    /// agents' thread list). Returns false when there is no such thread.
+    pub fn archive(self, id: &str) -> bool {
+        let Some(original) = self
+            .threads
+            .with_untracked(|rows| rows.iter().find(|thread| thread.id == id).cloned())
+        else {
+            return false;
+        };
+        let mut archived = original.clone();
+        archived.archived_at = Some(crate::state::now_epoch_ms());
+        self.set_threads
+            .update(|rows| rows.retain(|thread| thread.id != id));
+        self.archived
+            .update(|rows| rows.insert(0, archived.clone()));
+        self.persist(Some(original), archived);
+        true
+    }
+
+    /// Bring archived thread `id` back to the top of the list.
+    pub fn restore(self, id: &str) {
+        let Some(original) = self
+            .archived
+            .with_untracked(|rows| rows.iter().find(|thread| thread.id == id).cloned())
+        else {
+            return;
+        };
+        let mut restored = original.clone();
+        restored.archived_at = None;
+        self.archived
+            .update(|rows| rows.retain(|thread| thread.id != id));
+        self.set_threads
+            .update(|rows| rows.insert(0, restored.clone()));
+        self.persist(Some(original), restored);
+    }
+
+    /// Delete archived thread `id` with its messages and draft.
+    pub fn forget_archived(self, id: &str) {
+        let Some(original) = self
+            .archived
+            .with_untracked(|rows| rows.iter().find(|thread| thread.id == id).cloned())
+        else {
+            return;
+        };
+        self.archived
+            .update(|rows| rows.retain(|thread| thread.id != id));
+        self.forget(original);
+    }
+
     pub fn load(self) {
         if matches!(self.status.get_untracked(), Status::Loading | Status::Ready) {
             return;
@@ -103,6 +155,8 @@ impl ThreadCatalog {
                     self.edits.update_value(|edits| {
                         merged = edits.merge_by(loaded, |thread| &thread.id);
                     });
+                    let (archived, merged) = split_archived(merged);
+                    self.archived.set(archived);
                     let restore_focus = self.active.get_untracked().map(|id| {
                         crate::thread_history::focus::retain_composer_focus(self.active, id)
                     });
@@ -155,6 +209,15 @@ impl ThreadCatalog {
             self.persist(None, thread);
         }
     }
+}
+
+/// Archived threads (newest archive first) apart from the live list.
+fn split_archived(threads: Vec<Thread>) -> (Vec<Thread>, Vec<Thread>) {
+    let (mut archived, live): (Vec<_>, Vec<_>) = threads
+        .into_iter()
+        .partition(|thread| thread.archived_at.is_some());
+    archived.sort_by_key(|thread| std::cmp::Reverse(thread.archived_at));
+    (archived, live)
 }
 
 fn initial_selection(rows: &[Thread], linked: Option<&str>) -> Option<String> {

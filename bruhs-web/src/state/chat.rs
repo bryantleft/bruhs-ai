@@ -17,6 +17,9 @@ use super::*;
 pub struct ThreadsSignal(pub ReadSignal<Vec<Thread>>);
 #[derive(Copy, Clone)]
 pub struct SetThreadsSignal(pub WriteSignal<Vec<Thread>>);
+/// Archived threads, newest archive first (Settings → Archived threads).
+#[derive(Copy, Clone)]
+pub struct ArchivedThreadsSignal(pub RwSignal<Vec<Thread>>);
 
 /// Id of the thread on screen.
 #[derive(Copy, Clone)]
@@ -132,6 +135,11 @@ pub struct Thread {
     /// came from, so the Export file tab doesn't offer it again (D8).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub import_key: Option<String>,
+    /// When the thread was archived. An archived thread keeps its record,
+    /// messages and draft but leaves the sidebar and the agents' thread
+    /// list; it lives in [`ArchivedThreadsSignal`] until restored.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub archived_at: Option<EpochMs>,
 }
 
 impl Thread {
@@ -168,6 +176,7 @@ impl Thread {
             instructions_stamp: None,
             import_context: None,
             import_key: None,
+            archived_at: None,
         }
     }
 
@@ -1065,6 +1074,7 @@ pub(super) fn provide() {
     Effect::new(move |_| prompt_stash.with(|s| save_json_pref("bruhs.promptStash", s)));
 
     provide_context(ThreadsSignal(threads));
+    provide_context(ArchivedThreadsSignal(RwSignal::new(Vec::new())));
     provide_context(SetThreadsSignal(set_threads));
     provide_context(ActiveThreadId(active_thread_id));
     provide_context(SetActiveThreadId(ActiveThreadWriter {

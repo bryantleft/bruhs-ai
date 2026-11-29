@@ -431,10 +431,11 @@ fn native_sidebar_viewport_scrolls_and_tabs_through_offscreen_cards(cx: &mut Tes
         );
     });
 
-    // Shift-Tab crosses all three controls in each row and reaches every
-    // preceding conversation, including cards that were never laid out.
+    // Shift-Tab crosses both controls in each row (card and "…") and
+    // reaches every preceding conversation, including cards that were never
+    // laid out.
     for id in ids.iter().rev().skip(1) {
-        visual.simulate_keystrokes("shift-tab shift-tab shift-tab enter");
+        visual.simulate_keystrokes("shift-tab shift-tab enter");
         scene.workspace.read_with(visual, |workspace, _| {
             assert_eq!(workspace.active_thread_id.as_ref(), Some(id))
         });
@@ -447,13 +448,13 @@ fn native_sidebar_viewport_scrolls_and_tabs_through_offscreen_cards(cx: &mut Tes
         assert_eq!(workspace.active_thread_id.as_ref(), ids.first())
     });
     for id in ids.iter().skip(1) {
-        visual.simulate_keystrokes("tab tab tab enter");
+        visual.simulate_keystrokes("tab tab enter");
         scene.workspace.read_with(visual, |workspace, _| {
             assert_eq!(workspace.active_thread_id.as_ref(), Some(id))
         });
         assert!(visual.debug_bounds(row_selector(id)).is_some());
     }
-    visual.simulate_keystrokes("tab tab tab shift-tab shift-tab shift-tab enter");
+    visual.simulate_keystrokes("tab tab shift-tab shift-tab enter");
     scene.workspace.read_with(visual, |workspace, _| {
         assert_eq!(workspace.active_thread_id.as_ref(), ids.last())
     });

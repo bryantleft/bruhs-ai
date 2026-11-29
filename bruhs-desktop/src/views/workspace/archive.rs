@@ -95,8 +95,8 @@ impl Workspace {
         }
         let answer = window.prompt(
             PromptLevel::Info,
-            &format!("Archive “{}”?", chat.thread_title),
-            Some("Restore this thread from Archived threads in Settings."),
+            &bruhs_models::logic::sidebar::thread_archive_question(&chat.thread_title),
+            Some(bruhs_models::logic::sidebar::THREAD_ARCHIVE_DETAIL),
             &[
                 PromptButton::Cancel("Cancel".into()),
                 PromptButton::Ok("Archive".into()),
@@ -199,8 +199,8 @@ impl Workspace {
         };
         let answer = window.prompt(
             PromptLevel::Warning,
-            &format!("Delete “{title}”?"),
-            Some("This deletes the archived thread, its draft and its chat history."),
+            &bruhs_models::logic::sidebar::thread_delete_question(title),
+            Some(bruhs_models::logic::sidebar::ARCHIVED_DELETE_DETAIL),
             &[
                 PromptButton::Cancel("Cancel".into()),
                 PromptButton::Ok("Delete".into()),
@@ -261,7 +261,7 @@ impl Workspace {
             return vec![div()
                 .p_4()
                 .text_color(theme::rambutan_400())
-                .child("No archived threads")
+                .child(bruhs_models::logic::sidebar::ARCHIVED_THREADS_EMPTY)
                 .into_any_element()];
         }
         self.archived_threads
@@ -309,11 +309,8 @@ impl Workspace {
                     this.restore_archived_thread(&id, window, cx)
                 });
                 let age = relative_age(archived_at.unwrap_or(updated_at), EpochMs::now());
-                let timing = if archived_at.is_some() {
-                    format!("Archived {age}")
-                } else {
-                    format!("Last active {age}")
-                };
+                let timing =
+                    bruhs_models::logic::sidebar::archived_timing(archived_at.is_some(), &age);
                 div()
                     .p_3()
                     .flex()

@@ -45,7 +45,7 @@ impl SidebarRow {
 
     fn target_count(&self) -> usize {
         match self {
-            Self::Thread { .. } => 3,
+            Self::Thread { .. } => 2,
             Self::Shelf { .. } | Self::Folder { .. } => 1,
         }
     }
@@ -214,7 +214,6 @@ pub(super) fn sidebar_rows(
 pub(super) struct SidebarRowFocus {
     pub(super) card: FocusHandle,
     pub(super) menu: FocusHandle,
-    pub(super) delete: FocusHandle,
 }
 
 impl SidebarRowFocus {
@@ -222,12 +221,11 @@ impl SidebarRowFocus {
         Self {
             card: cx.focus_handle().tab_index(0).tab_stop(true),
             menu: cx.focus_handle().tab_index(0).tab_stop(true),
-            delete: cx.focus_handle().tab_index(0).tab_stop(true),
         }
     }
 
-    fn targets(&self) -> [&FocusHandle; 3] {
-        [&self.card, &self.menu, &self.delete]
+    fn targets(&self) -> [&FocusHandle; 2] {
+        [&self.card, &self.menu]
     }
 }
 
@@ -288,17 +286,17 @@ impl SidebarViewport {
         self.arrangement_scroll = Some(self.list.logical_scroll_top());
     }
 
-    /// The card for chat `entity`'s focus targets: card, "…" button, delete.
+    /// The card for chat `entity`'s focus targets: card and "…" button.
     pub(in crate::views::workspace) fn row_targets(
         &self,
         entity: EntityId,
-    ) -> Option<[FocusHandle; 3]> {
+    ) -> Option<[FocusHandle; 2]> {
         self.rows
             .iter()
             .position(|row| row.key() == RowKey::Thread(entity))
             .map(|index| {
                 let focus = &self.focus[index];
-                [focus.card.clone(), focus.menu.clone(), focus.delete.clone()]
+                [focus.card.clone(), focus.menu.clone()]
             })
     }
 

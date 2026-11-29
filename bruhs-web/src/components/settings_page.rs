@@ -30,22 +30,25 @@ use crate::state::{
 use crate::ui::BrailleBruh;
 use crate::ui::{Breadcrumb, BreadcrumbSep, Dropdown, DropdownOption, Icon, Switch};
 
+mod archived_threads;
 mod environment_parity;
 mod trusted_folders;
 mod web_parity_sections;
 mod workspace_parity_sections;
+use bruhs_models::logic::sidebar::ARCHIVED_THREADS_TITLE;
 use environment_parity::{load_labs_flags, DevicesSettings, EnvironmentsSettings, LabsSettings};
 use trusted_folders::TrustedFolders;
 use web_parity_sections::{AccessSettings, BrowserSettings, ProvidersAndVoiceSettings};
 use workspace_parity_sections::{AppearanceSettings, ChatAndDiffsSettings, DiagnosticsSettings};
 
 /// `(id, icon, label)` for the section nav, in page order.
-pub const SECTIONS: [(&str, &str, &str); 23] = [
+pub const SECTIONS: [(&str, &str, &str); 24] = [
     ("general", "settings", "General"),
     ("appearance", "sun", "Appearance"),
     ("chat-diffs", "message-square", "Chat & Diffs"),
     ("updates", "download", "Updates"),
     ("beta", "activity", "Beta"),
+    ("archived", "inbox", ARCHIVED_THREADS_TITLE),
     ("environments", "server", "Environments"),
     ("devices", "smartphone", "Devices"),
     ("access", "lock", "Access"),
@@ -275,12 +278,54 @@ fn GeneralSettings() -> impl IntoView {
                 align_end=true
             />
         </SettingsRow>
+        <ArchiveConfirmation />
+        <DeleteConfirmation />
         <AutoCompactAfter />
         <CompactIdleThreads />
         <ThreadMessages />
         <crate::components::role_settings::RoleSettings />
         <crate::components::role_settings::TaskModelSettings />
         <TextGeneration />
+    }
+}
+
+/// Ask before archiving a thread (desktop: Confirmations, Archive
+/// confirmation). Off by default: an archived thread can be restored.
+#[component]
+fn ArchiveConfirmation() -> impl IntoView {
+    let crate::state::ConfirmThreadArchiveSignal(confirm) =
+        expect_context::<crate::state::ConfirmThreadArchiveSignal>();
+    view! {
+        <SettingsRow
+            title="Archive confirmation"
+            description="Ask before a thread moves to Archived threads."
+        >
+            <crate::ui::Switch
+                checked=Signal::derive(move || confirm.get())
+                on_change=Callback::new(move |value| confirm.set(value))
+                label="Archive confirmation"
+            />
+        </SettingsRow>
+    }
+}
+
+/// Ask before deleting a thread (desktop: Confirmations, Delete
+/// confirmation).
+#[component]
+fn DeleteConfirmation() -> impl IntoView {
+    let crate::state::ConfirmThreadDeleteSignal(confirm) =
+        expect_context::<crate::state::ConfirmThreadDeleteSignal>();
+    view! {
+        <SettingsRow
+            title="Delete confirmation"
+            description="Ask before a thread and its chat history are deleted."
+        >
+            <crate::ui::Switch
+                checked=Signal::derive(move || confirm.get())
+                on_change=Callback::new(move |value| confirm.set(value))
+                label="Delete confirmation"
+            />
+        </SettingsRow>
     }
 }
 
@@ -942,6 +987,9 @@ pub fn SettingsPage() -> impl IntoView {
                         <SettingsSection id="beta" title="Beta">
                             <BetaSettings />
                         </SettingsSection>
+                        <SettingsSection id="archived" title=ARCHIVED_THREADS_TITLE>
+                            <archived_threads::ArchivedThreads />
+                        </SettingsSection>
                         <EnvironmentsSettings />
                         <DevicesSettings labs=labs_flags />
                         <AccessSettings labs=labs_flags />
@@ -1009,26 +1057,28 @@ mod tests {
 
     #[test]
     fn nav_and_shortcut_tables_are_well_formed() {
-        assert_eq!(SECTIONS.len(), 23);
+        assert_eq!(SECTIONS.len(), 24);
         assert_eq!(SECTIONS[1].0, "appearance");
         assert_eq!(SECTIONS[2].0, "chat-diffs");
         assert_eq!(SECTIONS[3].0, "updates");
-        assert_eq!(SECTIONS[5].0, "environments");
-        assert_eq!(SECTIONS[6].0, "devices");
-        assert_eq!(SECTIONS[7].0, "access");
-        assert_eq!(SECTIONS[8].0, "browser");
-        assert_eq!(SECTIONS[9].0, "providers-voice");
-        assert_eq!(SECTIONS[10].0, "labs");
+        assert_eq!(SECTIONS[5], ("archived", "inbox", ARCHIVED_THREADS_TITLE));
+        assert_eq!(section_group_name("archived"), "Workspace");
+        assert_eq!(SECTIONS[6].0, "environments");
+        assert_eq!(SECTIONS[7].0, "devices");
+        assert_eq!(SECTIONS[8].0, "access");
+        assert_eq!(SECTIONS[9].0, "browser");
+        assert_eq!(SECTIONS[10].0, "providers-voice");
+        assert_eq!(SECTIONS[11].0, "labs");
         assert_eq!(
-            SECTIONS[11],
+            SECTIONS[12],
             ("vault", "shield", bruhs_models::vault::VAULT_TITLE)
         );
         assert_eq!(
-            SECTIONS[13],
+            SECTIONS[14],
             ("apps", "globe", bruhs_models::apps::APPS_TITLE)
         );
-        assert_eq!(SECTIONS[20].2, "Keybindings");
-        assert_eq!(SECTIONS[21].0, "diagnostics");
+        assert_eq!(SECTIONS[21].2, "Keybindings");
+        assert_eq!(SECTIONS[22].0, "diagnostics");
         let rules = bruhs_models::logic::keybindings::default_keybindings();
         assert!(rules.iter().all(|rule| {
             !rule.command.is_empty()
