@@ -1,236 +1,166 @@
-//! Auth banner — shown above the chat when the CLI for the *currently
-//! selected model's provider* isn't authenticated.
-//!
-//! Clicking "Log in with <Provider>" POSTs `/api/agent/login/<provider>`
-//! (which runs `claude auth login` / `codex login` server-side) and then
-//! polls `/api/agent/auth/<provider>` every 2s for up to 60s, updating the
-//! matching global auth signal as soon as the user completes the flow.
+//! Setup for the selected model's CLI, directly above the composer.
 
+use bruhs_models::agent::provider_for_model_id;
+use bruhs_models::logic::cli_login::{CliSetup, CliSetupStep};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 
-use crate::auth::{fetch_auth_status_for, trigger_login_for, AuthStatus};
-use bruhs_models::agent::{provider_for_model_id, AgentProvider};
-
-use crate::state::{CodexAuthSignal, SetCodexAuthSignal};
-use crate::ui::{Banner, BannerTone, Button, ButtonSize, ButtonVariant};
-
-const POLL_INTERVAL_MS: u32 = 2000;
-const POLL_ATTEMPTS: u32 = 30; // 30 × 2s = 60s
-
-/// Human-friendly provider name for banner copy.
-fn provider_name(provider: &str) -> &'static str {
-    match provider {
-        "codex" => "Codex",
-        "claude" => "Claude",
-        _ => "Agent",
-    }
-}
-
-fn offers_in_app_login(model: &str) -> bool {
-    matches!(
-        provider_for_model_id(model),
-        AgentProvider::Claude | AgentProvider::Codex
-    )
-}
+use crate::auth::{CliAuth, CliAuthSignals};
+use crate::components::terminal_panel::open_cli_setup_terminal;
+use crate::state::{ActiveTerminalId, TerminalOpen, TerminalSessions};
+use crate::ui::{
+    button_class, write_clipboard, Button, ButtonSize, ButtonVariant, Icon, ResetTimer,
+};
 
 #[component]
 pub fn AuthBanner() -> impl IntoView {
-    // Claude auth is a raw signal; Codex is newtyped (see state.rs).
-    let claude_auth = expect_context::<crate::state::ClaudeAuthSignal>().0;
-    let set_claude_auth = expect_context::<crate::state::SetClaudeAuthSignal>().0;
-    let CodexAuthSignal(codex_auth) = expect_context::<CodexAuthSignal>();
-    let SetCodexAuthSignal(set_codex_auth) = expect_context::<SetCodexAuthSignal>();
     let current_model = expect_context::<crate::state::CurrentModel>().0;
-
-    let (polling, set_polling) = signal(false);
-    let (message, set_message) = signal::<Option<String>>(None);
-
-    // The provider of the currently-selected model (reactive).
-    let current_provider = move || {
-        provider_for_model_id(&current_model.get())
-            .as_str()
-            .to_string()
-    };
-
-    // The auth status for the current provider (reactive).
-    let current_status = move || match current_provider().as_str() {
-        "codex" => codex_auth.get(),
-        "claude" => claude_auth.get(),
-        _ => AuthStatus::default(),
-    };
-
-    // Write a freshly-fetched status into the right provider's signal.
-    let store_status = move |provider: &str, status: AuthStatus| match provider {
-        "codex" => set_codex_auth.set(status),
-        "claude" => set_claude_auth.set(status),
-        _ => {}
-    };
-
-    let do_recheck = move || {
-        if !offers_in_app_login(&current_model.get_untracked()) {
-            return;
-        }
-        let provider = provider_for_model_id(&current_model.get_untracked())
-            .as_str()
-            .to_string();
-        spawn_local(async move {
-            let status = fetch_auth_status_for(&provider).await;
-            store_status(&provider, status);
-        });
-    };
-
-    let do_login = move || {
-        if polling.get_untracked() || !offers_in_app_login(&current_model.get_untracked()) {
-            return;
-        }
-        set_polling.set(true);
-        let provider = provider_for_model_id(&current_model.get_untracked())
-            .as_str()
-            .to_string();
-        set_message.set(Some(format!(
-            "Waiting for {} login… complete the flow in the terminal where bruhs-server is running.",
-            provider_name(&provider)
-        )));
-        spawn_local(async move {
-            // Kick off login on the server (returns when the CLI exits) while
-            // polling status in parallel.
-            let login_future = trigger_login_for(&provider);
-            let poll_future = async {
-                for _ in 0..POLL_ATTEMPTS {
-                    gloo_timers::future::TimeoutFuture::new(POLL_INTERVAL_MS).await;
-                    let status = fetch_auth_status_for(&provider).await;
-                    if status.authenticated {
-                        store_status(&provider, status);
-                        return true;
-                    }
-                }
-                false
-            };
-            let (login_result, authed_early) = futures_join(login_future, poll_future).await;
-
-            if !authed_early {
-                let status = fetch_auth_status_for(&provider).await;
-                if status.authenticated {
-                    store_status(&provider, status);
-                } else if let Err(e) = login_result {
-                    set_message.set(Some(format!("Login failed: {e}")));
-                } else {
-                    set_message.set(Some(format!(
-                        "Still not authenticated. Try running `{}` in a terminal.",
-                        if provider == "codex" {
-                            "codex login"
-                        } else {
-                            "claude auth login"
-                        }
-                    )));
-                }
-            }
-            set_polling.set(false);
-        });
-    };
-
-    view! {
-        <Show
-            when=move || offers_in_app_login(&current_model.get()) && !current_status().authenticated
-            fallback=|| ()
-        >
-            <div class="mx-auto mb-2 w-full max-w-3xl">
-                <Banner
-                    tone=BannerTone::Warning
-                    actions=Box::new(move || view! {
-                        <Button
-                            variant=ButtonVariant::Primary
-                            size=ButtonSize::Small
-                            disabled=Signal::derive(move || polling.get())
-                            on_click=Callback::new(move |_| do_login())
-                        >
-                            {move || if polling.get() {
-                                "Waiting…".to_string()
-                            } else {
-                                format!("Log in with {}", provider_name(&current_provider()))
-                            }}
-                        </Button>
-                        <Button
-                            variant=ButtonVariant::Outline
-                            size=ButtonSize::Small
-                            on_click=Callback::new(move |_| do_recheck())
-                        >
-                            "Check again"
-                        </Button>
-                    }.into_any())
-                >
-                    <div class="font-medium text-durian-100">
-                        {move || {
-                            let status = current_status();
-                            let name = provider_name(&current_provider());
-                            bruhs_models::logic::cli_login::sign_in_banner_title(
-                                name,
-                                status.error.as_deref(),
-                            )
-                        }}
-                    </div>
-                    {move || message.get().map(|m| view! {
-                        <div class="mt-0.5 text-label-sm text-durian-200/80">{m}</div>
-                    })}
-                </Banner>
-            </div>
-        </Show>
+    let auth = expect_context::<CliAuthSignals>();
+    let panel = Memo::new(move |_| {
+        let setup = CliSetup::for_provider(provider_for_model_id(&current_model.get()))?;
+        let status = auth.for_provider(setup.provider)?;
+        status
+            .with(|status| status.step(setup))
+            .map(|step| (setup, step))
+    });
+    move || {
+        let (setup, step) = panel.get()?;
+        let status = auth.for_provider(setup.provider)?;
+        Some(view! { <SetupPanel setup step status auth /> })
     }
 }
 
-/// Minimal `join` for two futures that returns both results. Local helper so
-/// we don't pull in futures_util just for this.
-async fn futures_join<A, B, FA, FB>(a: FA, b: FB) -> (A, B)
-where
-    FA: std::future::Future<Output = A>,
-    FB: std::future::Future<Output = B>,
-{
-    use std::pin::pin;
-    use std::task::Poll;
+#[component]
+fn SetupPanel(
+    setup: CliSetup,
+    step: CliSetupStep,
+    status: RwSignal<CliAuth>,
+    auth: CliAuthSignals,
+) -> impl IntoView {
+    let signing_in = step == CliSetupStep::SigningIn;
+    let checking = move || status.with(CliAuth::checking);
+    let warning = matches!(step, CliSetupStep::Install | CliSetupStep::CheckFailed);
+    let problem =
+        move || status.with(|auth| auth.status.as_ref().and_then(|status| status.error.clone()));
 
-    let mut a = pin!(a);
-    let mut b = pin!(b);
-    let mut ra: Option<A> = None;
-    let mut rb: Option<B> = None;
-    std::future::poll_fn(move |cx| {
-        if ra.is_none() {
-            if let Poll::Ready(v) = a.as_mut().poll(cx) {
-                ra = Some(v);
-            }
-        }
-        if rb.is_none() {
-            if let Poll::Ready(v) = b.as_mut().poll(cx) {
-                rb = Some(v);
-            }
-        }
-        match (ra.take(), rb.take()) {
-            (Some(a), Some(b)) => Poll::Ready((a, b)),
-            (a, b) => {
-                ra = a;
-                rb = b;
-                Poll::Pending
-            }
-        }
-    })
-    .await
+    view! {
+        <div data-cli-setup=setup.provider.as_str() class="mx-auto mb-2 flex w-full max-w-3xl shrink-0 flex-wrap items-end gap-x-4 gap-y-2 rounded-grape bg-longan-800/75 px-3 py-2 inset-ring inset-ring-white/10">
+            <div class="flex min-w-0 flex-1 basis-64 flex-col gap-2">
+                <div class="flex min-w-0 items-start gap-2.5" role="status">
+                    <Icon name="terminal" size=16 class=if warning { "mt-0.5 shrink-0 text-durian-300" } else { "mt-0.5 shrink-0 text-rambutan-400" } />
+                    <div class="min-w-0">
+                        <p class="text-label-md font-medium text-rambutan-100">{step.title(setup)}</p>
+                        <p class="mt-0.5 text-label-sm text-rambutan-400">{step.detail("on the Bruhs server")}</p>
+                        {(step == CliSetupStep::CheckFailed).then(|| view! {
+                            <p class="mt-0.5 line-clamp-2 break-words text-label-sm text-durian-200" title=problem>{problem}</p>
+                        })}
+                    </div>
+                </div>
+                {step.command(setup).map(|command| view! { <SetupCommand command /> })}
+            </div>
+            <div class="flex max-w-full flex-wrap items-center gap-1.5">
+                {(step == CliSetupStep::Install).then(|| view! { <OpenSetupTerminal setup /> })}
+                {matches!(step, CliSetupStep::SignIn | CliSetupStep::SignInIncomplete).then(|| view! {
+                    <Button
+                        variant=ButtonVariant::Primary
+                        size=ButtonSize::Small
+                        disabled=Signal::derive(checking)
+                        on_click=Callback::new(move |_| auth.sign_in(setup))
+                    >{if step == CliSetupStep::SignIn { "Sign in" } else { "Try sign-in again" }}</Button>
+                })}
+                <Button
+                    variant=ButtonVariant::Outline
+                    size=ButtonSize::Small
+                    disabled=Signal::derive(move || signing_in || checking())
+                    on_click=Callback::new(move |_| auth.check(setup.provider))
+                >{move || if checking() { "Checking…" } else { "Check again" }}</Button>
+                {(step == CliSetupStep::Install).then(|| view! {
+                    <a href=setup.install_guide target="_blank" rel="noopener noreferrer"
+                        class=button_class(ButtonVariant::Ghost, ButtonSize::Small, "")>
+                        "Install guide" <Icon name="external-link" size=12 />
+                    </a>
+                })}
+            </div>
+        </div>
+    }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn external_runtimes_never_inherit_a_claude_or_codex_login_banner() {
-        assert!(offers_in_app_login("claude-sonnet-4-6"));
-        assert!(offers_in_app_login("gpt-5.5"));
-        for model in [
-            "cursor/default",
-            "antigravity/default",
-            "grok/default",
-            "opencode/local/model",
-        ] {
-            assert!(!offers_in_app_login(model), "{model}");
+#[component]
+fn OpenSetupTerminal(setup: CliSetup) -> impl IntoView {
+    let sessions = expect_context::<TerminalSessions>();
+    let active = expect_context::<ActiveTerminalId>();
+    let open = expect_context::<TerminalOpen>();
+    let opening = RwSignal::new(false);
+    let failed = RwSignal::new(false);
+    let launch = move |_| {
+        if opening.get_untracked() {
+            return;
         }
+        opening.set(true);
+        failed.set(false);
+        spawn_local(async move {
+            if let Err(error) =
+                open_cli_setup_terminal(setup.provider, sessions, active, open).await
+            {
+                log::warn!("open setup terminal: {error}");
+                failed.try_set(true);
+            }
+            opening.try_set(false);
+        });
+    };
+    view! {
+        <Button
+            variant=ButtonVariant::Primary
+            size=ButtonSize::Small
+            disabled=opening
+            on_click=Callback::new(launch)
+        >{move || if opening.get() { "Opening terminal…" } else { "Open terminal" }}</Button>
+        {move || failed.get().then(|| view! {
+            <span role="status" class="basis-full text-label-sm text-durian-200">
+                "Couldn’t open Terminal. Copy the command to run it manually."
+            </span>
+        })}
+    }
+}
+
+#[component]
+fn SetupCommand(command: String) -> impl IntoView {
+    let command_to_copy = StoredValue::new(command.clone());
+    let (copied, set_copied) = signal(None);
+    let reset = ResetTimer::new();
+    let copy = move |_| {
+        let command = command_to_copy.get_value();
+        spawn_local(async move {
+            let ok = write_clipboard(&command).await.is_ok();
+            set_copied.try_set(Some(ok));
+            if ok {
+                reset.after(1_500, move || {
+                    set_copied.try_set(None);
+                });
+            } else {
+                reset.cancel();
+            }
+        });
+    };
+    view! {
+        <div class="flex min-w-0 items-center gap-1 rounded-grape bg-longan-950/50 pl-2 pr-0.5">
+            <code class="min-w-0 flex-1 select-text break-words py-1 text-label-sm text-rambutan-200">{command}</code>
+            <button type="button" aria-label="Copy command" title="Copy command"
+                class=button_class(ButtonVariant::Ghost, ButtonSize::IconSmall, "shrink-0")
+                on:click=copy>
+                {move || if copied.get() == Some(true) {
+                    view! { <Icon name="check" size=16 class="text-pandan-400" /> }
+                } else {
+                    view! { <Icon name="copy" size=16 /> }
+                }}
+            </button>
+        </div>
+        <span role="status" class=move || if copied.get() == Some(false) { "text-label-sm text-durian-200" } else { "sr-only" }>
+            {move || match copied.get() {
+                Some(true) => "Command copied.",
+                Some(false) => "Couldn’t copy the command. Select it to copy manually.",
+                None => "",
+            }}
+        </span>
     }
 }

@@ -11,10 +11,11 @@ use bruhs_models::runtime_models::{
     ModelChoice, RuntimeModels, DISCOVERABLE_PROVIDERS,
 };
 
-use crate::auth::AuthStatus;
+use crate::auth::CliAuthSignals;
 use crate::components::provider::{provider_label, provider_logo_src, provider_logo_src_for_model};
-use crate::state::{CodexAuthSignal, ModelSelectOpen, RuntimeModelsSignal, SetModelSelectOpen};
+use crate::state::{ModelSelectOpen, RuntimeModelsSignal, SetModelSelectOpen};
 use crate::ui::{BrandMark, Icon, Kbd};
+use bruhs_models::logic::cli_login::{AuthStatus, CliSetup, CliSetupStep};
 
 /// Models whose label, id or provider contains every word of `query`.
 pub fn filter_models(models: &[ModelChoice], query: &str) -> Vec<ModelChoice> {
@@ -62,28 +63,36 @@ pub fn custom_model_match(query: &str, current: &str, listed: &[ModelChoice]) ->
 }
 
 /// Short auth line for a provider.
-pub fn auth_line(
-    provider: AgentProvider,
-    claude: &AuthStatus,
-    codex_authenticated: bool,
-) -> String {
+pub fn auth_line(provider: AgentProvider, status: &AuthStatus) -> String {
+    if !status.authenticated {
+        if let Some(setup) = CliSetup::for_provider(provider) {
+            let step = CliSetupStep::after_check(
+                status.cli_missing_for(provider),
+                status.error.as_deref(),
+                false,
+            );
+            if matches!(step, CliSetupStep::Install | CliSetupStep::CheckFailed) {
+                return step.title(setup);
+            }
+        }
+    }
     match provider {
         AgentProvider::Codex => {
             use bruhs_models::logic::cli_login::{CODEX_SIGNED_IN_LINE, CODEX_SIGNED_OUT_LINE};
-            if codex_authenticated {
+            if status.authenticated {
                 CODEX_SIGNED_IN_LINE.to_string()
             } else {
                 CODEX_SIGNED_OUT_LINE.to_string()
             }
         }
         AgentProvider::Claude => {
-            if claude.authenticated {
-                match &claude.user {
+            if status.authenticated {
+                match &status.user {
                     Some(u) => format!("Claude Code signed in as {u}"),
                     None => "Claude Code signed in".to_string(),
                 }
             } else {
-                "Claude Code not signed in. Run `claude login`".to_string()
+                "Claude Code not signed in. Run `claude auth login`".to_string()
             }
         }
         AgentProvider::Cursor => "Uses `cursor-agent login`. App tools are unavailable.".into(),
@@ -112,8 +121,7 @@ pub fn ModelPicker(anchor: NodeRef<Button>) -> impl IntoView {
     let crate::state::SetThreadsSignal(set_threads) =
         expect_context::<crate::state::SetThreadsSignal>();
     let catalog = expect_context::<crate::thread_catalog::ThreadCatalog>();
-    let auth_status = expect_context::<crate::state::ClaudeAuthSignal>().0;
-    let CodexAuthSignal(codex_auth) = expect_context::<CodexAuthSignal>();
+    let auth = expect_context::<CliAuthSignals>();
     let RuntimeModelsSignal(runtime_models) = expect_context::<RuntimeModelsSignal>();
 
     let (query, set_query) = signal(String::new());
@@ -362,8 +370,14 @@ pub fn ModelPicker(anchor: NodeRef<Button>) -> impl IntoView {
             .unwrap_or_else(|| provider_for_model_id(&current_model.get()));
         runtime_models
             .with(|listings| listing_error_line(listings, provider))
-            .unwrap_or_else(|| {
-                auth_line(provider, &auth_status.get(), codex_auth.get().authenticated)
+            .unwrap_or_else(|| match auth.for_provider(provider) {
+                Some(auth) => auth.with(|auth| {
+                    auth.status.as_ref().map_or_else(
+                        || format!("Checking {} setup…", provider.label()),
+                        |status| auth_line(provider, status),
+                    )
+                }),
+                None => auth_line(provider, &AuthStatus::default()),
             })
     };
 
@@ -538,10 +552,14 @@ mod tests {
     #[test]
     fn auth_lines_name_the_fix() {
         let signed_out = AuthStatus::default();
-        assert!(auth_line(AgentProvider::Codex, &signed_out, false).contains("codex login"));
-        assert!(auth_line(AgentProvider::Claude, &signed_out, false).contains("claude login"));
+        assert!(auth_line(AgentProvider::Codex, &signed_out).contains("codex login"));
+        assert!(auth_line(AgentProvider::Claude, &signed_out).contains("claude auth login"));
+        let signed_in = AuthStatus {
+            authenticated: true,
+            ..signed_out
+        };
         assert_eq!(
-            auth_line(AgentProvider::Codex, &signed_out, true),
+            auth_line(AgentProvider::Codex, &signed_in),
             "Codex CLI signed in"
         );
     }
@@ -593,7 +611,7 @@ mod tests {
             .copied()
             .filter(|provider| provider.is_external())
         {
-            let line = auth_line(provider, &AuthStatus::default(), false);
+            let line = auth_line(provider, &AuthStatus::default());
             assert!(!line.contains("signed in"));
             assert!(!line.is_empty());
         }

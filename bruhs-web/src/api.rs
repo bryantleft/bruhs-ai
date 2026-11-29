@@ -771,12 +771,14 @@ pub async fn create_terminal_session(
     project_name: Option<&str>,
     cols: u32,
     rows: u32,
+    setup_provider: Option<bruhs_models::agent::AgentProvider>,
 ) -> Result<TerminalSessionInfo, ApiError> {
     let body = serde_json::json!({
         "cwd": cwd,
         "project_name": project_name,
         "cols": cols,
         "rows": rows,
+        "setup_provider": setup_provider,
     });
     send_json(Method::POST, "/api/terminal/sessions", Some(&body)).await
 }

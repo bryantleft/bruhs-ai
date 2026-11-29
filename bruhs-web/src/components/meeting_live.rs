@@ -15,7 +15,7 @@ use crate::state::{
     SetLiveMeetingIdSignal, SetMeetingsSignal,
 };
 use crate::storage;
-use crate::ui::BrailleMeter;
+use crate::ui::{write_clipboard, BrailleMeter};
 
 /// Format elapsed milliseconds as MM:SS if < 1h, else HH:MM:SS.
 fn format_elapsed(elapsed_ms: f64) -> String {
@@ -488,23 +488,4 @@ fn copy_live_chunk(text: String, note: RwSignal<Option<String>>) {
             note.set(None);
         }
     });
-}
-
-pub(crate) async fn write_clipboard(text: &str) -> Result<(), ()> {
-    let window = web_sys::window().ok_or(())?;
-    let clipboard =
-        js_sys::Reflect::get(&window.navigator(), &"clipboard".into()).map_err(|_| ())?;
-    if clipboard.is_null() || clipboard.is_undefined() {
-        return Err(());
-    }
-    let write_text = js_sys::Reflect::get(&clipboard, &"writeText".into()).map_err(|_| ())?;
-    let write_text = write_text.dyn_into::<js_sys::Function>().map_err(|_| ())?;
-    let result = write_text
-        .call1(&clipboard, &wasm_bindgen::JsValue::from_str(text))
-        .map_err(|_| ())?;
-    let promise = result.dyn_into::<js_sys::Promise>().map_err(|_| ())?;
-    wasm_bindgen_futures::JsFuture::from(promise)
-        .await
-        .map(|_| ())
-        .map_err(|_| ())
 }

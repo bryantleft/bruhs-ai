@@ -22,11 +22,6 @@ pub struct NewThreadModel(pub Signal<String>);
 #[derive(Copy, Clone)]
 pub struct SetCurrentModel(pub WriteSignal<String>);
 
-/// Claude Code CLI sign-in state ([`CodexAuthSignal`] is Codex's).
-#[derive(Copy, Clone)]
-pub struct ClaudeAuthSignal(pub ReadSignal<AuthStatus>);
-#[derive(Copy, Clone)]
-pub struct SetClaudeAuthSignal(pub WriteSignal<AuthStatus>);
 #[derive(Copy, Clone)]
 pub struct SidebarOpen(pub ReadSignal<bool>);
 #[derive(Copy, Clone)]
@@ -237,12 +232,6 @@ pub struct KeybindingsSignal(pub RwSignal<Vec<Keybinding>>);
 
 pub use bruhs_models::logic::editor::DEFAULT_EDITOR_ID;
 
-/// Codex CLI sign-in state ([`ClaudeAuthSignal`] is Claude's).
-#[derive(Copy, Clone)]
-pub struct CodexAuthSignal(pub ReadSignal<AuthStatus>);
-#[derive(Copy, Clone)]
-pub struct SetCodexAuthSignal(pub WriteSignal<AuthStatus>);
-
 /// Models each runtime's CLI listed for the signed-in account (Cursor), and
 /// why a runtime could not list them. The model picker refreshes it on open.
 #[derive(Copy, Clone)]
@@ -298,9 +287,6 @@ pub(super) fn provide() {
     );
     Effect::new(move |_| save_pref("bruhs.editor", &editor_id.get()));
 
-    let (auth_status, set_auth_status) = signal(AuthStatus::default());
-    let (codex_auth, set_codex_auth) = signal(AuthStatus::default());
-
     let initial_whisper_model: WhisperModel =
         load_json_pref("bruhs.whisper_model").unwrap_or_default();
     let (whisper_model, set_whisper_model) = signal(initial_whisper_model);
@@ -348,10 +334,7 @@ pub(super) fn provide() {
     provide_context(PermissionModeSignal(permission_mode));
     provide_context(SetPermissionModeSignal(set_permission_mode));
     provide_context(EditorSignal(editor_id));
-    provide_context(ClaudeAuthSignal(auth_status));
-    provide_context(SetClaudeAuthSignal(set_auth_status));
-    provide_context(CodexAuthSignal(codex_auth));
-    provide_context(SetCodexAuthSignal(set_codex_auth));
+    provide_context(crate::auth::CliAuthSignals::default());
     provide_context(RuntimeModelsSignal(RwSignal::new(Vec::new())));
     provide_context(WhisperModelSignal(whisper_model));
     provide_context(SetWhisperModelSignal(set_whisper_model));

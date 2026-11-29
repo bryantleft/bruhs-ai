@@ -7,6 +7,26 @@ use wasm_bindgen::JsCast;
 
 use crate::ui::Icon;
 
+/// Write text and wait for the browser to confirm the copy.
+pub async fn write_clipboard(text: &str) -> Result<(), ()> {
+    let window = web_sys::window().ok_or(())?;
+    let clipboard =
+        js_sys::Reflect::get(&window.navigator(), &"clipboard".into()).map_err(|_| ())?;
+    if clipboard.is_null() || clipboard.is_undefined() {
+        return Err(());
+    }
+    let write_text = js_sys::Reflect::get(&clipboard, &"writeText".into()).map_err(|_| ())?;
+    let write_text = write_text.dyn_into::<js_sys::Function>().map_err(|_| ())?;
+    let result = write_text
+        .call1(&clipboard, &wasm_bindgen::JsValue::from_str(text))
+        .map_err(|_| ())?;
+    let promise = result.dyn_into::<js_sys::Promise>().map_err(|_| ())?;
+    wasm_bindgen_futures::JsFuture::from(promise)
+        .await
+        .map(|_| ())
+        .map_err(|_| ())
+}
+
 /// Write `text` to the system clipboard; silently no-ops when the API is
 /// unavailable (insecure context, old browser).
 pub fn copy_to_clipboard(text: &str) {

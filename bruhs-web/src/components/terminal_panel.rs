@@ -8,13 +8,16 @@
 //! restored tab is created on first attach. This component only decides
 //! which session is attached to the mount on screen.
 
+use bruhs_models::agent::AgentProvider;
 use bruhs_models::num::ToIntSaturating;
 use leptos::html::Div;
 use leptos::prelude::*;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen::JsCast;
 
-use crate::api::{create_terminal_session, delete_terminal_session, BASE_URL};
+use crate::api::{
+    create_terminal_session, delete_terminal_session, ApiError, TerminalSessionInfo, BASE_URL,
+};
 use crate::components::banner::{BannerKind, BannerStackSignal};
 use crate::state::{
     clamp_terminal_height, load_pref, next_active_after_close, save_pref, terminal_title,
@@ -211,29 +214,57 @@ pub fn open_terminal_session(
     project_name: Option<String>,
 ) {
     leptos::task::spawn_local(async move {
-        match create_terminal_session(cwd.as_deref(), project_name.as_deref(), 120, 32).await {
-            Ok(info) => {
-                let session = TerminalSession {
-                    id: info.id.clone(),
-                    cwd: info.cwd.clone().or(cwd),
-                    title: if info.title.is_empty() {
-                        terminal_title(info.cwd.as_deref(), project_name.as_deref())
-                    } else {
-                        info.title.clone()
-                    },
-                    project_name: info.project_name.clone().or(project_name),
-                };
-                if sessions.try_update(|s| s.push(session)).is_none() {
-                    return;
-                }
-                let _ = active.try_set(Some(info.id.clone()));
-                start_when_ready(info.id.clone(), terminal_ws_url(BASE_URL, &info.id));
-            }
+        match create_terminal_session(cwd.as_deref(), project_name.as_deref(), 120, 32, None).await
+        {
+            Ok(info) => select_new_session(sessions, active, info, cwd, project_name),
             Err(err) => {
                 web_sys::console::error_1(&format!("terminal: {err}").into());
             }
         }
     });
+}
+
+pub async fn open_cli_setup_terminal(
+    provider: AgentProvider,
+    TerminalSessions(sessions): TerminalSessions,
+    ActiveTerminalId(active): ActiveTerminalId,
+    TerminalOpen(open): TerminalOpen,
+) -> Result<(), ApiError> {
+    let info = create_terminal_session(None, None, 120, 32, Some(provider)).await?;
+    select_new_session(sessions, active, info, None, None);
+    open.try_set(true);
+    Ok(())
+}
+
+fn select_new_session(
+    sessions: RwSignal<Vec<TerminalSession>>,
+    active: RwSignal<Option<String>>,
+    info: TerminalSessionInfo,
+    cwd: Option<String>,
+    project_name: Option<String>,
+) {
+    let session = TerminalSession {
+        id: info.id.clone(),
+        title: if info.title.is_empty() {
+            terminal_title(info.cwd.as_deref(), project_name.as_deref())
+        } else {
+            info.title
+        },
+        cwd: info.cwd.or(cwd),
+        project_name: info.project_name.or(project_name),
+    };
+    if sessions
+        .try_update(|s| {
+            if !s.iter().any(|existing| existing.id == session.id) {
+                s.push(session);
+            }
+        })
+        .is_some()
+    {
+        active.try_set(Some(info.id.clone()));
+        let url = terminal_ws_url(BASE_URL, &info.id);
+        start_when_ready(info.id, url);
+    }
 }
 
 /// Make sure a restored tab has its xterm + socket. `false` while the

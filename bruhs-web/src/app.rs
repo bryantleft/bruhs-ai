@@ -2,8 +2,7 @@ use crate::components::shell::Shell;
 use crate::state::{
     provide_app_state, ActiveView, AppView, AutoRecordSettingsSignal, CalendarEventsSignal,
     GoogleSyncStateSignal, PersonalitySettingsSignal, SchedulingPreferencesSignal, SetActiveView,
-    SetCalendarEventsSignal, SetCalendarsSignal, SetCaptureStatusSignal, SetCodexAuthSignal,
-    SetGoogleSyncStateSignal,
+    SetCalendarEventsSignal, SetCalendarsSignal, SetCaptureStatusSignal, SetGoogleSyncStateSignal,
 };
 use crate::storage;
 use leptos::prelude::*;
@@ -165,16 +164,9 @@ pub fn App() -> impl IntoView {
     let workflow_executor = expect_context::<crate::workflow_executor::WorkflowExecutor>();
 
     // Fetch the current CLI auth status for both providers once on startup.
-    let set_auth = expect_context::<crate::state::SetClaudeAuthSignal>().0;
-    wasm_bindgen_futures::spawn_local(async move {
-        let status = crate::auth::fetch_auth_status_for("claude").await;
-        set_auth.set(status);
-    });
-    let SetCodexAuthSignal(set_codex_auth) = expect_context::<SetCodexAuthSignal>();
-    wasm_bindgen_futures::spawn_local(async move {
-        let status = crate::auth::fetch_auth_status_for("codex").await;
-        set_codex_auth.set(status);
-    });
+    let auth = expect_context::<crate::auth::CliAuthSignals>();
+    auth.check(bruhs_models::agent::AgentProvider::Claude);
+    auth.check(bruhs_models::agent::AgentProvider::Codex);
 
     wasm_bindgen_futures::spawn_local(async move {
         workflow_executor.hydrate_people().await;

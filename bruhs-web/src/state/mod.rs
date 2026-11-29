@@ -5,7 +5,6 @@ use std::collections::{BTreeMap, HashSet, VecDeque};
 use bruhs_models::agent::Role;
 use bruhs_models::EpochMs;
 
-use crate::auth::AuthStatus;
 use crate::durable_metadata::DurableMetadata;
 
 // Pure data types live in bruhs-models so every surface (web/desktop/server)

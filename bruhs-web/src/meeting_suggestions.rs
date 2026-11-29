@@ -328,9 +328,7 @@ impl MeetingSuggestions {
             SuggestionState::Copied => {
                 let note = self.note;
                 wasm_bindgen_futures::spawn_local(async move {
-                    let copied = crate::components::meeting_live::write_clipboard(&suggestion.text)
-                        .await
-                        .is_ok();
+                    let copied = crate::ui::write_clipboard(&suggestion.text).await.is_ok();
                     note.set(Some(if copied {
                         "Copied.".into()
                     } else {
