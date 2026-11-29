@@ -489,9 +489,53 @@ impl ChatView {
         cx.notify();
     }
 
+    pub(super) fn reset_external_setup(&mut self) {
+        self.external_setup = None;
+        self.external_setup_checking = false;
+        self.external_setup_generation = self.external_setup_generation.wrapping_add(1);
+    }
+
+    pub(super) fn start_external_setup_check(&mut self, cx: &mut Context<'_, Self>) {
+        let provider = AgentProvider::for_model(&self.model_id);
+        if cfg!(test) || !provider.is_external() || self.external_setup_checking {
+            return;
+        }
+        self.external_setup_checking = true;
+        self.external_setup_generation = self.external_setup_generation.wrapping_add(1);
+        let generation = self.external_setup_generation;
+        let model = self.model_id.clone();
+        let project = PathBuf::from(self.settings_project_path());
+        let probe = spawn_tokio(cx, async move {
+            bruhs_core::agent::health::external_setup_status(provider, Some(&model), &project).await
+        });
+        cx.spawn(async move |entity, cx| {
+            let status = probe.await;
+            let _ = entity.update(cx, |view, cx| {
+                if view.external_setup_generation == generation {
+                    view.external_setup = Some(status);
+                    view.external_setup_checking = false;
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
     /// Setup for the selected model's CLI, anchored directly above the composer.
     pub(super) fn render_auth_banner(&self, cx: &Context<'_, Self>) -> Option<AnyElement> {
         let setup = CliSetup::for_provider(AgentProvider::for_model(&self.model_id))?;
+        if setup.provider.is_external() {
+            let status = self.external_setup.as_ref()?;
+            let step = CliSetupStep::for_status(setup, status, false)?;
+            return Some(self.render_cli_setup(
+                setup,
+                step,
+                status.error.as_ref(),
+                self.external_setup_checking,
+                cx,
+            ));
+        }
         let (status, checking) = match setup.provider {
             AgentProvider::Claude if !self.initial_auth_pending => {
                 (&self.auth_status, self.claude_auth_checking)
@@ -502,35 +546,53 @@ impl ChatView {
         let DesktopAuthStatus::SignedOut(signed_out) = status else {
             return None;
         };
-        Some(self.render_cli_setup(setup, signed_out, checking, cx))
+        Some(self.render_cli_setup(
+            setup,
+            signed_out.step(),
+            signed_out.error.as_ref(),
+            checking,
+            cx,
+        ))
     }
 
     fn start_cli_login(&mut self, provider: AgentProvider, cx: &mut Context<'_, Self>) {
         match provider {
             AgentProvider::Codex => self.start_codex_login(cx),
-            _ => self.start_claude_login(cx),
+            AgentProvider::Claude => self.start_claude_login(cx),
+            _ => {}
         }
     }
 
     fn start_cli_auth_check(&mut self, provider: AgentProvider, cx: &mut Context<'_, Self>) {
         match provider {
             AgentProvider::Codex => self.start_codex_auth_check(cx),
-            _ => self.start_claude_auth_check(cx),
+            AgentProvider::Claude => self.start_claude_auth_check(cx),
+            _ => self.start_external_setup_check(cx),
         }
     }
 
     fn render_cli_setup(
         &self,
         setup: CliSetup,
-        signed_out: &SignedOut,
+        step: CliSetupStep,
+        error: Option<&String>,
         checking: bool,
         cx: &Context<'_, Self>,
     ) -> AnyElement {
         let provider = setup.provider;
-        let step = signed_out.step();
         let title = step.title(setup);
-        let detail = step.detail("on this computer");
-        let icon_color = if matches!(step, CliSetupStep::Install | CliSetupStep::CheckFailed) {
+        let detail = step.detail(setup, "on this computer");
+        let command = if step == CliSetupStep::TerminalSetup {
+            self.external_setup
+                .as_ref()
+                .and_then(|status| status.terminal_setup.clone())
+        } else {
+            step.command(setup)
+        };
+        let icon_color = if matches!(
+            step,
+            CliSetupStep::Install | CliSetupStep::InstallGuide | CliSetupStep::CheckFailed
+        ) {
             theme::durian_300()
         } else {
             theme::rambutan_400()
@@ -597,10 +659,14 @@ impl ChatView {
                                             .child(detail),
                                     )
                                     .when_some(
-                                        signed_out
-                                            .error
-                                            .as_ref()
-                                            .filter(|_| step == CliSetupStep::CheckFailed),
+                                        error.filter(|_| {
+                                            matches!(
+                                                step,
+                                                CliSetupStep::CheckFailed
+                                                    | CliSetupStep::ConfigureAcp
+                                                    | CliSetupStep::TerminalSetup
+                                            )
+                                        }),
                                         |el, problem| {
                                             el.child(
                                                 div()
@@ -613,7 +679,7 @@ impl ChatView {
                                     ),
                             ),
                     )
-                    .when_some(step.command(setup), |el, command| {
+                    .when_some(command, |el, command| {
                         el.child(self.render_setup_command(provider, command, cx))
                     }),
             )
@@ -623,31 +689,52 @@ impl ChatView {
                     .flex_wrap()
                     .max_w_full()
                     .gap_1p5()
-                    .when(step == CliSetupStep::Install, |el| {
+                    .when(
+                        matches!(step, CliSetupStep::Install | CliSetupStep::TerminalSetup),
+                        |el| {
+                            el.child(setup_button(
+                                "desktop-cli-open-terminal",
+                                "Open terminal",
+                                WebButtonVariant::Primary,
+                                false,
+                                cx,
+                                move |_, _, cx| {
+                                    cx.emit(ChatViewEvent::OpenCliSetupTerminal(
+                                        provider,
+                                        step == CliSetupStep::TerminalSetup,
+                                    ))
+                                },
+                            ))
+                        },
+                    )
+                    .when(step == CliSetupStep::ConfigureAcp, |el| {
                         el.child(setup_button(
-                            "desktop-cli-open-terminal",
-                            "Open terminal",
+                            "desktop-acp-configure",
+                            "Configure agent",
                             WebButtonVariant::Primary,
                             false,
                             cx,
-                            move |_, _, cx| cx.emit(ChatViewEvent::OpenCliSetupTerminal(provider)),
+                            |_, _, cx| cx.emit(ChatViewEvent::OpenAcpSetup),
                         ))
                     })
-                    .when(signed_out.can_sign_in(), |el| {
-                        let label = if step == CliSetupStep::SignIn {
-                            "Sign in"
-                        } else {
-                            "Try sign-in again"
-                        };
-                        el.child(setup_button(
-                            "desktop-cli-sign-in",
-                            label,
-                            WebButtonVariant::Primary,
-                            checking,
-                            cx,
-                            move |this, _, cx| this.start_cli_login(provider, cx),
-                        ))
-                    })
+                    .when(
+                        matches!(step, CliSetupStep::SignIn | CliSetupStep::SignInIncomplete),
+                        |el| {
+                            let label = if step == CliSetupStep::SignIn {
+                                "Sign in"
+                            } else {
+                                "Try sign-in again"
+                            };
+                            el.child(setup_button(
+                                "desktop-cli-sign-in",
+                                label,
+                                WebButtonVariant::Primary,
+                                checking,
+                                cx,
+                                move |this, _, cx| this.start_cli_login(provider, cx),
+                            ))
+                        },
+                    )
                     .child(setup_button(
                         "desktop-cli-check",
                         if checking {
@@ -656,27 +743,30 @@ impl ChatView {
                             "Check again"
                         },
                         WebButtonVariant::Outline,
-                        checking || signed_out.login_in_flight,
+                        checking || step == CliSetupStep::SigningIn,
                         cx,
                         move |this, _, cx| this.start_cli_auth_check(provider, cx),
                     ))
-                    .when(step == CliSetupStep::Install, |el| {
-                        el.child(
-                            setup_button(
-                                "desktop-cli-install-guide",
-                                "Install guide",
-                                WebButtonVariant::Ghost,
-                                false,
-                                cx,
-                                move |_, _, cx| cx.open_url(setup.install_guide),
+                    .when(
+                        matches!(step, CliSetupStep::Install | CliSetupStep::InstallGuide),
+                        |el| {
+                            el.child(
+                                setup_button(
+                                    "desktop-cli-install-guide",
+                                    "Install guide",
+                                    WebButtonVariant::Ghost,
+                                    false,
+                                    cx,
+                                    move |_, _, cx| cx.open_url(setup.install_guide),
+                                )
+                                .child(
+                                    svg()
+                                        .path(bruhs_ui::icons::EXTERNAL_LINK)
+                                        .size(px(theme::ICON_XS_PX)),
+                                ),
                             )
-                            .child(
-                                svg()
-                                    .path(bruhs_ui::icons::EXTERNAL_LINK)
-                                    .size(px(theme::ICON_XS_PX)),
-                            ),
-                        )
-                    }),
+                        },
+                    ),
             )
             .into_any_element()
     }

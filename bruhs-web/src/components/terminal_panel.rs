@@ -214,7 +214,15 @@ pub fn open_terminal_session(
     project_name: Option<String>,
 ) {
     leptos::task::spawn_local(async move {
-        match create_terminal_session(cwd.as_deref(), project_name.as_deref(), 120, 32, None).await
+        match create_terminal_session(
+            cwd.as_deref(),
+            project_name.as_deref(),
+            120,
+            32,
+            None,
+            false,
+        )
+        .await
         {
             Ok(info) => select_new_session(sessions, active, info, cwd, project_name),
             Err(err) => {
@@ -226,11 +234,12 @@ pub fn open_terminal_session(
 
 pub async fn open_cli_setup_terminal(
     provider: AgentProvider,
+    sign_in: bool,
     TerminalSessions(sessions): TerminalSessions,
     ActiveTerminalId(active): ActiveTerminalId,
     TerminalOpen(open): TerminalOpen,
 ) -> Result<(), ApiError> {
-    let info = create_terminal_session(None, None, 120, 32, Some(provider)).await?;
+    let info = create_terminal_session(None, None, 120, 32, Some(provider), sign_in).await?;
     select_new_session(sessions, active, info, None, None);
     open.try_set(true);
     Ok(())

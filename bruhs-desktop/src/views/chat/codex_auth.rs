@@ -343,7 +343,7 @@ mod tests {
         let _subscription = visual.update(|_, cx| {
             cx.set_global(CodexProbe(Some(program)));
             cx.subscribe(&chat, move |_, event, _| {
-                if let ChatViewEvent::OpenCliSetupTerminal(provider) = event {
+                if let ChatViewEvent::OpenCliSetupTerminal(provider, false) = event {
                     requested.set(Some(*provider));
                 }
             })

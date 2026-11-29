@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use axum::extract::{rejection::PathRejection, Path};
+use axum::extract::{rejection::PathRejection, Path, Query};
 use axum::Json;
 use bruhs_models::agent::AgentProvider;
 use bruhs_models::logic::cli_login::{
@@ -21,12 +21,39 @@ pub async fn get_auth() -> Json<AuthStatus> {
     Json(auth_status(AgentProvider::Claude).await)
 }
 
-/// GET /api/agent/auth/{provider}. Runtimes without a verified status probe
-/// return setup guidance and an unknown status, never a guessed login success.
+/// GET /api/agent/auth/{provider}.
 pub async fn get_auth_for_provider(
     provider: Result<Path<AgentProvider>, PathRejection>,
 ) -> Result<Json<AuthStatus>, AppError> {
     Ok(Json(auth_status(cli::provider(provider)?).await))
+}
+
+#[derive(serde::Deserialize)]
+pub struct SetupSelection {
+    model: Option<String>,
+    project: Option<String>,
+}
+
+/// GET /api/agent/setup/{provider}, restricted to the app's own origin.
+/// The probe can launch a user-configured ACP executable.
+pub async fn get_external_setup(
+    provider: Result<Path<AgentProvider>, PathRejection>,
+    Query(selection): Query<SetupSelection>,
+) -> Result<Json<AuthStatus>, AppError> {
+    let provider = cli::provider(provider)?;
+    if !provider.is_external() {
+        return Err(AppError::BadRequest(
+            "Check this CLI through its sign-in status.".into(),
+        ));
+    }
+    Ok(Json(
+        bruhs_core::agent::health::external_setup_status(
+            provider,
+            selection.model.as_deref(),
+            std::path::Path::new(selection.project.as_deref().unwrap_or_default()),
+        )
+        .await,
+    ))
 }
 
 /// GET /api/agent/models/{provider}: the models the runtime's CLI lists for

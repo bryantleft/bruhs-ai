@@ -26,6 +26,14 @@ pub struct AuthStatus {
     /// The CLI could not be found on the process's PATH.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub cli_missing: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub terminal_setup: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub setup_complete: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub installer_guide_only: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub configuration_required: bool,
 }
 
 impl AuthStatus {
@@ -62,7 +70,16 @@ impl CliSetup {
                 "https://code.claude.com/docs/en/setup#install-claude-code",
             ),
             AgentProvider::Codex => ("codex login", "https://learn.chatgpt.com/docs/codex/cli"),
-            _ => return None,
+            AgentProvider::Cursor => ("cursor-agent login", "https://cursor.com/docs/cli/overview"),
+            AgentProvider::Antigravity => {
+                ("agy", "https://antigravity.google/download#antigravity-cli")
+            }
+            AgentProvider::Grok => ("grok login", "https://docs.x.ai/build/overview"),
+            AgentProvider::OpenCode => (
+                "opencode auth login",
+                "https://opencode.ai/v1/docs/#install",
+            ),
+            AgentProvider::Acp => ("", "https://agentclientprotocol.com/get-started/registry"),
         };
         Some(Self {
             provider,
@@ -79,6 +96,9 @@ pub enum CliSetupStep {
     SigningIn,
     SignInIncomplete,
     CheckFailed,
+    TerminalSetup,
+    ConfigureAcp,
+    InstallGuide,
 }
 
 impl CliSetupStep {
@@ -91,31 +111,68 @@ impl CliSetupStep {
         }
     }
 
+    pub fn for_status(setup: CliSetup, status: &AuthStatus, incomplete: bool) -> Option<Self> {
+        if status.authenticated || status.setup_complete {
+            None
+        } else if status.cli_missing && status.installer_guide_only {
+            Some(Self::InstallGuide)
+        } else if status.configuration_required {
+            Some(Self::ConfigureAcp)
+        } else if status.terminal_setup.is_some() {
+            Some(Self::TerminalSetup)
+        } else {
+            Some(Self::after_check(
+                status.cli_missing_for(setup.provider),
+                status.error.as_deref(),
+                incomplete,
+            ))
+        }
+    }
+
     pub fn title(self, setup: CliSetup) -> String {
         let name = setup.provider.label();
         match self {
-            Self::Install => format!("{name} CLI not found"),
+            Self::Install | Self::InstallGuide => format!("{name} CLI not found"),
             Self::SignIn => format!("Sign in to {name}"),
             Self::SigningIn => format!("Waiting for {name} sign-in"),
             Self::SignInIncomplete => format!("{name} sign-in didn’t finish"),
+            Self::TerminalSetup => format!("Set up {name}"),
+            Self::ConfigureAcp => "Configure the ACP agent".into(),
             Self::CheckFailed => format!("Couldn’t check {name} setup"),
         }
     }
 
-    pub fn detail(self, terminal_location: &str) -> String {
+    pub fn detail(self, setup: CliSetup, terminal_location: &str) -> String {
         match self {
             Self::Install => format!("Terminal runs {terminal_location}. Press Enter to install, then check again. If it’s already installed, check PATH."),
             Self::SignIn => "Connect your account to start chatting.".into(),
             Self::SigningIn => "Complete sign-in in the browser opened by the CLI.".into(),
             Self::SignInIncomplete => format!("Run this in a terminal {terminal_location}, then check again."),
+            Self::InstallGuide => format!("Use the install guide to install the CLI {terminal_location}, then check again."),
+            Self::TerminalSetup if setup.provider == AgentProvider::OpenCode => "Connect a provider in Terminal, or configure a local model in OpenCode. Then check again.".into(),
+            Self::TerminalSetup => format!("Complete sign-in in Terminal {terminal_location}, then check again."),
+            Self::ConfigureAcp => "Add or enable the agent in provider settings, complete its own sign-in, then check again.".into(),
             Self::CheckFailed => "Check again to refresh the setup status.".into(),
         }
     }
 
     pub fn command(self, setup: CliSetup) -> Option<String> {
         match self {
-            Self::Install => crate::updates::npm_package(setup.provider)
-                .map(|package| format!("npm install -g {package}")),
+            Self::Install => match setup.provider {
+                AgentProvider::Cursor => {
+                    Some("curl -fsSL https://cursor.com/install | bash".into())
+                }
+                AgentProvider::Antigravity => {
+                    Some("curl -fsSL https://antigravity.google/cli/install.sh | bash".into())
+                }
+                AgentProvider::Grok => Some("npm install -g @xai-official/grok".into()),
+                AgentProvider::OpenCode => Some("npm install -g opencode-ai".into()),
+                provider => crate::updates::npm_package(provider)
+                    .map(|package| format!("npm install -g {package}")),
+            },
+            Self::TerminalSetup if setup.provider != AgentProvider::Acp => {
+                Some(setup.login_command.into())
+            }
             Self::SignInIncomplete => Some(setup.login_command.into()),
             _ => None,
         }
@@ -204,12 +261,48 @@ mod tests {
             Some("codex login")
         );
         assert!(CliSetup::for_provider(AgentProvider::Claude).is_some());
-        for provider in AgentProvider::ALL
-            .into_iter()
-            .filter(|provider| provider.is_external())
-        {
-            assert!(CliSetup::for_provider(provider).is_none());
+        for provider in AgentProvider::ALL {
+            let setup = CliSetup::for_provider(provider).unwrap();
+            assert_eq!(
+                CliSetupStep::Install.command(setup).is_some(),
+                provider != AgentProvider::Acp
+            );
         }
+    }
+
+    #[test]
+    fn external_setup_distinguishes_readiness_sign_in_and_registration() {
+        for provider in [
+            AgentProvider::Cursor,
+            AgentProvider::Antigravity,
+            AgentProvider::Grok,
+            AgentProvider::OpenCode,
+        ] {
+            let setup = CliSetup::for_provider(provider).unwrap();
+            let signed_out = AuthStatus {
+                terminal_setup: CliSetupStep::TerminalSetup.command(setup),
+                ..AuthStatus::default()
+            };
+            assert_eq!(
+                CliSetupStep::for_status(setup, &signed_out, false),
+                Some(CliSetupStep::TerminalSetup)
+            );
+            let ready = AuthStatus {
+                setup_complete: true,
+                ..AuthStatus::default()
+            };
+            assert_eq!(CliSetupStep::for_status(setup, &ready, false), None);
+        }
+        let acp = CliSetup::for_provider(AgentProvider::Acp).unwrap();
+        let unconfigured = AuthStatus {
+            configuration_required: true,
+            ..AuthStatus::default()
+        };
+        assert_eq!(
+            CliSetupStep::for_status(acp, &unconfigured, false),
+            Some(CliSetupStep::ConfigureAcp)
+        );
+        assert_eq!(CliSetupStep::TerminalSetup.command(acp), None);
     }
 
     #[test]

@@ -2104,7 +2104,7 @@ pub fn ChatPage() -> impl IntoView {
                                 // composer centered in the column.
                                 view! {
                                     <div class="flex flex-1 flex-col items-center justify-center gap-3 overflow-y-auto px-3 py-6 sm:px-5">
-                                        <AuthBanner />
+                                        <AuthBanner project_path=composer_project_path />
                                         <WorkspaceTrustBanner project_path=composer_project_path />
                                         <Composer
                                             value=input_value
@@ -2289,7 +2289,7 @@ pub fn ChatPage() -> impl IntoView {
                                             })
                                         }}
                                         <crate::components::secret_prompt::SecretPrompts />
-                                        <AuthBanner />
+                                        <AuthBanner project_path=composer_project_path />
                                         <WorkspaceTrustBanner project_path=composer_project_path />
                                         <Composer
                                             value=input_value

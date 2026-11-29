@@ -498,12 +498,11 @@ impl Workspace {
     pub(super) fn open_cli_setup_terminal(
         &mut self,
         provider: AgentProvider,
+        sign_in: bool,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        use bruhs_models::logic::cli_login::{CliSetup, CliSetupStep};
-        let Some(command) =
-            CliSetup::for_provider(provider).and_then(|setup| CliSetupStep::Install.command(setup))
+        let Some(command) = bruhs_core::agent::health::setup_terminal_command(provider, sign_in)
         else {
             return;
         };

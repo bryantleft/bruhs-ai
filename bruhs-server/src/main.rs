@@ -792,6 +792,10 @@ fn router_with_capture_daemon(
             get(routes::agent_auth::get_auth_for_provider),
         )
         .route(
+            "/api/agent/setup/{provider}",
+            get(routes::agent_auth::get_external_setup),
+        )
+        .route(
             "/api/agent/models/{provider}",
             get(routes::agent_auth::get_models_for_provider),
         )

@@ -554,8 +554,9 @@ pub enum ChatViewEvent {
     TogglePanel,
     /// The hero heading / context strip project buttons.
     OpenProjectPicker,
-    /// Open a fresh terminal with a managed CLI's install command ready to review.
-    OpenCliSetupTerminal(AgentProvider),
+    /// Open a fresh terminal with the CLI setup command ready to review.
+    OpenCliSetupTerminal(AgentProvider, bool),
+    OpenAcpSetup,
     /// The user picked a model in the popover; the workspace makes it current.
     SelectModel(String),
     ToggleFavoriteModel(String),
@@ -925,6 +926,9 @@ pub struct ChatView {
     /// The Codex CLI login, once checked.
     codex_auth: Option<DesktopAuthStatus>,
     initial_auth_pending: bool,
+    external_setup: Option<bruhs_models::logic::cli_login::AuthStatus>,
+    external_setup_generation: u64,
+    external_setup_checking: bool,
     claude_auth_checking: bool,
     codex_auth_checking: bool,
     pending_permission: Option<DesktopPermissionRequest>,
@@ -1500,6 +1504,9 @@ impl ChatView {
             auth_status: DesktopAuthStatus::default(),
             codex_auth: None,
             initial_auth_pending: false,
+            external_setup: None,
+            external_setup_generation: 0,
+            external_setup_checking: false,
             claude_auth_checking: false,
             codex_auth_checking: false,
             pending_permission: None,
@@ -1698,6 +1705,7 @@ impl ChatView {
         let model_id = model_id.into();
         if model_id != self.model_id {
             self.model_options = Default::default();
+            self.reset_external_setup();
         }
         self.model_id = model_id;
         self.refresh_kiro_choices();
@@ -1708,6 +1716,8 @@ impl ChatView {
             self.start_claude_auth_check(cx);
         } else if AgentProvider::for_model(&self.model_id) == AgentProvider::Codex {
             self.start_codex_auth_check(cx);
+        } else {
+            self.start_external_setup_check(cx);
         }
         cx.notify();
     }
@@ -1862,7 +1872,11 @@ impl ChatView {
         project_scoped: bool,
         cx: &mut Context<'_, Self>,
     ) {
-        self.project_path = project_path.into();
+        let project_path = project_path.into();
+        if self.project_path != project_path {
+            self.reset_external_setup();
+        }
+        self.project_path = project_path;
         self.project_name = project_name.into();
         self.project_scoped = project_scoped;
         if project_scoped {
@@ -2596,6 +2610,9 @@ impl ChatView {
 
 impl Render for ChatView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
+        if self.external_setup.is_none() && AgentProvider::for_model(&self.model_id).is_external() {
+            self.start_external_setup_check(cx);
+        }
         self.hide_blocked_prompt_suggestion(cx);
         if let Some(text) = self.pending_composer.take() {
             let focus = self.focus_pending_composer;

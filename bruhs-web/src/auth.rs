@@ -12,30 +12,46 @@ const POLL_ATTEMPTS: u32 = 30;
 
 #[derive(Clone, Copy, Default)]
 pub struct CliAuthSignals {
-    claude: RwSignal<CliAuth>,
-    codex: RwSignal<CliAuth>,
+    providers: [RwSignal<CliAuth>; AgentProvider::ALL.len()],
 }
 
 impl CliAuthSignals {
     pub fn for_provider(self, provider: AgentProvider) -> Option<RwSignal<CliAuth>> {
-        match provider {
-            AgentProvider::Claude => Some(self.claude),
-            AgentProvider::Codex => Some(self.codex),
-            _ => None,
-        }
+        AgentProvider::ALL
+            .iter()
+            .position(|candidate| *candidate == provider)
+            .map(|index| self.providers[index])
     }
 
     pub fn check(self, provider: AgentProvider) {
+        let selection = self
+            .for_provider(provider)
+            .map(|auth| auth.with_untracked(|auth| auth.selection.clone()));
+        self.check_selection(provider, selection.unwrap_or_default());
+    }
+
+    pub fn check_selection(self, provider: AgentProvider, selection: SetupSelection) {
         let Some(auth) = self.for_provider(provider) else {
             return;
         };
-        if auth.with_untracked(CliAuth::busy) {
+        if auth.with_untracked(|auth| auth.busy() && auth.selection == selection) {
             return;
         }
-        auth.update(|auth| auth.activity = Activity::Checking);
+        let generation = auth.with_untracked(|auth| auth.generation.wrapping_add(1));
+        auth.update(|auth| {
+            if auth.selection != selection {
+                auth.status = None;
+            }
+            auth.selection.clone_from(&selection);
+            auth.generation = generation;
+            auth.activity = Activity::Checking;
+        });
         spawn_local(async move {
-            let status = fetch_status(provider).await;
+            let status = fetch_status(provider, &selection).await;
             auth.update(|auth| {
+                if auth.generation != generation {
+                    return;
+                }
                 if status.authenticated || status.cli_missing_for(provider) {
                     auth.sign_in_incomplete = false;
                 }
@@ -71,9 +87,17 @@ impl CliAuthSignals {
     }
 }
 
+#[derive(Clone, Default, PartialEq, Eq)]
+pub struct SetupSelection {
+    pub model: Option<String>,
+    pub project: Option<String>,
+}
+
 #[derive(Default)]
 pub struct CliAuth {
     pub status: Option<AuthStatus>,
+    pub selection: SetupSelection,
+    generation: u64,
     activity: Activity,
     sign_in_incomplete: bool,
 }
@@ -103,16 +127,27 @@ impl CliAuth {
         if self.activity == Activity::SigningIn {
             return Some(CliSetupStep::SigningIn);
         }
-        Some(CliSetupStep::after_check(
-            status.cli_missing_for(setup.provider),
-            status.error.as_deref(),
-            self.sign_in_incomplete,
-        ))
+        CliSetupStep::for_status(setup, status, self.sign_in_incomplete)
     }
 }
 
-async fn fetch_status(provider: AgentProvider) -> AuthStatus {
-    let route = format!("/api/agent/auth/{}", provider.as_str());
+async fn fetch_status(provider: AgentProvider, selection: &SetupSelection) -> AuthStatus {
+    let operation = if provider.is_external() {
+        "setup"
+    } else {
+        "auth"
+    };
+    let mut route = format!("/api/agent/{operation}/{}", provider.as_str());
+    let mut separator = '?';
+    for (key, value) in [("model", &selection.model), ("project", &selection.project)] {
+        if let Some(value) = value {
+            route.push(separator);
+            route.push_str(key);
+            route.push('=');
+            route.push_str(&crate::api::segment(value));
+            separator = '&';
+        }
+    }
     crate::api::get_json(&route).await.unwrap_or_else(|error| {
         log::warn!("fetch_auth_status({provider}): {error}");
         AuthStatus::unknown(match error {
@@ -132,7 +167,7 @@ async fn trigger_login(provider: AgentProvider) -> Result<(), ApiError> {
 async fn poll_until_signed_in(provider: AgentProvider) -> Option<AuthStatus> {
     for _ in 0..POLL_ATTEMPTS {
         gloo_timers::future::TimeoutFuture::new(POLL_INTERVAL_MS).await;
-        let status = fetch_status(provider).await;
+        let status = fetch_status(provider, &SetupSelection::default()).await;
         if status.authenticated {
             return Some(status);
         }
@@ -156,5 +191,5 @@ async fn sign_in_and_check(provider: AgentProvider) -> AuthStatus {
     if let Err(error) = result {
         log::warn!("{provider} sign-in: {error}");
     }
-    fetch_status(provider).await
+    fetch_status(provider, &SetupSelection::default()).await
 }

@@ -214,6 +214,7 @@ fn requires_owner_origin(path: &str, method: &Method) -> bool {
             | "/api/terminal/sessions"
     ) || path.starts_with("/api/terminal/sessions/")
         || path.starts_with("/api/agent/login/")
+        || path.starts_with("/api/agent/setup/")
         || (path == bruhs_models::workspace_trust::PATH && *method != Method::POST)
 }
 

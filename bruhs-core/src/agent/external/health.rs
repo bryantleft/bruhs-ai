@@ -123,6 +123,142 @@ pub async fn external_provider_health(
     rows
 }
 
+/// Setup status for the runtime selected in chat. External checks reuse
+/// the same executable and account probes as Settings.
+pub async fn external_setup_status(
+    provider: AgentProvider,
+    model: Option<&str>,
+    project: &Path,
+) -> bruhs_models::logic::cli_login::AuthStatus {
+    use bruhs_models::logic::cli_login::AuthStatus;
+    let prefs = match crate::agent_extensions::availability::ProviderAvailability::load_for_project(
+        project,
+    ) {
+        Ok(prefs) => prefs,
+        Err(error) => return AuthStatus::unknown(error.to_string()),
+    };
+    if provider == AgentProvider::Acp {
+        let config = match crate::agent_extensions::load_config() {
+            Ok(config) => config,
+            Err(error) => return AuthStatus::unknown(error.to_string()),
+        };
+        let instance = model
+            .and_then(|model| model.strip_prefix("acp/"))
+            .and_then(|selection| selection.split_once('/'))
+            .filter(|(_, model)| !model.is_empty())
+            .and_then(|(id, _)| {
+                config
+                    .acp
+                    .iter()
+                    .find(|instance| instance.id == id && prefs.acp_enabled(instance))
+            });
+        let Some(instance) = instance else {
+            return AuthStatus {
+                configuration_required: true,
+                ..AuthStatus::default()
+            };
+        };
+        let mut row = ProviderHealth::new(provider, Status::Failed);
+        let status = if instance.driver == Some(bruhs_models::agent_extensions::AcpDriver::Kiro) {
+            bounded(probe_kiro(instance, &mut row)).await
+        } else {
+            bounded(probe_acp(
+                Path::new(instance.executable()),
+                &instance.args,
+                Some(instance),
+                &mut row,
+            ))
+            .await
+        };
+        return match status {
+            Status::Ready | Status::SignedIn | Status::Configured => AuthStatus {
+                authenticated: status == Status::SignedIn,
+                setup_complete: true,
+                ..AuthStatus::default()
+            },
+            _ => AuthStatus {
+                configuration_required: true,
+                error: Some(status.label().into()),
+                ..AuthStatus::default()
+            },
+        };
+    }
+    if !prefs.enabled(provider) {
+        return AuthStatus::unknown(format!(
+            "{} is disabled in provider settings.",
+            provider.label()
+        ));
+    }
+    let program = match executable(provider) {
+        Ok(program) => program,
+        Err(error) => return AuthStatus::unknown(error.to_string()),
+    };
+    let mut row = ProviderHealth::new(provider, Status::Failed);
+    let status = bounded(probe_cli(&program, &mut row)).await;
+    match status {
+        Status::Ready if provider == AgentProvider::Antigravity && row.model_count.is_none() => {
+            AuthStatus {
+                terminal_setup: setup_terminal_command(provider, true),
+                ..AuthStatus::default()
+            }
+        }
+        Status::SignedIn | Status::Ready | Status::Configured => AuthStatus {
+            authenticated: status == Status::SignedIn,
+            setup_complete: true,
+            ..AuthStatus::default()
+        },
+        Status::Installed if provider == AgentProvider::Grok && row.model_count.is_some() => {
+            AuthStatus {
+                setup_complete: true,
+                ..AuthStatus::default()
+            }
+        }
+        Status::Failed if row.version.is_some() => AuthStatus {
+            terminal_setup: setup_terminal_command(provider, true),
+            error: Some(status.label().into()),
+            ..AuthStatus::default()
+        },
+        Status::SignedOut | Status::Installed => AuthStatus {
+            terminal_setup: setup_terminal_command(provider, true),
+            ..AuthStatus::default()
+        },
+        Status::NotInstalled => AuthStatus {
+            cli_missing: true,
+            installer_guide_only: cfg!(windows)
+                && matches!(provider, AgentProvider::Cursor | AgentProvider::Antigravity),
+            ..AuthStatus::default()
+        },
+        status => AuthStatus::unknown(status.label()),
+    }
+}
+
+/// Resolve a reviewed setup action without accepting shell text from the client.
+pub fn setup_terminal_command(provider: AgentProvider, sign_in: bool) -> Option<String> {
+    use bruhs_models::logic::cli_login::{CliSetup, CliSetupStep};
+    if sign_in && !provider.is_external() {
+        return None;
+    }
+    if !sign_in
+        && cfg!(windows)
+        && matches!(provider, AgentProvider::Cursor | AgentProvider::Antigravity)
+    {
+        return None;
+    }
+    if sign_in
+        && cfg!(unix)
+        && provider == AgentProvider::Grok
+        && executable(provider).is_ok_and(|path| path.ends_with(".grok/bin/agent"))
+    {
+        return Some(r#""$HOME/.grok/bin/agent" login"#.into());
+    }
+    let step = if sign_in {
+        CliSetupStep::TerminalSetup
+    } else {
+        CliSetupStep::Install
+    };
+    step.command(CliSetup::for_provider(provider)?)
+}
+
 async fn bounded(check: impl std::future::Future<Output = io::Result<Status>>) -> Status {
     match tokio::time::timeout(Duration::from_secs(10), check).await {
         Ok(Ok(status)) => status,

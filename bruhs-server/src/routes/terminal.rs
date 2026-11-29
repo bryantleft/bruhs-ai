@@ -24,7 +24,6 @@ use axum::Json;
 use bruhs_core::terminal::{TerminalError, TerminalInfo, TerminalManager, TerminalSpec};
 use bruhs_core::AppState;
 use bruhs_models::agent::AgentProvider;
-use bruhs_models::logic::cli_login::{CliSetup, CliSetupStep};
 use flate2::{write::GzEncoder, Compression};
 use futures_util::{SinkExt, StreamExt};
 use serde::{Deserialize, Serialize};
@@ -114,6 +113,8 @@ pub struct CreateSessionBody {
     pub rows: Option<u16>,
     /// Prefill the installer for a managed CLI in this new shell.
     pub setup_provider: Option<AgentProvider>,
+    #[serde(default)]
+    pub setup_sign_in: bool,
 }
 
 pub async fn create_session(
@@ -123,9 +124,11 @@ pub async fn create_session(
     let setup = body
         .setup_provider
         .map(|provider| {
-            let command = CliSetup::for_provider(provider)
-                .and_then(|setup| CliSetupStep::Install.command(setup))
-                .ok_or_else(|| AppError::BadRequest("This CLI uses its own installer.".into()))?;
+            let command =
+                bruhs_core::agent::health::setup_terminal_command(provider, body.setup_sign_in)
+                    .ok_or_else(|| {
+                        AppError::BadRequest("This CLI uses its own installer.".into())
+                    })?;
             Ok::<_, AppError>((format!("{} setup", provider.label()), command))
         })
         .transpose()?;

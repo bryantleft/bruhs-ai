@@ -5,7 +5,7 @@ use bruhs_models::logic::cli_login::{CliSetup, CliSetupStep};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 
-use crate::auth::{CliAuth, CliAuthSignals};
+use crate::auth::{CliAuth, CliAuthSignals, SetupSelection};
 use crate::components::terminal_panel::open_cli_setup_terminal;
 use crate::state::{ActiveTerminalId, TerminalOpen, TerminalSessions};
 use crate::ui::{
@@ -13,14 +13,40 @@ use crate::ui::{
 };
 
 #[component]
-pub fn AuthBanner() -> impl IntoView {
+pub fn AuthBanner(#[prop(into)] project_path: Signal<Option<String>>) -> impl IntoView {
     let current_model = expect_context::<crate::state::CurrentModel>().0;
     let auth = expect_context::<CliAuthSignals>();
+    let selection = Memo::new(move |_| {
+        let model = current_model.get();
+        let provider = provider_for_model_id(&model);
+        (
+            provider,
+            SetupSelection {
+                model: (provider == bruhs_models::agent::AgentProvider::Acp).then_some(model),
+                project: if provider.is_external() {
+                    project_path.get()
+                } else {
+                    None
+                },
+            },
+        )
+    });
+    Effect::new(move |_| {
+        let (provider, model) = selection.get();
+        if provider.is_external() {
+            auth.check_selection(provider, model);
+        }
+    });
     let panel = Memo::new(move |_| {
-        let setup = CliSetup::for_provider(provider_for_model_id(&current_model.get()))?;
+        let (provider, model) = selection.get();
+        let setup = CliSetup::for_provider(provider)?;
         let status = auth.for_provider(setup.provider)?;
         status
-            .with(|status| status.step(setup))
+            .with(|status| {
+                (status.selection == model)
+                    .then(|| status.step(setup))
+                    .flatten()
+            })
             .map(|step| (setup, step))
     });
     move || {
@@ -37,9 +63,22 @@ fn SetupPanel(
     status: RwSignal<CliAuth>,
     auth: CliAuthSignals,
 ) -> impl IntoView {
+    let terminal_sign_in = step == CliSetupStep::TerminalSetup;
+    let command = if terminal_sign_in {
+        status.with_untracked(|auth| {
+            auth.status
+                .as_ref()
+                .and_then(|status| status.terminal_setup.clone())
+        })
+    } else {
+        step.command(setup)
+    };
     let signing_in = step == CliSetupStep::SigningIn;
     let checking = move || status.with(CliAuth::checking);
-    let warning = matches!(step, CliSetupStep::Install | CliSetupStep::CheckFailed);
+    let warning = matches!(
+        step,
+        CliSetupStep::Install | CliSetupStep::InstallGuide | CliSetupStep::CheckFailed
+    );
     let problem =
         move || status.with(|auth| auth.status.as_ref().and_then(|status| status.error.clone()));
 
@@ -50,16 +89,25 @@ fn SetupPanel(
                     <Icon name="terminal" size=16 class=if warning { "mt-0.5 shrink-0 text-durian-300" } else { "mt-0.5 shrink-0 text-rambutan-400" } />
                     <div class="min-w-0">
                         <p class="text-label-md font-medium text-rambutan-100">{step.title(setup)}</p>
-                        <p class="mt-0.5 text-label-sm text-rambutan-400">{step.detail("on the Bruhs server")}</p>
-                        {(step == CliSetupStep::CheckFailed).then(|| view! {
+                        <p class="mt-0.5 text-label-sm text-rambutan-400">{step.detail(setup, "on the Bruhs server")}</p>
+                        {matches!(step, CliSetupStep::CheckFailed | CliSetupStep::ConfigureAcp | CliSetupStep::TerminalSetup).then(|| view! {
                             <p class="mt-0.5 line-clamp-2 break-words text-label-sm text-durian-200" title=problem>{problem}</p>
                         })}
                     </div>
                 </div>
-                {step.command(setup).map(|command| view! { <SetupCommand command /> })}
+                {command.map(|command| view! { <SetupCommand command /> })}
             </div>
             <div class="flex max-w-full flex-wrap items-center gap-1.5">
-                {(step == CliSetupStep::Install).then(|| view! { <OpenSetupTerminal setup /> })}
+                {matches!(step, CliSetupStep::Install | CliSetupStep::TerminalSetup).then(|| view! {
+                    <OpenSetupTerminal setup sign_in=terminal_sign_in />
+                })}
+                {(step == CliSetupStep::ConfigureAcp).then(|| view! {
+                    <a href=format!("{}/api/agent-extensions/ui#providers", crate::api::BASE_URL)
+                        target="_blank" rel="noopener noreferrer"
+                        class=button_class(ButtonVariant::Primary, ButtonSize::Small, "")>
+                        "Configure agent"
+                    </a>
+                })}
                 {matches!(step, CliSetupStep::SignIn | CliSetupStep::SignInIncomplete).then(|| view! {
                     <Button
                         variant=ButtonVariant::Primary
@@ -74,9 +122,9 @@ fn SetupPanel(
                     disabled=Signal::derive(move || signing_in || checking())
                     on_click=Callback::new(move |_| auth.check(setup.provider))
                 >{move || if checking() { "Checking…" } else { "Check again" }}</Button>
-                {(step == CliSetupStep::Install).then(|| view! {
+                {matches!(step, CliSetupStep::Install | CliSetupStep::InstallGuide).then(|| view! {
                     <a href=setup.install_guide target="_blank" rel="noopener noreferrer"
-                        class=button_class(ButtonVariant::Ghost, ButtonSize::Small, "")>
+                        class=button_class(if step == CliSetupStep::InstallGuide { ButtonVariant::Primary } else { ButtonVariant::Ghost }, ButtonSize::Small, "")>
                         "Install guide" <Icon name="external-link" size=12 />
                     </a>
                 })}
@@ -86,7 +134,7 @@ fn SetupPanel(
 }
 
 #[component]
-fn OpenSetupTerminal(setup: CliSetup) -> impl IntoView {
+fn OpenSetupTerminal(setup: CliSetup, sign_in: bool) -> impl IntoView {
     let sessions = expect_context::<TerminalSessions>();
     let active = expect_context::<ActiveTerminalId>();
     let open = expect_context::<TerminalOpen>();
@@ -100,7 +148,7 @@ fn OpenSetupTerminal(setup: CliSetup) -> impl IntoView {
         failed.set(false);
         spawn_local(async move {
             if let Err(error) =
-                open_cli_setup_terminal(setup.provider, sessions, active, open).await
+                open_cli_setup_terminal(setup.provider, sign_in, sessions, active, open).await
             {
                 log::warn!("open setup terminal: {error}");
                 failed.try_set(true);

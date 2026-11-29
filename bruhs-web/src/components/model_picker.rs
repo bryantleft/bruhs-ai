@@ -373,7 +373,13 @@ pub fn ModelPicker(anchor: NodeRef<Button>) -> impl IntoView {
             .unwrap_or_else(|| match auth.for_provider(provider) {
                 Some(auth) => auth.with(|auth| {
                     auth.status.as_ref().map_or_else(
-                        || format!("Checking {} setup…", provider.label()),
+                        || {
+                            if provider.is_external() {
+                                auth_line(provider, &AuthStatus::default())
+                            } else {
+                                format!("Checking {} setup…", provider.label())
+                            }
+                        },
                         |status| auth_line(provider, status),
                     )
                 }),
