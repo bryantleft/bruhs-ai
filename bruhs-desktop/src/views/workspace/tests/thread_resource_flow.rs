@@ -107,7 +107,7 @@ echo '{"type":"turn.completed","usage":{"input_tokens":1,"output_tokens":1}}'
     workspace.update_in(cx, |w, _, _| {
         let (id, _, sample) = w.details.last_measurement().unwrap();
         assert_eq!(id, &code);
-        for metric in ["CPU ", "RAM ", "Read ", "Write ", "Checkout size · "] {
+        for metric in ["CPU ", "RAM ", "Read ", "Write ", "Checkout size: "] {
             assert!(sample.contains(metric), "{sample}");
         }
         let ram: f64 = sample
@@ -121,7 +121,7 @@ echo '{"type":"turn.completed","usage":{"input_tokens":1,"output_tokens":1}}'
             .unwrap();
         assert!(ram > 0.0, "{sample}");
         let kib: u64 = sample
-            .split_once("Checkout size · ")
+            .split_once("Checkout size: ")
             .unwrap()
             .1
             .trim_end_matches(" KiB")
