@@ -21,9 +21,9 @@ mod media;
 mod nested;
 mod widget;
 
+pub(super) use export::{ExportResponsePanel, ExportResponseTrigger};
 #[cfg(test)]
 use media::InlineMedia;
-pub(super) use export::{ExportResponsePanel, ExportResponseTrigger};
 pub(super) use widget::ArtifactResponse;
 use widget::InteractiveResponse;
 
