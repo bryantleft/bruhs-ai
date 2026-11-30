@@ -23,7 +23,6 @@ pub struct TasksPanelView {
 }
 
 pub enum TasksPanelEvent {
-    CloseRequested,
     StartConversationRequested,
 }
 
@@ -35,11 +34,9 @@ const TASKS_PANEL_RECENT_LABEL: &str = "Recent";
 const TASKS_PANEL_RUNNING_EMPTY_LOG: &str = "No output yet...";
 const TASKS_PANEL_RECENT_EMPTY_LOG: &str = "No output.";
 const TASKS_PANEL_DISMISS_TOOLTIP: &str = "Dismiss";
-const TASKS_PANEL_CLOSE_LABEL: &str = "Close tasks panel";
 const TASKS_PANEL_BODY_FONT_FAMILY: &str = "Monaspace Neon";
 const TASKS_PANEL_LABEL_FONT_FAMILY: &str = "Monaspace Argon";
 const TASKS_PANEL_LOG_FONT_FAMILY: &str = "Monaspace Neon";
-const TASKS_PANEL_HEADER_TEXT_SIZE_PX: f32 = 13.0;
 const TASKS_PANEL_EMPTY_TEXT_SIZE_PX: f32 = 12.0;
 const TASKS_PANEL_SECTION_TEXT_SIZE_PX: f32 = 12.0;
 const TASKS_PANEL_ROW_LABEL_TEXT_SIZE_PX: f32 = 14.0;
@@ -47,12 +44,7 @@ const TASKS_PANEL_TIME_TEXT_SIZE_PX: f32 = 12.0;
 const TASKS_PANEL_STATUS_TEXT_SIZE_PX: f32 = 12.0;
 const TASKS_PANEL_LOG_TEXT_SIZE_PX: f32 = 12.0;
 const TASKS_PANEL_RADIUS_PX: f32 = 8.0;
-const TASKS_PANEL_HEADER_HEIGHT_PX: f32 = 42.0;
-/// The header's activity icon, beside its title.
-const TASKS_PANEL_ICON_SIZE_PX: f32 = 14.0;
-const TASKS_PANEL_CLOSE_BUTTON_SIZE_PX: f32 = theme::CONTROL_PX;
 const TASKS_PANEL_LOG_MAX_HEIGHT_PX: f32 = 128.0;
-const TASKS_PANEL_DIVIDER_OPACITY: f32 = 0.50;
 const TASKS_PANEL_HOVER_BG_OPACITY: f32 = 0.50;
 const TASKS_PANEL_RUNNING_DOT_GAP_PX: f32 = 2.0;
 const TASKS_PANEL_RUNNING_DOT_SIZE_PX: f32 = 4.0;
@@ -422,95 +414,19 @@ impl TasksPanelView {
 impl Render for TasksPanelView {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
         div()
+            .id("tasks-body")
             .debug_selector(|| "desktop-background-tasks-panel".to_string())
             .w_full()
             .h_full()
             .bg(theme::longan_950())
-            .border_l_1()
-            .border_color(theme::longan_800().opacity(TASKS_PANEL_DIVIDER_OPACITY))
             .text_color(theme::rambutan_300())
             .font_family(
                 crate::theme::FontFace::Interface.with_default(TASKS_PANEL_BODY_FONT_FAMILY),
             )
-            .flex()
-            .flex_col()
-            .child(
-                div()
-                    .h(px(TASKS_PANEL_HEADER_HEIGHT_PX))
-                    .px_5()
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .border_b_1()
-                    .border_color(theme::longan_800().opacity(TASKS_PANEL_DIVIDER_OPACITY))
-                    .flex_shrink_0()
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap_2()
-                            .font_family(
-                                crate::theme::FontFace::Interface
-                                    .with_default(TASKS_PANEL_BODY_FONT_FAMILY),
-                            )
-                            .text_size(px(TASKS_PANEL_HEADER_TEXT_SIZE_PX))
-                            .font_weight(gpui::FontWeight::MEDIUM)
-                            .text_color(theme::rambutan_300())
-                            .child(
-                                svg()
-                                    .path(assets::ACTIVITY_ICON_PATH)
-                                    .size(px(TASKS_PANEL_ICON_SIZE_PX))
-                                    .flex_shrink_0()
-                                    .text_color(theme::rambutan_500()),
-                            )
-                            .child("Tasks"),
-                    )
-                    .child(
-                        div()
-                            .id("desktop-close-tasks-panel")
-                            .debug_selector(|| "desktop-close-tasks-panel".to_string())
-                            .size(px(TASKS_PANEL_CLOSE_BUTTON_SIZE_PX))
-                            .rounded(px(TASKS_PANEL_RADIUS_PX))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .text_color(theme::rambutan_500())
-                            .tab_index(0)
-                            .role(Role::Button)
-                            .aria_label(TASKS_PANEL_CLOSE_LABEL)
-                            .border_1()
-                            .border_color(gpui::hsla(0.0, 0.0, 0.0, 0.0))
-                            .focus_visible(|el| el.border_color(theme::persimmon_400()))
-                            .cursor_pointer()
-                            .hover(|el| {
-                                el.bg(theme::longan_800().opacity(TASKS_PANEL_HOVER_BG_OPACITY))
-                                    .text_color(theme::rambutan_300())
-                            })
-                            .tooltip(|window, cx| {
-                                Tooltip::new(TASKS_PANEL_CLOSE_LABEL).build(window, cx)
-                            })
-                            .map(|el| {
-                                on_press_view(el, cx, |_this, _window, cx| {
-                                    cx.emit(TasksPanelEvent::CloseRequested);
-                                })
-                            })
-                            .child(
-                                svg()
-                                    .path(assets::CLOSE_ICON_PATH)
-                                    .size(px(theme::ICON_PX))
-                                    .text_color(theme::rambutan_300()),
-                            ),
-                    ),
-            )
-            .child(
-                div()
-                    .id("tasks-body")
-                    .flex_1()
-                    .overflow_y_scrollbar()
-                    .px_3()
-                    .py_3()
-                    .child(self.render_task_sections(cx)),
-            )
+            .overflow_y_scrollbar()
+            .px_3()
+            .py_3()
+            .child(self.render_task_sections(cx))
     }
 }
 
@@ -652,10 +568,8 @@ mod tests {
     use super::{
         desktop_task_completion_mark, desktop_task_success_like_web, relative_time_from,
         tasks_panel_snapshot_like_web, tasks_panel_timestamp_like_web, EpochMs,
-        TASKS_PANEL_BODY_FONT_FAMILY, TASKS_PANEL_CLOSE_BUTTON_SIZE_PX, TASKS_PANEL_CLOSE_LABEL,
-        TASKS_PANEL_DISMISS_TOOLTIP, TASKS_PANEL_DIVIDER_OPACITY, TASKS_PANEL_EMPTY_LABEL,
-        TASKS_PANEL_EMPTY_TEXT_SIZE_PX, TASKS_PANEL_HEADER_HEIGHT_PX,
-        TASKS_PANEL_HEADER_TEXT_SIZE_PX, TASKS_PANEL_HOVER_BG_OPACITY, TASKS_PANEL_ICON_SIZE_PX,
+        TASKS_PANEL_BODY_FONT_FAMILY, TASKS_PANEL_DISMISS_TOOLTIP, TASKS_PANEL_EMPTY_LABEL,
+        TASKS_PANEL_EMPTY_TEXT_SIZE_PX, TASKS_PANEL_HOVER_BG_OPACITY,
         TASKS_PANEL_LABEL_FONT_FAMILY, TASKS_PANEL_LOG_FONT_FAMILY, TASKS_PANEL_LOG_MAX_HEIGHT_PX,
         TASKS_PANEL_LOG_TEXT_SIZE_PX, TASKS_PANEL_RADIUS_PX, TASKS_PANEL_RECENT_EMPTY_LOG,
         TASKS_PANEL_RECENT_LABEL, TASKS_PANEL_ROW_LABEL_TEXT_SIZE_PX,
@@ -741,7 +655,6 @@ mod tests {
         assert_eq!(TASKS_PANEL_RECENT_LABEL, "Recent");
         assert_eq!(TASKS_PANEL_RUNNING_EMPTY_LOG, "No output yet...");
         assert_eq!(TASKS_PANEL_RECENT_EMPTY_LOG, "No output.");
-        assert_eq!(TASKS_PANEL_CLOSE_LABEL, "Close tasks panel");
         assert_eq!(TASKS_PANEL_DISMISS_TOOLTIP, "Dismiss");
     }
 
@@ -750,7 +663,6 @@ mod tests {
         assert_eq!(TASKS_PANEL_BODY_FONT_FAMILY, "Monaspace Neon");
         assert_eq!(TASKS_PANEL_LABEL_FONT_FAMILY, "Monaspace Argon");
         assert_eq!(TASKS_PANEL_LOG_FONT_FAMILY, "Monaspace Neon");
-        assert_eq!(TASKS_PANEL_HEADER_TEXT_SIZE_PX, 13.0);
         assert_eq!(TASKS_PANEL_EMPTY_TEXT_SIZE_PX, 12.0);
         assert_eq!(TASKS_PANEL_SECTION_TEXT_SIZE_PX, 12.0);
         assert_eq!(TASKS_PANEL_ROW_LABEL_TEXT_SIZE_PX, 14.0);
@@ -762,11 +674,7 @@ mod tests {
     #[::core::prelude::v1::test]
     fn desktop_tasks_panel_metrics_should_match_web_panel() {
         assert_eq!(TASKS_PANEL_RADIUS_PX, 8.0);
-        assert_eq!(TASKS_PANEL_HEADER_HEIGHT_PX, 42.0);
-        assert_eq!(TASKS_PANEL_ICON_SIZE_PX, 14.0);
-        assert_eq!(TASKS_PANEL_CLOSE_BUTTON_SIZE_PX, 32.0);
         assert_eq!(TASKS_PANEL_LOG_MAX_HEIGHT_PX, 128.0);
-        assert_eq!(TASKS_PANEL_DIVIDER_OPACITY, 0.50);
         assert_eq!(TASKS_PANEL_HOVER_BG_OPACITY, 0.50);
         assert_eq!(TASKS_PANEL_RUNNING_DOT_GAP_PX, 2.0);
         assert_eq!(TASKS_PANEL_RUNNING_DOT_SIZE_PX, 4.0);

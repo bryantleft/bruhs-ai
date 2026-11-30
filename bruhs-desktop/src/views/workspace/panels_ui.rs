@@ -1769,13 +1769,8 @@ impl Workspace {
         subscriptions.push(cx.subscribe_in(
             &tasks_panel,
             window,
-            |this: &mut Self, _panel, event: &TasksPanelEvent, _window, cx| match event {
-                TasksPanelEvent::CloseRequested => {
-                    this.set_tasks_panel_visible(false, cx);
-                }
-                TasksPanelEvent::StartConversationRequested => {
-                    this.new_general_thread(_window, cx);
-                }
+            |this: &mut Self, _panel, &TasksPanelEvent::StartConversationRequested, window, cx| {
+                this.new_general_thread(window, cx);
             },
         ));
         let diff_panel = cx.new(DiffPanelView::new);

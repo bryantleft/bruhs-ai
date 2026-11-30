@@ -4272,7 +4272,7 @@ fn desktop_tasks_panel_expand_dismiss_and_close_should_match_web_flow(
         assert!(!tasks_panel.has_task_for_test(&recent_task.id));
     });
 
-    click_debug_selector(cx, "desktop-close-tasks-panel");
+    click_debug_selector(cx, "desktop-panel-close");
     cx.run_until_parked();
     workspace.update_in(cx, |workspace, _window, _cx| {
         assert!(!workspace.tasks_panel_visible);
