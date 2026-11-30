@@ -69,10 +69,11 @@ pub use input::{Sizable, Size, WindowExt};
 pub use root::{FocusTrapElement, Root};
 pub use theme::{ActiveTheme, Theme, ThemeMode};
 
-/// Set up bruhs-ui for an app: the theme, and the key bindings of the
-/// window root, text fields and text selection.
+/// Set up the Bruhs theme, in-app prompts, and key bindings for the window
+/// root, text fields and text selection.
 pub fn init(cx: &mut gpui::App) {
     cx.default_global::<Theme>();
+    cx.set_prompt_builder(dialog::render_prompt);
     root::init(cx);
     input::init(cx);
     text::init(cx);

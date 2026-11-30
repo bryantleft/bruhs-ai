@@ -356,20 +356,20 @@ mod tests {
             w.confirm_thread_delete = true;
             w.request_archived_delete(&first, window, cx);
         });
-        cx.simulate_prompt_answer("Cancel");
+        super::super::tests::click_prompt_button(cx, 0);
         cx.run_until_parked();
         workspace.update_in(cx, |w, window, cx| {
             assert_eq!(w.snapshot(cx).archived_threads.len(), 2);
             w.request_archived_delete(&first, window, cx);
             w.restore_archived_thread(&first, window, cx);
         });
-        cx.simulate_prompt_answer("Delete");
+        super::super::tests::click_prompt_button(cx, 1);
         cx.run_until_parked();
         workspace.update_in(cx, |w, window, cx| {
             assert!(w.threads.iter().any(|t| t.id == first));
             w.request_archived_delete(&second, window, cx);
         });
-        cx.simulate_prompt_answer("Delete");
+        super::super::tests::click_prompt_button(cx, 1);
         cx.run_until_parked();
         workspace.update_in(cx, |w, _, cx| {
             assert!(w.snapshot(cx).archived_threads.is_empty())

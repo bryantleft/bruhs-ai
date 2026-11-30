@@ -1139,6 +1139,9 @@ impl ChatView {
         );
         let chat = cx.weak_entity();
         let _composer_key_subscription = cx.intercept_keystrokes(move |event, window, cx| {
+            if window.has_active_prompt() {
+                return;
+            }
             let key = event.keystroke.key.as_str();
             let modifiers = event.keystroke.modifiers;
             if key == "v" && (modifiers.platform || modifiers.control) && !modifiers.alt {

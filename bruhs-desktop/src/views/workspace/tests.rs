@@ -2614,9 +2614,14 @@ fn desktop_workspace_sidebar_controls_and_cards_should_match_web_flow(
     open_thread_menu_by_right_click(cx, &new_general_id);
     click_debug_selector(cx, "desktop-thread-menu-delete");
     cx.run_until_parked();
-    assert!(cx.has_pending_prompt());
-    cx.simulate_prompt_answer("Cancel");
+    assert_rendered_bounds(cx, "bruhs-prompt");
+    assert!(
+        !cx.has_pending_prompt(),
+        "thread deletion uses the in-app prompt"
+    );
+    press_key(cx, "escape");
     cx.run_until_parked();
+    assert_no_rendered_bounds(cx, "bruhs-prompt");
     workspace.update_in(cx, |workspace, _, _| {
         assert_eq!(workspace.active_thread_id.as_ref(), Some(&new_general_id));
         assert_eq!(workspace.threads.len(), 3);
@@ -2631,8 +2636,8 @@ fn desktop_workspace_sidebar_controls_and_cards_should_match_web_flow(
             .focus(window, cx);
     });
     press_key(cx, "cmd-backspace");
-    assert!(cx.has_pending_prompt(), "⌘⌫ asks before deleting");
-    cx.simulate_prompt_answer("Delete");
+    assert_rendered_bounds(cx, "bruhs-prompt");
+    click_prompt_button(cx, 1);
     cx.run_until_parked();
     workspace.update_in(cx, |workspace, _window, _cx| {
         assert_eq!(workspace.active_thread_id, None);
@@ -3137,7 +3142,7 @@ fn settings_restores_an_archived_thread_and_draft_after_restart(cx: &mut gpui::T
     open_thread_menu_by_pointer(cx, &id);
     click_debug_selector(cx, "desktop-thread-menu-archive");
     cx.run_until_parked();
-    cx.simulate_prompt_answer("Cancel");
+    click_prompt_button(cx, 0);
     cx.run_until_parked();
     workspace.update_in(cx, |workspace, _, _| {
         assert!(workspace.archived_threads.is_empty())
@@ -3145,7 +3150,7 @@ fn settings_restores_an_archived_thread_and_draft_after_restart(cx: &mut gpui::T
     open_thread_menu_by_pointer(cx, &id);
     click_debug_selector(cx, "desktop-thread-menu-archive");
     cx.run_until_parked();
-    cx.simulate_prompt_answer("Archive");
+    click_prompt_button(cx, 1);
     cx.run_until_parked();
     workspace.update_in(cx, |workspace, window, cx| {
         let bytes = serde_json::to_vec(&workspace.snapshot(cx)).unwrap();
@@ -5557,6 +5562,14 @@ fn assert_provider_logo_bounds(cx: &mut gpui::VisualTestContext, selector: &'sta
 fn click_debug_selector(cx: &mut gpui::VisualTestContext, selector: &'static str) {
     let bounds = rendered_bounds(cx, selector);
     cx.simulate_click(bounds.center(), gpui::Modifiers::default());
+}
+
+pub(super) fn click_prompt_button(cx: &mut gpui::VisualTestContext, index: usize) {
+    cx.run_until_parked();
+    click_debug_selector(
+        cx,
+        ["bruhs-prompt-button-0", "bruhs-prompt-button-1"][index],
+    );
 }
 
 fn double_click_debug_selector(cx: &mut gpui::VisualTestContext, selector: &'static str) {

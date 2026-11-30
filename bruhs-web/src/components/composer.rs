@@ -943,7 +943,6 @@ pub fn Composer(
                                         );
                                         supports_effort.then(|| view! { <EffortBars effort=claude_effort /> })
                                     }}
-                                    <Icon name="chevron-down" size=12 class="text-rambutan-500" />
                                 </button>
                                 <ModelPicker anchor=model_trigger />
                             </div>

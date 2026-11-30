@@ -254,6 +254,9 @@ fn intercept_keybinding(
     window: &mut Window,
     cx: &mut App,
 ) {
+    if window.has_active_prompt() {
+        return;
+    }
     let Some(workspace) = workspace.upgrade() else {
         return;
     };

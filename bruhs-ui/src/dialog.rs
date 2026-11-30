@@ -10,6 +10,9 @@ use crate::zoom::px;
 use gpui::prelude::*;
 use gpui::{div, relative, App, Div, ElementId, Role, SharedString, Stateful};
 
+mod prompt;
+pub(crate) use prompt::render_prompt;
+
 /// Modal scrim opacity (`bg-longan-950/70`).
 pub const DIALOG_OVERLAY_OPACITY: f32 = 0.70;
 /// Modal card corner radius (`rounded-lychee`).
@@ -72,6 +75,10 @@ pub fn dialog_backdrop(id: impl Into<ElementId>, placement: DialogPlacement) -> 
     }
 }
 
+fn centered_dialog_backdrop(id: impl Into<ElementId>) -> Stateful<Div> {
+    dialog_backdrop(id, DialogPlacement::Centered)
+}
+
 /// Modal card shell with `role="dialog"` (or `AlertDialog`), modal tone, and `tab_group()`.
 pub fn dialog_card(
     id: impl Into<ElementId>,
@@ -92,7 +99,26 @@ pub fn dialog_card_with_corners(
     blur: &BlurScrimHandle,
     cx: &App,
 ) -> Stateful<Div> {
-    let card = div()
+    corners.apply(dialog_frame(id, aria_label, role, cx), blur)
+}
+
+/// Centered modal card without the platform blur mask.
+pub fn dialog_panel(
+    id: impl Into<ElementId>,
+    aria_label: impl Into<SharedString>,
+    role: Role,
+    cx: &App,
+) -> Stateful<Div> {
+    dialog_frame(id, aria_label, role, cx).rounded(px(DIALOG_RADIUS_PX))
+}
+
+fn dialog_frame(
+    id: impl Into<ElementId>,
+    aria_label: impl Into<SharedString>,
+    role: Role,
+    cx: &App,
+) -> Stateful<Div> {
+    div()
         .id(id)
         .role(role)
         .aria_label(aria_label.into())
@@ -104,8 +130,7 @@ pub fn dialog_card_with_corners(
         .flex()
         .flex_col()
         .overflow_hidden()
-        .tab_group();
-    corners.apply(card, blur)
+        .tab_group()
 }
 
 #[cfg(test)]

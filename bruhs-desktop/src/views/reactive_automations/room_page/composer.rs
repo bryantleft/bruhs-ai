@@ -59,6 +59,9 @@ pub(super) fn make_room_composer(
     let panel = cx.weak_entity();
     page._subscriptions
         .push(cx.intercept_keystrokes(move |event, window, cx| {
+            if window.has_active_prompt() {
+                return;
+            }
             let keystroke = &event.keystroke;
             let modifiers = keystroke.modifiers;
             if modifiers.platform || modifiers.control || modifiers.alt {

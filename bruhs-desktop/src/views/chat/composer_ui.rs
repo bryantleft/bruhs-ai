@@ -94,8 +94,6 @@ pub const CHIP_RADIUS_PX: f32 = 8.0;
 pub const CHIP_TEXT_SIZE_PX: f32 = 12.0;
 /// Icons in the composer's square buttons, such as Attach and Options.
 pub const CHIP_ICON_SIZE_PX: f32 = theme::ICON_PX;
-/// The model chip's chevron, beside its 12px label.
-pub const CHIP_CHEVRON_SIZE_PX: f32 = theme::ICON_XS_PX;
 pub const CHIP_HOVER_BG_OPACITY: f32 = 0.50;
 pub const CHIP_MODEL_MAX_WIDTH_PX: f32 = 220.0;
 
@@ -1400,7 +1398,6 @@ impl ChatView {
         expanded: Option<bool>,
         leading: AnyElement,
         label: AnyElement,
-        trailing: Option<AnyElement>,
         on_activate: impl Fn(&mut Self, &mut Window, &mut Context<'_, Self>) + Clone + 'static,
         cx: &Context<'_, Self>,
     ) -> AnyElement {
@@ -1445,17 +1442,7 @@ impl ChatView {
             })
             .child(leading)
             .child(label)
-            .children(trailing)
             .into_any_element()
-    }
-
-    fn chevron(&self) -> AnyElement {
-        icon(
-            assets::CHEVRON_DOWN_ICON_PATH,
-            CHIP_CHEVRON_SIZE_PX,
-            theme::rambutan_500(),
-        )
-        .into_any_element()
     }
 
     fn effort_indicator(&self, effort: Option<&str>) -> AnyElement {
@@ -1533,7 +1520,6 @@ impl ChatView {
                     el.child(self.effort_indicator(effort.as_deref()))
                 })
                 .into_any_element(),
-            Some(self.chevron()),
             |this, window, cx| this.toggle_model_picker(window, cx),
             cx,
         );

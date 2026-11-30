@@ -211,7 +211,7 @@ fn scheduled_thread_delete_uses_the_preference_and_returns_to_settings_after_suc
     super::keys::press(cx, "enter");
     assert_rendered_bounds(cx, "task-thread-delete");
     super::keys::press(cx, "enter");
-    cx.simulate_prompt_answer("Cancel");
+    click_prompt_button(cx, 0);
     cx.run_until_parked();
     assert_rendered_bounds(cx, "task-thread-header");
     panel.read_with(cx, |p, _| assert!(p.sent_for_test().is_empty()));
@@ -223,7 +223,7 @@ fn scheduled_thread_delete_uses_the_preference_and_returns_to_settings_after_suc
     };
     click_debug_selector(cx, "task-thread-actions");
     click_debug_selector(cx, "task-thread-delete");
-    cx.simulate_prompt_answer("Delete");
+    click_prompt_button(cx, 1);
     cx.run_until_parked();
     panel.read_with(cx, |p, _| {
         assert_eq!(p.sent_for_test(), std::slice::from_ref(&expected))
@@ -1801,11 +1801,11 @@ fn scheduled_webhook_url_copies_and_rotates_after_confirmation(cx: &mut gpui::Te
     assert_eq!(selected, Some(format!("{url}/first")));
     assert_eq!(copy(cx), format!("{url}/first"));
     click_debug_selector(cx, "rotate-task-webhook-url");
-    cx.simulate_prompt_answer("Cancel");
+    click_prompt_button(cx, 0);
     cx.run_until_parked();
     assert_eq!(copy(cx), format!("{url}/first"));
     click_debug_selector(cx, "rotate-task-webhook-url");
-    cx.simulate_prompt_answer("Rotate");
+    click_prompt_button(cx, 1);
     cx.run_until_parked();
     assert_eq!(copy(cx), format!("{url}/second"));
     worker.join().unwrap();
@@ -1977,7 +1977,7 @@ async fn custom_theme_import_conflicts_export_and_restart(cx: &mut gpui::TestApp
         source
     );
     click_debug_selector(cx, "theme-remove-custom-aurora");
-    cx.simulate_prompt_answer("Remove");
+    click_prompt_button(cx, 1);
     cx.run_until_parked();
     workspace.read_with(cx, |ws, _| {
         let library = serde_json::to_value(&ws.custom_themes).unwrap();

@@ -427,10 +427,13 @@ mod tests {
                 .expect("visible checkout action");
             win.simulate_click(b.center(), Default::default());
             win.run_until_parked();
-            assert!(win.has_pending_prompt(), "remove button bounds {b:?}");
+            assert!(
+                win.debug_bounds("bruhs-prompt").is_some(),
+                "remove button bounds {b:?}"
+            );
         };
         click(&ws, win);
-        win.simulate_prompt_answer("Cancel");
+        super::super::tests::click_prompt_button(win, 0);
         win.run_until_parked();
         ws.read_with(win, |ws, _| {
             assert!(ws.archived_threads.iter().any(|t| t.id() == archived))
@@ -446,7 +449,7 @@ mod tests {
                 cx,
             );
         });
-        win.simulate_prompt_answer("Remove");
+        super::super::tests::click_prompt_button(win, 1);
         win.run_until_parked();
         ws.read_with(win, |ws, _| {
             assert!(ws.removal_error().unwrap().contains("changed"))
@@ -467,7 +470,7 @@ mod tests {
             ws.reveal_settings_row("settings-remove-checkout-row".into(), cx);
         });
         click(&ws, win);
-        win.simulate_prompt_answer("Remove");
+        super::super::tests::click_prompt_button(win, 1);
         win.condition(&ws, |ws, _| !ws.removal.busy).await;
         ws.read_with(win, |ws, cx| {
             assert!(ws.removal_error().is_none(), "{:?}", ws.removal_error());

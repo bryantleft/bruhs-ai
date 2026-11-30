@@ -1676,7 +1676,7 @@ mod tests {
         });
         reveal(win, &ws, "settings-remove-linked-checkout-row");
         click(win, "settings-remove-linked-checkout");
-        assert!(!win.has_pending_prompt());
+        assert!(win.debug_bounds("bruhs-prompt").is_none());
         reveal(win, &ws, "linked-project-inventory");
         click(win, "show-all-project-environments");
         assert!(win.debug_bounds("linked-project-view").is_none());

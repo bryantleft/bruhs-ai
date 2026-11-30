@@ -173,13 +173,13 @@ async fn community_theme_search_install_update_and_restart(cx: &mut gpui::TestAp
     registry.revision.store(2, Ordering::Relaxed);
     open(cx);
     click_debug_selector(cx, "community-install-studio.harbor");
-    cx.simulate_prompt_answer("Cancel");
+    super::super::click_prompt_button(cx, 0);
     cx.run_until_parked();
     workspace.read_with(cx, |ws, _| {
         assert_eq!(serde_json::to_value(&ws.custom_themes).unwrap(), first)
     });
     click_debug_selector(cx, "community-install-studio.harbor");
-    cx.simulate_prompt_answer("Update theme");
+    super::super::click_prompt_button(cx, 1);
     cx.run_until_parked();
     saved(&workspace, cx).await;
     quit(&workspace, cx);

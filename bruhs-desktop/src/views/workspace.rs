@@ -4083,6 +4083,7 @@ impl Workspace {
 
 impl Render for Workspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
+        let prompt_open = window.has_active_prompt();
         self.reconcile_linked_task_editor(window, cx);
         self.reconcile_linked_thread(window, cx);
         self.reconcile_linked_project_thread(window, cx);
@@ -4160,7 +4161,7 @@ impl Render for Workspace {
                     chat.details_inline_open = details_inline_open;
                     cx.notify();
                 }
-                chat.set_rich_response_shown(visible && !self.overlay_open(), cx);
+                chat.set_rich_response_shown(visible && !self.overlay_open() && !prompt_open, cx);
                 if !visible {
                     chat.cancel_dictation(cx);
                 }
@@ -4240,8 +4241,10 @@ impl Render for Workspace {
         self.sync_terminal_context(cx);
         // The preview's native view sits above everything gpui draws, so it
         // only shows while its surface is on screen with nothing over it.
-        let preview_shown =
-            self.preview_panel_visible && self.active_view == AppView::Chat && !self.overlay_open();
+        let preview_shown = self.preview_panel_visible
+            && self.active_view == AppView::Chat
+            && !self.overlay_open()
+            && !prompt_open;
         self.preview_panel
             .update(cx, |panel, _| panel.set_shown(preview_shown));
         if self.active_view == AppView::Workbench && self.workbench_panel.is_none() {
@@ -4280,14 +4283,16 @@ impl Render for Workspace {
             self.whiteboard_panel = Some(panel);
         }
         for panel in self.whiteboard_panels.values() {
-            let shown = matches!(self.active_view, AppView::Whiteboards { .. })
+            let shown = !prompt_open
+                && matches!(self.active_view, AppView::Whiteboards { .. })
                 && self
                     .whiteboard_panel
                     .as_ref()
                     .is_some_and(|active| active.entity_id() == panel.entity_id());
             panel.update(cx, |panel, _| panel.set_shown(shown));
         }
-        let workbench_shown = self.active_view == AppView::Workbench && !self.overlay_open();
+        let workbench_shown =
+            self.active_view == AppView::Workbench && !self.overlay_open() && !prompt_open;
         if let Some(panel) = self.workbench_panel.as_ref() {
             panel.update(cx, |panel, cx| panel.set_shown(workbench_shown, cx));
         }

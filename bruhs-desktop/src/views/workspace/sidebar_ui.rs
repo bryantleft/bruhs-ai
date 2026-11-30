@@ -2040,8 +2040,17 @@ impl Workspace {
         let run =
             move |this: &mut Workspace, window: &mut Window, cx: &mut Context<'_, Workspace>| {
                 this.thread_menu_id = None;
+                if matches!(
+                    item,
+                    ThreadMenuItem::Pin | ThreadMenuItem::Archive | ThreadMenuItem::Delete
+                ) {
+                    // The prompt saves the current focus for when it closes.
+                    this.focus_thread_menu_button(&thread_id, window, cx);
+                }
                 action(this, &thread_id, window, cx);
-                if item != ThreadMenuItem::Rename || this.sidebar_rename.is_none() {
+                if !window.has_active_prompt()
+                    && (item != ThreadMenuItem::Rename || this.sidebar_rename.is_none())
+                {
                     this.focus_thread_menu_button(&thread_id, window, cx);
                 }
                 cx.notify();
