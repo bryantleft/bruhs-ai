@@ -1,9 +1,9 @@
 # bruhs-site
 
 The landing page at https://bruhs.ai (www redirects with a 308). An Astro
-site with static output and an inbound email function: one layout (`src/layouts/Base.astro`)
-for the head, nav and footer, three pages in `src/pages/`, plain modules in
-`src/scripts/`, and fonts, logos and screenshots in `public/`.
+site with static output and an inbound email function. Pages in `src/pages/` use
+`src/layouts/Base.astro` and its shared `src/components/NavBar.astro` component.
+Scripts live in `src/scripts/`, and fonts, logos and screenshots in `public/`.
 
 ```
 npm ci             # Node 22.23.4+

@@ -17,6 +17,18 @@ describe("built pages", () => {
   for (const page of pages) {
     const html = readFileSync(new URL(page, DIST), "utf8");
 
+    it(`${page} uses the shared top bar without a footer`, () => {
+      const header = html.match(/<header class="nav"[^>]*>([\s\S]*?)<\/header>/)?.[1] ?? "";
+      assert.match(header, /<nav\b[^>]*aria-label="Main"/);
+      assert.match(header, /<a class="nav-link" href="\/privacy"[^>]*>Privacy<\/a>/);
+      assert.match(header, /<a class="btn btn-primary" href="\/download"[^>]*>Download<\/a>/);
+      assert.doesNotMatch(html, /<footer\b/);
+
+      const activeLinks = [...header.matchAll(/<a\b[^>]*href="([^"]+)"[^>]*aria-current="page"/g)];
+      const path = page === "index.html" ? "/" : `/${page.replace(/\.html$/, "")}`;
+      assert.deepEqual(activeLinks.map((link) => link[1]), page === "prompt.html" ? [] : [path]);
+    });
+
     it(`${page} has no inline script, style block or style attribute`, () => {
       for (const tag of html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g)) {
         assert.match(tag[0], /\ssrc="\/[^"]+"/, `inline script in ${page}: ${tag[0].slice(0, 80)}`);

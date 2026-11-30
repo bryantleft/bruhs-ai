@@ -1,7 +1,6 @@
 ---
-// Head, nav and footer for every page, so they can't drift apart.
 import "../styles/site.css";
-import Icon from "../components/Icon.astro";
+import NavBar from "../components/NavBar.astro";
 
 interface Props {
   title: string;
@@ -12,8 +11,6 @@ interface Props {
   ogDescription?: string;
   /** Font files to preload, by Monaspace family name, e.g. "Krypton". */
   fonts?: readonly string[];
-  /** Highlights the matching nav and footer link. */
-  current?: "home" | "download" | "changelog" | "privacy";
   noIndex?: boolean;
 }
 
@@ -24,11 +21,9 @@ const {
   ogTitle = title,
   ogDescription = description,
   fonts = ["Krypton", "Neon"],
-  current,
   noIndex = false,
 } = Astro.props;
 const canonical = new URL(path, "https://bruhs.ai").href;
-const here = (page: Props["current"]) => (page === current ? "page" : undefined);
 ---
 
 <!doctype html>
@@ -57,37 +52,11 @@ const here = (page: Props["current"]) => (page === current ? "page" : undefined)
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=2" />
     {fonts.map((font) => <link rel="preload" href={`/fonts/Monaspace${font}Variable.woff2`} as="font" type="font/woff2" crossorigin />)}
   </head>
-  <body class:list={[{ "home-page": current === "home" }]}>
+  <body class:list={[{ "home-page": path === "/" }]}>
     <a class="skip" href="#main">Skip to content</a>
 
-    <header class="nav">
-      <div class="wrap">
-        <a class="brand" href="/" aria-label="bruhs home"><img src="/logo.svg" alt="" width="26" height="26" /><span class="brand-name">bruhs</span></a>
-        <div class="nav-actions">
-          <a class="nav-link" href="/changelog" aria-current={here("changelog")}>Changelog</a>
-          <a class="nav-link hide-sm" href="https://github.com/bryantleft/bruhs-ai"><Icon name="github" />GitHub</a>
-          {current === "home"
-            ? <a class="nav-link for-phone" href="/download">Download</a>
-            : <a class="btn btn-primary" href="/download" aria-current={here("download")}>Download</a>}
-        </div>
-      </div>
-    </header>
+    <NavBar path={path} />
 
     <slot />
-
-    <footer class="foot">
-      <div class="wrap">
-        <span>© 2026 bruhs.ai</span>
-        <nav aria-label="Footer">
-          <a href="/privacy" aria-current={here("privacy")}>Privacy</a>
-          <a href="/changelog" aria-current={here("changelog")}>Changelog</a>
-          <a href="https://github.com/bryantleft/bruhs-ai"><Icon name="github" size={14} />GitHub</a>
-        </nav>
-      </div>
-    </footer>
   </body>
 </html>
-
-<script>
-  import "../scripts/layout.js";
-</script>
