@@ -225,29 +225,31 @@ async fn probe_windows_wsl() -> Result<Vec<WslDistro>, String> {
 }
 
 #[cfg(target_os = "windows")]
+async fn run_wsl_command(args: &[&str]) -> WslResult<()> {
+    let out = tokio::process::Command::new("wsl.exe")
+        .args(args)
+        .output()
+        .await
+        .map_err(|err| WslError::Command(format!("Failed to invoke wsl.exe: {err}")))?;
+    if !out.status.success() {
+        let err = decode_wsl_output(&out.stderr);
+        return Err(WslError::Command(if err.trim().is_empty() {
+            format!("wsl.exe exited with {}", out.status)
+        } else {
+            err.trim().to_owned()
+        }));
+    }
+    Ok(())
+}
+
+#[cfg(target_os = "windows")]
 async fn run_windows_wsl_action(action: WslAction, distro: &str) -> WslResult<()> {
-    let run = |args: &[&str]| async {
-        let out = tokio::process::Command::new("wsl.exe")
-            .args(args)
-            .output()
-            .await
-            .map_err(|err| WslError::Command(format!("Failed to invoke wsl.exe: {err}")))?;
-        if !out.status.success() {
-            let err = decode_wsl_output(&out.stderr);
-            return Err(WslError::Command(if err.trim().is_empty() {
-                format!("wsl.exe exited with {}", out.status)
-            } else {
-                err.trim().to_owned()
-            }));
-        }
-        Ok(())
-    };
     match action {
-        WslAction::Start => run(&["-d", distro, "--", "true"]).await,
-        WslAction::Stop => run(&["--terminate", distro]).await,
+        WslAction::Start => run_wsl_command(&["-d", distro, "--", "true"]).await,
+        WslAction::Stop => run_wsl_command(&["--terminate", distro]).await,
         WslAction::Restart => {
-            run(&["--terminate", distro]).await?;
-            run(&["-d", distro, "--", "true"]).await
+            run_wsl_command(&["--terminate", distro]).await?;
+            run_wsl_command(&["-d", distro, "--", "true"]).await
         }
     }
 }
