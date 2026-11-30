@@ -1,6 +1,6 @@
 //! Native macOS window actions for the workspace's custom title bar.
 use gpui::{actions, App, KeyBinding, Menu, MenuItem, Window};
-use objc2_app_kit::{NSView, NSWindow, NSWindowButton};
+use objc2_app_kit::{NSView, NSWindow};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
 actions!(
@@ -15,23 +15,6 @@ fn native_window(window: &Window) -> Option<objc2::rc::Retained<NSWindow>> {
     };
     // SAFETY: the borrowed GPUI window owns this AppKit view on the main thread.
     unsafe { handle.ns_view.cast::<NSView>().as_ref() }.window()
-}
-
-pub(crate) fn hide_buttons(window: &Window) {
-    if let Some(native) = native_window(window) {
-        for kind in [
-            NSWindowButton::CloseButton,
-            NSWindowButton::MiniaturizeButton,
-            NSWindowButton::ZoomButton,
-        ] {
-            if let Some(button) = native
-                .standardWindowButton(kind)
-                .filter(|button| !button.isHidden())
-            {
-                button.setHidden(true);
-            }
-        }
-    }
 }
 
 fn visible_window(cx: &mut App, action: impl FnOnce(&Window)) {

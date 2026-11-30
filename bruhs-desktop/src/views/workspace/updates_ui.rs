@@ -1,5 +1,5 @@
 //! Update checks on the desktop (web `updates.rs` + `components/updates.rs`):
-//! the sidebar update pills, the "Update N providers?" confirmation and
+//! the sidebar update pills, the update confirmation and
 //! Settings → Updates. Checks and updates run in process through `bruhs_core::updates`.
 
 mod combined;
@@ -684,11 +684,15 @@ impl Workspace {
         } else {
             self.provider_or_desktop_pill(updates, cx)?
         };
+        let update_bounds = self.modal_focus.update_sidebar_bounds.clone();
         Some(
             div()
                 .px(px(8.0))
                 .pt(px(4.0))
                 .flex_shrink_0()
+                .on_children_prepainted(move |children, _, _| {
+                    update_bounds.set(children.first().copied());
+                })
                 .child(element)
                 .into_any_element(),
         )
@@ -1128,65 +1132,66 @@ impl Workspace {
         details_open: bool,
         expanded_commands: &HashSet<AgentProvider>,
     ) -> AnyElement {
-        let report = self.updates.read(cx).report.clone();
-        let targets = report
-            .as_ref()
+        let updates = self.updates.read(cx);
+        let report = updates.report.as_ref();
+        let providers = report
             .map(UpdatesReport::updatable_providers)
-            .unwrap_or_default();
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|provider| report?.provider(provider))
+            .collect::<Vec<_>>();
         let skipped = report
-            .as_ref()
             .map(UpdatesReport::skipped_providers)
             .unwrap_or_default();
-        let updates = self.updates.read(cx);
         let registry: Vec<_> = updates.registry_targets().collect();
-        let has_targets = !targets.is_empty()
-            || !registry.is_empty()
-            || !self.linked_projects.peer_updates().is_empty();
-        let combined = updates.combined_targets(self.linked_projects.peer_updates());
+        let provider_count = providers.len() + registry.len();
+        let peers = self.linked_projects.peer_updates();
+        let has_targets = provider_count > 0 || !peers.is_empty();
+        let combined = updates.combined_targets(peers);
         let combined_dialog = combined.is_some();
         let show_details = !combined_dialog || details_open;
         let restarting = combined.as_ref().is_some_and(|p| p.version.is_some());
         let remote = combined.as_ref().is_some_and(|p| !p.peers.is_empty());
-        let action = if restarting {
-            "Update all and restart"
-        } else {
-            "Update providers"
+        let action: SharedString = match (restarting, remote, provider_count) {
+            (true, _, _) => "Update all and restart".into(),
+            (false, true, _) => "Update providers".into(),
+            (false, false, 1) => "Update provider".into(),
+            (false, false, count) => format!("Update {count} providers").into(),
         };
-        let desktop_update = report.as_ref().is_some_and(|r| r.app.needs_action())
+        let desktop_update = report.is_some_and(|r| r.app.needs_action())
             || matches!(
                 updates.install,
                 AppInstall::Staging { .. } | AppInstall::Ready { .. }
             );
         let skipped_hosts = self.linked_projects.skipped_update_hosts();
         let skipped_count = skipped.len();
-        let rows = targets
+        let rows = providers
             .iter()
-            .filter_map(|p| report.as_ref().and_then(|r| r.provider(*p)))
-            .map(|p| {
-                confirm_cli_provider_row(p, expanded_commands.contains(&p.provider), cx)
-                    .rounded(px(8.0))
-                    .bg(theme::longan_900())
-                    .border_1()
-                    .border_color(gpui::white().opacity(0.05))
-                    .overflow_hidden()
-            })
+            .map(|p| confirm_cli_provider_row(p, expanded_commands.contains(&p.provider), cx))
             .chain(registry.iter().map(|r| {
                 let detail = updates
                     .registry_errors
                     .get(r.id())
                     .cloned()
                     .unwrap_or_else(|| "ACP Registry".into());
-                confirm_provider_row(r.name().to_owned(), registry_status(r), detail)
+                div()
+                    .px(px(12.0))
+                    .py(px(9.0))
+                    .flex()
+                    .flex_col()
+                    .gap(px(2.0))
+                    .child(confirm_provider_header(
+                        assets::BOT_ICON_PATH,
+                        r.name().to_owned(),
+                        meta(registry_status(r)),
+                    ))
+                    .child(meta(detail).pl(px(24.0)))
             }));
-        let skipped_lines: Vec<String> = skipped
-            .iter()
-            .map(|(p, why)| format!("{}, {why}", provider_cli_label(*p)))
-            .collect();
         let compact = bruhs_ui::zoom::css_px(window.viewport_size().width) < 640.0;
         let content = div()
             .debug_selector(|| "desktop-update-confirm".to_string())
             .px(px(24.0))
-            .py(px(16.0))
+            .py(px(8.0))
             .flex()
             .flex_col()
             .gap(px(12.0))
@@ -1196,12 +1201,6 @@ impl Workspace {
             .when(!skipped_hosts.is_empty(), |el| {
                 el.child(meta("Skipped machines"))
                     .children(skipped_hosts.into_iter().map(meta))
-            })
-            .when(show_details, |el| {
-                el.children(self.render_app_update_row(UpdateRow::Confirmation, cx))
-            })
-            .when(has_targets && show_details, |el| {
-                el.child(div().flex().flex_col().gap(px(6.0)).children(rows))
             })
             .when(restarting, |el| {
                 let working = self
@@ -1219,29 +1218,30 @@ impl Workspace {
                 )))
             })
             .when(combined_dialog, |el| {
-                let text = if details_open {
-                    "Hide update details"
-                } else {
-                    "Show update details"
-                };
-                let button = web_button(
-                    "combined-update-details",
-                    WebButtonVariant::Ghost,
-                    WebButtonSize::Small,
-                    ButtonState::Enabled,
+                el.child(confirm_details_toggle(
+                    "desktop-combined-update-details",
+                    "Update details",
+                    details_open,
+                    cx,
+                ))
+            })
+            .when(provider_count > 0 && show_details, |el| {
+                el.child(
+                    div()
+                        .debug_selector(|| "desktop-update-confirm-providers".into())
+                        .flex()
+                        .flex_col()
+                        .rounded(px(8.0))
+                        .overflow_hidden()
+                        .bg(theme::longan_900())
+                        .border_1()
+                        .border_color(theme::ring_card())
+                        .children(rows.enumerate().map(|(index, row)| {
+                            row.when(index > 0, |row| {
+                                row.border_t_1().border_color(theme::ring_card())
+                            })
+                        })),
                 )
-                .debug_selector(|| "desktop-combined-update-details".into())
-                .role(Role::Button)
-                .tab_index(0)
-                .aria_expanded(details_open)
-                .aria_label(text)
-                .child(text);
-                el.child(div().flex().child(on_press_view(button, cx, |ws, _, cx| {
-                    if let Some(Overlay::UpdateConfirm { details_open, .. }) = &mut ws.overlay {
-                        *details_open = !*details_open;
-                        cx.notify();
-                    }
-                })))
             })
             .when(skipped_count > 0, |el| {
                 el.child(
@@ -1251,10 +1251,22 @@ impl Workspace {
                         .gap(px(4.0))
                         .child(meta(format!("{skipped_count} skipped")))
                         .children(
-                            skipped_lines
+                            skipped
                                 .into_iter()
-                                .map(|line| meta(line).pl(px(16.0))),
+                                .map(|(p, why)| meta(format!("{}, {why}", provider_cli_label(p)))),
                         ),
+                )
+            })
+            .when(show_details, |el| {
+                el.child(
+                    div()
+                        .debug_selector(|| "desktop-update-confirm-app".into())
+                        .when(provider_count > 0 || combined_dialog, |el| {
+                            el.pt(px(10.0))
+                                .border_t_1()
+                                .border_color(theme::ring_card())
+                        })
+                        .children(self.render_app_update_row(UpdateRow::Confirmation, cx)),
                 )
             });
         let machine_title = combined
@@ -1310,7 +1322,7 @@ impl Workspace {
                     .h(button_height)
                     .when(compact, |el| el.w_full().justify_center())
                     .debug_selector(|| "desktop-update-confirm-run".to_string())
-                    .aria_label(action)
+                    .aria_label(action.clone())
                     .child(action)
                     .map(|el| {
                         on_press_view(el, cx, move |this, window, cx| {
@@ -1340,124 +1352,107 @@ impl Workspace {
         } else {
             "Updates".into()
         };
-        let corners = if compact {
-            bruhs_ui::dialog::DialogCorners::TopRounded(16.0)
-        } else {
-            bruhs_ui::dialog::DialogCorners::Rounded(16.0)
-        };
-        let card = bruhs_ui::dialog::dialog_card_with_corners(
-            "desktop-modal-dialog",
-            title.clone(),
-            Role::Dialog,
-            corners,
-            &self.blur_scrim,
-            cx,
-        );
-        bruhs_ui::dialog::dialog_backdrop(
-            "desktop-modal-overlay",
-            bruhs_ui::dialog::DialogPlacement::Centered,
-        )
-        .when(compact, |el| el.items_end().py_0())
-        .on_click(cx.listener(|this, _ev, window, cx| {
-            if this.dismiss_update_confirm(window, cx) {
-                return;
-            }
-            this.close_transient_surfaces();
-            cx.notify();
-        }))
-        .child(
-            card.debug_selector(|| "desktop-modal-dialog".to_string())
-                .when(compact, |el| el.w_full().max_w_full())
-                .when(!compact, |el| el.w(px(576.0)).max_w(relative(0.9)))
-                .max_h(dialog_max_height(window))
-                .track_focus(&self.modal_start_focus_handle)
-                .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
-                    this.trap_modal_tab_focus(event, window, cx);
-                }))
-                .on_click(cx.listener(|_this, _ev, _window, cx| {
-                    cx.stop_propagation();
-                }))
-                .child(
-                    div()
-                        .flex_shrink_0()
-                        .px(px(24.0))
-                        .pt(px(24.0))
-                        .pb(px(if compact { 16.0 } else { 24.0 }))
-                        .border_b_1()
-                        .border_color(theme::longan_800())
-                        .flex()
-                        .items_center()
-                        .justify_between()
-                        .child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .gap(px(4.0))
-                                .child(
-                                    div()
-                                        .font_family(theme::HEADING_FONT_FAMILY)
-                                        .text_size(px(DESKTOP_MODAL_TITLE_TEXT_SIZE_PX))
-                                        .font_weight(FontWeight::MEDIUM)
-                                        .line_height(relative(1.5))
-                                        .text_color(theme::rambutan_100())
-                                        .child(title),
-                                )
-                                .when(!targets.is_empty() || !registry.is_empty(), |el| {
-                                    el.child(self.render_update_session_info(window))
-                                }),
-                        )
-                        .child(
-                            web_button(
-                                "close-modal",
-                                WebButtonVariant::Ghost,
-                                WebButtonSize::IconSmall,
-                                ButtonState::Enabled,
-                            )
-                            .debug_selector(|| "desktop-modal-close".to_string())
-                            .aria_label("Close dialog")
+        // A uniform scrim avoids the seams between the native blur panes.
+        let card =
+            bruhs_ui::dialog::dialog_panel("desktop-modal-dialog", title.clone(), Role::Dialog, cx);
+        bruhs_ui::dialog::dialog_backdrop("desktop-modal-overlay")
+            .on_click(cx.listener(|this, _ev, window, cx| {
+                if this.dismiss_update_confirm(window, cx) {
+                    return;
+                }
+                this.close_transient_surfaces();
+                cx.notify();
+            }))
+            .child(
+                card.debug_selector(|| "desktop-modal-dialog".to_string())
+                    .w(px(DESKTOP_DIALOG_LG_WIDTH_PX))
+                    .max_h(dialog_max_height(window))
+                    .track_focus(&self.modal_start_focus_handle)
+                    .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                        this.trap_modal_tab_focus(event, window, cx);
+                    }))
+                    .on_click(cx.listener(|_this, _ev, _window, cx| {
+                        cx.stop_propagation();
+                    }))
+                    .child(
+                        div()
+                            .flex_shrink_0()
+                            .px(px(24.0))
+                            .pt(px(16.0))
+                            .pb(px(4.0))
+                            .flex()
+                            .items_center()
+                            .justify_between()
                             .child(
-                                svg()
-                                    .path(assets::CLOSE_ICON_PATH)
-                                    .size(px(theme::ICON_PX))
-                                    .text_color(theme::rambutan_400()),
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(4.0))
+                                    .child(
+                                        div()
+                                            .font_family(theme::HEADING_FONT_FAMILY)
+                                            .text_size(px(DESKTOP_MODAL_TITLE_TEXT_SIZE_PX))
+                                            .font_weight(FontWeight::MEDIUM)
+                                            .line_height(relative(1.5))
+                                            .text_color(theme::rambutan_100())
+                                            .child(title),
+                                    )
+                                    .when(provider_count > 0, |el| {
+                                        el.child(self.render_update_session_info(window))
+                                    }),
                             )
-                            .track_focus(&self.modal_focus.close)
-                            .tab_index(0)
-                            .role(Role::Button)
-                            .focus_visible(|el| el.border_color(theme::persimmon_400()))
-                            .map(|el| {
-                                on_press_view(el, cx, |this, window, cx| {
-                                    if this.dismiss_update_confirm(window, cx) {
-                                        return;
-                                    }
-                                    this.close_transient_surfaces();
-                                    cx.notify();
-                                })
-                            }),
-                        ),
-                )
-                .child(self.render_modal_content_start())
-                .child(
-                    div()
-                        .id("desktop-modal-body")
-                        .min_h_0()
-                        .overflow_y_scroll()
-                        .track_scroll(&self.modal_scroll)
-                        .child(content)
-                        .vertical_scrollbar(&self.modal_scroll),
-                )
-                .child(
-                    div()
-                        .id("desktop-modal-footer")
-                        .debug_selector(|| "desktop-modal-footer".into())
-                        .flex_shrink_0()
-                        .px(px(24.0))
-                        .py(px(16.0))
-                        .child(footer),
-                )
-                .child(self.render_modal_focus_sentinel()),
-        )
-        .into_any_element()
+                            .child(
+                                web_button(
+                                    "close-modal",
+                                    WebButtonVariant::Ghost,
+                                    WebButtonSize::IconSmall,
+                                    ButtonState::Enabled,
+                                )
+                                .debug_selector(|| "desktop-modal-close".to_string())
+                                .aria_label("Close dialog")
+                                .child(
+                                    svg()
+                                        .path(assets::CLOSE_ICON_PATH)
+                                        .size(px(theme::ICON_PX))
+                                        .text_color(theme::rambutan_400()),
+                                )
+                                .track_focus(&self.modal_focus.close)
+                                .tab_index(0)
+                                .role(Role::Button)
+                                .focus_visible(|el| el.border_color(theme::persimmon_400()))
+                                .map(|el| {
+                                    on_press_view(el, cx, |this, window, cx| {
+                                        if this.dismiss_update_confirm(window, cx) {
+                                            return;
+                                        }
+                                        this.close_transient_surfaces();
+                                        cx.notify();
+                                    })
+                                }),
+                            ),
+                    )
+                    .child(self.render_modal_content_start())
+                    .child(
+                        div()
+                            .id("desktop-modal-body")
+                            .min_h_0()
+                            .overflow_y_scroll()
+                            .track_scroll(&self.modal_scroll)
+                            .child(content)
+                            .vertical_scrollbar(&self.modal_scroll),
+                    )
+                    .child(
+                        div()
+                            .id("desktop-modal-footer")
+                            .debug_selector(|| "desktop-modal-footer".into())
+                            .flex_shrink_0()
+                            .px(px(24.0))
+                            .py(px(12.0))
+                            .child(footer),
+                    )
+                    .child(self.render_modal_focus_sentinel()),
+            )
+            .into_any_element()
     }
 
     fn render_update_session_info(&self, window: &Window) -> Stateful<Div> {
@@ -2118,6 +2113,29 @@ impl Workspace {
             control
         };
         let row = match location {
+            UpdateRow::Confirmation
+                if matches!(install, AppInstall::Idle)
+                    && app
+                        .as_ref()
+                        .is_some_and(|app| app.state == AppUpdateState::UpToDate) =>
+            {
+                let label = app
+                    .as_ref()
+                    .and_then(|app| app.release.as_ref())
+                    .map_or_else(
+                        || "Bruhs".to_owned(),
+                        |release| format!("Bruhs v{}", release.current_version),
+                    );
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .justify_between()
+                    .gap(px(8.0))
+                    .child(meta(label).text_color(theme::rambutan_300()))
+                    .child(control)
+                    .into_any_element()
+            }
             UpdateRow::Confirmation => {
                 self.stacked_settings_row("desktop-settings-row-update-app", "bruhs", line, control)
             }
@@ -2286,6 +2304,39 @@ pub(super) fn copy_button(
     }))
 }
 
+fn confirm_details_toggle(
+    id: &'static str,
+    label: &'static str,
+    expanded: bool,
+    cx: &Context<'_, Workspace>,
+) -> Div {
+    let button = web_button(
+        id,
+        WebButtonVariant::Ghost,
+        WebButtonSize::Small,
+        ButtonState::Enabled,
+    )
+    .debug_selector(move || id.to_owned())
+    .aria_expanded(expanded)
+    .aria_label(label)
+    .child(icon_svg(
+        if expanded {
+            assets::CHEVRON_DOWN_ICON_PATH
+        } else {
+            assets::CHEVRON_RIGHT_ICON_PATH
+        },
+        theme::ICON_XS_PX,
+        theme::rambutan_400(),
+    ))
+    .child(label);
+    div().flex().child(on_press_view(button, cx, |ws, _, cx| {
+        if let Some(Overlay::UpdateConfirm { details_open, .. }) = &mut ws.overlay {
+            *details_open = !*details_open;
+            cx.notify();
+        }
+    }))
+}
+
 fn confirm_cli_provider_row(
     update: &ProviderUpdate,
     expanded: bool,
@@ -2389,37 +2440,6 @@ fn confirm_provider_header(icon: &'static str, name: impl Into<SharedString>, ve
                 .child(name.into()),
         )
         .child(version.max_w(relative(0.65)))
-}
-
-fn confirm_provider_row(name: impl Into<SharedString>, version: String, detail: String) -> Div {
-    div()
-        .rounded(px(8.0))
-        .px(px(12.0))
-        .py(px(8.0))
-        .bg(theme::longan_900())
-        .border_1()
-        .border_color(gpui::white().opacity(0.05))
-        .flex()
-        .flex_col()
-        .gap(px(2.0))
-        .child(
-            div()
-                .flex()
-                .justify_between()
-                .gap(px(8.0))
-                .text_size(px(14.0))
-                .text_color(theme::rambutan_100())
-                .child(div().min_w_0().truncate().child(name.into()))
-                .child(meta(version)),
-        )
-        .child(
-            div()
-                .truncate()
-                .font_family(crate::theme::FontFace::Code.with_default(SETTINGS_CODE_FONT_FAMILY))
-                .text_size(px(SETTINGS_META_TEXT_SIZE_PX))
-                .text_color(theme::rambutan_500())
-                .child(detail),
-        )
 }
 
 fn registry_status(row: &registry::Installed) -> String {

@@ -254,33 +254,30 @@ impl Workspace {
         cx: &Context<'_, Self>,
     ) -> AnyElement {
         let viewport = window.viewport_size();
-        bruhs_ui::dialog::dialog_backdrop(
-            "usage-overlay",
-            bruhs_ui::dialog::DialogPlacement::Centered,
-        )
-        .on_click(cx.listener(|this, _, window, cx| this.close_usage_dashboard(window, cx)))
-        .child(
-            bruhs_ui::dialog::dialog_card(
-                "usage-dialog",
-                "Usage",
-                Role::Dialog,
-                &self.blur_scrim,
-                cx,
+        bruhs_ui::dialog::dialog_backdrop("usage-overlay")
+            .on_click(cx.listener(|this, _, window, cx| this.close_usage_dashboard(window, cx)))
+            .child(
+                bruhs_ui::dialog::dialog_card(
+                    "usage-dialog",
+                    "Usage",
+                    Role::Dialog,
+                    &self.blur_scrim,
+                    cx,
+                )
+                .debug_selector(|| "desktop-usage-dialog".into())
+                .bg(theme::glass_surface(theme::longan_950()))
+                .track_focus(&self.modal_start_focus_handle)
+                .w(viewport.width - px(40.))
+                .max_w(px(1280.))
+                .h((viewport.height * 0.9).min(px(960.)))
+                .on_key_down(cx.listener(|this, event, window, cx| {
+                    this.trap_modal_tab_focus(event, window, cx)
+                }))
+                .on_click(|_, _, cx| cx.stop_propagation())
+                .children(self.usage_hubs.dashboard.clone())
+                .child(self.render_modal_focus_sentinel()),
             )
-            .debug_selector(|| "desktop-usage-dialog".into())
-            .bg(theme::glass_surface(theme::longan_950()))
-            .track_focus(&self.modal_start_focus_handle)
-            .w(viewport.width - px(40.))
-            .max_w(px(1280.))
-            .h((viewport.height * 0.9).min(px(960.)))
-            .on_key_down(
-                cx.listener(|this, event, window, cx| this.trap_modal_tab_focus(event, window, cx)),
-            )
-            .on_click(|_, _, cx| cx.stop_propagation())
-            .children(self.usage_hubs.dashboard.clone())
-            .child(self.render_modal_focus_sentinel()),
-        )
-        .into_any_element()
+            .into_any_element()
     }
 
     pub(super) fn load_usage_hubs(&mut self, cx: &mut Context<'_, Self>) {

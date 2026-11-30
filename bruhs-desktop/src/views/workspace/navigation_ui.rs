@@ -10,6 +10,8 @@ impl Workspace {
     pub(super) fn render_workspace_navigation(
         &self,
         sidebar_drawer: bool,
+        docked_sidebar_width: Pixels,
+        window: &Window,
         cx: &mut Context<'_, Self>,
     ) -> Stateful<Div> {
         let active_chat = (self.active_view == AppView::Chat)
@@ -37,6 +39,9 @@ impl Workspace {
                 !cfg!(target_os = "macos") && (sidebar_drawer || !self.sidebar_visible),
                 |el| el.pl(px(16.0)),
             )
+            .when_some(Self::traffic_light_inset(window), |el, inset| {
+                el.pl(px(12.0).max(inset - docked_sidebar_width))
+            })
             .flex()
             .items_center()
             .gap(px(8.0))

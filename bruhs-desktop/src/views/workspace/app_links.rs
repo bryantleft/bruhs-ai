@@ -6,7 +6,7 @@ use bruhs_models::logic::app_link::{
     AppLink, LinkedPrompt, PromptDestination, PromptLink, PromptModel, PromptPullRequest,
     PromptRepository, PromptShareContext, PULL_CHECKOUT_SETUP_NOTICE,
 };
-use bruhs_ui::dialog::{dialog_backdrop, dialog_card, DialogPlacement};
+use bruhs_ui::dialog::{dialog_backdrop, dialog_card};
 use bruhs_ui::press::on_press_view;
 use futures_util::{stream, StreamExt};
 
@@ -620,7 +620,7 @@ impl Workspace {
                 |this, window, cx| this.clone_prompt_target(window, cx),
             )
         };
-        dialog_backdrop("linked-prompt-target-overlay", DialogPlacement::Centered)
+        dialog_backdrop("linked-prompt-target-overlay")
             .on_click(cx.listener(|this, _, _, cx| this.dismiss_prompt_target(cx)))
             .child(
                 dialog_card(

@@ -139,10 +139,10 @@ const SIDEBAR_CARD_ROW_GAP_PX: f32 = 6.0;
 const SIDEBAR_CARD_DOT_PX: f32 = 9.0;
 const SIDEBAR_CARD_DELETE_PX: f32 = theme::CONTROL_XS_PX;
 const SIDEBAR_CARD_DELETE_INSET_PX: f32 = 8.0;
-const SIDEBAR_CARD_SETTLE_WIDTH_PX: f32 = 62.0;
+const SIDEBAR_CARD_SETTLE_LABEL: &str = "Settle";
+const SIDEBAR_CARD_SETTLE_ICON_GAP_PX: f32 = 4.0;
+const SIDEBAR_CARD_SETTLE_X_PADDING_PX: f32 = 8.0;
 const SIDEBAR_CARD_QUICK_GAP_PX: f32 = 2.0;
-const SIDEBAR_CARD_QUICK_WIDTH_PX: f32 =
-    SIDEBAR_CARD_DELETE_PX + SIDEBAR_CARD_QUICK_GAP_PX + SIDEBAR_CARD_SETTLE_WIDTH_PX;
 /// Web `right-2`: the actions button sits in the card's top right corner.
 const SIDEBAR_CARD_MENU_RIGHT_PX: f32 = SIDEBAR_CARD_DELETE_INSET_PX;
 
@@ -805,12 +805,13 @@ impl Workspace {
             .h(px(SIDEBAR_BRAND_ROW_HEIGHT_PX))
             .pl_4()
             .pr(px(SIDEBAR_CONTROLS_X_PADDING_PX))
+            .when_some(Self::traffic_light_inset(window), |el, inset| el.pl(inset))
             .flex()
             .items_center()
             .gap(px(SIDEBAR_HEADER_GAP_PX))
             .flex_shrink_0()
             .window_control_area(WindowControlArea::Drag)
-            .child(logo)
+            .child(logo.debug_selector(|| "desktop-sidebar-brand-logo".into()))
             .child(
                 div()
                     .text_size(px(SIDEBAR_BRAND_TEXT_PX))
@@ -1363,16 +1364,25 @@ impl Workspace {
             .when(
                 quick_actions && renaming.is_none() && !menu_open || snooze_open,
                 |el| {
-                    el.group_hover(row_group.clone(), |el| {
-                        el.w(px(SIDEBAR_CARD_QUICK_WIDTH_PX))
-                    })
-                    .when(snooze_open, |el| el.w(px(SIDEBAR_CARD_QUICK_WIDTH_PX)))
-                    .child(self.sidebar_quick_actions(
-                        thread,
-                        row_group.clone(),
-                        snooze_open,
-                        cx,
-                    ))
+                    let settle_width = sidebar_meta_text_width(SIDEBAR_CARD_SETTLE_LABEL, window)
+                        .ceil()
+                        + px(SIDEBAR_SMALL_ICON_PX
+                            + SIDEBAR_CARD_SETTLE_ICON_GAP_PX
+                            + 2.0 * SIDEBAR_CARD_SETTLE_X_PADDING_PX);
+                    let actions_width =
+                        settle_width + px(SIDEBAR_CARD_DELETE_PX + SIDEBAR_CARD_QUICK_GAP_PX);
+                    el.group_hover(row_group.clone(), |el| el.w(actions_width))
+                        .when(snooze_open, |el| el.w(actions_width))
+                        .child(
+                            self.sidebar_quick_actions(
+                                thread,
+                                row_group.clone(),
+                                snooze_open,
+                                settle_width,
+                                cx,
+                            )
+                            .w(actions_width),
+                        )
                 },
             );
 
@@ -1489,15 +1499,10 @@ impl Workspace {
             );
         // The menu hangs from a box over the button (same insets), so it
         // follows the card as the list scrolls.
-        let menu_anchor = menu_open.then(|| {
-            let right = if snooze_open {
-                SIDEBAR_CARD_X_PADDING_PX + SIDEBAR_CARD_SETTLE_WIDTH_PX + SIDEBAR_CARD_QUICK_GAP_PX
-            } else {
-                SIDEBAR_CARD_MENU_RIGHT_PX
-            };
+        let menu_anchor = (menu_open && !snooze_open).then(|| {
             div()
                 .absolute()
-                .right(px(right))
+                .right(px(SIDEBAR_CARD_MENU_RIGHT_PX))
                 .top(px(SIDEBAR_CARD_DELETE_INSET_PX))
                 .size(px(SIDEBAR_CARD_DELETE_PX))
                 .child(menu_popover::menu_popover(
@@ -1673,6 +1678,7 @@ impl Workspace {
         thread: &DesktopThread,
         row_group: SharedString,
         snooze_open: bool,
+        settle_width: Pixels,
         cx: &Context<'_, Self>,
     ) -> Stateful<Div> {
         let key = thread.chat.entity_id();
@@ -1686,7 +1692,6 @@ impl Workspace {
                 .flex()
                 .items_center()
                 .justify_center()
-                .gap(px(4.))
                 .rounded(px(SIDEBAR_RADIUS_SEED_PX))
                 .role(Role::Button)
                 .aria_label(name)
@@ -1707,13 +1712,27 @@ impl Workspace {
             ));
         let settle = button("desktop-thread-quick-settle", "Settle thread")
             .debug_selector(move || format!("desktop-thread-quick-settle-{debug_key}"))
-            .w(px(SIDEBAR_CARD_SETTLE_WIDTH_PX))
-            .child(icon(
-                assets::CHECK_ICON_PATH,
-                SIDEBAR_SMALL_ICON_PX,
-                theme::rambutan_400(),
-            ))
-            .child("Settle");
+            .w(settle_width)
+            .px(px(SIDEBAR_CARD_SETTLE_X_PADDING_PX))
+            .gap(px(SIDEBAR_CARD_SETTLE_ICON_GAP_PX))
+            .child(
+                icon(
+                    assets::CHECK_ICON_PATH,
+                    SIDEBAR_SMALL_ICON_PX,
+                    theme::rambutan_400(),
+                )
+                .debug_selector(move || format!("desktop-thread-quick-settle-icon-{debug_key}")),
+            )
+            .child(
+                div()
+                    .debug_selector(move || {
+                        format!("desktop-thread-quick-settle-label-{debug_key}")
+                    })
+                    .font_family(theme::UI_SMALL_FONT_FAMILY)
+                    .text_size(px(SIDEBAR_LABEL_TEXT_PX))
+                    .whitespace_nowrap()
+                    .child(SIDEBAR_CARD_SETTLE_LABEL),
+            );
         div()
             .id(("desktop-thread-quick-actions", key))
             .absolute()
@@ -1721,7 +1740,6 @@ impl Workspace {
             .top(px(
                 (SIDEBAR_CARD_LINE_HEIGHT_PX - SIDEBAR_CARD_DELETE_PX) / 2.0
             ))
-            .w(px(SIDEBAR_CARD_QUICK_WIDTH_PX))
             .invisible()
             .group_hover(row_group, |el| el.visible())
             .when(snooze_open, |el| el.visible())
@@ -1737,6 +1755,15 @@ impl Workspace {
                     this.focus_thread_menu_button(&settle_id, window, cx);
                 }
             }))
+            .when(snooze_open, |el| {
+                let button_size = px(SIDEBAR_CARD_DELETE_PX);
+                el.child(div().absolute().top_0().left_0().size(button_size).child(
+                    menu_popover::menu_popover(
+                        size(button_size, button_size),
+                        self.render_thread_menu(thread, cx),
+                    ),
+                ))
+            })
     }
 
     fn open_sidebar_snooze(&mut self, id: &str, window: &mut Window, cx: &mut Context<'_, Self>) {
@@ -2638,7 +2665,7 @@ impl Workspace {
                     .rounded(px(SIDEBAR_RADIUS_GRAPE_PX))
                     .hover(|el| el.bg(theme::longan_800().opacity(HOVER_BG_OPACITY_40)))
                     .child(icon(
-                        assets::ACTIVITY_ICON_PATH,
+                        bruhs_ui::icons::GAUGE,
                         SIDEBAR_ICON_PX,
                         theme::rambutan_500(),
                     )),
@@ -2667,8 +2694,6 @@ impl Workspace {
             .debug_selector(|| "desktop-sidebar-footer".to_string())
             .role(Role::Group)
             .aria_label("Views")
-            .border_t_1()
-            .border_color(theme::longan_800().opacity(0.6))
             .px(px(SIDEBAR_FOOTER_PADDING_PX))
             .py(px(SIDEBAR_FOOTER_PADDING_PX))
             .flex()
@@ -2822,8 +2847,16 @@ mod tests {
             ))
             .unwrap();
         assert!(project.right() <= snooze.left());
+        let settle = cx.debug_bounds(selector("quick-settle")).unwrap();
+        let icon = cx.debug_bounds(selector("quick-settle-icon")).unwrap();
+        let label = cx.debug_bounds(selector("quick-settle-label")).unwrap();
+        let padding = super::px(super::SIDEBAR_CARD_SETTLE_X_PADDING_PX);
+        assert!(icon.left() - settle.left() >= padding - gpui::px(1.));
+        assert!(settle.right() - label.right() >= padding - gpui::px(1.));
         cx.simulate_click(snooze.center(), Modifiers::default());
         cx.run_until_parked();
+        let menu = cx.debug_bounds("desktop-thread-menu").unwrap();
+        assert!((menu.left() - snooze.left()).abs() <= gpui::px(1.));
         assert!(cx.debug_bounds("desktop-thread-menu-hour").is_some());
         assert!(cx.debug_bounds("desktop-thread-menu-pin").is_none());
         assert!(cx.debug_bounds("desktop-sidebar-thread-hover").is_none());

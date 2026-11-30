@@ -12,10 +12,14 @@ and [bruhs.ai/changelog](https://bruhs.ai/changelog) shows the same entries.
 ### Fixed
 
 - Failed chat turns show one error with Retry and preserve any partial reply.
+- The desktop sidebar gives the Settle quick action space around its icon and label.
+- Opening Thread Details keeps the chat and composer in place.
 
 ### Changed
 
+- Provider logos in Settings line up with their names.
 - The Updates dialog shows installer commands inside expandable provider rows and explains how updates affect sessions in a tooltip beside the title.
+- Desktop update status fits on one line when Bruhs is up to date. Thread Details stays visible when the Updates dialog opens or closes.
 
 ## [0.4.0] - 2026-11-29
 

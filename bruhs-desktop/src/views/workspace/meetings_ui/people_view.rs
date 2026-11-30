@@ -1130,13 +1130,10 @@ impl Workspace {
                 div()
                     .id("desktop-people-refreshing")
                     .debug_selector(|| "desktop-people-refreshing".into())
+                    .absolute()
+                    .size_0()
                     .role(Role::Status)
-                    .aria_label("Contact directory sync")
-                    .child(label(
-                        "Refreshing contacts… Cached contacts remain available.",
-                        LABEL_SM_PX,
-                        theme::rambutan_400(),
-                    )),
+                    .aria_label("Contact directory sync in progress"),
             );
         }
         if hub.needs_people_retry() {

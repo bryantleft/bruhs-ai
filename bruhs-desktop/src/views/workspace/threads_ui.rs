@@ -402,6 +402,19 @@ impl Workspace {
                 ChatViewEvent::OpenProjectPicker => {
                     this.open_project_picker(&OpenProjectPicker, window, cx);
                 }
+                ChatViewEvent::ClearProject => {
+                    if this
+                        .active_thread()
+                        .is_some_and(|thread| thread.chat == *chat)
+                    {
+                        match this.apply_chat_project(Some(chat.entity_id()), None, window, cx) {
+                            Ok(()) => chat.update(cx, |chat, cx| chat.focus_composer(window, cx)),
+                            Err(error) => this.meetings_hub.update(cx, |hub, cx| {
+                                hub.show_notice(error, true, cx);
+                            }),
+                        }
+                    }
+                }
                 ChatViewEvent::OpenCliSetupTerminal(provider, sign_in) => {
                     this.open_cli_setup_terminal(*provider, *sign_in, window, cx);
                 }

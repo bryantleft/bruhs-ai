@@ -23,6 +23,10 @@ enum Item {
 use Item::*;
 
 const MENU_WIDTH: f32 = 256.;
+const CARD_WIDTH: f32 = 280.;
+const CARD_RIGHT_INSET: f32 = 16.;
+const INLINE_GAP: f32 = 16.;
+const INLINE_MIN_HEIGHT: f32 = 228.;
 
 const ITEMS: [(Item, &str, &str); 13] = [
     (Environment, "environment", "Environment and worktree"),
@@ -434,6 +438,13 @@ impl Origin {
 }
 
 impl Workspace {
+    pub(super) fn thread_details_visible(&self, id: &str) -> bool {
+        self.details.is_open(id)
+            && (self.details.inline
+                || !self.overlay_open()
+                || matches!(self.overlay, Some(Overlay::UpdateConfirm { .. })))
+    }
+
     pub(super) fn conversation_with_details(
         &self,
         thread: &DesktopThread,
@@ -442,7 +453,8 @@ impl Workspace {
     ) -> AnyElement {
         let workspace = cx.weak_entity();
         let inline = self.details.inline;
-        let open = self.details.is_open(&thread.id) && !self.overlay_open();
+        let open = self.thread_details_visible(&thread.id);
+        let chat_width = self.chat_width.limit();
         div()
             .flex_1()
             .min_h_0()
@@ -453,11 +465,14 @@ impl Workspace {
             .child(
                 canvas(
                     move |bounds, _, cx| {
-                        // Reserve 280px for the card beside a minimum 640px conversation,
-                        // with the reference's outer padding and gap. Measure the pane
-                        // itself so sidebar, zoom and split panel changes all participate.
-                        let fits = bruhs_ui::zoom::css_px(bounds.size.width) >= 1012.
-                            && bruhs_ui::zoom::css_px(bounds.size.height) >= 228.;
+                        // The centered conversation keeps its width. An inline card
+                        // needs room in the space already available to its right.
+                        let fits = chat_width.is_some_and(|chat_width| {
+                            let gutter =
+                                (bruhs_ui::zoom::css_px(bounds.size.width) - chat_width) / 2.;
+                            gutter >= CARD_WIDTH + CARD_RIGHT_INSET + INLINE_GAP
+                                && bruhs_ui::zoom::css_px(bounds.size.height) >= INLINE_MIN_HEIGHT
+                        });
                         if fits != inline {
                             cx.defer(move |cx| {
                                 let _ = workspace.update(cx, |ws, cx| {
@@ -962,7 +977,7 @@ impl Workspace {
             }
             rows.extend(group);
         }
-        let menu_open = self.details.menu == Some(MenuAt::Card);
+        let menu_open = self.details.menu == Some(MenuAt::Card) && !self.overlay_open();
         let configure = web_button(
             "detail-configure",
             WebButtonVariant::Ghost,
@@ -987,8 +1002,8 @@ impl Workspace {
         div()
             .absolute()
             .top(px(52.))
-            .right(px(16.))
-            .w(px(280.))
+            .right(px(CARD_RIGHT_INSET))
+            .w(px(CARD_WIDTH))
             .max_w_full()
             .child(
                 bruhs_ui::card::popover_card("thread-details-card")
@@ -1004,7 +1019,17 @@ impl Workspace {
                         el.border_color(theme::longan_800().opacity(0.9))
                     })
                     .on_mouse_down_out(cx.listener(move |this, event: &MouseDownEvent, _, cx| {
-                        if this.details.inline || this.details.menu.is_some() {
+                        if this.details.inline || this.overlay_open() || this.details.menu.is_some()
+                        {
+                            return;
+                        }
+                        // The update confirmation opens on mouse-up.
+                        if this
+                            .modal_focus
+                            .update_sidebar_bounds
+                            .get()
+                            .is_some_and(|bounds| bounds.contains(&event.position))
+                        {
                             return;
                         }
                         if let Some(t) = this.active_thread() {

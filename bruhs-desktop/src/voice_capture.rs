@@ -6,6 +6,8 @@
 #[cfg(all(test, unix))]
 mod cleanup_test;
 pub(crate) mod dictionary;
+#[cfg(target_os = "macos")]
+pub(crate) mod permission;
 pub(crate) mod preview;
 pub(crate) mod sample;
 use bruhs_models::num::ToFloatLossy;
@@ -383,11 +385,18 @@ pub fn record_microphone_sample(
 /// The caller runs this on a blocking worker, never the GPUI foreground thread.
 pub fn capture_voice_until_stop(
     stop: std::sync::mpsc::Receiver<bool>,
+    started: tokio::sync::oneshot::Sender<()>,
     max_duration: Duration,
     order: &[Option<String>],
     preview: Option<tokio::sync::mpsc::Sender<Vec<u8>>>,
 ) -> Result<Vec<u8>, String> {
+    if !matches!(stop.try_recv(), Err(std::sync::mpsc::TryRecvError::Empty)) {
+        return Err("Recording cancelled".into());
+    }
     capture_with_stop(order, move |buffer, rate| {
+        if started.send(()).is_err() {
+            return false;
+        }
         if let Some(chunks) = preview {
             return preview::record(buffer, rate, stop, max_duration, chunks);
         }
@@ -507,7 +516,7 @@ fn capture_with_stop(
 
     let pcm = samples.lock().map_err(|_| "sample buffer poisoned")?;
     if pcm.is_empty() {
-        return Err("no audio samples captured".to_string());
+        return Err("No audio was captured. Try speaking before you stop.".into());
     }
     let encoded = encode_wav_16bit_mono(&pcm, sample_rate);
     drop(pcm);

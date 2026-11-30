@@ -642,6 +642,7 @@ impl ConnectedInbox {
         let label = label.into();
         let id = id.into();
         let debug_id = id.to_string();
+        let refresh = matches!(action, Action::Refresh);
         web_button(
             id,
             WebButtonVariant::Ghost,
@@ -654,6 +655,17 @@ impl ConnectedInbox {
         )
         .aria_label(label.clone())
         .debug_selector(move || debug_id)
+        .when(refresh && self.accounts_loading, |el| {
+            el.aria_description("Refresh in progress")
+        })
+        .when(refresh, |el| {
+            el.child(bruhs_ui::icons::refresh_icon(
+                px(14.),
+                theme::rambutan_400(),
+                self.accounts_loading,
+                cx,
+            ))
+        })
         .child(label)
         .when(enabled, |el| {
             on_press_view(el, cx, move |this, _window, cx| {
@@ -1110,9 +1122,6 @@ impl ConnectedInbox {
                 cx.stop_propagation();
                 cx.notify();
             }))
-            .when(self.accounts_loading, |el| {
-                el.child(status("Refreshing saved accounts…"))
-            })
             .when_some(self.error.clone(), |el, error| {
                 el.child(
                     div()
@@ -1174,7 +1183,7 @@ impl Render for ConnectedInbox {
                     .child(self.button("desktop-mail-sync-outlook", "Sync Outlook", Action::SyncProvider(ServiceProvider::Outlook), !syncing && self.snapshot.is_some() && !self.accounts_loading, cx))
                     .when(syncing, |el| el.child(self.button("desktop-mail-stop", "Stop sync", Action::Stop, true, cx)))))
             .when(self.compose_pending(cx),|el|el.child(status("Email edits are waiting to be saved on this device.")))
-            .when(self.accounts_loading || self.error.is_some() || self.sync_error.is_some() || self.download_error.is_some() || self.downloading.is_some() || self.notice.is_some(), |el| el.child(self.render_status(cx)))
+            .when(self.error.is_some() || self.sync_error.is_some() || self.download_error.is_some() || self.downloading.is_some() || self.notice.is_some(), |el| el.child(self.render_status(cx)))
             .child(div().id("desktop-mail-scroll").debug_selector(|| "desktop-mail-scroll".into()).flex_1().min_h_0().overflow_y_scrollbar().p_4().flex().justify_center()
                 .child(div().w_full().max_w(px(1024.0)).min_w_0().flex().flex_col().gap_4()
                     .child(div().id("desktop-mail-accounts").role(Role::Group).aria_label("Saved mail accounts").flex().flex_wrap().gap_1()

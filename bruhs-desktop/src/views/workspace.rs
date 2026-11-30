@@ -575,15 +575,13 @@ enum RecordDeleteTarget {
     Conversation(String),
 }
 
-/// The command bar or the project picker. Like the web, where both are
-/// mounted over everything, they open above a form dialog without closing
-/// it, and Escape closes both layers.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum PalettePickerPage {
     Project,
     Thread,
 }
 
+/// The surface drawn above the workspace and any open form dialog.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum TopLayer {
     CommandBar,
@@ -1393,20 +1391,12 @@ const DESKTOP_DIALOG_LG_WIDTH_PX: f32 = 576.0;
 /// Web `max-w-2xl` (New bruh).
 const DESKTOP_DIALOG_2XL_WIDTH_PX: f32 = 672.0;
 #[cfg(test)]
-const DESKTOP_DIALOG_MAX_WIDTH_RATIO: f32 = 0.9;
-#[cfg(test)]
 const DESKTOP_DIALOG_RADIUS_PX: f32 = bruhs_ui::dialog::DIALOG_RADIUS_PX;
 const DESKTOP_MODAL_TITLE_TEXT_SIZE_PX: f32 = 16.0;
 #[cfg(test)]
 const DESKTOP_MODAL_OVERLAY_OPACITY: f32 = bruhs_ui::dialog::DIALOG_OVERLAY_OPACITY;
 const DESKTOP_MODAL_HEADER_X_PADDING_PX: f32 = 16.0;
 const DESKTOP_MODAL_HEADER_Y_PADDING_PX: f32 = 10.0;
-/// Where top-anchored overlays hang: the command bar and the pickers whose
-/// lists change length, so they do not jump while you type or browse.
-const DESKTOP_DIALOG_TOP_PADDING_PX: f32 = 80.0;
-const DESKTOP_DIALOG_BOTTOM_GAP_PX: f32 = 16.0;
-/// Room kept above and below a centered dialog (shadcn `Dialog` centers).
-const DESKTOP_DIALOG_EDGE_GAP_PX: f32 = 32.0;
 /// shadcn `SidebarTrigger` (`size-7`).
 const SIDEBAR_TRIGGER_PX: f32 = theme::CONTROL_SM_PX;
 const DESKTOP_DIALOG_MIN_AVAILABLE_HEIGHT_PX: f32 = 240.0;
@@ -1446,6 +1436,7 @@ const CHAT_NO_ACTIVE_THREAD_LABEL: &str = "Pick a conversation, or start a new o
 const CHAT_NO_ACTIVE_THREAD_TEXT_SIZE_PX: f32 = 13.0;
 const WORKSPACE_SIDE_PANEL_WIDTH_PX: f32 = SIDEBAR_WIDTH_PX;
 const WORKSPACE_SIDE_PANEL_MIN_WIDTH_PX: f32 = 208.0;
+const TRAFFIC_LIGHT_INSET_PX: f32 = 88.0;
 /// Diff rows need more room than the tasks list.
 /// Web `RIGHT_PANEL_DEFAULT_WIDTH`.
 const WORKSPACE_RIGHT_PANEL_WIDTH_PX: f32 = 540.0;
@@ -1924,6 +1915,12 @@ pub struct Workspace {
     viewport_fields: [Entity<InputState>; 2],
     #[cfg(target_os = "macos")]
     browser_profile_editor: browser_settings::ProfileEditor,
+    project_picker_path_input: Entity<InputState>,
+    project_picker_request_path: Option<String>,
+    project_picker_highlight: Option<usize>,
+    project_picker_show_sources: bool,
+    project_picker_loading: bool,
+    project_picker_selecting: bool,
     project_picker_current_path: String,
     project_picker_current_name: String,
     project_picker_parent_path: Option<String>,
@@ -1932,6 +1929,7 @@ pub struct Workspace {
     project_picker_start_warning: Option<String>,
     /// Reading a directory or resolving a picked project off the UI thread.
     project_picker_task: Option<Task<()>>,
+    project_picker_native_task: Option<Task<()>>,
     project_picker_scroll: ScrollHandle,
     workspace_focus_handle: FocusHandle,
     area_focus: workspace_focus::AreaFocus,
@@ -2373,6 +2371,34 @@ impl Workspace {
                 }
             },
         ));
+        let project_picker_path_input =
+            cx.new(|cx| InputState::new(window, cx).placeholder("Enter a project folder path"));
+        subscriptions.push(cx.subscribe(
+            &project_picker_path_input,
+            |this: &mut Self, _, event: &InputEvent, cx| {
+                if matches!(event, InputEvent::Change) && this.project_picker_visible() {
+                    this.project_picker_path_changed(cx);
+                }
+            },
+        ));
+        let project_picker = cx.weak_entity();
+        subscriptions.push(cx.intercept_keystrokes(move |event, window, cx| {
+            if window.has_active_prompt()
+                || !matches!(
+                    event.keystroke.key.as_str(),
+                    "up" | "down" | "enter" | "tab" | "backspace"
+                )
+            {
+                return;
+            }
+            if let Some(workspace) = project_picker.upgrade() {
+                if workspace.read(cx).project_picker_visible() {
+                    workspace.update(cx, |this, cx| {
+                        this.project_picker_keystroke(&event.keystroke, window, cx);
+                    });
+                }
+            }
+        }));
         let saved_autocompact = persisted
             .as_ref()
             .and_then(|state| autocompact_flag(state.claude_autocompact.as_deref()))
@@ -3334,6 +3360,12 @@ impl Workspace {
                 .unwrap_or_default(),
             settings_project_scope: String::new(),
             discovered_project_marks: RefCell::new(BTreeMap::new()),
+            project_picker_path_input,
+            project_picker_request_path: None,
+            project_picker_highlight: None,
+            project_picker_show_sources: false,
+            project_picker_loading: false,
+            project_picker_selecting: false,
             project_picker_current_path: String::new(),
             project_picker_current_name: String::new(),
             project_picker_parent_path: None,
@@ -3341,6 +3373,7 @@ impl Workspace {
             project_picker_error: None,
             project_picker_start_warning: None,
             project_picker_task: None,
+            project_picker_native_task: None,
             project_picker_scroll: ScrollHandle::new(),
             workspace_focus_handle: cx.focus_handle().tab_stop(false),
             area_focus: workspace_focus::AreaFocus::new(window, cx),
@@ -3641,7 +3674,21 @@ impl Workspace {
     /// Draw the window's design lengths at the saved zoom.
     fn apply_zoom(&self, window: &mut Window, cx: &mut Context<'_, Self>) {
         bruhs_ui::zoom::set_zoom(self.zoom, cx);
+        #[cfg(target_os = "macos")]
+        window.set_traffic_light_position(point(
+            gpui::px(bruhs_ui::title_bar::TRAFFIC_LIGHT_POSITION.0),
+            gpui::px(bruhs_ui::zoom::traffic_light_top(
+                theme::APP_HEADER_HEIGHT_PX,
+                self.zoom,
+            )),
+        ));
         window.refresh();
+    }
+
+    /// The windowed macOS buttons occupy a fixed width at every page zoom.
+    fn traffic_light_inset(window: &Window) -> Option<Pixels> {
+        (cfg!(target_os = "macos") && !window.is_fullscreen())
+            .then_some(gpui::px(TRAFFIC_LIGHT_INSET_PX))
     }
 
     fn toggle_sidebar_for_window(&mut self, window: &Window, cx: &mut Context<'_, Self>) {
@@ -3974,7 +4021,10 @@ impl Workspace {
                     let split = v_resizable("chat-terminal-split")
                         .with_handle_appearance(bruhs_ui::resize_handle::handle_appearance())
                         .with_state(&self.terminal_split_state)
-                        .child(resizable_panel().child(main))
+                        .child(
+                            resizable_panel()
+                                .child(div().size_full().flex().flex_col().child(main)),
+                        )
                         .child(
                             resizable_panel()
                                 .size(px(self.terminal_drawer_height))
@@ -4174,14 +4224,9 @@ impl Render for Workspace {
             let visible = self.active_view == AppView::Chat
                 && self.active_thread_id.as_deref() == Some(thread.id.as_str());
             thread.chat.update(cx, |chat, cx| {
-                let details_open =
-                    visible && !self.overlay_open() && self.details.is_open(&thread.id);
-                let details_inline_open = details_open && self.details.inline;
-                if chat.details_open != details_open
-                    || chat.details_inline_open != details_inline_open
-                {
+                let details_open = visible && self.thread_details_visible(&thread.id);
+                if chat.details_open != details_open {
                     chat.details_open = details_open;
-                    chat.details_inline_open = details_inline_open;
                     cx.notify();
                 }
                 chat.set_rich_response_shown(visible && !self.overlay_open() && !prompt_open, cx);
@@ -4255,7 +4300,9 @@ impl Render for Workspace {
         );
         // Retain filters while the same dialog is open. On close, remove them
         // from the native layers so the Metal-backed workspace stays crisp.
-        if self.top_layer.is_none() && self.overlay.is_none() {
+        if self.top_layer.is_none()
+            && matches!(self.overlay, None | Some(Overlay::UpdateConfirm { .. }))
+        {
             self.blur_scrim.hide();
         }
         let terminal_mode = if self.active_view == AppView::Terminal {
@@ -4323,6 +4370,7 @@ impl Render for Workspace {
         if let Some(panel) = self.workbench_panel.as_ref() {
             panel.update(cx, |panel, cx| panel.set_shown(workbench_shown, cx));
         }
+        self.modal_focus.update_sidebar_bounds.set(None);
         let booking = matches!(self.active_view, AppView::Booking { .. });
         let sidebar_docked = !sidebar_drawer && self.sidebar_visible && !booking;
         let sidebar_drawer_open = sidebar_drawer && self.compact_sidebar_open && !booking;
@@ -4341,6 +4389,11 @@ impl Render for Workspace {
             now,
             if booking { 0 } else { duration },
         );
+        let docked_sidebar_width = if sidebar_drawer {
+            gpui::px(0.0)
+        } else {
+            px(WORKSPACE_SIDE_PANEL_WIDTH_PX * sidebar_fraction)
+        };
         let panel_fraction = self.right_panel_motion.sample(
             chat_panel_open,
             now,
@@ -4369,22 +4422,24 @@ impl Render for Workspace {
                 |el| {
                     el.child(
                         div()
-                            .w(px(WORKSPACE_SIDE_PANEL_WIDTH_PX * sidebar_fraction))
+                            .w(docked_sidebar_width)
                             .min_w(px(WORKSPACE_SIDE_PANEL_MIN_WIDTH_PX * sidebar_fraction))
                             .overflow_hidden()
                             .h_full()
                             .flex_shrink_0()
-                            .child(self.render_sidebar(
-                                px(WORKSPACE_SIDE_PANEL_WIDTH_PX * sidebar_fraction),
-                                window,
-                                cx,
-                            )),
+                            .child(self.render_sidebar(docked_sidebar_width, window, cx)),
                     )
                 },
             )
             .child({
-                let workspace_nav =
-                    (!booking).then(|| self.render_workspace_navigation(sidebar_drawer, cx));
+                let workspace_nav = (!booking).then(|| {
+                    self.render_workspace_navigation(
+                        sidebar_drawer,
+                        docked_sidebar_width,
+                        window,
+                        cx,
+                    )
+                });
                 let main_column = div()
                     .track_focus(self.area_focus.handle(workspace_focus::Area::Content))
                     .flex_1()
@@ -4678,7 +4733,14 @@ impl Render for Workspace {
             .when(
                 matches!(
                     self.overlay,
-                    Some(Overlay::ThemeEditor(_) | Overlay::RemoveThemeVariants(_))
+                    Some(
+                        Overlay::ThemeEditor(_)
+                            | Overlay::RemoveThemeVariants(_)
+                            | Overlay::UpdateConfirm {
+                                from_settings: true,
+                                ..
+                            }
+                    )
                 ),
                 |el| el.child(self.render_settings(window, cx)),
             )

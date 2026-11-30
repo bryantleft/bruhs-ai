@@ -929,73 +929,72 @@ impl Workspace {
             .when(pinned.drawn, |el| el.pt_1())
             .children(pinned.items);
         let from_palette = self.has_palette_back();
-        bruhs_ui::dialog::dialog_backdrop(
-            "desktop-move-in-overlay",
-            bruhs_ui::dialog::DialogPlacement::Centered,
-        )
-        .debug_selector(|| "desktop-move-in-overlay".to_string())
-        .on_click(cx.listener(|this, _event, window, cx| this.dismiss_palette_surface(window, cx)))
-        .child(
-            bruhs_ui::dialog::dialog_panel(
-                "desktop-move-in-dialog",
-                MOVE_IN_TITLE,
-                Role::Dialog,
-                cx,
+        bruhs_ui::dialog::dialog_backdrop("desktop-move-in-overlay")
+            .debug_selector(|| "desktop-move-in-overlay".to_string())
+            .on_click(
+                cx.listener(|this, _event, window, cx| this.dismiss_palette_surface(window, cx)),
             )
-            .debug_selector(|| "desktop-move-in-dialog".to_string())
-            .w(px(IMPORT_DIALOG_WIDTH_PX))
-            .max_h(modal_ui::dialog_max_height(window))
-            .when(!from_palette, |card| {
-                card.bg(theme::longan_800())
-                    .child(bruhs_ui::dialog::dialog_blur(&self.blur_scrim))
-            })
-            .track_focus(&self.modal_start_focus_handle)
-            .capture_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
-                if event.keystroke.key.as_str() != "escape"
-                    || event.keystroke.modifiers != Modifiers::default()
-                {
-                    return;
-                }
-                window.prevent_default();
-                cx.stop_propagation();
-                // An open bruh list closes first.
-                if !this.close_move_in_bruh_list(cx) {
-                    this.dismiss_palette_surface(window, cx);
-                }
-            }))
-            .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
-                this.trap_modal_tab_focus(event, window, cx);
-            }))
-            .on_click(cx.listener(|_this, _event, _window, cx| cx.stop_propagation()))
             .child(
-                div()
-                    .flex_shrink_0()
-                    .px_4()
-                    .py_3()
-                    .border_b_1()
-                    .border_color(theme::longan_800())
-                    .child(
-                        div()
-                            .id("desktop-move-in-title")
-                            .role(Role::Heading)
-                            .font_family(theme::UI_SMALL_FONT_FAMILY)
-                            .font_weight(FontWeight::MEDIUM)
-                            .text_size(px(IMPORT_LABEL_SM_TEXT_SIZE_PX))
-                            .text_color(theme::rambutan_200())
-                            .child(MOVE_IN_TITLE),
-                    )
-                    .child(self.render_move_in_tabs(open, cx)),
+                bruhs_ui::dialog::dialog_panel(
+                    "desktop-move-in-dialog",
+                    MOVE_IN_TITLE,
+                    Role::Dialog,
+                    cx,
+                )
+                .debug_selector(|| "desktop-move-in-dialog".to_string())
+                .w(px(IMPORT_DIALOG_WIDTH_PX))
+                .max_h(modal_ui::dialog_max_height(window))
+                .when(!from_palette, |card| {
+                    card.bg(theme::longan_800())
+                        .child(bruhs_ui::dialog::dialog_blur(&self.blur_scrim))
+                })
+                .track_focus(&self.modal_start_focus_handle)
+                .capture_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                    if event.keystroke.key.as_str() != "escape"
+                        || event.keystroke.modifiers != Modifiers::default()
+                    {
+                        return;
+                    }
+                    window.prevent_default();
+                    cx.stop_propagation();
+                    // An open bruh list closes first.
+                    if !this.close_move_in_bruh_list(cx) {
+                        this.dismiss_palette_surface(window, cx);
+                    }
+                }))
+                .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                    this.trap_modal_tab_focus(event, window, cx);
+                }))
+                .on_click(cx.listener(|_this, _event, _window, cx| cx.stop_propagation()))
+                .child(
+                    div()
+                        .flex_shrink_0()
+                        .px_4()
+                        .py_3()
+                        .border_b_1()
+                        .border_color(theme::longan_800())
+                        .child(
+                            div()
+                                .id("desktop-move-in-title")
+                                .role(Role::Heading)
+                                .font_family(theme::UI_SMALL_FONT_FAMILY)
+                                .font_weight(FontWeight::MEDIUM)
+                                .text_size(px(IMPORT_LABEL_SM_TEXT_SIZE_PX))
+                                .text_color(theme::rambutan_200())
+                                .child(MOVE_IN_TITLE),
+                        )
+                        .child(self.render_move_in_tabs(open, cx)),
+                )
+                .child(scroll.vertical_scrollbar(&open.body_scroll))
+                .child(actions)
+                .when(from_palette, |card| {
+                    card.child(super::palette_ui::palette_footer(
+                        div(),
+                        self.palette_back_button("desktop-move-in-back", cx),
+                    ))
+                })
+                .child(self.render_modal_focus_sentinel()),
             )
-            .child(scroll.vertical_scrollbar(&open.body_scroll))
-            .child(actions)
-            .when(from_palette, |card| {
-                card.child(super::palette_ui::palette_footer(
-                    div(),
-                    self.palette_back_button("desktop-move-in-back", cx),
-                ))
-            })
-            .child(self.render_modal_focus_sentinel()),
-        )
-        .into_any_element()
+            .into_any_element()
     }
 }

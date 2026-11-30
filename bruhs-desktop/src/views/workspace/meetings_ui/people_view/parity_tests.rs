@@ -114,10 +114,9 @@ fn kept_merge_originals_can_be_viewed_like_web(cx: &mut gpui::TestAppContext) {
     });
 }
 
-/// Like the web, a running contact refresh says so while the cached
-/// contacts stay listed.
+/// Announce contact refreshes without moving cached contacts.
 #[gpui::test]
-fn a_contact_refresh_is_announced_like_web(cx: &mut gpui::TestAppContext) {
+fn a_contact_refresh_keeps_cached_people_in_place(cx: &mut gpui::TestAppContext) {
     let (workspace, cx) = fixture(cx);
     workspace.update(cx, |workspace, cx| {
         workspace.meetings_hub.update(cx, |hub, _| {
@@ -125,25 +124,25 @@ fn a_contact_refresh_is_announced_like_web(cx: &mut gpui::TestAppContext) {
                 records: vec![Arc::new(profile("ada", "Ada"))],
                 ..Default::default()
             });
-            hub.set_people_refreshing_for_test(true);
         });
         workspace.active_view = AppView::People;
         cx.notify();
     });
     cx.run_until_parked();
-    assert!(shown(cx, "desktop-people-refreshing"));
-    assert!(
-        shown(cx, "desktop-person-name-ada"),
-        "cached contacts remain available"
-    );
-    workspace.update(cx, |workspace, cx| {
-        workspace
-            .meetings_hub
-            .update(cx, |hub, _| hub.set_people_refreshing_for_test(false));
-        cx.notify();
-    });
-    cx.run_until_parked();
-    assert!(!shown(cx, "desktop-people-refreshing"));
+    let person = cx
+        .debug_bounds("desktop-person-name-ada")
+        .expect("cached contact");
+    for refreshing in [true, false] {
+        workspace.update(cx, |workspace, cx| {
+            workspace
+                .meetings_hub
+                .update(cx, |hub, _| hub.set_people_refreshing_for_test(refreshing));
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert_eq!(shown(cx, "desktop-people-refreshing"), refreshing);
+        assert_eq!(cx.debug_bounds("desktop-person-name-ada"), Some(person));
+    }
 }
 
 fn people_with_relationships(

@@ -1,54 +1,26 @@
 //! The project picker: browsing directories off the UI thread, recents, and opening a project session.
 
-use super::palette_ui::{palette_footer, palette_footer_hint, NEW_PROJECT_LABEL};
+use super::palette_ui::{
+    palette_footer, palette_footer_hint, palette_navigation_hints, NEW_PROJECT_LABEL,
+};
 use super::*;
+use bruhs_models::logic::project_picker::{self as path_picker, Completion};
+use bruhs_ui::kbd::kbd;
 use bruhs_ui::press::on_press_view;
 use bruhs_ui::zoom::px;
 
-pub(super) const PROJECT_PICKER_BODY_FONT_FAMILY: &str = "Monaspace Neon";
-pub(super) const PROJECT_PICKER_LABEL_FONT_FAMILY: &str = "Monaspace Argon";
-pub(super) const PROJECT_PICKER_PATH_FONT_FAMILY: &str = "Monaspace Neon";
-pub(super) const PROJECT_PICKER_ROW_RADIUS_PX: f32 = 8.0;
-/// Row icons, beside the rows' 12px names.
-pub(super) const PROJECT_PICKER_ICON_SIZE_PX: f32 = theme::ICON_XS_PX;
-pub(super) const PROJECT_PICKER_PARENT_ICON_SLOT_WIDTH_PX: f32 = 14.0;
-pub(super) const PROJECT_PICKER_CONTENT_MAX_HEIGHT_PX: f32 = 288.0;
-pub(super) const PROJECT_PICKER_LABEL_TEXT_SIZE_PX: f32 = 12.0;
-pub(super) const PROJECT_PICKER_SECTION_TEXT_SIZE_PX: f32 = 12.0;
-pub(super) const PROJECT_PICKER_FOOTER_TEXT_SIZE_PX: f32 = 12.0;
-#[cfg(test)]
-pub(super) const PROJECT_PICKER_OVERLAY_OPACITY: f32 = bruhs_ui::dialog::DIALOG_OVERLAY_OPACITY;
-pub(super) const PROJECT_PICKER_HEADER_X_PADDING_PX: f32 = 16.0;
-pub(super) const PROJECT_PICKER_HEADER_Y_PADDING_PX: f32 = 12.0;
-pub(super) const PROJECT_PICKER_HEADER_GAP_PX: f32 = 12.0;
-pub(super) const PROJECT_PICKER_PATH_TOP_MARGIN_PX: f32 = 2.0;
-pub(super) const PROJECT_PICKER_SELECT_MARGIN_LEFT_PX: f32 = 12.0;
-pub(super) const PROJECT_PICKER_SELECT_X_PADDING_PX: f32 = 12.0;
-pub(super) const PROJECT_PICKER_SELECT_Y_PADDING_PX: f32 = 6.0;
-pub(super) const PROJECT_PICKER_SELECT_BG_OPACITY: f32 = 0.20;
-pub(super) const PROJECT_PICKER_SELECT_HOVER_BG_OPACITY: f32 = 0.30;
-pub(super) const PROJECT_PICKER_RECENTS_X_PADDING_PX: f32 = 16.0;
-pub(super) const PROJECT_PICKER_RECENTS_Y_PADDING_PX: f32 = 12.0;
-pub(super) const PROJECT_PICKER_RECENTS_GAP_PX: f32 = 2.0;
-pub(super) const PROJECT_PICKER_RECENTS_LABEL_BOTTOM_MARGIN_PX: f32 = 4.0;
-pub(super) const PROJECT_PICKER_RECENTS_BORDER_OPACITY: f32 = 0.50;
-pub(super) const PROJECT_PICKER_RECENT_ROW_GAP_PX: f32 = 8.0;
-pub(super) const PROJECT_PICKER_RECENT_ROW_X_PADDING_PX: f32 = 8.0;
-pub(super) const PROJECT_PICKER_RECENT_ROW_Y_PADDING_PX: f32 = 6.0;
-pub(super) const PROJECT_PICKER_RECENT_ROW_HOVER_BG_OPACITY: f32 = 0.50;
-pub(super) const PROJECT_PICKER_LIST_Y_PADDING_PX: f32 = 4.0;
-pub(super) const PROJECT_PICKER_ROW_GAP_PX: f32 = 8.0;
-pub(super) const PROJECT_PICKER_ROW_X_PADDING_PX: f32 = 16.0;
-pub(super) const PROJECT_PICKER_ROW_Y_PADDING_PX: f32 = 8.0;
-pub(super) const PROJECT_PICKER_ROW_HOVER_BG_OPACITY: f32 = 0.40;
-pub(super) const PROJECT_PICKER_EMPTY_X_PADDING_PX: f32 = 16.0;
-pub(super) const PROJECT_PICKER_EMPTY_Y_PADDING_PX: f32 = 24.0;
-pub(super) const PROJECT_PICKER_FOOTER_X_PADDING_PX: f32 = 16.0;
-pub(super) const PROJECT_PICKER_FOOTER_Y_PADDING_PX: f32 = 10.0;
-pub(super) const PROJECT_PICKER_FOOTER_GAP_PX: f32 = 12.0;
-pub(super) const PROJECT_PICKER_FOOTER_BORDER_OPACITY: f32 = 0.50;
-pub(super) const PROJECT_PICKER_LIST_ERROR: &str = "Could not list directory";
+const PROJECT_PICKER_LABEL_FONT_FAMILY: &str = "Monaspace Argon";
+const PROJECT_PICKER_ROW_RADIUS_PX: f32 = 8.0;
+const PROJECT_PICKER_ICON_SIZE_PX: f32 = theme::ICON_XS_PX;
+const PROJECT_PICKER_LABEL_TEXT_SIZE_PX: f32 = 12.0;
+const PROJECT_PICKER_SECTION_TEXT_SIZE_PX: f32 = 12.0;
+const PROJECT_PICKER_RECENT_ROW_GAP_PX: f32 = 8.0;
+const PROJECT_PICKER_RECENT_ROW_X_PADDING_PX: f32 = 8.0;
+const PROJECT_PICKER_RECENT_ROW_Y_PADDING_PX: f32 = 6.0;
+const PROJECT_PICKER_RECENT_ROW_HOVER_BG_OPACITY: f32 = 0.50;
+const PROJECT_PICKER_LIST_ERROR: &str = "Could not list directory";
 pub(super) const MAX_RECENT_PROJECTS: usize = 5;
+const WINDOWS_PATHS: bool = cfg!(windows);
 
 pub(super) fn path_to_string(path: &Path) -> String {
     path.to_string_lossy().to_string()
@@ -203,6 +175,8 @@ impl Workspace {
         path: Option<String>,
         cx: &mut Context<'_, Self>,
     ) {
+        self.project_picker_request_path.clone_from(&path);
+        self.project_picker_loading = true;
         let read = cx.background_spawn(async move { read_project_directory(path.as_deref()) });
         self.project_picker_task = Some(cx.spawn(async move |this, cx| {
             let listing = read.await;
@@ -218,6 +192,7 @@ impl Workspace {
         &mut self,
         listing: Result<DesktopDirectoryListing, String>,
     ) {
+        self.project_picker_loading = false;
         self.project_picker_start_warning = None;
         match listing {
             Ok(listing) => {
@@ -230,8 +205,325 @@ impl Workspace {
             }
             Err(error) => {
                 self.project_picker_error = Some(project_picker_directory_error_like_web(&error));
+                self.project_picker_parent_path = None;
+                self.project_picker_dirs.clear();
             }
         }
+    }
+
+    pub(super) fn resolve_picker_path(
+        &self,
+        input: &str,
+        cx: &App,
+    ) -> Result<String, &'static str> {
+        let input = input.trim();
+        let home = project_picker_start_path();
+        let path = Path::new(input);
+        let resolved = if input.is_empty() || input == "~" {
+            home
+        } else if let Some(relative) = input.strip_prefix("~/").or_else(|| {
+            if WINDOWS_PATHS {
+                input.strip_prefix("~\\")
+            } else {
+                None
+            }
+        }) {
+            home.join(relative)
+        } else if path.is_absolute() {
+            path.to_path_buf()
+        } else if path.starts_with(".") || path.starts_with("..") {
+            PathBuf::from(
+                self.active_project_path(cx)
+                    .ok_or("Relative paths require a project.")?,
+            )
+            .join(path)
+        } else {
+            home.join(path)
+        };
+        Ok(path_to_string(&resolved.components().collect::<PathBuf>()))
+    }
+
+    pub(super) fn project_picker_path_changed(&mut self, cx: &mut Context<'_, Self>) {
+        self.project_picker_highlight = None;
+        self.project_picker_scroll.set_offset(Point::default());
+        self.project_picker_start_warning = None;
+        let value = self.project_picker_path_input.read(cx).value();
+        let (directory, _) = path_picker::split_path(&value, WINDOWS_PATHS);
+        match self.resolve_picker_path(directory, cx) {
+            Ok(path) => {
+                if self.project_picker_request_path.as_deref() != Some(path.as_str())
+                    || self.project_picker_error.is_some()
+                {
+                    self.project_picker_error = None;
+                    self.load_project_directory(Some(path), cx);
+                }
+            }
+            Err(error) => {
+                self.project_picker_task = None;
+                self.project_picker_request_path = None;
+                self.project_picker_loading = false;
+                self.project_picker_error = Some(error.into());
+            }
+        }
+        cx.notify();
+    }
+
+    fn set_picker_path(&self, path: impl Into<SharedString>, window: &mut Window, cx: &mut App) {
+        self.project_picker_path_input.update(cx, |field, cx| {
+            field.set_value(path, window, cx);
+        });
+    }
+
+    pub(super) fn browse_project_folder(
+        &mut self,
+        path: &str,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let path = if self
+            .project_picker_path_input
+            .read(cx)
+            .value()
+            .starts_with('~')
+        {
+            Path::new(path)
+                .strip_prefix(project_picker_start_path())
+                .map_or_else(
+                    |_| path.to_owned(),
+                    |relative| {
+                        if relative.as_os_str().is_empty() {
+                            "~".to_owned()
+                        } else {
+                            format!("~/{}", relative.to_string_lossy())
+                        }
+                    },
+                )
+        } else {
+            path.to_owned()
+        };
+        self.set_picker_path(
+            path_picker::directory_input(&path, WINDOWS_PATHS),
+            window,
+            cx,
+        );
+        self.project_picker_path_changed(cx);
+        self.project_picker_path_input
+            .update(cx, |field, cx| field.focus(window, cx));
+    }
+
+    fn project_picker_results<'a>(
+        &'a self,
+        cx: &App,
+    ) -> impl Iterator<Item = &'a DesktopProjectLocation> {
+        let value = self.project_picker_path_input.read(cx).value();
+        let (_, prefix) = path_picker::split_path(&value, WINDOWS_PATHS);
+        let prefix = prefix.to_owned();
+        self.project_picker_dirs
+            .iter()
+            .filter(move |folder| path_picker::matches_folder(&folder.name, &prefix))
+    }
+
+    fn browse_highlighted_project_folder(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> bool {
+        let Some(index) = self.project_picker_highlight else {
+            return false;
+        };
+        let path = match &self.project_picker_parent_path {
+            Some(parent) if index == 0 => Some(parent.clone()),
+            parent => self
+                .project_picker_results(cx)
+                .nth(index - usize::from(parent.is_some()))
+                .map(|folder| folder.path.clone()),
+        };
+        if let Some(path) = path {
+            self.browse_project_folder(&path, window, cx);
+            return true;
+        }
+        false
+    }
+
+    fn submit_project_folder(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        let value = self.project_picker_path_input.read(cx).value();
+        if value.trim().is_empty() || self.clone_editor.open {
+            return;
+        }
+        match self.resolve_picker_path(&value, cx) {
+            Ok(path) => self.open_project_folder(
+                path,
+                String::new(),
+                self.project_picker_creates_folder(cx),
+                window,
+                cx,
+            ),
+            Err(error) => {
+                self.project_picker_error = Some(error.into());
+                cx.notify();
+            }
+        }
+    }
+
+    fn project_picker_creates_folder(&self, cx: &App) -> bool {
+        !self.project_picker_for_terminal()
+            && !self.clone_editor.open
+            && !self.project_picker_loading
+            && self.project_picker_error.is_none()
+            && !self.project_picker_current_path.is_empty()
+            && path_picker::needs_folder(
+                &self.project_picker_path_input.read(cx).value(),
+                WINDOWS_PATHS,
+                self.project_picker_dirs
+                    .iter()
+                    .map(|folder| folder.name.as_str()),
+            )
+    }
+
+    pub(super) fn project_picker_keystroke(
+        &mut self,
+        keystroke: &Keystroke,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if self.project_picker_show_sources
+            || self.project_picker_selecting
+            || !self
+                .project_picker_path_input
+                .focus_handle(cx)
+                .is_focused(window)
+        {
+            return;
+        }
+        let key = keystroke.key.as_str();
+        let modifiers = keystroke.modifiers;
+        let plain = modifiers == Modifiers::default();
+        let direct_submit = key == "enter"
+            && !modifiers.alt
+            && !modifiers.shift
+            && if cfg!(target_os = "macos") {
+                modifiers.platform && !modifiers.control
+            } else {
+                modifiers.control && !modifiers.platform
+            };
+        if !(plain && matches!(key, "up" | "down" | "enter" | "tab" | "backspace") || direct_submit)
+            || self.project_picker_path_input.update(cx, |field, cx| {
+                field.marked_text_range(window, cx).is_some()
+            })
+        {
+            return;
+        }
+        match key {
+            "up" | "down" => {
+                let count = if self.project_picker_loading || self.project_picker_error.is_some() {
+                    0
+                } else {
+                    self.project_picker_results(cx).count()
+                        + usize::from(self.project_picker_parent_path.is_some())
+                };
+                if count > 0 {
+                    let index = match (key, self.project_picker_highlight) {
+                        ("up", Some(0) | None) => count - 1,
+                        ("up", Some(index)) => index - 1,
+                        (_, Some(index)) => (index + 1) % count,
+                        (_, None) => 0,
+                    };
+                    self.project_picker_highlight = Some(index);
+                    self.project_picker_scroll.scroll_to_item(index + 1);
+                    cx.notify();
+                }
+            }
+            "enter" => {
+                if direct_submit || !self.browse_highlighted_project_folder(window, cx) {
+                    self.submit_project_folder(window, cx);
+                }
+            }
+            "tab" => {
+                if !self.browse_highlighted_project_folder(window, cx) {
+                    if self.project_picker_loading {
+                        window.prevent_default();
+                        cx.stop_propagation();
+                        return;
+                    }
+                    if self.project_picker_error.is_some() {
+                        return;
+                    }
+                    let value = self.project_picker_path_input.read(cx).value();
+                    let (directory, prefix) = path_picker::split_path(&value, WINDOWS_PATHS);
+                    let completion = path_picker::complete(
+                        prefix,
+                        self.project_picker_results(cx).map(|f| f.name.as_str()),
+                    );
+                    let next = match completion {
+                        Some(Completion::Folder(folder)) => path_picker::directory_input(
+                            &format!("{directory}{folder}"),
+                            WINDOWS_PATHS,
+                        ),
+                        Some(Completion::Prefix(prefix)) => format!("{directory}{prefix}"),
+                        None => return,
+                    };
+                    self.set_picker_path(next, window, cx);
+                    self.project_picker_path_changed(cx);
+                }
+            }
+            "backspace"
+                if self.project_picker_path_input.read(cx).is_empty()
+                    && self.has_project_picker_sources() =>
+            {
+                self.show_project_picker_sources(window, cx)
+            }
+            _ => return,
+        }
+        window.prevent_default();
+        cx.stop_propagation();
+    }
+
+    fn has_project_picker_sources(&self) -> bool {
+        !self.project_picker_for_terminal() && !self.clone_editor.open
+    }
+
+    fn show_project_picker_sources(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        self.project_picker_show_sources = true;
+        self.focus_first_modal_tab_stop(window, cx);
+        cx.notify();
+    }
+
+    fn pick_project_with_system_dialog(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if self.project_picker_native_task.is_some() || self.project_picker_selecting {
+            return;
+        }
+        let request = cx.prompt_for_paths(PathPromptOptions {
+            files: false,
+            directories: true,
+            multiple: false,
+            prompt: Some("Choose project folder".into()),
+        });
+        self.project_picker_native_task = Some(cx.spawn_in(window, async move |this, cx| {
+            let response = request.await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                this.project_picker_native_task = None;
+                match response {
+                    Ok(Ok(Some(paths))) => {
+                        if let Some(path) = paths.first() {
+                            let path = path_to_string(path);
+                            if this.clone_editor.open {
+                                this.browse_project_folder(&path, window, cx);
+                            } else {
+                                this.select_project_location(path, String::new(), window, cx);
+                            }
+                        }
+                    }
+                    Ok(Ok(None)) => this
+                        .project_picker_path_input
+                        .update(cx, |field, cx| field.focus(window, cx)),
+                    _ => {
+                        this.project_picker_error = Some("Couldn't open the folder chooser.".into())
+                    }
+                }
+                cx.notify();
+            });
+        }));
+        cx.notify();
     }
 
     pub(super) fn create_project_thread(
@@ -287,18 +579,26 @@ impl Workspace {
         else {
             return;
         };
+        if let Err(error) = self.apply_chat_project(target, project, window, cx) {
+            self.project_picker_error = Some(error.into());
+            cx.notify();
+        }
+    }
+
+    pub(super) fn apply_chat_project(
+        &mut self,
+        target: Option<EntityId>,
+        project: Option<DesktopProjectLocation>,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> Result<(), &'static str> {
         if let Some(target) = target {
             let Some(thread) = self
                 .threads
                 .iter_mut()
                 .find(|thread| thread.chat.entity_id() == target)
             else {
-                self.project_picker_error = Some(
-                    "This thread is no longer available. Close the picker and choose a thread."
-                        .into(),
-                );
-                cx.notify();
-                return;
+                return Err("This thread is no longer available. Choose another thread.");
             };
             let name = project.as_ref().map(|p| p.name.clone()).unwrap_or_default();
             let path = project.as_ref().map_or_else(
@@ -306,14 +606,9 @@ impl Workspace {
                 |p| p.path.clone(),
             );
             let changed = thread.project_name != name || thread.project_path != path;
-            let result = thread.chat.update(cx, |chat, cx| {
+            thread.chat.update(cx, |chat, cx| {
                 chat.change_project(path.clone(), name.clone(), project.is_some(), cx)
-            });
-            if let Err(error) = result {
-                self.project_picker_error = Some(error.into());
-                cx.notify();
-                return;
-            }
+            })?;
             thread.project_name = name;
             thread.project_path = path;
             if changed {
@@ -343,6 +638,7 @@ impl Workspace {
             self.remember_project(project, cx);
         }
         self.persist_and_notify(cx);
+        Ok(())
     }
 
     pub(super) fn select_project_location(
@@ -352,9 +648,35 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
+        self.open_project_folder(path, fallback_name, false, window, cx);
+    }
+
+    fn open_project_folder(
+        &mut self,
+        path: String,
+        fallback_name: String,
+        create: bool,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if self.project_picker_selecting {
+            return;
+        }
+        self.project_picker_selecting = true;
+        self.project_picker_loading = false;
+        self.project_picker_error = None;
         let target = self.top_layer;
-        let resolve =
-            cx.background_spawn(async move { canonical_project_location(&path, &fallback_name) });
+        let resolve = cx.background_spawn(async move {
+            let path = if create {
+                let home = home_dir_path().ok_or("Could not locate your home folder")?;
+                bruhs_core::files::create_project_folder(Path::new(&path), &home)
+                    .map(|path| path_to_string(&path))
+                    .map_err(|error| error.to_string())?
+            } else {
+                path
+            };
+            canonical_project_location(&path, &fallback_name)
+        });
         self.project_picker_task = Some(cx.spawn_in(window, async move |this, cx| {
             let location = resolve.await;
             // The workspace may have closed meanwhile; nothing to open then.
@@ -362,6 +684,7 @@ impl Workspace {
                 if !this.project_picker_visible() || this.top_layer != target {
                     return;
                 }
+                this.project_picker_selecting = false;
                 match location {
                     Ok(project) if this.project_picker_for_terminal() => {
                         this.open_terminal_in_project(project, window, cx)
@@ -374,6 +697,7 @@ impl Workspace {
                 }
             });
         }));
+        cx.notify();
     }
 
     pub(super) fn project_start_folder(&self, cx: &App) -> Option<String> {
@@ -382,7 +706,13 @@ impl Workspace {
         (!value.is_empty()).then(|| value.to_owned())
     }
 
-    fn load_project_start_folder(&mut self, folder: String, cx: &mut Context<'_, Self>) {
+    fn load_project_start_folder(
+        &mut self,
+        folder: String,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.project_picker_loading = true;
         let read = cx.background_spawn(async move {
             let home = project_picker_start_path();
             let path = match folder.trim() {
@@ -399,11 +729,16 @@ impl Workspace {
                 ),
             }
         });
-        self.project_picker_task = Some(cx.spawn(async move |this, cx| {
+        self.project_picker_task = Some(cx.spawn_in(window, async move |this, cx| {
             let (listing, warning) = read.await;
-            let _ = this.update(cx, |this, cx| {
+            let _ = this.update_in(cx, |this, window, cx| {
                 this.apply_project_directory(listing);
                 if this.project_picker_error.is_none() {
+                    this.project_picker_request_path =
+                        Some(this.project_picker_current_path.clone());
+                    if warning.is_some() {
+                        this.set_picker_path("~/", window, cx);
+                    }
                     this.project_picker_start_warning = warning;
                 }
                 cx.notify();
@@ -446,9 +781,19 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
+        if !self.overlay_open() {
+            self.palette_return_focus = window
+                .focused(cx)
+                .map(|focus| (self.active_view.clone(), focus));
+        }
         self.refresh_project_identities(cx);
         self.refresh_linked_projects(false, cx);
-        self.project_picker_task.take();
+        self.project_picker_request_path = None;
+        self.project_picker_highlight = None;
+        self.project_picker_current_path.clear();
+        self.project_picker_current_name.clear();
+        self.project_picker_parent_path = None;
+        self.project_picker_dirs.clear();
         self.project_picker_start_warning = None;
         let thread = if palette_page == Some(PalettePickerPage::Thread) {
             None
@@ -461,26 +806,27 @@ impl Workspace {
             thread,
             palette_page,
         });
-        self.focus_first_modal_tab_stop(window, cx);
         if let Some(folder) = self.project_start_folder(cx) {
-            self.load_project_start_folder(folder, cx);
+            self.set_picker_path(
+                path_picker::directory_input(&folder, WINDOWS_PATHS),
+                window,
+                cx,
+            );
+            self.load_project_start_folder(folder, window, cx);
         } else {
-            self.load_project_directory(None, cx);
+            self.set_picker_path("~/", window, cx);
+            self.project_picker_path_changed(cx);
         }
+        if palette_page.is_some() {
+            self.show_project_picker_sources(window, cx);
+        } else {
+            self.project_picker_path_input
+                .update(cx, |field, cx| field.focus(window, cx));
+        }
+        cx.notify();
     }
 
-    pub(super) fn render_project_picker(
-        &self,
-        window: &Window,
-        cx: &Context<'_, Self>,
-    ) -> AnyElement {
-        let current_path = self.project_picker_current_path.clone();
-        let current_name = self.project_picker_current_name.clone();
-        let has_current_path = !current_path.is_empty();
-        let header_path = current_path.clone();
-        let select_current_path = current_path;
-        let select_current_name = current_name;
-
+    fn render_project_picker_recents(&self, cx: &Context<'_, Self>) -> Vec<AnyElement> {
         let mut recent_rows = Vec::new();
         for group in self.checkout_groups(!self.project_picker_for_terminal()) {
             if group.members.len() > 1 {
@@ -613,414 +959,465 @@ impl Workspace {
                 );
             }
         }
-        let show_recents = !recent_rows.is_empty();
+        recent_rows
+    }
 
-        let mut directory_rows = Vec::new();
-        if let Some(parent_path) = &self.project_picker_parent_path {
-            let parent_path = parent_path.clone();
-            directory_rows.push(
-                div()
-                    .id("desktop-project-parent")
-                    .debug_selector(|| "desktop-project-parent".to_string())
-                    .w_full()
-                    .flex()
-                    .items_center()
-                    .gap(px(PROJECT_PICKER_ROW_GAP_PX))
-                    .px(px(PROJECT_PICKER_ROW_X_PADDING_PX))
-                    .py(px(PROJECT_PICKER_ROW_Y_PADDING_PX))
-                    .font_family(
-                        crate::theme::FontFace::Interface
-                            .with_default(PROJECT_PICKER_LABEL_FONT_FAMILY),
-                    )
-                    .text_size(px(PROJECT_PICKER_LABEL_TEXT_SIZE_PX))
-                    .font_family(theme::UI_SMALL_FONT_FAMILY)
-                    .text_color(theme::rambutan_500())
-                    .tab_index(0)
-                    .role(Role::Button)
-                    .aria_label("Go to parent folder")
-                    .border_1()
-                    .border_color(gpui::transparent_black())
-                    .focus_visible(|el| el.border_color(theme::persimmon_400()))
-                    .cursor_pointer()
-                    .hover(|el| {
-                        el.bg(theme::longan_800().opacity(PROJECT_PICKER_ROW_HOVER_BG_OPACITY))
+    fn render_project_picker_sources(&self, cx: &Context<'_, Self>) -> AnyElement {
+        let local = on_press_view(
+            projectless_option(
+                "desktop-project-local",
+                "Local folder",
+                assets::FOLDER_ICON_PATH,
+            ),
+            cx,
+            |this, window, cx| {
+                this.project_picker_show_sources = false;
+                this.project_picker_path_input
+                    .update(cx, |field, cx| field.focus(window, cx));
+                cx.notify();
+            },
+        );
+        let general = on_press_view(
+            projectless_option(
+                "desktop-project-none",
+                "No project",
+                assets::MESSAGE_SQUARE_ICON_PATH,
+            ),
+            cx,
+            |this, window, cx| this.apply_thread_project(None, window, cx),
+        );
+        let scratch = projectless_option(
+            "new-scratch-chat",
+            "New scratch chat",
+            assets::SQUARE_PEN_ICON_PATH,
+        );
+        let clone = on_press_view(
+            projectless_option(
+                "project-clone-show",
+                "Clone repository…",
+                assets::GIT_BRANCH_ICON_PATH,
+            ),
+            cx,
+            |this, window, cx| this.open_project_clone_form(window, cx),
+        );
+        let recent = self.render_project_picker_recents(cx);
+        let new_thread = self.palette_picker_page() == Some(PalettePickerPage::Thread);
+        div()
+            .id("desktop-project-sources")
+            .min_h_0()
+            .overflow_y_scroll()
+            .px_2()
+            .py_1()
+            .child(project_picker_group("Sources"))
+            .when(new_thread, |el| {
+                el.when(
+                    self.active_thread()
+                        .is_some_and(|thread| !thread.project_name.is_empty()),
+                    |el| {
+                        el.child(on_press_view(
+                            projectless_option(
+                                "desktop-thread-current-project",
+                                "Current project",
+                                assets::FOLDER_ICON_PATH,
+                            ),
+                            cx,
+                            |this, window, cx| this.new_thread(&NewThread, window, cx),
+                        ))
+                    },
+                )
+            })
+            .children(if new_thread {
+                [general, local, clone]
+            } else {
+                [local, clone, general]
+            })
+            .child(on_press_view(scratch, cx, |this, window, cx| {
+                this.new_scratch_thread(window, cx);
+            }))
+            .when_some(self.project_picker_error.clone(), |el, error| {
+                el.child(
+                    div()
+                        .px_2()
+                        .py_1()
+                        .text_size(px(12.))
+                        .text_color(theme::lychee_400())
+                        .child(error),
+                )
+            })
+            .when(!recent.is_empty(), |el| {
+                el.child(project_picker_group("Projects"))
+                    .child(div().px_2().children(recent))
+            })
+            .into_any_element()
+    }
+
+    fn render_project_picker_path(&self, cx: &Context<'_, Self>) -> AnyElement {
+        let new_thread = self.palette_picker_page() == Some(PalettePickerPage::Thread);
+        let back = web_button(
+            "desktop-project-picker-back",
+            WebButtonVariant::Ghost,
+            WebButtonSize::IconSmall,
+            ButtonState::Enabled,
+        )
+        .debug_selector(|| "desktop-project-picker-back".into())
+        .aria_label("Back to project sources")
+        .child(project_picker_icon(assets::CHEVRON_LEFT_ICON_PATH));
+        let add = web_button(
+            "desktop-project-select-current",
+            WebButtonVariant::Outline,
+            WebButtonSize::Small,
+            ButtonState::disabled_if(
+                self.project_picker_path_input
+                    .read(cx)
+                    .value()
+                    .trim()
+                    .is_empty()
+                    || self.project_picker_selecting,
+            ),
+        )
+        .debug_selector(|| "desktop-project-select-current".into())
+        .aria_label(if new_thread {
+            "Start thread in folder"
+        } else {
+            "Select project folder"
+        })
+        .flex_shrink_0()
+        .min_h(px(26.))
+        .py(px(2.))
+        .child(if self.project_picker_selecting {
+            "Opening…"
+        } else if self.project_picker_for_terminal() {
+            "Open"
+        } else if new_thread && self.project_picker_creates_folder(cx) {
+            "Create & Start"
+        } else if new_thread {
+            "Start thread"
+        } else if self.project_picker_creates_folder(cx) {
+            "Create & Add"
+        } else {
+            "Add"
+        })
+        .child(kbd(match self.project_picker_highlight {
+            Some(_) if cfg!(target_os = "macos") => "⌘ Enter",
+            Some(_) => "Ctrl Enter",
+            None => "Enter",
+        }));
+        div()
+            .debug_selector(|| "desktop-project-picker-path".into())
+            .flex_shrink_0()
+            .flex()
+            .items_center()
+            .gap_2()
+            .px_3()
+            .py_2()
+            .border_b_1()
+            .border_color(theme::ring_card())
+            .when(self.has_project_picker_sources(), |el| {
+                el.child(on_press_view(back, cx, |this, window, cx| {
+                    this.show_project_picker_sources(window, cx);
+                }))
+            })
+            .when(!self.has_project_picker_sources(), |el| {
+                el.child(project_picker_icon(assets::FOLDER_PLUS_ICON_PATH))
+            })
+            .child(
+                div().flex_1().min_w_0().child(Styled::h(
+                    Input::new(&self.project_picker_path_input)
+                        .aria_label("Project folder path")
+                        .appearance(false)
+                        .bordered(false)
+                        .focus_bordered(false)
+                        .disabled(self.project_picker_selecting || self.clone_editor.is_running())
+                        .font_family(theme::FontFace::Code)
+                        .text_size(px(13.))
+                        .p_0(),
+                    px(22.),
+                )),
+            )
+            .when(!self.clone_editor.open, |el| {
+                el.child(on_press_view(add, cx, |this, window, cx| {
+                    this.submit_project_folder(window, cx);
+                }))
+            })
+            .into_any_element()
+    }
+
+    fn render_project_picker_directories(&self, cx: &Context<'_, Self>) -> AnyElement {
+        let mut rows = Vec::new();
+        let active = self.project_picker_highlight;
+        if !self.project_picker_loading
+            && !self.project_picker_selecting
+            && self.project_picker_error.is_none()
+        {
+            if let Some(parent) = &self.project_picker_parent_path {
+                let path = parent.clone();
+                let row = project_picker_directory(
+                    "desktop-project-parent",
+                    "..",
+                    assets::ARROW_UP_ICON_PATH,
+                    active == Some(0),
+                )
+                .aria_label("Go to parent folder");
+                rows.push(
+                    on_press_view(row, cx, move |this, window, cx| {
+                        this.browse_project_folder(&path, window, cx);
                     })
-                    .map(|el| {
-                        on_press_view(el, cx, move |this, _window, cx| {
-                            this.load_project_directory(Some(parent_path.clone()), cx);
-                        })
-                    })
-                    .child(
-                        div()
-                            .w(px(PROJECT_PICKER_PARENT_ICON_SLOT_WIDTH_PX))
-                            .flex_shrink_0()
-                            .child("↑"),
-                    )
-                    .child("..")
                     .into_any_element(),
-            );
-        }
-        for dir in &self.project_picker_dirs {
-            let browse_path = dir.path.clone();
-            let browse_path_for_key = dir.path.clone();
-            let select_path = dir.path.clone();
-            let select_name = dir.name.clone();
-            let debug_key = element_key(&dir.path);
-            directory_rows.push(
-                div()
-                    .id(("desktop-project-dir", element_key(&dir.path)))
-                    .debug_selector(move || format!("desktop-project-dir-{debug_key}"))
-                    .w_full()
-                    .flex()
-                    .items_center()
-                    .gap(px(PROJECT_PICKER_ROW_GAP_PX))
-                    .px(px(PROJECT_PICKER_ROW_X_PADDING_PX))
-                    .py(px(PROJECT_PICKER_ROW_Y_PADDING_PX))
-                    .font_family(
-                        crate::theme::FontFace::Interface
-                            .with_default(PROJECT_PICKER_LABEL_FONT_FAMILY),
+                );
+            }
+            for folder in self.project_picker_results(cx) {
+                let index = rows.len();
+                let folder = folder.clone();
+                let key = element_key(&folder.path);
+                let keyboard_path = folder.path.clone();
+                rows.push(
+                    project_picker_directory(
+                        format!("desktop-project-dir-{key}"),
+                        folder.name.clone(),
+                        assets::FOLDER_ICON_PATH,
+                        active == Some(index),
                     )
-                    .text_size(px(PROJECT_PICKER_LABEL_TEXT_SIZE_PX))
-                    .font_family(theme::UI_SMALL_FONT_FAMILY)
-                    .text_color(theme::rambutan_400())
-                    .tab_index(0)
-                    .role(Role::Button)
-                    .aria_label(format!("Open folder {}", dir.name))
-                    .border_1()
-                    .border_color(gpui::transparent_black())
-                    .focus_visible(|el| el.border_color(theme::persimmon_400()))
-                    .cursor_pointer()
-                    .hover(|el| {
-                        el.bg(theme::longan_800().opacity(PROJECT_PICKER_ROW_HOVER_BG_OPACITY))
-                            .text_color(theme::rambutan_200())
-                    })
-                    .on_click(cx.listener(move |this, ev: &ClickEvent, window, cx| {
-                        // Enter/Space already acted on key down.
-                        if ev.is_keyboard() {
+                    .aria_label(format!("Open folder {}", folder.name))
+                    .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
+                        if event.is_keyboard() {
                             return;
                         }
-                        if ev.click_count() == 2 {
+                        cx.stop_propagation();
+                        if event.click_count() == 2 && !this.clone_editor.open {
                             this.select_project_location(
-                                select_path.clone(),
-                                select_name.clone(),
+                                folder.path.clone(),
+                                folder.name.clone(),
                                 window,
                                 cx,
                             );
                         } else {
-                            this.load_project_directory(Some(browse_path.clone()), cx);
+                            this.browse_project_folder(&folder.path, window, cx);
                         }
                     }))
                     .on_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {
-                        if is_web_button_activation_key(event.keystroke.key.as_str()) {
+                        if is_web_button_activation_key(&event.keystroke.key) {
                             window.prevent_default();
                             cx.stop_propagation();
-                            this.load_project_directory(Some(browse_path_for_key.clone()), cx);
+                            this.browse_project_folder(&keyboard_path, window, cx);
                         }
                     }))
-                    .child(
-                        svg()
-                            .path(assets::FOLDER_ICON_PATH)
-                            .size(px(PROJECT_PICKER_ICON_SIZE_PX))
-                            .text_color(theme::rambutan_500())
-                            .flex_shrink_0(),
-                    )
-                    .child(div().min_w_0().flex_1().truncate().child(dir.name.clone()))
                     .into_any_element(),
-            );
+                );
+            }
         }
-        if self.project_picker_dirs.is_empty() && self.project_picker_error.is_none() {
-            directory_rows.push(
-                div()
-                    .px(px(PROJECT_PICKER_EMPTY_X_PADDING_PX))
-                    .py(px(PROJECT_PICKER_EMPTY_Y_PADDING_PX))
-                    .text_center()
-                    .font_family(
-                        crate::theme::FontFace::Interface
-                            .with_default(PROJECT_PICKER_LABEL_FONT_FAMILY),
-                    )
-                    .text_size(px(PROJECT_PICKER_LABEL_TEXT_SIZE_PX))
-                    .font_family(theme::UI_SMALL_FONT_FAMILY)
-                    .text_color(theme::rambutan_500())
-                    .child("No subdirectories")
-                    .into_any_element(),
-            );
-        }
+        let error = self.project_picker_error.clone();
+        let empty = rows.is_empty();
+        div()
+            .id("desktop-project-directory-list")
+            .min_h_0()
+            .overflow_y_scroll()
+            .track_scroll(&self.project_picker_scroll)
+            .px_2()
+            .py_1()
+            .when(!empty, |el| {
+                el.child(project_picker_group("Directories")).children(rows)
+            })
+            .when(empty, |el| {
+                let status = error.clone().unwrap_or_else(|| {
+                    if self.project_picker_loading {
+                        "Loading folders…".into()
+                    } else if self.project_picker_selecting {
+                        "Opening folder…".into()
+                    } else if self.project_picker_creates_folder(cx) {
+                        "Enter creates this folder and adds it as a project.".into()
+                    } else {
+                        "No matching folders".into()
+                    }
+                });
+                el.child(
+                    div()
+                        .px_2()
+                        .py_4()
+                        .text_size(px(12.))
+                        .text_color(if error.is_some() {
+                            theme::lychee_400()
+                        } else {
+                            theme::rambutan_500()
+                        })
+                        .child(status),
+                )
+            })
+            .vertical_scrollbar(&self.project_picker_scroll)
+            .into_any_element()
+    }
 
+    fn render_project_picker_footer(&self, cx: &Context<'_, Self>) -> AnyElement {
+        let native_label = if cfg!(target_os = "macos") {
+            "Open in Finder"
+        } else {
+            "Browse folders…"
+        };
+        let native = web_button(
+            "desktop-project-picker-native",
+            WebButtonVariant::Ghost,
+            WebButtonSize::Small,
+            ButtonState::disabled_if(
+                self.project_picker_native_task.is_some()
+                    || self.project_picker_selecting
+                    || self.clone_editor.is_running(),
+            ),
+        )
+        .debug_selector(|| "desktop-project-picker-native".into())
+        .aria_label(native_label)
+        .flex_shrink_0()
+        .child(native_label);
+        let close = div()
+            .id("desktop-project-cancel")
+            .debug_selector(|| "desktop-project-cancel".into())
+            .role(Role::Button)
+            .aria_label("Close project picker")
+            .tab_index(0)
+            .cursor_pointer()
+            .rounded(px(2.))
+            .hover(|el| el.text_color(theme::rambutan_200()))
+            .focus_visible(|el| el.bg(theme::longan_700()).text_color(theme::rambutan_100()))
+            .child(palette_footer_hint("esc", "close"));
+        let dismiss = if self.has_palette_back() {
+            self.palette_back_button("desktop-project-cancel", cx)
+        } else {
+            on_press_view(close, cx, |this, window, cx| {
+                this.dismiss_palette_surface(window, cx)
+            })
+        };
+
+        palette_footer(
+            palette_navigation_hints(),
+            div()
+                .flex()
+                .items_center()
+                .gap_2()
+                .when(!self.project_picker_show_sources, |el| {
+                    el.child(on_press_view(native, cx, |this, window, cx| {
+                        this.pick_project_with_system_dialog(window, cx);
+                    }))
+                })
+                .child(dismiss),
+        )
+        .into_any_element()
+    }
+
+    pub(super) fn render_project_picker(
+        &self,
+        window: &Window,
+        cx: &Context<'_, Self>,
+    ) -> AnyElement {
+        let content = if self.project_picker_show_sources {
+            self.render_project_picker_sources(cx)
+        } else {
+            div()
+                .flex()
+                .flex_col()
+                .min_h_0()
+                .child(self.render_project_picker_path(cx))
+                .when(self.clone_editor.open, |el| {
+                    el.child(self.clone_project_controls(cx))
+                })
+                .when_some(self.project_picker_start_warning.clone(), |el, warning| {
+                    el.child(
+                        div()
+                            .px_3()
+                            .py_1()
+                            .text_size(px(12.))
+                            .text_color(theme::rambutan_400())
+                            .child(warning),
+                    )
+                })
+                .child(self.render_project_picker_directories(cx))
+                .into_any_element()
+        };
         let title = match self.palette_picker_page() {
             Some(PalettePickerPage::Project) => NEW_PROJECT_LABEL,
             Some(PalettePickerPage::Thread) => "New thread",
             None => "Choose project folder",
         };
-        bruhs_ui::dialog::dialog_backdrop(
-            "desktop-project-picker-overlay",
-            bruhs_ui::dialog::DialogPlacement::Centered,
-        )
-        .debug_selector(|| "desktop-project-picker-overlay".to_string())
-        .on_click(cx.listener(|this, _ev, window, cx| this.dismiss_palette_surface(window, cx)))
-        .child(
-            bruhs_ui::dialog::dialog_panel(
-                "desktop-project-picker-dialog",
-                title,
-                Role::Dialog,
-                cx,
-            )
-            .debug_selector(|| "desktop-project-picker-dialog".to_string())
-            .w(px(DESKTOP_DIALOG_LG_WIDTH_PX))
-            .max_h(modal_ui::dialog_max_height(window))
-            .font_family(
-                crate::theme::FontFace::Interface.with_default(PROJECT_PICKER_BODY_FONT_FAMILY),
-            )
-            .track_focus(&self.modal_start_focus_handle)
-            .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
-                this.trap_modal_tab_focus(event, window, cx);
-            }))
-            .on_click(cx.listener(|_this, _ev, _window, cx| {
-                cx.stop_propagation();
-            }))
+        bruhs_ui::dialog::dialog_backdrop("desktop-project-picker-overlay")
+            .debug_selector(|| "desktop-project-picker-overlay".to_owned())
+            .on_click(cx.listener(|this, _, window, cx| this.dismiss_palette_surface(window, cx)))
             .child(
-                div()
-                    .flex_shrink_0()
-                    .px(px(PROJECT_PICKER_HEADER_X_PADDING_PX))
-                    .py(px(PROJECT_PICKER_HEADER_Y_PADDING_PX))
-                    .border_b_1()
-                    .border_color(theme::longan_800())
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .gap(px(PROJECT_PICKER_HEADER_GAP_PX))
-                    .child(
-                        div()
-                            .min_w_0()
-                            .flex_1()
-                            .child(
-                                div()
-                                    .font_family(
-                                        crate::theme::FontFace::Interface
-                                            .with_default(PROJECT_PICKER_LABEL_FONT_FAMILY),
-                                    )
-                                    .text_size(px(PROJECT_PICKER_LABEL_TEXT_SIZE_PX))
-                                    .font_family(theme::UI_SMALL_FONT_FAMILY)
-                                    .font_weight(FontWeight::MEDIUM)
-                                    .text_color(theme::rambutan_200())
-                                    .child(title),
-                            )
-                            .when(has_current_path, |el| {
-                                el.child(
-                                    div()
-                                        .mt(px(PROJECT_PICKER_PATH_TOP_MARGIN_PX))
-                                        .truncate()
-                                        .text_size(px(PROJECT_PICKER_LABEL_TEXT_SIZE_PX))
-                                        .font_family(theme::UI_SMALL_FONT_FAMILY)
-                                        .font_family(
-                                            crate::theme::FontFace::Code
-                                                .with_default(PROJECT_PICKER_PATH_FONT_FAMILY),
-                                        )
-                                        .text_color(theme::rambutan_500())
-                                        .child(header_path.clone()),
-                                )
-                            }),
-                    )
-                    .when(
-                        has_current_path && self.clone_editor.linked_prompt.is_none(),
-                        |el| {
-                            el.child(
-                                div()
-                                    .id("desktop-project-select-current")
-                                    .debug_selector(|| "desktop-project-select-current".to_string())
-                                    .ml(px(PROJECT_PICKER_SELECT_MARGIN_LEFT_PX))
-                                    .flex_shrink_0()
-                                    .rounded(px(PROJECT_PICKER_ROW_RADIUS_PX))
-                                    .bg(theme::rambutan_500()
-                                        .opacity(PROJECT_PICKER_SELECT_BG_OPACITY))
-                                    .px(px(PROJECT_PICKER_SELECT_X_PADDING_PX))
-                                    .py(px(PROJECT_PICKER_SELECT_Y_PADDING_PX))
-                                    .font_family(
-                                        crate::theme::FontFace::Interface
-                                            .with_default(PROJECT_PICKER_LABEL_FONT_FAMILY),
-                                    )
-                                    .text_size(px(PROJECT_PICKER_LABEL_TEXT_SIZE_PX))
-                                    .font_family(theme::UI_SMALL_FONT_FAMILY)
-                                    .font_weight(FontWeight::MEDIUM)
-                                    .text_color(theme::rambutan_300())
-                                    .tab_index(0)
-                                    .role(Role::Button)
-                                    .aria_label("Select this folder")
-                                    .border_1()
-                                    .border_color(gpui::transparent_black())
-                                    .focus_visible(|el| el.border_color(theme::persimmon_400()))
-                                    .cursor_pointer()
-                                    .hover(|el| {
-                                        el.bg(theme::rambutan_500()
-                                            .opacity(PROJECT_PICKER_SELECT_HOVER_BG_OPACITY))
-                                    })
-                                    .map(|el| {
-                                        on_press_view(el, cx, move |this, window, cx| {
-                                            this.select_project_location(
-                                                select_current_path.clone(),
-                                                select_current_name.clone(),
-                                                window,
-                                                cx,
-                                            );
-                                        })
-                                    })
-                                    .child("Select this folder"),
-                            )
-                        },
-                    ),
-            )
-            .when(
-                self.palette_picker_page() == Some(PalettePickerPage::Thread)
-                    && self
-                        .active_thread()
-                        .is_some_and(|thread| !thread.project_name.is_empty()),
-                |el| {
-                    el.child(on_press_view(
-                        projectless_option(
-                            "desktop-thread-current-project",
-                            "Current project",
-                            assets::FOLDER_ICON_PATH,
-                        ),
-                        cx,
-                        |this, window, cx| this.new_thread(&NewThread, window, cx),
-                    ))
-                },
-            )
-            .when(
-                !self.project_picker_for_terminal() && has_current_path,
-                |el| el.child(self.clone_project_controls(cx)),
-            )
-            .when(
-                !self.project_picker_for_terminal() && self.clone_editor.linked_prompt.is_none(),
-                |el| {
-                    let general = projectless_option(
-                        "desktop-project-none",
-                        "No project",
-                        assets::MESSAGE_SQUARE_ICON_PATH,
-                    );
-                    let scratch = projectless_option(
-                        "new-scratch-chat",
-                        "New scratch chat",
-                        assets::SQUARE_PEN_ICON_PATH,
-                    )
-                    .tooltip(|window, cx| {
-                        Tooltip::new("Start a new chat in its own folder.").build(window, cx)
-                    });
-                    el.child(on_press_view(general, cx, |this, window, cx| {
-                        this.apply_thread_project(None, window, cx)
-                    }))
-                    .child(on_press_view(scratch, cx, |this, window, cx| {
-                        this.new_scratch_thread(window, cx)
-                    }))
-                },
-            )
-            .when(
-                show_recents && self.clone_editor.linked_prompt.is_none(),
-                |el| {
+                bruhs_ui::dialog::dialog_panel(
+                    "desktop-project-picker-dialog",
+                    title,
+                    Role::Dialog,
+                    cx,
+                )
+                .debug_selector(|| "desktop-project-picker-dialog".to_owned())
+                .w(px(DESKTOP_DIALOG_LG_WIDTH_PX))
+                .max_h(modal_ui::dialog_max_height(window).min(px(420.)))
+                .track_focus(&self.modal_start_focus_handle)
+                .on_action(cx.listener(|this, _: &bruhs_ui::root::Tab, window, cx| {
+                    this.step_modal_focus(false, window, cx);
+                }))
+                .on_action(
+                    cx.listener(|this, _: &bruhs_ui::root::TabPrev, window, cx| {
+                        this.step_modal_focus(true, window, cx);
+                    }),
+                )
+                .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                    let key = event.keystroke.key.as_str();
+                    if this.project_picker_show_sources
+                        && event.keystroke.modifiers == Modifiers::default()
+                        && matches!(key, "up" | "down")
+                    {
+                        this.step_modal_focus(key == "up", window, cx);
+                        window.prevent_default();
+                        cx.stop_propagation();
+                        return;
+                    }
+                    this.trap_modal_tab_focus(event, window, cx);
+                }))
+                .on_click(cx.listener(|_, _, _, cx| cx.stop_propagation()))
+                .when(self.palette_picker_page().is_some(), |el| {
                     el.child(
                         div()
+                            .flex_shrink_0()
+                            .px_4()
+                            .py_3()
                             .border_b_1()
-                            .border_color(
-                                theme::longan_800().opacity(PROJECT_PICKER_RECENTS_BORDER_OPACITY),
-                            )
-                            .px(px(PROJECT_PICKER_RECENTS_X_PADDING_PX))
-                            .py(px(PROJECT_PICKER_RECENTS_Y_PADDING_PX))
-                            .flex()
-                            .flex_col()
-                            .gap(px(PROJECT_PICKER_RECENTS_GAP_PX))
-                            .child(
-                                div()
-                                    .mb(px(PROJECT_PICKER_RECENTS_LABEL_BOTTOM_MARGIN_PX))
-                                    .font_family(
-                                        crate::theme::FontFace::Interface
-                                            .with_default(PROJECT_PICKER_BODY_FONT_FAMILY),
-                                    )
-                                    .text_size(px(PROJECT_PICKER_SECTION_TEXT_SIZE_PX))
-                                    .font_weight(FontWeight::MEDIUM)
-                                    .text_color(theme::rambutan_500())
-                                    .child("PROJECTS"),
-                            )
-                            .child(
-                                div()
-                                    .id("desktop-project-list")
-                                    .max_h(px(132.))
-                                    .min_h_0()
-                                    .overflow_y_scroll()
-                                    .children(recent_rows),
-                            ),
+                            .border_color(theme::longan_800())
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_size(px(13.))
+                            .child(title),
                     )
-                },
+                })
+                .child(content)
+                .child(self.render_project_picker_footer(cx))
+                .child(self.render_modal_focus_sentinel()),
             )
-            .child(
-                div()
-                    .id("desktop-project-directory-list")
-                    .max_h(px(PROJECT_PICKER_CONTENT_MAX_HEIGHT_PX))
-                    .min_h_0()
-                    .overflow_y_scroll()
-                    .track_scroll(&self.project_picker_scroll)
-                    .when_some(
-                        self.project_picker_error
-                            .clone()
-                            .or_else(|| self.project_picker_start_warning.clone()),
-                        |el, error| {
-                            el.child(
-                                div()
-                                    .px(px(PROJECT_PICKER_EMPTY_X_PADDING_PX))
-                                    .py(px(PROJECT_PICKER_EMPTY_Y_PADDING_PX))
-                                    .text_center()
-                                    .font_family(
-                                        crate::theme::FontFace::Interface
-                                            .with_default(PROJECT_PICKER_LABEL_FONT_FAMILY),
-                                    )
-                                    .text_size(px(PROJECT_PICKER_LABEL_TEXT_SIZE_PX))
-                                    .font_family(theme::UI_SMALL_FONT_FAMILY)
-                                    .text_color(theme::lychee_400())
-                                    .child(error),
-                            )
-                        },
-                    )
-                    .when(self.project_picker_error.is_none(), |el| {
-                        el.child(
-                            div()
-                                .py(px(PROJECT_PICKER_LIST_Y_PADDING_PX))
-                                .children(directory_rows),
-                        )
-                    })
-                    .vertical_scrollbar(&self.project_picker_scroll),
-            )
-            .child(
-                palette_footer(
-                    div().child("Click to browse, double click to select"),
-                    if self.has_palette_back() {
-                        self.palette_back_button("desktop-project-cancel", cx)
-                    } else {
-                        on_press_view(
-                            div()
-                                .id("desktop-project-cancel")
-                                .debug_selector(|| "desktop-project-cancel".into())
-                                .tab_index(0)
-                                .role(Role::Button)
-                                .aria_label("Close project picker")
-                                .cursor_pointer()
-                                .focus_visible(|el| el.text_color(theme::persimmon_400()))
-                                .child(palette_footer_hint("esc", "close")),
-                            cx,
-                            |this, window, cx| this.dismiss_palette_surface(window, cx),
-                        )
-                    },
-                )
-                .when(!self.has_palette_back(), |footer| {
-                    footer
-                        .px(px(PROJECT_PICKER_FOOTER_X_PADDING_PX))
-                        .py(px(PROJECT_PICKER_FOOTER_Y_PADDING_PX))
-                        .gap(px(PROJECT_PICKER_FOOTER_GAP_PX))
-                        .text_size(px(PROJECT_PICKER_FOOTER_TEXT_SIZE_PX))
-                        .border_color(
-                            theme::longan_800().opacity(PROJECT_PICKER_FOOTER_BORDER_OPACITY),
-                        )
-                }),
-            )
-            .child(self.render_modal_focus_sentinel()),
-        )
-        .into_any_element()
+            .into_any_element()
     }
+}
+
+fn project_picker_icon(path: &'static str) -> Svg {
+    svg()
+        .path(path)
+        .size(px(16.))
+        .flex_shrink_0()
+        .text_color(theme::rambutan_400())
+}
+
+fn project_picker_group(label: &'static str) -> Div {
+    div()
+        .px_2()
+        .py_1()
+        .text_size(px(11.))
+        .text_color(theme::rambutan_500())
+        .child(label)
+}
+
+fn project_picker_directory(
+    id: impl Into<SharedString>,
+    label: impl Into<SharedString>,
+    icon: &'static str,
+    highlighted: bool,
+) -> Stateful<Div> {
+    bruhs_ui::card::menu_row(id, icon, label, ButtonState::Enabled)
+        .h(px(32.))
+        .when(highlighted, |el| {
+            el.bg(theme::longan_700()).text_color(theme::rambutan_100())
+        })
 }

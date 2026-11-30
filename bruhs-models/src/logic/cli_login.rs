@@ -144,13 +144,13 @@ impl CliSetupStep {
 
     pub fn detail(self, setup: CliSetup, terminal_location: &str) -> String {
         match self {
-            Self::Install => format!("Terminal runs {terminal_location}. Press Enter to install, then check again. If it’s already installed, check PATH."),
+            Self::Install => format!("Press Enter in Terminal {terminal_location} to install. If it’s already installed, check PATH."),
             Self::SignIn => "Connect your account to start chatting.".into(),
             Self::SigningIn => "Complete sign-in in the browser opened by the CLI.".into(),
             Self::SignInIncomplete => format!("Run this in a terminal {terminal_location}, then check again."),
             Self::InstallGuide => format!("Use the install guide to install the CLI {terminal_location}, then check again."),
             Self::TerminalSetup if setup.provider == AgentProvider::OpenCode => "Connect a provider in Terminal, or configure a local model in OpenCode. Then check again.".into(),
-            Self::TerminalSetup => format!("Complete sign-in in Terminal {terminal_location}, then check again."),
+            Self::TerminalSetup => format!("Sign in from Terminal {terminal_location}, then check again."),
             Self::ConfigureAcp => "Add or enable the agent in provider settings, complete its own sign-in, then check again.".into(),
             Self::CheckFailed => "Check again to refresh the setup status.".into(),
         }

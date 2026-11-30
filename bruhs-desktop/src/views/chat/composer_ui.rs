@@ -3,8 +3,8 @@
 //! `project / title` breadcrumb with the panel toggles, the "What should we
 //! build in …?" heading, the rounded composer with model / access-mode /
 //! Build / Stash chips and the persimmon send button, the project + branch
-//! context strip under it, and the `/ commands · @ files · ⌘K palette`
-//! hints. Sizes are the web's Tailwind values in px.
+//! context strip under it.
+//! Sizes are the web's Tailwind values in px.
 
 use bruhs_ui::input::{Input, Textarea, TextareaState};
 use bruhs_ui::scroll::ScrollableElement as _;
@@ -66,10 +66,8 @@ pub const CHAT_COMPOSER_RADIUS_PX: f32 = 16.0;
 pub const CHAT_COMPOSER_RING_OPACITY: f32 = 0.12;
 /// Web `focus-within:inset-ring-persimmon-400/50` on the composer surface.
 pub const CHAT_COMPOSER_FOCUS_RING_OPACITY: f32 = 0.50;
-pub const CHAT_COMPOSER_INPUT_X_PADDING_PX: f32 = 14.0;
-pub const CHAT_COMPOSER_INPUT_TOP_PADDING_PX: f32 = 12.0;
-/// Web `pb-1`.
-pub const CHAT_COMPOSER_INPUT_BOTTOM_PADDING_PX: f32 = 4.0;
+const CHAT_COMPOSER_INPUT_INSET_PX: f32 = 14.0;
+const CHAT_COMPOSER_INPUT_BOTTOM_PADDING_PX: f32 = 2.0;
 /// The composer surface's border. The web rings it with an inset ring, which
 /// takes no space, so the field's padding gives this back.
 const CHAT_COMPOSER_SURFACE_BORDER_PX: f32 = 1.0;
@@ -81,10 +79,6 @@ pub const CHAT_COMPOSER_PAGE_X_PADDING_PX: f32 = 20.0;
 pub const CHAT_COMPOSER_BOTTOM_PADDING_PX: f32 = 12.0;
 pub const CHAT_HERO_TEXT_SIZE_PX: f32 = 20.0;
 pub const CHAT_HERO_BOTTOM_MARGIN_PX: f32 = 24.0;
-pub const CHAT_HINTS_TOP_MARGIN_PX: f32 = 16.0;
-pub const CHAT_HINTS_TEXT_SIZE_PX: f32 = 12.0;
-pub const CHAT_KBD_HEIGHT_PX: f32 = 20.0;
-pub const CHAT_KBD_MIN_WIDTH_PX: f32 = 20.0;
 
 // Chips (web composer actions: `h-control rounded-grape text-label-sm`).
 pub const CHIP_HEIGHT_PX: f32 = theme::CONTROL_PX;
@@ -134,7 +128,7 @@ pub const STASH_PREVIEW_CHARS: usize = 80;
 pub const CHAT_INPUT_PLACEHOLDER: &str = bruhs_models::logic::commands::COMPOSER_PLACEHOLDER;
 pub const CHAT_HERO_PROJECT_PREFIX: &str = "What should we build in ";
 pub const CHAT_HERO_PROJECT_SUFFIX: &str = "?";
-pub const CHAT_HERO_GENERAL: &str = "What's on your mind?";
+pub const CHAT_HERO_GENERAL: &str = "What should we build?";
 pub const CHAT_STASH_EMPTY: &str = "No saved prompts";
 /// Web `DictationButton`'s idle status line.
 pub const CHAT_DICTATION_HINT: &str =
@@ -617,17 +611,16 @@ pub(crate) fn composer_surface(focused: bool) -> Stateful<Div> {
 }
 
 pub(crate) fn composer_textarea(input: &Entity<TextareaState>, label: &'static str) -> Textarea {
+    let inset = px(CHAT_COMPOSER_INPUT_INSET_PX - CHAT_COMPOSER_SURFACE_BORDER_PX);
     Textarea::new(input)
         .aria_label(label)
         .appearance(false)
-        // Web `px-3 pt-2.5 pb-1`, inside the textarea: text
-        // scrolls through it and the scrollbar stays clear of
-        // the text.
+        // Web `px-3.5 pt-3.5 pb-0.5`. Padding scrolls with the text.
         .editor_padding(Edges {
-            top: px(CHAT_COMPOSER_INPUT_TOP_PADDING_PX - CHAT_COMPOSER_SURFACE_BORDER_PX),
-            right: px(CHAT_COMPOSER_INPUT_X_PADDING_PX - CHAT_COMPOSER_SURFACE_BORDER_PX),
+            top: inset,
+            right: inset,
             bottom: px(CHAT_COMPOSER_INPUT_BOTTOM_PADDING_PX),
-            left: px(CHAT_COMPOSER_INPUT_X_PADDING_PX - CHAT_COMPOSER_SURFACE_BORDER_PX),
+            left: inset,
         })
         .bordered(false)
         .focus_bordered(false)
@@ -1058,7 +1051,7 @@ impl ChatView {
             })
     }
 
-    /// Heading + composer + context strip (+ hints on an empty thread).
+    /// Heading, composer, and context strip for the current thread.
     pub(super) fn render_composer_block(
         &self,
         placement: ComposerPlacement,
@@ -1086,39 +1079,81 @@ impl ChatView {
             .children(self.render_linked_prompt_banner(cx))
             .child(self.render_composer_surface(window, cx))
             .children(self.render_context_strip(window, cx))
-            .when(hero, |el| el.child(self.render_hints()))
             .into_any_element()
     }
 
     fn render_hero_heading(&self, cx: &Context<'_, Self>) -> AnyElement {
-        let row = composer_hero_heading();
-        match self.breadcrumb_project() {
-            Some(name) => row
-                .child(div().flex_shrink_0().child(CHAT_HERO_PROJECT_PREFIX))
-                .child(
-                    div()
-                        .id("chat-hero-project")
-                        .debug_selector(|| "desktop-chat-hero-project".to_string())
-                        .min_w_0()
-                        .truncate()
-                        .border_b_1()
-                        .border_color(theme::rambutan_500().opacity(0.6))
-                        .hover(|el| el.border_color(theme::rambutan_300()))
-                        .tab_index(0)
-                        .role(Role::Button)
-                        .aria_label("Change project")
-                        .focus_visible(|el| el.border_color(theme::persimmon_400()))
-                        .cursor_pointer()
-                        .on_click(cx.listener(|_this, _ev, _window, cx| {
-                            cx.stop_propagation();
-                            cx.emit(ChatViewEvent::OpenProjectPicker);
-                        }))
-                        .child(name),
-                )
-                .child(div().flex_shrink_0().child(CHAT_HERO_PROJECT_SUFFIX))
-                .into_any_element(),
-            None => row.child(CHAT_HERO_GENERAL).into_any_element(),
-        }
+        let project = self.breadcrumb_project();
+        let heading = composer_hero_heading()
+            .mb_0()
+            .when_some(project.clone(), |row, name| {
+                row.child(div().flex_shrink_0().child(CHAT_HERO_PROJECT_PREFIX))
+                    .child(on_press_view(
+                        div()
+                            .id("chat-hero-project")
+                            .debug_selector(|| "desktop-chat-hero-project".to_string())
+                            .min_w_0()
+                            .truncate()
+                            .border_b_1()
+                            .border_color(theme::rambutan_500().opacity(0.6))
+                            .hover(|el| el.border_color(theme::rambutan_300()))
+                            .tab_index(0)
+                            .role(Role::Button)
+                            .aria_label(format!("Change project, {name}"))
+                            .focus_visible(|el| el.border_color(theme::persimmon_400()))
+                            .cursor_pointer()
+                            .child(name),
+                        cx,
+                        |_, _, cx| cx.emit(ChatViewEvent::OpenProjectPicker),
+                    ))
+                    .child(div().flex_shrink_0().child(CHAT_HERO_PROJECT_SUFFIX))
+            })
+            .when(project.is_none(), |row| row.child(CHAT_HERO_GENERAL));
+        let clear_project = project.is_some();
+        let (label, selector) = if clear_project {
+            ("or start without a project", "desktop-chat-hero-no-project")
+        } else {
+            ("Choose a project", "desktop-chat-hero-choose-project")
+        };
+        div()
+            .mb(px(CHAT_HERO_BOTTOM_MARGIN_PX))
+            .flex()
+            .flex_col()
+            .items_center()
+            .gap_1()
+            .child(heading)
+            .child(on_press_view(
+                div()
+                    .id(selector)
+                    .debug_selector(move || selector.into())
+                    .role(Role::Button)
+                    .aria_label(if clear_project {
+                        "Start without a project"
+                    } else {
+                        label
+                    })
+                    .tab_index(0)
+                    .rounded(px(4.))
+                    .border_1()
+                    .border_color(gpui::transparent_black())
+                    .focus_visible(|el| el.border_color(theme::persimmon_400()))
+                    .cursor_pointer()
+                    .px_2()
+                    .py_1()
+                    .text_size(px(13.))
+                    .text_color(theme::rambutan_400())
+                    .hover(|el| el.text_color(theme::rambutan_100()).underline())
+                    .child(label),
+                cx,
+                move |_, _, cx| {
+                    cx.emit(if clear_project {
+                        ChatViewEvent::ClearProject
+                    } else {
+                        ChatViewEvent::OpenProjectPicker
+                    });
+                },
+            ))
+            .into_any_element()
     }
 
     /// The rounded surface: input on top, chips + send below, menus floated
@@ -1354,10 +1389,6 @@ impl ChatView {
                     .tab_index(composer_input_tab_index_like_web(self.is_streaming)),
             )
             .when(
-                self.dictation.active() || self.dictation.error.is_some(),
-                |el| el.child(self.render_dictation_status(cx)),
-            )
-            .when(
                 self.input_state.read(cx).inline_completion_text().is_some(),
                 |el| {
                     el.child(
@@ -1534,11 +1565,13 @@ impl ChatView {
         let trigger_bounds = self.composer_options_trigger_bounds.clone();
         let view_id = cx.entity_id();
         let stash_count = self.stash.len();
-        let dictation_active = self.dictation.active();
+        let recording = self.dictation.recording();
         let dictation_off =
             self.dictation_prefs.destination == crate::voice_capture::Destination::Off;
-        let dictation_tip = if dictation_active {
+        let dictation_tip = if recording {
             "Stop dictation"
+        } else if self.dictation.active() {
+            "Dictation in progress"
         } else {
             self.dictation_prefs.destination.action()
         };
@@ -1771,21 +1804,19 @@ impl ChatView {
                             dictation_tip,
                             assets::MIC_ICON_PATH,
                             move |this, _, cx| {
-                                if this.dictation.active() {
-                                    this.stop_dictation(cx);
-                                } else if this.dictation_prefs.destination
+                                if this.dictation_prefs.destination
                                     != crate::voice_capture::Destination::Off
                                 {
-                                    this.start_dictation(cx);
+                                    this.begin_dictation_shortcut(cx);
                                 }
                             },
                             cx,
                         )
-                        .when(dictation_active, |el| {
+                        .when(recording, |el| {
                             el.bg(theme::lychee_500().opacity(0.20))
                                 .text_color(theme::lychee_300())
                         })
-                        .when(dictation_off && !dictation_active, |el| el.opacity(0.45)),
+                        .when(dictation_off, |el| el.opacity(0.45)),
                     )
                     .when(separate_stop, |el| el.child(self.render_stop_button(cx)))
                     .child(self.render_send_button(cx)),
@@ -1918,66 +1949,6 @@ impl ChatView {
         }
     }
 
-    fn composer_option(
-        &self,
-        id: SharedString,
-        selector: SharedString,
-        label: &'static str,
-        selected: Option<bool>,
-        action: impl Fn(&mut Self, &mut Window, &mut Context<'_, Self>) + Clone + 'static,
-        cx: &Context<'_, Self>,
-    ) -> AnyElement {
-        div()
-            .id(id)
-            .debug_selector(move || selector.to_string())
-            .min_h(px(32.0))
-            .px_2()
-            .py_1()
-            .rounded(px(6.0))
-            .border_1()
-            .border_color(hsla(0.0, 0.0, 0.0, 0.0))
-            .flex()
-            .items_center()
-            .justify_center()
-            .gap_1()
-            .text_size(px(12.0))
-            .font_family(theme::UI_SMALL_FONT_FAMILY)
-            .text_color(theme::rambutan_200())
-            .when(selected == Some(true), |el| {
-                el.bg(theme::longan_700()).text_color(theme::rambutan_100())
-            })
-            .hover(|el| {
-                el.bg(theme::longan_700().opacity(0.65))
-                    .text_color(theme::rambutan_100())
-            })
-            .tab_index(0)
-            .role(Role::Button)
-            .aria_label(label)
-            .when_some(selected, |el, selected| {
-                el.aria_toggled(if selected {
-                    Toggled::True
-                } else {
-                    Toggled::False
-                })
-            })
-            .focus_visible(|el| el.border_color(theme::persimmon_400()))
-            .cursor_pointer()
-            .map(|el| on_press_view(el, cx, move |this, window, cx| action(this, window, cx)))
-            .when(label == CHAT_BUILD_LABEL, |el| {
-                el.child(icon(assets::BOT_ICON_PATH, 14.0, theme::rambutan_400()))
-            })
-            .when(label == CHAT_PLAN_LABEL, |el| {
-                el.child(icon(
-                    assets::CLIPBOARD_LIST_ICON_PATH,
-                    14.0,
-                    theme::rambutan_400(),
-                ))
-            })
-            .child(label)
-            .into_any_element()
-    }
-
-    /// Run `action` on a click or on Enter or Space.
     fn panel_activation(
         &self,
         control: Stateful<Div>,
@@ -2331,95 +2302,6 @@ impl ChatView {
             .into_any_element()
     }
 
-    fn render_dictation_status(&self, cx: &Context<'_, Self>) -> AnyElement {
-        let cleaning = matches!(
-            self.dictation.phase,
-            super::dictation::DictationPhase::Cleaning(_)
-        );
-        let recording = self.dictation.recording();
-        div()
-            .id("desktop-dictation-status")
-            .px_3()
-            .py_2()
-            .flex()
-            .flex_col()
-            .gap_1()
-            .when(self.dictation.active(), |el| {
-                el.child(
-                    div()
-                        .flex()
-                        .flex_wrap()
-                        .items_center()
-                        .gap_2()
-                        .child(
-                            div()
-                                .text_size(px(12.0))
-                                .text_color(theme::rambutan_300())
-                                .child(if recording {
-                                    "Recording microphone"
-                                } else if cleaning {
-                                    "Cleaning up transcript"
-                                } else {
-                                    "Transcribing recording"
-                                }),
-                        )
-                        .when(recording, |el| {
-                            el.child(self.composer_option(
-                                "dictation-stop".into(),
-                                "desktop-dictation-stop".into(),
-                                "Stop and insert",
-                                None,
-                                |this, _, cx| this.stop_dictation(cx),
-                                cx,
-                            ))
-                        })
-                        .when(cleaning, |el| {
-                            el.child(self.composer_option(
-                                "dictation-skip-cleanup".into(),
-                                "desktop-dictation-skip-cleanup".into(),
-                                "Skip cleanup",
-                                None,
-                                |this, _, cx| this.skip_dictation_cleanup(cx),
-                                cx,
-                            ))
-                        })
-                        .child(self.composer_option(
-                            "dictation-cancel".into(),
-                            "desktop-dictation-cancel".into(),
-                            "Cancel dictation",
-                            None,
-                            |this, _, cx| this.cancel_dictation(cx),
-                            cx,
-                        )),
-                )
-            })
-            .when(
-                self.dictation.active() && !self.dictation.preview.is_empty(),
-                |el| {
-                    el.child(
-                        div()
-                            .id("dictation-live-preview")
-                            .role(Role::Status)
-                            .aria_label("Live transcript")
-                            .text_size(px(13.))
-                            .text_color(theme::rambutan_300())
-                            .child(self.dictation.preview.clone()),
-                    )
-                },
-            )
-            .when_some(self.dictation.error.clone(), |el, error| {
-                el.child(
-                    div()
-                        .id("desktop-dictation-error")
-                        .role(Role::Alert)
-                        .text_size(px(12.0))
-                        .text_color(theme::lychee_300())
-                        .child(error),
-                )
-            })
-            .into_any_element()
-    }
-
     /// The thread goal stays until `/goal clear`. There is no progress percent.
     fn render_goal_row(&self) -> Option<AnyElement> {
         let goal = self.goal.as_ref()?;
@@ -2615,7 +2497,7 @@ impl ChatView {
             return Some(
                 div()
                     .id("message-limit")
-                    .px(px(CHAT_COMPOSER_INPUT_X_PADDING_PX))
+                    .px(px(CHAT_COMPOSER_INPUT_INSET_PX))
                     .pb(px(4.0))
                     .text_size(px(12.0))
                     .font_family(theme::UI_SMALL_FONT_FAMILY)
@@ -2627,7 +2509,7 @@ impl ChatView {
         approaching_message_limit_hint(&draft, extra).map(|hint| {
             div()
                 .id("message-limit-warn")
-                .px(px(CHAT_COMPOSER_INPUT_X_PADDING_PX))
+                .px(px(CHAT_COMPOSER_INPUT_INSET_PX))
                 .pb(px(4.0))
                 .text_size(px(12.0))
                 .font_family(theme::UI_SMALL_FONT_FAMILY)
@@ -2651,7 +2533,7 @@ impl ChatView {
                 .border_b_1()
                 .border_color(theme::blueberry_400().opacity(0.20))
                 .bg(theme::blueberry_500().opacity(0.10))
-                .px(px(CHAT_COMPOSER_INPUT_X_PADDING_PX))
+                .px(px(CHAT_COMPOSER_INPUT_INSET_PX))
                 .py(px(6.0))
                 .text_size(px(12.0))
                 .font_family(theme::UI_SMALL_FONT_FAMILY)
@@ -3644,47 +3526,6 @@ impl ChatView {
                 })
                 .into_any_element(),
         )
-    }
-
-    fn kbd(&self, keys: &'static str) -> AnyElement {
-        div()
-            .h(px(CHAT_KBD_HEIGHT_PX))
-            .min_w(px(CHAT_KBD_MIN_WIDTH_PX))
-            .px(px(6.0))
-            .rounded(px(4.0))
-            .bg(theme::longan_800())
-            .border_1()
-            .border_color(gpui::white().opacity(0.10))
-            .flex()
-            .items_center()
-            .justify_center()
-            .font_family(theme::CODE_FONT_FAMILY)
-            .text_size(px(CHAT_HINTS_TEXT_SIZE_PX))
-            .text_color(theme::rambutan_300())
-            .child(keys)
-            .into_any_element()
-    }
-
-    /// `/ commands · @ files · ⌘K palette` under an empty thread's composer.
-    fn render_hints(&self) -> AnyElement {
-        div()
-            .debug_selector(|| "desktop-chat-hints".to_string())
-            .mt(px(CHAT_HINTS_TOP_MARGIN_PX))
-            .w_full()
-            .flex()
-            .items_center()
-            .justify_center()
-            .gap(px(6.0))
-            .text_size(px(CHAT_HINTS_TEXT_SIZE_PX))
-            .font_family(theme::UI_SMALL_FONT_FAMILY)
-            .text_color(theme::rambutan_500())
-            .child(self.kbd("/"))
-            .child("commands")
-            .child(self.kbd("@"))
-            .child("files")
-            .child(self.kbd("⌘K"))
-            .child("palette")
-            .into_any_element()
     }
 
     fn menu_frame(&self, selector: &'static str, width: f32, label: &'static str) -> Stateful<Div> {

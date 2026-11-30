@@ -3489,29 +3489,16 @@ impl Workspace {
         let width = bruhs_ui::zoom::css_px(window.viewport_size().width);
         let inset = settings_inset(width);
         // The native traffic lights sit above the GPUI overlay in a windowed Mac app.
-        let titlebar_clearance = if cfg!(target_os = "macos") && !window.is_fullscreen() {
-            (theme::APP_HEADER_HEIGHT_PX - inset).max(0.)
+        let vertical_inset = if cfg!(target_os = "macos") && !window.is_fullscreen() {
+            inset.max(theme::APP_HEADER_HEIGHT_PX)
         } else {
-            0.
+            inset
         };
+        let radius = px(bruhs_ui::dialog::DIALOG_RADIUS_PX);
         let cards_width = settings_cards_width(width);
-        div()
-            .absolute()
-            .top_0()
-            .right_0()
-            .bottom_0()
-            .left_0()
-            .occlude()
-            .id("desktop-settings-overlay")
+        bruhs_ui::dialog::dialog_backdrop("desktop-settings-overlay")
             .debug_selector(|| "desktop-settings-overlay".to_string())
-            .w(window.viewport_size().width)
-            .h(window.viewport_size().height)
-            .pt(px(titlebar_clearance))
-            .flex()
-            .flex_col()
-            .items_center()
-            .justify_center()
-            .bg(theme::longan_950().opacity(0.65))
+            .py(px(vertical_inset))
             .on_click(cx.listener(|this, _, _, cx| {
                 this.close_transient_surfaces();
                 cx.notify();
@@ -3530,8 +3517,9 @@ impl Workspace {
                     .aria_label(self.ui_language().text("Settings"))
                     .debug_selector(|| "desktop-settings-dialog".to_string())
                     .theme_dialog("canvas", cx)
-                    .map(|card| {
-                        bruhs_ui::dialog::DialogCorners::Standard.apply(card, &self.blur_scrim)
+                    .rounded(radius)
+                    .when(!matches!(self.overlay, Some(Overlay::UpdateConfirm { .. })), |card| {
+                        card.child(bruhs_ui::dialog::dialog_blur(&self.blur_scrim))
                     })
                     .on_click(|_, _, cx| cx.stop_propagation())
                     .border_1()
@@ -3542,8 +3530,7 @@ impl Workspace {
                             .unwrap_or_else(theme::longan_950),
                     ))
                     .h(px((bruhs_ui::zoom::css_px(window.viewport_size().height)
-                        - 2.0 * inset
-                        - titlebar_clearance)
+                        - 2.0 * vertical_inset)
                         .clamp(1.0, 960.0)))
                     .w(px((width - 2.0 * inset).clamp(1.0, 1280.0)))
                     .min_h_0()

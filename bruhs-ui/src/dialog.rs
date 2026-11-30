@@ -8,7 +8,7 @@ use crate::native_blur::BlurScrimHandle;
 use crate::theme::{self, ActiveTheme};
 use crate::zoom::px;
 use gpui::prelude::*;
-use gpui::{div, relative, App, Div, ElementId, Role, SharedString, Stateful};
+use gpui::{div, relative, App, Div, ElementId, IntoElement, Role, SharedString, Stateful};
 
 mod prompt;
 pub(crate) use prompt::render_prompt;
@@ -17,48 +17,14 @@ pub(crate) use prompt::render_prompt;
 pub const DIALOG_OVERLAY_OPACITY: f32 = 0.70;
 /// Modal card corner radius (`rounded-lychee`).
 pub const DIALOG_RADIUS_PX: f32 = 14.0;
-/// Top padding for top-anchored pickers (`5rem` = 80px).
-pub const DIALOG_TOP_PADDING_PX: f32 = 80.0;
 /// Vertical edge padding for centered modals (`2rem` = 32px).
 pub const DIALOG_EDGE_GAP_PX: f32 = 32.0;
 /// Maximum horizontal share of the window a modal may occupy.
 pub const DIALOG_MAX_WIDTH_RATIO: f32 = 0.92;
 
-/// Where a modal card sits inside its backdrop.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum DialogPlacement {
-    /// Vertically centered with breathing room above and below.
-    Centered,
-    /// Anchored near the top (for pickers/palettes whose list height changes).
-    Top,
-}
-
-/// Corner shape shared by the card and its native backdrop opening.
-#[derive(Clone, Copy, Debug)]
-pub enum DialogCorners {
-    Standard,
-    Rounded(f32),
-    TopRounded(f32),
-}
-
-impl DialogCorners {
-    /// Apply the corners and the matching blur to a custom dialog shell.
-    pub fn apply(self, card: Stateful<Div>, blur: &BlurScrimHandle) -> Stateful<Div> {
-        let (top, bottom) = match self {
-            Self::Standard => (DIALOG_RADIUS_PX, DIALOG_RADIUS_PX),
-            Self::Rounded(radius) => (radius, radius),
-            Self::TopRounded(radius) => (radius, 0.0),
-        };
-        let (top, bottom) = (px(top), px(bottom));
-        card.rounded_t(top)
-            .rounded_b(bottom)
-            .child(blur.backdrop(top, bottom))
-    }
-}
-
-/// Full-window modal scrim that blocks clicks underneath.
-pub fn dialog_backdrop(id: impl Into<ElementId>, placement: DialogPlacement) -> Stateful<Div> {
-    let base = div()
+/// Full-window modal scrim that centers the dialog and blocks clicks underneath.
+pub fn dialog_backdrop(id: impl Into<ElementId>) -> Stateful<Div> {
+    div()
         .absolute()
         .top_0()
         .right_0()
@@ -68,18 +34,16 @@ pub fn dialog_backdrop(id: impl Into<ElementId>, placement: DialogPlacement) -> 
         .id(id)
         .bg(theme::longan_950().opacity(DIALOG_OVERLAY_OPACITY))
         .flex()
-        .justify_center();
-    match placement {
-        DialogPlacement::Centered => base.items_center().py(px(DIALOG_EDGE_GAP_PX)),
-        DialogPlacement::Top => base.items_start().pt(px(DIALOG_TOP_PADDING_PX)),
-    }
+        .items_center()
+        .justify_center()
+        .py(px(DIALOG_EDGE_GAP_PX))
 }
 
 fn centered_dialog_backdrop(id: impl Into<ElementId>) -> Stateful<Div> {
-    dialog_backdrop(id, DialogPlacement::Centered)
+    dialog_backdrop(id)
 }
 
-/// Modal card shell with `role="dialog"` (or `AlertDialog`), modal tone, and `tab_group()`.
+/// Shared modal card with a native backdrop blur.
 pub fn dialog_card(
     id: impl Into<ElementId>,
     aria_label: impl Into<SharedString>,
@@ -87,38 +51,17 @@ pub fn dialog_card(
     blur: &BlurScrimHandle,
     cx: &App,
 ) -> Stateful<Div> {
-    dialog_card_with_corners(id, aria_label, role, DialogCorners::Standard, blur, cx)
-}
-
-/// The shared dialog shell with a custom corner shape, such as a bottom sheet.
-pub fn dialog_card_with_corners(
-    id: impl Into<ElementId>,
-    aria_label: impl Into<SharedString>,
-    role: Role,
-    corners: DialogCorners,
-    blur: &BlurScrimHandle,
-    cx: &App,
-) -> Stateful<Div> {
-    corners.apply(dialog_frame(id, aria_label, role, cx), blur)
+    dialog_panel(id, aria_label, role, cx).child(dialog_blur(blur))
 }
 
 /// Native blur mask for a card with the shared dialog radius.
-pub fn dialog_blur(blur: &BlurScrimHandle) -> impl gpui::IntoElement {
+pub fn dialog_blur(blur: &BlurScrimHandle) -> impl IntoElement {
     let radius = px(DIALOG_RADIUS_PX);
     blur.backdrop(radius, radius)
 }
 
-/// Centered modal card without the platform blur mask.
+/// Modal card shell with `role="dialog"` (or `AlertDialog`), modal tone, and `tab_group()`.
 pub fn dialog_panel(
-    id: impl Into<ElementId>,
-    aria_label: impl Into<SharedString>,
-    role: Role,
-    cx: &App,
-) -> Stateful<Div> {
-    dialog_frame(id, aria_label, role, cx).rounded(px(DIALOG_RADIUS_PX))
-}
-
-fn dialog_frame(
     id: impl Into<ElementId>,
     aria_label: impl Into<SharedString>,
     role: Role,
@@ -129,6 +72,7 @@ fn dialog_frame(
         .role(role)
         .aria_label(aria_label.into())
         .max_w(relative(DIALOG_MAX_WIDTH_RATIO))
+        .rounded(px(DIALOG_RADIUS_PX))
         .border_1()
         .border_color(theme::ring_modal())
         .bg(theme::glass_surface(theme::longan_800()))
@@ -141,7 +85,7 @@ fn dialog_frame(
 
 #[cfg(test)]
 mod tests {
-    use super::{dialog_backdrop, dialog_card, DialogPlacement};
+    use super::{dialog_backdrop, dialog_card};
     use crate::native_blur::BlurScrimHandle;
     use ::core::prelude::v1::test;
     use gpui::{
@@ -155,7 +99,7 @@ mod tests {
     impl Render for Sample {
         fn render(&mut self, _: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
             div().size_full().relative().child(
-                dialog_backdrop("sample-overlay", DialogPlacement::Centered).child(
+                dialog_backdrop("sample-overlay").child(
                     dialog_card("sample-dialog", "Sample", Role::Dialog, &self.0, cx)
                         .debug_selector(|| "sample-dialog".to_owned())
                         .w(gpui::px(420.0))

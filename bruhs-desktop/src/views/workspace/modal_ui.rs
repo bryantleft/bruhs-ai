@@ -3,6 +3,7 @@
 //! modal shell.
 
 use super::*;
+use bruhs_ui::dialog::DIALOG_EDGE_GAP_PX;
 use bruhs_ui::press::on_press_view;
 use bruhs_ui::zoom::px;
 pub(super) const DESKTOP_MODAL_FOCUS_TRAP_KEY: &str = "tab";
@@ -11,24 +12,16 @@ pub(super) const DESKTOP_MODAL_FOCUS_END_TAB_INDEX: isize = 999;
 
 /// Tallest a centered dialog may grow: the window less a gap above and below.
 pub(super) fn dialog_max_height(window: &Window) -> Pixels {
-    (window.viewport_size().height - px(DESKTOP_DIALOG_EDGE_GAP_PX * 2.0)).max(px(0.0))
-}
-
-/// Tallest a top-anchored picker may grow below its anchor.
-pub(super) fn picker_max_height(window: &Window) -> Pixels {
-    (window.viewport_size().height
-        - px(DESKTOP_DIALOG_TOP_PADDING_PX + DESKTOP_DIALOG_BOTTOM_GAP_PX))
-    .max(px(0.0))
+    (window.viewport_size().height - px(DIALOG_EDGE_GAP_PX * 2.0)).max(px(0.0))
 }
 
 /// Height a form dialog takes: its preferred height, or what the window
 /// allows around a centered dialog.
 pub(super) fn form_dialog_height(window: &Window) -> f32 {
-    (bruhs_ui::zoom::css_px(window.viewport_size().height) - DESKTOP_DIALOG_EDGE_GAP_PX * 2.0)
-        .clamp(
-            DESKTOP_DIALOG_MIN_AVAILABLE_HEIGHT_PX,
-            FORM_DIALOG_PREFERRED_HEIGHT_PX,
-        )
+    (bruhs_ui::zoom::css_px(window.viewport_size().height) - DIALOG_EDGE_GAP_PX * 2.0).clamp(
+        DESKTOP_DIALOG_MIN_AVAILABLE_HEIGHT_PX,
+        FORM_DIALOG_PREFERRED_HEIGHT_PX,
+    )
 }
 
 pub(super) const PROJECT_DELETE_LABEL: &str = "Delete project";
@@ -46,6 +39,10 @@ impl Workspace {
         self.clone_editor.open = false;
         self.clone_editor.linked_prompt = None;
         self.project_picker_task = None;
+        self.project_picker_native_task = None;
+        self.project_picker_show_sources = false;
+        self.project_picker_loading = false;
+        self.project_picker_selecting = false;
         self.import_picker.cancel();
     }
 
@@ -304,7 +301,11 @@ impl Workspace {
     /// or project picker it was started from.
     pub(super) fn open_overlay(&mut self, overlay: Overlay) {
         self.palette_back = None;
-        self.details.close();
+        if matches!(overlay, Overlay::UpdateConfirm { .. }) {
+            self.details.close_menu();
+        } else {
+            self.details.close();
+        }
         self.cancel_picker_tasks();
         self.close_sidebar_menus();
         self.modal_scroll.set_offset(Point::default());
@@ -439,6 +440,12 @@ impl Workspace {
             cx.stop_propagation();
             return;
         }
+        if self.top_layer.is_none()
+            && (self.dismiss_update_confirm(window, cx) || self.dismiss_restart_confirm(window, cx))
+        {
+            cx.stop_propagation();
+            return;
+        }
         if self.cancel_sidebar_rename(window, cx) {
             cx.stop_propagation();
             return;
@@ -544,11 +551,7 @@ impl Workspace {
             cx.stop_propagation();
             return;
         }
-        if self.top_layer.is_none()
-            && (self.dismiss_theme_editor(window, cx)
-                || self.dismiss_restart_confirm(window, cx)
-                || self.dismiss_update_confirm(window, cx))
-        {
+        if self.top_layer.is_none() && self.dismiss_theme_editor(window, cx) {
             cx.stop_propagation();
             return;
         }
@@ -899,118 +902,115 @@ impl Workspace {
         // The header carries the dialog's one title; the content does not
         // repeat it (web: the visible heading is the only title).
         let title: SharedString = title.into();
-        bruhs_ui::dialog::dialog_backdrop(
-            "desktop-modal-overlay",
-            bruhs_ui::dialog::DialogPlacement::Centered,
-        )
-        .on_click(cx.listener(|this, _ev, window, cx| {
-            if this.dismiss_theme_editor(window, cx)
-                || this.dismiss_restart_confirm(window, cx)
-                || this.dismiss_update_confirm(window, cx)
-            {
-                return;
-            }
-            this.close_transient_surfaces();
-            cx.notify();
-        }))
-        .child(
-            bruhs_ui::dialog::dialog_card(
-                "desktop-modal-dialog",
-                title.clone(),
-                if matches!(self.overlay, Some(Overlay::RemoveThemeVariants(_))) {
-                    Role::AlertDialog
-                } else {
-                    Role::Dialog
-                },
-                &self.blur_scrim,
-                cx,
-            )
-            .debug_selector(|| "desktop-modal-dialog".to_string())
-            .w(px(width_px))
-            .max_h(dialog_max_height(window))
-            .track_focus(&self.modal_start_focus_handle)
-            .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
-                this.trap_modal_tab_focus(event, window, cx);
-            }))
-            .on_click(cx.listener(|_this, _ev, _window, cx| {
-                cx.stop_propagation();
+        bruhs_ui::dialog::dialog_backdrop("desktop-modal-overlay")
+            .on_click(cx.listener(|this, _ev, window, cx| {
+                if this.dismiss_theme_editor(window, cx)
+                    || this.dismiss_restart_confirm(window, cx)
+                    || this.dismiss_update_confirm(window, cx)
+                {
+                    return;
+                }
+                this.close_transient_surfaces();
+                cx.notify();
             }))
             .child(
-                div()
-                    .flex_shrink_0()
-                    .px(px(DESKTOP_MODAL_HEADER_X_PADDING_PX))
-                    .py(px(DESKTOP_MODAL_HEADER_Y_PADDING_PX))
-                    .border_b_1()
-                    .border_color(theme::longan_800())
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .child(
-                        div()
-                            .font_family(theme::HEADING_FONT_FAMILY)
-                            .text_size(px(DESKTOP_MODAL_TITLE_TEXT_SIZE_PX))
-                            .font_weight(FontWeight::MEDIUM)
-                            .line_height(relative(1.5))
-                            .text_color(theme::rambutan_100())
-                            .child(title),
-                    )
-                    .child(
-                        web_button(
-                            "close-modal",
-                            WebButtonVariant::Ghost,
-                            WebButtonSize::IconSmall,
-                            ButtonState::Enabled,
-                        )
-                        .debug_selector(|| "desktop-modal-close".to_string())
-                        .aria_label("Close dialog")
-                        .child(
-                            svg()
-                                .path(assets::CLOSE_ICON_PATH)
-                                .size(px(theme::ICON_PX))
-                                .text_color(theme::rambutan_400()),
-                        )
-                        .track_focus(&self.modal_focus.close)
-                        .tab_index(0)
-                        .role(Role::Button)
-                        .focus_visible(|el| el.border_color(theme::persimmon_400()))
-                        .map(|el| {
-                            on_press_view(el, cx, |this, window, cx| {
-                                if this.dismiss_theme_editor(window, cx)
-                                    || this.dismiss_restart_confirm(window, cx)
-                                    || this.dismiss_update_confirm(window, cx)
-                                {
-                                    return;
-                                }
-                                this.close_transient_surfaces();
-                                cx.notify();
-                            })
-                        }),
-                    ),
-            )
-            .child(self.render_modal_content_start())
-            .child(
-                div()
-                    .id("desktop-modal-body")
-                    .min_h_0()
-                    .overflow_y_scroll()
-                    .track_scroll(&self.modal_scroll)
-                    .child(content)
-                    .vertical_scrollbar(&self.modal_scroll),
-            )
-            .when_some(footer, |dialog, footer| {
-                dialog.child(
-                    div()
-                        .id("desktop-modal-footer")
-                        .debug_selector(|| "desktop-modal-footer".into())
-                        .flex_shrink_0()
-                        .px(px(FORM_DIALOG_SECTION_X_PADDING_PX))
-                        .pb_3()
-                        .child(footer),
+                bruhs_ui::dialog::dialog_card(
+                    "desktop-modal-dialog",
+                    title.clone(),
+                    if matches!(self.overlay, Some(Overlay::RemoveThemeVariants(_))) {
+                        Role::AlertDialog
+                    } else {
+                        Role::Dialog
+                    },
+                    &self.blur_scrim,
+                    cx,
                 )
-            })
-            .child(self.render_modal_focus_sentinel()),
-        )
-        .into_any_element()
+                .debug_selector(|| "desktop-modal-dialog".to_string())
+                .w(px(width_px))
+                .max_h(dialog_max_height(window))
+                .track_focus(&self.modal_start_focus_handle)
+                .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                    this.trap_modal_tab_focus(event, window, cx);
+                }))
+                .on_click(cx.listener(|_this, _ev, _window, cx| {
+                    cx.stop_propagation();
+                }))
+                .child(
+                    div()
+                        .flex_shrink_0()
+                        .px(px(DESKTOP_MODAL_HEADER_X_PADDING_PX))
+                        .py(px(DESKTOP_MODAL_HEADER_Y_PADDING_PX))
+                        .border_b_1()
+                        .border_color(theme::longan_800())
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .child(
+                            div()
+                                .font_family(theme::HEADING_FONT_FAMILY)
+                                .text_size(px(DESKTOP_MODAL_TITLE_TEXT_SIZE_PX))
+                                .font_weight(FontWeight::MEDIUM)
+                                .line_height(relative(1.5))
+                                .text_color(theme::rambutan_100())
+                                .child(title),
+                        )
+                        .child(
+                            web_button(
+                                "close-modal",
+                                WebButtonVariant::Ghost,
+                                WebButtonSize::IconSmall,
+                                ButtonState::Enabled,
+                            )
+                            .debug_selector(|| "desktop-modal-close".to_string())
+                            .aria_label("Close dialog")
+                            .child(
+                                svg()
+                                    .path(assets::CLOSE_ICON_PATH)
+                                    .size(px(theme::ICON_PX))
+                                    .text_color(theme::rambutan_400()),
+                            )
+                            .track_focus(&self.modal_focus.close)
+                            .tab_index(0)
+                            .role(Role::Button)
+                            .focus_visible(|el| el.border_color(theme::persimmon_400()))
+                            .map(|el| {
+                                on_press_view(el, cx, |this, window, cx| {
+                                    if this.dismiss_theme_editor(window, cx)
+                                        || this.dismiss_restart_confirm(window, cx)
+                                        || this.dismiss_update_confirm(window, cx)
+                                    {
+                                        return;
+                                    }
+                                    this.close_transient_surfaces();
+                                    cx.notify();
+                                })
+                            }),
+                        ),
+                )
+                .child(self.render_modal_content_start())
+                .child(
+                    div()
+                        .id("desktop-modal-body")
+                        .min_h_0()
+                        .overflow_y_scroll()
+                        .track_scroll(&self.modal_scroll)
+                        .child(content)
+                        .vertical_scrollbar(&self.modal_scroll),
+                )
+                .when_some(footer, |dialog, footer| {
+                    dialog.child(
+                        div()
+                            .id("desktop-modal-footer")
+                            .debug_selector(|| "desktop-modal-footer".into())
+                            .flex_shrink_0()
+                            .px(px(FORM_DIALOG_SECTION_X_PADDING_PX))
+                            .pb_3()
+                            .child(footer),
+                    )
+                })
+                .child(self.render_modal_focus_sentinel()),
+            )
+            .into_any_element()
     }
 }
 
@@ -1025,6 +1025,7 @@ pub(super) struct ModalFocus {
     pub(super) first_control_pending: bool,
     pub(super) restart_row: FocusHandle,
     pub(super) restart_sidebar: FocusHandle,
+    pub(super) update_sidebar_bounds: Rc<std::cell::Cell<Option<Bounds<Pixels>>>>,
     pub(super) update_all: FocusHandle,
     pub(super) update_cancel: FocusHandle,
     pub(super) update_session_info: FocusHandle,
@@ -1041,6 +1042,7 @@ impl ModalFocus {
             first_control_pending: false,
             restart_row: cx.focus_handle().tab_stop(true),
             restart_sidebar: cx.focus_handle().tab_stop(true),
+            update_sidebar_bounds: Default::default(),
             update_all: cx.focus_handle().tab_stop(true),
             update_cancel: cx.focus_handle().tab_stop(true),
             update_session_info: cx.focus_handle().tab_stop(true),

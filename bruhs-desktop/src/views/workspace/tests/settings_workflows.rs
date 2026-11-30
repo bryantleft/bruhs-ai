@@ -1191,11 +1191,13 @@ fn thread_details_resizes_preserves_each_threads_inline_choice_and_opens_at_poin
     cx.simulate_resize(size(px(1720.), px(920.)));
     cx.run_until_parked();
     let card = rendered_bounds(cx, "thread-details-card");
-    let header = rendered_bounds(cx, "desktop-chat-header");
+    let header = rendered_bounds(cx, "desktop-workspace-navigation");
+    let composer = rendered_bounds(cx, "desktop-composer");
     assert!(
         card.top() >= header.bottom() && card.right() <= header.right() + px(1.),
         "card {card:?} should sit beneath the right-aligned header {header:?}"
     );
+    assert!(card.left() > composer.right());
     let position = card.center();
     cx.simulate_event(MouseDownEvent {
         position,
@@ -1219,6 +1221,7 @@ fn thread_details_resizes_preserves_each_threads_inline_choice_and_opens_at_poin
     click_debug_selector(cx, "desktop-thread-details-toggle");
     cx.run_until_parked();
     assert_no_rendered_bounds(cx, "thread-details-card");
+    assert_eq!(rendered_bounds(cx, "desktop-composer"), composer);
     workspace.update_in(cx, |w, _, cx| {
         assert!(w
             .snapshot(cx)
@@ -1237,6 +1240,47 @@ fn thread_details_resizes_preserves_each_threads_inline_choice_and_opens_at_poin
     click_debug_selector(cx, "desktop-thread-details-toggle");
     cx.run_until_parked();
     assert_no_rendered_bounds(cx, "thread-details-card");
+}
+
+#[gpui::test]
+fn thread_details_popover_preserves_chat_layout_at_each_chat_width(cx: &mut gpui::TestAppContext) {
+    use crate::views::chat::{ChatWidth, Message};
+
+    let (workspace, cx, _, _) = thread_menu_workspace(cx);
+    workspace.update_in(cx, |w, _, cx| {
+        w.active_thread().unwrap().chat.update(cx, |chat, cx| {
+            chat.messages = vec![Message::user("Check the chat layout")];
+            cx.notify();
+        });
+    });
+    let chat_bounds = |cx: &mut gpui::VisualTestContext| {
+        [
+            "desktop-chat-transcript",
+            "desktop-user-message-0",
+            "desktop-composer",
+        ]
+        .map(|selector| rendered_bounds(cx, selector))
+    };
+    for (width, chat_width) in [
+        (1280., ChatWidth::Comfortable),
+        (1720., ChatWidth::Wide),
+        (2120., ChatWidth::Full),
+    ] {
+        workspace.update_in(cx, |w, window, cx| {
+            w.select_settings_option("settings-chat-width", chat_width.id(), window, cx);
+        });
+        cx.simulate_resize(gpui::size(px(width), px(850.)));
+        cx.run_until_parked();
+        assert_no_rendered_bounds(cx, "thread-details-card");
+        let before = chat_bounds(cx);
+        click_debug_selector(cx, "desktop-thread-details-toggle");
+        assert_rendered_bounds(cx, "thread-details-card");
+        assert_eq!(chat_bounds(cx), before, "{}", chat_width.id());
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
+        assert_no_rendered_bounds(cx, "thread-details-card");
+        assert_eq!(chat_bounds(cx), before, "{}", chat_width.id());
+    }
 }
 
 #[gpui::test]
@@ -3826,12 +3870,28 @@ fn settings_providers_card_offers_inline_install_and_sign_in_actions(
     visual.update(|window, _| window.refresh());
     visual.run_until_parked();
 
+    for (name, logo) in [
+        (
+            "provider-health-name-claude",
+            "desktop-provider-logo-claude",
+        ),
+        ("provider-health-name-codex", "desktop-provider-logo-codex"),
+    ] {
+        let name = rendered_bounds(visual, name);
+        let logo = rendered_bounds(visual, logo);
+        assert!(logo.right() < name.left());
+        assert!((logo.center().y - name.center().y).abs() <= px(1.0));
+    }
+
     assert!(visual.debug_bounds("provider-install-claude").is_none());
     assert!(visual.debug_bounds("provider-sign-in-claude").is_none());
     let install_codex = visual
         .debug_bounds("provider-install-codex")
         .expect("Install button for missing Codex");
-    assert!(visual.debug_bounds("provider-guide-codex").is_some());
+    let guide_codex = visual
+        .debug_bounds("provider-guide-codex")
+        .expect("Install guide for missing Codex");
+    assert!(guide_codex.right() < install_codex.left());
     assert!(visual.debug_bounds("provider-sign-in-cursor").is_some());
     assert!(visual.debug_bounds("provider-sign-in-opencode").is_some());
 

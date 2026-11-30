@@ -2416,181 +2416,158 @@ impl Workspace {
         };
         let is_idle = state == EnrollState::Idle;
         let is_error = matches!(state, EnrollState::Error(_));
-        div()
-            .id("desktop-enroll-overlay")
+        bruhs_ui::dialog::dialog_backdrop("desktop-enroll-overlay")
             .debug_selector(|| "desktop-enroll-overlay".to_string())
-            .absolute()
-            .top_0()
-            .left_0()
-            .right_0()
-            .bottom_0()
-            .occlude()
-            .bg(theme::longan_950().opacity(0.8))
-            .flex()
-            .items_center()
-            .justify_center()
-            .p_4()
             .on_click(cx.listener(|this, _ev, _window, cx| {
                 this.meetings_hub.update(cx, |hub, cx| hub.close_enroll(cx));
             }))
             .child(
-                div()
-                    .id("desktop-enroll-dialog")
-                    .role(Role::Dialog)
-                    .aria_label("Enroll voice")
-                    .w_full()
-                    .max_w(px(384.0))
-                    .rounded(px(8.0))
-                    .bg(theme::longan_900())
-                    .border_1()
-                    .border_color(theme::longan_700())
-                    .p_5()
-                    .flex()
-                    .flex_col()
-                    .gap_4()
-                    .on_click(cx.listener(|_this, _ev, _window, cx| cx.stop_propagation()))
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .justify_between()
-                            .child(
-                                label("Enroll voice", H4_PX, theme::rambutan_100())
-                                    .font_weight(FontWeight::MEDIUM),
+                bruhs_ui::dialog::dialog_panel(
+                    "desktop-enroll-dialog",
+                    "Enroll voice",
+                    Role::Dialog,
+                    cx,
+                )
+                .w(px(384.0))
+                .p_5()
+                .gap_4()
+                .on_click(cx.listener(|_this, _ev, _window, cx| cx.stop_propagation()))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .child(
+                            label("Enroll voice", H4_PX, theme::rambutan_100())
+                                .font_weight(FontWeight::MEDIUM),
+                        )
+                        .child(
+                            text_button(
+                                "desktop-enroll-close",
+                                "✕",
+                                theme::rambutan_500(),
+                                theme::rambutan_300(),
                             )
-                            .child(
-                                text_button(
-                                    "desktop-enroll-close",
-                                    "✕",
-                                    theme::rambutan_500(),
-                                    theme::rambutan_300(),
-                                )
-                                .text_size(px(LABEL_PX))
-                                .on_click(cx.listener(
-                                    |this, _ev, _window, cx| {
+                            .text_size(px(LABEL_PX))
+                            .on_click(cx.listener(
+                                |this, _ev, _window, cx| {
+                                    this.meetings_hub.update(cx, |hub, cx| hub.close_enroll(cx));
+                                },
+                            )),
+                        ),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .font_family(crate::theme::FontFace::Interface.with_default(LABEL_FONT))
+                        .text_size(px(LABEL_PX))
+                        .text_color(theme::rambutan_400())
+                        .child("Record a clean 5-second voice sample for ")
+                        .child(div().text_color(theme::rambutan_200()).child(person_name))
+                        .child(". Speak naturally. This replaces any existing voice reference."),
+                )
+                .child(
+                    div()
+                        .min_h(px(60.0))
+                        .py_3()
+                        .flex()
+                        .flex_col()
+                        .items_center()
+                        .justify_center()
+                        .gap_3()
+                        .child(status),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .justify_end()
+                        .gap_2()
+                        .when(!busy, |el| {
+                            el.child(
+                                div()
+                                    .id("desktop-enroll-cancel")
+                                    .px_3()
+                                    .py_1()
+                                    .rounded(px(4.0))
+                                    .font_family(
+                                        crate::theme::FontFace::Interface.with_default(LABEL_FONT),
+                                    )
+                                    .text_size(px(LABEL_PX))
+                                    .text_color(theme::rambutan_400())
+                                    .tab_index(0)
+                                    .border_1()
+                                    .border_color(gpui::transparent_black())
+                                    .focus_visible(|el| el.border_color(theme::persimmon_400()))
+                                    .role(Role::Button)
+                                    .aria_label("Cancel")
+                                    .cursor_pointer()
+                                    .hover(|el| el.text_color(theme::rambutan_200()))
+                                    .on_click(cx.listener(|this, _ev, _window, cx| {
                                         this.meetings_hub
                                             .update(cx, |hub, cx| hub.close_enroll(cx));
-                                    },
-                                )),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .flex_wrap()
-                            .font_family(crate::theme::FontFace::Interface.with_default(LABEL_FONT))
-                            .text_size(px(LABEL_PX))
-                            .text_color(theme::rambutan_400())
-                            .child("Record a clean 5-second voice sample for ")
-                            .child(div().text_color(theme::rambutan_200()).child(person_name))
-                            .child(
-                                ". Speak naturally. This replaces any existing voice reference.",
-                            ),
-                    )
-                    .child(
-                        div()
-                            .min_h(px(60.0))
-                            .py_3()
-                            .flex()
-                            .flex_col()
-                            .items_center()
-                            .justify_center()
-                            .gap_3()
-                            .child(status),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .justify_end()
-                            .gap_2()
-                            .when(!busy, |el| {
-                                el.child(
-                                    div()
-                                        .id("desktop-enroll-cancel")
-                                        .px_3()
-                                        .py_1()
-                                        .rounded(px(4.0))
-                                        .font_family(
-                                            crate::theme::FontFace::Interface
-                                                .with_default(LABEL_FONT),
-                                        )
-                                        .text_size(px(LABEL_PX))
-                                        .text_color(theme::rambutan_400())
-                                        .tab_index(0)
-                                        .border_1()
-                                        .border_color(gpui::transparent_black())
-                                        .focus_visible(|el| el.border_color(theme::persimmon_400()))
-                                        .role(Role::Button)
-                                        .aria_label("Cancel")
-                                        .cursor_pointer()
-                                        .hover(|el| el.text_color(theme::rambutan_200()))
-                                        .on_click(cx.listener(|this, _ev, _window, cx| {
-                                            this.meetings_hub
-                                                .update(cx, |hub, cx| hub.close_enroll(cx));
-                                        }))
-                                        .child("Cancel"),
-                                )
-                            })
-                            .when(is_idle, |el| {
-                                el.child(
-                                    div()
-                                        .id("desktop-enroll-record")
-                                        .debug_selector(|| "desktop-enroll-record".to_string())
-                                        .px_3()
-                                        .py_1()
-                                        .rounded(px(4.0))
-                                        .bg(theme::persimmon_600())
-                                        .font_family(
-                                            crate::theme::FontFace::Interface
-                                                .with_default(LABEL_FONT),
-                                        )
-                                        .text_size(px(LABEL_PX))
-                                        .text_color(gpui::white())
-                                        .tab_index(0)
-                                        .border_1()
-                                        .border_color(gpui::transparent_black())
-                                        .focus_visible(|el| el.border_color(theme::persimmon_400()))
-                                        .role(Role::Button)
-                                        .aria_label("Record a 5 second sample")
-                                        .cursor_pointer()
-                                        .hover(|el| el.bg(theme::persimmon_500()))
-                                        .on_click(cx.listener(|this, _ev, _window, cx| {
-                                            this.meetings_hub
-                                                .update(cx, |hub, cx| hub.start_enrollment(cx));
-                                        }))
-                                        .child("Record (5s)"),
-                                )
-                            })
-                            .when(is_error, |el| {
-                                el.child(
-                                    div()
-                                        .id("desktop-enroll-retry")
-                                        .px_3()
-                                        .py_1()
-                                        .rounded(px(4.0))
-                                        .bg(theme::longan_800())
-                                        .font_family(
-                                            crate::theme::FontFace::Interface
-                                                .with_default(LABEL_FONT),
-                                        )
-                                        .text_size(px(LABEL_PX))
-                                        .text_color(theme::rambutan_200())
-                                        .tab_index(0)
-                                        .border_1()
-                                        .border_color(gpui::transparent_black())
-                                        .focus_visible(|el| el.border_color(theme::persimmon_400()))
-                                        .role(Role::Button)
-                                        .aria_label("Try again")
-                                        .cursor_pointer()
-                                        .hover(|el| el.bg(theme::longan_700()))
-                                        .on_click(cx.listener(|this, _ev, _window, cx| {
-                                            this.meetings_hub
-                                                .update(cx, |hub, cx| hub.enroll_reset(cx));
-                                        }))
-                                        .child("Try again"),
-                                )
-                            }),
-                    ),
+                                    }))
+                                    .child("Cancel"),
+                            )
+                        })
+                        .when(is_idle, |el| {
+                            el.child(
+                                div()
+                                    .id("desktop-enroll-record")
+                                    .debug_selector(|| "desktop-enroll-record".to_string())
+                                    .px_3()
+                                    .py_1()
+                                    .rounded(px(4.0))
+                                    .bg(theme::persimmon_600())
+                                    .font_family(
+                                        crate::theme::FontFace::Interface.with_default(LABEL_FONT),
+                                    )
+                                    .text_size(px(LABEL_PX))
+                                    .text_color(gpui::white())
+                                    .tab_index(0)
+                                    .border_1()
+                                    .border_color(gpui::transparent_black())
+                                    .focus_visible(|el| el.border_color(theme::persimmon_400()))
+                                    .role(Role::Button)
+                                    .aria_label("Record a 5 second sample")
+                                    .cursor_pointer()
+                                    .hover(|el| el.bg(theme::persimmon_500()))
+                                    .on_click(cx.listener(|this, _ev, _window, cx| {
+                                        this.meetings_hub
+                                            .update(cx, |hub, cx| hub.start_enrollment(cx));
+                                    }))
+                                    .child("Record (5s)"),
+                            )
+                        })
+                        .when(is_error, |el| {
+                            el.child(
+                                div()
+                                    .id("desktop-enroll-retry")
+                                    .px_3()
+                                    .py_1()
+                                    .rounded(px(4.0))
+                                    .bg(theme::longan_800())
+                                    .font_family(
+                                        crate::theme::FontFace::Interface.with_default(LABEL_FONT),
+                                    )
+                                    .text_size(px(LABEL_PX))
+                                    .text_color(theme::rambutan_200())
+                                    .tab_index(0)
+                                    .border_1()
+                                    .border_color(gpui::transparent_black())
+                                    .focus_visible(|el| el.border_color(theme::persimmon_400()))
+                                    .role(Role::Button)
+                                    .aria_label("Try again")
+                                    .cursor_pointer()
+                                    .hover(|el| el.bg(theme::longan_700()))
+                                    .on_click(cx.listener(|this, _ev, _window, cx| {
+                                        this.meetings_hub
+                                            .update(cx, |hub, cx| hub.enroll_reset(cx));
+                                    }))
+                                    .child("Try again"),
+                            )
+                        }),
+                ),
             )
             .into_any_element()
     }
@@ -2604,133 +2581,117 @@ impl Workspace {
         let countdown = hub.prompt_countdown.max(0);
         let paused = hub.prompt_paused;
         Some(
-            div()
-                .id("desktop-auto-record-overlay")
+            bruhs_ui::dialog::dialog_backdrop("desktop-auto-record-overlay")
                 .debug_selector(|| "desktop-auto-record-overlay".to_string())
-                .absolute()
-                .top_0()
-                .left_0()
-                .right_0()
-                .bottom_0()
-                .occlude()
-                .bg(theme::longan_950().opacity(0.7))
-                .flex()
-                .items_start()
-                .justify_center()
-                .pt(px(128.0))
                 .on_click(cx.listener(|this, _ev, _window, cx| {
                     this.meetings_hub
                         .update(cx, |hub, cx| hub.prompt_skip_once(cx));
                 }))
                 .child(
-                    div()
-                        .id("desktop-auto-record-dialog")
-                        .role(Role::Dialog)
-                        .aria_label("Record this meeting?")
-                        .w_full()
-                        .max_w(px(448.0))
-                        .rounded(px(14.0))
-                        .bg(theme::longan_800())
-                        .border_1()
-                        .border_color(theme::ring_modal())
-                        .p_4()
-                        .flex()
-                        .flex_col()
-                        .gap_3()
-                        .on_click(cx.listener(|_this, _ev, _window, cx| cx.stop_propagation()))
-                        .child(
-                            label("Record this meeting?", H4_PX, theme::rambutan_100())
-                                .font_weight(FontWeight::MEDIUM),
-                        )
-                        .child(
-                            body(event.title, BODY_SM_PX, theme::rambutan_300())
-                                .line_height(relative(1.375)),
-                        )
-                        .child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .gap_2()
-                                .child(
-                                    label(
-                                        if paused {
-                                            "Automatic recording paused".to_string()
-                                        } else {
-                                            format!("Automatic recording in {countdown}s")
-                                        },
-                                        LABEL_PX,
-                                        theme::rambutan_400(),
-                                    )
-                                    .font_features(theme::tabular_nums()),
+                    bruhs_ui::dialog::dialog_panel(
+                        "desktop-auto-record-dialog",
+                        "Record this meeting?",
+                        Role::Dialog,
+                        cx,
+                    )
+                    .debug_selector(|| "desktop-auto-record-dialog".into())
+                    .w(px(448.0))
+                    .p_4()
+                    .gap_3()
+                    .on_click(cx.listener(|_this, _ev, _window, cx| cx.stop_propagation()))
+                    .child(
+                        label("Record this meeting?", H4_PX, theme::rambutan_100())
+                            .font_weight(FontWeight::MEDIUM),
+                    )
+                    .child(
+                        body(event.title, BODY_SM_PX, theme::rambutan_300())
+                            .line_height(relative(1.375)),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .child(
+                                label(
+                                    if paused {
+                                        "Automatic recording paused".to_string()
+                                    } else {
+                                        format!("Automatic recording in {countdown}s")
+                                    },
+                                    LABEL_PX,
+                                    theme::rambutan_400(),
                                 )
-                                .child(
-                                    text_button(
-                                        "desktop-auto-record-pause",
-                                        if paused { "Resume" } else { "Pause" },
-                                        theme::rambutan_300(),
-                                        theme::rambutan_100(),
-                                    )
-                                    .rounded(px(4.0))
-                                    .px(px(6.0))
-                                    .py(px(2.0))
-                                    .hover(|el| el.bg(theme::longan_700().opacity(0.5)))
-                                    .on_click(cx.listener(
-                                        |this, _ev, _window, cx| {
-                                            this.meetings_hub
-                                                .update(cx, |hub, cx| hub.prompt_toggle_pause(cx));
-                                        },
-                                    )),
-                                ),
-                        )
-                        .child(
-                            div()
-                                .flex()
-                                .flex_wrap()
-                                .gap_2()
-                                .pt_1()
-                                .child(
-                                    web_button(
-                                        "desktop-auto-record-record",
-                                        WebButtonVariant::Primary,
-                                        WebButtonSize::Small,
-                                        ButtonState::Enabled,
-                                    )
-                                    .aria_label("Record")
-                                    .on_click(cx.listener(|this, _ev, _window, cx| {
-                                        this.meetings_hub
-                                            .update(cx, |hub, cx| hub.prompt_record(cx));
-                                    }))
-                                    .child("Record"),
+                                .font_features(theme::tabular_nums()),
+                            )
+                            .child(
+                                text_button(
+                                    "desktop-auto-record-pause",
+                                    if paused { "Resume" } else { "Pause" },
+                                    theme::rambutan_300(),
+                                    theme::rambutan_100(),
                                 )
-                                .child(
-                                    web_button(
-                                        "desktop-auto-record-skip",
-                                        WebButtonVariant::Outline,
-                                        WebButtonSize::Small,
-                                        ButtonState::Enabled,
-                                    )
-                                    .aria_label("Skip once")
-                                    .on_click(cx.listener(|this, _ev, _window, cx| {
+                                .rounded(px(4.0))
+                                .px(px(6.0))
+                                .py(px(2.0))
+                                .hover(|el| el.bg(theme::longan_700().opacity(0.5)))
+                                .on_click(cx.listener(
+                                    |this, _ev, _window, cx| {
                                         this.meetings_hub
-                                            .update(cx, |hub, cx| hub.prompt_skip_once(cx));
-                                    }))
-                                    .child("Skip once"),
+                                            .update(cx, |hub, cx| hub.prompt_toggle_pause(cx));
+                                    },
+                                )),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .flex_wrap()
+                            .gap_2()
+                            .pt_1()
+                            .child(
+                                web_button(
+                                    "desktop-auto-record-record",
+                                    WebButtonVariant::Primary,
+                                    WebButtonSize::Small,
+                                    ButtonState::Enabled,
                                 )
-                                .child(
-                                    web_button(
-                                        "desktop-auto-record-always-skip",
-                                        WebButtonVariant::Ghost,
-                                        WebButtonSize::Small,
-                                        ButtonState::Enabled,
-                                    )
-                                    .aria_label("Always skip this event")
-                                    .on_click(cx.listener(|this, _ev, _window, cx| {
-                                        this.meetings_hub
-                                            .update(cx, |hub, cx| hub.prompt_always_skip(cx));
-                                    }))
-                                    .child("Always skip this event"),
-                                ),
-                        ),
+                                .aria_label("Record")
+                                .on_click(cx.listener(|this, _ev, _window, cx| {
+                                    this.meetings_hub
+                                        .update(cx, |hub, cx| hub.prompt_record(cx));
+                                }))
+                                .child("Record"),
+                            )
+                            .child(
+                                web_button(
+                                    "desktop-auto-record-skip",
+                                    WebButtonVariant::Outline,
+                                    WebButtonSize::Small,
+                                    ButtonState::Enabled,
+                                )
+                                .aria_label("Skip once")
+                                .on_click(cx.listener(|this, _ev, _window, cx| {
+                                    this.meetings_hub
+                                        .update(cx, |hub, cx| hub.prompt_skip_once(cx));
+                                }))
+                                .child("Skip once"),
+                            )
+                            .child(
+                                web_button(
+                                    "desktop-auto-record-always-skip",
+                                    WebButtonVariant::Ghost,
+                                    WebButtonSize::Small,
+                                    ButtonState::Enabled,
+                                )
+                                .aria_label("Always skip this event")
+                                .on_click(cx.listener(|this, _ev, _window, cx| {
+                                    this.meetings_hub
+                                        .update(cx, |hub, cx| hub.prompt_always_skip(cx));
+                                }))
+                                .child("Always skip this event"),
+                            ),
+                    ),
                 )
                 .into_any_element(),
         )

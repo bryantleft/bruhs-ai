@@ -72,52 +72,32 @@ use super::{
     COMMAND_BAR_GROUP_X_PADDING_PX, COMMAND_BAR_INPUT_PLACEHOLDER, COMMAND_BAR_INPUT_TEXT_SIZE_PX,
     COMMAND_BAR_INPUT_X_PADDING_PX, COMMAND_BAR_INPUT_Y_PADDING_PX, COMMAND_BAR_LABEL_FONT_FAMILY,
     COMMAND_BAR_LIST_MAX_HEIGHT_PX, COMMAND_BAR_LIST_X_PADDING_PX, COMMAND_BAR_LIST_Y_PADDING_PX,
-    COMMAND_BAR_OVERLAY_OPACITY, DESKTOP_DIALOG_LG_WIDTH_PX, DESKTOP_DIALOG_MAX_WIDTH_RATIO,
-    DESKTOP_DIALOG_MD_WIDTH_PX, DESKTOP_DIALOG_RADIUS_PX, DESKTOP_DIALOG_TOP_PADDING_PX,
-    DESKTOP_HOUR_ROW_PX, DESKTOP_MODAL_FOCUS_END_TAB_INDEX, DESKTOP_MODAL_FOCUS_START_TAB_INDEX,
-    DESKTOP_MODAL_FOCUS_TRAP_KEY, DESKTOP_MODAL_HEADER_X_PADDING_PX,
-    DESKTOP_MODAL_HEADER_Y_PADDING_PX, DESKTOP_MODAL_OVERLAY_OPACITY,
-    DESKTOP_MODAL_TITLE_TEXT_SIZE_PX, DESKTOP_TEXT_INPUT_GUARDED_SHORTCUTS,
-    DESKTOP_TIMEGRID_MIN_DISPLAY_PX, DESKTOP_TIMEGRID_MIN_DISPLAY_SECONDS,
-    DESKTOP_TIMEGRID_NOW_DOT_PX, DESKTOP_TIMEGRID_RESIZE_HANDLE_PX, EVENT_ALL_DAY_CHECK_RADIUS_PX,
-    EVENT_ALL_DAY_CHECK_SIZE_PX, EVENT_ALL_DAY_CHECK_TEXT_SIZE_PX, EVENT_ALL_DAY_GAP_PX,
-    EVENT_CANCEL_LABEL, EVENT_COLOR_OPTIONS, EVENT_COLOR_OPTION_X_PADDING_PX,
-    EVENT_COLOR_OPTION_Y_PADDING_PX, EVENT_CREATE_ACTION_GAP_PX, EVENT_CREATE_BODY_GAP_PX,
-    EVENT_CREATE_BODY_Y_PADDING_PX, EVENT_CREATE_DELETE_HOVER_BG_OPACITY,
-    EVENT_CREATE_DELETE_X_PADDING_PX, EVENT_CREATE_DELETE_Y_PADDING_PX,
-    EVENT_CREATE_FOOTER_BG_OPACITY, EVENT_CREATE_FOOTER_GAP_PX, EVENT_CREATE_FOOTER_Y_PADDING_PX,
-    EVENT_CREATE_HEADER_Y_PADDING_PX, EVENT_CREATE_OVERLAY_OPACITY, EVENT_CREATE_SUBMIT_LABEL,
-    EVENT_DATETIME_PLACEHOLDER, EVENT_DELETE_LABEL, EVENT_DIALOG_BODY_FONT_FAMILY,
-    EVENT_DIALOG_LABEL_FONT_FAMILY, EVENT_DIALOG_TITLE_TEXT_SIZE_PX, EVENT_EDIT_LABEL,
-    EVENT_FORM_LABEL_TEXT_SIZE_PX, EVENT_NOTES_PLACEHOLDER, EVENT_NOTES_ROWS,
-    EVENT_SAVE_SUBMIT_LABEL, EVENT_TITLE_PLACEHOLDER, FORM_CONTROL_RADIUS_PX,
-    FORM_DIALOG_SECTION_X_PADDING_PX, FORM_FIELD_GAP_PX, FORM_FIVE_ROW_TEXTAREA_HEIGHT_PX,
-    FORM_GRID_GAP_PX, FORM_INPUT_HEIGHT_PX, FORM_INPUT_TEXT_SIZE_PX, FORM_SELECT_BODY_FONT_FAMILY,
-    FORM_SELECT_BODY_TEXT_SIZE_PX, FORM_SELECT_HEIGHT_PX, FORM_SELECT_MENU_MAX_HEIGHT_PX,
-    FORM_SELECT_MENU_Y_PADDING_PX, FORM_SELECT_OPTION_GAP_PX, FORM_SELECT_OPTION_X_PADDING_PX,
-    FORM_SELECT_OPTION_Y_PADDING_PX, FORM_THREE_ROW_TEXTAREA_HEIGHT_PX, MODEL_CATALOG,
-    PROJECT_DELETE_ACTION_GAP_PX, PROJECT_DELETE_BODY_GAP_PX, PROJECT_DELETE_BODY_PADDING_PX,
-    PROJECT_DELETE_CANCEL_LABEL, PROJECT_DELETE_CONFIRM_LABEL, PROJECT_DELETE_LABEL,
-    PROJECT_DELETE_PROMPT_TEXT_SIZE_PX, PROJECT_PICKER_BODY_FONT_FAMILY,
-    PROJECT_PICKER_CONTENT_MAX_HEIGHT_PX, PROJECT_PICKER_EMPTY_X_PADDING_PX,
-    PROJECT_PICKER_EMPTY_Y_PADDING_PX, PROJECT_PICKER_FOOTER_BORDER_OPACITY,
-    PROJECT_PICKER_FOOTER_GAP_PX, PROJECT_PICKER_FOOTER_TEXT_SIZE_PX,
-    PROJECT_PICKER_FOOTER_X_PADDING_PX, PROJECT_PICKER_FOOTER_Y_PADDING_PX,
-    PROJECT_PICKER_HEADER_GAP_PX, PROJECT_PICKER_HEADER_X_PADDING_PX,
-    PROJECT_PICKER_HEADER_Y_PADDING_PX, PROJECT_PICKER_ICON_SIZE_PX,
-    PROJECT_PICKER_LABEL_FONT_FAMILY, PROJECT_PICKER_LABEL_TEXT_SIZE_PX, PROJECT_PICKER_LIST_ERROR,
-    PROJECT_PICKER_LIST_Y_PADDING_PX, PROJECT_PICKER_OVERLAY_OPACITY,
-    PROJECT_PICKER_PARENT_ICON_SLOT_WIDTH_PX, PROJECT_PICKER_PATH_FONT_FAMILY,
-    PROJECT_PICKER_PATH_TOP_MARGIN_PX, PROJECT_PICKER_RECENTS_BORDER_OPACITY,
-    PROJECT_PICKER_RECENTS_GAP_PX, PROJECT_PICKER_RECENTS_LABEL_BOTTOM_MARGIN_PX,
-    PROJECT_PICKER_RECENTS_X_PADDING_PX, PROJECT_PICKER_RECENTS_Y_PADDING_PX,
-    PROJECT_PICKER_RECENT_ROW_GAP_PX, PROJECT_PICKER_RECENT_ROW_HOVER_BG_OPACITY,
-    PROJECT_PICKER_RECENT_ROW_X_PADDING_PX, PROJECT_PICKER_RECENT_ROW_Y_PADDING_PX,
-    PROJECT_PICKER_ROW_GAP_PX, PROJECT_PICKER_ROW_HOVER_BG_OPACITY, PROJECT_PICKER_ROW_RADIUS_PX,
-    PROJECT_PICKER_ROW_X_PADDING_PX, PROJECT_PICKER_ROW_Y_PADDING_PX,
-    PROJECT_PICKER_SECTION_TEXT_SIZE_PX, PROJECT_PICKER_SELECT_BG_OPACITY,
-    PROJECT_PICKER_SELECT_HOVER_BG_OPACITY, PROJECT_PICKER_SELECT_MARGIN_LEFT_PX,
-    PROJECT_PICKER_SELECT_X_PADDING_PX, PROJECT_PICKER_SELECT_Y_PADDING_PX,
+    COMMAND_BAR_OVERLAY_OPACITY, DESKTOP_DIALOG_LG_WIDTH_PX, DESKTOP_DIALOG_MD_WIDTH_PX,
+    DESKTOP_DIALOG_RADIUS_PX, DESKTOP_HOUR_ROW_PX, DESKTOP_MODAL_FOCUS_END_TAB_INDEX,
+    DESKTOP_MODAL_FOCUS_START_TAB_INDEX, DESKTOP_MODAL_FOCUS_TRAP_KEY,
+    DESKTOP_MODAL_HEADER_X_PADDING_PX, DESKTOP_MODAL_HEADER_Y_PADDING_PX,
+    DESKTOP_MODAL_OVERLAY_OPACITY, DESKTOP_MODAL_TITLE_TEXT_SIZE_PX,
+    DESKTOP_TEXT_INPUT_GUARDED_SHORTCUTS, DESKTOP_TIMEGRID_MIN_DISPLAY_PX,
+    DESKTOP_TIMEGRID_MIN_DISPLAY_SECONDS, DESKTOP_TIMEGRID_NOW_DOT_PX,
+    DESKTOP_TIMEGRID_RESIZE_HANDLE_PX, EVENT_ALL_DAY_CHECK_RADIUS_PX, EVENT_ALL_DAY_CHECK_SIZE_PX,
+    EVENT_ALL_DAY_CHECK_TEXT_SIZE_PX, EVENT_ALL_DAY_GAP_PX, EVENT_CANCEL_LABEL,
+    EVENT_COLOR_OPTIONS, EVENT_COLOR_OPTION_X_PADDING_PX, EVENT_COLOR_OPTION_Y_PADDING_PX,
+    EVENT_CREATE_ACTION_GAP_PX, EVENT_CREATE_BODY_GAP_PX, EVENT_CREATE_BODY_Y_PADDING_PX,
+    EVENT_CREATE_DELETE_HOVER_BG_OPACITY, EVENT_CREATE_DELETE_X_PADDING_PX,
+    EVENT_CREATE_DELETE_Y_PADDING_PX, EVENT_CREATE_FOOTER_BG_OPACITY, EVENT_CREATE_FOOTER_GAP_PX,
+    EVENT_CREATE_FOOTER_Y_PADDING_PX, EVENT_CREATE_HEADER_Y_PADDING_PX,
+    EVENT_CREATE_OVERLAY_OPACITY, EVENT_CREATE_SUBMIT_LABEL, EVENT_DATETIME_PLACEHOLDER,
+    EVENT_DELETE_LABEL, EVENT_DIALOG_BODY_FONT_FAMILY, EVENT_DIALOG_LABEL_FONT_FAMILY,
+    EVENT_DIALOG_TITLE_TEXT_SIZE_PX, EVENT_EDIT_LABEL, EVENT_FORM_LABEL_TEXT_SIZE_PX,
+    EVENT_NOTES_PLACEHOLDER, EVENT_NOTES_ROWS, EVENT_SAVE_SUBMIT_LABEL, EVENT_TITLE_PLACEHOLDER,
+    FORM_CONTROL_RADIUS_PX, FORM_DIALOG_SECTION_X_PADDING_PX, FORM_FIELD_GAP_PX,
+    FORM_FIVE_ROW_TEXTAREA_HEIGHT_PX, FORM_GRID_GAP_PX, FORM_INPUT_HEIGHT_PX,
+    FORM_INPUT_TEXT_SIZE_PX, FORM_SELECT_BODY_FONT_FAMILY, FORM_SELECT_BODY_TEXT_SIZE_PX,
+    FORM_SELECT_HEIGHT_PX, FORM_SELECT_MENU_MAX_HEIGHT_PX, FORM_SELECT_MENU_Y_PADDING_PX,
+    FORM_SELECT_OPTION_GAP_PX, FORM_SELECT_OPTION_X_PADDING_PX, FORM_SELECT_OPTION_Y_PADDING_PX,
+    FORM_THREE_ROW_TEXTAREA_HEIGHT_PX, MODEL_CATALOG, PROJECT_DELETE_ACTION_GAP_PX,
+    PROJECT_DELETE_BODY_GAP_PX, PROJECT_DELETE_BODY_PADDING_PX, PROJECT_DELETE_CANCEL_LABEL,
+    PROJECT_DELETE_CONFIRM_LABEL, PROJECT_DELETE_LABEL, PROJECT_DELETE_PROMPT_TEXT_SIZE_PX,
     PROJECT_SIDEBAR_BODY_FONT_FAMILY, PROJECT_SIDEBAR_BORDER_OPACITY,
     PROJECT_SIDEBAR_CONTENT_X_PADDING_PX, PROJECT_SIDEBAR_CONTENT_Y_PADDING_PX,
     PROJECT_SIDEBAR_DELETE_ICON_SIZE_PX, PROJECT_SIDEBAR_FOOTER_BORDER_OPACITY,
@@ -714,8 +694,10 @@ fn desktop_terminal_drawer_and_view_should_render_like_web(cx: &mut gpui::TestAp
         .borrow()
         .clone()
         .expect("workspace entity should be captured");
+    cx.simulate_resize(gpui::size(px(1100.), px(850.)));
     cx.run_until_parked();
     assert_no_rendered_bounds(cx, "desktop-terminal-drawer");
+    let composer_closed = rendered_bounds(cx, "desktop-composer");
 
     // ⌘J: the drawer under the chat, with the empty state (no shell is
     // spawned under test).
@@ -732,6 +714,10 @@ fn desktop_terminal_drawer_and_view_should_render_like_web(cx: &mut gpui::TestAp
         drawer.size.height,
         px(crate::views::terminal_panel::TERMINAL_DRAWER_HEIGHT_PX)
     );
+    let composer_open = rendered_bounds(cx, "desktop-composer");
+    let shift = composer_closed.center().y - composer_open.center().y;
+    assert!((shift - drawer.size.height / 2.).abs() <= px(2.));
+    assert!(composer_open.bottom() < drawer.top());
 
     // ⌘J again hides it.
     workspace.update_in(cx, |workspace, window, cx| {
@@ -739,6 +725,7 @@ fn desktop_terminal_drawer_and_view_should_render_like_web(cx: &mut gpui::TestAp
     });
     cx.run_until_parked();
     assert_no_rendered_bounds(cx, "desktop-terminal-drawer");
+    assert_eq!(rendered_bounds(cx, "desktop-composer"), composer_closed);
 
     // The Terminal view hosts the same panel at full height.
     workspace.update_in(cx, |workspace, window, cx| {
@@ -1346,7 +1333,7 @@ fn desktop_project_picker_select_current_should_attach_to_current_thread(
         initial_thread_count = workspace.threads.len();
         initial_thread_id = workspace.active_thread_id.clone();
         workspace.open_project_picker(&OpenProjectPicker, window, cx);
-        workspace.load_project_directory(Some(project_path_for_open), cx);
+        workspace.browse_project_folder(&project_path_for_open, window, cx);
     });
     cx.run_until_parked();
 
@@ -1360,6 +1347,7 @@ fn desktop_project_picker_select_current_should_attach_to_current_thread(
     });
     assert_rendered_bounds(cx, "desktop-project-picker-dialog");
     assert_rendered_bounds(cx, "desktop-project-select-current");
+    assert_rendered_bounds(cx, "desktop-project-picker-native");
 
     click_debug_selector(cx, "desktop-project-select-current");
     cx.run_until_parked();
@@ -1392,6 +1380,25 @@ fn desktop_project_picker_select_current_should_attach_to_current_thread(
         let active_chat = active_thread.chat.read(cx);
         assert_eq!(active_chat.project_path, project_path);
         assert!(active_chat.project_scoped);
+    });
+
+    workspace.update_in(cx, |workspace, window, cx| {
+        workspace.open_project_picker(&OpenProjectPicker, window, cx);
+        workspace.browse_project_folder(&project_path, window, cx);
+    });
+    cx.run_until_parked();
+    cx.simulate_input("new-folder");
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    workspace.read_with(cx, |workspace, _| {
+        let created = project_dir.join("new-folder");
+        assert!(created.is_dir());
+        assert!(!workspace.project_picker_visible());
+        assert_eq!(workspace.active_thread_id, initial_thread_id);
+        assert_eq!(
+            workspace.active_project.as_ref().unwrap().path,
+            created.to_string_lossy()
+        );
     });
 
     let _ = fs::remove_dir_all(&project_dir);
@@ -1457,7 +1464,7 @@ fn desktop_project_picker_directory_clicks_should_match_web_browse_and_select_fl
         initial_thread_count = workspace.threads.len();
         initial_thread_id = workspace.active_thread_id.clone();
         workspace.open_project_picker(&OpenProjectPicker, window, cx);
-        workspace.load_project_directory(Some(root_path_for_open), cx);
+        workspace.browse_project_folder(&root_path_for_open, window, cx);
     });
     cx.run_until_parked();
 
@@ -1474,13 +1481,27 @@ fn desktop_project_picker_directory_clicks_should_match_web_browse_and_select_fl
     });
     assert_rendered_bounds(cx, "desktop-project-parent");
 
-    workspace.update_in(cx, |workspace, _window, cx| {
-        workspace.load_project_directory(Some(root_path), cx);
+    workspace.update_in(cx, |workspace, window, cx| {
+        workspace.browse_project_folder(&root_path, window, cx);
     });
     cx.run_until_parked();
 
     assert_rendered_bounds(cx, child_selector);
-    double_click_debug_selector(cx, child_selector);
+    cx.simulate_input("alp");
+    cx.run_until_parked();
+    assert_rendered_bounds(cx, child_selector);
+    cx.simulate_keystrokes("tab");
+    cx.run_until_parked();
+    workspace.read_with(cx, |workspace, cx| {
+        assert_eq!(workspace.project_picker_current_path, child_path);
+        assert!(workspace
+            .project_picker_path_input
+            .read(cx)
+            .value()
+            .trim_end_matches(['/', '\\'])
+            .ends_with("alpha-project"));
+    });
+    cx.simulate_keystrokes("enter");
     cx.run_until_parked();
 
     workspace.update_in(cx, |workspace, _window, cx| {
@@ -1490,7 +1511,7 @@ fn desktop_project_picker_directory_clicks_should_match_web_browse_and_select_fl
         let active_project = workspace
             .active_project
             .as_ref()
-            .expect("double-clicking a directory should select it");
+            .expect("Enter should select the completed path");
         assert_eq!(active_project.path, child_path);
         assert_eq!(active_project.name, "alpha-project");
         let active_thread = workspace
@@ -2535,6 +2556,30 @@ fn desktop_workspace_sidebar_controls_and_cards_should_match_web_flow(
     let palette = rendered_bounds(cx, "desktop-sidebar-command-palette");
     assert_eq!(brand.top(), navigation.top());
     assert_eq!(brand.center().y, navigation.center().y);
+    assert_eq!(palette.center().y, brand.center().y);
+    assert!(palette.left() > brand.center().x && palette.right() <= brand.right());
+    #[cfg(target_os = "macos")]
+    {
+        let logo = rendered_bounds(cx, "desktop-sidebar-brand-logo");
+        assert_eq!(logo.left() - brand.left(), gpui::px(88.0));
+        workspace.update_in(cx, |_, window, cx| {
+            window.toggle_fullscreen();
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let fullscreen_logo = rendered_bounds(cx, "desktop-sidebar-brand-logo");
+        assert_eq!(fullscreen_logo.left() - brand.left(), gpui::px(16.0));
+        assert_eq!(
+            rendered_bounds(cx, "desktop-sidebar-command-palette"),
+            palette
+        );
+        workspace.update_in(cx, |_, window, cx| {
+            window.toggle_fullscreen();
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert_eq!(rendered_bounds(cx, "desktop-sidebar-brand-logo"), logo);
+    }
     // No Threads tab: the active card (and ⌘K) return to the conversation.
     assert_no_rendered_bounds(cx, "desktop-workspace-threads");
     assert_no_rendered_bounds(cx, "desktop-workspace-mode-code");
@@ -3480,7 +3525,7 @@ fn workspace_focus_shortcuts_cycle_visible_areas_and_restore_the_sidebar(
         cx.notify();
     });
     cx.simulate_resize(gpui::size(
-        bruhs_ui::zoom::window_px(1280.0),
+        bruhs_ui::zoom::window_px(1720.0),
         bruhs_ui::zoom::window_px(800.0),
     ));
     cx.run_until_parked();
@@ -3856,6 +3901,7 @@ fn desktop_thread_menu_should_keep_focus_and_dismiss_like_a_menu(cx: &mut gpui::
             workspace.thread_menu_id, None,
             "the backdrop closes the menu"
         );
+        assert!(!workspace.project_picker_visible());
         assert_eq!(
             workspace.threads.len(),
             threads_before,
@@ -4873,6 +4919,11 @@ fn desktop_compact_layout_should_use_drawers_without_collapsing_main_content(
 
     // Compact: the drag strip carries the sidebar toggle above the chat.
     let sidebar_toggle = rendered_bounds(cx, "desktop-sidebar-toggle");
+    #[cfg(target_os = "macos")]
+    assert_eq!(
+        sidebar_toggle.left() - rendered_bounds(cx, "desktop-workspace-navigation").left(),
+        gpui::px(88.0),
+    );
     let composer = rendered_bounds(cx, "desktop-composer");
     assert!(
         f32::from(sidebar_toggle.origin.y + sidebar_toggle.size.height)
@@ -5172,8 +5223,9 @@ fn desktop_palette_picker_back_restores_search_and_focus(cx: &mut gpui::TestAppC
 
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
-    click_debug_selector(cx, "desktop-project-none");
-    cx.run_until_parked();
+    cx.simulate_keystrokes("down");
+    cx.simulate_keystrokes("up");
+    press_key(cx, "enter");
     cx.run_until_parked();
     assert_no_rendered_bounds(cx, "desktop-project-picker-dialog");
     assert_no_rendered_bounds(cx, "desktop-command-bar");
@@ -6695,51 +6747,6 @@ fn desktop_workspace_sidebar_typography_should_match_web_reference() {
 }
 
 #[test]
-fn desktop_project_picker_typography_should_match_web_reference() {
-    assert_eq!(PROJECT_PICKER_BODY_FONT_FAMILY, "Monaspace Neon");
-    assert_eq!(PROJECT_PICKER_LABEL_FONT_FAMILY, "Monaspace Argon");
-    assert_eq!(PROJECT_PICKER_PATH_FONT_FAMILY, "Monaspace Neon");
-    assert_eq!(PROJECT_PICKER_ROW_RADIUS_PX, 8.0);
-    assert_eq!(PROJECT_PICKER_ICON_SIZE_PX, theme::ICON_XS_PX);
-    assert_eq!(PROJECT_PICKER_PARENT_ICON_SLOT_WIDTH_PX, 14.0);
-    assert_eq!(PROJECT_PICKER_CONTENT_MAX_HEIGHT_PX, 288.0);
-    assert_eq!(PROJECT_PICKER_LABEL_TEXT_SIZE_PX, 12.0);
-    assert_eq!(PROJECT_PICKER_SECTION_TEXT_SIZE_PX, 12.0);
-    assert_eq!(PROJECT_PICKER_FOOTER_TEXT_SIZE_PX, 12.0);
-    assert_eq!(PROJECT_PICKER_OVERLAY_OPACITY, 0.70);
-    assert_eq!(PROJECT_PICKER_HEADER_X_PADDING_PX, 16.0);
-    assert_eq!(PROJECT_PICKER_HEADER_Y_PADDING_PX, 12.0);
-    assert_eq!(PROJECT_PICKER_HEADER_GAP_PX, 12.0);
-    assert_eq!(PROJECT_PICKER_PATH_TOP_MARGIN_PX, 2.0);
-    assert_eq!(PROJECT_PICKER_SELECT_MARGIN_LEFT_PX, 12.0);
-    assert_eq!(PROJECT_PICKER_SELECT_X_PADDING_PX, 12.0);
-    assert_eq!(PROJECT_PICKER_SELECT_Y_PADDING_PX, 6.0);
-    assert_eq!(PROJECT_PICKER_SELECT_BG_OPACITY, 0.20);
-    assert_eq!(PROJECT_PICKER_SELECT_HOVER_BG_OPACITY, 0.30);
-    assert_eq!(PROJECT_PICKER_RECENTS_X_PADDING_PX, 16.0);
-    assert_eq!(PROJECT_PICKER_RECENTS_Y_PADDING_PX, 12.0);
-    assert_eq!(PROJECT_PICKER_RECENTS_GAP_PX, 2.0);
-    assert_eq!(PROJECT_PICKER_RECENTS_LABEL_BOTTOM_MARGIN_PX, 4.0);
-    assert_eq!(PROJECT_PICKER_RECENTS_BORDER_OPACITY, 0.50);
-    assert_eq!(PROJECT_PICKER_RECENT_ROW_GAP_PX, 8.0);
-    assert_eq!(PROJECT_PICKER_RECENT_ROW_X_PADDING_PX, 8.0);
-    assert_eq!(PROJECT_PICKER_RECENT_ROW_Y_PADDING_PX, 6.0);
-    assert_eq!(PROJECT_PICKER_RECENT_ROW_HOVER_BG_OPACITY, 0.50);
-    assert_eq!(PROJECT_PICKER_LIST_Y_PADDING_PX, 4.0);
-    assert_eq!(PROJECT_PICKER_ROW_GAP_PX, 8.0);
-    assert_eq!(PROJECT_PICKER_ROW_X_PADDING_PX, 16.0);
-    assert_eq!(PROJECT_PICKER_ROW_Y_PADDING_PX, 8.0);
-    assert_eq!(PROJECT_PICKER_ROW_HOVER_BG_OPACITY, 0.40);
-    assert_eq!(PROJECT_PICKER_EMPTY_X_PADDING_PX, 16.0);
-    assert_eq!(PROJECT_PICKER_EMPTY_Y_PADDING_PX, 24.0);
-    assert_eq!(PROJECT_PICKER_FOOTER_X_PADDING_PX, 16.0);
-    assert_eq!(PROJECT_PICKER_FOOTER_Y_PADDING_PX, 10.0);
-    assert_eq!(PROJECT_PICKER_FOOTER_GAP_PX, 12.0);
-    assert_eq!(PROJECT_PICKER_FOOTER_BORDER_OPACITY, 0.50);
-    assert_eq!(PROJECT_PICKER_LIST_ERROR, "Could not list directory");
-}
-
-#[test]
 fn project_picker_directory_error_should_match_web_dialog_copy() {
     assert_eq!(
         project_picker_directory_error_like_web("Cannot read directory"),
@@ -7154,13 +7161,12 @@ fn desktop_tasks_header_typography_should_match_web_reference() {
 fn desktop_dialog_metrics_should_match_web_reference() {
     assert_eq!(DESKTOP_DIALOG_MD_WIDTH_PX, 448.0);
     assert_eq!(DESKTOP_DIALOG_LG_WIDTH_PX, 576.0);
-    assert_eq!(DESKTOP_DIALOG_MAX_WIDTH_RATIO, 0.9);
     assert_eq!(DESKTOP_DIALOG_RADIUS_PX, 14.0);
     assert_eq!(DESKTOP_MODAL_TITLE_TEXT_SIZE_PX, 16.0);
     assert_eq!(DESKTOP_MODAL_OVERLAY_OPACITY, 0.70);
     assert_eq!(DESKTOP_MODAL_HEADER_X_PADDING_PX, 16.0);
     assert_eq!(DESKTOP_MODAL_HEADER_Y_PADDING_PX, 10.0);
-    assert_eq!(DESKTOP_DIALOG_TOP_PADDING_PX, 80.0);
+    assert_eq!(bruhs_ui::dialog::DIALOG_EDGE_GAP_PX, 32.0);
     assert_eq!(DESKTOP_MODAL_FOCUS_TRAP_KEY, "tab");
     assert_eq!(DESKTOP_MODAL_FOCUS_START_TAB_INDEX, 0);
     assert_eq!(DESKTOP_MODAL_FOCUS_END_TAB_INDEX, 999);
@@ -7962,9 +7968,11 @@ fn desktop_update_pills_dialog_and_settings_should_match_web(cx: &mut gpui::Test
         seed(cx, report);
         click_debug_selector(cx, "desktop-sidebar-update");
         cx.run_until_parked();
-        assert_rendered_bounds(cx, "desktop-settings-row-update-app");
+        let app = rendered_bounds(cx, "desktop-update-confirm-app");
         if can_update_providers {
             assert_rendered_bounds(cx, "desktop-update-confirm-run");
+            let providers = rendered_bounds(cx, "desktop-update-confirm-providers");
+            assert!(providers.bottom() < app.top());
             assert_no_rendered_bounds(cx, "desktop-update-confirm-command-codex");
             assert_no_rendered_bounds(cx, "desktop-update-confirm-command-claude");
 
@@ -7977,7 +7985,10 @@ fn desktop_update_pills_dialog_and_settings_should_match_web(cx: &mut gpui::Test
             assert_no_rendered_bounds(cx, "desktop-update-confirm-command-codex");
 
             click_debug_selector(cx, "desktop-update-confirm-provider-codex");
-            assert_rendered_bounds(cx, "desktop-update-confirm-command-codex");
+            let codex_command = rendered_bounds(cx, "desktop-update-confirm-command-codex");
+            assert!(
+                codex_command.bottom() < rendered_bounds(cx, "desktop-update-confirm-app").top()
+            );
             keys::press(cx, "space");
             assert_no_rendered_bounds(cx, "desktop-update-confirm-command-codex");
             assert_rendered_bounds(cx, "desktop-update-confirm-command-claude");
@@ -8173,11 +8184,12 @@ fn settings_combined_update_requires_confirmation_and_returns_to_settings(
     click_debug_selector(cx, "desktop-settings-updates-update-all");
     assert_rendered_bounds(cx, "desktop-update-confirm-run");
     assert_rendered_bounds(cx, "desktop-combined-update-table");
-    assert_no_rendered_bounds(cx, "desktop-settings-row-update-app");
-    click_debug_selector(cx, "desktop-combined-update-details");
     assert_rendered_bounds(cx, "desktop-settings-row-update-app");
+    assert_no_rendered_bounds(cx, "desktop-update-confirm-app");
     click_debug_selector(cx, "desktop-combined-update-details");
-    assert_no_rendered_bounds(cx, "desktop-settings-row-update-app");
+    assert_rendered_bounds(cx, "desktop-update-confirm-app");
+    click_debug_selector(cx, "desktop-combined-update-details");
+    assert_no_rendered_bounds(cx, "desktop-update-confirm-app");
     cx.simulate_keystrokes("escape");
     cx.run_until_parked();
     workspace.update_in(cx, |ws, window, cx| {
@@ -8494,6 +8506,66 @@ fn saved_snooze_choices_set_the_selected_threads_wake_time(cx: &mut gpui::TestAp
 }
 
 #[gpui::test]
+fn update_confirm_preserves_the_layout_under_its_scrim(cx: &mut gpui::TestAppContext) {
+    use super::SettingsSection;
+
+    let (workspace, cx, _, _) = thread_menu_workspace(cx);
+    let updates = workspace.read_with(cx, |workspace, _| workspace.updates.clone());
+    updates.update(cx, |updates, cx| {
+        updates.set_report_for_test(
+            update_report(
+                ("0.166.0", "0.167.0"),
+                bruhs_models::updates::AppUpdateState::UpToDate,
+                vec![],
+            ),
+            cx,
+        );
+    });
+
+    for width in [1720., 820.] {
+        cx.simulate_resize(gpui::size(px(width), px(850.)));
+        cx.run_until_parked();
+        assert_eq!(
+            workspace.read_with(cx, |workspace, _| workspace.details.inline),
+            width == 1720.
+        );
+        if cx.debug_bounds("thread-details-card").is_none() {
+            click_debug_selector(cx, "desktop-thread-details-toggle");
+        }
+        let details = rendered_bounds(cx, "thread-details-card");
+        let composer = rendered_bounds(cx, "desktop-composer");
+        click_debug_selector(cx, "desktop-sidebar-update");
+        assert_rendered_bounds(cx, "desktop-modal-dialog");
+        assert_eq!(rendered_bounds(cx, "thread-details-card"), details);
+        assert_eq!(rendered_bounds(cx, "desktop-composer"), composer);
+        keys::press(cx, "escape");
+        assert_no_rendered_bounds(cx, "desktop-modal-dialog");
+        assert_eq!(rendered_bounds(cx, "thread-details-card"), details);
+        assert_eq!(rendered_bounds(cx, "desktop-composer"), composer);
+    }
+
+    workspace.update_in(cx, |workspace, window, cx| {
+        workspace.open_settings(&OpenSettings, window, cx);
+        workspace.set_settings_section(SettingsSection::Updates, cx);
+    });
+    cx.run_until_parked();
+    let settings = rendered_bounds(cx, "desktop-settings-dialog");
+    assert!(workspace.read_with(cx, |workspace, _| workspace
+        .blur_scrim
+        .clear_bounds()
+        .is_some()));
+    workspace.update_in(cx, |workspace, window, cx| {
+        workspace.activate_sidebar_update(true, window, cx);
+    });
+    cx.run_until_parked();
+    assert_eq!(rendered_bounds(cx, "desktop-settings-dialog"), settings);
+    assert!(workspace.read_with(cx, |workspace, _| workspace
+        .blur_scrim
+        .clear_bounds()
+        .is_none()));
+}
+
+#[gpui::test]
 fn update_confirm_uses_responsive_panel_breakpoints(cx: &mut gpui::TestAppContext) {
     use bruhs_models::updates::AppUpdateState;
     let (workspace, cx, _, _) = thread_menu_workspace(cx);
@@ -8541,23 +8613,17 @@ fn update_confirm_uses_responsive_panel_breakpoints(cx: &mut gpui::TestAppContex
         );
     }
 
-    // At 639px and 540px: full-width bottom sheet, 36px stacked full-width footer buttons with 8px gap.
-    for width in [639.0_f32, 540.0_f32] {
-        cx.simulate_resize(gpui::size(px(width), px(800.0)));
+    // The compact dialog stays centered and stacks its actions.
+    for (width, height) in [(639.0_f32, 800.0_f32), (540.0, 480.0)] {
+        cx.simulate_resize(gpui::size(px(width), px(height)));
         cx.run_until_parked();
         let dialog = rendered_bounds(cx, "desktop-modal-dialog");
         let cancel = rendered_bounds(cx, "desktop-update-confirm-cancel");
         let run = rendered_bounds(cx, "desktop-update-confirm-run");
-        assert!(
-            (f32::from(dialog.size.width) - width).abs() <= 1.0,
-            "width={width}: expected full-width sheet, got {:?}",
-            dialog.size.width
-        );
-        assert!(
-            (f32::from(dialog.bottom()) - 800.0).abs() <= 1.0,
-            "width={width}: expected bottom-anchored sheet, got bottom={:?}",
-            dialog.bottom()
-        );
+        assert!(dialog.left() > px(0.0) && dialog.right() < px(width));
+        let center = gpui::point(px(width / 2.0), px(height / 2.0));
+        let delta = dialog.center() - center;
+        assert!(delta.x.abs() <= px(1.0) && delta.y.abs() <= px(1.0));
         assert!(
             (f32::from(cancel.size.height) - 36.0).abs() <= 1.0
                 && (f32::from(run.size.height) - 36.0).abs() <= 1.0,

@@ -423,16 +423,7 @@ fn main() {
                     window.remove_window();
                     false
                 });
-                #[cfg(target_os = "macos")]
-                window_chrome::hide_buttons(window);
-                let workspace = cx.new(|cx| {
-                    #[cfg(target_os = "macos")]
-                    cx.observe_window_bounds(window, |_, window, _| {
-                        window_chrome::hide_buttons(window)
-                    })
-                    .detach();
-                    views::workspace::Workspace::new(window, cx)
-                });
+                let workspace = cx.new(|cx| views::workspace::Workspace::new(window, cx));
                 *link_workspace_for_window.borrow_mut() = Some(workspace.clone());
                 #[cfg(debug_assertions)]
                 {

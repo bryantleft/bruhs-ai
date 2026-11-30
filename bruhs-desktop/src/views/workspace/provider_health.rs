@@ -4,6 +4,7 @@ use super::*;
 use crate::app_state::spawn_tokio;
 use bruhs_core::agent_extensions::availability::ProviderAvailability;
 use bruhs_models::logic::cli_login::{CliSetup, SwitchAlternative};
+use bruhs_ui::icons::refresh_icon;
 use std::time::Duration;
 
 impl Workspace {
@@ -215,7 +216,9 @@ impl Workspace {
             ButtonState::disabled_if(checking),
         )
         .aria_label("Refresh provider status")
-        .child(if checking { "Refreshing…" } else { "Refresh" });
+        .when(checking, |el| el.aria_description("Refresh in progress"))
+        .child(refresh_icon(px(14.), theme::rambutan_400(), checking, cx))
+        .child("Refresh");
         let mut rows = vec![
             self.defaults_scope_row(cx),
             self.settings_row(
@@ -262,7 +265,7 @@ impl Workspace {
             );
         }
         let providers = self.health_result.as_deref().unwrap_or_default();
-        let status_label = |provider, name: &str, row: Option<&ProviderHealth>| {
+        let status_label = |provider, name: &str, row: Option<&ProviderHealth>, guide| {
             let version = row.and_then(|row| row.version.as_ref());
             let status = if self
                 .provider_availability
@@ -296,56 +299,69 @@ impl Workspace {
                     if count == 1 { "model" } else { "models" }
                 ));
             }
+            let id = row.map_or(provider.as_str(), |r| r.id.as_str());
+            let name_selector = format!("provider-health-name-{id}");
+            let name_indent = px(assets::PROVIDER_LOGO_SIZE_PX + 12.0);
             div()
                 .w_full()
                 .min_w_0()
+                .pl(name_indent)
                 .flex()
-                .items_center()
-                .gap_3()
-                .child(provider_identity_mark(
-                    provider,
-                    row.and_then(|r| r.accent_color),
-                    cx,
-                ))
+                .flex_col()
+                .gap_1()
                 .child(
                     div()
-                        .flex_1()
-                        .min_w_0()
                         .flex()
-                        .flex_col()
-                        .gap_1()
+                        .flex_wrap()
+                        .items_center()
+                        .gap_2()
                         .child(
                             div()
-                                .flex()
-                                .flex_wrap()
-                                .items_center()
-                                .gap_2()
+                                .debug_selector(move || name_selector)
+                                .relative()
+                                .font_weight(FontWeight::MEDIUM)
+                                .text_sm()
+                                .child(name.to_owned())
                                 .child(
+                                    // Anchor the mark to the name even when the version wraps.
                                     div()
-                                        .font_weight(FontWeight::MEDIUM)
-                                        .text_sm()
-                                        .child(name.to_owned()),
-                                )
-                                .when_some(version, |el, version| {
-                                    el.child(
-                                        div()
-                                            .text_xs()
-                                            .text_color(theme::rambutan_500())
-                                            .child(format!("v{version}")),
-                                    )
-                                }),
+                                        .absolute()
+                                        .left(-name_indent)
+                                        .top_0()
+                                        .bottom_0()
+                                        .flex()
+                                        .items_center()
+                                        .child(provider_identity_mark(
+                                            provider,
+                                            row.and_then(|r| r.accent_color),
+                                            cx,
+                                        )),
+                                ),
                         )
+                        .when_some(version, |el, version| {
+                            el.child(
+                                div()
+                                    .text_xs()
+                                    .text_color(theme::rambutan_500())
+                                    .child(format!("v{version}")),
+                            )
+                        }),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .items_center()
+                        .gap_x_2()
                         .child(
                             div()
-                                .id(SharedString::from(format!(
-                                    "provider-health-status-{}",
-                                    row.map_or(provider.as_str(), |r| r.id.as_str())
-                                )))
-                                .role(gpui::accesskit::Role::Status)
+                                .id(SharedString::from(format!("provider-health-status-{id}")))
+                                .role(Role::Status)
                                 .text_xs()
                                 .text_color(color)
                                 .child(details),
-                        ),
+                        )
+                        .children(guide),
                 )
                 .into_any_element()
         };
@@ -361,7 +377,11 @@ impl Workspace {
             let prefs = self.provider_availability.as_ref().ok();
             let enabled = prefs.is_some_and(|prefs| prefs.enabled(provider));
             let visible_row = row.filter(|r| !enabled || r.status != Status::Disabled);
-            let label = status_label(provider, provider.label(), visible_row);
+            let guide = visible_row
+                .filter(|row| enabled && row.status == Status::NotInstalled)
+                .and_then(|_| CliSetup::for_provider(provider))
+                .map(|setup| self.provider_install_guide(setup, cx));
+            let label = status_label(provider, provider.label(), visible_row, guide);
             let notice = enabled
                 .then(|| self.provider_sign_in_notice.get(&provider))
                 .flatten();
@@ -420,7 +440,7 @@ impl Workspace {
             .iter()
             .filter(|row| row.provider == AgentProvider::Acp)
             .map(|row| {
-                let label = status_label(row.provider, &row.name, Some(row));
+                let label = status_label(row.provider, &row.name, Some(row), None);
                 let Some(id) = row.id.strip_prefix("acp/") else {
                     return label;
                 };
@@ -502,6 +522,41 @@ impl Workspace {
 }
 
 impl Workspace {
+    fn provider_install_guide(&self, setup: CliSetup, cx: &Context<'_, Self>) -> AnyElement {
+        let id = format!("provider-guide-{}", setup.provider.as_str());
+        let selector = id.clone();
+        on_press_view(
+            div()
+                .id(SharedString::from(id))
+                .debug_selector(move || selector.clone())
+                .role(Role::Link)
+                .aria_label(format!("{} install guide", setup.provider.label()))
+                .tab_index(0)
+                .cursor_pointer()
+                .rounded(px(4.))
+                .border_1()
+                .border_color(gpui::transparent_black())
+                .focus_visible(|el| el.border_color(theme::persimmon_400()))
+                .hover(|el| el.text_color(theme::persimmon_300()))
+                .flex()
+                .items_center()
+                .gap_1()
+                .px_1()
+                .py_0p5()
+                .text_xs()
+                .text_color(theme::rambutan_300())
+                .child(div().underline().child("Install guide"))
+                .child(
+                    svg()
+                        .path(bruhs_ui::icons::EXTERNAL_LINK)
+                        .size(px(theme::ICON_XS_PX)),
+                ),
+            cx,
+            move |_, _, cx| cx.open_url(setup.install_guide),
+        )
+        .into_any_element()
+    }
+
     fn builtin_provider_setup_actions(
         &self,
         provider: AgentProvider,
@@ -510,52 +565,27 @@ impl Workspace {
     ) -> Option<AnyElement> {
         use bruhs_core::agent::health::{setup_terminal_command, Status};
         let row = row?;
-        let setup = CliSetup::for_provider(provider)?;
         let id = provider.as_str();
         let name = provider.label();
         if row.status == Status::NotInstalled {
-            let can_install = setup_terminal_command(provider, false).is_some();
-            let guide_id = format!("provider-guide-{id}");
-            let guide_selector = guide_id.clone();
-            let guide = web_button(
-                SharedString::from(guide_id),
-                if can_install {
-                    WebButtonVariant::Ghost
-                } else {
-                    WebButtonVariant::Outline
-                },
+            setup_terminal_command(provider, false)?;
+            let install_id = format!("provider-install-{id}");
+            let install_selector = install_id.clone();
+            let install = web_button(
+                SharedString::from(install_id),
+                WebButtonVariant::Outline,
                 WebButtonSize::Small,
-                ButtonState::Enabled,
+                ButtonState::disabled_if(self.provider_change_pending),
             )
-            .debug_selector(move || guide_selector.clone())
-            .aria_label(format!("{name} install guide"))
-            .child("Install guide")
-            .child(
-                svg()
-                    .path(bruhs_ui::icons::EXTERNAL_LINK)
-                    .size(px(theme::ICON_XS_PX)),
-            );
-            let guide = on_press_view(guide, cx, move |_, _, cx| {
-                cx.open_url(setup.install_guide);
-            });
-            let mut controls = div().flex().flex_wrap().items_center().gap_1p5();
-            if can_install {
-                let install_id = format!("provider-install-{id}");
-                let install_selector = install_id.clone();
-                let install = web_button(
-                    SharedString::from(install_id),
-                    WebButtonVariant::Outline,
-                    WebButtonSize::Small,
-                    ButtonState::disabled_if(self.provider_change_pending),
-                )
-                .debug_selector(move || install_selector.clone())
-                .aria_label(format!("Install {name}"))
-                .child("Install");
-                controls = controls.child(on_press_view(install, cx, move |this, window, cx| {
+            .debug_selector(move || install_selector.clone())
+            .aria_label(format!("Install {name}"))
+            .child("Install");
+            return Some(
+                on_press_view(install, cx, move |this, window, cx| {
                     this.open_cli_setup_terminal(provider, false, window, cx);
-                }));
-            }
-            return Some(controls.child(guide).into_any_element());
+                })
+                .into_any_element(),
+            );
         }
         if !row.needs_sign_in() {
             return None;

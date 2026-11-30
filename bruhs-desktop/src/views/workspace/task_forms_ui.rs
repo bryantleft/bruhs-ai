@@ -1448,139 +1448,136 @@ impl Workspace {
                     ),
             );
 
-        bruhs_ui::dialog::dialog_backdrop(
-            "desktop-task-create-overlay",
-            bruhs_ui::dialog::DialogPlacement::Centered,
-        )
-        .debug_selector(|| "desktop-task-create-overlay".to_string())
-        .on_click(cx.listener(|this, _ev, _window, cx| {
-            this.close_transient_surfaces();
-            cx.notify();
-        }))
-        .child(
-            bruhs_ui::dialog::dialog_card(
-                "desktop-task-create-dialog",
-                "New task",
-                Role::Dialog,
-                &self.blur_scrim,
-                cx,
-            )
-            .debug_selector(|| "desktop-task-create-dialog".to_string())
-            .w(px(DESKTOP_DIALOG_MD_WIDTH_PX))
-            .max_h(px(dialog_height))
-            .bg(theme::longan_800())
-            .font_family(
-                crate::theme::FontFace::Interface.with_default(TASK_DIALOG_BODY_FONT_FAMILY),
-            )
-            .track_focus(&self.modal_start_focus_handle)
-            .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
-                this.trap_modal_tab_focus(event, window, cx);
-            }))
-            .on_click(cx.listener(|_this, _ev, _window, cx| {
-                cx.stop_propagation();
+        bruhs_ui::dialog::dialog_backdrop("desktop-task-create-overlay")
+            .debug_selector(|| "desktop-task-create-overlay".to_string())
+            .on_click(cx.listener(|this, _ev, _window, cx| {
+                this.close_transient_surfaces();
+                cx.notify();
             }))
             .child(
-                div()
-                    .flex_shrink_0()
-                    .px(px(FORM_DIALOG_SECTION_X_PADDING_PX))
-                    .py(px(TASK_CREATE_HEADER_Y_PADDING_PX))
-                    .border_b_1()
-                    .border_color(theme::longan_800())
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .child(
-                        div()
-                            .text_size(px(TASK_DIALOG_TITLE_TEXT_SIZE_PX))
-                            .font_weight(FontWeight::MEDIUM)
-                            .text_color(theme::rambutan_100())
-                            .child("New task"),
-                    )
-                    .child(
-                        web_button(
-                            "task-create-close",
-                            WebButtonVariant::Ghost,
-                            WebButtonSize::IconSmall,
-                            ButtonState::Enabled,
-                        )
-                        .debug_selector(|| "desktop-task-create-close".to_string())
-                        .aria_label("Close task dialog")
+                bruhs_ui::dialog::dialog_card(
+                    "desktop-task-create-dialog",
+                    "New task",
+                    Role::Dialog,
+                    &self.blur_scrim,
+                    cx,
+                )
+                .debug_selector(|| "desktop-task-create-dialog".to_string())
+                .w(px(DESKTOP_DIALOG_MD_WIDTH_PX))
+                .max_h(px(dialog_height))
+                .bg(theme::longan_800())
+                .font_family(
+                    crate::theme::FontFace::Interface.with_default(TASK_DIALOG_BODY_FONT_FAMILY),
+                )
+                .track_focus(&self.modal_start_focus_handle)
+                .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                    this.trap_modal_tab_focus(event, window, cx);
+                }))
+                .on_click(cx.listener(|_this, _ev, _window, cx| {
+                    cx.stop_propagation();
+                }))
+                .child(
+                    div()
+                        .flex_shrink_0()
+                        .px(px(FORM_DIALOG_SECTION_X_PADDING_PX))
+                        .py(px(TASK_CREATE_HEADER_Y_PADDING_PX))
+                        .border_b_1()
+                        .border_color(theme::longan_800())
+                        .flex()
+                        .items_center()
+                        .justify_between()
                         .child(
-                            svg()
-                                .path(assets::CLOSE_ICON_PATH)
-                                .size(px(14.0))
-                                .text_color(theme::rambutan_400()),
+                            div()
+                                .text_size(px(TASK_DIALOG_TITLE_TEXT_SIZE_PX))
+                                .font_weight(FontWeight::MEDIUM)
+                                .text_color(theme::rambutan_100())
+                                .child("New task"),
                         )
-                        .map(|el| {
-                            on_press_view(el, cx, |this, _window, cx| {
-                                this.close_task_create(cx);
-                            })
-                        }),
-                    ),
-            )
-            .child(
-                div()
-                    .id("task-create-body")
-                    .debug_selector(|| "desktop-task-create-body".to_string())
-                    .relative()
-                    .min_h_0()
-                    .overflow_y_scroll()
-                    .track_scroll(&self.modal_scroll)
-                    .child(fields)
-                    .vertical_scrollbar(&self.modal_scroll),
-            )
-            .child(
-                div()
-                    .debug_selector(|| "desktop-task-create-footer".to_string())
-                    .flex_shrink_0()
-                    .border_t_1()
-                    .border_color(theme::longan_800())
-                    .bg(theme::longan_900().opacity(TASK_CREATE_FOOTER_BG_OPACITY))
-                    .px(px(FORM_DIALOG_SECTION_X_PADDING_PX))
-                    .py(px(TASK_CREATE_FOOTER_Y_PADDING_PX))
-                    .flex()
-                    .items_center()
-                    .justify_end()
-                    .gap(px(TASK_CREATE_FOOTER_GAP_PX))
-                    .child(
-                        web_button(
-                            "task-create-cancel",
-                            WebButtonVariant::Ghost,
-                            WebButtonSize::Default,
-                            ButtonState::Enabled,
+                        .child(
+                            web_button(
+                                "task-create-close",
+                                WebButtonVariant::Ghost,
+                                WebButtonSize::IconSmall,
+                                ButtonState::Enabled,
+                            )
+                            .debug_selector(|| "desktop-task-create-close".to_string())
+                            .aria_label("Close task dialog")
+                            .child(
+                                svg()
+                                    .path(assets::CLOSE_ICON_PATH)
+                                    .size(px(14.0))
+                                    .text_color(theme::rambutan_400()),
+                            )
+                            .map(|el| {
+                                on_press_view(el, cx, |this, _window, cx| {
+                                    this.close_task_create(cx);
+                                })
+                            }),
+                        ),
+                )
+                .child(
+                    div()
+                        .id("task-create-body")
+                        .debug_selector(|| "desktop-task-create-body".to_string())
+                        .relative()
+                        .min_h_0()
+                        .overflow_y_scroll()
+                        .track_scroll(&self.modal_scroll)
+                        .child(fields)
+                        .vertical_scrollbar(&self.modal_scroll),
+                )
+                .child(
+                    div()
+                        .debug_selector(|| "desktop-task-create-footer".to_string())
+                        .flex_shrink_0()
+                        .border_t_1()
+                        .border_color(theme::longan_800())
+                        .bg(theme::longan_900().opacity(TASK_CREATE_FOOTER_BG_OPACITY))
+                        .px(px(FORM_DIALOG_SECTION_X_PADDING_PX))
+                        .py(px(TASK_CREATE_FOOTER_Y_PADDING_PX))
+                        .flex()
+                        .items_center()
+                        .justify_end()
+                        .gap(px(TASK_CREATE_FOOTER_GAP_PX))
+                        .child(
+                            web_button(
+                                "task-create-cancel",
+                                WebButtonVariant::Ghost,
+                                WebButtonSize::Default,
+                                ButtonState::Enabled,
+                            )
+                            .aria_label("Cancel")
+                            .debug_selector(|| "desktop-task-create-cancel".to_string())
+                            .child("Cancel")
+                            .tab_index(0)
+                            .role(Role::Button)
+                            .focus_visible(|el| el.border_color(theme::persimmon_400()))
+                            .map(|el| {
+                                on_press_view(el, cx, |this, _window, cx| {
+                                    this.close_task_create(cx);
+                                })
+                            }),
                         )
-                        .aria_label("Cancel")
-                        .debug_selector(|| "desktop-task-create-cancel".to_string())
-                        .child("Cancel")
-                        .tab_index(0)
-                        .role(Role::Button)
-                        .focus_visible(|el| el.border_color(theme::persimmon_400()))
-                        .map(|el| {
-                            on_press_view(el, cx, |this, _window, cx| {
-                                this.close_task_create(cx);
-                            })
-                        }),
-                    )
-                    .child(
-                        web_button(
-                            "task-create-submit",
-                            WebButtonVariant::Primary,
-                            WebButtonSize::Default,
-                            ButtonState::Enabled,
-                        )
-                        .aria_label("Create task")
-                        .debug_selector(|| "desktop-task-create-submit".to_string())
-                        .child("Create")
-                        .map(|el| {
-                            on_press_view(el, cx, |this, window, cx| {
-                                this.create_task_from_title_input(window, cx);
-                            })
-                        }),
-                    ),
+                        .child(
+                            web_button(
+                                "task-create-submit",
+                                WebButtonVariant::Primary,
+                                WebButtonSize::Default,
+                                ButtonState::Enabled,
+                            )
+                            .aria_label("Create task")
+                            .debug_selector(|| "desktop-task-create-submit".to_string())
+                            .child("Create")
+                            .map(|el| {
+                                on_press_view(el, cx, |this, window, cx| {
+                                    this.create_task_from_title_input(window, cx);
+                                })
+                            }),
+                        ),
+                )
+                .child(self.render_modal_focus_sentinel()),
             )
-            .child(self.render_modal_focus_sentinel()),
-        )
-        .into_any_element()
+            .into_any_element()
     }
 }
 

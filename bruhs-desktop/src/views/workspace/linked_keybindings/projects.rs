@@ -1143,6 +1143,9 @@ mod tests {
             format!("desktop-project-recent-{}", element_key(&scope))
         });
         win.run_until_parked();
+        let back = win.debug_bounds("desktop-project-picker-back").unwrap();
+        win.simulate_click(back.center(), gpui::Modifiers::default());
+        win.run_until_parked();
         let row = win
             .debug_bounds(role_settings_ui::project_value(&selector))
             .unwrap()
@@ -1637,6 +1640,7 @@ mod tests {
         });
         win.condition(&ws, |ws, _| ws.linked_projects.checkouts().count() == 1)
             .await;
+        click(win, "desktop-project-picker-back");
         let scope = format!("linked:{id}:/srv/editor");
         click(
             win,

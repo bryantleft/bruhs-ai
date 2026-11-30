@@ -643,34 +643,64 @@ fn scheduling_drawer_overlays_calendar_and_has_real_scroll_extent(cx: &mut TestA
     });
 }
 
-/// Dialogs sit in the middle of the window (shadcn `Dialog`), not hung from
-/// the top. The command bar and the pickers whose lists change length stay
-/// anchored at the top so they do not jump while you type or browse.
 #[gpui::test]
 fn dialogs_are_centered_in_the_window(cx: &mut TestAppContext) {
+    use super::{
+        move_in_ui::{MoveInStart, MoveInTab},
+        record_picker_ui::RecordPickerTarget,
+    };
+
+    type OpenDialog = fn(&mut Workspace, &mut gpui::Window, &mut gpui::Context<'_, Workspace>);
+    let dialogs: [(_, OpenDialog); 9] = [
+        ("desktop-task-create-dialog", Workspace::open_task_create),
+        ("desktop-event-create-dialog", |ws, window, cx| {
+            ws.open_event_create(None, window, cx)
+        }),
+        ("desktop-modal-dialog", |ws, window, cx| {
+            ws.open_capture_dialog(&super::OpenCapture, window, cx)
+        }),
+        ("desktop-settings-dialog", |ws, window, cx| {
+            ws.open_settings(&super::OpenSettings, window, cx)
+        }),
+        ("desktop-project-picker-dialog", |ws, window, cx| {
+            ws.open_project_picker(&super::OpenProjectPicker, window, cx)
+        }),
+        ("desktop-command-bar", |ws, window, cx| {
+            ws.focus_command_bar(&super::FocusCommandBar, window, cx)
+        }),
+        ("desktop-import-thread-dialog", |ws, window, cx| {
+            ws.open_import_thread(&super::ImportThread, window, cx)
+        }),
+        ("desktop-record-picker", |ws, window, cx| {
+            ws.open_record_picker(RecordPickerTarget::Link, window, cx)
+        }),
+        ("desktop-move-in-dialog", |ws, window, cx| {
+            ws.open_move_in(
+                MoveInStart {
+                    tab: MoveInTab::ByPrompt,
+                    text: None,
+                    from: None,
+                },
+                window,
+                cx,
+            )
+        }),
+    ];
     let (workspace, cx) = workspace(cx);
     for (width, height) in [(640.0, 480.0), (1280.0, 800.0)] {
         cx.simulate_resize(gpui::size(gpui::px(width), gpui::px(height)));
         cx.run_until_parked();
-        for (selector, open) in [
-            ("desktop-task-create-dialog", 0),
-            ("desktop-event-create-dialog", 1),
-            ("desktop-modal-dialog", 2),
-        ] {
-            workspace.update_in(cx, |workspace, window, cx| match open {
-                0 => workspace.open_task_create(window, cx),
-                1 => workspace.open_event_create(None, window, cx),
-                _ => workspace.open_capture_dialog(&super::OpenCapture, window, cx),
-            });
+        for (selector, open) in dialogs {
+            workspace.update_in(cx, open);
             cx.run_until_parked();
             let dialog = cx.debug_bounds(selector).expect(selector);
-            let above = dialog.top();
-            let below = gpui::px(height) - dialog.bottom();
+            let center = gpui::point(gpui::px(width / 2.0), gpui::px(height / 2.0));
+            let delta = dialog.center() - center;
             assert!(
-                (above - below).abs() <= gpui::px(1.0),
-                "{selector} at {width}x{height} is not centered: {above:?} above, {below:?} below"
+                delta.x.abs() <= gpui::px(1.0) && delta.y.abs() <= gpui::px(1.0),
+                "{selector} at {width}x{height} is offset by {delta:?}"
             );
-            assert!(above >= gpui::px(0.0) && below >= gpui::px(0.0));
+            assert!(dialog.top() > gpui::px(0.0) && dialog.bottom() < gpui::px(height));
             workspace.update(cx, |workspace, cx| {
                 workspace.close_transient_surfaces();
                 cx.notify();

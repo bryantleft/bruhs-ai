@@ -593,6 +593,7 @@ pub enum ChatViewEvent {
     TogglePanel,
     /// The hero heading / context strip project buttons.
     OpenProjectPicker,
+    ClearProject,
     /// Open a fresh terminal with the CLI setup command ready to review.
     OpenCliSetupTerminal(AgentProvider, bool),
     OpenAcpSetup,
@@ -695,7 +696,7 @@ impl ChatWidth {
         }
     }
 
-    fn limit(self) -> Option<f32> {
+    pub(super) fn limit(self) -> Option<f32> {
         match self {
             Self::Comfortable => Some(CHAT_MESSAGE_LIST_MAX_WIDTH_PX),
             Self::Wide => Some(1152.0),
@@ -775,7 +776,6 @@ pub struct ChatView {
     pub(crate) details_trigger: FocusHandle,
     pub(crate) details_trigger_bounds: std::rc::Rc<std::cell::Cell<Bounds<Pixels>>>,
     pub(crate) details_open: bool,
-    pub(crate) details_inline_open: bool,
     restart_turn: Option<restart::Run>,
     restart_checkpoint: Option<Task<()>>,
     pub(crate) reported_limit: Option<(u64, Option<i64>)>,
@@ -819,6 +819,7 @@ pub struct ChatView {
     /// Composer text applied on the next paint. Stream tasks have no window.
     pending_composer: Option<String>,
     dictation: dictation::ComposerDictation,
+    dictation_dialog: dictation::DictationDialog,
     pub(crate) setup_actions: Vec<bruhs_core::git::SetupAction>,
     pub(crate) branch_naming: bruhs_models::logic::run_place::branch_naming::Naming,
     pub(crate) worktree_prefs: bruhs_models::logic::run_place::WorktreePreferences,
@@ -1172,6 +1173,9 @@ impl ChatView {
             if key == "tab" && !modifiers.platform && !modifiers.control && !modifiers.alt {
                 if let Some(chat) = chat.upgrade() {
                     let handled = chat.update(cx, |this, cx| {
+                        if this.step_dictation_dialog_focus(window, cx) {
+                            return true;
+                        }
                         if !modifiers.shift && this.accept_prompt_suggestion(window, cx) {
                             return true;
                         }
@@ -1195,7 +1199,8 @@ impl ChatView {
             if key == "escape" && !modifiers.modified() {
                 if let Some(chat) = chat.upgrade() {
                     let closed = chat.update(cx, |this, cx| {
-                        if this.dictation.active() && this.chat_focus.contains_focused(window, cx) {
+                        if this.dictation.visible() && this.chat_focus.contains_focused(window, cx)
+                        {
                             this.cancel_dictation(cx);
                             return true;
                         }
@@ -1420,7 +1425,6 @@ impl ChatView {
             details_trigger: cx.focus_handle().tab_stop(true),
             details_trigger_bounds: Default::default(),
             details_open: Default::default(),
-            details_inline_open: false,
             restart_turn: None,
             restart_checkpoint: None,
             reported_limit: None,
@@ -1459,6 +1463,7 @@ impl ChatView {
             linked_draft: None,
             pending_composer: None,
             dictation: Default::default(),
+            dictation_dialog: dictation::DictationDialog::new(cx),
             dictation_prefs: Default::default(),
             worktree_prefs: Default::default(),
             branch_naming: Default::default(),
@@ -2668,6 +2673,7 @@ impl Render for ChatView {
             self.start_external_setup_check(cx);
         }
         self.hide_blocked_prompt_suggestion(cx);
+        self.sync_dictation_dialog_focus(window, cx);
         if let Some(text) = self.pending_composer.take() {
             let focus = self.focus_pending_composer;
             let chips = self.pending_chips.take();
@@ -2695,6 +2701,7 @@ impl Render for ChatView {
                 || self.workspace_menu_open
                 || self.effort_menu_open
                 || self.composer_options_open
+                || self.dictation.visible()
                 || self.composer_hint_popover_open(cx),
         );
         self.sync_message_viewport();
@@ -2725,11 +2732,7 @@ impl Render for ChatView {
             .key_context("Chat")
             .on_key_down(cx.listener(Self::on_question_shortcut))
             .on_action(cx.listener(|this, _: &ToggleDictation, _, cx| {
-                if this.dictation.recording() {
-                    this.stop_dictation(cx);
-                } else if !this.dictation.active() {
-                    this.start_dictation(cx);
-                }
+                this.begin_dictation_shortcut(cx);
             }))
             .on_action(cx.listener(Self::send_message))
             .on_action(cx.listener(Self::stash_draft))
@@ -2790,7 +2793,6 @@ impl Render for ChatView {
                     .min_w_0()
                     .flex()
                     .flex_col()
-                    .when(self.details_inline_open, |lane| lane.pr(px(312.)))
                     .children(self.render_fork_source(cx))
                     .when(self.find_open, |el| el.child(self.render_find_bar(cx)))
                     .when(hero, |el| {
@@ -2866,6 +2868,9 @@ impl Render for ChatView {
             )
             .when_some(self.render_expanded_widget(cx), |element, widget| {
                 element.child(widget)
+            })
+            .when(self.dictation.visible(), |el| {
+                el.child(self.render_dictation_dialog(cx))
             })
     }
 }

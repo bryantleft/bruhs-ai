@@ -10,6 +10,10 @@ pub(super) struct CloneEditor {
 }
 
 impl CloneEditor {
+    pub(super) fn is_running(&self) -> bool {
+        self.running
+    }
+
     pub(super) fn new(window: &mut Window, cx: &mut App) -> Self {
         Self {
             remote: cx.new(|cx| {
@@ -24,6 +28,19 @@ impl CloneEditor {
 }
 
 impl Workspace {
+    pub(super) fn open_project_clone_form(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.project_picker_show_sources = false;
+        self.clone_editor.open = true;
+        self.clone_editor
+            .remote
+            .update(cx, |field, cx| field.focus(window, cx));
+        cx.notify();
+    }
+
     pub(super) fn open_link_clone(
         &mut self,
         repository: &bruhs_models::logic::app_link::PromptRepository,
@@ -81,7 +98,7 @@ impl Workspace {
                 "project-clone-submit",
                 WebButtonVariant::Outline,
                 WebButtonSize::Small,
-                ButtonState::disabled_if(self.clone_editor.running),
+                ButtonState::disabled_if(self.clone_editor.running || self.project_picker_loading),
             )
             .child("Clone into this folder");
             form = form.child(
@@ -109,6 +126,7 @@ impl Workspace {
 
     fn begin_project_clone(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         if self.clone_editor.running
+            || self.project_picker_loading
             || !self.project_picker_visible()
             || self.project_picker_for_terminal()
         {
@@ -120,7 +138,15 @@ impl Workspace {
             cx.notify();
             return;
         }
-        let base = self.project_picker_current_path.clone();
+        let path = self.project_picker_path_input.read(cx).value();
+        let base = match self.resolve_picker_path(&path, cx) {
+            Ok(base) => base,
+            Err(error) => {
+                self.project_picker_error = Some(error.into());
+                cx.notify();
+                return;
+            }
+        };
         let grouped = self.clone_host_folders;
         let generation = self.clone_editor.generation;
         self.clone_editor.running = true;

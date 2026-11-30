@@ -3,7 +3,11 @@
 //! Components refer to an icon by path. Serve these from the app's
 //! [`gpui::AssetSource`] by calling [`load`] first.
 
-use gpui::{svg, App, Hsla, IntoElement, Pixels, RenderOnce, Styled, Window};
+use gpui::{
+    percentage, svg, Animation, AnimationExt, AnyElement, App, Hsla, IntoElement, Pixels,
+    RenderOnce, Styled, Transformation, Window,
+};
+use std::time::Duration;
 
 pub const GAUGE: &str = "icons/gauge.svg";
 pub const TRENDING_UP: &str = "icons/trending-up.svg";
@@ -344,6 +348,25 @@ pub fn load(path: &str) -> Option<&'static [u8]> {
             .find(|name| name.path() == path)
             .map(IconName::svg),
     }
+}
+
+/// Refresh arrows that rotate while the button's request is in progress.
+pub fn refresh_icon(size: Pixels, color: Hsla, busy: bool, cx: &App) -> AnyElement {
+    let icon = svg()
+        .path(REFRESH)
+        .size(size)
+        .flex_shrink_0()
+        .text_color(color);
+    if busy && !crate::motion::reduce_motion(cx) {
+        return icon
+            .with_animation(
+                "refresh-icon",
+                Animation::new(Duration::from_secs(1)).repeat(),
+                |icon, turn| icon.with_transformation(Transformation::rotate(percentage(turn))),
+            )
+            .into_any_element();
+    }
+    icon.into_any_element()
 }
 
 /// A named icon that [`Icon`] draws.
