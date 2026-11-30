@@ -308,6 +308,7 @@ async fn merged_workbench_services_preserve_the_local_origin_boundary() {
         (reqwest::Method::POST, "/api/open-in-editor"),
         (reqwest::Method::POST, "/api/open-in-terminal"),
         (reqwest::Method::POST, "/api/agent/git-checkout"),
+        (reqwest::Method::POST, "/api/agent/project-folder"),
         (reqwest::Method::POST, "/api/agent/prompt-pull-checkout"),
         (reqwest::Method::POST, "/api/agent/prompt-clone"),
         (reqwest::Method::POST, "/api/agent/worktree"),

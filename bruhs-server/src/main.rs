@@ -988,6 +988,10 @@ fn router_with_capture_daemon(
         .route("/api/agent/git-diff", post(routes::git::get_diff))
         .route("/api/agent/list-dir", post(routes::list_dir::post_list_dir))
         .route(
+            "/api/agent/project-folder",
+            post(routes::list_dir::post_create_project_folder),
+        )
+        .route(
             "/api/agent/validate-path",
             post(routes::validate_path::post_validate),
         )

@@ -31,6 +31,7 @@ pub mod pages;
 pub mod palette;
 pub mod portable;
 pub mod preview;
+pub mod project_picker;
 pub mod prompt_suggestion;
 pub mod queue;
 pub mod recall;

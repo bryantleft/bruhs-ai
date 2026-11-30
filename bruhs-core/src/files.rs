@@ -19,6 +19,8 @@ use tokio::time::Instant;
 use crate::git::{self, GitError};
 
 mod children_order;
+mod project_folder;
+pub use project_folder::create_project_folder;
 
 /// Most entries one search returns.
 pub const MAX_RESULTS: usize = 30;

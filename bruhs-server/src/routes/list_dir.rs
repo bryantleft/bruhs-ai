@@ -43,6 +43,34 @@ pub async fn post_list_dir(
     Ok(Json(listing))
 }
 
+/// Create a folder explicitly chosen in the project picker.
+pub async fn post_create_project_folder(
+    Json(body): Json<ListDirRequest>,
+) -> Result<Json<DirEntryOut>, AppError> {
+    let path = body
+        .path
+        .filter(|path| !path.is_empty())
+        .ok_or_else(|| AppError::BadRequest("Path is required".into()))?;
+    let home = HomePath::home().await?;
+    let folder = tokio::task::spawn_blocking(move || {
+        bruhs_core::files::create_project_folder(std::path::Path::new(&path), home.as_path())
+    })
+    .await
+    .map_err(|error| AppError::internal_in("create project folder worker", error))?
+    .map_err(|error| {
+        if error.kind() == std::io::ErrorKind::PermissionDenied {
+            AppError::Forbidden(error.to_string())
+        } else {
+            AppError::BadRequest(error.to_string())
+        }
+    })?;
+    let path = folder.to_string_lossy().into_owned();
+    let name = folder
+        .file_name()
+        .map_or_else(|| path.clone(), |name| name.to_string_lossy().into_owned());
+    Ok(Json(DirEntryOut { name, path }))
+}
+
 fn read_directory(resolved: &HomePath) -> Result<ListDirResponse, AppError> {
     let entries = std::fs::read_dir(resolved.as_path())
         .map_err(|error| AppError::BadRequest(format!("Cannot read directory: {error}")))?;
