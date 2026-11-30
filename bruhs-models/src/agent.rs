@@ -216,6 +216,18 @@ impl AgentProvider {
     pub fn for_model(model_id: &str) -> Self {
         provider_for_model_id(model_id)
     }
+
+    /// Default catalog model for switching directly to this runtime.
+    pub fn default_model(self) -> Option<&'static str> {
+        match self {
+            Self::Claude => Some(DEFAULT_AGENT_MODEL),
+            Self::Acp => None,
+            provider => MODEL_CATALOG
+                .iter()
+                .find(|model| model.provider == provider)
+                .map(|model| model.id),
+        }
+    }
 }
 
 impl FromStr for AgentProvider {
@@ -888,5 +900,22 @@ mod tests {
         assert_eq!(strip_context_suffix("opus"), "opus");
         assert_eq!(strip_context_suffix("[1m]"), "[1m]");
         assert_eq!(strip_context_suffix("opus1m]"), "opus1m]");
+    }
+
+    #[test]
+    fn default_model_covers_every_builtin_provider() {
+        for provider in AgentProvider::ALL {
+            let model = provider.default_model();
+            if provider == AgentProvider::Acp {
+                assert_eq!(model, None);
+            } else {
+                let id = model.expect("built-in provider has a default model");
+                assert_eq!(AgentProvider::for_model(id), provider);
+            }
+        }
+        assert_eq!(
+            AgentProvider::Claude.default_model(),
+            Some(DEFAULT_AGENT_MODEL)
+        );
     }
 }

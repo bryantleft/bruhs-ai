@@ -179,6 +179,26 @@ impl CliSetupStep {
     }
 }
 
+/// Another enabled, ready runtime the user can switch to directly from the setup banner.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SwitchAlternative {
+    pub model_id: String,
+    pub provider_label: String,
+}
+
+impl SwitchAlternative {
+    pub fn new(model_id: impl Into<String>, provider_label: impl Into<String>) -> Self {
+        Self {
+            model_id: model_id.into(),
+            provider_label: provider_label.into(),
+        }
+    }
+
+    pub fn button_label(&self) -> String {
+        format!("Use {}", self.provider_label)
+    }
+}
+
 /// How a CLI answered its login status check.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CliLogin {
@@ -303,6 +323,11 @@ mod tests {
             Some(CliSetupStep::ConfigureAcp)
         );
         assert_eq!(CliSetupStep::TerminalSetup.command(acp), None);
+        let alt = SwitchAlternative::new(
+            AgentProvider::Claude.default_model().unwrap(),
+            AgentProvider::Claude.label(),
+        );
+        assert_eq!(alt.button_label(), "Use Claude Code");
     }
 
     #[test]

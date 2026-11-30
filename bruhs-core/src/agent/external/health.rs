@@ -61,6 +61,33 @@ impl ProviderHealth {
             model_count: None,
         }
     }
+
+    /// True when this runtime is installed and ready to answer without more setup.
+    pub fn is_ready(&self) -> bool {
+        match self.status {
+            Status::Ready if self.provider == AgentProvider::Antigravity => {
+                self.model_count.is_some()
+            }
+            Status::SignedIn | Status::Ready | Status::Configured => true,
+            Status::Installed if self.provider == AgentProvider::Grok => self.model_count.is_some(),
+            _ => false,
+        }
+    }
+
+    /// True when a built-in CLI is installed but still needs sign-in or provider setup.
+    pub fn needs_sign_in(&self) -> bool {
+        if self.is_ready() || self.provider == AgentProvider::Acp {
+            return false;
+        }
+        match self.status {
+            Status::SignedOut | Status::Installed => true,
+            Status::Ready if self.provider == AgentProvider::Antigravity => {
+                self.model_count.is_none()
+            }
+            Status::Failed => self.version.is_some() && self.provider.is_external(),
+            _ => false,
+        }
+    }
 }
 
 // Native adapters and configured ACP agents share the same executable selection as a real turn.
@@ -235,9 +262,6 @@ pub async fn external_setup_status(
 /// Resolve a reviewed setup action without accepting shell text from the client.
 pub fn setup_terminal_command(provider: AgentProvider, sign_in: bool) -> Option<String> {
     use bruhs_models::logic::cli_login::{CliSetup, CliSetupStep};
-    if sign_in && !provider.is_external() {
-        return None;
-    }
     if !sign_in
         && cfg!(windows)
         && matches!(provider, AgentProvider::Cursor | AgentProvider::Antigravity)
@@ -615,5 +639,43 @@ mod tests {
             );
         }
         assert_eq!(row.version.as_deref(), Some("3.7.1"));
+    }
+
+    #[test]
+    fn provider_health_classifies_ready_and_needs_sign_in() {
+        let mut antigravity_unauthed =
+            ProviderHealth::new(AgentProvider::Antigravity, Status::Ready);
+        assert!(!antigravity_unauthed.is_ready());
+        assert!(antigravity_unauthed.needs_sign_in());
+        antigravity_unauthed.model_count = Some(3);
+        assert!(antigravity_unauthed.is_ready());
+        assert!(!antigravity_unauthed.needs_sign_in());
+
+        let mut grok_installed = ProviderHealth::new(AgentProvider::Grok, Status::Installed);
+        assert!(!grok_installed.is_ready());
+        assert!(grok_installed.needs_sign_in());
+        grok_installed.model_count = Some(2);
+        assert!(grok_installed.is_ready());
+        assert!(!grok_installed.needs_sign_in());
+
+        let opencode_installed = ProviderHealth::new(AgentProvider::OpenCode, Status::Installed);
+        assert!(!opencode_installed.is_ready());
+        assert!(opencode_installed.needs_sign_in());
+        assert!(ProviderHealth::new(AgentProvider::OpenCode, Status::Configured).is_ready());
+
+        assert!(ProviderHealth::new(AgentProvider::Claude, Status::SignedIn).is_ready());
+        assert!(ProviderHealth::new(AgentProvider::Codex, Status::SignedOut).needs_sign_in());
+        assert!(!ProviderHealth::new(AgentProvider::Codex, Status::NotInstalled).needs_sign_in());
+        assert!(!ProviderHealth::new(AgentProvider::Acp, Status::SignedOut).needs_sign_in());
+
+        assert_eq!(
+            setup_terminal_command(AgentProvider::Claude, true).as_deref(),
+            Some("claude auth login")
+        );
+        assert_eq!(
+            setup_terminal_command(AgentProvider::Codex, true).as_deref(),
+            Some("codex login")
+        );
+        assert_eq!(setup_terminal_command(AgentProvider::Acp, true), None);
     }
 }
