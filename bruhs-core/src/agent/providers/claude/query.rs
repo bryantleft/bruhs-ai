@@ -1,6 +1,6 @@
-use crate::error::{Error, Result};
-use crate::process::{apply_env, CliProcess, Ending};
-use crate::types::{
+use super::super::process::{apply_env, CliProcess, Ending};
+use super::error::{Error, Result};
+use super::types::{
     McpServerInfo, PermissionDecision, PermissionMode, QueryEvent, QueryOptions, Tools, UsageInfo,
 };
 use futures_core::Stream;
@@ -58,7 +58,6 @@ pub fn query(options: QueryOptions) -> Result<QueryStream> {
     }));
     let responder = PermissionResponder {
         stdin: Arc::clone(&stdin_slot),
-        interactive: options.permission_prompts,
     };
     let first_message = streaming.then(|| initial_message_line(&options.prompt, &options.images));
 
@@ -281,7 +280,7 @@ fn user_message_line(prompt: &str) -> String {
     initial_message_line(prompt, &[])
 }
 
-fn initial_message_line(prompt: &str, images: &[crate::ImageInput]) -> String {
+fn initial_message_line(prompt: &str, images: &[super::ImageInput]) -> String {
     let content = if images.is_empty() {
         json!(prompt)
     } else {
@@ -331,16 +330,9 @@ fn control_response_json(request_id: &str, decision: &PermissionDecision) -> ser
 #[derive(Debug, Clone)]
 pub struct PermissionResponder {
     stdin: StdinSlot,
-    interactive: bool,
 }
 
 impl PermissionResponder {
-    /// False when the query was started without `permission_prompts`; such
-    /// queries never emit permission requests.
-    pub fn is_interactive(&self) -> bool {
-        self.interactive
-    }
-
     /// Answer the permission request `request_id`.
     ///
     /// # Errors
@@ -535,10 +527,6 @@ fn parse_control_request(json: serde_json::Value) -> QueryEvent {
             .get("tool_use_id")
             .and_then(|v| v.as_str())
             .map(String::from),
-        suggestions: request
-            .get("permission_suggestions")
-            .cloned()
-            .unwrap_or(serde_json::Value::Null),
     }
 }
 
@@ -730,13 +718,11 @@ mod tests {
                 tool,
                 input,
                 tool_use_id,
-                suggestions,
             } => {
                 assert_eq!(id, "req-1");
                 assert_eq!(tool, "Bash");
                 assert_eq!(input["command"], "touch x");
                 assert_eq!(tool_use_id.as_deref(), Some("toolu_1"));
-                assert!(suggestions.is_array());
             }
             other => panic!("unexpected {other:?}"),
         }
@@ -900,7 +886,7 @@ mod tests {
     #[test]
     fn initial_images_use_ordered_stream_input() {
         let mut options = QueryOptions::new("inspect these");
-        options.images = vec![crate::ImageInput {
+        options.images = vec![super::super::ImageInput {
             media_type: "image/png".into(),
             data: "YWJj".into(),
         }];

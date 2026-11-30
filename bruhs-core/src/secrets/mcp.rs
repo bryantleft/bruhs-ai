@@ -1,6 +1,9 @@
 //! The host executable's private MCP stdio mode. It cannot submit or read secrets.
 
 use super::*;
+#[cfg(test)]
+use crate::agent::providers::{claude as claude_sdk_rs, codex as codex_sdk_rs};
+use crate::agent::providers::{McpPolicy, McpServer, ProviderQueryOptions};
 use serde_json::{json, Value};
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWrite, BufReader};
 
@@ -271,10 +274,8 @@ pub(super) async fn call_from(
 /// Claude records a thread's system prompt on its first request and reuses
 /// it on every resume, so a Plan turn (which gets no credential tool) adds
 /// them too; otherwise a thread that starts in Plan would never learn them.
-pub(crate) fn append_claude_instructions(options: &mut claude_sdk_rs::QueryOptions) {
-    let instructions = options.append_system_prompt.get_or_insert_with(String::new);
-    instructions.push('\n');
-    instructions.push_str(INSTRUCTIONS);
+pub(crate) fn append_claude_instructions(options: &mut ProviderQueryOptions) {
+    options.append_claude_instructions(INSTRUCTIONS, "\n");
 }
 
 /// A bruh broker's connection, in a file only its helper reads. Removed
@@ -374,111 +375,60 @@ impl SecretBroker {
     /// helper reads it from a file in `folder`, which the bruh can't read.
     pub(crate) fn configure_bruh(
         &mut self,
-        options: &mut crate::agent::ProviderQueryOptions,
+        options: &mut ProviderQueryOptions,
         folder: &std::path::Path,
     ) -> std::io::Result<()> {
-        let crate::agent::ProviderQueryOptions::Claude(options) = options else {
+        if !options.is_claude() {
             return Err(std::io::Error::other(bruhs_models::crew::NEEDS_CLAUDE));
-        };
+        }
         let executable = std::env::current_exe()?.to_string_lossy().into_owned();
         let file = BrokerFile::write(folder, &self.connection)?;
-        let mut config = options
-            .mcp_config
-            .as_deref()
-            .map(serde_json::from_str::<Value>)
-            .transpose()
-            .map_err(std::io::Error::other)?
-            .unwrap_or_else(|| json!({}));
-        if config.get("mcpServers").is_none() {
-            config["mcpServers"] = json!({});
-        }
-        config["mcpServers"]
-            .as_object_mut()
-            .ok_or_else(|| std::io::Error::other("MCP servers must be an object."))?
-            .insert(
-                "bruhs_secrets".into(),
-                json!({
-                    "command": executable, "args": ["--secret-mcp"],
-                    "env": {BRUH_BROKER_FILE_ENV: file.0.to_string_lossy()},
-                }),
-            );
-        options.mcp_config = Some(config.to_string());
-        options.strict_mcp_config = true;
-        let tool = bruhs_models::crew::BRUH_SECRET_TOOL;
-        match &mut options.tools {
-            claude_sdk_rs::Tools::Allow(tools) if !tools.iter().any(|name| name == tool) => {
-                tools.push(tool.into());
-            }
-            claude_sdk_rs::Tools::CliDefault => {
-                options.tools = claude_sdk_rs::Tools::Allow(vec![tool.into()]);
-            }
-            // A read only or tool-free turn gets no key tool.
-            _ => {}
-        }
+        options.register_mcp(
+            McpServer {
+                name: "bruhs_secrets",
+                command: &executable,
+                args: &["--secret-mcp".into()],
+                env: std::collections::HashMap::from([(
+                    BRUH_BROKER_FILE_ENV.into(),
+                    file.0.to_string_lossy().into_owned(),
+                )]),
+            },
+            McpPolicy {
+                claude_approvals: &["request_secret"],
+                strict_claude_config: true,
+                ..McpPolicy::default()
+            },
+        )?;
         self.file = Some(file);
         Ok(())
     }
 
-    pub(crate) fn configure(
-        &self,
-        options: &mut crate::agent::ProviderQueryOptions,
-    ) -> std::io::Result<()> {
+    pub(crate) fn configure(&self, options: &mut ProviderQueryOptions) -> std::io::Result<()> {
         let executable = std::env::current_exe()?.to_string_lossy().into_owned();
         let connection = serde_json::to_string(&self.connection).map_err(std::io::Error::other)?;
-        match options {
-            crate::agent::ProviderQueryOptions::Claude(options) => {
-                options.mcp_config = Some(json!({"mcpServers": {"bruhs_secrets": {
-                    "command": executable, "args": ["--secret-mcp"], "env": {BROKER_ENV: connection}
-                }}}).to_string());
-                // Opening the form needs no second generic approval; its execution still does.
-                for tool in [
-                    "mcp__bruhs_secrets__request_secret",
-                    "mcp__bruhs_secrets__request_connection",
-                ] {
-                    match &mut options.tools {
-                        claude_sdk_rs::Tools::CliDefault => {
-                            options.tools = claude_sdk_rs::Tools::Allow(vec![tool.into()])
-                        }
-                        claude_sdk_rs::Tools::Allow(tools)
-                            if !tools.iter().any(|name| name == tool) =>
-                        {
-                            tools.push(tool.into())
-                        }
-                        _ => {}
-                    }
-                }
-                append_claude_instructions(options);
-            }
-            crate::agent::ProviderQueryOptions::Codex(options) => {
-                let executable = json!(executable).to_string();
-                let connection = json!(connection).to_string();
-                // Interactive input must outlive Codex's default one-minute tool deadline.
-                // The one-day ceiling covers an unattended overnight turn; turn teardown revokes it sooner.
-                // Required servers finish startup before Codex builds its initial tool catalog.
-                // Approving this one tool opens our form; the harness still gates command execution.
-                let config = format!(
-                    "{{ command = {executable}, args = [\"--secret-mcp\"], env = {{ {BROKER_ENV} = {connection} }}, tool_timeout_sec = 86400, required = true, tools = {{ request_secret = {{ approval_mode = \"approve\" }}, request_connection = {{ approval_mode = \"approve\" }} }} }}"
-                );
-                options.config.push(
-                    codex_sdk_rs::ConfigOverride::new("mcp_servers.bruhs_secrets", config)
-                        .map_err(std::io::Error::other)?,
-                );
-                // Preserve developer instructions in the user's Codex configuration.
-                options.prompt = format!(
-                    "<bruhs_harness>\n{INSTRUCTIONS}\n</bruhs_harness>\n\n{}",
-                    options.prompt
-                );
-            }
-            crate::agent::ProviderQueryOptions::External(options) => {
-                options.add_mcp(
-                    "bruhs_secrets",
-                    &executable,
-                    &["--secret-mcp".into()],
-                    &std::collections::HashMap::from([(BROKER_ENV.into(), connection)]),
-                )?;
-                options.append_instructions(INSTRUCTIONS);
-            }
-        }
+        let approvals = ["request_secret", "request_connection"];
+        // Opening the form is pre-approved. The harness still gates tool execution.
+        // The tool can wait for owner input until turn teardown revokes the broker.
+        options.register_mcp(
+            McpServer {
+                name: "bruhs_secrets",
+                command: &executable,
+                args: &["--secret-mcp".into()],
+                env: std::collections::HashMap::from([(BROKER_ENV.into(), connection)]),
+            },
+            McpPolicy {
+                claude_approvals: &approvals,
+                codex_approvals: &approvals,
+                codex_timeout_sec: Some(86400),
+                required: true,
+                replace_claude_servers: true,
+                ..McpPolicy::default()
+            },
+        )?;
+        append_claude_instructions(options);
+        // Prefix the prompt while preserving the user's Codex developer instructions.
+        options.prefix_codex_prompt("bruhs_harness", INSTRUCTIONS);
+        options.append_headless_instructions(INSTRUCTIONS);
         Ok(())
     }
 }
@@ -494,7 +444,11 @@ mod tests {
     fn plan_and_broker_turns_record_the_same_instructions() {
         let mut plan = claude_sdk_rs::QueryOptions::new("hi");
         plan.append_system_prompt = Some("meeting".into());
-        append_claude_instructions(&mut plan);
+        let mut options = ProviderQueryOptions::Claude(plan);
+        append_claude_instructions(&mut options);
+        let ProviderQueryOptions::Claude(plan) = options else {
+            panic!("expected Claude");
+        };
         let prompt = plan.append_system_prompt.unwrap();
         assert!(prompt.starts_with("meeting\n") && prompt.ends_with(INSTRUCTIONS));
     }
@@ -506,10 +460,9 @@ mod tests {
         let (tx, _) = mpsc::channel(1);
         let scope = manager.turn(ThreadId::new_v4(), PathBuf::from("/tmp"), tx, false);
         let broker = scope.start().await.unwrap();
-        let mut options =
-            crate::agent::ProviderQueryOptions::Claude(claude_sdk_rs::QueryOptions::new("hello"));
+        let mut options = ProviderQueryOptions::Claude(claude_sdk_rs::QueryOptions::new("hello"));
         broker.configure(&mut options).unwrap();
-        let crate::agent::ProviderQueryOptions::Claude(options) = options else {
+        let ProviderQueryOptions::Claude(options) = options else {
             panic!("expected Claude");
         };
         assert_eq!(
@@ -527,10 +480,9 @@ mod tests {
             config["mcpServers"]["bruhs_secrets"]["args"][0],
             "--secret-mcp"
         );
-        let mut codex =
-            crate::agent::ProviderQueryOptions::Codex(codex_sdk_rs::QueryOptions::new("hello"));
+        let mut codex = ProviderQueryOptions::Codex(codex_sdk_rs::QueryOptions::new("hello"));
         broker.configure(&mut codex).unwrap();
-        let crate::agent::ProviderQueryOptions::Codex(options) = codex else {
+        let ProviderQueryOptions::Codex(options) = codex else {
             panic!("expected Codex");
         };
         assert_eq!(options.config.len(), 1);
@@ -641,9 +593,9 @@ mod tests {
         claude.tools = claude_sdk_rs::Tools::Allow(vec!["Read".into()]);
         claude.mcp_config =
             Some(json!({"mcpServers": {"bruhs_workbench": {"command": "browser"}}}).to_string());
-        let mut options = crate::agent::ProviderQueryOptions::Claude(claude);
+        let mut options = ProviderQueryOptions::Claude(claude);
         broker.configure_bruh(&mut options, &folder).unwrap();
-        let crate::agent::ProviderQueryOptions::Claude(options) = options else {
+        let ProviderQueryOptions::Claude(options) = options else {
             panic!("expected Claude");
         };
         assert_eq!(
@@ -697,8 +649,7 @@ mod tests {
                 std::fs::write(path, b"{}").unwrap();
             }
             let mut again = scope.start().await.unwrap();
-            let mut options =
-                crate::agent::ProviderQueryOptions::Claude(claude_sdk_rs::QueryOptions::new("hi"));
+            let mut options = ProviderQueryOptions::Claude(claude_sdk_rs::QueryOptions::new("hi"));
             again.configure_bruh(&mut options, &folder).unwrap();
             let mode = std::fs::metadata(&folder).unwrap().permissions().mode() & 0o777;
             assert_eq!(mode, 0o700);

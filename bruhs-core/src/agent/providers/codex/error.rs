@@ -17,7 +17,7 @@ pub enum Error {
     #[error("invalid session id {0:?}: must not start with '-'")]
     InvalidSessionId(String),
 
-    /// A [`ConfigOverride`](crate::ConfigOverride) key was empty or
+    /// A [`ConfigOverride`](super::ConfigOverride) key was empty or
     /// contained `=`.
     #[error("invalid config key {0:?}: must be non-empty and contain no '='")]
     InvalidConfigKey(String),

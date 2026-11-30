@@ -2,7 +2,7 @@
 //! against an owned fixture script on a temporary `PATH` (never the installed
 //! CLI).
 #![cfg(unix)]
-use codex_sdk_rs::{
+use super::{
     query, ApprovalPolicy, CodexAccess, ConfigOverride, QueryEvent, QueryOptions, SandboxMode,
     Session,
 };
@@ -37,7 +37,7 @@ fn options(directory: &Path, prompt: &str) -> QueryOptions {
         .env("PATH", directory.display().to_string())
 }
 
-async fn collect(mut stream: codex_sdk_rs::QueryStream) -> Vec<QueryEvent> {
+async fn collect(mut stream: super::query::QueryStream) -> Vec<QueryEvent> {
     tokio::time::timeout(Duration::from_secs(5), async {
         let mut events = Vec::new();
         while let Some(event) = stream.next().await {
@@ -147,7 +147,7 @@ async fn flag_like_session_ids_are_rejected_before_spawning() {
     let opts = options(directory.path(), "hi").resume("--last");
     let error = query(opts).expect_err("flag-like session id must be rejected");
     assert!(
-        matches!(error, codex_sdk_rs::Error::InvalidSessionId(ref id) if id == "--last"),
+        matches!(error, super::Error::InvalidSessionId(ref id) if id == "--last"),
         "{error:?}"
     );
     assert!(
@@ -224,10 +224,7 @@ printf '%s\n' '{"type":"turn.failed","error":{"message":"stream disconnected"}}'
 async fn a_missing_cli_is_reported_as_not_found() {
     let directory = tempfile::tempdir().unwrap();
     let error = query(options(directory.path(), "hi")).expect_err("no codex on PATH");
-    assert!(
-        matches!(error, codex_sdk_rs::Error::CliNotFound),
-        "{error:?}"
-    );
+    assert!(matches!(error, super::Error::CliNotFound), "{error:?}");
 }
 
 #[tokio::test]
@@ -300,7 +297,7 @@ async fn config_overrides_are_single_arguments_and_keys_are_validated() {
     for key in ["", "sandbox_mode=danger-full-access"] {
         let error = ConfigOverride::new(key, "x").expect_err(key);
         assert!(
-            matches!(error, codex_sdk_rs::Error::InvalidConfigKey(ref k) if k == key),
+            matches!(error, super::Error::InvalidConfigKey(ref k) if k == key),
             "{error:?}"
         );
     }

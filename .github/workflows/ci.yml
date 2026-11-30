@@ -49,20 +49,20 @@ jobs:
       - name: Strict lint
         run: >-
           cargo clippy -p bruhs-models -p bruhs-core -p bruhs-server -p bruhs-mcp
-          -p claude-sdk-rs -p codex-sdk-rs --all-targets --all-features --locked
+          --all-targets --all-features --locked
           -- -D warnings
 
       - name: Tests
         run: >-
           cargo test -p bruhs-models -p bruhs-core -p bruhs-server -p bruhs-mcp
-          -p claude-sdk-rs -p codex-sdk-rs --all-features --locked
+          --all-features --locked
 
       - name: Rustdoc (broken links and bad markup fail the build)
         env:
           RUSTDOCFLAGS: -D warnings
         run: >-
           cargo doc -p bruhs-models -p bruhs-core -p bruhs-server -p bruhs-mcp
-          -p claude-sdk-rs -p codex-sdk-rs --no-deps --locked
+          --no-deps --locked
 
       # Copy-on-write clones (FICLONE) need a reflink filesystem; the
       # runner's ext4 cannot clone, so those tests skip there. Run them

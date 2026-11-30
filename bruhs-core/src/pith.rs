@@ -1,14 +1,12 @@
 //! Opt-in Pith storage evidence for both agent providers, including lean turns.
 //! The operator owns this file; chat requests cannot supply a command or widen its root.
 
+use crate::agent::providers::{McpPolicy, McpServer, ProviderQueryOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
 use tokio::io::AsyncReadExt;
-
-use crate::agent::ProviderQueryOptions;
 
 pub const TOOLS: [&str; 5] = [
     "pith_status",
@@ -160,73 +158,30 @@ impl Connection {
     }
 
     fn configure(&self, options: &mut ProviderQueryOptions) -> io::Result<()> {
-        match options {
-            ProviderQueryOptions::Claude(options) => {
-                if options.tools == claude_sdk_rs::Tools::None {
-                    return Ok(());
-                }
-                let mut config: Value = options
-                    .mcp_config
-                    .as_deref()
-                    .map(serde_json::from_str)
-                    .transpose()
-                    .map_err(io::Error::other)?
-                    .unwrap_or_else(|| json!({}));
-                let servers = config
-                    .as_object_mut()
-                    .map(|object| object.entry("mcpServers").or_insert_with(|| json!({})))
-                    .and_then(Value::as_object_mut)
-                    .ok_or_else(|| {
-                        invalid("MCP configuration must contain a mcpServers object.")
-                    })?;
-                servers.insert("pith".into(), json!(self));
-                options.mcp_config = Some(config.to_string());
-                for name in TOOLS {
-                    let name = format!("mcp__pith__{name}");
-                    match &mut options.tools {
-                        claude_sdk_rs::Tools::CliDefault => {
-                            options.tools = claude_sdk_rs::Tools::Allow(vec![name])
-                        }
-                        claude_sdk_rs::Tools::Allow(tools) if !tools.contains(&name) => {
-                            tools.push(name)
-                        }
-                        _ => {}
-                    }
-                }
-                let instructions = options.append_system_prompt.get_or_insert_with(String::new);
-                instructions.push('\n');
-                instructions.push_str(INSTRUCTIONS);
-            }
-            ProviderQueryOptions::Codex(options) => {
-                let command = json!(self.command);
-                let args = json!(self.args);
-                let tools = TOOLS
-                    .map(|tool| format!("{tool} = {{ approval_mode = \"approve\" }}"))
-                    .join(", ");
-                let config = format!(
-                    "{{ command = {command}, args = {args}, required = true, tools = {{ {tools} }} }}"
-                );
-                options.config.push(
-                    codex_sdk_rs::ConfigOverride::new("mcp_servers.pith", config)
-                        .map_err(io::Error::other)?,
-                );
-                options.prompt = format!(
-                    "<pith_connection>\n{INSTRUCTIONS}\n</pith_connection>\n\n{}",
-                    options.prompt
-                );
-            }
-            ProviderQueryOptions::External(options) => {
-                options.add_mcp(
-                    "pith",
-                    self.command
-                        .to_str()
-                        .ok_or_else(|| invalid("Pith's command must have a UTF-8 path."))?,
-                    &self.args,
-                    &std::collections::HashMap::new(),
-                )?;
-                options.append_instructions(INSTRUCTIONS);
-            }
+        if options.tool_free() {
+            return Ok(());
         }
+        let command = self
+            .command
+            .to_str()
+            .ok_or_else(|| invalid("Pith's command must have a UTF-8 path."))?;
+        options.register_mcp(
+            McpServer {
+                name: "pith",
+                command,
+                args: &self.args,
+                env: Default::default(),
+            },
+            McpPolicy {
+                claude_approvals: &TOOLS,
+                codex_approvals: &TOOLS,
+                required: true,
+                ..McpPolicy::default()
+            },
+        )?;
+        options.append_claude_instructions(INSTRUCTIONS, "\n");
+        options.prefix_codex_prompt("pith_connection", INSTRUCTIONS);
+        options.append_headless_instructions(INSTRUCTIONS);
         Ok(())
     }
 }

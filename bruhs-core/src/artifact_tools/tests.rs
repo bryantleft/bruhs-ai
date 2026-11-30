@@ -1,4 +1,5 @@
 use super::*;
+use crate::agent::providers::{claude as claude_sdk_rs, codex as codex_sdk_rs};
 use crate::artifacts::PreviewState;
 
 #[tokio::test]

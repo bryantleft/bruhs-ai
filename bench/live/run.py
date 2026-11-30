@@ -343,9 +343,12 @@ def main() -> int:
         ROOT / "bruhs-core/src/agent.rs",
         ROOT / "bruhs-core/src/coordination.rs",
         ROOT / "bruhs-server/src/routes/agent.rs",
-        ROOT / "codex-sdk-rs/src/query.rs",
-        ROOT / "codex-sdk-rs/src/lib.rs",
-        ROOT / "claude-sdk-rs/src/process.rs",
+        ROOT / "bruhs-core/src/agent/providers.rs",
+        ROOT / "bruhs-core/src/agent/providers/chat.rs",
+        ROOT / "bruhs-core/src/agent/providers/codex.rs",
+        ROOT / "bruhs-core/src/agent/providers/codex/query.rs",
+        ROOT / "bruhs-core/src/agent/providers/options.rs",
+        ROOT / "bruhs-core/src/agent/providers/process.rs",
         ROOT / "Cargo.lock",
     ]
     for source in driver_files:

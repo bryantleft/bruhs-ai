@@ -56,8 +56,6 @@ def freeze(campaign: Campaign, fixture: Path) -> dict[str, str]:
         "bruhs-core",
         "bruhs-models",
         "bruhs-server",
-        "codex-sdk-rs",
-        "claude-sdk-rs",
     ):
         for file in (ROOT / crate).rglob("*"):
             if (

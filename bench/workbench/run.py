@@ -25,8 +25,12 @@ ROOT = Path(__file__).resolve().parents[2]
 ACTIVE = {"ready", "running", "waiting_approval", "waiting_child"}
 SOURCE_INPUTS = [Path(__file__), Path(__file__).with_name("fixture_codex.py"),
                  ROOT / "bruhs-core/src/agent.rs", ROOT / "bruhs-core/src/coordination.rs",
-                 ROOT / "codex-sdk-rs/src/query.rs", ROOT / "codex-sdk-rs/src/lib.rs",
-                 ROOT / "claude-sdk-rs/src/process.rs",
+                 ROOT / "bruhs-core/src/agent/providers.rs",
+                 ROOT / "bruhs-core/src/agent/providers/chat.rs",
+                 ROOT / "bruhs-core/src/agent/providers/codex.rs",
+                 ROOT / "bruhs-core/src/agent/providers/codex/query.rs",
+                 ROOT / "bruhs-core/src/agent/providers/options.rs",
+                 ROOT / "bruhs-core/src/agent/providers/process.rs",
                  ROOT / "Cargo.lock"]
 
 

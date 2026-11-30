@@ -1,4 +1,4 @@
-use crate::process::ProcessFailure;
+use super::super::process::ProcessFailure;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
@@ -45,22 +45,9 @@ pub struct ImageInput {
     pub data: String,
 }
 
-/// Options for one [`query`](crate::query()) to the Claude CLI.
+/// Options for one [`query`](super::query()) to the Claude CLI.
 ///
-/// Build one with [`QueryOptions::new`] and the chainable setters; every field
-/// is public for reading and adjusting afterwards.
-///
-/// ```
-/// use claude_sdk_rs::{PermissionMode, QueryOptions, Tools};
-///
-/// let options = QueryOptions::new("Summarize the README")
-///     .cwd("/tmp/project")
-///     .model("sonnet")
-///     .permission_mode(PermissionMode::Plan)
-///     .tools(Tools::Allow(vec!["Read".into()]))
-///     .max_turns(3);
-/// assert_eq!(options.max_turns, Some(3));
-/// ```
+/// Used by the corresponding provider adapter and its CLI contract tests.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct QueryOptions {
@@ -80,7 +67,7 @@ pub struct QueryOptions {
     /// Effort for this session (`--effort`). `None` leaves the CLI default.
     pub effort: Option<String>,
     /// Session id to resume (`--resume`). Ids starting with `-` are rejected
-    /// with [`Error::InvalidSessionId`](crate::Error::InvalidSessionId).
+    /// with [`Error::InvalidSessionId`](super::Error::InvalidSessionId).
     pub resume: Option<String>,
     /// Save this session to disk. Disable for disposable text generation
     /// (`--no-session-persistence`). Defaults to `true`.
@@ -107,7 +94,7 @@ pub struct QueryOptions {
     /// (`--permission-prompt-tool=stdio` plus streaming input). The prompt
     /// is then sent on stdin and every [`QueryEvent::PermissionRequest`]
     /// must be answered through
-    /// [`QueryStream::responder`](crate::QueryStream::responder). Defaults to
+    /// [`QueryStream::responder`](super::query::QueryStream::responder). Defaults to
     /// `false`.
     pub permission_prompts: bool,
     /// Keep stdin open for more user messages (`--input-format=stream-json`)
@@ -252,6 +239,7 @@ impl QueryOptions {
     }
 
     /// Set [`autocompact`](Self::autocompact).
+    #[cfg(test)]
     pub fn autocompact(mut self, tokens: impl Into<String>) -> Self {
         self.autocompact = Some(tokens.into());
         self
@@ -267,12 +255,14 @@ impl QueryOptions {
     }
 
     /// Set [`strict_mcp_config`](Self::strict_mcp_config).
+    #[cfg(test)]
     pub fn strict_mcp_config(mut self, strict: bool) -> Self {
         self.strict_mcp_config = strict;
         self
     }
 
     /// Set [`inherit_env`](Self::inherit_env).
+    #[cfg(all(test, unix))]
     pub fn inherit_env(mut self, inherit: bool) -> Self {
         self.inherit_env = inherit;
         self
@@ -350,7 +340,7 @@ pub enum QueryEvent {
     },
     /// The CLI is asking whether a tool may run (only with
     /// [`QueryOptions::permission_prompts`]). Answer it through the stream's
-    /// [`PermissionResponder`](crate::PermissionResponder) or the CLI waits
+    /// [`PermissionResponder`](super::PermissionResponder) or the CLI waits
     /// forever.
     PermissionRequest {
         /// Request id to answer with.
@@ -361,8 +351,6 @@ pub enum QueryEvent {
         input: serde_json::Value,
         /// The tool-use id the request belongs to, when reported.
         tool_use_id: Option<String>,
-        /// `permission_suggestions` from the CLI (rule updates it would accept).
-        suggestions: serde_json::Value,
     },
     /// The CLI withdrew a pending permission request.
     PermissionCancelled {

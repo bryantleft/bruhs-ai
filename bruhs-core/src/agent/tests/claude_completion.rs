@@ -23,12 +23,12 @@ async fn events(result: bool, exit: i32) -> Vec<QueryEvent> {
     let thread = ThreadId::new_v4();
     let (mut turn, mut receiver) = turn_context(&sessions, &registry, &thread, 1);
     turn.media_project = directory.path().display().to_string();
-    let producer = tokio::spawn(stream_claude(
-        options,
+    let producer = tokio::spawn(ProviderQueryOptions::Claude(options).run_turn(
         turn,
         Arc::default(),
         Arc::default(),
         false,
+        None,
     ));
     tokio::time::timeout(crate::capture_client::REQUEST_TIMEOUT, async {
         let mut result = Vec::new();

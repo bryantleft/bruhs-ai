@@ -1,12 +1,6 @@
 //! Subprocess plumbing shared by the CLI wrappers: spawning with piped
 //! stdout/stderr, a line pump that notices a dropped consumer, a bounded
 //! stderr tail drained concurrently, kill-and-reap, and exit-status reporting.
-//!
-//! This file is the single copy for two crates. `claude-sdk-rs` owns it and
-//! publishes it as a private module; the unpublished `codex-sdk-rs` compiles
-//! the same file in with `#[path]`. A shared crate would have to be published
-//! to crates.io before `claude-sdk-rs` could be, so keep this file free of
-//! anything crate-specific: both crates must use every item in it.
 
 use std::collections::VecDeque;
 use std::fmt;
@@ -35,7 +29,7 @@ pub struct ProcessFailure {
     /// What went wrong, e.g. `claude exited unsuccessfully (exit status: 1)`.
     pub message: String,
     /// The process's exit code, when it exited on its own. `None` when it was
-    /// killed by a signal (including by this SDK after an I/O failure).
+    /// killed by a signal (including by the adapter after an I/O failure).
     pub exit_code: Option<i32>,
     /// The last 8 KiB of the process's stderr, lossily decoded and trimmed;
     /// empty when it wrote nothing.
@@ -176,14 +170,6 @@ impl CliProcess {
     }
 
     /// Wait for the start of a frame without consuming a partial line if the wait is cancelled.
-    #[expect(
-        clippy::allow_attributes,
-        reason = "shared via #[path] across crates where only bruhs-core calls stdout_ready"
-    )]
-    #[allow(
-        dead_code,
-        reason = "The ACP adapter in bruhs-core calls this shared process reader."
-    )]
     pub(crate) async fn stdout_ready(&mut self) -> std::io::Result<()> {
         if self.stdout.fill_buf().await?.is_empty() {
             return Err(std::io::Error::new(

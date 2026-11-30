@@ -18,8 +18,6 @@ test-support = []
 semver = "1"
 bruhs-models = { workspace = true }
 bruhs-backup = { workspace = true }
-claude-sdk-rs = { path = "../claude-sdk-rs" }
-codex-sdk-rs = { path = "../codex-sdk-rs" }
 serde = { workspace = true }
 serde_json = { workspace = true, features = ["raw_value"] }
 uuid = { workspace = true, features = ["v5"] }

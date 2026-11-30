@@ -275,12 +275,10 @@ is down, **+ Record** is disabled.
 | [`bruhs-web/`](bruhs-web/) | Leptos WASM app, the browser UI |
 | [`bruhs-server/`](bruhs-server/) | Axum API; serves the web app and proxies the capture daemon |
 | [`bruhs-models/`](bruhs-models/) | Types, wire formats and pure logic shared by every surface (WASM-safe) |
-| [`bruhs-core/`](bruhs-core/) | Native app logic: agent runs, threads, tasks, meetings, git, terminal |
+| [`bruhs-core/`](bruhs-core/) | Native app logic, including the [internal agent provider interface](bruhs-core/src/agent/providers.rs), threads, tasks, meetings, git, and terminal |
 | [`bruhs-capture/`](bruhs-capture/) | Capture daemon: audio, transcription, diarization |
 | [`bruhs-desktop/`](bruhs-desktop/) | Native GPUI app |
 | [`bruhs-mcp/`](bruhs-mcp/) | MCP server over stdio |
-| [`claude-sdk-rs/`](claude-sdk-rs/) | Claude Code CLI wrapper |
-| [`codex-sdk-rs/`](codex-sdk-rs/) | Codex CLI wrapper |
 | [`bruhs-site/`](bruhs-site/) | The bruhs.ai landing page |
 | [`bench/`](bench/) | A task benchmark across agent harnesses; see [results](bench/RESULTS.md) |
 

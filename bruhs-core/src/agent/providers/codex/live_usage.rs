@@ -1,15 +1,14 @@
-//! Live check of per-turn usage against the installed `codex` (spends tokens):
-//! `cargo run -p codex-sdk-rs --example live_usage -- <dir>`.
-use codex_sdk_rs::{query, QueryEvent, QueryOptions};
+use super::{query, QueryEvent, QueryOptions};
 use tokio_stream::StreamExt;
 
-#[tokio::main]
-async fn main() {
-    let dir = std::env::args().nth(1).unwrap_or_else(|| ".".into());
+#[tokio::test]
+#[ignore = "uses the signed-in Codex CLI and spends tokens"]
+async fn live_usage() {
+    let dir = tempfile::tempdir().unwrap();
     let mut thread = None;
     for prompt in ["Reply with only: ok", "Reply with only: ok2"] {
         let mut options = QueryOptions::new(prompt)
-            .cwd(&dir)
+            .cwd(dir.path())
             .skip_git_repo_check(true);
         if let Some(id) = &thread {
             options = options.resume(id);
@@ -23,4 +22,5 @@ async fn main() {
             }
         }
     }
+    assert!(thread.is_some(), "Codex did not announce a session");
 }

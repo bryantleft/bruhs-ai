@@ -1,5 +1,5 @@
 //! Turn-scoped MCP tools for the local workbench. Permission creation stays in the UI.
-use crate::agent::ProviderQueryOptions;
+use crate::agent::providers::{McpPolicy, McpServer, ProviderQueryOptions};
 use serde_json::{json, Value};
 use std::{collections::HashMap, io, sync::OnceLock};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
@@ -131,21 +131,28 @@ pub(crate) fn configure_bruh(
     options: &mut ProviderQueryOptions,
     tools: &BruhTools,
 ) -> io::Result<()> {
-    let ProviderQueryOptions::Claude(o) = options else {
+    if !options.is_claude() {
         return Err(io::Error::other(bruhs_models::crew::NEEDS_CLAUDE));
-    };
+    }
     let executable = std::env::current_exe()?.to_string_lossy().into_owned();
     let env = HashMap::from([
-        (ENDPOINT_ENV, endpoint()?),
-        (BRUH_ENV, tools.agent_id.clone()),
-        (BRUH_TOOLS_ENV, tools.words()),
+        (ENDPOINT_ENV.into(), endpoint()?),
+        (BRUH_ENV.into(), tools.agent_id.clone()),
+        (BRUH_TOOLS_ENV.into(), tools.words()),
     ]);
-    // Replace, never merge: this is the turn's one server.
-    o.mcp_config = Some(
-        json!({"mcpServers":{SERVER:{"command":executable,"args":[FLAG],"env":env}}}).to_string(),
-    );
-    o.strict_mcp_config = true;
-    Ok(())
+    options.register_mcp(
+        McpServer {
+            name: SERVER,
+            command: &executable,
+            args: &[FLAG.into()],
+            env,
+        },
+        McpPolicy {
+            replace_claude_servers: true,
+            strict_claude_config: true,
+            ..McpPolicy::default()
+        },
+    )
 }
 
 pub(crate) fn configure(
@@ -167,52 +174,20 @@ pub(crate) fn configure(
             if read_only { "1" } else { "0" }.into(),
         ),
     ]);
-    match options {
-        ProviderQueryOptions::Claude(o) => {
-            let mut config = o
-                .mcp_config
-                .as_deref()
-                .map(serde_json::from_str::<Value>)
-                .transpose()
-                .map_err(io::Error::other)?
-                .unwrap_or_else(|| json!({}));
-            if config.get("mcpServers").is_none() {
-                config["mcpServers"] = json!({});
-            }
-            let servers = config["mcpServers"]
-                .as_object_mut()
-                .ok_or_else(|| io::Error::other("MCP servers must be an object."))?;
-            servers.insert(
-                SERVER.into(),
-                json!({"command":executable,"args":[FLAG],"env":env}),
-            );
-            o.mcp_config = Some(config.to_string());
-            if let claude_sdk_rs::Tools::Allow(tools) = &mut o.tools {
-                for tool in names(read_only) {
-                    tools.push(format!("mcp__{SERVER}__{tool}"));
-                }
-            }
-        }
-        ProviderQueryOptions::Codex(o) => {
-            let vars = env
-                .iter()
-                .map(|(k, v)| format!("{k} = {}", json!(v)))
-                .collect::<Vec<_>>()
-                .join(", ");
-            let config = format!(
-                "{{ command = {}, args = [\"{FLAG}\"], env = {{ {vars} }}, required = true }}",
-                json!(executable)
-            );
-            o.config.push(
-                codex_sdk_rs::ConfigOverride::new(format!("mcp_servers.{SERVER}"), config)
-                    .map_err(io::Error::other)?,
-            );
-        }
-        ProviderQueryOptions::External(o) => {
-            o.add_mcp(SERVER, &executable, &[FLAG.into()], &env)?
-        }
-    }
-    Ok(())
+    options.register_mcp(
+        McpServer {
+            name: SERVER,
+            command: &executable,
+            args: &[FLAG.into()],
+            env,
+        },
+        McpPolicy {
+            claude_approvals: &names(read_only),
+            extend_claude_allowlist_only: true,
+            required: true,
+            ..McpPolicy::default()
+        },
+    )
 }
 
 fn names(read_only: bool) -> Vec<&'static str> {

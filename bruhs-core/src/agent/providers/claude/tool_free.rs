@@ -1,6 +1,6 @@
 //! Actual isolated subprocess invocation; never uses the installed provider CLI.
 #![cfg(unix)]
-use claude_sdk_rs::{query, PermissionMode, QueryEvent, QueryOptions, Tools};
+use super::{query, PermissionMode, QueryEvent, QueryOptions, Tools};
 use std::{os::unix::fs::PermissionsExt, path::Path, time::Duration};
 use tokio_stream::StreamExt;
 

@@ -1,6 +1,6 @@
 //! Read public documentation from an app-enabled agent turn.
 use crate::{
-    agent::ProviderQueryOptions,
+    agent::providers::ProviderQueryOptions,
     harness_mcp,
     html::{Document, NodeId},
     rich_responses::remote,

@@ -1,5 +1,5 @@
-use crate::error::{Error, Result};
-use crate::process::ProcessFailure;
+use super::super::process::ProcessFailure;
+use super::error::{Error, Result};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
@@ -11,8 +11,6 @@ pub enum SandboxMode {
     ReadOnly,
     /// Commands may write inside the workspace (`workspace-write`).
     WorkspaceWrite,
-    /// No sandbox restrictions (`danger-full-access`).
-    DangerFullAccess,
 }
 
 impl SandboxMode {
@@ -21,7 +19,6 @@ impl SandboxMode {
         match self {
             Self::ReadOnly => "read-only",
             Self::WorkspaceWrite => "workspace-write",
-            Self::DangerFullAccess => "danger-full-access",
         }
     }
 }
@@ -31,6 +28,7 @@ impl SandboxMode {
 #[non_exhaustive]
 pub enum ApprovalPolicy {
     /// The model decides when to ask (`on-request`).
+    #[cfg(all(test, unix))]
     OnRequest,
     /// Never ask; failures go straight back to the model (`never`).
     Never,
@@ -40,6 +38,7 @@ impl ApprovalPolicy {
     /// The CLI's name for this policy.
     pub fn as_str(self) -> &'static str {
         match self {
+            #[cfg(all(test, unix))]
             Self::OnRequest => "on-request",
             Self::Never => "never",
         }
@@ -179,23 +178,9 @@ fn toml_basic_string(text: &str) -> String {
     out
 }
 
-/// Options for one [`query`](crate::query()) to the Codex CLI.
+/// Options for one [`query`](super::query()) to the Codex CLI.
 ///
-/// Build one with [`QueryOptions::new`] and the chainable setters; every field
-/// is public for reading and adjusting afterwards.
-///
-/// ```
-/// use codex_sdk_rs::{ApprovalPolicy, CodexAccess, QueryOptions, SandboxMode, Session};
-///
-/// let options = QueryOptions::new("List the files")
-///     .cwd("/tmp/project")
-///     .access(CodexAccess::Sandboxed {
-///         sandbox: SandboxMode::ReadOnly,
-///         approval: ApprovalPolicy::Never,
-///     })
-///     .resume("thread-id");
-/// assert_eq!(options.session, Session::Resume("thread-id".into()));
-/// ```
+/// Used by the corresponding provider adapter and its CLI contract tests.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct QueryOptions {
@@ -279,12 +264,6 @@ impl QueryOptions {
         self
     }
 
-    /// Set [`profile`](Self::profile).
-    pub fn profile(mut self, profile: impl Into<String>) -> Self {
-        self.profile = Some(profile.into());
-        self
-    }
-
     /// Set [`access`](Self::access).
     pub fn access(mut self, access: CodexAccess) -> Self {
         self.access = access;
@@ -321,12 +300,6 @@ impl QueryOptions {
         self
     }
 
-    /// Set [`enable_web_search`](Self::enable_web_search).
-    pub fn enable_web_search(mut self, enable: bool) -> Self {
-        self.enable_web_search = enable;
-        self
-    }
-
     /// Add `text` to Codex's developer instructions for this thread
     /// (`--config developer_instructions="…"`), on top of its built-in
     /// prompt. Pass the same text on every turn of a thread: Codex re-sends
@@ -346,6 +319,7 @@ impl QueryOptions {
     }
 
     /// Set [`inherit_env`](Self::inherit_env).
+    #[cfg(all(test, unix))]
     pub fn inherit_env(mut self, inherit: bool) -> Self {
         self.inherit_env = inherit;
         self
@@ -358,6 +332,7 @@ impl QueryOptions {
     }
 
     /// Add a variable to [`env`](Self::env).
+    #[cfg(all(test, unix))]
     pub fn env(mut self, key: impl Into<String>, value: impl Into<String>) -> Self {
         self.env.push((key.into(), value.into()));
         self

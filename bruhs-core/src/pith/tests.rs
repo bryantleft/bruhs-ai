@@ -1,4 +1,6 @@
 use super::*;
+use crate::agent::providers::{claude as claude_sdk_rs, codex as codex_sdk_rs};
+use serde_json::{json, Value};
 
 fn connection() -> Connection {
     Connection::new(
@@ -56,7 +58,7 @@ async fn malformed_oversized_or_command_widening_configuration_fails_closed() {
 #[test]
 fn claude_lean_turns_keep_pith_existing_brokers_and_only_read_tool_approvals() {
     let mut options = claude_sdk_rs::QueryOptions::new("Find cleanup candidates");
-    crate::agent::lean_claude_settings(&mut options, &[]);
+    crate::agent::providers::lean_claude_settings(&mut options, &[]);
     options.mcp_config = Some(json!({"mcpServers":{"bruhs_secrets":{"command":"existing-helper"},"bruhs_threads":{"command":"threads-helper"}}}).to_string());
     options.tools = claude_sdk_rs::Tools::Allow(vec!["Read".into()]);
     let mut query = ProviderQueryOptions::Claude(options);
@@ -119,7 +121,7 @@ fn codex_adds_the_same_scoped_server_without_replacing_user_or_private_settings(
         )
         .unwrap(),
     );
-    crate::agent::lean_codex(&mut options);
+    crate::agent::providers::lean_codex(&mut options);
     let mut query = ProviderQueryOptions::Codex(options);
     connection().configure(&mut query).unwrap();
     let ProviderQueryOptions::Codex(options) = query else {

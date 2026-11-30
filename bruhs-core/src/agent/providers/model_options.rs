@@ -1,5 +1,5 @@
 //! Apply explicit model choices to an existing provider request.
-use super::ProviderQueryOptions;
+use super::{claude as claude_sdk_rs, codex as codex_sdk_rs, ProviderQueryOptions};
 use bruhs_models::{
     agent::AgentProvider,
     agent_extensions::UsageSpeed,
@@ -7,7 +7,10 @@ use bruhs_models::{
 };
 use serde_json::Value;
 
-pub(super) fn requested_speed(provider: AgentProvider, selected: &GenerationOptions) -> UsageSpeed {
+pub(in crate::agent) fn requested_speed(
+    provider: AgentProvider,
+    selected: &GenerationOptions,
+) -> UsageSpeed {
     match (
         provider,
         selected.configured(OptionKind::FastMode),
@@ -23,7 +26,7 @@ pub(super) fn requested_speed(provider: AgentProvider, selected: &GenerationOpti
     }
 }
 
-pub(super) fn apply(options: &mut ProviderQueryOptions, selected: &GenerationOptions) {
+pub(in crate::agent) fn apply(options: &mut ProviderQueryOptions, selected: &GenerationOptions) {
     if selected.is_empty() {
         return;
     }
@@ -87,8 +90,7 @@ pub(crate) fn apply_codex(options: &mut codex_sdk_rs::QueryOptions, selected: &G
             }
             options.config.retain(|o| o.key() != key);
             options.config.push(
-                codex_sdk_rs::ConfigOverride::new(key, Value::from(value).to_string())
-                    .expect("fixed configuration key"),
+                codex_sdk_rs::ConfigOverride::string(key, value).expect("fixed configuration key"),
             );
         }
     }

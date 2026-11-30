@@ -1,5 +1,5 @@
 //! Proposals and result reads only. Owner approvals are deliberately absent.
-use crate::agent::ProviderQueryOptions;
+use crate::agent::providers::{McpPolicy, McpServer, ProviderQueryOptions};
 use bruhs_models::api_client::*;
 use serde_json::{json, Value};
 use std::{collections::HashMap, io};
@@ -34,61 +34,21 @@ pub(crate) fn configure(
     } else {
         vec!["api_request_status"]
     };
-    match options {
-        ProviderQueryOptions::Claude(options) => {
-            let mut config = options
-                .mcp_config
-                .as_deref()
-                .map(serde_json::from_str::<Value>)
-                .transpose()
-                .map_err(io::Error::other)?
-                .unwrap_or_else(|| json!({}));
-            if config.get("mcpServers").is_none() {
-                config["mcpServers"] = json!({});
-            }
-            let servers = config["mcpServers"]
-                .as_object_mut()
-                .ok_or_else(|| io::Error::other("MCP servers must be an object."))?;
-            servers.insert(
-                SERVER.into(),
-                json!({"command":executable,"args":[FLAG],"env":env}),
-            );
-            options.mcp_config = Some(config.to_string());
-            for name in names {
-                let tool = format!("mcp__{SERVER}__{name}");
-                match &mut options.tools {
-                    claude_sdk_rs::Tools::CliDefault => {
-                        options.tools = claude_sdk_rs::Tools::Allow(vec![tool])
-                    }
-                    claude_sdk_rs::Tools::Allow(tools) if !tools.contains(&tool) => {
-                        tools.push(tool)
-                    }
-                    _ => {}
-                }
-            }
-        }
-        ProviderQueryOptions::Codex(options) => {
-            let vars = env
-                .iter()
-                .map(|(key, value)| format!("{key} = {}", json!(value)))
-                .collect::<Vec<_>>()
-                .join(", ");
-            let approvals = names
-                .iter()
-                .map(|name| format!("{name} = {{ approval_mode = \"approve\" }}"))
-                .collect::<Vec<_>>()
-                .join(", ");
-            let config=format!("{{ command = {}, args = [\"{FLAG}\"], env = {{ {vars} }}, required = true, tools = {{ {approvals} }} }}",json!(executable));
-            options.config.push(
-                codex_sdk_rs::ConfigOverride::new(format!("mcp_servers.{SERVER}"), config)
-                    .map_err(io::Error::other)?,
-            );
-        }
-        ProviderQueryOptions::External(options) => {
-            options.add_mcp(SERVER, &executable, &[FLAG.into()], &env)?;
-            options.append_instructions(INSTRUCTIONS);
-        }
-    }
+    options.register_mcp(
+        McpServer {
+            name: SERVER,
+            command: &executable,
+            args: &[FLAG.into()],
+            env,
+        },
+        McpPolicy {
+            claude_approvals: &names,
+            codex_approvals: &names,
+            required: true,
+            ..McpPolicy::default()
+        },
+    )?;
+    options.append_headless_instructions(INSTRUCTIONS);
     Ok(())
 }
 pub async fn run_mcp_helper() -> io::Result<()> {

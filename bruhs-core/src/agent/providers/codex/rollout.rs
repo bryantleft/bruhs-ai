@@ -8,7 +8,7 @@
 //! now minus the total before the turn, and the context is the last
 //! request's input.
 
-use crate::types::UsageInfo;
+use super::types::UsageInfo;
 use std::path::{Path, PathBuf};
 
 /// `$CODEX_HOME`, as the spawned CLI will see it, else `$HOME/.codex` with

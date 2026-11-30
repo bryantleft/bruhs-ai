@@ -1,6 +1,8 @@
 //! Headless agent adapters. Each CLI keeps its own login and model configuration.
 
-use super::{AgentProvider, McpServerInfo, PermissionMode, QueryEvent, TurnContext, UsageInfo};
+use super::{
+    process, AgentProvider, McpServerInfo, PermissionMode, QueryEvent, TurnContext, UsageInfo,
+};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::io;
@@ -10,13 +12,11 @@ use std::time::Duration;
 use tokio::io::AsyncWriteExt;
 use tokio::process::Command;
 
-pub(super) mod acp;
+pub(in crate::agent::providers) mod acp;
 pub mod health;
 pub(crate) mod metadata;
-pub(super) mod models;
-#[path = "../../../claude-sdk-rs/src/process.rs"]
-pub(super) mod process;
-pub(super) mod writer_catalog;
+pub(in crate::agent::providers) mod models;
+pub(in crate::agent::providers) mod writer_catalog;
 
 #[derive(Clone)]
 pub(crate) struct Options {
@@ -688,7 +688,7 @@ async fn pump(
             }
         };
         for event in parser.parse(value) {
-            parser.reported_error |= super::is_error_event(&event);
+            parser.reported_error |= crate::agent::is_error_event(&event);
             turn.remember_session(&event);
             if !turn.forward(event).await {
                 return (process::Ending::ConsumerGone, false);
@@ -1103,5 +1103,4 @@ fn opencode_usage(value: &Value) -> UsageInfo {
 }
 
 #[cfg(test)]
-#[path = "external/tests.rs"]
 mod tests;

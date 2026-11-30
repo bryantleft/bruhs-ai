@@ -56,13 +56,13 @@ impl ClaudeLimits {
     }
 }
 
-pub(super) fn observe_claude(event: &Value) {
+pub(crate) fn observe_claude(event: &Value) {
     if let Ok(mut limits) = CLAUDE.lock() {
         limits.observe(event, chrono::Utc::now().timestamp());
     }
 }
 
-pub(super) async fn permits(provider: AgentProvider) -> bool {
+pub(crate) async fn permits(provider: AgentProvider) -> bool {
     match provider {
         AgentProvider::Claude => CLAUDE
             .lock()
@@ -131,7 +131,7 @@ pub(crate) async fn read_codex_quota(
     with_identity: bool,
 ) -> std::io::Result<(Value, Option<String>)> {
     let mut command = Command::new("codex");
-    crate::agent::disable_codex_analytics(&mut command);
+    crate::agent::providers::disable_codex_analytics(&mut command);
     command
         .args([
             "app-server",

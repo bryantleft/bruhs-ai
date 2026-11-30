@@ -13,7 +13,9 @@
 //! runs threads side by side ([`ThreadLinks::with_waits`]). The app then
 //! answers when that reply exists, up to an hour later.
 
-use crate::agent::ProviderQueryOptions;
+#[cfg(test)]
+use crate::agent::providers::{claude as claude_sdk_rs, codex as codex_sdk_rs};
+use crate::agent::providers::{McpPolicy, McpServer, ProviderQueryOptions};
 use crate::{OrchestratorEvent, QueryEvent};
 use bruhs_models::{
     ids::ThreadId,
@@ -360,73 +362,38 @@ impl ThreadBroker {
     pub(crate) fn configure(&self, options: &mut ProviderQueryOptions) -> std::io::Result<()> {
         let executable = std::env::current_exe()?.to_string_lossy().into_owned();
         let connection = serde_json::to_string(&self.connection).map_err(std::io::Error::other)?;
-        match options {
-            ProviderQueryOptions::Claude(options) => {
-                // Joins the servers already configured for the turn.
-                let mut config: Value = match options.mcp_config.as_deref() {
-                    Some(config) => serde_json::from_str(config).map_err(std::io::Error::other)?,
-                    None => json!({}),
-                };
-                let servers = config
-                    .as_object_mut()
-                    .map(|config| config.entry("mcpServers").or_insert_with(|| json!({})))
-                    .and_then(Value::as_object_mut)
-                    .ok_or_else(|| std::io::Error::other("MCP configuration is not an object."))?;
-                servers.insert(
-                    SERVER.into(),
-                    json!({"command": executable, "args": [HELPER_FLAG], "env": {BROKER_ENV: connection}}),
-                );
-                options.mcp_config = Some(config.to_string());
-                for tool in READ_TOOLS.into_iter().chain(whiteboards::READS) {
-                    let tool = format!("mcp__{SERVER}__{tool}");
-                    match &mut options.tools {
-                        claude_sdk_rs::Tools::CliDefault => {
-                            options.tools = claude_sdk_rs::Tools::Allow(vec![tool]);
-                        }
-                        claude_sdk_rs::Tools::Allow(tools) if !tools.contains(&tool) => {
-                            tools.push(tool);
-                        }
-                        _ => {}
-                    }
-                }
-            }
-            ProviderQueryOptions::Codex(options) => {
-                let executable = json!(executable).to_string();
-                let connection = json!(connection).to_string();
-                let tools: Vec<String> = READ_TOOLS
-                    .iter()
-                    .chain(whiteboards::READS.iter())
-                    .chain((!self.connection.read_only).then_some(&WRITE_TOOL))
-                    .chain((!self.connection.read_only).then_some(&BRUH_TOOL))
-                    .chain((!self.connection.read_only).then_some(&whiteboards::WRITE))
-                    .map(|tool| format!("{tool} = {{ approval_mode = \"approve\" }}"))
-                    .collect();
-                // A waiting call must outlive Codex's own tool deadline.
-                let timeout = if self.connection.can_wait {
-                    WAIT.as_secs() + ANSWER.as_secs()
-                } else {
-                    ANSWER.as_secs() * 2
-                };
-                // Required, so the tools are in the catalog Codex builds at startup.
-                let config = format!(
-                    "{{ command = {executable}, args = [\"{HELPER_FLAG}\"], env = {{ {BROKER_ENV} = {connection} }}, tool_timeout_sec = {timeout}, required = true, tools = {{ {} }} }}",
-                    tools.join(", ")
-                );
-                options.config.push(
-                    codex_sdk_rs::ConfigOverride::new(format!("mcp_servers.{SERVER}"), config)
-                        .map_err(std::io::Error::other)?,
-                );
-            }
-            ProviderQueryOptions::External(options) => {
-                options.add_mcp(
-                    SERVER,
-                    &executable,
-                    &[HELPER_FLAG.into()],
-                    &std::collections::HashMap::from([(BROKER_ENV.into(), connection)]),
-                )?;
-            }
-        }
-        Ok(())
+        let reads = READ_TOOLS
+            .into_iter()
+            .chain(whiteboards::READS)
+            .collect::<Vec<_>>();
+        let approvals = reads
+            .iter()
+            .copied()
+            .chain((!self.connection.read_only).then_some(WRITE_TOOL))
+            .chain((!self.connection.read_only).then_some(BRUH_TOOL))
+            .chain((!self.connection.read_only).then_some(whiteboards::WRITE))
+            .collect::<Vec<_>>();
+        // A waiting call outlives Codex's default tool timeout.
+        let timeout = if self.connection.can_wait {
+            WAIT.as_secs() + ANSWER.as_secs()
+        } else {
+            ANSWER.as_secs() * 2
+        };
+        options.register_mcp(
+            McpServer {
+                name: SERVER,
+                command: &executable,
+                args: &[HELPER_FLAG.into()],
+                env: std::collections::HashMap::from([(BROKER_ENV.into(), connection)]),
+            },
+            McpPolicy {
+                claude_approvals: &reads,
+                codex_approvals: &approvals,
+                codex_timeout_sec: Some(timeout),
+                required: true,
+                ..McpPolicy::default()
+            },
+        )
     }
 }
 

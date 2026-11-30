@@ -1,6 +1,6 @@
 //! Conversational automation setup. A model can propose changes, never approve them.
 
-use crate::agent::ProviderQueryOptions;
+use crate::agent::providers::{McpPolicy, McpServer, ProviderQueryOptions};
 use bruhs_models::reactive::{ReactiveChange, ReactiveCommand, MAX_PAYLOAD_BYTES};
 use serde_json::{json, Value};
 use std::io;
@@ -47,76 +47,33 @@ pub(crate) fn endpoint() -> io::Result<String> {
 pub(crate) fn configure(options: &mut ProviderQueryOptions, read_only: bool) -> io::Result<()> {
     let address = endpoint()?;
     let executable = std::env::current_exe()?.to_string_lossy().into_owned();
-    let env = json!({ENDPOINT_ENV: address, READ_ONLY_ENV: if read_only {"1"} else {"0"}});
-    match options {
-        ProviderQueryOptions::Claude(options) => {
-            let mut config = options
-                .mcp_config
-                .as_deref()
-                .map(serde_json::from_str::<Value>)
-                .transpose()
-                .map_err(io::Error::other)?
-                .unwrap_or_else(|| json!({}));
-            let servers = config
-                .as_object_mut()
-                .map(|config| config.entry("mcpServers").or_insert_with(|| json!({})))
-                .and_then(Value::as_object_mut)
-                .ok_or_else(|| io::Error::other("MCP configuration must be an object."))?;
-            servers.insert(
-                SERVER.into(),
-                json!({"command":executable,"args":[HELPER],"env":env}),
-            );
-            options.mcp_config = Some(config.to_string());
-            if let Some(instructions) = &mut options.append_system_prompt {
-                instructions.push_str("\n\n");
-                instructions.push_str(TURN_HINT);
-            } else {
-                options.append_system_prompt = Some(TURN_HINT.into());
-            }
-            for name in ["reactive_status", "reactive_inspect"] {
-                let tool = format!("mcp__{SERVER}__{name}");
-                match &mut options.tools {
-                    claude_sdk_rs::Tools::CliDefault => {
-                        options.tools = claude_sdk_rs::Tools::Allow(vec![tool])
-                    }
-                    claude_sdk_rs::Tools::Allow(tools) => tools.push(tool),
-                    _ => {}
-                }
-            }
-        }
-        ProviderQueryOptions::Codex(options) => {
-            let settings = format!(
-                "{{ command = {}, args = [\"{HELPER}\"], env = {{ {ENDPOINT_ENV} = {}, {READ_ONLY_ENV} = {} }}, tools = {{ reactive_status = {{ approval_mode = \"approve\" }}, reactive_inspect = {{ approval_mode = \"approve\" }}{} }} }}",
-                json!(executable),
-                json!(address),
-                json!(if read_only { "1" } else { "0" }),
-                if read_only {
-                    ""
-                } else {
-                    ", reactive_propose = { approval_mode = \"approve\" }"
-                }
-            );
-            options.config.push(
-                codex_sdk_rs::ConfigOverride::new(format!("mcp_servers.{SERVER}"), settings)
-                    .map_err(io::Error::other)?,
-            );
-        }
-        ProviderQueryOptions::External(options) => {
-            options.add_mcp(
-                SERVER,
-                &executable,
-                &[HELPER.into()],
-                &std::collections::HashMap::from([
-                    (ENDPOINT_ENV.into(), address),
-                    (
-                        READ_ONLY_ENV.into(),
-                        if read_only { "1".into() } else { "0".into() },
-                    ),
-                ]),
-            )?;
-            options.append_instructions(TURN_HINT);
-        }
-    }
+    let reads = ["reactive_status", "reactive_inspect"];
+    let approvals = if read_only {
+        &reads[..]
+    } else {
+        &["reactive_status", "reactive_inspect", "reactive_propose"]
+    };
+    options.register_mcp(
+        McpServer {
+            name: SERVER,
+            command: &executable,
+            args: &[HELPER.into()],
+            env: std::collections::HashMap::from([
+                (ENDPOINT_ENV.into(), address),
+                (
+                    READ_ONLY_ENV.into(),
+                    if read_only { "1" } else { "0" }.into(),
+                ),
+            ]),
+        },
+        McpPolicy {
+            claude_approvals: &reads,
+            codex_approvals: approvals,
+            ..McpPolicy::default()
+        },
+    )?;
+    options.append_claude_instructions(TURN_HINT, "\n\n");
+    options.append_headless_instructions(TURN_HINT);
     Ok(())
 }
 

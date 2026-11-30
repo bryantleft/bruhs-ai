@@ -481,7 +481,7 @@ async fn probe_cli(program: &Path, row: &mut ProviderHealth) -> io::Result<Statu
         AgentProvider::Grok => {
             let (ok, stdout, stderr) = output(
                 command(program, cwd.path())
-                    .envs(crate::agent::CLI_TELEMETRY_OPT_OUT)
+                    .envs(crate::agent::providers::CLI_TELEMETRY_OPT_OUT)
                     .arg("models"),
             )
             .await?;

@@ -1,7 +1,7 @@
 //! Argument and stream contract with the `claude` CLI, checked against an
 //! owned fixture script on a temporary `PATH` (never the installed CLI).
 #![cfg(unix)]
-use claude_sdk_rs::{query, PermissionMode, QueryEvent, QueryOptions, Tools};
+use super::{query, PermissionMode, QueryEvent, QueryOptions, Tools};
 use std::{os::unix::fs::PermissionsExt, path::Path, time::Duration};
 use tokio_stream::StreamExt;
 
@@ -40,7 +40,7 @@ fn options(directory: &Path, prompt: &str) -> QueryOptions {
         .env("PATH", directory.display().to_string())
 }
 
-async fn collect(mut stream: claude_sdk_rs::QueryStream) -> Vec<QueryEvent> {
+async fn collect(mut stream: super::query::QueryStream) -> Vec<QueryEvent> {
     tokio::time::timeout(Duration::from_secs(5), async {
         let mut events = Vec::new();
         while let Some(event) = stream.next().await {
@@ -103,7 +103,7 @@ async fn flag_like_session_ids_are_rejected_before_spawning() {
     let opts = options(directory.path(), "hi").resume("--dangerously-skip-permissions");
     let error = query(opts).expect_err("flag-like session id must be rejected");
     assert!(
-        matches!(error, claude_sdk_rs::Error::InvalidSessionId(ref id) if id == "--dangerously-skip-permissions"),
+        matches!(error, super::Error::InvalidSessionId(ref id) if id == "--dangerously-skip-permissions"),
         "{error:?}"
     );
     assert!(
@@ -146,7 +146,7 @@ async fn error_result_subtypes_end_an_interactive_turn_by_closing_stdin() {
     }
 }
 
-fn process_failure(events: &[QueryEvent]) -> &claude_sdk_rs::ProcessFailure {
+fn process_failure(events: &[QueryEvent]) -> &super::super::process::ProcessFailure {
     match events.last() {
         Some(QueryEvent::ProcessFailed(failure)) => failure,
         other => panic!("expected a final ProcessFailed event, got {other:?} in {events:?}"),
@@ -215,10 +215,7 @@ async fn a_clean_exit_reports_no_failure() {
 async fn a_missing_cli_is_reported_as_not_found() {
     let directory = tempfile::tempdir().unwrap();
     let error = query(options(directory.path(), "hi")).expect_err("no claude on PATH");
-    assert!(
-        matches!(error, claude_sdk_rs::Error::CliNotFound),
-        "{error:?}"
-    );
+    assert!(matches!(error, super::Error::CliNotFound), "{error:?}");
 }
 
 #[tokio::test]
@@ -280,7 +277,10 @@ async fn env_remove_drops_one_inherited_variable() {
     let directory = tempfile::tempdir().unwrap();
     env_fixture(directory.path());
     collect(query(options(directory.path(), "hi").env_remove("HOME")).unwrap()).await;
-    assert_eq!(environment(directory.path()), ["unset", "claude-sdk-rs"]);
+    assert_eq!(
+        environment(directory.path()),
+        ["unset", env!("CARGO_PKG_NAME")]
+    );
 }
 
 #[tokio::test]

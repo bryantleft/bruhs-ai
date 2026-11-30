@@ -30,7 +30,11 @@ SOURCES = [Path(__file__), Path(__file__).with_name("fixture_budget_codex.py"),
            ROOT / "bruhs-web/tests/execution_budget_browser.mjs", ROOT / "bruhs-core/src/agent.rs",
            ROOT / "bruhs-core/src/agent/budget.rs", ROOT / "bruhs-core/src/coordination.rs",
            ROOT / "bruhs-models/src/coordination.rs", ROOT / "bruhs-server/src/routes/agent.rs",
-           ROOT / "bruhs-server/src/routes/coordination/remote.html", ROOT / "codex-sdk-rs/src/query.rs",
+           ROOT / "bruhs-server/src/routes/coordination/remote.html",
+           ROOT / "bruhs-core/src/agent/providers.rs",
+           ROOT / "bruhs-core/src/agent/providers/chat.rs",
+           ROOT / "bruhs-core/src/agent/providers/codex/query.rs",
+           ROOT / "bruhs-core/src/agent/providers/process.rs",
            ROOT / "bruhs-web/fonts/MonaspaceNeonVariable.woff2", ROOT / "Cargo.lock"]
 
 

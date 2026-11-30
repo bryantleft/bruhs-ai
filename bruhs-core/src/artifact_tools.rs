@@ -2,7 +2,7 @@
 
 use std::io;
 
-use crate::agent::ProviderQueryOptions;
+use crate::agent::providers::ProviderQueryOptions;
 use crate::artifacts::{ArtifactError, ArtifactStore};
 use serde::Deserialize;
 use serde_json::{json, Value};

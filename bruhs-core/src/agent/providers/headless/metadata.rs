@@ -48,11 +48,11 @@ async fn read(request: Request) -> Option<(Value, ClaudeAccount)> {
     cmd.process_group(0);
     match provider {
         AgentProvider::Codex => {
-            crate::agent::disable_codex_analytics(&mut cmd);
+            crate::agent::providers::disable_codex_analytics(&mut cmd);
             cmd.args(["debug", "models"]).stdin(Stdio::null());
         }
         AgentProvider::Claude => {
-            let options = crate::agent::claude_query_options_from_env("");
+            let options = crate::agent::providers::options::claude_query_options_from_env("");
             for key in options.env_remove {
                 cmd.env_remove(key);
             }

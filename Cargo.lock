@@ -1074,8 +1074,6 @@ dependencies = [
  "bzip2 0.6.1",
  "chrono",
  "chrono-tz",
- "claude-sdk-rs",
- "codex-sdk-rs",
  "cssparser 0.36.0",
  "directories",
  "flate2",
@@ -1651,20 +1649,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e0921b3876b3a1df8a1c9f912e7f94342458022c2e84288015893d83c4d62a79"
 
 [[package]]
-name = "claude-sdk-rs"
-version = "0.3.0"
-dependencies = [
- "futures-core",
- "libc",
- "serde",
- "serde_json",
- "tempfile",
- "thiserror 2.0.21",
- "tokio",
- "tokio-stream",
-]
-
-[[package]]
 name = "cmake"
 version = "0.1.58"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1699,20 +1683,6 @@ dependencies = [
  "serde",
  "termcolor",
  "unicode-width",
-]
-
-[[package]]
-name = "codex-sdk-rs"
-version = "0.1.0"
-dependencies = [
- "futures-core",
- "libc",
- "serde",
- "serde_json",
- "tempfile",
- "thiserror 2.0.21",
- "tokio",
- "tokio-stream",
 ]
 
 [[package]]

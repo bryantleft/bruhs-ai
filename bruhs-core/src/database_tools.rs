@@ -1,5 +1,5 @@
 //! Read-only database tools. The turn's project and the owner's per-connection grant are mandatory.
-use crate::agent::ProviderQueryOptions;
+use crate::agent::providers::{McpPolicy, McpServer, ProviderQueryOptions};
 use serde_json::{json, Value};
 use std::io;
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
@@ -16,58 +16,25 @@ pub(crate) fn configure(options: &mut ProviderQueryOptions, project: &str) -> io
     } else {
         project.to_string()
     };
-    match options {
-        ProviderQueryOptions::Claude(options) => {
-            let mut config = options
-                .mcp_config
-                .as_deref()
-                .map(serde_json::from_str::<Value>)
-                .transpose()
-                .map_err(io::Error::other)?
-                .unwrap_or_else(|| json!({}));
-            let servers = config
-                .as_object_mut()
-                .map(|config| config.entry("mcpServers").or_insert_with(|| json!({})))
-                .and_then(Value::as_object_mut)
-                .ok_or_else(|| io::Error::other("MCP configuration must be an object."))?;
-            servers.insert(
-                SERVER.into(),
-                json!({"command":executable,"args":[HELPER],"env":{PROJECT_ENV:project, ENDPOINT_ENV:endpoint}}),
-            );
-            options.mcp_config = Some(config.to_string());
-            for name in ["database_connections", "database_schema", "database_query"] {
-                let tool = format!("mcp__{SERVER}__{name}");
-                match &mut options.tools {
-                    claude_sdk_rs::Tools::CliDefault => {
-                        options.tools = claude_sdk_rs::Tools::Allow(vec![tool])
-                    }
-                    claude_sdk_rs::Tools::Allow(tools) if !tools.contains(&tool) => {
-                        tools.push(tool)
-                    }
-                    _ => {}
-                }
-            }
-        }
-        ProviderQueryOptions::Codex(options) => {
-            let config = format!("{{ command = {}, args = [\"{HELPER}\"], env = {{ {PROJECT_ENV} = {}, {ENDPOINT_ENV} = {} }}, required = true, tools = {{ database_connections = {{ approval_mode = \"approve\" }}, database_schema = {{ approval_mode = \"approve\" }}, database_query = {{ approval_mode = \"approve\" }} }} }}", json!(executable), json!(project), json!(endpoint));
-            options.config.push(
-                codex_sdk_rs::ConfigOverride::new(format!("mcp_servers.{SERVER}"), config)
-                    .map_err(io::Error::other)?,
-            );
-        }
-        ProviderQueryOptions::External(options) => {
-            options.add_mcp(
-                SERVER,
-                &executable,
-                &[HELPER.into()],
-                &std::collections::HashMap::from([
-                    (PROJECT_ENV.into(), project),
-                    (ENDPOINT_ENV.into(), endpoint),
-                ]),
-            )?;
-            options.append_instructions(INSTRUCTIONS);
-        }
-    }
+    let names = ["database_connections", "database_schema", "database_query"];
+    options.register_mcp(
+        McpServer {
+            name: SERVER,
+            command: &executable,
+            args: &[HELPER.into()],
+            env: std::collections::HashMap::from([
+                (PROJECT_ENV.into(), project),
+                (ENDPOINT_ENV.into(), endpoint),
+            ]),
+        },
+        McpPolicy {
+            claude_approvals: &names,
+            codex_approvals: &names,
+            required: true,
+            ..McpPolicy::default()
+        },
+    )?;
+    options.append_headless_instructions(INSTRUCTIONS);
     Ok(())
 }
 

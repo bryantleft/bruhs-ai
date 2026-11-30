@@ -27,8 +27,6 @@ members = [
     "bruhs-mcp",
     "bruhs-capture",
     "bruhs-backup",
-    "claude-sdk-rs",
-    "codex-sdk-rs",
 ]
 exclude = ["third_party/gpui-windows"]
 

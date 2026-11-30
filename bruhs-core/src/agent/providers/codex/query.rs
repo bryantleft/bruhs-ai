@@ -1,7 +1,7 @@
-use crate::error::{Error, Result};
-use crate::process::{apply_env, CliProcess, Ending};
-use crate::rollout;
-use crate::types::{CodexAccess, QueryEvent, QueryOptions, Session, UsageInfo};
+use super::super::process::{apply_env, CliProcess, Ending};
+use super::error::{Error, Result};
+use super::rollout;
+use super::types::{CodexAccess, QueryEvent, QueryOptions, Session, UsageInfo};
 use futures_core::Stream;
 use std::ffi::OsString;
 use std::io;
@@ -484,11 +484,11 @@ impl Stream for QueryStream {
 #[cfg(test)]
 mod tests {
     use super::parse_cli_line;
-    use crate::types::QueryEvent;
+    use super::QueryEvent;
 
     #[test]
     fn fresh_and_resumed_turns_attach_each_image_to_the_selected_command() {
-        use crate::{QueryOptions, Session};
+        use super::{QueryOptions, Session};
         for session in [Session::Ephemeral, Session::Resume("id".into())] {
             let mut options = QueryOptions::new("name this");
             options.session = session.clone();

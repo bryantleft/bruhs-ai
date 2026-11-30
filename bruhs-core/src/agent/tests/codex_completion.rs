@@ -45,7 +45,13 @@ async fn events(lines: &[&str], exit: i32, session: codex_sdk_rs::Session) -> Ve
     let (mut turn, mut receiver) = turn_context(&sessions, &registry, &thread, 1);
     turn.provider = AgentProvider::Codex;
     turn.media_project = directory.path().display().to_string();
-    let producer = tokio::spawn(stream_codex(options, turn, "fixture-model".into(), None));
+    let producer = tokio::spawn(ProviderQueryOptions::Codex(options).run_turn(
+        turn,
+        Arc::default(),
+        Arc::default(),
+        false,
+        None,
+    ));
     let result = tokio::time::timeout(crate::capture_client::REQUEST_TIMEOUT, async {
         let mut result = Vec::new();
         while let Some(event) = receiver.recv().await {
