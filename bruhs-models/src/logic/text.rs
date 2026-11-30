@@ -36,6 +36,11 @@ pub fn resolve_rename(draft: &str, original: &str) -> Option<String> {
     }
 }
 
+/// Older desktop turns copied their terminal error into the assistant's text.
+pub fn is_legacy_agent_error_text(text: &str, error: Option<&str>) -> bool {
+    error.is_some_and(|error| text.strip_prefix("Agent error: ") == Some(error))
+}
+
 /// `raw` as one percent-encoded URL component: unreserved characters
 /// (letters, digits, `-`, `_`, `.`, `~`) as they are, every other byte as
 /// `%XX`. Both apps build path and query segments with it.

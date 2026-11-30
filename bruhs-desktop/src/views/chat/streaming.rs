@@ -2483,7 +2483,6 @@ impl ChatView {
                 self.agent_task = None;
                 if let Some(active_message) = self.active_assistant_message_mut() {
                     active_message.completed_at_ms = Some(EpochMs::now().as_millis());
-                    active_message.content = format!("Agent error: {message}");
                     active_message.state = TurnState::Failed {
                         error: message.clone(),
                     };

@@ -42,7 +42,7 @@ use crate::components::workspace_trust_banner::WorkspaceTrustBanner;
 use crate::state::{
     auto_title, AgentMessage, BaseBranchSignal, ChipRetargetGuard, ClaudeAutoCompactSignal,
     ClaudeEffortSignal, CompactFullSignal, CompactIdleSignal, ComposerChips, ComposerDraft,
-    DiffFocusPath, DiffScope, DiffScopeSignal, FollowUpSteerSignal, GitStatusSignal,
+    DiffFocusPath, DiffScope, DiffScopeSignal, FollowUpSteerSignal, GitStatusSignal, MessagePart,
     OpenFileSignal, PanelSurface, PendingPermissionsSignal, PermissionModeSignal,
     PreviousWorktreeSignal, PromptQueueSignal, QueueHolds, RightPanelSignal, RunChoiceSignal,
     ThreadNotice, Turns, UnreadThreads,
@@ -200,7 +200,15 @@ fn event_anchor(ev: &web_sys::MouseEvent) -> Option<web_sys::Element> {
 /// string values of each tool call (command, path, output).
 fn searchable_text(message: &AgentMessage) -> String {
     let mut out = String::new();
-    push_block(&mut out, &message.text());
+    let text: String = message
+        .parts
+        .iter()
+        .filter_map(|part| match part {
+            MessagePart::Text(text) if !message.is_legacy_error_text(text) => Some(text.as_str()),
+            _ => None,
+        })
+        .collect();
+    push_block(&mut out, &text);
     push_block(&mut out, &message.thinking());
     if let Some(error) = &message.error {
         push_block(&mut out, error);
@@ -2404,6 +2412,12 @@ mod tests {
         assert!(text.contains("cargo test"));
         assert!(text.contains("ok"));
         assert!(!text.contains("\"n\""));
+
+        message.role = Role::Assistant;
+        message
+            .parts
+            .push(MessagePart::Text("Agent error: boom".into()));
+        assert_eq!(searchable_text(&message).matches("boom").count(), 1);
     }
 
     /// Rows rendering taller under a following view keep it following;

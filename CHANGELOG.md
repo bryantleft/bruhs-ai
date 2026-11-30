@@ -9,6 +9,10 @@ and [bruhs.ai/changelog](https://bruhs.ai/changelog) shows the same entries.
 
 ## [Unreleased]
 
+### Fixed
+
+- Failed chat turns show one error with Retry and preserve any partial reply.
+
 ### Changed
 
 - The Updates dialog shows installer commands inside expandable provider rows and explains how updates affect sessions in a tooltip beside the title.

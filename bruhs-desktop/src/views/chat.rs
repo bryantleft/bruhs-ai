@@ -442,6 +442,18 @@ struct DesktopDiffLine {
 }
 
 impl Message {
+    fn transcript_text(&self) -> &str {
+        if self.role == MessageRole::Assistant
+            && bruhs_models::logic::text::is_legacy_agent_error_text(
+                &self.content,
+                self.state.error(),
+            )
+        {
+            return "";
+        }
+        &self.content
+    }
+
     pub fn user(content: impl Into<String>) -> Self {
         Self {
             role: MessageRole::User,
@@ -2325,7 +2337,7 @@ impl ChatView {
 /// and the string values of each tool call.
 fn searchable_text(message: &Message) -> String {
     let mut out = String::new();
-    push_block(&mut out, &message.content);
+    push_block(&mut out, message.transcript_text());
     push_block(&mut out, &message.thinking);
     if let TurnState::Failed { error } = &message.state {
         push_block(&mut out, error);
@@ -2867,7 +2879,7 @@ mod find_tests {
 
     #[test]
     fn find_text_includes_the_message_and_tool_strings() {
-        let message = Message {
+        let mut message = Message {
             role: MessageRole::Assistant,
             content: "hello rust".into(),
             model: None,
@@ -2896,5 +2908,8 @@ mod find_tests {
         assert!(text.contains("boom"));
         assert!(text.contains("cargo test"));
         assert!(text.contains("ok"));
+
+        message.content = "Agent error: boom".into();
+        assert_eq!(searchable_text(&message).matches("boom").count(), 1);
     }
 }

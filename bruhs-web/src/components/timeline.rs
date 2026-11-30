@@ -389,12 +389,14 @@ impl<'a> RowBuilder<'a> {
         while i < parts.len() {
             match &parts[i] {
                 MessagePart::Text(t) => {
-                    part_rows.push(TimelineRow::AssistantText {
-                        key: format!("{id}:text:{i}"),
-                        message_id: id.clone(),
-                        markdown: t.clone(),
-                        streaming: streaming && i == last_idx,
-                    });
+                    if !msg.is_legacy_error_text(t) {
+                        part_rows.push(TimelineRow::AssistantText {
+                            key: format!("{id}:text:{i}"),
+                            message_id: id.clone(),
+                            markdown: t.clone(),
+                            streaming: streaming && i == last_idx,
+                        });
+                    }
                     i += 1;
                 }
                 MessagePart::Thinking(t) => {
@@ -856,20 +858,29 @@ mod tests {
     }
 
     #[test]
-    fn error_row_carries_retry_prompt() {
+    fn failed_turn_shows_one_error_with_retry_and_keeps_partial_text() {
         let user = AgentMessage::user("retry me".into(), 1.0);
         let mut a = AgentMessage::assistant_placeholder("m".into(), 2.0);
         a.status = MessageStatus::Finished { at_ms: None };
         a.error = Some("boom".into());
+        a.parts = vec![
+            MessagePart::Text("Partial reply".into()),
+            MessagePart::Text("Agent error: boom".into()),
+        ];
         let rows = build_rows(&[user, a], None);
+        assert_eq!(
+            rows.iter().map(kind_of).collect::<Vec<_>>(),
+            ["user", "text", "error"]
+        );
+        assert!(matches!(
+            &rows[1],
+            TimelineRow::AssistantText { markdown, .. } if markdown == "Partial reply"
+        ));
         assert!(rows.iter().any(|r| matches!(
             r,
             TimelineRow::Error { message, retry_prompt: Some(p), .. }
                 if message == "boom" && p == "retry me"
         )));
-        assert!(!rows
-            .iter()
-            .any(|r| matches!(r, TimelineRow::AssistantMeta { .. })));
     }
 
     #[test]

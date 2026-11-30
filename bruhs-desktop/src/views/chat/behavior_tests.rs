@@ -79,6 +79,30 @@ fn assistant_contents(chat: &Entity<ChatView>, cx: &mut VisualTestContext) -> Ve
     })
 }
 
+#[gpui::test]
+fn failed_turn_shows_one_error_with_retry_and_keeps_partial_text(cx: &mut TestAppContext) {
+    let (chat, cx) = chat_window(cx);
+    let turn = start_turn(&chat, "Try this", cx);
+    send(&turn, AgentUiEvent::Text("Partial reply".into()));
+    send(&turn, AgentUiEvent::Error("boom".into()));
+    cx.run_until_parked();
+
+    assert_eq!(assistant_contents(&chat, cx), ["Partial reply"]);
+    assert!(cx.debug_bounds("desktop-prose-1-0").is_some());
+    assert!(cx.debug_bounds("desktop-turn-error-1").is_some());
+    assert!(cx.debug_bounds("desktop-turn-retry-1").is_some());
+
+    chat.update(cx, |chat, cx| {
+        chat.messages[1].content = "Agent error: boom".into();
+        chat.messages_viewport.remeasure_items(1..2);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("desktop-prose-1-0").is_none());
+    assert!(cx.debug_bounds("desktop-turn-error-1").is_some());
+    assert!(cx.debug_bounds("desktop-turn-retry-1").is_some());
+}
+
 fn paused_rich_rendering(
     chat: &Entity<ChatView>,
     cx: &mut VisualTestContext,

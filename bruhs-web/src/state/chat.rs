@@ -543,6 +543,11 @@ impl AgentMessage {
         self.status.is_stopped() && self.error.is_none()
     }
 
+    pub(crate) fn is_legacy_error_text(&self, text: &str) -> bool {
+        self.role != Role::User
+            && bruhs_models::logic::text::is_legacy_agent_error_text(text, self.error.as_deref())
+    }
+
     /// All text parts concatenated.
     pub fn text(&self) -> String {
         self.parts

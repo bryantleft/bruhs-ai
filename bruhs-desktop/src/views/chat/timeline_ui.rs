@@ -723,7 +723,7 @@ impl ChatView {
         let latest = latest_assistant_index(&self.messages) == Some(index);
         let visible =
             self.paragraph_progress
-                .visible(&msg.content, self.response_stream, streaming);
+                .visible(msg.transcript_text(), self.response_stream, streaming);
         let visible = self.tool_visibility.answer(
             streaming,
             visible,
