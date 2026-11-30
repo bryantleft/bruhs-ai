@@ -1,3 +1,8 @@
+pub(super) use bruhs_models::logic::palette::move_selected_index;
+use bruhs_models::logic::palette::{
+    clamp_selected_index, grouped_actions as grouped_actions_for_query, PaletteAction as Action,
+    PaletteActionId as ActionId,
+};
 use bruhs_models::logic::preview::{
     local_server_label, local_server_matches, local_server_url, LOCAL_SERVERS_GROUP,
     LOCAL_SERVERS_NONE, LOCAL_SERVERS_OPEN_HINT, LOCAL_SERVERS_SCANNING,
@@ -21,443 +26,12 @@ use crate::state::{
 };
 use crate::ui::{copy_to_clipboard, Dialog};
 
-/// Every command the palette can run.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum ActionId {
-    NavToday,
-    NavChat,
-    NavInbox,
-    NavKnowledge,
-    NavTasks,
-    NavCalendar,
-    NavLife,
-    NavAutomations,
-    NavWorkbench,
-    NavWhiteboards,
-    NewWhiteboard,
-    NavMeetings,
-    NavPeople,
-    NavUsage,
-    NavSearch,
-    NavTerminal,
-    OpenProject,
-    NewThread,
-    ImportThread,
-    MoveIn,
-    PinThread,
-    SettleThread,
-    CopyThreadLink,
-    CopyPromptLink,
-    CopyPromptLinkWithContext,
-    CopyResumeCommand,
-    CopyThreadMarkdown,
-    ContinueInWorkbench,
-    CopyPullLink,
-    CopyPullNumber,
-    NewTask,
-    PlanDay,
-    SmartScheduling,
-    NewDocument,
-    ImportConversation,
-    NewWebClip,
-    Capture,
-    NewMeetingNote,
-    ToggleSidebar,
-    ToggleDiff,
-    TogglePanel,
-    ToggleTasks,
-    ToggleTerminal,
-    NewTerminal,
-    OpenSystemTerminal,
-    LocalServers,
-    TogglePreview,
-    ToggleFiles,
-    StashPrompt,
-    OpenInEditor,
-    ModelSelect,
-    FocusNextArea,
-    FocusPreviousArea,
-    Settings,
-}
-
-/// One row in the command palette: stable id, group, label, hint (small text on
-/// the right). The group is used to render uppercase headings.
-#[derive(PartialEq, Eq)]
-struct Action {
-    id: ActionId,
-    group: &'static str,
-    label: &'static str,
-    hint: &'static str,
-}
-
-const ACTIONS: &[Action] = &[
-    Action {
-        id: ActionId::NavToday,
-        group: "Navigate",
-        label: "Today",
-        hint: "plan & focus",
-    },
-    Action {
-        id: ActionId::NavChat,
-        group: "Navigate",
-        label: "Threads",
-        hint: "conversations",
-    },
-    Action {
-        id: ActionId::NavInbox,
-        group: "Navigate",
-        label: "Inbox",
-        hint: "messages and replies",
-    },
-    Action {
-        id: ActionId::NavKnowledge,
-        group: "Navigate",
-        label: "Knowledge",
-        hint: "documents & sources",
-    },
-    Action {
-        id: ActionId::NavTasks,
-        group: "Navigate",
-        label: "Tasks",
-        hint: "projects & issues",
-    },
-    Action {
-        id: ActionId::NavCalendar,
-        group: "Navigate",
-        label: "Calendar",
-        hint: "schedule & events",
-    },
-    Action {
-        id: ActionId::NavLife,
-        group: "Navigate",
-        label: "Life",
-        hint: "finance, health & habits",
-    },
-    Action {
-        id: ActionId::NavAutomations,
-        group: "Navigate",
-        label: "Agent workflows",
-        hint: "permissions, jobs & audit",
-    },
-    Action {
-        id: ActionId::NavMeetings,
-        group: "Navigate",
-        label: "Meetings",
-        hint: "recorded conversations",
-    },
-    Action {
-        id: ActionId::NavWorkbench,
-        group: "Navigate",
-        label: "Workbench",
-        hint: "agents, delivery, verification, usage and providers",
-    },
-    Action {
-        id: ActionId::NavWhiteboards,
-        group: "Navigate",
-        label: "Whiteboards",
-        hint: "local diagrams for this project",
-    },
-    Action {
-        id: ActionId::NewWhiteboard,
-        group: "Create",
-        label: "New whiteboard",
-        hint: "draw and link a project diagram",
-    },
-    Action {
-        id: ActionId::NavPeople,
-        group: "Navigate",
-        label: "People",
-        hint: "meeting profiles",
-    },
-    Action {
-        id: ActionId::NavUsage,
-        group: "Navigate",
-        label: "Usage",
-        hint: "rate limits, spend & tokens",
-    },
-    Action {
-        id: ActionId::NavSearch,
-        group: "Navigate",
-        label: "Search",
-        hint: "everything, instantly",
-    },
-    Action {
-        id: ActionId::NavTerminal,
-        group: "Navigate",
-        label: "Terminal",
-        hint: "shells, no thread needed",
-    },
-    Action {
-        id: ActionId::OpenProject,
-        group: "Agent",
-        label: "Choose project folder",
-        hint: "attach a folder to this thread",
-    },
-    Action {
-        id: ActionId::NewThread,
-        group: "Agent",
-        label: "New thread",
-        hint: "⌘⇧O",
-    },
-    Action {
-        id: ActionId::ImportThread,
-        group: "Agent",
-        label: "Import thread...",
-        hint: "Claude Code, Codex, Cursor",
-    },
-    Action {
-        id: ActionId::MoveIn,
-        group: "Agent",
-        label: bruhs_models::imports::MOVE_IN_COMMAND,
-        hint: bruhs_models::imports::MOVE_IN_COMMAND_HINT,
-    },
-    Action {
-        id: ActionId::PinThread,
-        group: "Actions",
-        label: "Pin / unpin thread",
-        hint: "⌘⇧P",
-    },
-    Action {
-        id: ActionId::SettleThread,
-        group: "Actions",
-        label: "Settle / unsettle thread",
-        hint: "⌘⇧S",
-    },
-    Action {
-        id: ActionId::CopyThreadLink,
-        group: "Actions",
-        label: "Copy thread link",
-        hint: "⌘⇧C",
-    },
-    Action {
-        id: ActionId::CopyPromptLink,
-        group: "Actions",
-        label: "Copy prompt link",
-        hint: "Share the composer draft",
-    },
-    Action {
-        id: ActionId::CopyResumeCommand,
-        group: "Actions",
-        label: "Copy resume command",
-        hint: "Claude Code / Codex",
-    },
-    Action {
-        id: ActionId::CopyThreadMarkdown,
-        group: "Actions",
-        label: "Copy thread as Markdown",
-        hint: "for Cursor and others",
-    },
-    Action {
-        id: ActionId::ContinueInWorkbench,
-        group: "Actions",
-        label: "Continue in workbench",
-        hint: "local task with this conversation",
-    },
-    Action {
-        id: ActionId::CopyPullLink,
-        group: "Actions",
-        label: "Copy pull request link",
-        hint: "open pull request",
-    },
-    Action {
-        id: ActionId::CopyPullNumber,
-        group: "Actions",
-        label: "Copy pull request number",
-        hint: "# and the number",
-    },
-    Action {
-        id: ActionId::NewTask,
-        group: "Tasks",
-        label: "New task",
-        hint: "create",
-    },
-    Action {
-        id: ActionId::PlanDay,
-        group: "Planning",
-        label: "Plan my day",
-        hint: "review focus blocks",
-    },
-    Action {
-        id: ActionId::SmartScheduling,
-        group: "Planning",
-        label: "Smart scheduling",
-        hint: "availability, links & conflicts",
-    },
-    Action {
-        id: ActionId::NewDocument,
-        group: "Knowledge",
-        label: "New document",
-        hint: "Markdown note",
-    },
-    Action {
-        id: ActionId::ImportConversation,
-        group: "Inbox",
-        label: "Import conversation",
-        hint: "email, Slack, Discord, iMessage, X",
-    },
-    Action {
-        id: ActionId::NewWebClip,
-        group: "Knowledge",
-        label: "Save web clip",
-        hint: "source & excerpt",
-    },
-    Action {
-        id: ActionId::Capture,
-        group: "Actions",
-        label: "Capture anything",
-        hint: "⌘⇧Space",
-    },
-    Action {
-        id: ActionId::NewMeetingNote,
-        group: "Meetings",
-        label: "New meeting note",
-        hint: "local text",
-    },
-    // ⌘B is context-aware: toggles the chat sidebar in Chat view, the
-    // project sidebar in Tasks view. One shortcut, one mental model.
-    Action {
-        id: ActionId::ToggleSidebar,
-        group: "View",
-        label: "Toggle sidebar",
-        hint: "⌘B",
-    },
-    Action {
-        id: ActionId::ToggleDiff,
-        group: "View",
-        label: "Toggle diff panel",
-        hint: "⌘D",
-    },
-    Action {
-        id: ActionId::TogglePanel,
-        group: "View",
-        label: "Toggle right panel",
-        hint: "⌘⌥B",
-    },
-    Action {
-        id: ActionId::ToggleTasks,
-        group: "View",
-        label: "Toggle tasks panel",
-        hint: "⌘⇧T",
-    },
-    Action {
-        id: ActionId::ToggleTerminal,
-        group: "View",
-        label: "Toggle terminal",
-        hint: "⌘J",
-    },
-    Action {
-        id: ActionId::NewTerminal,
-        group: "View",
-        label: "New terminal",
-        hint: "project or home",
-    },
-    Action {
-        id: ActionId::OpenSystemTerminal,
-        group: "View",
-        label: "Open in system Terminal",
-        hint: "app",
-    },
-    Action {
-        id: ActionId::LocalServers,
-        group: "View",
-        label: "Open a local server…",
-        hint: "servers",
-    },
-    Action {
-        id: ActionId::TogglePreview,
-        group: "View",
-        label: "Toggle preview",
-        hint: "⌘⇧J",
-    },
-    Action {
-        id: ActionId::ToggleFiles,
-        group: "View",
-        label: "Toggle files panel",
-        hint: "project tree",
-    },
-    Action {
-        id: ActionId::StashPrompt,
-        group: "Actions",
-        label: "Stash prompt",
-        hint: "⌘S",
-    },
-    Action {
-        id: ActionId::OpenInEditor,
-        group: "Actions",
-        label: "Open project in editor",
-        hint: "⌘⌥O",
-    },
-    Action {
-        id: ActionId::ModelSelect,
-        group: "Actions",
-        label: "Model",
-        hint: "switch provider",
-    },
-    Action {
-        id: ActionId::CopyPromptLinkWithContext,
-        group: "Actions",
-        label: "Copy prompt link with repo and model",
-        hint: "",
-    },
-    Action {
-        id: ActionId::Settings,
-        group: "Actions",
-        label: "Settings",
-        hint: "preferences",
-    },
-    Action {
-        id: ActionId::FocusNextArea,
-        group: "Actions",
-        label: "Focus next workspace area",
-        hint: "F6",
-    },
-    Action {
-        id: ActionId::FocusPreviousArea,
-        group: "Actions",
-        label: "Focus previous workspace area",
-        hint: "Shift+F6",
-    },
-];
-
-fn action_matches_query(action: &Action, query: &str) -> bool {
-    query.is_empty()
-        || action.label.to_lowercase().contains(query)
-        || action.group.to_lowercase().contains(query)
-        || action.hint.to_lowercase().contains(query)
-}
-
-fn filtered_actions_for_query(query: &str) -> Vec<&'static Action> {
-    let query = query.to_lowercase();
-    ACTIONS
-        .iter()
-        .filter(|action| action_matches_query(action, &query))
-        .collect()
-}
-
-fn grouped_actions_for_query(query: &str) -> Vec<&'static Action> {
-    let mut actions = filtered_actions_for_query(query);
-    let mut groups = Vec::new();
-    for action in &actions {
-        if !groups.contains(&action.group) {
-            groups.push(action.group);
-        }
-    }
-    // Keyboard indices must follow the same first-seen groups as the renderer.
-    actions.sort_by_key(|action| groups.iter().position(|group| *group == action.group));
-    actions
-}
-
-fn clamp_selected_index(index: usize, count: usize) -> usize {
-    if count == 0 {
-        0
-    } else {
-        index.min(count - 1)
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use bruhs_models::logic::palette::{
+        filtered_actions as filtered_actions_for_query, PALETTE_ACTIONS as ACTIONS,
+    };
 
     #[test]
     fn command_action_filter_should_match_desktop_raw_query_behavior() {
@@ -481,10 +55,10 @@ mod tests {
                 "Agent workflows",
                 "Meetings",
                 "Workbench",
+                "Usage",
                 "Whiteboards",
                 "New whiteboard",
                 "People",
-                "Usage",
                 "Search",
                 "Terminal",
                 "Choose project folder",
@@ -535,7 +109,7 @@ mod tests {
             .position(|action| action.label == "Import thread...")
             .expect("Import thread...");
         let move_in = &ACTIONS[at + 1];
-        assert_eq!(move_in.id, ActionId::MoveIn);
+        assert_eq!(move_in.action, ActionId::MoveIn);
         assert_eq!(move_in.group, "Agent");
         assert_eq!(move_in.label, bruhs_models::imports::MOVE_IN_COMMAND);
         assert_eq!(move_in.hint, bruhs_models::imports::MOVE_IN_COMMAND_HINT);
@@ -558,7 +132,7 @@ mod tests {
         assert_eq!(clamp_selected_index(0, 0), 0);
         assert_eq!(clamp_selected_index(12, 7), 6);
         assert_eq!(
-            filtered_actions_for_query("model")[0].id,
+            filtered_actions_for_query("model")[0].action,
             ActionId::ModelSelect
         );
     }
@@ -733,22 +307,6 @@ fn export_thread(
     }
 }
 
-pub(super) fn move_selected_index(index: usize, count: usize, key: &str) -> Option<usize> {
-    if key != "ArrowDown" && key != "ArrowUp" {
-        return None;
-    }
-    if count == 0 {
-        return Some(0);
-    }
-
-    let index = clamp_selected_index(index, count);
-    match key {
-        "ArrowDown" => Some((index + 1) % count),
-        "ArrowUp" => Some(if index == 0 { count - 1 } else { index - 1 }),
-        _ => None,
-    }
-}
-
 #[component]
 pub fn CommandBar() -> impl IntoView {
     let local_search = expect_context::<LocalSearch>();
@@ -858,12 +416,12 @@ pub fn CommandBar() -> impl IntoView {
         {
             actions.retain(|action| {
                 !matches!(
-                    action.id,
+                    action.action,
                     ActionId::CopyPromptLink | ActionId::CopyPromptLinkWithContext
                 )
             });
         } else if share_target().is_none() {
-            actions.retain(|action| action.id != ActionId::CopyPromptLinkWithContext);
+            actions.retain(|action| action.action != ActionId::CopyPromptLinkWithContext);
         }
         actions
     });
@@ -1237,7 +795,7 @@ pub fn CommandBar() -> impl IntoView {
             }
             if let Some(action) = actions.get(selected) {
                 ev.prevent_default();
-                execute_action(action.id);
+                execute_action(action.action);
             } else if let Some(hit) =
                 records.with(|hits| hits.get(selected - actions.len()).cloned())
             {
@@ -1368,7 +926,7 @@ pub fn CommandBar() -> impl IntoView {
                             let item_views: Vec<_> = items
                                 .into_iter()
                                 .map(|(idx, a)| {
-                                    let id = a.id;
+                                    let id = a.action;
                                     let label = a.label;
                                     let hint = a.hint;
                                     let action_class = move || {

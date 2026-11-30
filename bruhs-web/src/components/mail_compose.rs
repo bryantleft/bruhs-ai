@@ -134,10 +134,9 @@ fn ReviewPane() -> impl IntoView {
     });
     view! {<section class="min-h-0 min-w-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6" aria-label="Review email before sending" data-mail-send-review="" tabindex="0" node_ref=area>
         {move ||state.review.get().map(|review|{
-            let recipients=|values:Vec<MailAddress>|values.into_iter().map(|value|if value.name.is_empty(){value.address}else{format!("{} <{}>",value.name,value.address)}).collect::<Vec<_>>().join(", ");
             view!{<div class="mx-auto max-w-4xl min-w-0 space-y-4 [overflow-wrap:anywhere]">
                 <h2 class="text-title-sm text-rambutan-100">"Review email"</h2>
-                <dl class="grid grid-cols-[4rem_minmax(0,1fr)] gap-x-3 gap-y-2 text-body-sm"><dt class="text-rambutan-400">"From"</dt><dd>{review.from.address}</dd><dt class="text-rambutan-400">"To"</dt><dd>{recipients(review.recipients.to)}</dd><dt class="text-rambutan-400">"Cc"</dt><dd>{recipients(review.recipients.cc)}</dd><dt class="text-rambutan-400">"Bcc"</dt><dd>{recipients(review.recipients.bcc)}</dd><dt class="text-rambutan-400">"Subject"</dt><dd>{if review.content.subject.is_empty(){"No subject".into()}else{review.content.subject}}</dd></dl>
+                <dl class="grid grid-cols-[4rem_minmax(0,1fr)] gap-x-3 gap-y-2 text-body-sm"><dt class="text-rambutan-400">"From"</dt><dd>{review.from.address}</dd><dt class="text-rambutan-400">"To"</dt><dd>{bruhs_models::mail::format_mail_addresses(&review.recipients.to)}</dd><dt class="text-rambutan-400">"Cc"</dt><dd>{bruhs_models::mail::format_mail_addresses(&review.recipients.cc)}</dd><dt class="text-rambutan-400">"Bcc"</dt><dd>{bruhs_models::mail::format_mail_addresses(&review.recipients.bcc)}</dd><dt class="text-rambutan-400">"Subject"</dt><dd>{if review.content.subject.is_empty(){"No subject".into()}else{review.content.subject}}</dd></dl>
                 <pre class="whitespace-pre-wrap break-words rounded-grape bg-longan-900 p-4 text-body inset-ring inset-ring-longan-800">{review.content.body}</pre>
                 <ul class="space-y-2" aria-label="Reviewed email files">{review.files.into_iter().map(|file|view!{<li class="rounded-grape bg-longan-900 px-3 py-2 text-body-sm inset-ring inset-ring-longan-800"><p class="break-all">{file.file_name}</p><p class="text-label-sm text-rambutan-400">{size(file.size_bytes)}</p></li>}).collect_view()}</ul>
             </div>}
@@ -147,26 +146,7 @@ fn ReviewPane() -> impl IntoView {
 
 #[component]
 fn SendStatus(status: MailSendStatus, #[prop(optional)] newer: bool) -> impl IntoView {
-    let message = match status.state {
-        MailDispatchState::Queued => "Email is queued.",
-        MailDispatchState::Dispatching => "Sending the reviewed email.",
-        MailDispatchState::Accepted if newer => {
-            "The reviewed version was accepted. Newer edits remain a draft; recipient delivery is not confirmed."
-        }
-        MailDispatchState::Accepted => {
-            "The provider accepted this email. Recipient delivery is not confirmed."
-        }
-        MailDispatchState::Uncertain => {
-            "Sending could not be confirmed. Check Sent mail before starting another send."
-        }
-        MailDispatchState::NeedsReview => {
-            "The draft changed. Review its current version before sending."
-        }
-        MailDispatchState::Cancelled => "This send was cancelled. Your draft remains saved.",
-        MailDispatchState::Rejected => {
-            "The provider did not accept this email. Resolve the issue and review again."
-        }
-    };
+    let message = bruhs_models::mail::mail_dispatch_message(status.state, newer);
     view! {<p role="status" class="mt-3 rounded-grape bg-blueberry-500/10 px-3 py-2 text-body-sm text-blueberry-300 inset-ring inset-ring-blueberry-400/15">{message}</p>}
 }
 

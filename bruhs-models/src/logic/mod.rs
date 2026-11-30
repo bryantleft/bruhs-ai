@@ -28,6 +28,7 @@ pub mod layout;
 pub mod link_scheme;
 pub mod menu;
 pub mod pages;
+pub mod palette;
 pub mod portable;
 pub mod preview;
 pub mod prompt_suggestion;

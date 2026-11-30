@@ -22,20 +22,7 @@ mod work;
 pub(super) enum ComposeEvent {
     Close,
 }
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Phase {
-    Ready,
-    Local,
-    Server,
-    Upload,
-    Review,
-    Send,
-    Status,
-    Reconcile,
-    SentUnconfirmed,
-    SentError,
-    Error,
-}
+use bruhs_models::mail::ComposePhase as Phase;
 struct Job {
     value: DeviceDraft,
     revision: Option<i64>,
@@ -54,10 +41,7 @@ impl Job {
             || self.value.pending_send.is_some()
             || self.value.consumed()
             || self.review.is_some()
-            || matches!(
-                self.phase,
-                Phase::Review | Phase::Send | Phase::Status | Phase::Reconcile
-            )
+            || self.phase.is_blocking()
     }
 }
 #[derive(Clone)]

@@ -16,39 +16,17 @@ fn meta(text: impl Into<SharedString>) -> Div {
         ))
 }
 pub(super) fn status_text(job: &Job) -> &'static str {
-    if job.selecting_files {
-        return "Reading the selected files…";
-    }
-    match job.phase {
-        Phase::Local => "Saving on this device…",
-        Phase::Server => "Saving on the mail server…",
-        Phase::Upload => "Uploading the selected file…",
-        Phase::Review => "Preparing the saved email for review…",
-        Phase::Send => "Sending the reviewed email. You can leave Email.",
-        Phase::Status => "Checking saved send status…",
-        Phase::Reconcile => "Checking Sent for the reviewed email. Nothing will be resent.",
-        Phase::SentUnconfirmed => {
-            "No matching Sent copy was verified. Sending remains unconfirmed; nothing was resent."
-        }
-        Phase::SentError => {
-            "Sent could not be checked. Check saved send status or try Check Sent again."
-        }
-        Phase::Error => "Your draft remains here. Resolve the error before continuing.",
-        Phase::Ready if job.saved != job.sequence || !job.added.is_empty() => {
-            "Waiting to save on this device…"
-        }
-        Phase::Ready if job.value.consumed() => {
-            "The provider accepted this email. Recipient delivery is not confirmed."
-        }
-        Phase::Ready if job.value.pending_send.is_none() && job.value.latest_send.as_ref().is_some_and(|status| status.state == MailDispatchState::Accepted && (status.draft_revision != job.value.server_revision || job.value.dirty)) => {
-            "The reviewed version was accepted. Newer edits remain a draft; recipient delivery is not confirmed."
-        }
-        Phase::Ready if job.value.pending_send.is_some() => {
-            "The send needs checking. It will not be sent again automatically."
-        }
-        Phase::Ready if job.value.dirty => "Saved on this device. Waiting for the mail server.",
-        Phase::Ready => "Saved on this device and the mail server.",
-    }
+    bruhs_models::mail::compose_status_text(bruhs_models::mail::ComposeStatusContext {
+        phase: job.phase,
+        selecting_files: job.selecting_files,
+        local_saved: job.saved == job.sequence && job.added.is_empty(),
+        consumed: job.value.consumed(),
+        dirty: job.value.dirty,
+        server_revision: job.value.server_revision,
+        has_pending_send: job.value.pending_send.is_some(),
+        latest_send: job.value.latest_send.as_ref(),
+        distinguish_local_only: false,
+    })
 }
 impl MailComposer {
     fn button(
@@ -193,33 +171,82 @@ impl MailComposer {
         };
         let locked = job.locked();
         let files_locked = locked || job.phase == Phase::Upload;
-        div().flex().flex_col().gap_3()
-            .child(meta(format!("From {}",job.value.provider.name())))
-            .children(["To","Cc","Bcc","Subject","Message"].into_iter().enumerate().map(|(index,label)|div().id(("compose-field",index)).debug_selector(move ||format!("desktop-compose-field-{index}")).min_w_0().flex().flex_col().gap_1().child(meta(label)).child(self.inputs[index].element(format!("Email {label}"), locked || (index==3&&job.value.reply.is_some())).when(index==4,|input|input.h(px(160.0))))))
-            .children(job.value.files.iter().map(|file|div().id(("compose-file-row",element_key(&file.id))).role(Role::Group).aria_label("Attached file").min_w_0().flex().items_center().justify_between().gap_2().p_3().rounded(px(8.0)).bg(theme::longan_900())
-                .child(div().min_w_0().flex_1().child(div().whitespace_normal().child(gpui::Text::new(("compose-file-name",element_key(&file.id)).into(),file.file_name.clone().into()))).child(meta(format!("{}  {}",file_bytes(file.size_bytes),if file.server.is_some(){"Uploaded"}else{"Waiting to upload"}))))
-                .child(self.button(("remove-compose-file",element_key(&file.id)),"Remove",Action::Remove(file.id.clone()),!files_locked,cx))))
-            .when_some(job.value.latest_send.as_ref(),|el,status|el.child(meta(match status.state{
-                MailDispatchState::Accepted if status.draft_revision != job.value.server_revision || job.value.dirty => "The reviewed version was accepted. Newer edits remain a draft; recipient delivery is not confirmed.",
-                MailDispatchState::Accepted=>"The provider accepted this email. Recipient delivery is not confirmed.",
-                MailDispatchState::Uncertain=>"Sending could not be confirmed. Check Sent mail before starting another send.",
-                MailDispatchState::Queued=>"Email is queued.",MailDispatchState::Dispatching=>"Sending the reviewed email.",MailDispatchState::Cancelled=>"The send was cancelled. Your draft remains saved.",MailDispatchState::NeedsReview=>"The draft changed. Review the current version.",MailDispatchState::Rejected=>"The provider did not accept this email. Resolve the issue and review again.",
-            })))
+        div()
+            .flex()
+            .flex_col()
+            .gap_3()
+            .child(meta(format!("From {}", job.value.provider.name())))
+            .children(
+                ["To", "Cc", "Bcc", "Subject", "Message"]
+                    .into_iter()
+                    .enumerate()
+                    .map(|(index, label)| {
+                        div()
+                            .id(("compose-field", index))
+                            .debug_selector(move || format!("desktop-compose-field-{index}"))
+                            .min_w_0()
+                            .flex()
+                            .flex_col()
+                            .gap_1()
+                            .child(meta(label))
+                            .child(
+                                self.inputs[index]
+                                    .element(
+                                        format!("Email {label}"),
+                                        locked || (index == 3 && job.value.reply.is_some()),
+                                    )
+                                    .when(index == 4, |input| input.h(px(160.0))),
+                            )
+                    }),
+            )
+            .children(job.value.files.iter().map(|file| {
+                div()
+                    .id(("compose-file-row", element_key(&file.id)))
+                    .role(Role::Group)
+                    .aria_label("Attached file")
+                    .min_w_0()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap_2()
+                    .p_3()
+                    .rounded(px(8.0))
+                    .bg(theme::longan_900())
+                    .child(
+                        div()
+                            .min_w_0()
+                            .flex_1()
+                            .child(div().whitespace_normal().child(gpui::Text::new(
+                                ("compose-file-name", element_key(&file.id)).into(),
+                                file.file_name.clone().into(),
+                            )))
+                            .child(meta(format!(
+                                "{}  {}",
+                                file_bytes(file.size_bytes),
+                                if file.server.is_some() {
+                                    "Uploaded"
+                                } else {
+                                    "Waiting to upload"
+                                }
+                            ))),
+                    )
+                    .child(self.button(
+                        ("remove-compose-file", element_key(&file.id)),
+                        "Remove",
+                        Action::Remove(file.id.clone()),
+                        !files_locked,
+                        cx,
+                    ))
+            }))
+            .when_some(job.value.latest_send.as_ref(), |el, status| {
+                let newer = status.draft_revision != job.value.server_revision || job.value.dirty;
+                el.child(meta(bruhs_models::mail::mail_dispatch_message(
+                    status.state,
+                    newer,
+                )))
+            })
     }
     fn preview(&self, review: &MailSendReview) -> Div {
-        fn addresses(values: &[MailAddress]) -> String {
-            values
-                .iter()
-                .map(|value| {
-                    if value.name.is_empty() {
-                        value.address.clone()
-                    } else {
-                        format!("{} <{}>", value.name, value.address)
-                    }
-                })
-                .collect::<Vec<_>>()
-                .join(", ")
-        }
         div()
             .flex()
             .flex_col()
@@ -228,9 +255,18 @@ impl MailComposer {
             .children(
                 [
                     ("From", review.from.address.clone()),
-                    ("To", addresses(&review.recipients.to)),
-                    ("Cc", addresses(&review.recipients.cc)),
-                    ("Bcc", addresses(&review.recipients.bcc)),
+                    (
+                        "To",
+                        bruhs_models::mail::format_mail_addresses(&review.recipients.to),
+                    ),
+                    (
+                        "Cc",
+                        bruhs_models::mail::format_mail_addresses(&review.recipients.cc),
+                    ),
+                    (
+                        "Bcc",
+                        bruhs_models::mail::format_mail_addresses(&review.recipients.bcc),
+                    ),
                     ("Subject", review.content.subject.clone()),
                 ]
                 .into_iter()

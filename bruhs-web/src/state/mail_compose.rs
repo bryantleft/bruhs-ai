@@ -16,20 +16,7 @@ use wasm_bindgen::JsCast as _;
 
 mod sent;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Phase {
-    Ready,
-    Local,
-    Server,
-    Upload,
-    Review,
-    Send,
-    Status,
-    Reconcile,
-    SentUnconfirmed,
-    SentError,
-    Error,
-}
+use bruhs_models::mail::{compose_status_text, ComposePhase as Phase, ComposeStatusContext};
 
 struct Job {
     value: LocalDraft,
@@ -151,47 +138,23 @@ impl MailComposeState {
                 && status.draft_revision == value.server_revision
                 && !value.dirty
         });
-        let locked = matches!(
+        let locked =
+            phase.is_blocking() || review.is_some() || value.pending_send.is_some() || consumed;
+        let status = compose_status_text(ComposeStatusContext {
             phase,
-            Phase::Review | Phase::Send | Phase::Status | Phase::Reconcile
-        ) || review.is_some()
-            || value.pending_send.is_some()
-            || consumed;
-        let status = match phase {
-            Phase::Local => "Saving on this device…",
-            Phase::Server => "Saving on the mail server…",
-            Phase::Upload => "Uploading the selected file…",
-            Phase::Review => "Preparing the saved email for review…",
-            Phase::Send => "Sending the reviewed email. You can leave Email.",
-            Phase::Status => "Checking saved send status…",
-            Phase::Reconcile => "Checking Sent for the reviewed email. Nothing will be resent.",
-            Phase::SentUnconfirmed => "No matching Sent copy was verified. Sending remains unconfirmed; nothing was resent.",
-            Phase::SentError => "Sent could not be checked. Check saved send status or try Check Sent again.",
-            Phase::Error => "Your draft remains here. Resolve the error before continuing.",
-            Phase::Ready if !local_saved => "Waiting to save on this device…",
-            Phase::Ready if consumed => {
-                "The provider accepted this email. Recipient delivery is not confirmed."
-            }
-            Phase::Ready if value.pending_send.is_none() && value.latest_send.as_ref().is_some_and(|status| status.state == MailDispatchState::Accepted && (status.draft_revision != value.server_revision || value.dirty)) => {
-                "The reviewed version was accepted. Newer edits remain a draft; recipient delivery is not confirmed."
-            }
-            Phase::Ready if value.pending_send.is_some() => {
-                "The send needs checking. It will not be sent again automatically."
-            }
-            Phase::Ready if value.dirty => "Saved on this device. Waiting for the mail server.",
-            Phase::Ready if value.server_revision == 0 => "Saved on this device.",
-            Phase::Ready => "Saved on this device and the mail server.",
-        };
+            selecting_files: false,
+            local_saved,
+            consumed,
+            dirty: value.dirty,
+            server_revision: value.server_revision,
+            has_pending_send: value.pending_send.is_some(),
+            latest_send: value.latest_send.as_ref(),
+            distinguish_local_only: true,
+        });
         self.active.set(Some(value));
         self.error.set(error);
         self.review.set(review);
-        self.busy.set(
-            running
-                || matches!(
-                    phase,
-                    Phase::Review | Phase::Send | Phase::Status | Phase::Reconcile
-                ),
-        );
+        self.busy.set(running || phase.is_blocking());
         self.locked.set(locked);
         self.files_locked.set(locked || phase == Phase::Upload);
         self.status.set(status.into());

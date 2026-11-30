@@ -622,13 +622,7 @@ struct DesktopTimegridDragState {
     grab_offset_y_px: f32,
 }
 
-#[derive(Debug)]
-struct CommandAction {
-    id: &'static str,
-    group: &'static str,
-    label: &'static str,
-    hint: &'static str,
-}
+use bruhs_models::logic::palette::PaletteAction as CommandAction;
 
 /// Commands mix local records and server results once a query is typed;
 /// ⌘⇧J restricts the palette to local servers.

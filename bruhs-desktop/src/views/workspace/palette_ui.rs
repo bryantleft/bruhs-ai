@@ -1,336 +1,12 @@
 //! The ⌘K command bar: actions, thread and record search, local servers, and running a pick.
 
 use super::*;
+use bruhs_models::logic::palette;
 use bruhs_models::logic::preview;
 use bruhs_ui::press::on_press_view;
 use bruhs_ui::zoom::px;
 
-pub(super) const COMMAND_ACTIONS: &[CommandAction] = &[
-    CommandAction {
-        id: "nav-today",
-        group: "Navigate",
-        label: "Today",
-        hint: "plan & focus",
-    },
-    CommandAction {
-        id: "nav-chat",
-        group: "Navigate",
-        label: "Threads",
-        hint: "conversations",
-    },
-    CommandAction {
-        id: "nav-inbox",
-        group: "Navigate",
-        label: "Inbox",
-        hint: "messages and replies",
-    },
-    CommandAction {
-        id: "nav-knowledge",
-        group: "Navigate",
-        label: "Knowledge",
-        hint: "documents & sources",
-    },
-    CommandAction {
-        id: "nav-tasks",
-        group: "Navigate",
-        label: "Tasks",
-        hint: "projects & issues",
-    },
-    CommandAction {
-        id: "nav-calendar",
-        group: "Navigate",
-        label: "Calendar",
-        hint: "schedule & events",
-    },
-    CommandAction {
-        id: "nav-life",
-        group: "Navigate",
-        label: "Life",
-        hint: "finance, health & habits",
-    },
-    CommandAction {
-        id: "nav-automations",
-        group: "Navigate",
-        label: "Agent workflows",
-        hint: "permissions, jobs & audit",
-    },
-    CommandAction {
-        id: "nav-meetings",
-        group: "Navigate",
-        label: "Meetings",
-        hint: "recorded conversations",
-    },
-    CommandAction {
-        id: "nav-workbench",
-        group: "Navigate",
-        label: "Workbench",
-        hint: "agents, delivery, verification, usage and providers",
-    },
-    CommandAction {
-        id: "open-usage",
-        group: "Navigate",
-        label: "Usage",
-        hint: "provider limits, tokens, and cost",
-    },
-    CommandAction {
-        id: "nav-whiteboards",
-        group: "Navigate",
-        label: "Whiteboards",
-        hint: "local diagrams for this project",
-    },
-    CommandAction {
-        id: "new-whiteboard",
-        group: "Create",
-        label: "New whiteboard",
-        hint: "draw and link a project diagram",
-    },
-    CommandAction {
-        id: "nav-people",
-        group: "Navigate",
-        label: "People",
-        hint: "meeting profiles",
-    },
-    CommandAction {
-        id: "nav-search",
-        group: "Navigate",
-        label: "Search",
-        hint: "everything, instantly",
-    },
-    CommandAction {
-        id: "nav-terminal",
-        group: "Navigate",
-        label: "Terminal",
-        hint: "shells, no thread needed",
-    },
-    CommandAction {
-        id: "open-project",
-        group: "Agent",
-        label: "Choose project folder",
-        hint: "attach a folder to this thread",
-    },
-    CommandAction {
-        id: "new-thread",
-        group: "Agent",
-        label: "New thread",
-        hint: "⌘⇧O",
-    },
-    CommandAction {
-        id: "import-thread",
-        group: "Agent",
-        label: "Import thread...",
-        hint: "Claude Code, Codex, Cursor",
-    },
-    CommandAction {
-        id: "move-in",
-        group: "Agent",
-        label: bruhs_models::imports::MOVE_IN_COMMAND,
-        hint: bruhs_models::imports::MOVE_IN_COMMAND_HINT,
-    },
-    CommandAction {
-        id: "pin-thread",
-        group: "Actions",
-        label: "Pin / unpin thread",
-        hint: "⌘⇧P",
-    },
-    CommandAction {
-        id: "settle-thread",
-        group: "Actions",
-        label: "Settle / unsettle thread",
-        hint: "⌘⇧S",
-    },
-    CommandAction {
-        id: "copy-thread-link",
-        group: "Actions",
-        label: "Copy thread link",
-        hint: "⌘⇧C",
-    },
-    CommandAction {
-        id: "copy-prompt-link",
-        group: "Actions",
-        label: "Copy prompt link",
-        hint: "Share the composer draft",
-    },
-    CommandAction {
-        id: "copy-resume-command",
-        group: "Actions",
-        label: "Copy resume command",
-        hint: "Claude Code / Codex",
-    },
-    CommandAction {
-        id: "copy-thread-markdown",
-        group: "Actions",
-        label: "Copy thread as Markdown",
-        hint: "for Cursor and others",
-    },
-    CommandAction {
-        id: "continue-in-workbench",
-        group: "Actions",
-        label: "Continue in workbench",
-        hint: "local task with this conversation",
-    },
-    CommandAction {
-        id: "copy-pull-link",
-        group: "Actions",
-        label: "Copy pull request link",
-        hint: "open pull request",
-    },
-    CommandAction {
-        id: "copy-pull-number",
-        group: "Actions",
-        label: "Copy pull request number",
-        hint: "# and the number",
-    },
-    CommandAction {
-        id: "new-task",
-        group: "Tasks",
-        label: "New task",
-        hint: "create",
-    },
-    CommandAction {
-        id: "plan-day",
-        group: "Planning",
-        label: "Plan my day",
-        hint: "review focus blocks",
-    },
-    CommandAction {
-        id: "smart-scheduling",
-        group: "Planning",
-        label: "Smart scheduling",
-        hint: "availability, links & conflicts",
-    },
-    CommandAction {
-        id: "new-document",
-        group: "Knowledge",
-        label: "New document",
-        hint: "Markdown note",
-    },
-    CommandAction {
-        id: "import-conversation",
-        group: "Inbox",
-        label: "Import conversation",
-        hint: "email, Slack, Discord, iMessage, X",
-    },
-    CommandAction {
-        id: "new-web-clip",
-        group: "Knowledge",
-        label: "Save web clip",
-        hint: "source & excerpt",
-    },
-    CommandAction {
-        id: "capture",
-        group: "Actions",
-        label: "Capture anything",
-        hint: "⌘⇧Space",
-    },
-    CommandAction {
-        id: "new-meeting-note",
-        group: "Meetings",
-        label: "New meeting note",
-        hint: "local text",
-    },
-    CommandAction {
-        id: "toggle-sidebar",
-        group: "View",
-        label: "Toggle sidebar",
-        hint: "⌘B",
-    },
-    CommandAction {
-        id: "toggle-diff",
-        group: "View",
-        label: "Toggle diff panel",
-        hint: "⌘D",
-    },
-    CommandAction {
-        id: "toggle-panel",
-        group: "View",
-        label: "Toggle right panel",
-        hint: "⌘⌥B",
-    },
-    CommandAction {
-        id: "toggle-tasks",
-        group: "View",
-        label: "Toggle tasks panel",
-        hint: "⌘⇧T",
-    },
-    CommandAction {
-        id: "toggle-terminal",
-        group: "View",
-        label: "Toggle terminal",
-        hint: "⌘J",
-    },
-    CommandAction {
-        id: "new-terminal",
-        group: "View",
-        label: "New terminal",
-        hint: "project or home",
-    },
-    CommandAction {
-        id: "open-terminal",
-        group: "View",
-        label: "Open in system Terminal",
-        hint: "app",
-    },
-    CommandAction {
-        id: "local-servers",
-        group: "View",
-        label: "Open a local server…",
-        hint: "servers",
-    },
-    CommandAction {
-        id: "toggle-preview",
-        group: "View",
-        label: "Toggle preview",
-        hint: "⌘⇧J",
-    },
-    CommandAction {
-        id: "toggle-files",
-        group: "View",
-        label: "Toggle files panel",
-        hint: "project tree",
-    },
-    CommandAction {
-        id: "stash-prompt",
-        group: "Actions",
-        label: "Stash prompt",
-        hint: "⌘S",
-    },
-    CommandAction {
-        id: "open-in-editor",
-        group: "Actions",
-        label: "Open project in editor",
-        hint: "⌘⌥O",
-    },
-    CommandAction {
-        id: "model-picker",
-        group: "Actions",
-        label: "Model",
-        hint: "switch provider",
-    },
-    CommandAction {
-        id: "copy-prompt-link-with-context",
-        group: "Actions",
-        label: "Copy prompt link with repo and model",
-        hint: "",
-    },
-    CommandAction {
-        id: "settings",
-        group: "Actions",
-        label: "Settings",
-        hint: "preferences",
-    },
-    CommandAction {
-        id: "workspace.focusNext",
-        group: "Actions",
-        label: "Focus next workspace area",
-        hint: "F6",
-    },
-    CommandAction {
-        id: "workspace.focusPrevious",
-        group: "Actions",
-        label: "Focus previous workspace area",
-        hint: "Shift+F6",
-    },
-];
+pub(super) const COMMAND_ACTIONS: &[CommandAction] = palette::PALETTE_ACTIONS;
 
 impl PaletteItem {
     pub(super) fn group(&self) -> &'static str {
@@ -389,23 +65,7 @@ impl PaletteItem {
 
 pub(super) const PALETTE_THREAD_LIMIT_MIXED: usize = 6;
 pub(super) const PALETTE_RECORD_LIMIT: usize = 20;
-pub(super) use bruhs_models::logic::app_link::THREAD_LINK_PREFIX;
-
-/// The id inside a pasted `bruhs://thread/<id>` reference.
-pub(super) fn thread_link_id(query: &str) -> Option<&str> {
-    let rest = query.trim().strip_prefix(THREAD_LINK_PREFIX)?;
-    let id = rest.trim_end_matches('/');
-    (!id.is_empty()).then_some(id)
-}
-
-/// Every whitespace-separated word of `query` appears in `haystack`
-/// (case-insensitive). An empty query matches everything.
-pub(super) fn text_matches_query(haystack: &str, query: &str) -> bool {
-    let hay = haystack.to_lowercase();
-    query
-        .split_whitespace()
-        .all(|word| hay.contains(&word.to_lowercase()))
-}
+pub(super) use bruhs_models::logic::palette::{text_matches_query, thread_link_id};
 pub(super) const COMMAND_BAR_INPUT_PLACEHOLDER: &str = "What do you need?";
 pub(super) const COMMAND_BAR_BODY_FONT_FAMILY: &str = "Monaspace Neon";
 pub(super) const COMMAND_BAR_LABEL_FONT_FAMILY: &str = "Monaspace Argon";
@@ -463,18 +123,11 @@ impl Workspace {
     }
 
     pub(super) fn command_action_matches_query(action: &CommandAction, query: &str) -> bool {
-        query.is_empty()
-            || action.label.to_lowercase().contains(query)
-            || action.group.to_lowercase().contains(query)
-            || action.hint.to_lowercase().contains(query)
+        palette::action_matches_query(action, query)
     }
 
     pub(super) fn clamp_command_selected_index(index: usize, count: usize) -> usize {
-        if count == 0 {
-            0
-        } else {
-            index.min(count - 1)
-        }
+        palette::clamp_selected_index(index, count)
     }
 
     pub(super) fn move_command_selected_index(
@@ -482,22 +135,7 @@ impl Workspace {
         count: usize,
         key: &str,
     ) -> Option<usize> {
-        if !matches!(
-            key,
-            "down" | "arrowdown" | "ArrowDown" | "up" | "arrowup" | "ArrowUp"
-        ) {
-            return None;
-        }
-        if count == 0 {
-            return Some(0);
-        }
-
-        let index = Self::clamp_command_selected_index(index, count);
-        match key {
-            "down" | "arrowdown" | "ArrowDown" => Some((index + 1) % count),
-            "up" | "arrowup" | "ArrowUp" => Some(if index == 0 { count - 1 } else { index - 1 }),
-            _ => None,
-        }
+        palette::move_selected_index(index, count, key)
     }
 
     pub(super) fn filtered_command_actions(&self, cx: &App) -> Vec<&'static CommandAction> {
@@ -525,11 +163,7 @@ impl Workspace {
             .filter(|action| Self::command_action_matches_query(action, &query))
             .collect();
         // Rendering groups rows; keyboard indices must use that same order.
-        actions.sort_by_key(|action| {
-            COMMAND_ACTIONS
-                .iter()
-                .position(|candidate| candidate.group == action.group)
-        });
+        palette::group_actions_in_catalog_order(&mut actions);
         actions
     }
 

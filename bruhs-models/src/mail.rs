@@ -5,8 +5,10 @@ use crate::{connections::ServiceProvider, InboxCard, InboxConversation, InboxFil
 use serde::{Deserialize, Serialize};
 
 mod compose;
+mod compose_ui;
 mod sent;
 pub use compose::*;
+pub use compose_ui::*;
 pub use sent::*;
 
 /// Shared attachment buffer ceiling; the Gmail JSON transport also enforces its
