@@ -393,6 +393,9 @@ impl Workspace {
                 ChatViewEvent::TogglePanel => {
                     this.toggle_panel(&TogglePanel, window, cx);
                 }
+                ChatViewEvent::ToggleTerminal => {
+                    this.toggle_terminal(&ToggleTerminal, window, cx);
+                }
                 ChatViewEvent::OpenDiff { message_index } => {
                     this.open_diff_for_turn(*message_index, cx);
                 }
@@ -490,15 +493,6 @@ impl Workspace {
                         this.refresh_branch_pull(cx);
                     }
                     this.persist_and_notify(cx);
-                }
-                ChatViewEvent::ToggleDiff => {
-                    let (_, diff, _) = right_panel_after_toggle(
-                        this.tasks_panel_visible,
-                        this.diff_panel_visible,
-                        this.preview_panel_visible,
-                        RightPanelSurface::Diff,
-                    );
-                    this.set_diff_panel_visible(diff, cx);
                 }
                 ChatViewEvent::OpenWhiteboard { source } => {
                     let project = this

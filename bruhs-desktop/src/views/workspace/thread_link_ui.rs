@@ -1383,8 +1383,8 @@ mod tests {
             .debug_bounds("desktop-chat-header-role")
             .expect("the role tag is drawn");
         let toggle = cx
-            .debug_bounds("desktop-chat-diff-toggle")
-            .expect("the Diff toggle is drawn");
+            .debug_bounds("desktop-thread-details-toggle")
+            .expect("the Thread details toggle is drawn");
         assert!(tag.right() <= toggle.left(), "{tag:?} {toggle:?}");
         assert!(f32::from(tag.size.width) > 30.0, "{tag:?}");
 

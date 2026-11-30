@@ -787,6 +787,23 @@ impl Workspace {
                 |this, _, cx| this.set_diff_panel_visible(true, cx),
             ));
         }
+        let running_tasks = chat.running_tasks_count;
+        code_rows.push(self.detail_action(
+            "detail-tasks",
+            assets::ACTIVITY_ICON_PATH,
+            if running_tasks > 0 {
+                format!("Tasks ({running_tasks} running)")
+            } else {
+                "Tasks".to_owned()
+            },
+            cx,
+            |this, _, cx| {
+                this.set_tasks_panel_visible(
+                    tasks_panel_visibility_after_toggle(this.tasks_panel_visible),
+                    cx,
+                );
+            },
+        ));
         if prefs.servers {
             for (id, name, url) in self
                 .terminal_panel

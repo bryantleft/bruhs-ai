@@ -15,9 +15,11 @@ impl Workspace {
         let active_chat = (self.active_view == AppView::Chat)
             .then(|| self.active_thread().map(|thread| thread.chat.clone()))
             .flatten();
+        let terminal_open = self.terminal_drawer_open;
         let chat_header = active_chat.map(|chat| {
             chat.update(cx, |chat, cx| {
                 chat.header_in_workspace_bar = true;
+                chat.terminal_drawer_open = terminal_open;
                 chat.render_header(cx)
             })
         });

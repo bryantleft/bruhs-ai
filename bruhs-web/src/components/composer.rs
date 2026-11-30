@@ -1,5 +1,5 @@
 //! Composer: the prompt surface, compact model/options footer, send/stop action,
-//! approval panel, project context strip, and empty-thread hero.
+//! approval panel, and empty-thread hero.
 //! `rounded-mango`, tone + ring elevation, persimmon only on the primary
 //! action.
 
@@ -9,9 +9,7 @@ use gloo_timers::callback::Interval;
 use leptos::prelude::*;
 use wasm_bindgen::JsCast;
 
-use crate::api::{
-    approve_permission, checkout_git_branch, git_status, list_git_branches, ApiError, Decision,
-};
+use crate::api::{approve_permission, ApiError, Decision};
 use crate::components::file_attachments::{
     enqueue_browser_file, offers_block_send, transfer_has_files, FileOffers, FileTiles,
 };
@@ -20,15 +18,13 @@ use crate::components::mention_editor::MentionEditor;
 use crate::components::model_picker::ModelPicker;
 use crate::components::provider::provider_logo_src_for_model;
 use crate::state::{
-    activate_thread, ActiveThreadId, ActiveView, AppView, BaseBranchSignal, BranchMenuOpen,
-    ChipRetargetGuard, ClaudeEffortSignal, CompactIdleSignal, ComposerChips,
-    FollowUpSteerSignal, GitStatusSignal, ModelSelectOpen, PendingPermissions,
-    PendingPermissionsSignal, PermissionModeSignal, PermissionRequest, PreviousWorktreeSignal,
-    PromptQueueSignal, QueueHolds, RunChoiceSignal, SetActiveThreadId, SetActiveView,
-    SetMessagesSignal, SetModelSelectOpen, SetProjectPickerOpen, ThreadNotice, ThreadsSignal,
-    Turns, UnreadThreads, UsageInfo, WorkspaceMenuOpen,
+    activate_thread, ActiveThreadId, ActiveView, AppView, ChipRetargetGuard, ClaudeEffortSignal,
+    CompactIdleSignal, ComposerChips, FollowUpSteerSignal, ModelSelectOpen, PendingPermissions,
+    PendingPermissionsSignal, PermissionModeSignal, PermissionRequest, PromptQueueSignal,
+    QueueHolds, SetActiveThreadId, SetActiveView, SetMessagesSignal, SetModelSelectOpen,
+    SetProjectPickerOpen, ThreadNotice, ThreadsSignal, Turns, UnreadThreads, UsageInfo,
 };
-use crate::ui::{BrandMark, Icon, Kbd, Menu, MenuAlign, MenuItem, MenuSide, Tooltip};
+use crate::ui::{BrandMark, Icon, Kbd, Tooltip};
 use bruhs_models::agent::Role;
 use bruhs_models::logic::attachments::SEND_WAITS;
 use bruhs_models::logic::commands::COMPOSER_PLACEHOLDER;
@@ -45,7 +41,7 @@ use bruhs_models::logic::follow_up::{
 };
 use bruhs_models::logic::queue::PromptQueue;
 use bruhs_models::logic::recall::{recall_step, RecallAction, RecallCursor, RecallDirection};
-use bruhs_models::logic::run_place::{WorkspaceChoice, CLAUDE_EFFORTS};
+use bruhs_models::logic::run_place::CLAUDE_EFFORTS;
 
 mod options;
 mod question;
@@ -1141,11 +1137,6 @@ pub fn Composer(
                 </div>
             </div>
 
-            // Context strip: project + branch.
-            {move || project_name.get().map(|name| view! {
-                <ContextStrip project_name=name project_path=project_path />
-            })}
-
             {hero.then(|| view! {
                 <p class="mt-4 flex items-center justify-center gap-1.5 text-label-sm text-rambutan-500">
                     <Kbd>"/"</Kbd><span>"commands"</span>
@@ -1319,254 +1310,6 @@ fn ContextMeter(usage: UsageInfo, model: String) -> impl IntoView {
                 <ContextRingSvg reading=reading size=20 />
             </span>
         </Tooltip>
-    }
-}
-
-#[component]
-fn ContextStrip(
-    project_name: String,
-    #[prop(into)] project_path: Signal<Option<String>>,
-) -> impl IntoView {
-    let SetProjectPickerOpen(set_project_picker_open) = expect_context::<SetProjectPickerOpen>();
-    let GitStatusSignal(git) = expect_context::<GitStatusSignal>();
-    let is_streaming = expect_context::<crate::state::IsStreaming>().0;
-
-    let branches = RwSignal::new(Vec::<String>::new());
-    let current = RwSignal::new(Option::<String>::None);
-    let BranchMenuOpen(branch_open) = expect_context::<BranchMenuOpen>();
-    let WorkspaceMenuOpen(workspace_open) = expect_context::<WorkspaceMenuOpen>();
-    let RunChoiceSignal(run_choice) = expect_context::<RunChoiceSignal>();
-    let BaseBranchSignal(base_branch) = expect_context::<BaseBranchSignal>();
-    let PreviousWorktreeSignal(previous_worktree) = expect_context::<PreviousWorktreeSignal>();
-    let ActiveThreadId(active_thread_id) = expect_context::<ActiveThreadId>();
-    let ThreadsSignal(threads) = expect_context::<ThreadsSignal>();
-    let started = Signal::derive(move || {
-        active_thread_id.get().is_some_and(|id| {
-            threads.with(|rows| {
-                rows.iter()
-                    .find(|thread| thread.id == id)
-                    .is_some_and(|thread| thread.run_locked || thread.worktree_path.is_some())
-            })
-        })
-    });
-
-    let refresh = move || {
-        let Some(path) = project_path.get_untracked() else {
-            return;
-        };
-        wasm_bindgen_futures::spawn_local(async move {
-            // Not a repository (or unreachable): show no branches.
-            let resp = list_git_branches(&path).await.unwrap_or_else(|error| {
-                log::debug!("branch strip: no branches for {path}: {error}");
-                Default::default()
-            });
-            // The strip unmounts when the thread changes mid-fetch.
-            let _ = branches.try_set(resp.branches);
-            let _ = current.try_set(resp.current);
-            match git_status(&path).await {
-                Ok(status) => git.set(status),
-                // The last known status stays until a refresh succeeds.
-                Err(error) => log::debug!("branch strip: git status failed for {path}: {error}"),
-            }
-        });
-    };
-    // Fetch on mount / project change, and again when a turn finishes.
-    Effect::new(move |_| {
-        project_path.track();
-        refresh();
-    });
-    Effect::new(move |prev: Option<bool>| {
-        let streaming = is_streaming.get();
-        if prev == Some(true) && !streaming {
-            refresh();
-        }
-        streaming
-    });
-
-    let pick_branch = move |branch: String| {
-        branch_open.set(false);
-        let choice = run_choice.get_untracked();
-        // A new thread's branch is the base of the worktree. It does not
-        // switch the checkout. Once the thread has a place, the menu checks
-        // that place out, which is what the branch strip did before.
-        if !started.get_untracked() && choice == WorkspaceChoice::NewWorktree {
-            base_branch.set(branch);
-            return;
-        }
-        if !started.get_untracked() && choice == WorkspaceChoice::PreviousWorktree {
-            return;
-        }
-        let Some(path) = project_path.get_untracked() else {
-            return;
-        };
-        wasm_bindgen_futures::spawn_local(async move {
-            match checkout_git_branch(&path, &branch).await {
-                Ok(()) => refresh(),
-                Err(e) => log::warn!("checkout failed: {e}"),
-            }
-        });
-    };
-
-    let branch_label = Signal::derive(move || {
-        if !started.get() && run_choice.get() == WorkspaceChoice::NewWorktree {
-            let base = base_branch.get();
-            if !base.is_empty() {
-                return Some(base);
-            }
-        }
-        if !started.get() && run_choice.get() == WorkspaceChoice::PreviousWorktree {
-            if let Some(item) = previous_worktree.get() {
-                return Some(item.branch);
-            }
-        }
-        current.get()
-    });
-    let branch_title = Signal::derive(move || {
-        if !started.get() && run_choice.get() == WorkspaceChoice::NewWorktree {
-            "Base branch (⌘⇧G)".to_string()
-        } else if !started.get() && run_choice.get() == WorkspaceChoice::PreviousWorktree {
-            "Previous worktree (⌘⇧G)".to_string()
-        } else {
-            "Switch branch (⌘⇧G)".to_string()
-        }
-    });
-    let workspace_title = Signal::derive(move || {
-        if started.get() {
-            "Workspace for the next thread (⌘⇧X)".to_string()
-        } else {
-            "Where this thread runs (⌘⇧X)".to_string()
-        }
-    });
-
-    let dirty_count = Signal::derive(move || git.with(|g| g.dirty.len()));
-
-    view! {
-        <div
-            class="mx-auto -mt-3 flex w-[calc(100%-2.75rem)] items-center gap-1 rounded-b-lychee bg-longan-900/70 px-2 pb-1 pt-4 text-label-sm text-rambutan-500 inset-ring inset-ring-white/5"
-            data-git-branch=move || current.get().unwrap_or_default()
-        >
-            <button
-                type="button"
-                class="inline-flex min-h-control-xs min-w-0 items-center gap-1.5 rounded-seed px-1.5 transition-colors hover:bg-longan-800/50 hover:text-rambutan-200 cursor-pointer"
-                title="Change project"
-                on:click=move |_| set_project_picker_open.set(true)
-            >
-                <Icon name="folder" size=12 class="shrink-0" />
-                <span class="truncate">{project_name}</span>
-            </button>
-            <span class="flex-1"></span>
-            <Menu open=workspace_open align=MenuAlign::End side=MenuSide::Top label="Workspace" class="min-w-[16rem]"
-                trigger=move || view! {
-                    <button
-                        type="button"
-                        class="inline-flex min-h-control-xs max-w-[14rem] items-center gap-1.5 rounded-seed px-1.5 transition-colors hover:bg-longan-800/50 hover:text-rambutan-200 cursor-pointer"
-                        data-run-choice=move || run_choice.get().as_str()
-                        aria-haspopup="menu"
-                        aria-expanded=move || workspace_open.get().to_string()
-                        title=move || workspace_title.get()
-                        on:click=move |_| {
-                            branch_open.set(false);
-                            workspace_open.update(|open| *open = !*open)
-                        }
-                    >
-                        <Icon name="folder" size=12 class="shrink-0" />
-                        <span class="truncate">{move || run_choice.get().label()}</span>
-                        <Icon name="chevron-down" size=12 class="shrink-0" />
-                    </button>
-                }
-            >
-                {move || {
-                    let mut choices = vec![
-                        WorkspaceChoice::Checkout,
-                        WorkspaceChoice::NewWorktree,
-                    ];
-                    if previous_worktree.get().is_some() {
-                        choices.push(WorkspaceChoice::PreviousWorktree);
-                    }
-                    choices.into_iter().map(|choice| {
-                        let detail = (choice == WorkspaceChoice::PreviousWorktree)
-                            .then(|| previous_worktree.get().map(|item| item.label))
-                            .flatten()
-                            .unwrap_or_default();
-                        view! {
-                            <MenuItem
-                                selected=Signal::derive(move || run_choice.get() == choice)
-                                description=detail
-                                on_select=Callback::new(move |_| {
-                                    run_choice.set(choice);
-                                    workspace_open.set(false);
-                                })
-                            >
-                                <span data-workspace-option=choice.as_str()>{choice.label()}</span>
-                            </MenuItem>
-                        }
-                    }).collect_view()
-                }}
-            </Menu>
-            {move || branch_label.get().map(|branch| {
-                let show_dirty = started.get() || run_choice.get() == WorkspaceChoice::Checkout;
-                view! {
-                <Menu open=branch_open align=MenuAlign::End side=MenuSide::Top label="Switch branch" class="max-h-72 overflow-y-auto"
-                    trigger=move || {
-                        let b = branch.clone();
-                        view! {
-                            <button
-                                type="button"
-                                class="inline-flex min-h-control-xs max-w-[16rem] items-center gap-1.5 rounded-seed px-1.5 transition-colors hover:bg-longan-800/50 hover:text-rambutan-200 cursor-pointer"
-                                data-branch-chip=""
-                                data-base-branch=move || base_branch.get()
-                                aria-haspopup="menu"
-                                aria-expanded=move || branch_open.get().to_string()
-                                title=move || branch_title.get()
-                                on:click=move |_| {
-                                    workspace_open.set(false);
-                                    branch_open.update(|v| *v = !*v)
-                                }
-                            >
-                                <Icon name="git-branch" size=12 class="shrink-0" />
-                                <span class="truncate">{b}</span>
-                                {move || (show_dirty && dirty_count.get() > 0).then(|| {
-                                    let count = dirty_count.get();
-                                    let unit = if count == 1 { "file" } else { "files" };
-                                    view! {
-                                        <span class="rounded-seed bg-durian-400/15 px-1 tabular-nums text-durian-300" title="Uncommitted files">
-                                            {count}" "{unit}
-                                        </span>
-                                    }
-                                })}
-                                <Icon name="chevron-down" size=12 class="shrink-0" />
-                            </button>
-                        }
-                    }
-                >
-                    <For
-                        each=move || branches.get()
-                        key=|b| b.clone()
-                        children=move |b| {
-                            let b_sel = b.clone();
-                            let b_pick = b.clone();
-                            view! {
-                                <MenuItem
-                                    selected=Signal::derive(move || {
-                                        if !started.get() && run_choice.get() == WorkspaceChoice::NewWorktree {
-                                            let base = base_branch.get();
-                                            if !base.is_empty() {
-                                                return base == b_sel;
-                                            }
-                                        }
-                                        current.get().as_deref() == Some(b_sel.as_str())
-                                    })
-                                    on_select=Callback::new(move |_| pick_branch(b_pick.clone()))
-                                >
-                                    <Icon name="git-branch" size=12 class="text-rambutan-500" />
-                                    <span class="truncate">{b.clone()}</span>
-                                </MenuItem>
-                            }
-                        }
-                    />
-                </Menu>
-            }})}
-        </div>
     }
 }
 

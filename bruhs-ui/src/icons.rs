@@ -53,6 +53,7 @@ pub const MESSAGE_QUESTION: &str = "icons/message-circle-question.svg";
 pub const MESSAGE_SQUARE: &str = "icons/message-square.svg";
 pub const MIC: &str = "icons/mic.svg";
 pub const MINUS: &str = "icons/minus.svg";
+pub const PANEL_BOTTOM: &str = "icons/panel-bottom.svg";
 pub const PANEL_LEFT: &str = "icons/panel-left.svg";
 pub const PANEL_RIGHT: &str = "icons/panel-right.svg";
 pub const PAPERCLIP: &str = "icons/paperclip.svg";
@@ -69,6 +70,7 @@ pub const SHIELD: &str = "icons/shield.svg";
 pub const SHIELD_CHECK: &str = "icons/shield-check.svg";
 pub const SMARTPHONE: &str = "icons/smartphone.svg";
 pub const SQUARE: &str = "icons/square.svg";
+pub const SQUARE_MENU: &str = "icons/square-menu.svg";
 pub const SQUARE_PEN: &str = "icons/square-pen.svg";
 pub const SQUARE_TERMINAL: &str = "icons/square-terminal.svg";
 pub const STAR: &str = "icons/star.svg";
@@ -125,6 +127,7 @@ const MESSAGE_QUESTION_SVG: &[u8] = br#"<svg width="24" height="24" viewBox="0 0
 const MESSAGE_SQUARE_SVG: &[u8] = br#"<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>"#;
 const MIC_SVG: &[u8] = br#"<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>"#;
 const MINUS_SVG: &[u8] = br#"<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg"><path d="M5 12h14"/></svg>"#;
+const PANEL_BOTTOM_SVG: &[u8] = br#"<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 15h18"/></svg>"#;
 const PANEL_LEFT_SVG: &[u8] = include_bytes!("../assets/icons/panel-left.svg");
 const PANEL_RIGHT_SVG: &[u8] = include_bytes!("../assets/icons/panel-right.svg");
 const PAPERCLIP_SVG: &[u8] = br#"<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>"#;
@@ -141,6 +144,7 @@ const SHIELD_SVG: &[u8] = br#"<svg width="24" height="24" viewBox="0 0 24 24" fi
 const SHIELD_CHECK_SVG: &[u8] = br#"<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg>"#;
 const SMARTPHONE_SVG: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></svg>"#;
 const SQUARE_SVG: &[u8] = br#"<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg"><rect width="14" height="14" x="5" y="5" rx="2"/></svg>"#;
+const SQUARE_MENU_SVG: &[u8] = br#"<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M7 8h10"/><path d="M7 12h10"/><path d="M7 16h10"/></svg>"#;
 const SQUARE_PEN_SVG: &[u8] = br#"<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg"><path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z"/></svg>"#;
 const SQUARE_TERMINAL_SVG: &[u8] = include_bytes!("../assets/icons/square-terminal.svg");
 const SUN_SVG: &[u8] = br#"<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>"#;
@@ -216,6 +220,7 @@ pub const ALL_PATHS: &[&str] = &[
     MESSAGE_SQUARE,
     MIC,
     MINUS,
+    PANEL_BOTTOM,
     PANEL_LEFT,
     PANEL_RIGHT,
     PAPERCLIP,
@@ -232,6 +237,7 @@ pub const ALL_PATHS: &[&str] = &[
     SHIELD_CHECK,
     SMARTPHONE,
     SQUARE,
+    SQUARE_MENU,
     SQUARE_PEN,
     SQUARE_TERMINAL,
     STAR,
@@ -296,6 +302,7 @@ pub fn load(path: &str) -> Option<&'static [u8]> {
         MESSAGE_SQUARE => Some(MESSAGE_SQUARE_SVG),
         MIC => Some(MIC_SVG),
         MINUS => Some(MINUS_SVG),
+        PANEL_BOTTOM => Some(PANEL_BOTTOM_SVG),
         PANEL_LEFT => Some(PANEL_LEFT_SVG),
         PANEL_RIGHT => Some(PANEL_RIGHT_SVG),
         PAPERCLIP => Some(PAPERCLIP_SVG),
@@ -312,6 +319,7 @@ pub fn load(path: &str) -> Option<&'static [u8]> {
         SHIELD_CHECK => Some(SHIELD_CHECK_SVG),
         SMARTPHONE => Some(SMARTPHONE_SVG),
         SQUARE => Some(SQUARE_SVG),
+        SQUARE_MENU => Some(SQUARE_MENU_SVG),
         SQUARE_PEN => Some(SQUARE_PEN_SVG),
         SQUARE_TERMINAL => Some(SQUARE_TERMINAL_SVG),
         STAR => Some(STAR_SVG),

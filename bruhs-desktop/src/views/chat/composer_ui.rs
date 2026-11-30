@@ -737,13 +737,12 @@ impl ChatView {
         (self.project_scoped && !self.project_name.is_empty()).then(|| self.project_name.clone())
     }
 
-    /// `project / title` with the Diff · Tasks · panel toggles at the right.
+    /// `project / title` with the Thread details, terminal, and right-panel toggles at the right.
     pub(crate) fn render_header(&self, cx: &Context<'_, Self>) -> AnyElement {
         let project = self
             .breadcrumb_project()
             .or_else(|| self.scratch_folder().map(|_| "Scratch".to_owned()));
         let details_bounds = self.details_trigger_bounds.clone();
-        let running = self.running_tasks_count;
         // The thread's role, by its current name. A deleted role shows nothing.
         let role = self.role_profile.as_ref().map(|role| role.name.clone());
         chat_header(cx)
@@ -874,7 +873,7 @@ impl ChatView {
                                     HeaderToggle {
                                         id: "details-toggle",
                                         selector: "desktop-thread-details-toggle",
-                                        icon_path: assets::CLIPBOARD_LIST_ICON_PATH,
+                                        icon_path: assets::SQUARE_MENU_ICON_PATH,
                                         label: None,
                                         aria: "Thread details",
                                         active: self.details_open,
@@ -889,28 +888,15 @@ impl ChatView {
                     )
                     .child(self.render_header_toggle(
                         HeaderToggle {
-                            id: "diff-toggle",
-                            selector: "desktop-chat-diff-toggle",
-                            icon_path: assets::FILE_DIFF_ICON_PATH,
+                            id: "terminal-toggle",
+                            selector: "desktop-chat-terminal-toggle",
+                            icon_path: assets::PANEL_BOTTOM_ICON_PATH,
                             label: None,
-                            aria: "Diff (⌘D)",
-                            active: self.diff_panel_visible,
+                            aria: "Toggle terminal (⌘J)",
+                            active: self.terminal_drawer_open,
                             badge: None,
                         },
-                        |_this, _window, cx| cx.emit(ChatViewEvent::ToggleDiff),
-                        cx,
-                    ))
-                    .child(self.render_header_toggle(
-                        HeaderToggle {
-                            id: "tasks-toggle",
-                            selector: "desktop-chat-tasks-toggle",
-                            icon_path: assets::ACTIVITY_ICON_PATH,
-                            label: None,
-                            aria: "Tasks (⌘⇧T)",
-                            active: self.tasks_panel_visible,
-                            badge: (running > 0).then_some(running),
-                        },
-                        |_this, _window, cx| cx.emit(ChatViewEvent::ToggleTasks),
+                        |_this, _window, cx| cx.emit(ChatViewEvent::ToggleTerminal),
                         cx,
                     ))
                     .child(self.render_header_toggle(
@@ -1246,6 +1232,38 @@ impl ChatView {
                         .child(composer_popover(
                             "desktop-stash-popover",
                             self.render_stash_menu(window, cx),
+                            window,
+                            self.composer_options_trigger_bounds.get(),
+                        )),
+                )
+            })
+            .when(self.workspace_menu_open, |el| {
+                el.child(
+                    div()
+                        .absolute()
+                        .right_0()
+                        .bottom(relative(1.0))
+                        .mb_2()
+                        .occlude()
+                        .child(composer_popover(
+                            "desktop-workspace-popover",
+                            self.render_workspace_menu(cx),
+                            window,
+                            self.composer_options_trigger_bounds.get(),
+                        )),
+                )
+            })
+            .when(self.branch_menu_open, |el| {
+                el.child(
+                    div()
+                        .absolute()
+                        .right_0()
+                        .bottom(relative(1.0))
+                        .mb_2()
+                        .occlude()
+                        .child(composer_popover(
+                            "desktop-branch-popover",
+                            self.render_branch_menu(cx),
                             window,
                             self.composer_options_trigger_bounds.get(),
                         )),
@@ -3508,8 +3526,13 @@ impl ChatView {
             .into_any_element()
     }
 
-    /// Project + branch shoulder under the composer (project threads only).
-    fn render_context_strip(&self, window: &Window, cx: &Context<'_, Self>) -> Option<AnyElement> {
+    /// Project + branch shoulder under the composer (standalone chat view only;
+    /// hosted workspace threads surface project, workspace, and branch inside the
+    /// top-bar Thread details popover).
+    fn render_context_strip(&self, _window: &Window, cx: &Context<'_, Self>) -> Option<AnyElement> {
+        if self.header_in_workspace_bar {
+            return None;
+        }
         if !theme::show_composer_context() && !self.messages.is_empty() {
             return None;
         }
@@ -3628,38 +3651,6 @@ impl ChatView {
                                 assets::CHEVRON_DOWN_ICON_PATH,
                                 STRIP_ICON_SIZE_PX,
                                 theme::rambutan_500(),
-                            )),
-                    )
-                })
-                .when(self.workspace_menu_open, |el| {
-                    el.child(
-                        div()
-                            .absolute()
-                            .right_0()
-                            .bottom(relative(1.0))
-                            .mb_1()
-                            .occlude()
-                            .child(composer_popover(
-                                "desktop-workspace-popover",
-                                self.render_workspace_menu(cx),
-                                window,
-                                self.composer_options_trigger_bounds.get(),
-                            )),
-                    )
-                })
-                .when(self.branch_menu_open, |el| {
-                    el.child(
-                        div()
-                            .absolute()
-                            .right_0()
-                            .bottom(relative(1.0))
-                            .mb_1()
-                            .occlude()
-                            .child(composer_popover(
-                                "desktop-branch-popover",
-                                self.render_branch_menu(cx),
-                                window,
-                                self.composer_options_trigger_bounds.get(),
                             )),
                     )
                 })

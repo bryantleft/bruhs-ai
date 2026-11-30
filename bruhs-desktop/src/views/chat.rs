@@ -544,7 +544,7 @@ pub enum ChatViewEvent {
     /// The access-mode menu or the Build/Plan chip picked a mode.
     SetPermissionMode(PermissionMode),
     ToggleTasks,
-    ToggleDiff,
+    ToggleTerminal,
     ToggleThreadDetails,
     ForkFromReply {
         index: usize,
@@ -986,6 +986,8 @@ pub struct ChatView {
     title_rename: Option<title_rename::TitleRename>,
     /// True when the workspace top bar hosts `render_header`, avoiding a second header row.
     pub(crate) header_in_workspace_bar: bool,
+    /// Mirrors `Workspace::terminal_drawer_open` for the top-bar terminal icon toggle.
+    pub(crate) terminal_drawer_open: bool,
     pub input_state: Entity<TextareaState>,
     /// The running (or stopped but possibly still unwinding) turn's sender
     /// on the tokio runtime. A stopped turn keeps its aborted handle here so
@@ -1549,6 +1551,7 @@ impl ChatView {
             _model_picker_subscription,
             title_rename: None,
             header_in_workspace_bar: false,
+            terminal_drawer_open: false,
             input_state,
             agent_task: None,
             stream_task: None,

@@ -3387,7 +3387,7 @@ fn settings_new_keybinding_previews_conflicts_and_applies_only_on_save(
                     .update(cx, |chat, cx| chat.focus_composer(w, cx));
             });
             cx.run_until_parked();
-            assert_rendered_bounds(cx, "desktop-composer-context-strip");
+            assert_no_rendered_bounds(cx, "desktop-composer-context-strip");
             workspace.update_in(cx, |_, w, cx| {
                 assert!(
                     w.available_actions(cx)
@@ -4130,7 +4130,9 @@ fn desktop_chat_header_tasks_toggle_should_match_web_flow(cx: &mut gpui::TestApp
     });
     cx.run_until_parked();
 
-    assert_rendered_bounds(cx, "desktop-chat-tasks-toggle");
+    assert_rendered_bounds(cx, "desktop-thread-details-toggle");
+    assert_rendered_bounds(cx, "desktop-chat-terminal-toggle");
+    assert_rendered_bounds(cx, "desktop-chat-panel-toggle");
     workspace.update_in(cx, |workspace, _window, cx| {
         assert!(!workspace.tasks_panel_visible);
         let active_chat = workspace
@@ -4141,7 +4143,11 @@ fn desktop_chat_header_tasks_toggle_should_match_web_flow(cx: &mut gpui::TestApp
         assert!(!active_chat.tasks_panel_visible);
     });
 
-    click_debug_selector(cx, "desktop-chat-tasks-toggle");
+    if cx.debug_bounds("detail-tasks").is_none() {
+        click_debug_selector(cx, "desktop-thread-details-toggle");
+        cx.run_until_parked();
+    }
+    click_debug_selector(cx, "detail-tasks");
     cx.run_until_parked();
 
     assert_rendered_bounds(cx, "desktop-background-tasks-panel");
@@ -4155,7 +4161,11 @@ fn desktop_chat_header_tasks_toggle_should_match_web_flow(cx: &mut gpui::TestApp
         assert!(active_chat.tasks_panel_visible);
     });
 
-    click_debug_selector(cx, "desktop-chat-tasks-toggle");
+    if cx.debug_bounds("detail-tasks").is_none() {
+        click_debug_selector(cx, "desktop-thread-details-toggle");
+        cx.run_until_parked();
+    }
+    click_debug_selector(cx, "detail-tasks");
     cx.run_until_parked();
 
     workspace.update_in(cx, |workspace, _window, cx| {
