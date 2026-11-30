@@ -21,12 +21,12 @@ use super::room_dialog::RoomDialog;
 use super::shortcuts::CrewFocusRequest;
 use crate::components::reactive_automations::local_time;
 use crate::state::{load_pref, save_pref, ActiveView, AppView, SetActiveView, ThreadNotice};
-use crate::ui::{CountBadge, Icon};
+use crate::ui::{CopyButton, CountBadge, Icon};
 
 /// Where the rail's open or closed state is kept.
 const OPEN_PREF: &str = "bruhs.crewRailOpen";
-/// What to do when the service answering is older and the web can't update it.
-const SERVING_OLD_HINT: &str = "Run bruhs-server service install from this build.";
+/// Command shown in the expanded older-service drawer.
+const SERVICE_INSTALL_CMD: &str = "bruhs-server service install";
 const ROW: &str = "bruhs-control flex min-h-control w-full min-w-0 items-center gap-2 rounded-grape px-2 py-1 text-left transition-colors focus-visible:outline-2 focus-visible:outline-persimmon-400";
 const SMALL_ACTION: &str = "bruhs-control inline-flex min-h-control-xs items-center rounded-seed px-2 text-label-sm text-blueberry-300 transition-colors hover:bg-longan-800/50 hover:text-blueberry-200 focus-visible:outline-2 focus-visible:outline-persimmon-400 disabled:cursor-not-allowed disabled:opacity-50";
 
@@ -87,6 +87,83 @@ fn row_status(state: &BruhState) -> String {
     status_line(state.status, wake.as_deref())
 }
 
+/// Compact wake time for the single-line sidebar row: time only when today
+/// (e.g. "12:00 PM"), or short month + day + time otherwise ("Nov 5, 9:00 AM").
+fn short_wake_time(time: bruhs_models::EpochMs) -> String {
+    #[cfg(target_arch = "wasm32")]
+    {
+        let target = js_sys::Date::new(&wasm_bindgen::JsValue::from_f64(time.as_f64()));
+        let now = js_sys::Date::new_0();
+        let same_day = target.get_full_year() == now.get_full_year()
+            && target.get_month() == now.get_month()
+            && target.get_date() == now.get_date();
+        let options = js_sys::Object::new();
+        if same_day {
+            let _ = js_sys::Reflect::set(&options, &"timeStyle".into(), &"short".into());
+        } else {
+            for (k, v) in [
+                ("month", "short"),
+                ("day", "numeric"),
+                ("hour", "numeric"),
+                ("minute", "2-digit"),
+            ] {
+                let _ = js_sys::Reflect::set(&options, &k.into(), &v.into());
+            }
+        }
+        target.to_locale_string("en-US", &options).into()
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        local_time(time)
+    }
+}
+
+/// Compact right-hand status badge/chip for a bruh row.
+fn status_chip(status: BruhStatus, next_wake: Option<bruhs_models::EpochMs>) -> AnyView {
+    match status {
+        BruhStatus::Working => view! {
+            <span class="inline-flex shrink-0 items-center gap-1 rounded-full bg-pandan-500/10 px-1.5 py-0.5 text-[11px] font-medium leading-none text-pandan-300 inset-ring inset-ring-pandan-500/20">
+                <span class="size-1.5 rounded-full bg-pandan-400"></span>
+                "Working"
+            </span>
+        }
+        .into_any(),
+        BruhStatus::NeedsYou => view! {
+            <span class="inline-flex shrink-0 items-center gap-1 rounded-full bg-persimmon-500/15 px-1.5 py-0.5 text-[11px] font-medium leading-none text-persimmon-300 inset-ring inset-ring-persimmon-500/25">
+                <span class="size-1.5 rounded-full bg-persimmon-400"></span>
+                "Needs you"
+            </span>
+        }
+        .into_any(),
+        BruhStatus::Paused => view! {
+            <span class="inline-flex shrink-0 items-center rounded-full bg-longan-800/80 px-1.5 py-0.5 text-[11px] leading-none text-rambutan-400">
+                "Paused"
+            </span>
+        }
+        .into_any(),
+        BruhStatus::Off => view! {
+            <span class="shrink-0 text-[11px] leading-none text-rambutan-600">"Off"</span>
+        }
+        .into_any(),
+        BruhStatus::Asleep => {
+            if let Some(wake) = next_wake {
+                let label = short_wake_time(wake);
+                view! {
+                    <span class="shrink-0 text-[11px] leading-none tabular-nums text-rambutan-500">
+                        {label}
+                    </span>
+                }
+                .into_any()
+            } else {
+                view! {
+                    <span class="shrink-0 text-[11px] leading-none text-rambutan-500">"Asleep"</span>
+                }
+                .into_any()
+            }
+        }
+    }
+}
+
 /// Why New room is off. Until the crew has loaded, nobody knows whether it
 /// has a bruh, so it is off and titled plainly, as for an unknown service.
 fn room_block_for(protocol: Option<u32>, bruhs: Option<usize>) -> Option<&'static str> {
@@ -126,6 +203,7 @@ fn rail_row(
             .map(|state| row_status(&state))
             .unwrap_or_default()
     };
+    let next_wake = move || state.get().and_then(|state| state.next_wake_ms);
     let unread = move || state.get().map_or(0, |state| state.unread);
     let current = move || {
         active_view.is_some_and(|view| {
@@ -140,16 +218,16 @@ fn rail_row(
                 type="button"
                 data-crew-row=move || id.get_value()
                 aria-current=move || current().then_some("page")
-                title=move || format!("{} {}", name(), line())
+                title=move || format!("{} — {}", name(), line())
                 class=move || format!("{ROW} {}", if current() { "bg-longan-800/60" } else { "hover:bg-longan-800/40" })
                 on:click=move |_| open_bruh.run(id.get_value())
             >
                 <BruhFace size=f64::from(RAIL_FACE_PX) look=look status=status />
-                <span class="min-w-0 flex-1">
-                    <span class="block truncate text-label text-rambutan-100">{name}</span>
-                    <span class="block truncate text-label-sm text-rambutan-500">{line}</span>
+                <span class="min-w-0 flex-1 truncate text-label font-medium text-rambutan-100">{name}</span>
+                <span class="flex shrink-0 items-center gap-1.5">
+                    {move || status_chip(status.get(), next_wake())}
+                    <CountBadge count=Signal::derive(unread) />
                 </span>
-                <CountBadge count=Signal::derive(unread) />
             </button>
         </li>
     }
@@ -181,7 +259,7 @@ fn room_row(
                 type="button"
                 data-crew-room=move || id.get_value()
                 aria-current=move || current().then_some("page")
-                title=move || format!("{} {}", name(), line())
+                title=move || format!("{} — {}", name(), line())
                 class=move || format!("{ROW} {}", if current() { "bg-longan-800/60" } else { "hover:bg-longan-800/40" })
                 on:click=move |_| open_room.run(id.get_value())
             >
@@ -191,12 +269,10 @@ fn room_row(
                     class="inline-flex shrink-0 items-center justify-center text-rambutan-400"
                     style=format!("width:{RAIL_FACE_PX}px;height:{RAIL_FACE_PX}px")
                 >
-                    <Icon name="users" size=16 />
+                    <Icon name="users" size=15 />
                 </span>
-                <span class="min-w-0 flex-1">
-                    <span class="block truncate text-label text-rambutan-100">{name}</span>
-                    <span class="block truncate text-label-sm text-rambutan-500">{line}</span>
-                </span>
+                <span class="min-w-0 flex-1 truncate text-label font-medium text-rambutan-100">{name}</span>
+                <span class="max-w-[92px] shrink-0 truncate text-[11px] leading-none text-rambutan-500">{line}</span>
             </button>
         </li>
     }
@@ -348,6 +424,7 @@ pub fn CrewRail(
         }
     });
     let new_title = Signal::derive(move || data.service_reason().unwrap_or("New bruh"));
+    let notice_expanded = RwSignal::new(false);
     let room_block = Memo::new(move |_| {
         let bruhs = data
             .snapshot
@@ -357,7 +434,7 @@ pub fn CrewRail(
 
     view! {
         <section aria-label="Crew" data-crew-rail="" class="flex min-h-0 shrink-0 flex-col px-2 pb-2">
-            <div class="flex items-center gap-1 px-1">
+            <div class="flex items-center gap-0.5 px-1">
                 <button
                     type="button"
                     class="bruhs-control flex min-h-control min-w-0 flex-1 items-center gap-2 py-1 text-label-sm text-rambutan-500 transition-colors hover:text-rambutan-300 focus-visible:outline-2 focus-visible:outline-persimmon-400"
@@ -372,9 +449,35 @@ pub fn CrewRail(
                             "shrink-0 transition-transform duration-200 {}",
                             if open.get() { "rotate-180" } else { "" }
                         );
-                        view! { <Icon name="chevron-down" size=16 class=class /> }
+                        view! { <Icon name="chevron-down" size=14 class=class /> }
                     }}
                 </button>
+                <Show when=move || any_awake.get()>
+                    <button
+                        type="button"
+                        aria-label="Stop all"
+                        title="Stop all (⌘.)"
+                        data-crew-stop-all=""
+                        disabled=move || stopping.get()
+                        class="bruhs-control inline-flex size-control-sm shrink-0 items-center justify-center rounded-grape text-lychee-400/85 transition-colors hover:bg-lychee-500/15 hover:text-lychee-300 focus-visible:outline-2 focus-visible:outline-persimmon-400 disabled:cursor-not-allowed disabled:opacity-50"
+                        on:click=stop_all
+                    >
+                        <Icon name="square" size=12 />
+                    </button>
+                </Show>
+                <Show when=move || any_paused.get()>
+                    <button
+                        type="button"
+                        aria-label="Resume all"
+                        title="Resume all"
+                        data-crew-resume-all=""
+                        disabled=move || data.busy.get() || !ready.get()
+                        class="bruhs-control inline-flex size-control-sm shrink-0 items-center justify-center rounded-grape text-pandan-400/85 transition-colors hover:bg-pandan-500/15 hover:text-pandan-300 focus-visible:outline-2 focus-visible:outline-persimmon-400 disabled:cursor-not-allowed disabled:opacity-50"
+                        on:click=move |_| data.send.run(ReactiveCommand::ResumeAll)
+                    >
+                        <Icon name="play" size=12 />
+                    </button>
+                </Show>
                 <button
                     type="button"
                     aria-label="New bruh"
@@ -388,7 +491,7 @@ pub fn CrewRail(
                         }
                     }
                 >
-                    <Icon name="user-plus" size=16 />
+                    <Icon name="user-plus" size=15 />
                 </button>
                 <button
                     type="button"
@@ -399,45 +502,68 @@ pub fn CrewRail(
                     class="bruhs-control inline-flex size-control-sm shrink-0 items-center justify-center rounded-grape text-rambutan-400 transition-colors hover:bg-longan-800/50 hover:text-rambutan-100 focus-visible:outline-2 focus-visible:outline-persimmon-400 disabled:cursor-not-allowed disabled:opacity-50"
                     on:click=move |_| creating_room.set(true)
                 >
-                    <Icon name="plus" size=16 />
+                    <Icon name="plus" size=15 />
                 </button>
             </div>
             <Show when=move || open.get()>
                 <div id="crew-rail-body" class="flex min-h-0 flex-col gap-1">
                     {move || (!updating.get()).then(|| notice.get()).flatten().map(|notice| view! {
-                        <div data-crew-notice="" role="status" class="mx-1 space-y-1 rounded-grape bg-longan-950/60 p-2 text-label-sm text-rambutan-300 inset-ring inset-ring-longan-700/50">
-                            <p>{notice.message()}</p>
-                            {match notice {
-                                ServiceNotice::InstalledOld => view! {
-                                    <button type="button" class=SMALL_ACTION disabled=move || updating.get() on:click=move |_| update.run(())>"Update service"</button>
-                                    {move || update_error.get().map(|message| view! { <p class="break-words text-lychee-200">{message}</p> })}
-                                }.into_any(),
-                                ServiceNotice::ServingOld => view! { <p class="text-rambutan-400">{SERVING_OLD_HINT}</p> }.into_any(),
-                            }}
+                        <div
+                            data-crew-notice=""
+                            role="status"
+                            title=notice.message()
+                            class="mx-1 flex flex-col gap-1.5 rounded-grape bg-durian-500/10 px-2 py-1 text-label-sm text-durian-200 inset-ring inset-ring-durian-500/25"
+                        >
+                            <div class="flex min-w-0 items-center justify-between gap-1.5">
+                                <span class="flex min-w-0 items-center gap-1.5">
+                                    <Icon name="alert-triangle" size=13 class="shrink-0 text-durian-400" />
+                                    <span class="truncate font-medium">"Service outdated"</span>
+                                </span>
+                                {match notice {
+                                    ServiceNotice::InstalledOld => view! {
+                                        <button
+                                            type="button"
+                                            class="bruhs-control inline-flex shrink-0 items-center rounded-seed bg-durian-500/20 px-1.5 py-0.5 text-[11px] font-medium text-durian-100 transition-colors hover:bg-durian-500/30 focus-visible:outline-2 focus-visible:outline-persimmon-400 disabled:opacity-50"
+                                            disabled=move || updating.get()
+                                            on:click=move |_| update.run(())
+                                        >"Update"</button>
+                                    }.into_any(),
+                                    ServiceNotice::ServingOld => view! {
+                                        <button
+                                            type="button"
+                                            aria-expanded=move || notice_expanded.get().to_string()
+                                            class="bruhs-control inline-flex shrink-0 items-center gap-0.5 rounded-seed px-1.5 py-0.5 text-[11px] font-medium text-durian-300 transition-colors hover:bg-durian-500/15 hover:text-durian-100 focus-visible:outline-2 focus-visible:outline-persimmon-400"
+                                            on:click=move |_| notice_expanded.update(|v| *v = !*v)
+                                        >
+                                            <span>"Fix"</span>
+                                            {move || view! {
+                                                <Icon
+                                                    name="chevron-down"
+                                                    size=12
+                                                    class=format!(
+                                                        "transition-transform duration-150 {}",
+                                                        if notice_expanded.get() { "rotate-180" } else { "" }
+                                                    )
+                                                />
+                                            }}
+                                        </button>
+                                    }.into_any(),
+                                }}
+                            </div>
+                            <Show when=move || matches!(notice, ServiceNotice::ServingOld) && notice_expanded.get()>
+                                <div class="flex flex-col gap-1.5 border-t border-durian-500/20 pt-1.5 text-[11px] leading-snug text-rambutan-300">
+                                    <p>{notice.message()}</p>
+                                    <div class="flex items-center justify-between gap-1 rounded-seed bg-longan-950/70 px-2 py-1 font-mono text-[11px] text-rambutan-200 inset-ring inset-ring-longan-800">
+                                        <code class="min-w-0 truncate">{SERVICE_INSTALL_CMD}</code>
+                                        <CopyButton text=SERVICE_INSTALL_CMD label="Copy command" />
+                                    </div>
+                                </div>
+                            </Show>
+                            {move || update_error.get().map(|message| view! {
+                                <p class="break-words text-[11px] text-lychee-200">{message}</p>
+                            })}
                         </div>
                     })}
-                    <Show when=move || any_paused.get() || any_awake.get()>
-                        <div class="flex flex-wrap gap-1 px-1">
-                            <Show when=move || any_awake.get()>
-                                <button
-                                    type="button"
-                                    data-crew-stop-all=""
-                                    class=SMALL_ACTION
-                                    disabled=move || stopping.get()
-                                    on:click=stop_all
-                                >"Stop all"</button>
-                            </Show>
-                            <Show when=move || any_paused.get()>
-                                <button
-                                    type="button"
-                                    data-crew-resume-all=""
-                                    class=SMALL_ACTION
-                                    disabled=move || data.busy.get() || !ready.get()
-                                    on:click=move |_| data.send.run(ReactiveCommand::ResumeAll)
-                                >"Resume all"</button>
-                            </Show>
-                        </div>
-                    </Show>
                     {move || match rows.with(|rows| rows.as_ref().map(Vec::is_empty)) {
                         None => data.error.get().map(|_| view! {
                             <div class="flex items-center gap-2 px-1 text-label-sm text-rambutan-500">

@@ -18,6 +18,7 @@ use bruhs_ui::press::on_press_view;
 
 const CREW_TITLE: &str = "Crew";
 const NEW_BRUH_LABEL: &str = "New bruh";
+const SERVICE_INSTALL_CMD: &str = "bruhs-server service install";
 /// Web `px-2 pb-2` around the rail, `px-1` inside it.
 const CREW_X_PADDING_PX: f32 = 8.0;
 const CREW_BOTTOM_PADDING_PX: f32 = 8.0;
@@ -43,8 +44,6 @@ const CREW_HOVER_OPACITY: f32 = 0.40;
 const CREW_CURRENT_OPACITY: f32 = 0.60;
 const CREW_ACTION_HOVER_OPACITY: f32 = 0.50;
 const CREW_HAIRLINE_OPACITY: f32 = 0.80;
-const CREW_NOTICE_FILL_OPACITY: f32 = 0.60;
-const CREW_NOTICE_RING_OPACITY: f32 = 0.50;
 const CREW_DISABLED_OPACITY: f32 = 0.50;
 
 /// The bruhs in rail order.
@@ -58,6 +57,99 @@ fn rail_rows(bruhs: &[BruhState]) -> Vec<BruhState> {
 fn row_status(state: &BruhState) -> String {
     let wake = state.next_wake_ms.map(local_time);
     status_line(state.status, wake.as_deref())
+}
+
+/// Compact wake time for the single-line sidebar row: time only when today
+/// (e.g. "12:00 PM"), or short month + day + time otherwise ("Nov 5, 9:00 AM").
+fn short_wake_time(at: bruhs_models::EpochMs) -> String {
+    chrono::DateTime::from_timestamp_millis(at.as_millis()).map_or_else(
+        || at.to_string(),
+        |time| {
+            let date = time.with_timezone(&chrono::Local);
+            let today = chrono::Local::now().date_naive();
+            if date.date_naive() == today {
+                date.format(crate::clock_format::pattern()).to_string()
+            } else {
+                format!(
+                    "{}, {}",
+                    date.format("%b %-d"),
+                    date.format(crate::clock_format::pattern())
+                )
+            }
+        },
+    )
+}
+
+/// Compact right-hand status badge/chip for a bruh row.
+fn status_chip(status: BruhStatus, next_wake: Option<bruhs_models::EpochMs>) -> AnyElement {
+    match status {
+        BruhStatus::Working => div()
+            .flex_shrink_0()
+            .flex()
+            .items_center()
+            .gap_1()
+            .px_1p5()
+            .py(px(2.0))
+            .rounded_full()
+            .bg(theme::pandan_500().opacity(0.10))
+            .border_1()
+            .border_color(theme::pandan_500().opacity(0.20))
+            .text_size(px(11.0))
+            .font_family(theme::UI_SMALL_FONT_FAMILY)
+            .font_weight(FontWeight::MEDIUM)
+            .text_color(theme::pandan_300())
+            .child(div().size(px(6.0)).rounded_full().bg(theme::pandan_400()))
+            .child("Working")
+            .into_any_element(),
+        BruhStatus::NeedsYou => div()
+            .flex_shrink_0()
+            .flex()
+            .items_center()
+            .gap_1()
+            .px_1p5()
+            .py(px(2.0))
+            .rounded_full()
+            .bg(theme::persimmon_500().opacity(0.15))
+            .border_1()
+            .border_color(theme::persimmon_500().opacity(0.25))
+            .text_size(px(11.0))
+            .font_family(theme::UI_SMALL_FONT_FAMILY)
+            .font_weight(FontWeight::MEDIUM)
+            .text_color(theme::persimmon_300())
+            .child(div().size(px(6.0)).rounded_full().bg(theme::persimmon_400()))
+            .child("Needs you")
+            .into_any_element(),
+        BruhStatus::Paused => div()
+            .flex_shrink_0()
+            .px_1p5()
+            .py(px(2.0))
+            .rounded_full()
+            .bg(theme::longan_800().opacity(0.8))
+            .text_size(px(11.0))
+            .font_family(theme::UI_SMALL_FONT_FAMILY)
+            .text_color(theme::rambutan_400())
+            .child("Paused")
+            .into_any_element(),
+        BruhStatus::Off => div()
+            .flex_shrink_0()
+            .text_size(px(11.0))
+            .font_family(theme::UI_SMALL_FONT_FAMILY)
+            .text_color(theme::rambutan_600())
+            .child("Off")
+            .into_any_element(),
+        BruhStatus::Asleep => {
+            let label = next_wake
+                .map(short_wake_time)
+                .unwrap_or_else(|| "Asleep".to_string());
+            div()
+                .flex_shrink_0()
+                .text_size(px(11.0))
+                .font_family(theme::UI_SMALL_FONT_FAMILY)
+                .text_color(theme::rambutan_500())
+                .child(label)
+                .into_any_element()
+        }
+    }
 }
 
 fn unread_text(unread: usize) -> String {
@@ -141,7 +233,7 @@ impl Workspace {
             .px(px(CREW_INNER_X_PADDING_PX))
             .flex()
             .items_center()
-            .gap_1()
+            .gap(px(2.0))
             .flex_shrink_0()
             .child(on_press_view(
                 div()
@@ -176,7 +268,7 @@ impl Workspace {
                     .child(
                         svg()
                             .path(assets::CHEVRON_DOWN_ICON_PATH)
-                            .size(px(theme::ICON_PX))
+                            .size(px(14.0))
                             .flex_shrink_0()
                             .text_color(theme::rambutan_500())
                             .when(open, |el| {
@@ -188,6 +280,76 @@ impl Workspace {
                 cx,
                 |this, _window, cx| this.toggle_crew_rail(cx),
             ))
+            // Stop all, as ⌘. stops the bruhs: it works on an older service too.
+            .when(any_awake, |el| {
+                el.child(on_press_view(
+                    div()
+                        .id("desktop-crew-stop-all")
+                        .debug_selector(|| "desktop-crew-stop-all".to_string())
+                        .role(Role::Button)
+                        .aria_label("Stop all")
+                        .tooltip(|window, cx| Tooltip::new("Stop all (⌘.)").build(window, cx))
+                        .size(px(theme::CONTROL_SM_PX))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .flex_shrink_0()
+                        .rounded(px(CREW_RADIUS_GRAPE_PX))
+                        .border_1()
+                        .border_color(gpui::transparent_black())
+                        .tab_index(0)
+                        .cursor_pointer()
+                        .focus_visible(|el| el.border_color(theme::persimmon_400()))
+                        .hover(|el| el.bg(theme::lychee_500().opacity(0.15)))
+                        .child(
+                            svg()
+                                .path(assets::SQUARE_ICON_PATH)
+                                .size(px(12.0))
+                                .text_color(theme::lychee_400().opacity(0.85)),
+                        ),
+                    cx,
+                    |this, _window, cx| this.stop_crew(cx),
+                ))
+            })
+            .when(any_paused, |el| {
+                let resume_enabled = ready && !panel.crew_busy();
+                let btn = div()
+                    .id("desktop-crew-resume-all")
+                    .debug_selector(|| "desktop-crew-resume-all".to_string())
+                    .role(Role::Button)
+                    .aria_label("Resume all")
+                    .tooltip(|window, cx| Tooltip::new("Resume all").build(window, cx))
+                    .size(px(theme::CONTROL_SM_PX))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .flex_shrink_0()
+                    .rounded(px(CREW_RADIUS_GRAPE_PX))
+                    .border_1()
+                    .border_color(gpui::transparent_black())
+                    .child(
+                        svg()
+                            .path(bruhs_ui::IconName::Play.path())
+                            .size(px(12.0))
+                            .text_color(theme::pandan_400().opacity(0.85)),
+                    );
+                el.child(if resume_enabled {
+                    on_press_view(
+                        btn.tab_index(0)
+                            .cursor_pointer()
+                            .focus_visible(|el| el.border_color(theme::persimmon_400()))
+                            .hover(|el| el.bg(theme::pandan_500().opacity(0.15))),
+                        cx,
+                        |this, _window, cx| {
+                            this.reactive_automations.update(cx, |panel, cx| {
+                                panel.send_crew(ReactiveCommand::ResumeAll, cx);
+                            });
+                        },
+                    )
+                } else {
+                    btn.opacity(CREW_DISABLED_OPACITY)
+                })
+            })
             .child(
                 div()
                     .id("desktop-crew-new")
@@ -206,7 +368,7 @@ impl Workspace {
                     .child(
                         svg()
                             .path(assets::USER_PLUS_ICON_PATH)
-                            .size(px(theme::ICON_PX))
+                            .size(px(15.0))
                             .text_color(theme::rambutan_400()),
                     )
                     .map(|el| {
@@ -238,37 +400,6 @@ impl Workspace {
                 .gap(px(CREW_GAP_PX));
             if let Some(notice) = panel.crew_notice().filter(|_| !panel.service_updating()) {
                 body = body.child(self.render_crew_notice(notice, cx));
-            }
-            if any_paused || any_awake {
-                let mut actions = div()
-                    .px(px(CREW_INNER_X_PADDING_PX))
-                    .flex()
-                    .flex_wrap()
-                    .gap_1();
-                // Stop all, as ⌘. stops the bruhs: it works on an older service too.
-                if any_awake {
-                    actions = actions.child(on_press_view(
-                        small_action("desktop-crew-stop-all", "Stop all", false),
-                        cx,
-                        |this, _window, cx| this.stop_crew(cx),
-                    ));
-                }
-                if any_paused {
-                    actions = actions.child(if ready && !panel.crew_busy() {
-                        on_press_view(
-                            small_action("desktop-crew-resume-all", "Resume all", false),
-                            cx,
-                            |this, _window, cx| {
-                                this.reactive_automations.update(cx, |panel, cx| {
-                                    panel.send_crew(ReactiveCommand::ResumeAll, cx);
-                                });
-                            },
-                        )
-                    } else {
-                        small_action("desktop-crew-resume-all", "Resume all", true)
-                    });
-                }
-                body = body.child(actions);
             }
             if panel.crew_protocol().is_none() {
                 if panel.crew_load_error().is_some() {
@@ -367,12 +498,30 @@ impl Workspace {
         )
     }
 
-    /// The older-service notice, with its update button or what to run.
+    /// Compact single-line older-service strip with inline Update or Fix drawer.
     fn render_crew_notice(&self, notice: ServiceNotice, cx: &Context<'_, Self>) -> Div {
         let panel = self.reactive_automations.read(cx);
-        let action = if panel.can_update_service() {
+        let can_update = panel.can_update_service();
+        let expanded = !can_update && self.crew_notice_expanded;
+        let msg = notice.message();
+        let action: AnyElement = if can_update {
             on_press_view(
-                small_action("desktop-crew-update-service", "Update service", false),
+                div()
+                    .id("desktop-crew-update-service")
+                    .debug_selector(|| "desktop-crew-update-service".to_string())
+                    .role(Role::Button)
+                    .aria_label("Update service")
+                    .px_1p5()
+                    .py(px(2.0))
+                    .rounded(px(CREW_RADIUS_SEED_PX))
+                    .bg(theme::durian_500().opacity(0.20))
+                    .hover(|el| el.bg(theme::durian_500().opacity(0.30)))
+                    .text_size(px(11.0))
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(theme::durian_100())
+                    .tab_index(0)
+                    .cursor_pointer()
+                    .child("Update"),
                 cx,
                 |this, _window, cx| {
                     this.reactive_automations
@@ -381,29 +530,161 @@ impl Workspace {
             )
             .into_any_element()
         } else {
-            crew_text(crate::helpers::SERVICE_INSTALL_HINT)
-                .text_color(theme::rambutan_400())
-                .into_any_element()
+            on_press_view(
+                div()
+                    .id("desktop-crew-notice-toggle")
+                    .role(Role::Button)
+                    .aria_label("Show service update steps")
+                    .aria_expanded(expanded)
+                    .flex()
+                    .items_center()
+                    .gap(px(2.0))
+                    .px_1p5()
+                    .py(px(2.0))
+                    .rounded(px(CREW_RADIUS_SEED_PX))
+                    .hover(|el| el.bg(theme::durian_500().opacity(0.15)))
+                    .text_size(px(11.0))
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(theme::durian_300())
+                    .tab_index(0)
+                    .cursor_pointer()
+                    .child("Fix")
+                    .child(
+                        svg()
+                            .path(assets::CHEVRON_DOWN_ICON_PATH)
+                            .size(px(12.0))
+                            .text_color(theme::durian_300())
+                            .when(expanded, |el| {
+                                el.with_transformation(Transformation::rotate(Radians(
+                                    std::f32::consts::PI,
+                                )))
+                            }),
+                    ),
+                cx,
+                |this, _window, cx| {
+                    this.crew_notice_expanded = !this.crew_notice_expanded;
+                    cx.notify();
+                },
+            )
+            .into_any_element()
         };
         div()
             .debug_selector(|| "desktop-crew-notice".to_string())
             .mx(px(CREW_INNER_X_PADDING_PX))
-            .p_2()
+            .px_2()
+            .py_1()
             .rounded(px(CREW_RADIUS_GRAPE_PX))
-            .bg(theme::longan_950().opacity(CREW_NOTICE_FILL_OPACITY))
+            .bg(theme::durian_500().opacity(0.10))
             .border_1()
-            .border_color(theme::longan_700().opacity(CREW_NOTICE_RING_OPACITY))
+            .border_color(theme::durian_500().opacity(0.25))
             .flex()
             .flex_col()
-            .gap_1()
+            .gap_1p5()
             .text_size(px(CREW_LABEL_TEXT_PX))
             .font_family(theme::UI_SMALL_FONT_FAMILY)
-            .text_color(theme::rambutan_300())
-            .child(notice.message())
-            .child(div().flex().child(action))
+            .text_color(theme::durian_200())
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap_1p5()
+                    .child(
+                        div()
+                            .id("desktop-crew-notice-label")
+                            .min_w_0()
+                            .flex_1()
+                            .flex()
+                            .items_center()
+                            .gap_1p5()
+                            .tooltip(move |window, cx| Tooltip::new(msg).build(window, cx))
+                            .child(
+                                svg()
+                                    .path(assets::ALERT_TRIANGLE_ICON_PATH)
+                                    .size(px(13.0))
+                                    .flex_shrink_0()
+                                    .text_color(theme::durian_400()),
+                            )
+                            .child(
+                                div()
+                                    .truncate()
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .child("Service outdated"),
+                            ),
+                    )
+                    .child(action),
+            )
+            .when(expanded, |el| {
+                el.child(
+                    div()
+                        .pt_1p5()
+                        .border_t_1()
+                        .border_color(theme::durian_500().opacity(0.20))
+                        .flex()
+                        .flex_col()
+                        .gap_1p5()
+                        .text_size(px(11.0))
+                        .text_color(theme::rambutan_300())
+                        .child(msg)
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .justify_between()
+                                .gap_1()
+                                .px_2()
+                                .py_1()
+                                .rounded(px(CREW_RADIUS_SEED_PX))
+                                .bg(theme::longan_950().opacity(0.70))
+                                .border_1()
+                                .border_color(theme::longan_800())
+                                .child(
+                                    div()
+                                        .min_w_0()
+                                        .flex_1()
+                                        .truncate()
+                                        .font_family(theme::CODE_FONT_FAMILY)
+                                        .text_size(px(11.0))
+                                        .text_color(theme::rambutan_200())
+                                        .child(SERVICE_INSTALL_CMD),
+                                )
+                                .child(on_press_view(
+                                    div()
+                                        .id("desktop-crew-copy-service-cmd")
+                                        .role(Role::Button)
+                                        .aria_label("Copy command")
+                                        .tooltip(|window, cx| {
+                                            Tooltip::new("Copy command").build(window, cx)
+                                        })
+                                        .size(px(20.0))
+                                        .flex()
+                                        .items_center()
+                                        .justify_center()
+                                        .flex_shrink_0()
+                                        .rounded(px(CREW_RADIUS_SEED_PX))
+                                        .hover(|el| el.bg(theme::longan_800().opacity(0.6)))
+                                        .tab_index(0)
+                                        .cursor_pointer()
+                                        .child(
+                                            svg()
+                                                .path(assets::COPY_ICON_PATH)
+                                                .size(px(12.0))
+                                                .text_color(theme::rambutan_400()),
+                                        ),
+                                    cx,
+                                    |_, _, cx| {
+                                        cx.write_to_clipboard(ClipboardItem::new_string(
+                                            SERVICE_INSTALL_CMD.to_string(),
+                                        ));
+                                    },
+                                )),
+                        ),
+                )
+            })
             .when_some(panel.service_update_error(), |el, error| {
                 el.child(
                     div()
+                        .text_size(px(11.0))
                         .text_color(theme::lychee_200())
                         .child(error.to_string()),
                 )
@@ -417,6 +698,7 @@ impl Workspace {
             AppView::Bruh { agent_id: open } if *open == agent_id
         );
         let selector = format!("desktop-crew-row-{agent_id}");
+        let tooltip_label = format!("{} — {}", bruh.name, row_status(bruh));
         on_press_view(
             div()
                 // Keyed by the bruh, so focus stays on it when the rail
@@ -425,6 +707,7 @@ impl Workspace {
                 .debug_selector(move || selector)
                 .role(Role::Button)
                 .aria_label(row_label(bruh))
+                .tooltip(move |window, cx| Tooltip::new(tooltip_label.clone()).build(window, cx))
                 .when(first, |el| el.track_focus(&self.crew_row_focus))
                 .tab_index(0)
                 .w_full()
@@ -458,31 +741,33 @@ impl Workspace {
                     div()
                         .min_w_0()
                         .flex_1()
-                        .flex()
-                        .flex_col()
-                        .child(
-                            div()
-                                .truncate()
-                                .text_size(px(CREW_NAME_TEXT_PX))
-                                .font_weight(FontWeight::MEDIUM)
-                                .text_color(theme::rambutan_100())
-                                .child(bruh.name.clone()),
-                        )
-                        .child(crew_text(row_status(bruh)).truncate()),
+                        .truncate()
+                        .text_size(px(CREW_NAME_TEXT_PX))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(theme::rambutan_100())
+                        .child(bruh.name.clone()),
                 )
-                .when(bruh.unread > 0, |el| {
-                    el.child(
-                        div()
-                            .flex_shrink_0()
-                            .px(px(CREW_UNREAD_X_PADDING_PX))
-                            .rounded_full()
-                            .bg(theme::blueberry_400())
-                            .text_size(px(CREW_LABEL_TEXT_PX))
-                            .font_family(theme::UI_SMALL_FONT_FAMILY)
-                            .text_color(theme::longan_950())
-                            .child(unread_text(bruh.unread)),
-                    )
-                }),
+                .child(
+                    div()
+                        .flex_shrink_0()
+                        .flex()
+                        .items_center()
+                        .gap_1p5()
+                        .child(status_chip(bruh.status, bruh.next_wake_ms))
+                        .when(bruh.unread > 0, |el| {
+                            el.child(
+                                div()
+                                    .flex_shrink_0()
+                                    .px(px(CREW_UNREAD_X_PADDING_PX))
+                                    .rounded_full()
+                                    .bg(theme::blueberry_400())
+                                    .text_size(px(CREW_LABEL_TEXT_PX))
+                                    .font_family(theme::UI_SMALL_FONT_FAMILY)
+                                    .text_color(theme::longan_950())
+                                    .child(unread_text(bruh.unread)),
+                            )
+                        }),
+                ),
             cx,
             move |this, window, cx| {
                 this.activate_sidebar_view(
@@ -605,7 +890,7 @@ impl Workspace {
                         .child(
                             svg()
                                 .path(assets::USERS_ICON_PATH)
-                                .size(px(theme::ICON_PX))
+                                .size(px(15.0))
                                 .text_color(theme::rambutan_400()),
                         ),
                 )
@@ -613,17 +898,21 @@ impl Workspace {
                     div()
                         .min_w_0()
                         .flex_1()
-                        .flex()
-                        .flex_col()
-                        .child(
-                            div()
-                                .truncate()
-                                .text_size(px(CREW_NAME_TEXT_PX))
-                                .font_weight(FontWeight::MEDIUM)
-                                .text_color(theme::rambutan_100())
-                                .child(row.name.clone()),
-                        )
-                        .child(crew_text(row.line.clone()).truncate()),
+                        .truncate()
+                        .text_size(px(CREW_NAME_TEXT_PX))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(theme::rambutan_100())
+                        .child(row.name.clone()),
+                )
+                .child(
+                    div()
+                        .flex_shrink_0()
+                        .max_w(px(92.0))
+                        .truncate()
+                        .text_size(px(11.0))
+                        .font_family(theme::UI_SMALL_FONT_FAMILY)
+                        .text_color(theme::rambutan_500())
+                        .child(row.line.clone()),
                 ),
             cx,
             move |this, window, cx| {
@@ -893,9 +1182,9 @@ mod tests {
             CREW_PROTOCOL,
         );
         let row = cx.debug_bounds("desktop-crew-row-id-amy").expect("amy");
-        // Web: py-1 around a 13px name and a 12px status line at 1.5 line
-        // height. The 1px focus border sits inside that padding.
-        let web = 4.0 + 13.0 * 1.5 + 12.0 * 1.5 + 4.0;
+        // Web: single-line compact control row (`min-h-control` = 32px) with
+        // face, name, and right-aligned status chip.
+        let web = crate::theme::CONTROL_PX;
         assert!(
             (f32::from(row.size.height) - web).abs() < 0.5,
             "row {:?}, web {web}",

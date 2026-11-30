@@ -1659,6 +1659,8 @@ pub struct Workspace {
     sidebar_snoozed_open: bool,
     /// The crew rail above the threads; open unless closed.
     crew_rail_open: bool,
+    /// Whether the compact older-service strip's fix drawer is expanded.
+    crew_notice_expanded: bool,
     /// The crew rail's first row and its New bruh button, so ⌘⇧B can focus them.
     crew_row_focus: FocusHandle,
     crew_new_focus: FocusHandle,
@@ -2926,6 +2928,7 @@ impl Workspace {
                 .as_ref()
                 .and_then(|state| state.crew_rail_open)
                 .unwrap_or(true),
+            crew_notice_expanded: false,
             thread_notifications: persisted
                 .as_ref()
                 .and_then(|state| state.thread_notifications)
