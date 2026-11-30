@@ -544,7 +544,6 @@ fn ThreadDetailsPopover(
                     // Bottom group: branch, changes, tasks
                     <div class="flex flex-col gap-0.5">
                         {move || branch_label.get().map(|branch| {
-                            let b = branch.clone();
                             view! {
                                 <div class="flex flex-col">
                                     <button
@@ -560,7 +559,7 @@ fn ThreadDetailsPopover(
                                         }
                                     >
                                         <Icon name="git-branch" size=14 class="shrink-0 text-rambutan-400" />
-                                        <span class="min-w-0 flex-1 truncate">{b}</span>
+                                        <span class="min-w-0 flex-1 truncate">{branch}</span>
                                         <span class=move || {
                                             if branch_open.get() {
                                                 "inline-flex shrink-0 text-rambutan-500 transition-transform rotate-180"
@@ -602,7 +601,7 @@ fn ThreadDetailsPopover(
                                                             on:click=move |_| pick_branch(b_pick.clone())
                                                         >
                                                             <Icon name="git-branch" size=12 class="shrink-0 text-rambutan-500" />
-                                                            <span class="min-w-0 flex-1 truncate">{b.clone()}</span>
+                                                            <span class="min-w-0 flex-1 truncate">{b}</span>
                                                             {move || selected.get().then(|| view! {
                                                                 <Icon name="check" size=13 class="shrink-0 text-persimmon-400" />
                                                             })}

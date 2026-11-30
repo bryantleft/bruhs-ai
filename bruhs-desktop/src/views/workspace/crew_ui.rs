@@ -116,7 +116,12 @@ fn status_chip(status: BruhStatus, next_wake: Option<bruhs_models::EpochMs>) -> 
             .font_family(theme::UI_SMALL_FONT_FAMILY)
             .font_weight(FontWeight::MEDIUM)
             .text_color(theme::persimmon_300())
-            .child(div().size(px(6.0)).rounded_full().bg(theme::persimmon_400()))
+            .child(
+                div()
+                    .size(px(6.0))
+                    .rounded_full()
+                    .bg(theme::persimmon_400()),
+            )
             .child("Needs you")
             .into_any_element(),
         BruhStatus::Paused => div()

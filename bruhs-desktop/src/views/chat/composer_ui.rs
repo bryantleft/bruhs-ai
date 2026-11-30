@@ -1718,7 +1718,11 @@ impl ChatView {
                                         cx.notify();
                                     })
                                 })
-                                .child(icon(assets::BOOKMARK_ICON_PATH, 12.0, theme::rambutan_400()))
+                                .child(icon(
+                                    assets::BOOKMARK_ICON_PATH,
+                                    12.0,
+                                    theme::rambutan_400(),
+                                ))
                                 .child(count_label),
                         )
                     })
@@ -1756,9 +1760,7 @@ impl ChatView {
                                         .tab_index(0)
                                         .role(Role::Button)
                                         .aria_label(label)
-                                        .focus_visible(|el| {
-                                            el.border_color(theme::persimmon_400())
-                                        })
+                                        .focus_visible(|el| el.border_color(theme::persimmon_400()))
                                         .cursor_pointer()
                                         .tooltip(move |window, cx| {
                                             Tooltip::new(tip.clone()).build(window, cx)

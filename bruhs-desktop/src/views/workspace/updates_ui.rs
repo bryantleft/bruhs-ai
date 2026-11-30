@@ -1896,9 +1896,11 @@ impl Workspace {
                         .debug_selector(move || install_selector.clone())
                         .aria_label(format!("Install {name}"))
                         .child("Install")
-                        .on_click(cx.listener(move |this, _, window, cx| {
-                            this.open_cli_setup_terminal(provider, false, window, cx);
-                        })),
+                        .on_click(cx.listener(
+                            move |this, _, window, cx| {
+                                this.open_cli_setup_terminal(provider, false, window, cx);
+                            },
+                        )),
                     );
                 }
                 controls.child(guide).into_any_element()
