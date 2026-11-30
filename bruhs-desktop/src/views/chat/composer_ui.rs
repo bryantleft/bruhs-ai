@@ -738,7 +738,7 @@ impl ChatView {
     }
 
     /// `project / title` with the Diff · Tasks · panel toggles at the right.
-    pub(super) fn render_header(&self, cx: &Context<'_, Self>) -> AnyElement {
+    pub(crate) fn render_header(&self, cx: &Context<'_, Self>) -> AnyElement {
         let project = self
             .breadcrumb_project()
             .or_else(|| self.scratch_folder().map(|_| "Scratch".to_owned()));
@@ -747,6 +747,9 @@ impl ChatView {
         // The thread's role, by its current name. A deleted role shows nothing.
         let role = self.role_profile.as_ref().map(|role| role.name.clone());
         chat_header(cx)
+            .when(self.header_in_workspace_bar, |el| {
+                el.flex_1().min_w_0().h_full().px_0()
+            })
             .group(CHAT_HEADER_GROUP)
             .child(
                 div()
@@ -889,7 +892,7 @@ impl ChatView {
                             id: "diff-toggle",
                             selector: "desktop-chat-diff-toggle",
                             icon_path: assets::FILE_DIFF_ICON_PATH,
-                            label: Some("Diff"),
+                            label: None,
                             aria: "Diff (⌘D)",
                             active: self.diff_panel_visible,
                             badge: None,
@@ -902,7 +905,7 @@ impl ChatView {
                             id: "tasks-toggle",
                             selector: "desktop-chat-tasks-toggle",
                             icon_path: assets::ACTIVITY_ICON_PATH,
-                            label: Some("Tasks"),
+                            label: None,
                             aria: "Tasks (⌘⇧T)",
                             active: self.tasks_panel_visible,
                             badge: (running > 0).then_some(running),

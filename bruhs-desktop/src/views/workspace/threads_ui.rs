@@ -93,6 +93,7 @@ impl Workspace {
                 cx,
             );
             view.start_thread(chat_id, thread_title, cx);
+            view.header_in_workspace_bar = true;
             view.permission_mode = permission_mode;
             view.set_project_context(chat_project_path, chat_project_name, project_scoped, cx);
             view
@@ -162,6 +163,7 @@ impl Workspace {
                 cx,
             );
             view.start_thread(chat_id, title, cx);
+            view.header_in_workspace_bar = true;
             view.model_options = persisted.model_options;
             view.kiro_choices = persisted.kiro_choices;
             view.fresh_session = persisted.fresh_session;

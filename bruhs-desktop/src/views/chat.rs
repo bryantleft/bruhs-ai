@@ -984,6 +984,8 @@ pub struct ChatView {
     _model_picker_subscription: Subscription,
     /// The header's inline rename while it is open.
     title_rename: Option<title_rename::TitleRename>,
+    /// True when the workspace top bar hosts `render_header`, avoiding a second header row.
+    pub(crate) header_in_workspace_bar: bool,
     pub input_state: Entity<TextareaState>,
     /// The running (or stopped but possibly still unwinding) turn's sender
     /// on the tokio runtime. A stopped turn keeps its aborted handle here so
@@ -1546,6 +1548,7 @@ impl ChatView {
             model_picker_query,
             _model_picker_subscription,
             title_rename: None,
+            header_in_workspace_bar: false,
             input_state,
             agent_task: None,
             stream_task: None,
@@ -2726,7 +2729,9 @@ impl Render for ChatView {
             .flex()
             .flex_col()
             .child(self.readout.element())
-            .child(self.render_header(cx))
+            .when(!self.header_in_workspace_bar, |el| {
+                el.child(self.render_header(cx))
+            })
             .child(
                 div()
                     .flex_1()

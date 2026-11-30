@@ -84,14 +84,14 @@ pub fn ChatHeader(thread_id: String) -> impl IntoView {
     };
 
     view! {
-        <header class="group/header flex h-11 shrink-0 items-center gap-3 px-5">
+        <div data-chat-header="" class="group/header flex h-full min-w-0 flex-1 items-center gap-2">
             <nav aria-label="Thread breadcrumb" class="min-w-0 flex-1">
-                <ol class="m-0 flex min-w-0 list-none items-center gap-2 p-0 text-label">
+                <ol class="m-0 flex min-w-0 list-none items-center gap-1.5 p-0 text-label">
                     <li class="flex shrink-0 items-center">
                         <button type="button" title=move || project.get().unwrap_or_else(|| "Choose project folder".into()) aria-label="Choose project folder"
-                            class="bruhs-control inline-flex size-control max-w-40 items-center justify-center gap-1.5 rounded-seed text-rambutan-400 transition-colors hover:text-rambutan-100 sm:h-control sm:w-auto sm:justify-start"
+                            class="bruhs-control inline-flex size-control-sm max-w-40 items-center justify-center gap-1.5 rounded-seed px-1.5 text-rambutan-400 transition-colors hover:bg-longan-800/40 hover:text-rambutan-100 sm:h-control-sm sm:w-auto sm:justify-start"
                             on:click=move |_| choose_project()>
-                            <Icon name="folder" size=16 class="shrink-0" />
+                            <Icon name="folder" size=15 class="shrink-0" />
                             <span class="hidden truncate sm:inline">{move || project.get().unwrap_or_else(|| "Add project".into())}</span>
                         </button>
                     </li>
@@ -101,7 +101,7 @@ pub fn ChatHeader(thread_id: String) -> impl IntoView {
                             when=move || renaming.get()
                             fallback=move || view! {
                                 <h1
-                                    class="min-w-0 cursor-text truncate text-label"
+                                    class="min-w-0 cursor-text truncate text-label font-medium"
                                     title="Double click to rename"
                                     on:dblclick=move |_| start_rename()
                                 >
@@ -126,7 +126,7 @@ pub fn ChatHeader(thread_id: String) -> impl IntoView {
                                     class="ml-1 inline-flex size-control-xs shrink-0 items-center justify-center rounded-seed text-rambutan-500 opacity-0 transition-colors hover:bg-longan-800/50 hover:text-rambutan-100 group-hover/header:opacity-100 focus-visible:opacity-100"
                                     on:click=move |_| start_rename()
                                 >
-                                    <Icon name="pen-line" size=16 />
+                                    <Icon name="pen-line" size=15 />
                                 </button>
                             }
                         >
@@ -159,11 +159,11 @@ pub fn ChatHeader(thread_id: String) -> impl IntoView {
                     title="Toggle right panel (⌘⌥B)"
                     aria-pressed=move || panel.get().open.to_string()
                     class=move || {
-                        let base = "inline-flex size-control-sm items-center justify-center rounded-grape transition-colors";
+                        let base = "bruhs-control inline-flex size-control-sm items-center justify-center rounded-grape transition-colors cursor-pointer";
                         if panel.get().open {
                             format!("{base} bg-longan-800/60 text-rambutan-100")
                         } else {
-                            format!("{base} text-rambutan-400 hover:bg-longan-800/40 hover:text-rambutan-100")
+                            format!("{base} text-rambutan-400 hover:bg-longan-800/50 hover:text-rambutan-100")
                         }
                     }
                     on:click=move |_| panel.update(|p| p.toggle())
@@ -171,7 +171,7 @@ pub fn ChatHeader(thread_id: String) -> impl IntoView {
                     <Icon name="panel-right" size=16 />
                 </button>
             </div>
-        </header>
+        </div>
     }
 }
 
@@ -196,19 +196,23 @@ fn PanelToggle(
             aria-label=title
             aria-pressed=move || active.get().to_string()
             class=move || {
-                let base = "inline-flex h-control-sm items-center gap-1 rounded-grape px-2 text-label-sm transition-colors";
-                if active.get() {
-                    format!("{base} bg-longan-800/60 text-rambutan-100")
+                let sizing = if badge.get() > 0 {
+                    "h-control-sm px-1.5 gap-1"
                 } else {
-                    format!("{base} text-rambutan-400 hover:bg-longan-800/40 hover:text-rambutan-100")
-                }
+                    "size-control-sm justify-center"
+                };
+                let tone = if active.get() {
+                    "bg-longan-800/60 text-rambutan-100"
+                } else {
+                    "text-rambutan-400 hover:bg-longan-800/50 hover:text-rambutan-100"
+                };
+                format!("bruhs-control inline-flex shrink-0 items-center rounded-grape text-label-sm transition-colors cursor-pointer {sizing} {tone}")
             }
             on:click=move |_| panel.update(|p| p.toggle_surface(surface))
         >
             <Icon name=icon size=16 />
-            <span>{label}</span>
             {move || (badge.get() > 0).then(|| view! {
-                <span class="rounded-seed bg-pandan-400/20 px-1 text-label-sm tabular-nums text-pandan-300">{badge.get()}</span>
+                <span class="rounded-seed bg-pandan-400/20 px-1 text-[11px] tabular-nums text-pandan-300">{badge.get()}</span>
             })}
         </button>
     }

@@ -2,14 +2,25 @@ use super::*;
 use bruhs_ui::zoom::px;
 
 impl Workspace {
-    /// The main column's title bar row: the window drag area and sidebar toggle.
+    /// The main column's unified 44px top bar: window drag area, sidebar
+    /// toggle, and—when viewing a conversation—the active thread breadcrumb
+    /// and right-panel controls on the same row.
     /// `sidebar_drawer`: the window is narrow enough that the sidebar opens
     /// as a drawer, so it is not docked beside this row.
     pub(super) fn render_workspace_navigation(
         &self,
         sidebar_drawer: bool,
-        cx: &Context<'_, Self>,
+        cx: &mut Context<'_, Self>,
     ) -> Stateful<Div> {
+        let active_chat = (self.active_view == AppView::Chat)
+            .then(|| self.active_thread().map(|thread| thread.chat.clone()))
+            .flatten();
+        let chat_header = active_chat.map(|chat| {
+            chat.update(cx, |chat, cx| {
+                chat.header_in_workspace_bar = true;
+                chat.render_header(cx)
+            })
+        });
         div()
             .id("workspace-navigation")
             .debug_selector(|| "desktop-workspace-navigation".to_string())
@@ -26,7 +37,7 @@ impl Workspace {
             )
             .flex()
             .items_center()
-            .gap(px(4.0))
+            .gap(px(8.0))
             .child(
                 div()
                     .absolute()
@@ -36,8 +47,7 @@ impl Workspace {
                     .h(px(1.0))
                     .bg(theme::longan_800().opacity(0.5)),
             )
-            // The sidebar toggle. No Threads tab: the active thread's card
-            // (and ⌘K) return to the conversation from any view.
             .child(self.render_collapsed_sidebar_strip(cx))
+            .children(chat_header)
     }
 }

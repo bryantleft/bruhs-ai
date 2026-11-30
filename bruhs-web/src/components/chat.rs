@@ -28,7 +28,6 @@ use crate::api::{
     StreamError,
 };
 use crate::components::auth_banner::AuthBanner;
-use crate::components::chat_header::ChatHeader;
 use crate::components::composer::{Composer, ComposerDraftSource, TextAttachments};
 use crate::components::file_attachments::{
     offers_block_send, show_open_file, FileOffer, FileOffers,
@@ -2082,9 +2081,8 @@ pub fn ChatPage() -> impl IntoView {
                     </div>
                 }.into_any(),
 
-                Some(thread_id) => view! {
+                Some(_thread_id) => view! {
                     <div class="flex flex-col h-full">
-                        <ChatHeader thread_id=thread_id />
                         {move || find_cmds.thread_open.get().then(|| view! {
                             <FindBar
                                 label="Find in thread"

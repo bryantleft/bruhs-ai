@@ -4358,6 +4358,8 @@ impl Render for Workspace {
                 },
             )
             .child({
+                let workspace_nav =
+                    (!booking).then(|| self.render_workspace_navigation(sidebar_drawer, cx));
                 let main_column = div()
                     .track_focus(self.area_focus.handle(workspace_focus::Area::Content))
                     .flex_1()
@@ -4366,9 +4368,7 @@ impl Render for Workspace {
                     .min_h_0()
                     .flex()
                     .flex_col()
-                    .when(!booking, |el| {
-                        el.child(self.render_workspace_navigation(sidebar_drawer, cx))
-                    })
+                    .children(workspace_nav)
                     // Under the navigation, above the page, as the web places
                     // its notices: never under the macOS window buttons.
                     .when_some(self.render_save_status(cx), |el, status| el.child(status))
