@@ -1582,8 +1582,6 @@ pub struct Workspace {
     vault_settings: Entity<vault_settings::VaultSettings>,
     apps_settings: Entity<apps_settings::AppsSettings>,
     backup_settings: Entity<backup_settings::BackupSettings>,
-    /// The Vault settings under the name uncommitted work still uses (landing shim).
-    credential_settings: Entity<vault_settings::VaultSettings>,
     /// Provider CLI and app update checks (Settings → Updates, sidebar button).
     updates: Entity<updates_ui::DesktopUpdates>,
     settings_search: Entity<InputState>,
@@ -2541,8 +2539,6 @@ impl Workspace {
         let reopen_view = persisted
             .as_ref()
             .and_then(|state| state.active_view.clone());
-        // Vault replaced Credentials; uncommitted work still reads the old field
-        // name, so both fields hold the same Vault settings (landing shim).
         let vault_settings = {
             let settings =
                 cx.new(|cx| vault_settings::VaultSettings::new(meetings_client(), window, cx));
@@ -2801,8 +2797,7 @@ impl Workspace {
             license_browser: None,
             license_trigger: cx.focus_handle(),
             license_forward: false,
-            vault_settings: vault_settings.clone(),
-            credential_settings: vault_settings,
+            vault_settings,
             apps_settings: cx
                 .new(|cx| apps_settings::AppsSettings::new(meetings_client(), window, cx)),
             backup_settings: cx

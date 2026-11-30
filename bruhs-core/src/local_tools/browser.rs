@@ -31,7 +31,6 @@ use super::{
 use bruhs_models::crew::{
     FILL_FAILED, FILL_NEEDS_VALUE, PROXY_POLICY_OVERRIDE, SUBMIT_NEEDS_SECRET, VAULT_FOR_BRUHS,
 };
-use bruhs_models::vault::SecretField;
 
 #[path = "browser_guard.rs"]
 mod browser_guard;
@@ -46,6 +45,7 @@ mod vault_fill;
 pub(super) use vault_fill::fill_secret;
 #[cfg(any(test, feature = "test-support"))]
 pub(super) use vault_fill::filled_reply;
+pub use vault_fill::SecretFillRequest;
 
 /// How a browser launches: where its profile lives, whether it shows a
 /// window, and the proxy its traffic goes through.
@@ -488,19 +488,14 @@ impl Browser {
         current_entry_url(&history).ok_or_else(unknown)
     }
 
-    /// Type a vault value into `selector` on the page's main document while
-    /// it is on `origin` ([`fill_secret`]), submitting only off the
+    /// Type a vault value into `req.selector` on the page's main document while
+    /// it is on `req.origin` ([`fill_secret`]), submitting only off the
     /// documents in `typed`. Every failure, a timeout or the guard's
     /// included, reads `FILL_FAILED` but the page's own refusals; a broken
     /// guard still says so on the next step.
-    #[expect(clippy::too_many_arguments, reason = "one fill's fixed inputs")]
     pub async fn fill_secret(
         &mut self,
-        selector: &str,
-        field: SecretField,
-        origin: &str,
-        value: &str,
-        submit: bool,
+        req: SecretFillRequest<'_>,
         typed: &FilledDocuments,
         filled: &mut FilledDocuments,
     ) -> Result<ToolReply, ToolError> {
@@ -508,16 +503,7 @@ impl Browser {
         self.guard.check().map_err(|_| failed())?;
         let typed = tokio::time::timeout(
             self.policy.timeout,
-            fill_secret(
-                &mut self.cdp,
-                selector,
-                field,
-                origin,
-                value,
-                submit,
-                typed,
-                filled,
-            ),
+            fill_secret(&mut self.cdp, req, typed, filled),
         )
         .await
         .unwrap_or_else(|_| Err(failed()));
@@ -545,7 +531,7 @@ impl Browser {
     pub async fn fill_across_a_navigation(
         &mut self,
         selector: &str,
-        field: SecretField,
+        field: bruhs_models::vault::SecretField,
         origin: &str,
         value: &str,
         url: &str,

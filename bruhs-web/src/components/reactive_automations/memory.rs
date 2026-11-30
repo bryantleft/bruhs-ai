@@ -1,6 +1,5 @@
 //! An agent's own memory and the follow-ups it scheduled for itself.
 use super::calendar::local_time;
-use super::runs::short_id;
 use crate::ui::{Button, ButtonSize, ButtonVariant, Textarea};
 use bruhs_models::reactive::*;
 use leptos::prelude::*;
@@ -8,7 +7,7 @@ use leptos::prelude::*;
 pub(super) fn provenance(entry: &MemoryEntry) -> String {
     let at = local_time(entry.updated_at);
     match entry.run_id.as_deref() {
-        Some(run) => format!("From run {} on {at}", short_id(run)),
+        Some(run) => format!("From run {} on {at}", short_run_id(run)),
         None => format!("Edited by you on {at}"),
     }
 }

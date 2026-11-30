@@ -165,7 +165,7 @@ impl Workspace {
                     },
                 )),
         );
-        let sources = self.credential_settings.read(cx).secret_sources();
+        let sources = self.vault_settings.read(cx).secret_sources();
         let instance_id = editor.id.read(cx).value();
         let target = format!("acp/{}", instance_id.trim());
         for binding in sources
@@ -338,7 +338,7 @@ impl Workspace {
         row: &VariableRow,
         cx: &Context<'_, Self>,
     ) -> Option<AnyElement> {
-        let source_settings = self.credential_settings.read(cx).secret_sources();
+        let source_settings = self.vault_settings.read(cx).secret_sources();
         let sources = source_settings.read(cx).sources();
         let selected: SharedString = match &row.source {
             Source::Vault(id) => format!("source:{id}").into(),

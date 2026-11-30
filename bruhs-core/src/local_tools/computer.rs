@@ -136,14 +136,9 @@ pub(super) trait ComputerPage: Send {
     /// it is on `origin`, and press Enter when `submit`, never on a
     /// document in `typed`. Each document it may type into is marked in
     /// `filled` before it types.
-    #[expect(clippy::too_many_arguments, reason = "one fill's fixed inputs")]
     async fn fill_secret(
         &mut self,
-        selector: &str,
-        field: SecretField,
-        origin: &str,
-        value: &str,
-        submit: bool,
+        req: super::browser::SecretFillRequest<'_>,
         typed: &FilledDocuments,
         filled: &mut FilledDocuments,
     ) -> Result<ToolReply, ToolError>;
@@ -191,15 +186,11 @@ impl ComputerPage for Browser {
 
     async fn fill_secret(
         &mut self,
-        selector: &str,
-        field: SecretField,
-        origin: &str,
-        value: &str,
-        submit: bool,
+        req: super::browser::SecretFillRequest<'_>,
         typed: &FilledDocuments,
         filled: &mut FilledDocuments,
     ) -> Result<ToolReply, ToolError> {
-        Browser::fill_secret(self, selector, field, origin, value, submit, typed, filled).await
+        Browser::fill_secret(self, req, typed, filled).await
     }
 
     async fn document_ids(&mut self) -> Option<Vec<String>> {
@@ -967,11 +958,13 @@ impl LocalToolsHost {
                         ..
                     } = &mut *open;
                     let typed = page.fill_secret(
-                        &selector,
-                        field,
-                        &value.origin,
-                        &value.value,
-                        submit,
+                        super::browser::SecretFillRequest {
+                            selector: &selector,
+                            field,
+                            origin: &value.origin,
+                            value: &value.value,
+                            submit,
+                        },
                         typed,
                         filled,
                     );
@@ -1845,14 +1838,17 @@ mod fake {
 
         async fn fill_secret(
             &mut self,
-            selector: &str,
-            field: SecretField,
-            _origin: &str,
-            value: &str,
-            submit: bool,
+            req: crate::local_tools::browser::SecretFillRequest<'_>,
             typed: &FilledDocuments,
             filled: &mut FilledDocuments,
         ) -> Result<ToolReply, ToolError> {
+            let crate::local_tools::browser::SecretFillRequest {
+                selector,
+                field,
+                origin: _origin,
+                value,
+                submit,
+            } = req;
             // As a real page does, by the marks it reads itself.
             if submit && typed.holds_any(&[self.document()]) {
                 return Err(ToolError::Refused(

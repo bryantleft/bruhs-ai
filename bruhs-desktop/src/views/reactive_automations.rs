@@ -568,65 +568,9 @@ impl Effect {
     }
 }
 
-fn run_label(status: RunStatus) -> &'static str {
-    match status {
-        RunStatus::AwaitingReview => "Awaiting review",
-        RunStatus::Queued => "Queued",
-        RunStatus::Running => "Running",
-        RunStatus::Completed => "Draft ready",
-        RunStatus::Failed => "Failed",
-        RunStatus::Interrupted => "Interrupted",
-        RunStatus::Cancelled => "Cancelled",
-        RunStatus::Merged => "Handled with another run",
-    }
-}
-fn source_label(kind: &SourceKind) -> &'static str {
-    match kind {
-        SourceKind::Folder { .. } => "Folder",
-        SourceKind::Http { .. } => "Website",
-        SourceKind::Command { .. } => "Command",
-        SourceKind::Once { .. } => "Once",
-        SourceKind::Schedule { .. } => "Schedule",
-        SourceKind::Calendar { .. } => "Calendar",
-        SourceKind::Webhook => "Webhook",
-        SourceKind::AppEvent { .. } => "App event",
-        SourceKind::Custom => "Custom event",
-        SourceKind::AppPoll { .. } => bruhs_models::apps::SOURCE_KIND_APP,
-        SourceKind::Other => bruhs_models::apps::SOURCE_KIND_OTHER,
-    }
-}
-fn seconds(millis: u64) -> String {
-    if millis.is_multiple_of(1000) {
-        (millis / 1000).to_string()
-    } else {
-        format!("{}.{:03}", millis / 1000, millis % 1000)
-    }
-}
-fn milliseconds(text: &str, zero: bool) -> Result<u64, String> {
-    let mut parts = text.trim().split('.');
-    let whole = parts
-        .next()
-        .unwrap_or("")
-        .parse::<u64>()
-        .map_err(|_| "Enter a number of seconds.".to_string())?;
-    let fraction = parts.next().unwrap_or("");
-    if parts.next().is_some() || fraction.len() > 3 || !fraction.chars().all(|c| c.is_ascii_digit())
-    {
-        return Err("Use seconds with at most three decimal places.".into());
-    }
-    let fraction = format!("{fraction:0<3}")
-        .parse::<u64>()
-        .map_err(|_| "Enter a number of seconds.".to_string())?;
-    let millis = whole
-        .checked_mul(1000)
-        .and_then(|n| n.checked_add(fraction))
-        .ok_or_else(|| "That interval is too long.".to_string())?;
-    if millis == 0 && !zero {
-        Err("The interval must be greater than zero.".into())
-    } else {
-        Ok(millis)
-    }
-}
+use bruhs_models::reactive::{
+    format_interval_seconds as seconds, parse_interval_millis as milliseconds,
+};
 
 impl ReactiveAutomations {
     pub(crate) fn new(cx: &mut Context<'_, Self>) -> Self {
@@ -2768,8 +2712,8 @@ impl Render for ReactiveAutomations {
                                     .items_center()
                                     .gap_2()
                                     .child(heading(name.to_string()))
-                                    .child(updates::badge_plain(runs::trigger_label(run)))
-                                    .children(runs::outcome_label(run).map(updates::badge_info)),
+                                    .child(updates::badge_plain(trigger_label(run)))
+                                    .children(outcome_badge(run).map(updates::badge_info)),
                             )
                             .child(
                                 div()
@@ -2778,7 +2722,7 @@ impl Render for ReactiveAutomations {
                                     .child(run_label(run.status)),
                             ),
                     )
-                    .children(runs::run_notes(run).into_iter().map(runs::note))
+                    .children(run_notes_with_tone(run).into_iter().map(runs::note))
                     .child(
                         div().flex().child(
                             ghost_control(
@@ -2846,7 +2790,7 @@ impl Render for ReactiveAutomations {
                     };
                     row=row.child(control(SharedString::from(format!("reactive-preview-run-{}",run.id)),"Preview changes",self.busy).on_activate(cx,move |_,_,cx|cx.emit(event.clone()))).child(muted("Creates a separate reviewed workflow. This draft is not marked as applied."));
                 }
-                if let Some(error) = runs::run_error(run) {
+                if let Some(error) = run_error(run) {
                     row = row.child(
                         div()
                             .text_size(px(13.0))

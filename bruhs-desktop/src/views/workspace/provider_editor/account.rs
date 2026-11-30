@@ -209,7 +209,7 @@ impl Workspace {
             .method(original)
             .map(|m| m.variables.clone())
             .unwrap_or_default();
-        let sources = self.credential_settings.read(cx).secret_sources();
+        let sources = self.vault_settings.read(cx).secret_sources();
         let target = format!("acp/{}", original.id);
         let mut first = None;
         for name in names {

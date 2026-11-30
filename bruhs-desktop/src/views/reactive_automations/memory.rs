@@ -14,7 +14,7 @@ pub(super) struct MemoryEdit {
 pub(super) fn provenance(entry: &MemoryEntry) -> String {
     let at = local_time(entry.updated_at);
     match &entry.run_id {
-        Some(run) => format!("From run {} on {at}", runs::short_id(run)),
+        Some(run) => format!("From run {} on {at}", short_run_id(run)),
         None => format!("Edited by you on {at}"),
     }
 }

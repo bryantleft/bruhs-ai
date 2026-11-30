@@ -776,11 +776,13 @@ async fn only_the_value_call_carries_the_value() {
     let mut filled = computer::FilledDocuments::default();
     let reply = browser::fill_secret(
         &mut cdp,
-        "#pw",
-        SecretField::Password,
-        "https://shop.test",
-        &value,
-        true,
+        browser::SecretFillRequest {
+            selector: "#pw",
+            field: SecretField::Password,
+            origin: "https://shop.test",
+            value: &value,
+            submit: true,
+        },
         &computer::FilledDocuments::default(),
         &mut filled,
     )
@@ -857,11 +859,13 @@ async fn a_document_that_changed_under_the_check_gets_no_value() {
     let mut filled = computer::FilledDocuments::default();
     let error = browser::fill_secret(
         &mut cdp,
-        "#pw",
-        SecretField::Password,
-        "https://shop.test",
-        &value,
-        false,
+        browser::SecretFillRequest {
+            selector: "#pw",
+            field: SecretField::Password,
+            origin: "https://shop.test",
+            value: &value,
+            submit: false,
+        },
         &computer::FilledDocuments::default(),
         &mut filled,
     )
@@ -923,11 +927,13 @@ async fn a_fill_refuses_its_submit_on_a_document_it_finds_typed_on() {
         let mut filled = computer::FilledDocuments::default();
         let result = browser::fill_secret(
             &mut cdp,
-            "#pw",
-            SecretField::Password,
-            "https://shop.test",
-            &value,
-            submit,
+            browser::SecretFillRequest {
+                selector: "#pw",
+                field: SecretField::Password,
+                origin: "https://shop.test",
+                value: &value,
+                submit,
+            },
             &typed,
             &mut filled,
         )
@@ -980,11 +986,13 @@ async fn a_field_of_the_wrong_kind_is_refused_before_typing() {
         let mut filled = computer::FilledDocuments::default();
         let error = browser::fill_secret(
             &mut cdp,
-            "#pw",
-            SecretField::Password,
-            "https://shop.test",
-            &value,
-            true,
+            browser::SecretFillRequest {
+                selector: "#pw",
+                field: SecretField::Password,
+                origin: "https://shop.test",
+                value: &value,
+                submit: true,
+            },
             &computer::FilledDocuments::default(),
             &mut filled,
         )
@@ -1030,11 +1038,13 @@ async fn chrome_errors_after_typing_never_travel() {
         let mut filled = computer::FilledDocuments::default();
         let error = browser::fill_secret(
             &mut cdp,
-            "#pw",
-            SecretField::Password,
-            "https://shop.test",
-            &value,
-            false,
+            browser::SecretFillRequest {
+                selector: "#pw",
+                field: SecretField::Password,
+                origin: "https://shop.test",
+                value: &value,
+                submit: false,
+            },
             &computer::FilledDocuments::default(),
             &mut filled,
         )
@@ -1053,11 +1063,13 @@ async fn chrome_errors_after_typing_never_travel() {
     .await;
     let error = browser::fill_secret(
         &mut cdp,
-        "#pw",
-        SecretField::Password,
-        "https://shop.test",
-        &value,
-        false,
+        browser::SecretFillRequest {
+            selector: "#pw",
+            field: SecretField::Password,
+            origin: "https://shop.test",
+            value: &value,
+            submit: false,
+        },
         &computer::FilledDocuments::default(),
         &mut computer::FilledDocuments::default(),
     )
@@ -2160,11 +2172,13 @@ async fn live_a_vault_fill_lands_and_a_navigation_mid_fill_types_nothing() {
     let mut filled = computer::FilledDocuments::default();
     let reply = browser
         .fill_secret(
-            "#p",
-            SecretField::Password,
-            origin,
-            &value,
-            false,
+            browser::SecretFillRequest {
+                selector: "#p",
+                field: SecretField::Password,
+                origin,
+                value: &value,
+                submit: false,
+            },
             &computer::FilledDocuments::default(),
             &mut filled,
         )
@@ -2206,11 +2220,13 @@ async fn live_a_vault_fill_lands_and_a_navigation_mid_fill_types_nothing() {
         let other = vault_canary();
         let result = browser
             .fill_secret(
-                selector,
-                field,
-                origin,
-                &other,
-                false,
+                browser::SecretFillRequest {
+                    selector,
+                    field,
+                    origin,
+                    value: &other,
+                    submit: false,
+                },
                 &computer::FilledDocuments::default(),
                 &mut filled,
             )
@@ -2220,11 +2236,13 @@ async fn live_a_vault_fill_lands_and_a_navigation_mid_fill_types_nothing() {
     // A submit presses Enter, and the form posts to its own site.
     browser
         .fill_secret(
-            "#p",
-            SecretField::Password,
-            origin,
-            &value,
-            true,
+            browser::SecretFillRequest {
+                selector: "#p",
+                field: SecretField::Password,
+                origin,
+                value: &value,
+                submit: true,
+            },
             &computer::FilledDocuments::default(),
             &mut filled,
         )
@@ -2253,11 +2271,13 @@ async fn live_a_vault_fill_lands_and_a_navigation_mid_fill_types_nothing() {
     let renamed = vault_canary();
     let result = browser
         .fill_secret(
-            "#n",
-            SecretField::Username,
-            origin,
-            &renamed,
-            true,
+            browser::SecretFillRequest {
+                selector: "#n",
+                field: SecretField::Username,
+                origin,
+                value: &renamed,
+                submit: true,
+            },
             &computer::FilledDocuments::default(),
             &mut filled,
         )
@@ -2278,11 +2298,13 @@ async fn live_a_vault_fill_lands_and_a_navigation_mid_fill_types_nothing() {
     let username = vault_canary();
     browser
         .fill_secret(
-            "#u",
-            SecretField::Username,
-            origin,
-            &username,
-            true,
+            browser::SecretFillRequest {
+                selector: "#u",
+                field: SecretField::Username,
+                origin,
+                value: &username,
+                submit: true,
+            },
             &computer::FilledDocuments::default(),
             &mut filled,
         )
@@ -2313,11 +2335,13 @@ async fn live_a_vault_fill_lands_and_a_navigation_mid_fill_types_nothing() {
     let declared = vault_canary();
     let result = browser
         .fill_secret(
-            "#p",
-            SecretField::Password,
-            origin,
-            &declared,
-            true,
+            browser::SecretFillRequest {
+                selector: "#p",
+                field: SecretField::Password,
+                origin,
+                value: &declared,
+                submit: true,
+            },
             &computer::FilledDocuments::default(),
             &mut filled,
         )
@@ -2333,11 +2357,13 @@ async fn live_a_vault_fill_lands_and_a_navigation_mid_fill_types_nothing() {
         let held = vault_canary();
         browser
             .fill_secret(
-                "#p",
-                SecretField::Password,
-                origin,
-                &held,
-                true,
+                browser::SecretFillRequest {
+                    selector: "#p",
+                    field: SecretField::Password,
+                    origin,
+                    value: &held,
+                    submit: true,
+                },
                 &computer::FilledDocuments::default(),
                 &mut filled,
             )

@@ -1,134 +1,54 @@
 //! Explicit Sent lookup, separate from automatic saved-status recovery.
 use super::*;
-use bruhs_models::connections::ServiceConnection;
+use bruhs_models::mail::{
+    sent_lookup_error, SentDraftRef, SentLookupTarget as Target, SENT_CONTEXT_CHANGED,
+    SENT_NEWER_EDITS_LOCAL, SENT_WRONG_ACCOUNT,
+};
 
-const CONTEXT_CHANGED: &str = "The email context changed. Open the owning draft and check saved send status. Nothing was resent.";
-const WRONG_ACCOUNT: &str =
-    "Open the mail server and account that own this send before checking Sent. Nothing was resent.";
-const RECONNECT: &str =
-    "Reconnect the email account that owns this send, then check Sent again. Nothing was resent.";
-
-#[derive(Clone, PartialEq, Eq)]
-struct Target {
-    origin: String,
-    host: String,
-    mailbox: String,
-    client: String,
-    provider: ServiceProvider,
-    operation: String,
-    draft: String,
-    revision: i64,
-    sequence: u64,
+fn draft_ref(value: &LocalDraft) -> SentDraftRef<'_> {
+    SentDraftRef {
+        origin: &value.origin,
+        host_id: &value.host_id,
+        mailbox_id: &value.mailbox_id,
+        client_id: &value.client_id,
+        provider: value.provider,
+        latest_send: value.latest_send.as_ref(),
+        pending_send: value.pending_send.as_ref(),
+    }
 }
 
-impl Target {
-    fn capture(value: &LocalDraft, sequence: u64) -> Option<Self> {
-        let status = value.latest_send.as_ref()?;
-        if status.state != MailDispatchState::Uncertain
-            || status.host_id != value.host_id
-            || status.mailbox_id != value.mailbox_id
-            || status.operation_id.is_empty()
-            || status.draft_id.is_empty()
-            || status.draft_revision <= 0
-            || !matches!(
-                value.provider,
-                ServiceProvider::Gmail | ServiceProvider::Outlook
-            )
-            || value.pending_send.as_ref().is_some_and(|pending| {
-                pending.host_id != status.host_id
-                    || pending.operation_id != status.operation_id
-                    || pending.revision != status.draft_revision
-            })
-        {
-            return None;
-        }
-        Some(Self {
-            origin: value.origin.clone(),
-            host: value.host_id.clone(),
-            mailbox: value.mailbox_id.clone(),
-            client: value.client_id.clone(),
-            provider: value.provider,
-            operation: status.operation_id.clone(),
-            draft: status.draft_id.clone(),
-            revision: status.draft_revision,
-            sequence,
-        })
+fn start_target(job: &Job) -> Option<Target> {
+    if job.running
+        || job.review.is_some()
+        || !matches!(
+            job.phase,
+            Phase::Ready | Phase::Error | Phase::SentUnconfirmed | Phase::SentError
+        )
+    {
+        return None;
     }
+    Target::capture(draft_ref(&job.value), job.sequence)
+}
 
-    fn start(job: &Job) -> Option<Self> {
-        if job.running
-            || job.review.is_some()
-            || !matches!(
-                job.phase,
-                Phase::Ready | Phase::Error | Phase::SentUnconfirmed | Phase::SentError
-            )
-        {
-            return None;
-        }
-        Self::capture(&job.value, job.sequence)
-    }
-
-    fn current(&self, job: &Job) -> bool {
-        job.phase == Phase::Reconcile
-            && !job.running
-            && Self::capture(&job.value, job.sequence).as_ref() == Some(self)
-    }
-
-    fn response_matches(&self, status: &MailSendStatus) -> bool {
-        status.host_id == self.host
-            && status.mailbox_id == self.mailbox
-            && status.operation_id == self.operation
-            && status.draft_id == self.draft
-            && status.draft_revision == self.revision
-            && matches!(
-                status.state,
-                MailDispatchState::Accepted | MailDispatchState::Uncertain
-            )
-    }
-
-    fn request(
-        &self,
-        snapshot: &MailboxesSnapshot,
-        connection: ServiceConnection,
-    ) -> Result<MailSentReconcileRequest, String> {
-        if snapshot.host_id != self.host
-            || !snapshot
-                .mailboxes
-                .iter()
-                .any(|row| row.mailbox_id == self.mailbox && row.provider == self.provider)
-        {
-            return Err(WRONG_ACCOUNT.into());
-        }
-        if connection.provider != self.provider || connection.state != ConnectionState::Connected {
-            return Err(RECONNECT.into());
-        }
-        let connection_id = connection.id.filter(|id| !id.is_empty()).ok_or(RECONNECT)?;
-        Ok(MailSentReconcileRequest {
-            host_id: self.host.clone(),
-            connection_id,
-        })
-    }
+fn target_current(target: &Target, job: &Job) -> bool {
+    job.phase == Phase::Reconcile
+        && !job.running
+        && Target::capture(draft_ref(&job.value), job.sequence).as_ref() == Some(target)
 }
 
 fn lookup_error(error: crate::api::ApiError) -> String {
-    match error {
-        crate::api::ApiError::Http { status: 401 | 403, .. } => RECONNECT,
-        crate::api::ApiError::Http { status: 409, .. } => WRONG_ACCOUNT,
-        crate::api::ApiError::Http { status: 429, .. } => "The provider is limiting requests. Wait before checking Sent again. Nothing was resent.",
-        _ => "Sent could not be checked. Check saved send status or try Check Sent again. Nothing was resent.",
-    }.into()
+    let status = match error {
+        crate::api::ApiError::Http { status, .. } => Some(status),
+        _ => None,
+    };
+    sent_lookup_error(status).into()
 }
 
 async fn current_request(target: &Target) -> Result<MailSentReconcileRequest, String> {
     let snapshot = crate::api::mail_snapshot().await.map_err(lookup_error)?;
     // Do not even fetch another account's connection after a host change.
-    if snapshot.host_id != target.host
-        || !snapshot
-            .mailboxes
-            .iter()
-            .any(|row| row.mailbox_id == target.mailbox && row.provider == target.provider)
-    {
-        return Err(WRONG_ACCOUNT.into());
+    if !target.snapshot_matches(&snapshot) {
+        return Err(SENT_WRONG_ACCOUNT.into());
     }
     let connection = crate::api::mail_connection(target.provider)
         .await
@@ -143,7 +63,7 @@ impl MailComposeState {
                 self.data()
                     .borrow()
                     .get(&key(&value))
-                    .is_some_and(|job| Target::start(job).is_some())
+                    .is_some_and(|job| start_target(job).is_some())
             })
     }
 
@@ -178,7 +98,10 @@ impl MailComposeState {
     ) -> bool {
         self.selected(k)
             && self.generation.try_get_untracked() == Some(generation)
-            && data.borrow().get(k).is_some_and(|job| target.current(job))
+            && data
+                .borrow()
+                .get(k)
+                .is_some_and(|job| target_current(target, job))
     }
 
     fn sent_failure(
@@ -190,7 +113,7 @@ impl MailComposeState {
         message: String,
     ) {
         if let Some(job) = data.borrow_mut().get_mut(k) {
-            if target.current(job) {
+            if target_current(target, job) {
                 job.phase = Phase::SentError;
                 job.error = Some(message);
             }
@@ -214,12 +137,12 @@ impl MailComposeState {
             let Some(job) = jobs.get_mut(&k) else {
                 return;
             };
-            let Some(target) = Target::start(job) else {
+            let Some(target) = start_target(job) else {
                 return;
             };
             if target.origin != crate::api::BASE_URL {
                 job.phase = Phase::SentError;
-                job.error = Some(WRONG_ACCOUNT.into());
+                job.error = Some(SENT_WRONG_ACCOUNT.into());
                 drop(jobs);
                 self.publish(&k, &data);
                 self.focus_sent_feedback(k.clone(), self.generation.get_untracked());
@@ -234,7 +157,7 @@ impl MailComposeState {
         wasm_bindgen_futures::spawn_local(async move {
             let request = current_request(&target).await;
             if !self.sent_current(&k, &data, &target, generation) {
-                self.sent_failure(&k, &data, &target, generation, CONTEXT_CHANGED.into());
+                self.sent_failure(&k, &data, &target, generation, SENT_CONTEXT_CHANGED.into());
                 return;
             }
             let request = match request {
@@ -247,13 +170,13 @@ impl MailComposeState {
             let result =
                 api::mail_send_reconcile(&target.mailbox, &target.operation, &request).await;
             if !self.sent_current(&k, &data, &target, generation) {
-                self.sent_failure(&k, &data, &target, generation, CONTEXT_CHANGED.into());
+                self.sent_failure(&k, &data, &target, generation, SENT_CONTEXT_CHANGED.into());
                 return;
             }
             let status = match result {
                 Ok(status) if target.response_matches(&status) => status,
                 Ok(_) => {
-                    self.sent_failure(&k, &data, &target, generation, CONTEXT_CHANGED.into());
+                    self.sent_failure(&k, &data, &target, generation, SENT_CONTEXT_CHANGED.into());
                     return;
                 }
                 Err(error) => {
@@ -263,7 +186,7 @@ impl MailComposeState {
             };
             if status.state == MailDispatchState::Uncertain {
                 if let Some(job) = data.borrow_mut().get_mut(&k) {
-                    if target.current(job) {
+                    if target_current(&target, job) {
                         job.phase = Phase::SentUnconfirmed;
                         job.error = None;
                     }
@@ -277,7 +200,7 @@ impl MailComposeState {
                 let Some(job) = jobs.get_mut(&k) else {
                     return;
                 };
-                if !target.current(job) {
+                if !target_current(&target, job) {
                     return;
                 }
                 job.value.latest_send = Some(status);
@@ -311,10 +234,7 @@ impl MailComposeState {
                             job.blobs.remove(&id);
                         }
                         job.phase = Phase::Ready;
-                        job.error = job
-                            .value
-                            .dirty
-                            .then(|| "Your newer edits remain on this device.".into());
+                        job.error = job.value.dirty.then(|| SENT_NEWER_EDITS_LOCAL.into());
                     }
                     Err(error) => {
                         job.phase = Phase::Error;

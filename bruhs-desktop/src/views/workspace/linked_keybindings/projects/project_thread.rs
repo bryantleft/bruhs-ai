@@ -8,6 +8,7 @@ use crate::views::chat::{
         CHAT_COMPOSER_PAGE_X_PADDING_PX,
     },
     desktop_markdown_style,
+    streaming::pasted_image_name,
     timeline_ui::{user_message_bubble, TRANSCRIPT_MAX_WIDTH_PX},
     untrusted_markdown, SendShortcut,
 };
@@ -111,20 +112,6 @@ fn read_offer_bytes(path: &std::path::Path) -> Result<Vec<u8>, &'static str> {
         .read_to_end(&mut bytes)
         .map_err(|_| COULD_NOT_READ)?;
     Ok(bytes)
-}
-
-fn pasted_image_name(format: ImageFormat) -> &'static str {
-    match format {
-        ImageFormat::Jpeg => "paste.jpg",
-        ImageFormat::Gif => "paste.gif",
-        ImageFormat::Webp => "paste.webp",
-        ImageFormat::Png
-        | ImageFormat::Svg
-        | ImageFormat::Bmp
-        | ImageFormat::Tiff
-        | ImageFormat::Ico
-        | ImageFormat::Pnm => "paste.png",
-    }
 }
 
 pub(super) struct OpenThread {

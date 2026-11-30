@@ -305,7 +305,7 @@ impl Workspace {
         };
         let mut editor = ProviderEditor::new(original, w, cx);
         editor.accent.observe_hex(w, cx);
-        let sources = self.credential_settings.read(cx).secret_sources();
+        let sources = self.vault_settings.read(cx).secret_sources();
         editor._source_changes = Some(cx.observe(&sources, |_, _, cx| cx.notify()));
         sources.update(cx, |s, cx| s.reload(cx));
         if editor.original.is_none() {

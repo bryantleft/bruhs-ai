@@ -92,7 +92,7 @@ pub(crate) mod screen_reader;
 mod secret_prompt;
 #[cfg(debug_assertions)]
 mod smoke;
-mod streaming;
+pub(crate) mod streaming;
 mod svg_cache;
 pub(crate) mod timeline_ui;
 mod title_rename;

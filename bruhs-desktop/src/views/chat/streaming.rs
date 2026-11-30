@@ -117,7 +117,7 @@ pub(super) fn mark_streaming_message_stopped_like_web(message: &mut Message) {
 /// Reason sent back to the CLI when the user clicks Deny.
 pub(super) const PERMISSION_DENIED_REASON: &str = "Denied by the user in bruhs-desktop";
 
-pub(super) fn pasted_image_name(format: ImageFormat) -> &'static str {
+pub(crate) fn pasted_image_name(format: ImageFormat) -> &'static str {
     match format {
         ImageFormat::Jpeg => "paste.jpg",
         ImageFormat::Gif => "paste.gif",

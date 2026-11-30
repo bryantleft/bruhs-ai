@@ -4,7 +4,9 @@ use bruhs_models::crew::{
     auto_run_note, event_policy, event_policy_line, run_reviewed_label, saved_agent_level,
     AccessLevel, AUTO_RUN_LABEL,
 };
-use bruhs_models::reactive::*;
+use bruhs_models::reactive::{
+    format_interval_seconds as seconds, parse_interval_millis as milliseconds, *,
+};
 use leptos::prelude::*;
 
 use crate::ui::{button_class, Button, ButtonSize, ButtonVariant, Input, Textarea};
@@ -12,12 +14,10 @@ mod app_poll;
 mod calendar;
 mod memory;
 mod notifications;
-mod runs;
 mod setup;
 mod updates;
 mod weekly_reports;
 pub(crate) use memory::AgentMemoryPanel;
-use runs::run_label;
 pub(crate) use setup::AutomationSetupPanel;
 
 const SELECT: &str = "bruhs-control min-h-[32px] w-full rounded-grape bg-longan-950 px-3 py-1.5 text-body text-rambutan-100 inset-ring inset-ring-longan-700 focus-visible:outline-2 focus-visible:outline-persimmon-400";
@@ -44,22 +44,6 @@ fn once_time(at: bruhs_models::EpochMs) -> String {
         date.to_iso_string().into()
     } else {
         "Invalid date".into()
-    }
-}
-
-fn source_label(kind: &SourceKind) -> &'static str {
-    match kind {
-        SourceKind::Folder { .. } => "Folder",
-        SourceKind::Http { .. } => "Website",
-        SourceKind::Command { .. } => "Command",
-        SourceKind::Once { .. } => "Once",
-        SourceKind::Schedule { .. } => "Schedule",
-        SourceKind::Calendar { .. } => "Calendar",
-        SourceKind::Webhook => "Webhook",
-        SourceKind::AppEvent { .. } => "App event",
-        SourceKind::Custom => "Custom event",
-        SourceKind::AppPoll { .. } => SOURCE_KIND_APP,
-        SourceKind::Other => SOURCE_KIND_OTHER,
     }
 }
 
@@ -507,7 +491,7 @@ pub fn ReactiveAutomations(on_preview: Callback<DraftPreview>) -> impl IntoView 
                     let agent = snapshot.with(|s| s.as_ref().and_then(|s| s.agents.iter().find(|a| a.id==run.agent_id)).map_or_else(|| "Agent".into(), |a| a.name.clone()));
                     let draft=run.result.as_deref().filter(|_|run.status==RunStatus::Completed).and_then(workflow_draft);
                     let draft_run=run.id.clone();
-                    let notes=runs::run_notes(&run); let run_error=runs::run_error(&run); let warning=runs::report_warning(&run); let outcome=runs::outcome_badge(&run); let trigger=runs::trigger_label(&run);
+                    let notes=run_notes(&run); let run_error=run_error(&run).map(str::to_owned); let warning=report_warning(&run); let outcome=outcome_badge(&run); let trigger=trigger_label(&run);
                     view! { <article class=CARD><div class="flex flex-wrap justify-between gap-2"><div class="flex min-w-0 flex-wrap items-center gap-2"><h4 class="break-words text-label text-rambutan-100">{agent}</h4><span class="rounded-seed bg-longan-800 px-2 py-0.5 text-label-sm text-rambutan-300">{trigger}</span>{outcome.map(|label| view! { <span class="rounded-seed bg-blueberry-500/15 px-2 py-0.5 text-label-sm text-blueberry-200">{label}</span> })}</div><span class="text-label-sm text-blueberry-200">{run_label(run.status)}</span></div>{notes.into_iter().map(|note| view! { <p class="mt-1 text-label-sm text-rambutan-400">{note}</p> }).collect_view()}{warning.map(|warning| view! { <p class="mt-1 break-words text-label-sm text-durian-300">{warning}</p> })}<details class="mt-2"><summary class="cursor-pointer text-label-sm text-rambutan-400">"Request and event context"</summary><pre class="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-words text-body-sm text-rambutan-300">{run.prompt}</pre></details>{run.result.map(|result| view! { <div class="mt-3 whitespace-pre-wrap break-words select-text text-body-sm text-rambutan-200">{workflow_draft(&result).map_or_else(|| result.clone(), |draft| draft.summary)}</div><crate::ui::CopyButton text=result label="Copy draft" /> })}{run_error.map(|error| view! { <p class="mt-2 whitespace-pre-wrap break-words text-body-sm text-lychee-200">{error}</p> })}<div class="mt-2 flex flex-wrap gap-2">
                         {draft.map(|draft| view! { <Button size=ButtonSize::Small on_click=Callback::new(move |_| on_preview.run((draft.summary.clone(),draft.operations.clone(),draft_run.clone())))>"Preview changes"</Button><p class="text-label-sm text-rambutan-500">"Creates a separate reviewed workflow. This draft is not marked as applied."</p> })}
                         {(run.status==RunStatus::AwaitingReview).then(|| command_button(run_reviewed_label(snapshot.with(|s| saved_agent_level(s.as_ref(), &run.agent_id))), ReactiveCommand::ApproveRun { id: run.id.clone() }, send))}
@@ -517,40 +501,6 @@ pub fn ReactiveAutomations(on_preview: Callback<DraftPreview>) -> impl IntoView 
                 }).collect_view()}
             </fieldset>
         </section>
-    }
-}
-
-fn seconds(millis: u64) -> String {
-    if millis.is_multiple_of(1_000) {
-        (millis / 1_000).to_string()
-    } else {
-        format!("{}.{:03}", millis / 1_000, millis % 1_000)
-    }
-}
-
-fn milliseconds(text: &str, zero: bool) -> Result<u64, String> {
-    let mut parts = text.trim().split('.');
-    let whole = parts
-        .next()
-        .unwrap_or("")
-        .parse::<u64>()
-        .map_err(|_| "Enter a number of seconds.".to_string())?;
-    let fraction = parts.next().unwrap_or("");
-    if parts.next().is_some() || fraction.len() > 3 || !fraction.chars().all(|c| c.is_ascii_digit())
-    {
-        return Err("Use seconds with at most three decimal places.".into());
-    }
-    let fraction = format!("{fraction:0<3}")
-        .parse::<u64>()
-        .map_err(|_| "Enter a number of seconds.".to_string())?;
-    let millis = whole
-        .checked_mul(1_000)
-        .and_then(|value| value.checked_add(fraction))
-        .ok_or_else(|| "That interval is too long.".to_string())?;
-    if millis == 0 && !zero {
-        Err("The interval must be greater than zero.".into())
-    } else {
-        Ok(millis)
     }
 }
 

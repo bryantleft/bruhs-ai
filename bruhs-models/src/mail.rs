@@ -5,7 +5,9 @@ use crate::{connections::ServiceProvider, InboxCard, InboxConversation, InboxFil
 use serde::{Deserialize, Serialize};
 
 mod compose;
+mod sent;
 pub use compose::*;
+pub use sent::*;
 
 /// Shared attachment buffer ceiling; the Gmail JSON transport also enforces its
 /// own 64 MiB encoded response limit before decoding any part.

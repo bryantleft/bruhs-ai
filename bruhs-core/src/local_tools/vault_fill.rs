@@ -82,28 +82,34 @@ pub(super) async fn document_marks(cdp: &mut Cdp) -> Result<(String, Vec<String>
     }
 }
 
-/// Type `value` into the one input `selector` names on the main document,
-/// only while that document is on `origin`, then press Enter when
-/// `submit`. A submit is refused on a document in `typed`, the ones the
+/// Inputs for typing one vault secret into a sign-in field.
+/// Intentionally omits `Debug` so `value` cannot be formatted into logs.
+#[derive(Clone, Copy)]
+pub struct SecretFillRequest<'a> {
+    pub selector: &'a str,
+    pub field: SecretField,
+    pub origin: &'a str,
+    pub value: &'a str,
+    pub submit: bool,
+}
+
+/// Type `req.value` into the one input `req.selector` names on the main document,
+/// only while that document is on `req.origin`, then press Enter when
+/// `req.submit`. A submit is refused on a document in `typed`, the ones the
 /// bruh typed on itself, by the marks this call reads (rereview M2). Each
 /// document it may type into is marked in `filled` before the value is
 /// sent; a fill refused before that marks nothing. Every failure reads
 /// [`FILL_FAILED`], apart from the page's own answers: another origin, the
 /// wrong kind of field, or a submit outside a sign-in step.
-#[expect(clippy::too_many_arguments, reason = "one fill's fixed inputs")]
 pub(in crate::local_tools) async fn fill_secret(
     cdp: &mut Cdp,
-    selector: &str,
-    field: SecretField,
-    origin: &str,
-    value: &str,
-    submit: bool,
+    req: SecretFillRequest<'_>,
     typed: &FilledDocuments,
     filled: &mut FilledDocuments,
 ) -> Result<ToolReply, ToolError> {
-    let submit = submit.then_some(typed);
-    let checked = check(cdp, selector, field, origin, submit).await?;
-    let now = write(cdp, checked, field, origin, value, filled).await?;
+    let submit = req.submit.then_some(typed);
+    let checked = check(cdp, req.selector, req.field, req.origin, submit).await?;
+    let now = write(cdp, checked, req.field, req.origin, req.value, filled).await?;
     if let Some(typed) = submit {
         // Enter goes to whichever document is loaded now.
         if now.is_none_or(|marks| typed.holds_any(&marks)) {
@@ -114,7 +120,7 @@ pub(in crate::local_tools) async fn fill_secret(
             cdp.call(KEY, event).await.map_err(|_| fill_failed())?;
         }
     }
-    Ok(filled_reply(field, submit.is_some()))
+    Ok(filled_reply(req.field, submit.is_some()))
 }
 
 /// A field [`CHECK`] found and kept: the isolated world it is kept in,

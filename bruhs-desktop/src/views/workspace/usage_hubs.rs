@@ -400,7 +400,7 @@ impl Workspace {
                 Dialog::Remove(hub)
             }
             None => {
-                let sources = self.credential_settings.read(cx).secret_sources();
+                let sources = self.vault_settings.read(cx).secret_sources();
                 sources.update(cx, |view, cx| view.reload(cx));
                 let mut field = |placeholder: &'static str, masked| {
                     cx.new(|cx| {
@@ -463,7 +463,7 @@ impl Workspace {
         api::normalize_url(&f.url.read(cx).value()).is_ok()
             && match &f.source {
                 Some(id) => {
-                    self.credential_settings
+                    self.vault_settings
                         .read(cx)
                         .secret_sources()
                         .read(cx)
@@ -984,7 +984,7 @@ impl Workspace {
                         .child(Input::new(input).aria_label(label).disabled(state.busy))
                 };
                 body = body.child(field("Hub URL", &f.url));
-                let sources = self.credential_settings.read(cx).secret_sources();
+                let sources = self.vault_settings.read(cx).secret_sources();
                 let sources = sources.read(cx).sources();
                 let mut key = div().flex().gap_2().items_center();
                 if !sources.is_empty() || f.source.is_some() {
