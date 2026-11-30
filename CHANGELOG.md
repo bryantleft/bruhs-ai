@@ -17,6 +17,7 @@ and [bruhs.ai/changelog](https://bruhs.ai/changelog) shows the same entries.
 
 ### Changed
 
+- Usage has live Cost and Tokens views with date and provider filters, token-type breakdowns, and model details on desktop and web.
 - The project picker starts in an editable path field with folder suggestions and keyboard completion. The desktop can also use the system folder chooser.
 - Provider logos in Settings line up with their names.
 - The project folder picker and other modal dialogs open centered in the workspace, including in compact windows.

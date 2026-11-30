@@ -158,6 +158,19 @@ pub async fn usage_snapshot() -> Result<bruhs_models::agent_extensions::UsageSna
     get_json("/api/agent-extensions/usage").await
 }
 
+/// Load one source of the filtered Cost and Tokens dashboard.
+pub async fn usage_dashboard_history(
+    request: &bruhs_models::agent_extensions::UsageDashboardRequest,
+    linked: bool,
+) -> Result<bruhs_models::agent_extensions::UsageDashboardReport, ApiError> {
+    let path = if linked {
+        "/api/agent-extensions/usage/history/linked"
+    } else {
+        "/api/agent-extensions/usage/history"
+    };
+    send_json(Method::POST, path, Some(request)).await
+}
+
 /// Force a fresh provider usage/quota read and return the updated snapshot.
 pub async fn refresh_usage() -> Result<bruhs_models::agent_extensions::UsageSnapshot, ApiError> {
     send_json(

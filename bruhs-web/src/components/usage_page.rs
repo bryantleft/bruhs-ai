@@ -1,47 +1,48 @@
-//! Usage dashboard: live provider rate-limit pools, model & project token
-//! spend breakdown, and daily usage history, backed by `bruhs-server`'s
-//! `/api/agent-extensions/usage*` endpoints.
+//! Live provider limits and ranged Cost and Tokens dashboards.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use bruhs_models::agent_extensions::{
-    ModelPrice, QuotaWindow, UsageLimitAccount, UsageLimitSnapshot, UsageModelPricing,
-    UsageModelPricingChange, UsageSnapshot, UsageTotal,
+    ModelPrice, UsageLimitAccount, UsageLimitSnapshot, UsageModelPricing, UsageModelPricingChange,
+    UsageSnapshot, UsageTotal,
 };
-use bruhs_models::num::ToFloatLossy;
+use bruhs_models::{
+    logic::usage_dashboard::{Breakdown, Metric},
+    num::ToFloatLossy,
+};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
+use wasm_bindgen::JsCast as _;
 
-use crate::api;
-use crate::ui::{Badge, BadgeTone, Button, ButtonSize, ButtonVariant, Icon};
+use crate::ui::{Badge, BadgeTone, Button, ButtonSize, ButtonVariant, Icon, RefreshIcon};
+use crate::{
+    api,
+    state::{AppView, SetActiveView},
+};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum UsageTab {
-    Limits,
-    Breakdown,
-    History,
-    Pricing,
+mod history;
+mod history_state;
+mod limits;
+mod live;
+use history::{HistoryControls, HistoryDashboard};
+use history_state::HistoryState;
+use limits::{QuotaLimit, RedeemCredit};
+pub(crate) use live::UsageLive;
+
+fn usage_tab_id(metric: Metric) -> &'static str {
+    match metric {
+        Metric::Cost => "usage-tab-cost",
+        Metric::Tokens => "usage-tab-tokens",
+        Metric::Limits => "usage-tab-limits",
+    }
 }
 
-impl UsageTab {
-    const ALL: [Self; 4] = [Self::Limits, Self::Breakdown, Self::History, Self::Pricing];
-
-    fn label(self) -> &'static str {
-        match self {
-            Self::Limits => "Limits & Pools",
-            Self::Breakdown => "Models & Projects",
-            Self::History => "Daily History",
-            Self::Pricing => "Model Pricing",
-        }
-    }
-
-    fn test_id(self) -> &'static str {
-        match self {
-            Self::Limits => "usage-tab-limits",
-            Self::Breakdown => "usage-tab-breakdown",
-            Self::History => "usage-tab-history",
-            Self::Pricing => "usage-tab-pricing",
-        }
+fn segment_class(active: bool) -> &'static str {
+    if active {
+        "min-h-control-sm shrink-0 rounded-seed bg-longan-700 px-2 text-label-sm text-rambutan-100 focus-visible:outline-2 focus-visible:outline-blueberry-400"
+    } else {
+        "min-h-control-sm shrink-0 rounded-seed px-2 text-label-sm text-rambutan-400 hover:text-rambutan-100 focus-visible:outline-2 focus-visible:outline-blueberry-400"
     }
 }
 
@@ -102,101 +103,43 @@ fn format_usd(amount: f64) -> String {
     }
 }
 
-fn format_reset(resets_at: Option<i64>, now_secs: i64) -> Option<String> {
-    let at = resets_at?;
-    let delta = at.saturating_sub(now_secs);
-    if delta <= 0 {
-        return Some("Resets soon".to_string());
-    }
-    let hours = delta / 3600;
-    let mins = (delta % 3600) / 60;
-    if hours >= 24 {
-        let days = hours / 24;
-        let rem_hours = hours % 24;
-        Some(format!("Resets in {days}d {rem_hours}h"))
-    } else if hours > 0 {
-        Some(format!("Resets in {hours}h {mins}m"))
-    } else {
-        Some(format!("Resets in {}m", mins.max(1)))
-    }
-}
-
-fn quota_bar_color(used_percent: f64) -> &'static str {
-    if used_percent >= 85.0 {
-        "bg-lychee-400"
-    } else if used_percent >= 65.0 {
-        "bg-persimmon-400"
-    } else {
-        "bg-pandan-400"
-    }
-}
-
-fn quota_text_color(used_percent: f64) -> &'static str {
-    if used_percent >= 85.0 {
-        "text-lychee-300"
-    } else if used_percent >= 65.0 {
-        "text-persimmon-300"
-    } else {
-        "text-pandan-300"
-    }
-}
-
-fn sorted_totals(
-    map: &std::collections::BTreeMap<String, UsageTotal>,
-) -> Vec<(String, UsageTotal)> {
-    let mut rows: Vec<(String, UsageTotal)> =
-        map.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
-    rows.sort_by(|a, b| {
-        let a_cost = a.1.priced_subtotal().unwrap_or(-1.0);
-        let b_cost = b.1.priced_subtotal().unwrap_or(-1.0);
-        b_cost
-            .total_cmp(&a_cost)
-            .then_with(|| total_tokens(&b.1).cmp(&total_tokens(&a.1)))
-            .then_with(|| a.0.cmp(&b.0))
-    });
-    rows
-}
-
 fn now_unix_secs() -> i64 {
     bruhs_models::EpochMs::saturating_from_f64(js_sys::Date::now()).as_millis() / 1000
 }
 
-fn render_quota_window(window: QuotaWindow, now_secs: i64) -> impl IntoView {
-    let pct = window.used_percent.clamp(0.0, 100.0);
-    let width_style = format!("width:{pct:.1}%");
-    let reset = format_reset(window.resets_at, now_secs);
-    let bar_color = quota_bar_color(pct);
-    let text_color = quota_text_color(pct);
-    view! {
-        <div class="flex flex-col gap-1.5">
-            <div class="flex items-center justify-between gap-2 text-label-sm">
-                <span class="min-w-0 truncate text-rambutan-200">{window.name}</span>
-                <span class="flex shrink-0 items-center gap-2">
-                    {reset.map(|label| view! {
-                        <span class="text-rambutan-500">{label}</span>
-                    })}
-                    <span class=format!("font-mono font-medium {text_color}")>
-                        {format!("{pct:.0}%")}
-                    </span>
-                </span>
-            </div>
-            <div class="h-1.5 w-full overflow-hidden rounded-orb bg-longan-800">
-                <div
-                    class=format!("h-full rounded-orb transition-all {bar_color}")
-                    style=width_style
-                ></div>
-            </div>
-        </div>
-    }
-}
-
 #[component]
 pub fn UsagePage() -> impl IntoView {
-    let active_tab = RwSignal::new(UsageTab::Limits);
-    let snapshot = RwSignal::new(None::<UsageSnapshot>);
+    let live = expect_context::<UsageLive>();
+    let active_tab = RwSignal::new(live.view.get_value());
+    let close_usage = expect_context::<SetActiveView>().0;
+    let pricing_open = RwSignal::new(false);
+    let visible = RwSignal::new(!document().hidden());
+    let history_active =
+        Signal::derive(move || !pricing_open.get() && active_tab.get() != Metric::Limits);
+    let history = HistoryState::install(live, history_active, visible);
+    let breakdown = RwSignal::new(Breakdown::Model);
+    let select_view = move |metric| {
+        active_tab.set(metric);
+        live.view.set_value(metric);
+        pricing_open.set(false);
+    };
+    let snapshot = RwSignal::new(live.cached.get_value());
+    let recorded_limits = Memo::new(move |_| {
+        snapshot.with(|value| {
+            value
+                .as_ref()
+                .map(|value| value.limits.clone())
+                .unwrap_or_default()
+        })
+    });
     let pools = RwSignal::new(None::<UsageLimitSnapshot>);
     let loading = RwSignal::new(true);
     let refreshing = RwSignal::new(false);
+    let history_pending = RwSignal::new(false);
+    let explicit_pending = RwSignal::new(true);
+    let snapshot_request = RwSignal::new(0u64);
+    let attempted = RwSignal::new(None::<String>);
+    let loaded = StoredValue::new(None::<String>);
     let error_banner = RwSignal::new(None::<String>);
     let credit_notice = RwSignal::new(None::<String>);
     let redeeming_handle = RwSignal::new(None::<uuid::Uuid>);
@@ -228,6 +171,17 @@ pub fn UsagePage() -> impl IntoView {
         pricing_notice.set(None);
         editing_model.set(Some(model));
     };
+
+    let open_prices = Callback::new(move |model: Option<String>| {
+        if let Some(model) = model {
+            let price = model_prices.with_untracked(|map| map.get(&model).cloned());
+            start_edit_price(model, price);
+        } else {
+            editing_model.set(None);
+            pricing_notice.set(None);
+        }
+        pricing_open.set(true);
+    });
 
     let save_price = move || {
         let model = edit_model_name.get_untracked().trim().to_string();
@@ -317,49 +271,105 @@ pub fn UsagePage() -> impl IntoView {
         });
     };
 
+    let publish_snapshot = move |data: UsageSnapshot, revision: Option<String>| {
+        let data = Arc::new(data);
+        live.cached.set_value(Some(data.clone()));
+        snapshot.set(Some(data));
+        loaded.set_value(revision);
+        error_banner.set(None);
+    };
+
     let fetch_all = move |force_refresh: bool| {
+        let request = snapshot_request.get_untracked().wrapping_add(1);
+        snapshot_request.set(request);
+        explicit_pending.set(true);
+        let revision = live.revision.get_untracked();
+        attempted.set(revision.clone());
+        let refresh_limits = force_refresh && active_tab.get_untracked() == Metric::Limits;
         if force_refresh {
             refreshing.set(true);
         } else {
             loading.set(true);
         }
-        error_banner.set(None);
         let env_filter = selected_env.get_untracked();
         let prov_filter = selected_provider.get_untracked();
         spawn_local(async move {
-            let usage_res = if force_refresh {
+            let usage_res = if refresh_limits {
                 api::refresh_usage().await
             } else {
                 api::usage_snapshot().await
             };
-            let pools_res = api::usage_pools(
-                (!env_filter.is_empty()).then_some(env_filter.as_str()),
-                (!prov_filter.is_empty()).then_some(prov_filter.as_str()),
-            )
-            .await;
-
+            if snapshot_request.try_get_untracked() != Some(request) {
+                return;
+            }
             match usage_res {
-                Ok(data) => snapshot.set(Some(data)),
+                Ok(data) => publish_snapshot(data, revision),
                 Err(err) => {
                     error_banner.set(Some(format!(
                         "Could not reach bruhs-server for usage data ({err})."
                     )));
                 }
             }
+            explicit_pending.set(false);
+            let pools_res = api::usage_pools(
+                (!env_filter.is_empty()).then_some(env_filter.as_str()),
+                (!prov_filter.is_empty()).then_some(prov_filter.as_str()),
+            )
+            .await;
             if let Ok(pool_data) = pools_res {
-                pools.set(Some(pool_data));
+                let _ = pools.try_set(Some(pool_data));
             }
             if let Ok(prices) = api::usage_model_prices().await {
-                model_prices.set(prices);
+                let _ = model_prices.try_set(prices);
             }
-            loading.set(false);
-            refreshing.set(false);
+            let _ = loading.try_set(false);
+            let _ = refreshing.try_set(false);
         });
     };
 
-    // Initial load.
     Effect::new(move |_| {
         fetch_all(false);
+    });
+
+    // Remember the version at request start. Changes received while a request
+    // is in flight get another pass after it settles.
+    Effect::new(move |_| {
+        let Some(revision) = live.revision.get() else {
+            return;
+        };
+        if history_active.get()
+            || pricing_open.get()
+            || explicit_pending.get()
+            || history_pending.get()
+            || !visible.get()
+            || attempted.get().as_ref() == Some(&revision)
+        {
+            return;
+        }
+        let request = snapshot_request.get_untracked();
+        history_pending.set(true);
+        attempted.set(Some(revision.clone()));
+        spawn_local(async move {
+            let result = api::usage_snapshot().await;
+            if snapshot_request.try_get_untracked() == Some(request) {
+                if let Ok(data) = result {
+                    publish_snapshot(data, Some(revision));
+                }
+            }
+            let _ = history_pending.try_set(false);
+        });
+    });
+    live.follow_page(visible, move |revision| {
+        if history_active.get_untracked() {
+            history.retry_failed(revision);
+        } else if !pricing_open.get_untracked()
+            && !explicit_pending.get_untracked()
+            && !history_pending.get_untracked()
+            && loaded.with_value(|loaded| loaded.as_deref() != Some(revision))
+            && attempted.with_untracked(|attempted| attempted.as_deref() == Some(revision))
+        {
+            attempted.set(None);
+        }
     });
 
     let reload_pools = move || {
@@ -378,7 +388,7 @@ pub fn UsagePage() -> impl IntoView {
     };
 
     let summary = Memo::new(move |_| {
-        snapshot.with(|snap| snap.as_ref().map(summarize_snapshot).unwrap_or_default())
+        snapshot.with(|snap| snap.as_deref().map(summarize_snapshot).unwrap_or_default())
     });
 
     let account_count =
@@ -386,12 +396,16 @@ pub fn UsagePage() -> impl IntoView {
     let provider_count =
         Memo::new(move |_| pools.with(|p| p.as_ref().map_or(0, |snap| snap.providers.len())));
 
-    let redeem_credit = move |handle: uuid::Uuid| {
+    let redeem_credit = RedeemCredit::new(move |(handle, completed)| {
+        if redeeming_handle.get_untracked().is_some() {
+            return;
+        }
         redeeming_handle.set(Some(handle));
         credit_notice.set(None);
         spawn_local(async move {
             match api::redeem_usage_credit(handle).await {
                 Ok(msg) => {
+                    completed.try_run(Ok(()));
                     credit_notice.set(Some(msg));
                     let env_filter = selected_env.get_untracked();
                     let prov_filter = selected_provider.get_untracked();
@@ -405,12 +419,74 @@ pub fn UsagePage() -> impl IntoView {
                     }
                 }
                 Err(err) => {
-                    credit_notice.set(Some(format!("Could not redeem credit: {err}")));
+                    let message = format!("Could not use reset credit: {err}");
+                    if completed.try_run(Err(message.clone())).is_none() {
+                        credit_notice.set(Some(message));
+                    }
                 }
             }
             redeeming_handle.set(None);
         });
-    };
+    });
+    let redeeming = Signal::derive(move || redeeming_handle.get().is_some());
+
+    let refresh_busy = Signal::derive(move || {
+        if history_active.get() {
+            history.refreshing()
+        } else {
+            refreshing.get() || loading.get()
+        }
+    });
+    let keydown =
+        window_event_listener(leptos::ev::keydown, move |event: web_sys::KeyboardEvent| {
+            if event.default_prevented()
+                || event.is_composing()
+                || event.alt_key()
+                || document()
+                    .query_selector("[role=dialog], [role=menu]")
+                    .ok()
+                    .flatten()
+                    .is_some()
+                || event
+                    .target()
+                    .and_then(|target| target.dyn_into::<web_sys::Element>().ok())
+                    .is_some_and(|element| {
+                        element
+                            .closest("input, textarea, select, [contenteditable]")
+                            .ok()
+                            .flatten()
+                            .is_some()
+                    })
+                || redeeming.get_untracked()
+            {
+                return;
+            }
+            if (event.meta_key() || event.ctrl_key())
+                && event.shift_key()
+                && history_active.get_untracked()
+            {
+                let days = match event.code().as_str() {
+                    "Digit1" => 1,
+                    "Digit2" => 7,
+                    "Digit3" => 30,
+                    "Digit4" => 90,
+                    _ => return,
+                };
+                event.prevent_default();
+                history.filters.update(|filters| filters.days = days);
+            } else if !event.meta_key() && !event.ctrl_key() && !event.shift_key() {
+                match event.key().as_str() {
+                    "c" if !pricing_open.get_untracked() => select_view(Metric::Cost),
+                    "t" if !pricing_open.get_untracked() => select_view(Metric::Tokens),
+                    "l" if !pricing_open.get_untracked() => select_view(Metric::Limits),
+                    "Escape" if pricing_open.get_untracked() => pricing_open.set(false),
+                    "Escape" => close_usage.set(AppView::Chat),
+                    _ => return,
+                };
+                event.prevent_default();
+            }
+        });
+    on_cleanup(move || keydown.remove());
 
     view! {
         <div
@@ -418,35 +494,75 @@ pub fn UsagePage() -> impl IntoView {
             class="flex min-h-0 flex-1 flex-col overflow-y-auto bg-longan-950 px-4 py-4 sm:px-6 sm:py-6"
         >
             <div class="mx-auto flex w-full max-w-5xl flex-col gap-5">
-                // Page header
-                <header class="flex flex-wrap items-center justify-between gap-3">
-                    <div>
+                <header class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex flex-wrap items-center gap-2">
                         <h1 class="text-h3 font-semibold text-rambutan-100">"Usage"</h1>
-                        <p class="mt-0.5 text-label-sm text-rambutan-500">
-                            "Live provider rate limits, account pools, token spend, and daily history."
-                        </p>
+                        <Show when=move || history_active.get()>
+                            <HistoryControls history=history open_prices=open_prices />
+                        </Show>
+                        <Show when=move || !history_active.get() && !pricing_open.get()>
+                            <Button variant=ButtonVariant::Ghost size=ButtonSize::Small
+                                disabled=redeeming
+                                on_click=Callback::new(move |_| open_prices.run(None))>
+                                "Model prices"
+                            </Button>
+                        </Show>
+                        <Show when=move || pricing_open.get()>
+                            <Button variant=ButtonVariant::Ghost size=ButtonSize::Small
+                                on_click=Callback::new(move |_| pricing_open.set(false))>
+                                <Icon name="arrow-left" size=14 />"Back to usage"
+                            </Button>
+                        </Show>
                     </div>
-                    <Button
-                        variant=ButtonVariant::Outline
-                        size=ButtonSize::Small
-                        disabled=Signal::derive(move || refreshing.get() || loading.get())
-                        on_click=Callback::new(move |_| fetch_all(true))
-                    >
-                        <span class=move || {
-                            if refreshing.get() {
-                                "inline-flex motion-safe:animate-spin"
-                            } else {
-                                "inline-flex"
-                            }
-                        }>
-                            <Icon name="refresh-cw" size=14 />
-                        </span>
-                        <span>{move || if refreshing.get() { "Refreshing…" } else { "Refresh" }}</span>
-                    </Button>
+                    <div class="flex flex-wrap items-center gap-1">
+                        <Show when=move || history_active.get()>
+                            <div role="group" aria-label="Usage period" class="inline-flex rounded-grape bg-longan-900 p-0.5">
+                                {[(1, "Past 24h", "Past 24 hours"), (7, "7d", "7 days"), (30, "30d", "30 days"), (90, "90d", "90 days")]
+                                    .into_iter().map(|(days, label, title)| view! {
+                                        <button type="button"
+                                            class=move || segment_class(history.filters.with(|filters| filters.days == days))
+                                            aria-pressed=move || history.filters.with(|filters| (filters.days == days).to_string())
+                                            aria-label=title
+                                            on:click=move |_| history.filters.update(|filters| filters.days = days)>
+                                            {label}
+                                        </button>
+                                }).collect_view()}
+                            </div>
+                        </Show>
+                        <Show when=move || !pricing_open.get()>
+                            <div role="tablist" aria-label="Usage views" class="inline-flex rounded-grape bg-longan-900 p-0.5">
+                                {Metric::ALL.into_iter().map(|metric| view! {
+                                    <button type="button"
+                                        role="tab"
+                                        data-testid=usage_tab_id(metric)
+                                        aria-selected=move || (active_tab.get() == metric).to_string()
+                                        disabled=move || redeeming.get()
+                                        class=move || segment_class(active_tab.get() == metric)
+                                        on:click=move |_| select_view(metric)>
+                                        {metric.label()}
+                                    </button>
+                                }).collect_view()}
+                            </div>
+                            <Button variant=ButtonVariant::Ghost size=ButtonSize::IconSmall
+                                disabled=Signal::derive(move || refresh_busy.get() || redeeming.get())
+                                title="Refresh usage" attr:aria-label="Refresh usage"
+                                attr:aria-busy=move || refresh_busy.get().then_some("true")
+                                on_click=Callback::new(move |_| {
+                                    if history_active.get_untracked() { history.refresh(); } else { fetch_all(true); }
+                                })>
+                                <RefreshIcon busy=refresh_busy />
+                            </Button>
+                            <Button variant=ButtonVariant::Ghost size=ButtonSize::IconSmall
+                                disabled=redeeming title="Close usage" attr:aria-label="Close usage"
+                                on_click=Callback::new(move |_| close_usage.set(AppView::Chat))>
+                                <Icon name="x" size=14 />
+                            </Button>
+                        </Show>
+                    </div>
                 </header>
 
                 // Offline / error banner
-                <Show when=move || error_banner.get().is_some()>
+                <Show when=move || !history_active.get() && !pricing_open.get() && error_banner.get().is_some()>
                     <div
                         role="status"
                         class="flex items-start gap-2.5 rounded-lychee bg-longan-900 px-4 py-3 text-label-sm text-rambutan-300 inset-ring inset-ring-persimmon-500/25"
@@ -474,7 +590,7 @@ pub fn UsagePage() -> impl IntoView {
                     </div>
                 </Show>
 
-                // Summary KPI strip
+                <Show when=move || !history_active.get() && !pricing_open.get()>
                 <section
                     aria-label="Usage summary"
                     class="grid grid-cols-2 gap-3 sm:grid-cols-4"
@@ -544,45 +660,12 @@ pub fn UsagePage() -> impl IntoView {
                     </div>
                 </section>
 
-                // Tabs
-                <div
-                    role="tablist"
-                    aria-label="Usage views"
-                    class="flex items-center gap-1 overflow-x-auto border-b border-longan-800/80 pb-2"
-                >
-                    {UsageTab::ALL.into_iter().map(|tab| {
-                        let is_active = Signal::derive(move || active_tab.get() == tab);
-                        view! {
-                            <button
-                                type="button"
-                                role="tab"
-                                data-testid=tab.test_id()
-                                aria-selected=move || is_active.get().to_string()
-                                class=move || format!(
-                                    "shrink-0 whitespace-nowrap rounded-grape px-3 py-1.5 text-label-sm font-medium transition-colors cursor-pointer focus-visible:outline-1 focus-visible:outline-persimmon-400 {}",
-                                    if is_active.get() {
-                                        "bg-longan-800/80 text-rambutan-100"
-                                    } else {
-                                        "text-rambutan-500 hover:bg-longan-800/40 hover:text-rambutan-200"
-                                    }
-                                )
-                                on:click=move |_| active_tab.set(tab)
-                            >
-                                {tab.label()}
-                            </button>
-                        }
-                    }).collect_view()}
-                </div>
+                </Show>
 
-                // Tab body
-                {move || match active_tab.get() {
-                    UsageTab::Limits => {
+                {move || match (pricing_open.get(), active_tab.get()) {
+                    (false, Metric::Limits) => {
                         let now_secs = now_unix_secs();
                         let pool_snap = pools.get();
-                        let fallback_limits = snapshot
-                            .get()
-                            .map(|s| s.limits)
-                            .unwrap_or_default();
                         let envs = pool_snap
                             .as_ref()
                             .map(|p| p.environments.clone())
@@ -603,6 +686,11 @@ pub fn UsagePage() -> impl IntoView {
                             .as_ref()
                             .map(|p| p.external.clone())
                             .unwrap_or_default();
+                        let fallback_limits = if accounts.is_empty() {
+                            recorded_limits.get()
+                        } else {
+                            Vec::new()
+                        };
                         view! {
                             <div class="flex flex-col gap-4">
                                 // Filters when multiple environments or providers exist
@@ -710,7 +798,10 @@ pub fn UsagePage() -> impl IntoView {
                                     view! {
                                         <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
                                             {accounts.into_iter().map(|account| {
-                                                let reset_choice = account.reset.clone();
+                                                let account = Arc::new(account);
+                                                let label = account.label.clone();
+                                                let provider = account.provider.clone();
+                                                let plan = account.plan.clone();
                                                 let subtitle = account
                                                     .email
                                                     .clone()
@@ -728,10 +819,10 @@ pub fn UsagePage() -> impl IntoView {
                                                             <div class="min-w-0">
                                                                 <div class="flex flex-wrap items-center gap-1.5">
                                                                     <h2 class="truncate text-label font-semibold text-rambutan-100">
-                                                                        {account.label}
+                                                                        {label}
                                                                     </h2>
-                                                                    <Badge tone=BadgeTone::Neutral>{account.provider}</Badge>
-                                                                    {account.plan.map(|plan| view! {
+                                                                    <Badge tone=BadgeTone::Neutral>{provider}</Badge>
+                                                                    {plan.map(|plan| view! {
                                                                         <Badge tone=BadgeTone::Accent>{plan}</Badge>
                                                                     })}
                                                                     {account.zero_spend_cap.then(|| view! {
@@ -749,35 +840,22 @@ pub fn UsagePage() -> impl IntoView {
                                                                     </div>
                                                                 })}
                                                             </div>
-                                                            {reset_choice.map(|choice| {
-                                                                let handle = choice.handle;
-                                                                let hub_label = choice.hub;
-                                                                view! {
-                                                                    <Button
-                                                                        variant=ButtonVariant::Outline
-                                                                        size=ButtonSize::Small
-                                                                        disabled=Signal::derive(move || redeeming_handle.get() == Some(handle))
-                                                                        on_click=Callback::new(move |_| redeem_credit(handle))
-                                                                    >
-                                                                        {move || if redeeming_handle.get() == Some(handle) {
-                                                                            "Redeeming…".to_string()
-                                                                        } else {
-                                                                            format!("Reset ({hub_label})")
-                                                                        }}
-                                                                    </Button>
-                                                                }
-                                                            })}
                                                         </div>
                                                         {if account.windows.is_empty() {
                                                             view! {
                                                                 <p class="text-label-sm text-rambutan-500">
                                                                     "No active quota windows reported for this account."
                                                                 </p>
+                                                                {account.reset_credit_summary(now_secs).map(|_| view! {
+                                                                    <QuotaLimit account=account.clone() redeem=redeem_credit busy=redeeming />
+                                                                })}
                                                             }.into_any()
                                                         } else {
                                                             view! {
                                                                 <div class="flex flex-col gap-2.5">
-                                                                    {account.windows.into_iter().map(|w| render_quota_window(w, now_secs)).collect_view()}
+                                                                    {account.windows.iter().map(|window| view! {
+                                                                        <QuotaLimit quota=window.clone() account=account.clone() redeem=redeem_credit busy=redeeming />
+                                                                    }).collect_view()}
                                                                 </div>
                                                             }.into_any()
                                                         }}
@@ -790,7 +868,9 @@ pub fn UsagePage() -> impl IntoView {
                                     view! {
                                         <div class="flex flex-col gap-3 rounded-lychee bg-longan-900 p-4 inset-ring inset-ring-white/5">
                                             <h2 class="text-label font-semibold text-rambutan-100">"Provider quota windows"</h2>
-                                            {fallback_limits.into_iter().map(|w| render_quota_window(w, now_secs)).collect_view()}
+                                            {fallback_limits.into_iter().map(|window| view! {
+                                                <QuotaLimit quota=window />
+                                            }).collect_view()}
                                         </div>
                                     }.into_any()
                                 } else if loading.get() {
@@ -835,180 +915,10 @@ pub fn UsagePage() -> impl IntoView {
                             </div>
                         }.into_any()
                     }
-                    UsageTab::Breakdown => {
-                        let snap = snapshot.get().unwrap_or_default();
-                        let models = sorted_totals(&snap.by_model);
-                        let projects = sorted_totals(&snap.by_project);
-                        let max_model_tokens = models.iter().map(|(_, v)| total_tokens(v)).max().unwrap_or(1).max(1);
-                        let max_project_tokens = projects.iter().map(|(_, v)| total_tokens(v)).max().unwrap_or(1).max(1);
-                        view! {
-                            <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
-                                // Models table
-                                <section class="flex flex-col gap-3 rounded-lychee bg-longan-900 p-4 inset-ring inset-ring-white/5">
-                                    <div class="flex items-center justify-between">
-                                        <h2 class="text-label font-semibold text-rambutan-100">"By model"</h2>
-                                        <span class="text-label-sm text-rambutan-500">
-                                            {format!("{} models", models.len())}
-                                        </span>
-                                    </div>
-                                    {if models.is_empty() {
-                                        view! {
-                                            <p class="py-6 text-center text-label-sm text-rambutan-500">
-                                                "No model usage recorded yet."
-                                            </p>
-                                        }.into_any()
-                                    } else {
-                                        view! {
-                                            <div class="flex flex-col gap-2.5">
-                                                {models.into_iter().map(|(model, total)| {
-                                                    let tokens = total_tokens(&total);
-                                                    let pct = (tokens.to_f64_lossy() / max_model_tokens.to_f64_lossy() * 100.0).clamp(2.0, 100.0);
-                                                    let cost = total.priced_subtotal().map_or_else(|| "—".to_string(), format_usd);
-                                                    view! {
-                                                        <div class="flex flex-col gap-1">
-                                                            <div class="flex items-center justify-between gap-2 text-label-sm">
-                                                                <span class="min-w-0 truncate font-mono text-rambutan-200">{model}</span>
-                                                                <span class="flex shrink-0 items-center gap-3 font-mono text-[11px] text-rambutan-400">
-                                                                    <span>{format!("{}t", total.turns)}</span>
-                                                                    <span>{format_tokens(tokens)}</span>
-                                                                    <span class="text-rambutan-100">{cost}</span>
-                                                                </span>
-                                                            </div>
-                                                            <div class="h-1.5 w-full overflow-hidden rounded-orb bg-longan-800">
-                                                                <div class="h-full rounded-orb bg-persimmon-400/80" style=format!("width:{pct:.1}%")></div>
-                                                            </div>
-                                                        </div>
-                                                    }
-                                                }).collect_view()}
-                                            </div>
-                                        }.into_any()
-                                    }}
-                                </section>
-
-                                // Projects table
-                                <section class="flex flex-col gap-3 rounded-lychee bg-longan-900 p-4 inset-ring inset-ring-white/5">
-                                    <div class="flex items-center justify-between">
-                                        <h2 class="text-label font-semibold text-rambutan-100">"By project"</h2>
-                                        <span class="text-label-sm text-rambutan-500">
-                                            {format!("{} projects", projects.len())}
-                                        </span>
-                                    </div>
-                                    {if projects.is_empty() {
-                                        view! {
-                                            <p class="py-6 text-center text-label-sm text-rambutan-500">
-                                                "No project usage recorded yet."
-                                            </p>
-                                        }.into_any()
-                                    } else {
-                                        view! {
-                                            <div class="flex flex-col gap-2.5">
-                                                {projects.into_iter().map(|(project, total)| {
-                                                    let tokens = total_tokens(&total);
-                                                    let pct = (tokens.to_f64_lossy() / max_project_tokens.to_f64_lossy() * 100.0).clamp(2.0, 100.0);
-                                                    let cost = total.priced_subtotal().map_or_else(|| "—".to_string(), format_usd);
-                                                    view! {
-                                                        <div class="flex flex-col gap-1">
-                                                            <div class="flex items-center justify-between gap-2 text-label-sm">
-                                                                <span class="min-w-0 truncate text-rambutan-200">{project}</span>
-                                                                <span class="flex shrink-0 items-center gap-3 font-mono text-[11px] text-rambutan-400">
-                                                                    <span>{format!("{}t", total.turns)}</span>
-                                                                    <span>{format_tokens(tokens)}</span>
-                                                                    <span class="text-rambutan-100">{cost}</span>
-                                                                </span>
-                                                            </div>
-                                                            <div class="h-1.5 w-full overflow-hidden rounded-orb bg-longan-800">
-                                                                <div class="h-full rounded-orb bg-blueberry-400/80" style=format!("width:{pct:.1}%")></div>
-                                                            </div>
-                                                        </div>
-                                                    }
-                                                }).collect_view()}
-                                            </div>
-                                        }.into_any()
-                                    }}
-                                </section>
-                            </div>
-                        }.into_any()
-                    }
-                    UsageTab::History => {
-                        let snap = snapshot.get().unwrap_or_default();
-                        let mut days: Vec<(String, UsageTotal)> = snap
-                            .by_day
-                            .into_iter()
-                            .collect();
-                        // Most recent 14 days first.
-                        days.reverse();
-                        days.truncate(14);
-                        let max_day_tokens = days.iter().map(|(_, v)| total_tokens(v)).max().unwrap_or(1).max(1);
-                        let cost_by_type = snap.breakdown.cost_by_type;
-                        view! {
-                            <div class="flex flex-col gap-4">
-                                <section class="flex flex-col gap-3 rounded-lychee bg-longan-900 p-4 inset-ring inset-ring-white/5">
-                                    <div class="flex items-center justify-between">
-                                        <h2 class="text-label font-semibold text-rambutan-100">"Recent daily activity"</h2>
-                                        <span class="text-label-sm text-rambutan-500">"Last 14 active days"</span>
-                                    </div>
-                                    {if days.is_empty() {
-                                        view! {
-                                            <p class="py-6 text-center text-label-sm text-rambutan-500">
-                                                "No daily history recorded yet."
-                                            </p>
-                                        }.into_any()
-                                    } else {
-                                        view! {
-                                            <div class="flex flex-col gap-2">
-                                                {days.into_iter().map(|(day, total)| {
-                                                    let tokens = total_tokens(&total);
-                                                    let pct = (tokens.to_f64_lossy() / max_day_tokens.to_f64_lossy() * 100.0).clamp(2.0, 100.0);
-                                                    let cost = total.priced_subtotal().map_or_else(|| "—".to_string(), format_usd);
-                                                    view! {
-                                                        <div class="grid grid-cols-[96px_1fr_auto] items-center gap-3 text-label-sm">
-                                                            <span class="font-mono text-[11px] text-rambutan-400">{day}</span>
-                                                            <div class="h-2 w-full overflow-hidden rounded-orb bg-longan-800">
-                                                                <div class="h-full rounded-orb bg-persimmon-400/80" style=format!("width:{pct:.1}%")></div>
-                                                            </div>
-                                                            <span class="flex items-center gap-3 font-mono text-[11px] text-rambutan-300">
-                                                                <span class="text-rambutan-500">{format!("{}t", total.turns)}</span>
-                                                                <span>{format_tokens(tokens)}</span>
-                                                                <span class="w-16 text-right text-rambutan-100">{cost}</span>
-                                                            </span>
-                                                        </div>
-                                                    }
-                                                }).collect_view()}
-                                            </div>
-                                        }.into_any()
-                                    }}
-                                </section>
-
-                                <section class="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                                    <div class="rounded-lychee bg-longan-900 px-4 py-3 inset-ring inset-ring-white/5">
-                                        <div class="text-[11px] text-rambutan-500">"Input cost"</div>
-                                        <div class="mt-0.5 font-mono text-label font-semibold text-rambutan-100">
-                                            {format_usd(cost_by_type.input)}
-                                        </div>
-                                    </div>
-                                    <div class="rounded-lychee bg-longan-900 px-4 py-3 inset-ring inset-ring-white/5">
-                                        <div class="text-[11px] text-rambutan-500">"Output cost"</div>
-                                        <div class="mt-0.5 font-mono text-label font-semibold text-rambutan-100">
-                                            {format_usd(cost_by_type.output)}
-                                        </div>
-                                    </div>
-                                    <div class="rounded-lychee bg-longan-900 px-4 py-3 inset-ring inset-ring-white/5">
-                                        <div class="text-[11px] text-rambutan-500">"Cache read"</div>
-                                        <div class="mt-0.5 font-mono text-label font-semibold text-rambutan-100">
-                                            {format_usd(cost_by_type.cache_read)}
-                                        </div>
-                                    </div>
-                                    <div class="rounded-lychee bg-longan-900 px-4 py-3 inset-ring inset-ring-white/5">
-                                        <div class="text-[11px] text-rambutan-500">"Cache write"</div>
-                                        <div class="mt-0.5 font-mono text-label font-semibold text-rambutan-100">
-                                            {format_usd(cost_by_type.cache_write)}
-                                        </div>
-                                    </div>
-                                </section>
-                            </div>
-                        }.into_any()
-                    }
-                    UsageTab::Pricing => {
+                    (false, metric) => view! {
+                        <HistoryDashboard history=history metric=metric breakdown=breakdown open_prices=open_prices />
+                    }.into_any(),
+                    (true, _) => {
                         let prices = model_prices.get();
                         view! {
                             <section
@@ -1188,22 +1098,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn formats_tokens_usd_and_reset_countdowns() {
+    fn formats_tokens_and_usd() {
         assert_eq!(format_tokens(420), "420");
         assert_eq!(format_tokens(12_500), "12.5K");
         assert_eq!(format_tokens(3_450_000), "3.45M");
         assert_eq!(format_usd(0.0), "$0.00");
         assert_eq!(format_usd(0.0025), "$0.0025");
         assert_eq!(format_usd(14.728), "$14.73");
-        assert_eq!(format_reset(Some(1000), 1000), Some("Resets soon".into()));
-        assert_eq!(
-            format_reset(Some(1000 + 3 * 3600 + 15 * 60), 1000),
-            Some("Resets in 3h 15m".into())
-        );
-        assert_eq!(
-            format_reset(Some(1000 + 2 * 86400 + 5 * 3600), 1000),
-            Some("Resets in 2d 5h".into())
-        );
     }
 
     #[test]

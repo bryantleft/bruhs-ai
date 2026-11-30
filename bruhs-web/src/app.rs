@@ -139,6 +139,7 @@ pub fn App() -> impl IntoView {
     );
     // Agent updates, for the unread badge and new-update banners.
     crate::agent_updates::subscribe(&mut live_events);
+    crate::components::usage_page::UsageLive::install(&mut live_events);
     // The MCP workspace connection: this stream's relay ID and the requests
     // of a session bound to it.
     expect_context::<crate::workspace_bridge::WorkspaceBridge>().subscribe(&mut live_events);
