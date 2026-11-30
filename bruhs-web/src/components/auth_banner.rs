@@ -75,6 +75,39 @@ fn SetupPanel(
     };
     let signing_in = step == CliSetupStep::SigningIn;
     let checking = move || status.with(CliAuth::checking);
+    let alternative = Memo::new(move |_| {
+        (!signing_in)
+            .then(|| auth.ready_alternative(setup.provider))
+            .flatten()
+    });
+    let set_current_model = expect_context::<crate::state::SetCurrentModel>().0;
+    let crate::state::LastComposerModel(last_model) =
+        expect_context::<crate::state::LastComposerModel>();
+    let crate::state::ActiveThreadId(active_thread) =
+        expect_context::<crate::state::ActiveThreadId>();
+    let crate::state::SetThreadsSignal(set_threads) =
+        expect_context::<crate::state::SetThreadsSignal>();
+    let catalog = expect_context::<crate::thread_catalog::ThreadCatalog>();
+    let switch_model = move |id: String| {
+        batch(|| {
+            if let Some(thread_id) = active_thread.get_untracked() {
+                set_threads.maybe_update(|rows| {
+                    let Some(thread) = rows.iter_mut().find(|row| row.id == thread_id) else {
+                        return false;
+                    };
+                    if thread.composer_model.as_deref() == Some(id.as_str()) {
+                        return false;
+                    }
+                    let original = thread.clone();
+                    thread.composer_model = Some(id.clone());
+                    catalog.persist(Some(original), thread.clone());
+                    true
+                });
+            }
+            last_model.set(Some(id.clone()));
+            set_current_model.set(id);
+        });
+    };
     let warning = matches!(
         step,
         CliSetupStep::Install | CliSetupStep::InstallGuide | CliSetupStep::CheckFailed
@@ -122,6 +155,20 @@ fn SetupPanel(
                     disabled=Signal::derive(move || signing_in || checking())
                     on_click=Callback::new(move |_| auth.check(setup.provider))
                 >{move || if checking() { "Checking…" } else { "Check again" }}</Button>
+                {move || alternative.get().map(|alt| {
+                    let model_id = alt.model_id.clone();
+                    let label = alt.button_label();
+                    view! {
+                        <button
+                            type="button"
+                            data-cli-switch=model_id.clone()
+                            class=button_class(ButtonVariant::Outline, ButtonSize::Small, "")
+                            on:click=move |_| switch_model(model_id.clone())
+                        >
+                            {label}
+                        </button>
+                    }
+                })}
                 {matches!(step, CliSetupStep::Install | CliSetupStep::InstallGuide).then(|| view! {
                     <a href=setup.install_guide target="_blank" rel="noopener noreferrer"
                         class=button_class(if step == CliSetupStep::InstallGuide { ButtonVariant::Primary } else { ButtonVariant::Ghost }, ButtonSize::Small, "")>

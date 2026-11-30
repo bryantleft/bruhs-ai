@@ -10,15 +10,19 @@
 //!   opens Settings → Updates with the command to copy.
 
 use bruhs_models::agent::AgentProvider;
+use bruhs_models::logic::cli_login::{CliSetup, CliSetupStep};
 use bruhs_models::time::{format_relative_ms, RelativeTimeStyle};
 use bruhs_models::updates::{
     confirm_title, provider_cli_label, running_label, sidebar_label, AppUpdateState,
     ProviderUpdate, ProviderUpdateState, RunOutcome, SUCCESS_VISIBLE_MS,
 };
 use leptos::prelude::*;
+use leptos::task::spawn_local;
 
+use crate::auth::{CliAuth, CliAuthSignals};
 use crate::components::settings_page::SettingsRow;
-use crate::state::{AppView, SetActiveView};
+use crate::components::terminal_panel::open_cli_setup_terminal;
+use crate::state::{ActiveTerminalId, AppView, SetActiveView, TerminalOpen, TerminalSessions};
 use crate::ui::{
     button_class, Badge, BadgeTone, Button, ButtonSize, ButtonVariant, CopyButton, Dialog, Icon,
     Switch,
@@ -359,10 +363,14 @@ fn ProviderRow(provider: AgentProvider) -> impl IntoView {
                     }
                 })}
             </div>
-            <div class="flex shrink-0 items-center gap-2 sm:justify-end">
+            <div class="flex shrink-0 flex-wrap items-center gap-2 sm:justify-end">
                 {move || entry.get().map(|entry| {
                     let running = run.get().is_some_and(|r| r.is_active());
-                    provider_control(updates, entry, running)
+                    let show_sign_in = entry.state != ProviderUpdateState::NotInstalled;
+                    view! {
+                        {show_sign_in.then(|| view! { <ProviderSignInControl provider /> })}
+                        {provider_control(updates, entry, running)}
+                    }
                 })}
             </div>
         </div>
@@ -451,8 +459,98 @@ fn provider_control(updates: Updates, entry: ProviderUpdate, running: bool) -> A
             <Badge tone=BadgeTone::Success icon="check" inline=true>"Up to date"</Badge>
         }
         .into_any(),
+        (ProviderUpdateState::NotInstalled, _) => {
+            view! { <ProviderInstallControls provider /> }.into_any()
+        }
         _ => ().into_any(),
     }
+}
+
+#[component]
+fn ProviderInstallControls(provider: AgentProvider) -> impl IntoView {
+    let Some(setup) = CliSetup::for_provider(provider) else {
+        return ().into_any();
+    };
+    let sessions = expect_context::<TerminalSessions>();
+    let active = expect_context::<ActiveTerminalId>();
+    let open = expect_context::<TerminalOpen>();
+    let SetActiveView(set_active_view) = expect_context::<SetActiveView>();
+    let opening = RwSignal::new(false);
+    let can_install = CliSetupStep::Install.command(setup).is_some();
+    let launch = move |_| {
+        if opening.get_untracked() {
+            return;
+        }
+        opening.set(true);
+        spawn_local(async move {
+            match open_cli_setup_terminal(provider, false, sessions, active, open).await {
+                Ok(()) => set_active_view.set(AppView::Terminal),
+                Err(error) => log::warn!("open setup terminal for {provider}: {error}"),
+            }
+            opening.try_set(false);
+        });
+    };
+    view! {
+        {can_install.then(|| view! {
+            <Button
+                variant=ButtonVariant::Outline
+                size=ButtonSize::Small
+                disabled=opening
+                on_click=Callback::new(launch)
+            >
+                {move || if opening.get() { "Opening terminal…" } else { "Install" }}
+            </Button>
+        })}
+        <a
+            href=setup.install_guide
+            target="_blank"
+            rel="noopener noreferrer"
+            class=button_class(
+                if can_install { ButtonVariant::Ghost } else { ButtonVariant::Outline },
+                ButtonSize::Small,
+                "",
+            )
+        >
+            "Install guide" <Icon name="external-link" size=12 />
+        </a>
+    }
+    .into_any()
+}
+
+#[component]
+fn ProviderSignInControl(provider: AgentProvider) -> impl IntoView {
+    let Some(setup) = CliSetup::for_provider(provider) else {
+        return ().into_any();
+    };
+    let auth = expect_context::<CliAuthSignals>();
+    let Some(status) = auth.for_provider(provider) else {
+        return ().into_any();
+    };
+    let step = Memo::new(move |_| status.with(|state| state.step(setup)));
+    let checking = move || status.with(CliAuth::checking);
+    view! {
+        {move || match step.get() {
+            Some(CliSetupStep::SignIn | CliSetupStep::SignInIncomplete) => view! {
+                <Button
+                    variant=ButtonVariant::Outline
+                    size=ButtonSize::Small
+                    disabled=Signal::derive(checking)
+                    on_click=Callback::new(move |_| auth.sign_in(setup))
+                >
+                    "Sign in"
+                </Button>
+            }
+            .into_any(),
+            Some(CliSetupStep::SigningIn) => view! {
+                <Button variant=ButtonVariant::Outline size=ButtonSize::Small disabled=true>
+                    "Signing in…"
+                </Button>
+            }
+            .into_any(),
+            _ => ().into_any(),
+        }}
+    }
+    .into_any()
 }
 
 #[component]

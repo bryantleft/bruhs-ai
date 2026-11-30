@@ -1,5 +1,5 @@
 use bruhs_models::agent::AgentProvider;
-use bruhs_models::logic::cli_login::{AuthStatus, CliSetup, CliSetupStep};
+use bruhs_models::logic::cli_login::{AuthStatus, CliSetup, CliSetupStep, SwitchAlternative};
 use futures_util::future::{select, Either};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
@@ -61,6 +61,24 @@ impl CliAuthSignals {
         });
     }
 
+    pub fn ready_alternative(self, current: AgentProvider) -> Option<SwitchAlternative> {
+        for candidate in AgentProvider::ALL {
+            if candidate == current || candidate == AgentProvider::Acp {
+                continue;
+            }
+            let Some(model_id) = candidate.default_model() else {
+                continue;
+            };
+            let Some(auth) = self.for_provider(candidate) else {
+                continue;
+            };
+            if auth.with(CliAuth::is_ready) {
+                return Some(SwitchAlternative::new(model_id, candidate.label()));
+            }
+        }
+        None
+    }
+
     pub fn sign_in(self, setup: CliSetup) {
         let Some(auth) = self.for_provider(setup.provider) else {
             return;
@@ -117,6 +135,12 @@ impl CliAuth {
 
     pub fn checking(&self) -> bool {
         self.activity == Activity::Checking
+    }
+
+    pub fn is_ready(&self) -> bool {
+        self.status
+            .as_ref()
+            .is_some_and(|status| status.authenticated || status.setup_complete)
     }
 
     pub fn step(&self, setup: CliSetup) -> Option<CliSetupStep> {
