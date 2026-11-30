@@ -271,7 +271,7 @@ pub fn MoveInDialog() -> impl IntoView {
         super::create::keep_focus_after_close();
     });
     view! {
-        <Dialog open=Signal::derive(move || start.with(Option::is_some)) on_close=close max_width="max-w-lg".to_string() label=MOVE_IN_TITLE anchor_top=true>
+        <Dialog open=Signal::derive(move || start.with(Option::is_some)) on_close=close max_width="max-w-lg".to_string() label=MOVE_IN_TITLE>
             {move || start.get_untracked().map(|start| view! { <MoveInBody start=start close=close /> })}
         </Dialog>
     }

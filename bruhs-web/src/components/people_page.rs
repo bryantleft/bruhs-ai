@@ -143,6 +143,9 @@ pub fn PeoplePage() -> impl IntoView {
     view! {
         <div class="flex h-full flex-col bg-longan-950">
             <crate::ui::PageHeader title="People" subtitle=people_copy::PAGE_SUBTITLE />
+            <Show when=move || workflow_executor.refreshing_people()>
+                <p role="status" class="sr-only">"Contact directory sync in progress"</p>
+            </Show>
             <div aria-label="Relationship save status">
                 <MetadataStatus status=relationship_store.status
                     retry=Callback::new(move |_| relationship_store.retry())
@@ -172,9 +175,6 @@ pub fn PeoplePage() -> impl IntoView {
             })}
             <Show when=move || workflow_executor.loading_people()>
                 <p role="status" aria-label="Local contact loading" class="text-label-sm text-rambutan-400">"Loading cached contacts…"</p>
-            </Show>
-            <Show when=move || workflow_executor.refreshing_people()>
-                <p role="status" aria-label="Contact directory sync" class="text-label-sm text-rambutan-400">"Refreshing contacts… Cached contacts remain available."</p>
             </Show>
             <Show when=move || saves.contacts_saving()>
                 <p role="status" class="text-label-sm text-rambutan-400">"Saving captured contacts locally… Keep this tab open."</p>

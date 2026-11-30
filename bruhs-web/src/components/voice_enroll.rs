@@ -266,7 +266,11 @@ pub(crate) enum VoiceCaptureError {
     /// follows.
     #[error("{step} failed: {reason}")]
     Browser { step: &'static str, reason: String },
-    #[error("no audio samples were captured")]
+    #[error("Allow microphone access for this site in your browser settings, then try again.")]
+    PermissionDenied,
+    #[error("No connected microphone is available. Check your audio settings and try again.")]
+    NoMicrophone,
+    #[error("No audio was captured. Try speaking before you stop.")]
     NoSamples,
     #[error(transparent)]
     TooLong(#[from] bruhs_models::logic::wav::WavTooLong),
@@ -274,12 +278,25 @@ pub(crate) enum VoiceCaptureError {
 
 /// A browser failure at `step`.
 fn browser(step: &'static str) -> impl FnOnce(JsValue) -> VoiceCaptureError {
-    move |error| VoiceCaptureError::Browser {
-        step,
-        reason: error
-            .dyn_ref::<js_sys::Error>()
-            .and_then(|error| error.message().as_string())
-            .unwrap_or_else(|| format!("{error:?}")),
+    move |error| {
+        if step == "getUserMedia" {
+            match js_sys::Reflect::get(&error, &JsValue::from_str("name"))
+                .ok()
+                .and_then(|name| name.as_string())
+                .as_deref()
+            {
+                Some("NotAllowedError") => return VoiceCaptureError::PermissionDenied,
+                Some("NotFoundError") => return VoiceCaptureError::NoMicrophone,
+                _ => {}
+            }
+        }
+        VoiceCaptureError::Browser {
+            step,
+            reason: error
+                .dyn_ref::<js_sys::Error>()
+                .and_then(|error| error.message().as_string())
+                .unwrap_or_else(|| format!("{error:?}")),
+        }
     }
 }
 

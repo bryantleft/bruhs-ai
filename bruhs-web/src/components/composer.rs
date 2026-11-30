@@ -24,7 +24,7 @@ use crate::state::{
     QueueHolds, SetActiveThreadId, SetActiveView, SetMessagesSignal, SetModelSelectOpen,
     SetProjectPickerOpen, ThreadNotice, ThreadsSignal, Turns, UnreadThreads, UsageInfo,
 };
-use crate::ui::{BrandMark, Icon, Kbd, Tooltip};
+use crate::ui::{BrandMark, Icon, Tooltip};
 use bruhs_models::agent::Role;
 use bruhs_models::logic::attachments::SEND_WAITS;
 use bruhs_models::logic::commands::COMPOSER_PLACEHOLDER;
@@ -378,6 +378,24 @@ pub fn Composer(
     let TextAttachments(attachments) = expect_context::<TextAttachments>();
     let file_offers = expect_context::<FileOffers>();
     let thread_notice = expect_context::<ThreadNotice>();
+    let set_thread_project = hero.then(super::project_picker_dialog::thread_project_action);
+    let clear_hero_project = move |_| {
+        let Some(set_project) = &set_thread_project else {
+            return;
+        };
+        match set_project(active_thread_id.get_untracked(), None) {
+            Ok(()) => {
+                if let Some(input) = document()
+                    .get_element_by_id("chat-input")
+                    .and_then(|el| el.dyn_into::<web_sys::HtmlElement>().ok())
+                {
+                    let _ = input.focus();
+                }
+            }
+            Err(error) => thread_notice.flash(error),
+        }
+    };
+
     let on_attach_paste = Callback::new(move |text: String| {
         attachments.update(|items| {
             let name = paste_name(items.iter().map(|item| item.name.as_str()));
@@ -558,23 +576,36 @@ pub fn Composer(
             class="mx-auto w-full max-w-3xl focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-persimmon-400"
         >
             {hero.then(|| view! {
-                <p class="mb-6 text-center text-h2 text-rambutan-100">
+                <div class="mb-6 flex flex-col items-center gap-1 text-center">
                     {move || match project_name.get() {
                         Some(name) => view! {
-                            "What should we build in "
+                            <p class="text-h2 text-rambutan-100">
+                                "What should we build in "
+                                <button
+                                    type="button"
+                                    class="max-w-full break-all border-b border-rambutan-500/60 text-rambutan-100 transition-colors hover:border-rambutan-300 cursor-pointer"
+                                    aria-label=format!("Change project, {name}")
+                                    on:click=move |_| set_project_picker_open.set(true)
+                                >{name.clone()}</button>
+                                "?"
+                            </p>
                             <button
                                 type="button"
-                                class="border-b border-dotted border-rambutan-500/60 text-rambutan-100 transition-colors hover:border-rambutan-300 cursor-pointer"
-                                title="Change project"
-                                on:click=move |_| set_project_picker_open.set(true)
-                            >
-                                {name}
-                            </button>
-                            "?"
+                                aria-label="Start without a project"
+                                class="rounded-seed px-2 py-1 text-label-sm text-rambutan-400 hover:text-rambutan-100 hover:underline cursor-pointer"
+                                on:click=clear_hero_project
+                            >"or start without a project"</button>
                         }.into_any(),
-                        None => view! { "What's on your mind?" }.into_any(),
+                        None => view! {
+                            <p class="text-h2 text-rambutan-100">"What should we build?"</p>
+                            <button
+                                type="button"
+                                class="rounded-seed px-2 py-1 text-label-sm text-rambutan-400 hover:text-rambutan-100 hover:underline cursor-pointer"
+                                on:click=move |_| set_project_picker_open.set(true)
+                            >"Choose a project"</button>
+                        }.into_any(),
                     }}
-                </p>
+                </div>
             })}
 
             {move || {
@@ -988,7 +1019,6 @@ pub fn Composer(
                         </div>
                         <ComposerContextControl on_slash=on_slash last_usage=last_usage return_compact_available=return_compact_available />
                         <crate::components::local_tools_panel::DictationButton
-                            compact=true
                             on_text=Callback::new(move |text: String| {
                                 let old = value.get_untracked();
                                 let separator = if old.is_empty() || old.ends_with(char::is_whitespace) { "" } else { " " };
@@ -1136,13 +1166,6 @@ pub fn Composer(
                 </div>
             </div>
 
-            {hero.then(|| view! {
-                <p class="mt-4 flex items-center justify-center gap-1.5 text-label-sm text-rambutan-500">
-                    <Kbd>"/"</Kbd><span>"commands"</span>
-                    <Kbd>"@"</Kbd><span>"files"</span>
-                    <Kbd>"⌘K"</Kbd><span>"palette"</span>
-                </p>
-            })}
         </div>
     }
 }

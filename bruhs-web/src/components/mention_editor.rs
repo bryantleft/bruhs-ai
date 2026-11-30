@@ -332,13 +332,21 @@ pub fn MentionEditor(
     };
     let chrome = chrome.unwrap_or(true);
     let rows = if chrome { rows.unwrap_or(3) } else { 1 };
+    let editor_layout = if members_mode {
+        "px-3.5 pt-3 pb-1 text-body leading-relaxed"
+    } else {
+        "px-3.5 pt-3.5 pb-0.5 text-body leading-relaxed"
+    };
     let textarea_class = move || {
         if chrome {
             "resize-none block w-full rounded-grape bg-white/5 px-3 py-2 text-label leading-[1.45] text-rambutan-100 placeholder:text-rambutan-500 inset-ring inset-ring-white/10 focus-visible:outline-2 -outline-offset-1 focus-visible:outline-persimmon-400 disabled:opacity-60 disabled:cursor-not-allowed".to_string()
-        } else if value.get().is_empty() {
-            "block w-full resize-none bg-transparent px-3.5 pt-3 pb-1 text-body leading-relaxed text-rambutan-100 placeholder:text-rambutan-500 focus:outline-none disabled:opacity-60 disabled:cursor-not-allowed".to_string()
         } else {
-            "block w-full resize-none bg-transparent px-3.5 pt-3 pb-1 text-body leading-relaxed text-transparent caret-rambutan-100 placeholder:text-rambutan-500 focus:outline-none disabled:opacity-60 disabled:cursor-not-allowed".to_string()
+            let text_color = if value.get().is_empty() {
+                "text-rambutan-100"
+            } else {
+                "text-transparent caret-rambutan-100"
+            };
+            format!("block w-full resize-none bg-transparent {editor_layout} {text_color} placeholder:text-rambutan-500 focus:outline-none disabled:opacity-60 disabled:cursor-not-allowed")
         }
     };
 
@@ -1150,7 +1158,7 @@ pub fn MentionEditor(
             {move || {
                 let suffix = suggestion.suffix.get();
                 (!suffix.is_empty()).then(|| view! {
-                    <div aria-hidden="true" data-prompt-suggestion="" class="pointer-events-none col-start-1 row-start-1 max-h-[260px] overflow-hidden whitespace-pre-wrap break-words px-3.5 pt-3 pb-1 text-body leading-relaxed">
+                    <div aria-hidden="true" data-prompt-suggestion="" class=format!("pointer-events-none col-start-1 row-start-1 max-h-[260px] overflow-hidden whitespace-pre-wrap break-words {editor_layout}")>
                         <span class="text-transparent">{move || value.get()}</span><span class="text-rambutan-500">{suffix}</span>
                     </div>
                 })
@@ -1160,7 +1168,7 @@ pub fn MentionEditor(
                     node_ref=overlay_ref
                     aria-hidden="true"
                     data-composer-overlay=""
-                    class="pointer-events-none absolute inset-0 z-20 overflow-hidden whitespace-pre-wrap px-3.5 pt-3 pb-1 text-body leading-relaxed text-rambutan-100"
+                    class=format!("pointer-events-none absolute inset-0 z-20 overflow-hidden whitespace-pre-wrap {editor_layout} text-rambutan-100")
                     inner_html=move || styled.get()
                     on:click=move |ev: web_sys::MouseEvent| {
                         let Some(target) = ev

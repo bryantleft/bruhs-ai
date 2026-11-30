@@ -450,7 +450,7 @@ pub fn ImportThreadDialog() -> impl IntoView {
     };
 
     view! {
-        <Dialog open=open on_close=on_close max_width="max-w-lg".to_string() label="Import thread" anchor_top=true>
+        <Dialog open=open on_close=on_close max_width="max-w-lg".to_string() label="Import thread">
             <div class="border-b border-longan-800 px-4 py-3">
                 <h2 class="text-label-sm text-rambutan-200">"Import thread"</h2>
                 <div

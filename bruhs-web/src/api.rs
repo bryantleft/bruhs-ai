@@ -515,6 +515,11 @@ pub async fn list_dir(path: Option<&str>) -> Result<ListDirResponse, ApiError> {
     send_json(Method::POST, "/api/agent/list-dir", Some(&body)).await
 }
 
+pub async fn create_project_folder(path: &str) -> Result<DirEntry, ApiError> {
+    let body = serde_json::json!({ "path": path });
+    send_json(Method::POST, "/api/agent/project-folder", Some(&body)).await
+}
+
 /// Files and folders in `project_path` matching `query`.
 pub async fn list_files(
     query: &str,

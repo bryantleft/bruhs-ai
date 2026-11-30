@@ -17,7 +17,10 @@ and [bruhs.ai/changelog](https://bruhs.ai/changelog) shows the same entries.
 
 ### Changed
 
+- The project picker starts in an editable path field with folder suggestions and keyboard completion. The desktop can also use the system folder chooser.
 - Provider logos in Settings line up with their names.
+- The project folder picker and other modal dialogs open centered in the workspace, including in compact windows.
+- The Usage shortcut in the sidebar uses a gauge icon.
 - The Updates dialog shows installer commands inside expandable provider rows and explains how updates affect sessions in a tooltip beside the title.
 - Desktop update status fits on one line when Bruhs is up to date. Thread Details stays visible when the Updates dialog opens or closes.
 

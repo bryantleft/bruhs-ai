@@ -486,7 +486,7 @@ try {
       await response.finished();
       await settle();
     }
-    const readyRows = async () => { await until(async () => await email.isVisible() && !await email.getByText('Refreshing saved accounts…', { exact: true }).isVisible() && !await email.getByText('Loading cached email…', { exact: true }).isVisible(), 'mail reads finish'); };
+    const readyRows = async () => { await until(async () => await email.isVisible() && await header('Refresh').isEnabled() && !await email.getByText('Loading cached email…', { exact: true }).isVisible(), 'mail reads finish'); };
     const syncIdle = async () => { await until(async () => await header(syncLabel).isEnabled() && !await header('Stop sync').isVisible(), 'sync ends'); await readyRows(); };
     async function dismissSidebar() {
       const scrim = page.locator('div[aria-hidden="true"].fixed.inset-0').first();

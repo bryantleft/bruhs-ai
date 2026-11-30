@@ -1619,7 +1619,7 @@ pub fn Sidebar() -> impl IntoView {
             class="flex h-full w-[248px] shrink-0 flex-col border-r border-longan-800/60 bg-longan-900 text-rambutan-300 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-persimmon-400"
         >
             // Chrome header — aligns height, optical centerline, and bottom hairline with WorkspaceNavigation.
-            <div class="relative flex h-11 shrink-0 items-center gap-2 px-4">
+            <div class="relative flex h-11 shrink-0 items-center gap-2 pl-4 pr-2">
                 <span aria-hidden="true" class="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-longan-800/50"></span>
                 <img src="/bruhs.svg" alt="" aria-hidden="true" class="bruhs-brand-logo" />
                 <span class="text-label leading-none text-rambutan-100">"bruhs"</span>
@@ -2082,7 +2082,7 @@ pub fn Sidebar() -> impl IntoView {
                 };
                 view! {
                     <div
-                        class="flex shrink-0 items-center justify-between gap-1.5 border-t border-longan-800/60 px-2 py-2"
+                        class="flex shrink-0 items-center justify-between gap-1.5 px-2 py-2"
                         role="group"
                         aria-label="Views"
                         data-testid="sidebar-footer"
@@ -2225,7 +2225,7 @@ pub fn Sidebar() -> impl IntoView {
                             </Show>
                         </div>
                         <div class="flex shrink-0 items-center gap-0.5">
-                            {nav_icon(AppView::Usage, "activity", "Usage")}
+                            {nav_icon(AppView::Usage, "gauge", "Usage")}
                             {nav_icon(AppView::Settings, "settings", "Settings")}
                         </div>
                     </div>

@@ -2,7 +2,7 @@
 //! provider access, and no remote HTML, image or attachment is rendered here.
 use crate::{
     state::MailState,
-    ui::{Button, ButtonSize, ButtonVariant, Input},
+    ui::{Button, ButtonSize, ButtonVariant, Input, RefreshIcon},
 };
 use bruhs_models::{
     connections::ServiceProvider, mail::*, InboxFilter, InboxMessage, INBOX_PAGE_SIZE,
@@ -26,16 +26,21 @@ fn ConnectedInboxRead() -> impl IntoView {
             <crate::ui::PageHeader title="Email" subtitle="Connected Gmail and Outlook, saved on this server.">
                 <Button variant=ButtonVariant::Ghost size=ButtonSize::Small on_click=Callback::new(move |_| state.visible.set(false))>"Imported conversations"</Button>
                 <Button variant=ButtonVariant::Ghost size=ButtonSize::Small on_click=Callback::new(move |_| set_view.set(crate::state::AppView::Settings))>"Connections"</Button>
-                <Button variant=ButtonVariant::Ghost size=ButtonSize::Small disabled=Signal::derive(move || state.accounts_loading.get()) on_click=Callback::new(move |_| state.refresh())>"Refresh"</Button>
+                <Button variant=ButtonVariant::Ghost size=ButtonSize::Small
+                    disabled=state.accounts_loading
+                    attr:aria-busy=move || state.accounts_loading.get().then_some("true")
+                    on_click=Callback::new(move |_| state.refresh())>
+                    <RefreshIcon busy=state.accounts_loading />
+                    "Refresh"
+                </Button>
                 <Button variant=ButtonVariant::Outline size=ButtonSize::Small disabled=Signal::derive(move || state.syncing.get() || state.accounts_loading.get() || state.snapshot.with(Option::is_none)) on_click=Callback::new(move |_| state.sync_provider(ServiceProvider::Gmail,false))>{move || if state.syncing.get() { "Syncing…" } else { "Sync Gmail" }}</Button>
                 <Button variant=ButtonVariant::Outline size=ButtonSize::Small disabled=Signal::derive(move || state.syncing.get() || state.accounts_loading.get() || state.snapshot.with(Option::is_none)) on_click=Callback::new(move |_| state.sync_provider(ServiceProvider::Outlook,false))>"Sync Outlook"</Button>
                 <Show when=move || state.syncing.get()>
                     <Button variant=ButtonVariant::Ghost size=ButtonSize::Small disabled=Signal::derive(move || state.stopping.get()) on_click=Callback::new(move |_| state.stop())>"Stop sync"</Button>
                 </Show>
             </crate::ui::PageHeader>
-            <Show when=move || state.accounts_loading.get() || state.error.with(Option::is_some) || state.sync_error.with(Option::is_some) || state.download_error.with(Option::is_some) || state.downloading.with(Option::is_some) || state.notice.with(Option::is_some)>
+            <Show when=move || state.error.with(Option::is_some) || state.sync_error.with(Option::is_some) || state.download_error.with(Option::is_some) || state.downloading.with(Option::is_some) || state.notice.with(Option::is_some)>
                 <section data-mail-feedback="" aria-label="Email status" tabindex="0" class="max-h-32 min-h-0 min-w-0 shrink-0 space-y-1 overflow-y-auto border-b border-longan-800 px-4 py-2 [overflow-wrap:anywhere] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-persimmon-400 sm:px-6">
-                    <Show when=move || state.accounts_loading.get()><p role="status" class="text-label-sm text-rambutan-400">"Refreshing saved accounts…"</p></Show>
                     {move || state.error.get().map(|message| view! { <p role="alert" class="text-body-sm text-lychee-300">{message}</p> })}
                     {move || state.sync_error.get().map(|message| view! { <p role="alert" data-mail-sync-error="" class="text-body-sm text-lychee-300">{message}</p> })}
                     {move || state.download_error.get().map(|message| view! { <p role="alert" data-mail-download-error="" class="text-body-sm text-lychee-300">{message}</p> })}

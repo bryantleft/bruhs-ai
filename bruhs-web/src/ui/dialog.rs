@@ -19,57 +19,37 @@ pub fn Dialog(
     /// When true, the dialog is rendered. When false, nothing is rendered.
     #[prop(into)]
     open: Signal<bool>,
-    /// Called when the user clicks the backdrop or presses Escape.
+    /// Called when the user dismisses the dialog.
     #[prop(optional)]
     on_close: Option<Callback<()>>,
+    /// Require an explicit action or Escape to close the dialog.
+    #[prop(optional)]
+    keep_open_on_backdrop: bool,
     /// Optional max-width class for the card. Defaults to `max-w-xl`.
     #[prop(optional, into)]
     max_width: Option<String>,
-    /// Hang the dialog from the top instead of centering it: for the command
-    /// bar and pickers whose lists change length, so they do not jump while
-    /// you type or browse.
-    #[prop(optional)]
-    anchor_top: bool,
-    /// Distance from the top of the viewport for an `anchor_top` dialog.
-    #[prop(optional, into)]
-    padding_top: Option<String>,
     /// Accessible name for the dialog (announced by screen readers).
     #[prop(optional, into)]
     label: Option<String>,
     children: ChildrenFn,
 ) -> impl IntoView {
     let max_w = max_width.unwrap_or_else(|| "max-w-xl".to_string());
-    let pt = padding_top.unwrap_or_else(|| "5rem".to_string());
-
-    // Keep the warm modal scrim without filtering the entire workspace on every
-    // keystroke. Full-screen backdrop blur exceeded the command paint budget.
-    // Dialogs are centered (shadcn `Dialog`): the card's auto margins center it
-    // while it fits and let a taller one start at the top and scroll. Padding
-    // stays inline because it's a per-instance prop.
-    let backdrop_class =
-        "fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-longan-950/70";
-    let backdrop_style = if anchor_top {
-        format!("padding-top: {pt};")
-    } else {
-        "padding-top: 2rem; padding-bottom: 2rem;".to_string()
-    };
-    let center = if anchor_top { "" } else { " my-auto" };
 
     // Card = modal tone (bruhs §6): bg-longan-800 + inset-ring-white/20.
     // rounded-lychee (14px) is the bruhs panel/card radius. Lifting from
     // floating tone (longan-700/white-15) to modal tone (longan-800/white-20)
     // gives the dialog the strongest elevation step in the system.
+    // Auto margins center the card when it fits and leave it reachable when it scrolls.
     let card_class = format!(
-        "w-full {max_w} rounded-lychee bg-longan-800 inset-ring inset-ring-white/20 overflow-hidden{center}"
+        "my-auto w-full {max_w} rounded-lychee bg-longan-800 inset-ring inset-ring-white/20 overflow-hidden"
     );
 
     view! {
         <Show when=move || open.get() fallback=|| ()>
             <DialogSurface
                 on_close=on_close
+                keep_open_on_backdrop=keep_open_on_backdrop
                 label=label.clone()
-                backdrop_class=backdrop_class
-                backdrop_style=backdrop_style.clone()
                 card_class=card_class.clone()
                 content=children.clone()
             />
@@ -82,9 +62,8 @@ pub fn Dialog(
 #[component]
 fn DialogSurface(
     on_close: Option<Callback<()>>,
+    keep_open_on_backdrop: bool,
     label: Option<String>,
-    backdrop_class: &'static str,
-    backdrop_style: String,
     card_class: String,
     content: ChildrenFn,
 ) -> impl IntoView {
@@ -201,9 +180,15 @@ fn DialogSurface(
                 role="dialog"
                 aria-modal="true"
                 aria-label=label
-                class=backdrop_class
-                style=backdrop_style
-                on:click=move |_| { if let Some(cb) = on_close { cb.run(()); } }
+                class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-longan-950/70 px-4 py-8"
+                style:scrollbar-gutter="stable both-edges"
+                on:click=move |_| {
+                    if !keep_open_on_backdrop {
+                        if let Some(cb) = on_close {
+                            cb.run(());
+                        }
+                    }
+                }
                 on:keydown=on_key
             >
                 <div

@@ -1,4 +1,4 @@
-//! The sidebar update pills, the "Update N providers?" confirmation and
+//! The sidebar update pills, the update confirmation and
 //! the provider cards in Settings → Updates.
 //!
 //! - While a provider updates: "Updating Codex" / "Updating 2 providers".
@@ -182,22 +182,29 @@ fn UpdateConfirmDialog() -> impl IntoView {
         <Dialog
             open=Signal::derive(move || updates.confirm_open.get())
             on_close=Callback::new(move |()| updates.confirm_open.set(false))
-            max_width="max-w-md".to_string()
+            max_width="max-w-xl".to_string()
             label="Updates"
         >
             {move || report.get().map(|report| {
-                let targets = report.updatable_providers();
+                let providers = report.updatable_providers();
+                let targets = providers.iter().filter_map(|p| report.provider(*p)).collect::<Vec<_>>();
                 let no_targets = targets.is_empty();
+                let action = match targets.len() {
+                    1 => "Update provider".to_string(),
+                    count => format!("Update {count} providers"),
+                };
                 let skipped = report.skipped_providers();
                 let app_behind = report.app.needs_action();
                 let skipped_count = skipped.len() + usize::from(app_behind);
-                let rows = targets
-                    .iter()
-                    .filter_map(|p| report.provider(*p))
-                    .map(update_confirm_provider_row)
-                    .collect_view();
+                let rows = targets.into_iter().map(update_confirm_provider_row).collect_view();
+                let current_app = (report.app.state == AppUpdateState::UpToDate).then(|| {
+                    report.app.release.as_ref().map_or_else(
+                        || "Bruhs".to_string(),
+                        |release| format!("Bruhs v{}", release.current_version),
+                    )
+                });
                 view! {
-                    <div class="space-y-3 p-4" data-testid="update-confirm">
+                    <div class="space-y-3 px-6 pb-4 pt-4" data-testid="update-confirm">
                         <div class="relative flex items-center justify-between gap-2">
                             <div class="flex items-center gap-1">
                                 <h2 class="text-h4 text-rambutan-100">"Updates"</h2>
@@ -225,10 +232,14 @@ fn UpdateConfirmDialog() -> impl IntoView {
                                 <Icon name="x" size=16 />
                             </button>
                         </div>
-                        <ul class="space-y-1.5">{rows}</ul>
+                        {(!no_targets).then(|| view! {
+                            <ul class="divide-y divide-rambutan-100/10 rounded-grape border border-rambutan-100/10 bg-longan-900">
+                                {rows}
+                            </ul>
+                        })}
                         {(skipped_count > 0).then(|| view! {
                             <details class="text-label-sm text-rambutan-400">
-                                <summary class="cursor-pointer select-none">{format!("{skipped_count} skipped")}</summary>
+                                <summary tabindex="0" class="bruhs-control min-h-control-sm cursor-pointer select-none">{format!("{skipped_count} skipped")}</summary>
                                 <ul class="mt-1.5 space-y-1 pl-4">
                                     {skipped.iter().map(|(p, why)| view! {
                                         <li>{format!("{}, {why}", provider_cli_label(*p))}</li>
@@ -239,25 +250,33 @@ fn UpdateConfirmDialog() -> impl IntoView {
                                 </ul>
                             </details>
                         })}
-                        <div class="flex justify-end gap-2 pt-1">
+                        {current_app.map(|label| view! {
+                            <div class="flex flex-wrap items-center justify-between gap-2 border-t border-rambutan-100/10 pt-2.5 text-label-sm text-rambutan-300">
+                                <span>{label}</span>
+                                <span class="inline-flex items-center gap-1 text-pandan-400">
+                                    <Icon name="check" size=12 />
+                                    "Up to date"
+                                </span>
+                            </div>
+                        })}
+                        <div class="flex flex-wrap justify-end gap-2 pt-1">
                             <Button
                                 variant=ButtonVariant::Ghost
-                                size=ButtonSize::Small
                                 on_click=Callback::new(move |_| updates.confirm_open.set(false))
                             >
-                                "Cancel"
+                                {if no_targets { "Close" } else { "Cancel" }}
                             </Button>
-                            <Button
-                                variant=ButtonVariant::Primary
-                                size=ButtonSize::Small
-                                disabled=no_targets
-                                on_click=Callback::new(move |_| {
-                                    updates.confirm_open.set(false);
-                                    updates.update_all();
-                                })
-                            >
-                                "Update"
-                            </Button>
+                            {(!no_targets).then(|| view! {
+                                <Button
+                                    variant=ButtonVariant::Primary
+                                    on_click=Callback::new(move |_| {
+                                        updates.confirm_open.set(false);
+                                        updates.update_all();
+                                    })
+                                >
+                                    {action}
+                                </Button>
+                            })}
                         </div>
                     </div>
                 }
@@ -282,7 +301,7 @@ fn update_confirm_provider_row(update: &ProviderUpdate) -> impl IntoView {
         </span>
     };
     view! {
-        <li class="rounded-grape bg-longan-900 inset-ring inset-ring-white/5">
+        <li>
             {if let Some(command) = update.command_line() {
                 view! {
                     <details class="group">

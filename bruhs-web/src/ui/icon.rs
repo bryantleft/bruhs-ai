@@ -17,6 +17,16 @@
 use leptos::prelude::*;
 use leptos::svg::Svg;
 
+/// Refresh arrows that rotate while a request is in progress.
+#[component]
+pub fn RefreshIcon(#[prop(into)] busy: Signal<bool>) -> impl IntoView {
+    view! {
+        <span aria-hidden="true" class="inline-flex shrink-0" class=("motion-safe:animate-spin", move || busy.get())>
+            <Icon name="refresh-cw" />
+        </span>
+    }
+}
+
 /// A monochrome brand asset rendered with the current theme's icon color.
 #[component]
 pub(crate) fn BrandMark(#[prop(into)] src: Signal<&'static str>) -> impl IntoView {
@@ -107,6 +117,7 @@ fn icon_body(name: &str) -> &'static str {
         "activity" => {
             r#"<path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.5.5 0 0 1-.96 0L9.24 2.18a.5.5 0 0 0-.96 0l-2.35 8.36A2 2 0 0 1 4 12H2"/>"#
         }
+        "gauge" => r#"<path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/>"#,
         "globe" => {
             r#"<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/>"#
         }

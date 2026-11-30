@@ -116,65 +116,71 @@ fn SetupPanel(
         move || status.with(|auth| auth.status.as_ref().and_then(|status| status.error.clone()));
 
     view! {
-        <div data-cli-setup=setup.provider.as_str() class="mx-auto mb-2 flex w-full max-w-3xl shrink-0 flex-wrap items-end gap-x-4 gap-y-2 rounded-grape bg-longan-800/75 px-3 py-2 inset-ring inset-ring-white/10">
-            <div class="flex min-w-0 flex-1 basis-64 flex-col gap-2">
-                <div class="flex min-w-0 items-start gap-2.5" role="status">
-                    <Icon name="terminal" size=16 class=if warning { "mt-0.5 shrink-0 text-durian-300" } else { "mt-0.5 shrink-0 text-rambutan-400" } />
-                    <div class="min-w-0">
-                        <p class="text-label-md font-medium text-rambutan-100">{step.title(setup)}</p>
-                        <p class="mt-0.5 text-label-sm text-rambutan-400">{step.detail(setup, "on the Bruhs server")}</p>
-                        {matches!(step, CliSetupStep::CheckFailed | CliSetupStep::ConfigureAcp | CliSetupStep::TerminalSetup).then(|| view! {
-                            <p class="mt-0.5 line-clamp-2 break-words text-label-sm text-durian-200" title=problem>{problem}</p>
-                        })}
-                    </div>
+        <div data-cli-setup=setup.provider.as_str() class="mx-auto mb-2 flex w-full max-w-3xl shrink-0 flex-col gap-2.5 rounded-grape bg-longan-800/75 p-3 inset-ring inset-ring-white/10">
+            <div class="flex min-w-0 items-start gap-2.5" role="status">
+                <div class=if warning {
+                    "flex size-7 shrink-0 items-center justify-center rounded-seed bg-durian-300/12 text-durian-300"
+                } else {
+                    "flex size-7 shrink-0 items-center justify-center rounded-seed bg-rambutan-400/12 text-rambutan-400"
+                }><Icon name="terminal" size=16 /></div>
+                <div class="min-w-0">
+                    <p class="text-label-md font-semibold text-rambutan-100">{step.title(setup)}</p>
+                    <p class="mt-0.5 text-label-sm text-rambutan-400">{step.detail(setup, "on the Bruhs server")}</p>
+                    {matches!(step, CliSetupStep::CheckFailed | CliSetupStep::ConfigureAcp | CliSetupStep::TerminalSetup).then(|| view! {
+                        <p class="mt-0.5 line-clamp-2 break-words text-label-sm text-durian-200" title=problem>{problem}</p>
+                    })}
                 </div>
-                {command.map(|command| view! { <SetupCommand command /> })}
             </div>
-            <div class="flex max-w-full flex-wrap items-center gap-1.5">
-                {matches!(step, CliSetupStep::Install | CliSetupStep::TerminalSetup).then(|| view! {
-                    <OpenSetupTerminal setup sign_in=terminal_sign_in />
+            <div class="flex min-w-0 flex-wrap items-center gap-2">
+                {command.map(|command| view! {
+                    <div class="min-w-0 flex-1 basis-60"><SetupCommand command /></div>
                 })}
-                {(step == CliSetupStep::ConfigureAcp).then(|| view! {
-                    <a href=format!("{}/api/agent-extensions/ui#providers", crate::api::BASE_URL)
-                        target="_blank" rel="noopener noreferrer"
-                        class=button_class(ButtonVariant::Primary, ButtonSize::Small, "")>
-                        "Configure agent"
-                    </a>
-                })}
-                {matches!(step, CliSetupStep::SignIn | CliSetupStep::SignInIncomplete).then(|| view! {
+                <div class="flex max-w-full flex-wrap items-center gap-1">
+                    {matches!(step, CliSetupStep::Install | CliSetupStep::TerminalSetup).then(|| view! {
+                        <OpenSetupTerminal setup sign_in=terminal_sign_in />
+                    })}
+                    {(step == CliSetupStep::ConfigureAcp).then(|| view! {
+                        <a href=format!("{}/api/agent-extensions/ui#providers", crate::api::BASE_URL)
+                            target="_blank" rel="noopener noreferrer"
+                            class=button_class(ButtonVariant::Primary, ButtonSize::Small, "")>
+                            "Configure agent"
+                        </a>
+                    })}
+                    {matches!(step, CliSetupStep::SignIn | CliSetupStep::SignInIncomplete).then(|| view! {
+                        <Button
+                            variant=ButtonVariant::Primary
+                            size=ButtonSize::Small
+                            disabled=Signal::derive(checking)
+                            on_click=Callback::new(move |_| auth.sign_in(setup))
+                        >{if step == CliSetupStep::SignIn { "Sign in" } else { "Try sign-in again" }}</Button>
+                    })}
                     <Button
-                        variant=ButtonVariant::Primary
+                        variant=if step == CliSetupStep::CheckFailed { ButtonVariant::Primary } else { ButtonVariant::Ghost }
                         size=ButtonSize::Small
-                        disabled=Signal::derive(checking)
-                        on_click=Callback::new(move |_| auth.sign_in(setup))
-                    >{if step == CliSetupStep::SignIn { "Sign in" } else { "Try sign-in again" }}</Button>
-                })}
-                <Button
-                    variant=ButtonVariant::Outline
-                    size=ButtonSize::Small
-                    disabled=Signal::derive(move || signing_in || checking())
-                    on_click=Callback::new(move |_| auth.check(setup.provider))
-                >{move || if checking() { "Checking…" } else { "Check again" }}</Button>
-                {move || alternative.get().map(|alt| {
-                    let model_id = alt.model_id.clone();
-                    let label = alt.button_label();
-                    view! {
-                        <button
-                            type="button"
-                            data-cli-switch=model_id.clone()
-                            class=button_class(ButtonVariant::Outline, ButtonSize::Small, "")
-                            on:click=move |_| switch_model(model_id.clone())
-                        >
-                            {label}
-                        </button>
-                    }
-                })}
-                {matches!(step, CliSetupStep::Install | CliSetupStep::InstallGuide).then(|| view! {
-                    <a href=setup.install_guide target="_blank" rel="noopener noreferrer"
-                        class=button_class(if step == CliSetupStep::InstallGuide { ButtonVariant::Primary } else { ButtonVariant::Ghost }, ButtonSize::Small, "")>
-                        "Install guide" <Icon name="external-link" size=12 />
-                    </a>
-                })}
+                        disabled=Signal::derive(move || signing_in || checking())
+                        on_click=Callback::new(move |_| auth.check(setup.provider))
+                    >{move || if checking() { "Checking…" } else { "Check again" }}</Button>
+                    {move || alternative.get().map(|alt| {
+                        let model_id = alt.model_id.clone();
+                        let label = alt.button_label();
+                        view! {
+                            <button
+                                type="button"
+                                data-cli-switch=model_id.clone()
+                                class=button_class(ButtonVariant::Ghost, ButtonSize::Small, "")
+                                on:click=move |_| switch_model(model_id.clone())
+                            >
+                                {label}
+                            </button>
+                        }
+                    })}
+                    {matches!(step, CliSetupStep::Install | CliSetupStep::InstallGuide).then(|| view! {
+                        <a href=setup.install_guide target="_blank" rel="noopener noreferrer"
+                            class=button_class(if step == CliSetupStep::InstallGuide { ButtonVariant::Primary } else { ButtonVariant::Ghost }, ButtonSize::Small, "")>
+                            "Install guide" <Icon name="external-link" size=12 />
+                        </a>
+                    })}
+                </div>
             </div>
         </div>
     }
@@ -209,7 +215,7 @@ fn OpenSetupTerminal(setup: CliSetup, sign_in: bool) -> impl IntoView {
             size=ButtonSize::Small
             disabled=opening
             on_click=Callback::new(launch)
-        >{move || if opening.get() { "Opening terminal…" } else { "Open terminal" }}</Button>
+        >{move || if opening.get() { "Opening terminal…" } else { "Open Terminal" }}</Button>
         {move || failed.get().then(|| view! {
             <span role="status" class="basis-full text-label-sm text-durian-200">
                 "Couldn’t open Terminal. Copy the command to run it manually."

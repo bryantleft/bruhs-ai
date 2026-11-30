@@ -36,12 +36,11 @@ pub async fn request<T: DeserializeOwned, B: Serialize + ?Sized>(
     response.json().await.map_err(|error| error.to_string())
 }
 
-fn button(label: &'static str, busy: RwSignal<bool>, action: Callback<()>) -> impl IntoView {
-    view! { <Button variant=ButtonVariant::Outline size=ButtonSize::Small disabled=Signal::derive(move || busy.get()) on_click=Callback::new(move |_| action.run(()))>{label}</Button> }
-}
-
 #[component]
 pub fn LocalToolsPanel() -> impl IntoView {
+    let button = |label: &'static str, busy: RwSignal<bool>, action: Callback<()>| {
+        view! { <Button variant=ButtonVariant::Outline size=ButtonSize::Small disabled=Signal::derive(move || busy.get()) on_click=Callback::new(move |_| action.run(()))>{label}</Button> }
+    };
     let snapshot = RwSignal::new(LocalToolsSnapshot::default());
     let principal = RwSignal::new("Workbench".to_string());
     let url = RwSignal::new("http://localhost:3000".to_string());
@@ -225,62 +224,79 @@ pub fn LocalToolsPanel() -> impl IntoView {
     </section> }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum DictationPhase {
+    Idle,
+    Starting,
+    Recording,
+    Transcribing,
+}
+
+struct ComposerRecording {
+    recorder: super::voice_enroll::Recorder,
+    grant: String,
+    project: Option<String>,
+}
+
 #[component]
-pub fn DictationButton(
-    on_text: Callback<String>,
-    #[prop(default = false)] compact: bool,
-) -> impl IntoView {
+pub fn DictationButton(on_text: Callback<String>) -> impl IntoView {
     let thread = expect_context::<crate::state::ActiveThreadId>().0;
-    let notice = use_context::<crate::state::ThreadNotice>();
     let owner = StoredValue::new(thread.get_untracked());
     let active_project = expect_context::<crate::state::ActiveProjectSignal>().0;
-    let recorded_project = StoredValue::new(None::<String>);
-    let alive = RwSignal::new(true);
-    let recording = StoredValue::new_local(None::<super::voice_enroll::Recorder>);
-    let active = RwSignal::new(false);
-    let busy = RwSignal::new(false);
+    let recording = StoredValue::new_local(None::<ComposerRecording>);
+    let phase = RwSignal::new(DictationPhase::Idle);
     let error = RwSignal::new(None::<String>);
-    let grant = RwSignal::new(None::<String>);
     let generation = RwSignal::new(0_u64);
+    let mic = NodeRef::<leptos::html::Button>::new();
+    let dismiss_button = NodeRef::<leptos::html::Button>::new();
     on_cleanup(move || {
-        alive.set(false);
+        generation.update(|value| *value = value.wrapping_add(1));
         recording.update_value(|value| {
             value.take();
         });
     });
-    let stop = Callback::new(move |insert: bool| {
-        generation.update(|value| *value = value.wrapping_add(1));
-        active.set(false);
-        let audio = recording
-            .try_update_value(|value| value.take().map(|recording| recording.finish()))
-            .flatten();
-        let Some(audio) = audio else {
+
+    let is_current = move |expected| {
+        generation.try_get_untracked() == Some(expected)
+            && thread.try_get_untracked() == owner.try_get_value()
+    };
+    let cancel = Callback::new(move |_: ()| {
+        batch(move || {
+            generation.update(|value| *value = value.wrapping_add(1));
+            recording.update_value(|value| {
+                value.take();
+            });
+            phase.set(DictationPhase::Idle);
+            error.set(None);
+        });
+    });
+    let stop = Callback::new(move |_: ()| {
+        let Some(captured) = recording.try_update_value(Option::take).flatten() else {
             return;
         };
-        if !insert {
-            return;
+        // The Stop control is about to unmount. Keep focus inside the dialog.
+        if let Some(button) = dismiss_button.get_untracked() {
+            let _ = button.focus();
         }
-        let audio = match audio {
+        let audio = match captured.recorder.finish() {
             Ok(audio) => audio,
             Err(message) => {
-                error.set(Some(message.to_string()));
+                batch(move || {
+                    error.set(Some(message.to_string()));
+                    phase.set(DictationPhase::Idle);
+                });
                 return;
             }
         };
-        let Some(id) = grant.get_untracked() else {
-            return;
-        };
-        let source_thread = owner.get_value();
-        let project = recorded_project.get_value();
-        let source_generation = generation.get_untracked();
-        busy.set(true);
+        let expected = generation.get_untracked();
+        phase.set(DictationPhase::Transcribing);
         wasm_bindgen_futures::spawn_local(async move {
             let result = async {
                 let mut url = format!(
                     "{}/api/local-tools/dictation?model=base_en&language=en",
                     crate::api::BASE_URL
                 );
-                if let Some(project) = project {
+                if let Some(project) = captured.project {
                     url.push_str("&project=");
                     url.push_str(
                         &js_sys::encode_uri_component(&project)
@@ -290,7 +306,7 @@ pub fn DictationButton(
                 }
                 let response = gloo_net::http::Request::post(&url)
                     .header("Content-Type", "audio/wav")
-                    .header("x-bruhs-tool-grant", &id)
+                    .header("x-bruhs-tool-grant", &captured.grant)
                     .body(audio)
                     .map_err(|error| error.to_string())?
                     .send()
@@ -308,38 +324,38 @@ pub fn DictationButton(
                     .map_err(|error| error.to_string())
             }
             .await;
-            match result {
-                Ok(transcript)
-                    if alive.try_get_untracked() == Some(true)
-                        && thread.try_get_untracked() == Some(source_thread)
-                        && generation.try_get_untracked() == Some(source_generation) =>
-                {
-                    on_text.run(transcript.text)
-                }
-                Ok(_) => {}
-                Err(message) => {
-                    let _ = error.try_set(Some(message));
-                }
+            if is_current(expected) {
+                batch(move || {
+                    phase.set(DictationPhase::Idle);
+                    match result {
+                        Ok(transcript) if !transcript.text.trim().is_empty() => {
+                            on_text.run(transcript.text);
+                        }
+                        Ok(_) => {}
+                        Err(message) => error.set(Some(message)),
+                    }
+                });
             }
-            let _ = busy.try_set(false);
         });
     });
     Effect::new(move |_| {
-        let current = thread.get();
-        if active.get_untracked() && owner.get_value() != current {
-            stop.run(false);
+        if thread.get() != owner.get_value() {
+            cancel.run(());
         }
     });
-    let start = Callback::new(move |_: ()| {
-        if active.get_untracked() {
-            stop.run(true);
+
+    let start = move |_| {
+        if phase.get_untracked() != DictationPhase::Idle || error.get_untracked().is_some() {
             return;
         }
-        busy.set(true);
-        error.set(None);
-        let source_thread = thread.get_untracked();
-        owner.set_value(source_thread.clone());
-        recorded_project.set_value(active_project.get_untracked().map(|project| project.path));
+        if let Some(button) = mic.get_untracked() {
+            let _ = button.focus();
+        }
+        generation.update(|value| *value = value.wrapping_add(1));
+        let expected = generation.get_untracked();
+        owner.set_value(thread.get_untracked());
+        let project = active_project.get_untracked().map(|project| project.path);
+        phase.set(DictationPhase::Starting);
         wasm_bindgen_futures::spawn_local(async move {
             let result = async {
                 let permission: ToolGrant = request(
@@ -351,96 +367,118 @@ pub fn DictationButton(
                     }),
                 )
                 .await?;
-                let captured = super::voice_enroll::begin_voice_capture()
+                if !is_current(expected) {
+                    return Ok(None);
+                }
+                let recorder = super::voice_enroll::begin_voice_capture()
                     .await
                     .map_err(|error| error.to_string())?;
-                Ok::<_, String>((permission, captured))
+                Ok::<_, String>(Some(ComposerRecording {
+                    recorder,
+                    grant: permission.id,
+                    project,
+                }))
             }
             .await;
+            // A browser prompt can resolve after cancellation or navigation.
+            // Dropping its recorder immediately releases the microphone.
+            if !is_current(expected) {
+                return;
+            }
             match result {
-                Ok((permission, captured)) => {
-                    if thread.try_get_untracked() != Some(source_thread) {
-                        drop(captured);
-                        let _ = busy.try_set(false);
-                        return;
-                    }
-                    if active.try_set(true).is_some() {
-                        drop(captured);
-                        return;
-                    }
-                    grant.set(Some(permission.id));
+                Ok(Some(captured)) => {
                     recording.set_value(Some(captured));
-                    generation.update(|value| *value = value.wrapping_add(1));
-                    let current_generation = generation.get_untracked();
-                    // Stop capturing after five minutes and release the microphone.
+                    phase.set(DictationPhase::Recording);
                     wasm_bindgen_futures::spawn_local(async move {
                         gloo_timers::future::TimeoutFuture::new(300_000).await;
-                        if active.try_get_untracked() == Some(true)
-                            && generation.try_get_untracked() == Some(current_generation)
+                        if is_current(expected)
+                            && phase.try_get_untracked() == Some(DictationPhase::Recording)
                         {
-                            stop.run(true);
+                            stop.run(());
                         }
                     });
                 }
-                Err(message) => {
-                    let _ = error.try_set(Some(message));
-                }
-            }
-            let _ = busy.try_set(false);
-        });
-    });
-    if compact {
-        Effect::new(move |_| {
-            if let Some(message) = error.get() {
-                if let Some(notice) = notice {
-                    notice.flash(message);
-                }
-                error.set(None);
+                Ok(None) => {}
+                Err(message) => batch(move || {
+                    error.set(Some(message));
+                    phase.set(DictationPhase::Idle);
+                }),
             }
         });
-        return view! {
-            <div class="inline-flex shrink-0 items-center gap-1">
-                <Show
-                    when=move || active.get()
-                    fallback=move || view! {
+    };
+
+    let open =
+        Signal::derive(move || phase.get() != DictationPhase::Idle || error.with(Option::is_some));
+    let is_recording = move || phase.get() == DictationPhase::Recording;
+    view! {
+        <button
+            type="button"
+            node_ref=mic
+            data-composer-dictate=""
+            aria-label="Dictate locally"
+            aria-haspopup="dialog"
+            aria-expanded=move || open.get().to_string()
+            title="Dictate locally"
+            class="composer-action bruhs-control inline-flex size-control shrink-0 items-center justify-center rounded-grape text-rambutan-400 transition-colors hover:bg-longan-800/50 hover:text-rambutan-100 cursor-pointer"
+            class=("bg-lychee-500/20", is_recording)
+            on:click=start
+        >
+            <crate::ui::Icon name="mic" size=16 />
+        </button>
+        <leptos::portal::Portal>
+            <crate::ui::dialog::Dialog
+                open=open
+                on_close=cancel
+                keep_open_on_backdrop=true
+                label="Dictation"
+                max_width="max-w-[min(25rem,calc(100vw-2rem))]"
+            >
+                <div class="flex flex-col gap-3 p-4">
+                    <div class="flex items-center gap-3">
+                        <div class=move || if is_recording() {
+                            "flex size-8 shrink-0 items-center justify-center rounded-grape bg-lychee-500/20 text-lychee-300"
+                        } else {
+                            "flex size-8 shrink-0 items-center justify-center rounded-grape bg-longan-700 text-rambutan-300"
+                        }>
+                            <crate::ui::Icon name="mic" size=16 />
+                        </div>
+                        <h2 role="status" class="text-sm font-semibold text-rambutan-100">
+                            {move || match phase.get() {
+                                DictationPhase::Starting => "Starting microphone…",
+                                DictationPhase::Recording => "Recording",
+                                DictationPhase::Transcribing => "Transcribing…",
+                                DictationPhase::Idle => "Dictation couldn’t finish",
+                            }}
+                        </h2>
+                    </div>
+                    <Show when=move || phase.get() == DictationPhase::Starting>
+                        <p class="text-sm text-rambutan-300">"Allow microphone access if prompted."</p>
+                    </Show>
+                    {move || error.get().map(|message| view! {
+                        <p class="max-h-32 overflow-y-auto text-sm text-rambutan-300" role="alert">{message}</p>
+                    })}
+                    <div class="flex flex-wrap justify-end gap-2">
                         <button
                             type="button"
-                            data-composer-dictate=""
-                            disabled=move || busy.get()
-                            aria-label="Dictate locally"
-                            title=move || if busy.get() { "Preparing local dictation…" } else { "Dictate locally" }
-                            class="composer-action bruhs-control inline-flex size-control shrink-0 items-center justify-center rounded-grape text-rambutan-400 transition-colors hover:bg-longan-800/50 hover:text-rambutan-100 disabled:opacity-50 cursor-pointer"
-                            on:click=move |_| start.run(())
+                            node_ref=dismiss_button
+                            class=crate::ui::button::button_class(ButtonVariant::Ghost, ButtonSize::Default, "")
+                            on:click=move |_| cancel.run(())
                         >
-                            <crate::ui::Icon name="mic" size=16 />
+                            {move || if phase.get() == DictationPhase::Idle { "Done" } else { "Cancel" }}
                         </button>
-                    }
-                >
-                    <button
-                        type="button"
-                        data-composer-dictate-stop=""
-                        disabled=move || busy.get()
-                        aria-label="Stop and insert dictation"
-                        title="Stop and insert dictation"
-                        class="composer-action bruhs-control inline-flex h-control shrink-0 items-center gap-1.5 rounded-orb bg-lychee-500/20 px-2.5 text-label-sm font-medium text-lychee-200 inset-ring inset-ring-lychee-500/35 transition-colors hover:bg-lychee-500/30 cursor-pointer"
-                        on:click=move |_| stop.run(true)
-                    >
-                        <span class="size-2 rounded-full bg-lychee-400"></span>
-                        <span>"Stop"</span>
-                    </button>
-                    <button
-                        type="button"
-                        aria-label="Cancel recording"
-                        title="Cancel recording"
-                        class="composer-action bruhs-control inline-flex size-control-xs shrink-0 items-center justify-center rounded-seed text-rambutan-400 transition-colors hover:bg-longan-800/60 hover:text-rambutan-100 cursor-pointer"
-                        on:click=move |_| stop.run(false)
-                    >
-                        <crate::ui::Icon name="x" size=14 />
-                    </button>
-                </Show>
-            </div>
-        }
-        .into_any();
+                        <Show when=is_recording>
+                            <button
+                                type="button"
+                                data-composer-dictate-stop=""
+                                class=crate::ui::button::button_class(ButtonVariant::Primary, ButtonSize::Default, "")
+                                on:click=move |_| stop.run(())
+                            >
+                                "Stop and insert"
+                            </button>
+                        </Show>
+                    </div>
+                </div>
+            </crate::ui::dialog::Dialog>
+        </leptos::portal::Portal>
     }
-    view! {<div class="min-w-0 space-y-1"><div class="flex flex-wrap gap-2">{button("Dictate locally",busy,start)}<Show when=move||active.get()>{button("Stop and insert",busy,Callback::new(move|_|stop.run(true)))}{button("Cancel recording",busy,Callback::new(move|_|stop.run(false)))}</Show></div><p class="text-label-sm text-rambutan-400" role="status">{move||if active.get(){"Recording microphone. Stop inserts text into the draft."}else if busy.get(){"Preparing local dictation"}else{"Audio is transcribed on this computer. Review the draft before sending."}}</p>{move||error.get().map(|message|view!{<p class="text-label-sm text-lychee-300" role="alert">{message}</p>})}</div>}.into_any()
 }
