@@ -1,5 +1,6 @@
 //! The project picker: browsing directories off the UI thread, recents, and opening a project session.
 
+use super::palette_ui::{palette_footer, palette_footer_hint, NEW_PROJECT_LABEL};
 use super::*;
 use bruhs_ui::press::on_press_view;
 use bruhs_ui::zoom::px;
@@ -281,6 +282,7 @@ impl Workspace {
         let Some(TopLayer::ProjectPicker {
             for_terminal: false,
             thread: target,
+            ..
         }) = self.top_layer
         else {
             return;
@@ -415,15 +417,70 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
+        self.open_project_picker_page(None, window, cx);
+    }
+
+    pub(super) fn open_palette_picker(
+        &mut self,
+        page: PalettePickerPage,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if !self.command_bar_visible() {
+            self.palette_mode = PaletteMode::Commands;
+            self.reset_command_input(window, cx);
+        }
+        self.open_project_picker_page(Some(page), window, cx);
+    }
+
+    fn palette_picker_page(&self) -> Option<PalettePickerPage> {
+        match self.top_layer {
+            Some(TopLayer::ProjectPicker { palette_page, .. }) => palette_page,
+            _ => None,
+        }
+    }
+
+    pub(super) fn return_from_palette_picker(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> bool {
+        if self.palette_picker_page().is_none() {
+            return false;
+        }
+        self.open_top_layer(TopLayer::CommandBar);
+        self.focus_command_input(window, cx);
+        cx.notify();
+        true
+    }
+
+    fn dismiss_project_picker(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if !self.return_from_palette_picker(window, cx) {
+            self.close_transient_surfaces();
+            cx.notify();
+        }
+    }
+
+    fn open_project_picker_page(
+        &mut self,
+        palette_page: Option<PalettePickerPage>,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
         self.refresh_project_identities(cx);
         self.refresh_linked_projects(false, cx);
         self.project_picker_task.take();
         self.project_picker_start_warning = None;
-        let thread = self.active_thread().map(|thread| thread.chat.entity_id());
+        let thread = if palette_page == Some(PalettePickerPage::Thread) {
+            None
+        } else {
+            self.active_thread().map(|thread| thread.chat.entity_id())
+        };
         self.project_picker_error = None;
         self.open_top_layer(TopLayer::ProjectPicker {
             for_terminal: false,
             thread,
+            palette_page,
         });
         self.focus_first_modal_tab_stop(window, cx);
         if let Some(folder) = self.project_start_folder(cx) {
@@ -710,26 +767,27 @@ impl Workspace {
             );
         }
 
+        let title = match self.palette_picker_page() {
+            Some(PalettePickerPage::Project) => NEW_PROJECT_LABEL,
+            Some(PalettePickerPage::Thread) => "New thread",
+            None => "Choose project folder",
+        };
         bruhs_ui::dialog::dialog_backdrop(
             "desktop-project-picker-overlay",
-            bruhs_ui::dialog::DialogPlacement::Top,
+            bruhs_ui::dialog::DialogPlacement::Centered,
         )
         .debug_selector(|| "desktop-project-picker-overlay".to_string())
-        .on_click(cx.listener(|this, _ev, _window, cx| {
-            this.close_transient_surfaces();
-            cx.notify();
-        }))
+        .on_click(cx.listener(|this, _ev, window, cx| this.dismiss_project_picker(window, cx)))
         .child(
-            bruhs_ui::dialog::dialog_card(
+            bruhs_ui::dialog::dialog_panel(
                 "desktop-project-picker-dialog",
-                "Choose project folder",
+                title,
                 Role::Dialog,
-                &self.blur_scrim,
                 cx,
             )
             .debug_selector(|| "desktop-project-picker-dialog".to_string())
-            .w(px(DESKTOP_DIALOG_MD_WIDTH_PX))
-            .max_h(modal_ui::picker_max_height(window))
+            .w(px(DESKTOP_DIALOG_LG_WIDTH_PX))
+            .max_h(modal_ui::dialog_max_height(window))
             .font_family(
                 crate::theme::FontFace::Interface.with_default(PROJECT_PICKER_BODY_FONT_FAMILY),
             )
@@ -765,7 +823,7 @@ impl Workspace {
                                     .font_family(theme::UI_SMALL_FONT_FAMILY)
                                     .font_weight(FontWeight::MEDIUM)
                                     .text_color(theme::rambutan_200())
-                                    .child("Choose project folder"),
+                                    .child(title),
                             )
                             .when(has_current_path, |el| {
                                 el.child(
@@ -830,6 +888,23 @@ impl Workspace {
                             )
                         },
                     ),
+            )
+            .when(
+                self.palette_picker_page() == Some(PalettePickerPage::Thread)
+                    && self
+                        .active_thread()
+                        .is_some_and(|thread| !thread.project_name.is_empty()),
+                |el| {
+                    el.child(on_press_view(
+                        projectless_option(
+                            "desktop-thread-current-project",
+                            "Current project",
+                            assets::FOLDER_ICON_PATH,
+                        ),
+                        cx,
+                        |this, window, cx| this.new_thread(&NewThread, window, cx),
+                    ))
+                },
             )
             .when(
                 !self.project_picker_for_terminal() && has_current_path,
@@ -933,47 +1008,33 @@ impl Workspace {
                     })
                     .vertical_scrollbar(&self.project_picker_scroll),
             )
-            .child(
-                div()
-                    .flex_shrink_0()
-                    .border_t_1()
-                    .border_color(theme::longan_800().opacity(PROJECT_PICKER_FOOTER_BORDER_OPACITY))
-                    .px(px(PROJECT_PICKER_FOOTER_X_PADDING_PX))
-                    .py(px(PROJECT_PICKER_FOOTER_Y_PADDING_PX))
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .gap(px(PROJECT_PICKER_FOOTER_GAP_PX))
-                    .font_family(
-                        crate::theme::FontFace::Interface
-                            .with_default(PROJECT_PICKER_BODY_FONT_FAMILY),
-                    )
-                    .text_size(px(PROJECT_PICKER_FOOTER_TEXT_SIZE_PX))
-                    .text_color(theme::rambutan_500())
-                    .child("Click to browse, double click to select")
-                    .child(
-                        div()
-                            .id("desktop-project-cancel")
-                            .debug_selector(|| "desktop-project-cancel".to_string())
-                            .flex_shrink_0()
-                            .text_color(theme::rambutan_500())
-                            .tab_index(0)
-                            .role(Role::Button)
-                            .aria_label("Cancel")
-                            .border_1()
-                            .border_color(gpui::transparent_black())
-                            .focus_visible(|el| el.border_color(theme::persimmon_400()))
-                            .cursor_pointer()
-                            .hover(|el| el.text_color(theme::rambutan_300()))
-                            .map(|el| {
-                                on_press_view(el, cx, |this, _window, cx| {
-                                    this.close_transient_surfaces();
-                                    cx.notify();
-                                })
-                            })
-                            .child("Cancel"),
-                    ),
-            )
+            .child(palette_footer(
+                div().child("Click to browse, double click to select"),
+                on_press_view(
+                    div()
+                        .id("desktop-project-cancel")
+                        .debug_selector(|| "desktop-project-cancel".into())
+                        .tab_index(0)
+                        .role(Role::Button)
+                        .aria_label(if self.palette_picker_page().is_some() {
+                            "Back to command palette"
+                        } else {
+                            "Close project picker"
+                        })
+                        .cursor_pointer()
+                        .focus_visible(|el| el.text_color(theme::persimmon_400()))
+                        .child(palette_footer_hint(
+                            "esc",
+                            if self.palette_picker_page().is_some() {
+                                "back"
+                            } else {
+                                "close"
+                            },
+                        )),
+                    cx,
+                    |this, window, cx| this.dismiss_project_picker(window, cx),
+                ),
+            ))
             .child(self.render_modal_focus_sentinel()),
         )
         .into_any_element()

@@ -2592,8 +2592,10 @@ fn desktop_workspace_sidebar_controls_and_cards_should_match_web_flow(
     assert_rendered_bounds(cx, thread_row_debug_selector(&general_id));
     assert_rendered_bounds(cx, thread_row_debug_selector(&code_id));
 
-    // The square-pen button from a general chat starts another general chat.
+    // The square-pen button lets the user start another general chat.
     click_debug_selector(cx, "desktop-sidebar-new-thread");
+    cx.run_until_parked();
+    click_debug_selector(cx, "desktop-project-none");
     cx.run_until_parked();
     let new_general_id = workspace.update_in(cx, |workspace, _window, _cx| {
         assert_eq!(workspace.active_view, AppView::Chat);
@@ -2684,6 +2686,9 @@ fn desktop_workspace_sidebar_controls_and_cards_should_match_web_flow(
         assert!(workspace.project_picker_visible());
     });
     assert_rendered_bounds(cx, "desktop-project-picker-dialog");
+    click_debug_selector(cx, "desktop-project-cancel");
+    cx.run_until_parked();
+    assert_rendered_bounds(cx, "desktop-command-bar");
 }
 
 /// A workspace with two sidebar threads ("General chat" active, "Alpha
@@ -5108,6 +5113,73 @@ fn desktop_command_bar_actions_should_match_web_flow(cx: &mut gpui::TestAppConte
     workspace.update_in(cx, |workspace, _window, _cx| {
         assert!(!workspace.command_bar_visible());
         assert!(!workspace.sidebar_visible);
+    });
+}
+
+#[gpui::test]
+fn desktop_palette_picker_back_restores_search_and_focus(cx: &mut gpui::TestAppContext) {
+    let (workspace, cx, _, _) = thread_menu_workspace(cx);
+    cx.simulate_resize(gpui::size(px(640.0), px(480.0)));
+    let threads_before = workspace.read_with(cx, |workspace, _| workspace.threads.len());
+
+    cx.simulate_keystrokes("cmd-k");
+    cx.run_until_parked();
+    cx.simulate_input("new project");
+    cx.run_until_parked();
+    let palette_footer = rendered_bounds(cx, "desktop-palette-footer");
+    click_debug_selector(cx, "desktop-command-action-open-project");
+    cx.run_until_parked();
+    assert_no_rendered_bounds(cx, "desktop-command-bar");
+    assert_rendered_bounds(cx, "desktop-project-picker-dialog");
+    assert_eq!(
+        rendered_bounds(cx, "desktop-palette-footer").size,
+        palette_footer.size
+    );
+    assert!(workspace.read_with(cx, |workspace, _| workspace
+        .blur_scrim
+        .clear_bounds()
+        .is_none()));
+    click_debug_selector(cx, "desktop-project-cancel");
+    cx.run_until_parked();
+    assert_rendered_bounds(cx, "desktop-command-action-open-project");
+    workspace.update_in(cx, |workspace, window, cx| {
+        assert_eq!(workspace.command_query(cx), "new project");
+        assert!(workspace.command_input.focus_handle(cx).is_focused(window));
+        workspace.command_input.update(cx, |input, cx| {
+            input.set_value("new thread", window, cx);
+        });
+    });
+    cx.run_until_parked();
+
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    assert_rendered_bounds(cx, "desktop-project-none");
+    assert_eq!(
+        rendered_bounds(cx, "desktop-palette-footer").size,
+        palette_footer.size
+    );
+    assert_eq!(
+        workspace.read_with(cx, |workspace, _| workspace.threads.len()),
+        threads_before
+    );
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    assert_rendered_bounds(cx, "desktop-command-action-new-thread");
+    workspace.update_in(cx, |workspace, window, cx| {
+        assert_eq!(workspace.command_query(cx), "new thread");
+        assert!(workspace.command_input.focus_handle(cx).is_focused(window));
+    });
+
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    click_debug_selector(cx, "desktop-project-none");
+    cx.run_until_parked();
+    cx.run_until_parked();
+    assert_no_rendered_bounds(cx, "desktop-project-picker-dialog");
+    assert_no_rendered_bounds(cx, "desktop-command-bar");
+    workspace.read_with(cx, |workspace, _| {
+        assert_eq!(workspace.threads.len(), threads_before + 1);
+        assert!(workspace.active_thread().unwrap().project_name.is_empty());
     });
 }
 

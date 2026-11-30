@@ -579,6 +579,12 @@ enum RecordDeleteTarget {
 /// mounted over everything, they open above a form dialog without closing
 /// it, and Escape closes both layers.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum PalettePickerPage {
+    Project,
+    Thread,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum TopLayer {
     CommandBar,
     ProjectPicker {
@@ -586,6 +592,7 @@ enum TopLayer {
         /// shell there instead of a project thread.
         for_terminal: bool,
         thread: Option<EntityId>,
+        palette_page: Option<PalettePickerPage>,
     },
     /// Import a thread from Claude Code, Codex or Cursor.
     ImportThread,
@@ -3689,7 +3696,9 @@ impl Workspace {
     }
 
     fn navigate_back(&mut self, _: &NavigateBack, window: &mut Window, cx: &mut Context<'_, Self>) {
-        self.step_page(true, window, cx);
+        if !self.return_from_palette_picker(window, cx) {
+            self.step_page(true, window, cx);
+        }
     }
 
     fn navigate_forward(
@@ -4227,8 +4236,9 @@ impl Render for Workspace {
                 }
             });
         }
-        // Keep a form behind the command palette from re-enabling native blur.
-        self.blur_scrim.set_suppressed(self.command_bar_visible());
+        // The palette and picker share a uniform scrim, including over an open form.
+        self.blur_scrim
+            .set_suppressed(self.command_bar_visible() || self.project_picker_visible());
         // Retain filters while the same dialog is open. On close, remove them
         // from the native layers so the Metal-backed workspace stays crisp.
         if self.top_layer.is_none() && self.overlay.is_none() {

@@ -287,6 +287,7 @@ impl Workspace {
             self.open_top_layer(TopLayer::ProjectPicker {
                 for_terminal: false,
                 thread: None,
+                palette_page: None,
             });
             let name = self
                 .listed_projects()

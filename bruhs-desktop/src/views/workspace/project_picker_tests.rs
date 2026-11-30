@@ -190,6 +190,7 @@ fn project_attachment_preserves_conversation_permissions_and_draft(cx: &mut Test
         workspace.top_layer = Some(TopLayer::ProjectPicker {
             for_terminal: false,
             thread: Some(chat.entity_id()),
+            palette_page: None,
         });
         chat.update(cx, |chat, _| chat.is_streaming = true);
         workspace.apply_thread_project(None, window, cx);

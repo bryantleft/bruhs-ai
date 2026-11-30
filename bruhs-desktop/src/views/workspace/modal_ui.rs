@@ -432,6 +432,10 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
+        if self.return_from_palette_picker(window, cx) {
+            cx.stop_propagation();
+            return;
+        }
         if self.cancel_sidebar_rename(window, cx) {
             cx.stop_propagation();
             return;

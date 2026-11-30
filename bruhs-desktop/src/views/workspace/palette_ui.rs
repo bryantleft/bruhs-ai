@@ -94,6 +94,44 @@ pub(super) const COMMAND_BAR_FOOTER_X_PADDING_PX: f32 = 16.0;
 pub(super) const COMMAND_BAR_FOOTER_Y_PADDING_PX: f32 = 8.0;
 pub(super) const COMMAND_BAR_FOOTER_BORDER_OPACITY: f32 = 0.50;
 pub(super) const COMMAND_BAR_FOOTER_HINT_GAP_PX: f32 = 4.0;
+pub(super) const NEW_PROJECT_LABEL: &str = "New project";
+
+pub(super) fn palette_footer(leading: impl IntoElement, trailing: impl IntoElement) -> Div {
+    div()
+        .debug_selector(|| "desktop-palette-footer".into())
+        .flex_shrink_0()
+        .px(px(COMMAND_BAR_FOOTER_X_PADDING_PX))
+        .py(px(COMMAND_BAR_FOOTER_Y_PADDING_PX))
+        .border_t_1()
+        .border_color(theme::longan_800().opacity(COMMAND_BAR_FOOTER_BORDER_OPACITY))
+        .flex()
+        .flex_wrap()
+        .items_center()
+        .justify_between()
+        .gap_2()
+        .font_family(crate::theme::FontFace::Interface.with_default(COMMAND_BAR_BODY_FONT_FAMILY))
+        .text_size(px(COMMAND_BAR_FOOTER_TEXT_SIZE_PX))
+        .text_color(theme::rambutan_500())
+        .child(leading)
+        .child(trailing)
+}
+
+pub(super) fn palette_footer_hint(key: &'static str, label: &'static str) -> Div {
+    div()
+        .flex()
+        .items_center()
+        .gap(px(COMMAND_BAR_FOOTER_HINT_GAP_PX))
+        .child(div().font_weight(FontWeight::MEDIUM).child(key))
+        .child(label)
+}
+
+pub(super) fn palette_navigation_hints() -> Div {
+    div()
+        .flex()
+        .gap(px(COMMAND_BAR_FOOTER_HINT_GAP_PX))
+        .child(palette_footer_hint("↑↓", "navigate"))
+        .child(palette_footer_hint("↵", "select"))
+}
 
 impl Workspace {
     pub(super) fn reset_and_focus_command_input(
@@ -106,15 +144,24 @@ impl Workspace {
                 .focused(cx)
                 .map(|focus| (self.active_view.clone(), focus));
         }
+        self.reset_command_input(window, cx);
+        self.focus_command_input(window, cx);
+    }
+
+    pub(super) fn reset_command_input(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         self.command_selected_index = 0;
+        self.command_scroll.set_offset(Point::default());
         self.command_input.update(cx, |input, cx| {
             input.set_value("", window, cx);
         });
+    }
+
+    pub(super) fn focus_command_input(&self, window: &mut Window, cx: &mut Context<'_, Self>) {
         let input = self.command_input.clone();
-        cx.defer_in(window, move |_this, window, cx| {
-            input.update(cx, |input, cx| {
-                input.focus(window, cx);
-            });
+        cx.defer_in(window, move |this, window, cx| {
+            if this.command_bar_visible() {
+                input.update(cx, |input, cx| input.focus(window, cx));
+            }
         });
     }
 
@@ -124,6 +171,7 @@ impl Workspace {
 
     pub(super) fn command_action_matches_query(action: &CommandAction, query: &str) -> bool {
         palette::action_matches_query(action, query)
+            || (action.id == "open-project" && "new project".contains(query))
     }
 
     pub(super) fn clamp_command_selected_index(index: usize, count: usize) -> usize {
@@ -234,8 +282,8 @@ impl Workspace {
             "nav-whiteboards" => self.show_whiteboard(false, window, cx),
             "new-whiteboard" => self.show_whiteboard(true, window, cx),
             "nav-terminal" => self.open_terminal_view(&OpenTerminalView, window, cx),
-            "open-project" => self.open_project_picker(&OpenProjectPicker, window, cx),
-            "new-thread" => self.new_thread(&NewThread, window, cx),
+            "open-project" => self.open_palette_picker(PalettePickerPage::Project, window, cx),
+            "new-thread" => self.open_palette_picker(PalettePickerPage::Thread, window, cx),
             "import-thread" => self.open_import_thread(&ImportThread, window, cx),
             "move-in" => self.open_move_in(
                 move_in_ui::MoveInStart {
@@ -334,6 +382,9 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
+        if self.return_from_palette_picker(window, cx) {
+            return;
+        }
         // Web ⌘K: toggles the bar alone; a form dialog under it stays open.
         let should_open = !self.command_bar_visible();
         if should_open {
@@ -814,6 +865,11 @@ impl Workspace {
         cx: &Context<'_, Self>,
     ) -> AnyElement {
         let action_id = action.id;
+        let label = if action_id == "open-project" {
+            NEW_PROJECT_LABEL
+        } else {
+            action.label
+        };
         div()
             .id(("desktop-command-action", element_key(action.id)))
             .debug_selector(move || format!("desktop-command-action-{action_id}"))
@@ -832,7 +888,7 @@ impl Workspace {
             .text_color(theme::rambutan_200())
             .tab_index(0)
             .role(Role::MenuItem)
-            .aria_label(action.label)
+            .aria_label(label)
             .aria_selected(is_selected)
             .border_1()
             .border_color(gpui::transparent_black())
@@ -857,7 +913,7 @@ impl Workspace {
                     this.execute_command_action(action_id, window, cx);
                 })
             })
-            .child(div().child(action.label))
+            .child(div().child(label))
             .child(
                 div()
                     .text_size(px(COMMAND_BAR_ACTION_TEXT_SIZE_PX))
@@ -873,147 +929,99 @@ impl Workspace {
             "desktop-command-bar-overlay",
             bruhs_ui::dialog::DialogPlacement::Centered,
         )
-            .debug_selector(|| "desktop-command-bar-overlay".to_string())
-            .on_click(cx.listener(|this, _ev, _window, cx| {
-                this.close_transient_surfaces();
-                cx.notify();
-            }))
-            .child(
-                bruhs_ui::dialog::dialog_panel(
-                    "desktop-command-bar",
-                    "Command palette",
-                    Role::Dialog,
-                    cx,
-                )
-                .debug_selector(|| "desktop-command-bar".to_string())
-                .w(px(DESKTOP_DIALOG_LG_WIDTH_PX))
-                .max_h(modal_ui::dialog_max_height(window))
-                .track_focus(&self.modal_start_focus_handle)
-                .capture_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
-                    let key = event.keystroke.key.as_str();
-                    if event.keystroke.modifiers == Modifiers::default()
-                        && (matches!(key, "escape" | "enter")
-                            || Self::move_command_selected_index(0, 0, key).is_some())
-                    {
-                        let composing = this.command_input.update(cx, |input, cx| {
-                            input.marked_text_range(window, cx).is_some()
-                        });
-                        if composing {
-                            if key == "enter" {
-                                window.prevent_default();
-                                cx.stop_propagation();
-                            }
-                            return;
-                        }
+        .debug_selector(|| "desktop-command-bar-overlay".to_string())
+        .on_click(cx.listener(|this, _ev, _window, cx| {
+            this.close_transient_surfaces();
+            cx.notify();
+        }))
+        .child(
+            bruhs_ui::dialog::dialog_panel(
+                "desktop-command-bar",
+                "Command palette",
+                Role::Dialog,
+                cx,
+            )
+            .debug_selector(|| "desktop-command-bar".to_string())
+            .w(px(DESKTOP_DIALOG_LG_WIDTH_PX))
+            .max_h(modal_ui::dialog_max_height(window))
+            .track_focus(&self.modal_start_focus_handle)
+            .capture_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                let key = event.keystroke.key.as_str();
+                if event.keystroke.modifiers == Modifiers::default()
+                    && (matches!(key, "escape" | "enter")
+                        || Self::move_command_selected_index(0, 0, key).is_some())
+                {
+                    let composing = this.command_input.update(cx, |input, cx| {
+                        input.marked_text_range(window, cx).is_some()
+                    });
+                    if composing {
                         if key == "enter" {
-                            // Consume activation before a command changes focus;
-                            // otherwise Enter can be delivered as text to its editor.
                             window.prevent_default();
                             cx.stop_propagation();
-                            this.execute_first_command(window, cx);
-                            return;
                         }
-                        if key == "escape" {
-                            this.close_transient_surfaces();
-                            cx.notify();
-                        } else {
-                            this.move_command_selection(key, cx);
-                        }
+                        return;
+                    }
+                    if key == "enter" {
+                        // Consume activation before a command changes focus;
+                        // otherwise Enter can be delivered as text to its editor.
                         window.prevent_default();
                         cx.stop_propagation();
+                        this.execute_first_command(window, cx);
+                        return;
                     }
-                }))
-                .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
-                    this.trap_modal_tab_focus(event, window, cx);
-                }))
-                .on_click(cx.listener(|_this, _ev, _window, cx| {
+                    if key == "escape" {
+                        this.close_transient_surfaces();
+                        cx.notify();
+                    } else {
+                        this.move_command_selection(key, cx);
+                    }
+                    window.prevent_default();
                     cx.stop_propagation();
-                }))
-                .child(
-                    div()
-                        .debug_selector(|| "desktop-command-bar-input".to_string())
-                        .flex_shrink_0()
-                        .px(px(COMMAND_BAR_INPUT_X_PADDING_PX))
-                        .py(px(COMMAND_BAR_INPUT_Y_PADDING_PX))
-                        .border_b_1()
-                        .border_color(theme::longan_800())
-                        .child({
-                            let input = Input::new(&self.command_input)
-                                .aria_label("Command search")
-                                .appearance(false)
-                                .bordered(false)
-                                .focus_bordered(false)
-                                .cleanable(false)
-                                .font_family(
-                                    crate::theme::FontFace::Interface
-                                        .with_default(COMMAND_BAR_BODY_FONT_FAMILY),
-                                )
-                                .text_size(px(COMMAND_BAR_INPUT_TEXT_SIZE_PX))
-                                // Web `px-4 py-3` belong to the wrapper:
-                                // the field is only its line of text.
-                                .p_0()
-                                .line_height(px(COMMAND_BAR_INPUT_LINE_HEIGHT_PX));
-                            // `Input::h` sizes only multi-line fields.
-                            Styled::h(input, px(COMMAND_BAR_INPUT_LINE_HEIGHT_PX))
-                        }),
-                )
-                .children(self.render_palette_mode_chip())
-                .child(self.render_command_action_list(cx))
-                .child(
-                    div()
-                        .flex_shrink_0()
-                        .px(px(COMMAND_BAR_FOOTER_X_PADDING_PX))
-                        .py(px(COMMAND_BAR_FOOTER_Y_PADDING_PX))
-                        .border_t_1()
-                        .border_color(
-                            theme::longan_800().opacity(COMMAND_BAR_FOOTER_BORDER_OPACITY),
-                        )
-                        .flex()
-                        .items_center()
-                        .justify_between()
-                        .font_family(
-                            crate::theme::FontFace::Interface
-                                .with_default(COMMAND_BAR_BODY_FONT_FAMILY),
-                        )
-                        .text_size(px(COMMAND_BAR_FOOTER_TEXT_SIZE_PX))
-                        .text_color(theme::rambutan_500())
-                        .child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .gap(px(COMMAND_BAR_FOOTER_HINT_GAP_PX))
-                                .child(
-                                    div()
-                                        .font_weight(FontWeight::MEDIUM)
-                                        .text_color(theme::rambutan_500())
-                                        .child("↑↓"),
-                                )
-                                .child("navigate")
-                                .child(
-                                    div()
-                                        .font_weight(FontWeight::MEDIUM)
-                                        .text_color(theme::rambutan_500())
-                                        .child("↵"),
-                                )
-                                .child("select"),
-                        )
-                        .child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .gap(px(COMMAND_BAR_FOOTER_HINT_GAP_PX))
-                                .child(
-                                    div()
-                                        .font_weight(FontWeight::MEDIUM)
-                                        .text_color(theme::rambutan_500())
-                                        .child("esc"),
-                                )
-                                .child("close"),
-                        ),
-                )
-                .child(self.render_modal_focus_sentinel()),
+                }
+            }))
+            .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                this.trap_modal_tab_focus(event, window, cx);
+            }))
+            .on_click(cx.listener(|_this, _ev, _window, cx| {
+                cx.stop_propagation();
+            }))
+            .child(
+                div()
+                    .debug_selector(|| "desktop-command-bar-input".to_string())
+                    .flex_shrink_0()
+                    .px(px(COMMAND_BAR_INPUT_X_PADDING_PX))
+                    .py(px(COMMAND_BAR_INPUT_Y_PADDING_PX))
+                    .border_b_1()
+                    .border_color(theme::longan_800())
+                    .child({
+                        let input = Input::new(&self.command_input)
+                            .aria_label("Command search")
+                            .appearance(false)
+                            .bordered(false)
+                            .focus_bordered(false)
+                            .cleanable(false)
+                            .font_family(
+                                crate::theme::FontFace::Interface
+                                    .with_default(COMMAND_BAR_BODY_FONT_FAMILY),
+                            )
+                            .text_size(px(COMMAND_BAR_INPUT_TEXT_SIZE_PX))
+                            // Web `px-4 py-3` belong to the wrapper:
+                            // the field is only its line of text.
+                            .p_0()
+                            .line_height(px(COMMAND_BAR_INPUT_LINE_HEIGHT_PX));
+                        // `Input::h` sizes only multi-line fields.
+                        Styled::h(input, px(COMMAND_BAR_INPUT_LINE_HEIGHT_PX))
+                    }),
             )
-            .into_any_element()
+            .children(self.render_palette_mode_chip())
+            .child(self.render_command_action_list(cx))
+            .child(palette_footer(
+                palette_navigation_hints(),
+                palette_footer_hint("esc", "close"),
+            ))
+            .child(self.render_modal_focus_sentinel()),
+        )
+        .into_any_element()
     }
 
     pub(super) fn command_group_label(&self, label: &'static str) -> Div {
@@ -1048,7 +1056,9 @@ impl Workspace {
                     this.command_scroll.set_offset(Point::default());
                     cx.notify();
                 }
-                InputEvent::PressEnter { secondary, .. } if !*secondary => {
+                InputEvent::PressEnter { secondary, .. }
+                    if !*secondary && this.command_bar_visible() =>
+                {
                     let composing = this.command_input.update(cx, |input, cx| {
                         input.marked_text_range(window, cx).is_some()
                     });

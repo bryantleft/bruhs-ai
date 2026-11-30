@@ -32,7 +32,7 @@ pub(super) struct SidebarRename {
 use super::project_art::ProjectMark;
 use super::{
     element_key, is_web_button_activation_key, keybindings_ui, provider_mark, redraw_on_edit,
-    threads_ui, DesktopThread, FocusCommandBar, KeyDownEvent, OpenProjectPicker, OpenSettings,
+    threads_ui, DesktopThread, FocusCommandBar, KeyDownEvent, OpenSettings, PalettePickerPage,
     SidebarSection, Workspace, WORKSPACE_SIDEBAR_BORDER_OPACITY,
 };
 use crate::views::sidebar_order::relative_age;
@@ -927,14 +927,14 @@ impl Workspace {
                 "desktop-sidebar-new-project",
                 SIDEBAR_NEW_PROJECT_LABEL,
                 assets::FOLDER_PLUS_ICON_PATH,
-                |this, window, cx| this.open_project_picker(&OpenProjectPicker, window, cx),
+                |this, window, cx| this.open_palette_picker(PalettePickerPage::Project, window, cx),
                 cx,
             ))
             .child(self.sidebar_icon_button(
                 "desktop-sidebar-new-thread",
                 SIDEBAR_NEW_THREAD_LABEL,
                 assets::SQUARE_PEN_ICON_PATH,
-                |this, window, cx| this.new_thread(&super::NewThread, window, cx),
+                |this, window, cx| this.open_palette_picker(PalettePickerPage::Thread, window, cx),
                 cx,
             ))
     }
