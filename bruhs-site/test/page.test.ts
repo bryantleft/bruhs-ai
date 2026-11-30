@@ -2,21 +2,14 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 
-import { COMMANDS } from "../src/scripts/palette.js";
-
 // The built site: `npm test` runs `astro build` first.
 const PUBLIC = new URL("../dist/", import.meta.url);
 const html = readFileSync(new URL("index.html", PUBLIC), "utf8");
 const ids = new Set([...html.matchAll(/\sid="([^"]+)"/g)].map((match) => match[1]));
 
 describe("index.html", () => {
-  it("has an element or a page for every command-bar target", () => {
-    for (const command of COMMANDS) {
-      const found = command.target.startsWith("#")
-        ? ids.has(command.target.slice(1))
-        : existsSync(new URL(`.${command.target}.html`, PUBLIC));
-      assert.ok(found, `${command.id} jumps to ${command.target}, which doesn't exist`);
-    }
+  it("omits the command palette and its trigger", () => {
+    assert.doesNotMatch(html, /data-open-palette|palette-dialog/);
   });
 
   it("gives every Copy button an element to copy from", () => {

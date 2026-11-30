@@ -1,10 +1,4 @@
 const nav = document.querySelector(".nav");
-const viewport = window.visualViewport;
-if (viewport) {
-  const syncViewport = () => document.documentElement.style.setProperty("--visible-height", `${viewport.height}px`);
-  viewport.addEventListener("resize", syncViewport);
-  syncViewport();
-}
 
 if (nav instanceof HTMLElement) {
   new ResizeObserver(() => {

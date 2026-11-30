@@ -14,8 +14,6 @@ interface Props {
   fonts?: readonly string[];
   /** Highlights the matching nav and footer link. */
   current?: "home" | "download" | "changelog" | "privacy";
-  /** The ⌘K button needs the home page's script. */
-  palette?: boolean;
   noIndex?: boolean;
 }
 
@@ -27,7 +25,6 @@ const {
   ogDescription = description,
   fonts = ["Krypton", "Neon"],
   current,
-  palette = false,
   noIndex = false,
 } = Astro.props;
 const canonical = new URL(path, "https://bruhs.ai").href;
@@ -69,11 +66,6 @@ const here = (page: Props["current"]) => (page === current ? "page" : undefined)
         <div class="nav-actions">
           <a class="nav-link" href="/changelog" aria-current={here("changelog")}>Changelog</a>
           <a class="nav-link hide-sm" href="https://github.com/bryantleft/bruhs-ai"><Icon name="github" />GitHub</a>
-          {palette && (
-            <button class="btn btn-ghost hide-sm" type="button" data-open-palette aria-haspopup="dialog" aria-label="Jump to a section, ⌘K">
-              <kbd><span class="mod">⌘</span>K</kbd>
-            </button>
-          )}
           <a class="btn btn-primary" href="/download" aria-current={here("download")}>Download</a>
         </div>
       </div>
@@ -91,8 +83,6 @@ const here = (page: Props["current"]) => (page === current ? "page" : undefined)
         </nav>
       </div>
     </footer>
-
-    <slot name="after" />
   </body>
 </html>
 

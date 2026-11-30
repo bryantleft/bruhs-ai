@@ -8,7 +8,7 @@ for the head, nav and footer, three pages in `src/pages/`, plain modules in
 ```
 npm ci             # Node 22.23.4+
 npm run dev        # http://localhost:4321
-npm test           # builds dist/, then page, CSP, changelog and command-bar tests
+npm test           # builds dist/, then runs the site tests
 npm run typecheck
 ```
 
