@@ -23,19 +23,18 @@ pub struct DiffHit {
 
 /// Hits for `query` across `(id, text)` pairs, in source order.
 pub fn search_texts(query: &str, sources: &[(&str, &str)]) -> Vec<TextHit> {
-    if query.is_empty() {
+    let Some(needle) = CompiledNeedle::new(query) else {
         return Vec::new();
-    }
-    let needle = query.chars().collect::<Vec<_>>();
+    };
     let mut hits = Vec::new();
     for (id, text) in sources {
-        for (start, end) in spans(text, &needle) {
+        needle.find_in(text, |start, end| {
             hits.push(TextHit {
                 source_id: (*id).to_string(),
                 start,
                 end,
             });
-        }
+        });
     }
     hits
 }
@@ -45,29 +44,28 @@ pub fn search_texts(query: &str, sources: &[(&str, &str)]) -> Vec<TextHit> {
 /// `lines` is the flattened hunk text. Hidden unmodified lines are absent
 /// here, so they are not searched.
 pub fn search_diff(query: &str, files: &[(&str, &[&str])]) -> Vec<DiffHit> {
-    if query.is_empty() {
+    let Some(needle) = CompiledNeedle::new(query) else {
         return Vec::new();
-    }
-    let needle = query.chars().collect::<Vec<_>>();
+    };
     let mut hits = Vec::new();
     for (path, lines) in files {
-        for (start, end) in spans(path, &needle) {
+        needle.find_in(path, |start, end| {
             hits.push(DiffHit {
                 path: (*path).to_string(),
                 line: None,
                 start,
                 end,
             });
-        }
+        });
         for (line_index, line) in lines.iter().enumerate() {
-            for (start, end) in spans(line, &needle) {
+            needle.find_in(line, |start, end| {
                 hits.push(DiffHit {
                     path: (*path).to_string(),
                     line: Some(line_index),
                     start,
                     end,
                 });
-            }
+            });
         }
     }
     hits
@@ -86,33 +84,163 @@ pub fn cycle(len: usize, index: usize, forward: bool) -> usize {
     }
 }
 
-fn spans(text: &str, needle: &[char]) -> Vec<(usize, usize)> {
-    let haystack: Vec<char> = text.chars().collect();
-    if needle.is_empty() || needle.len() > haystack.len() {
-        return Vec::new();
+/// Lowercased expansion of one Unicode scalar (at most 3 chars in Unicode).
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct FoldedChar {
+    buf: [char; 3],
+    len: u8,
+}
+
+impl FoldedChar {
+    #[inline]
+    fn of(ch: char) -> Self {
+        if ch.is_ascii() {
+            return Self {
+                buf: [ch.to_ascii_lowercase(), '\0', '\0'],
+                len: 1,
+            };
+        }
+        let mut buf = ['\0'; 3];
+        let mut len = 0u8;
+        for c in ch.to_lowercase() {
+            let idx = usize::from(len);
+            if idx < buf.len() {
+                buf[idx] = c;
+                len += 1;
+            }
+        }
+        Self { buf, len }
     }
-    let mut out = Vec::new();
-    let mut i = 0;
-    while i + needle.len() <= haystack.len() {
-        let matched = haystack[i..i + needle.len()]
-            .iter()
-            .zip(needle)
-            .all(|(hay, needle_char)| same_letter(*hay, *needle_char));
-        if matched {
-            out.push((i, i + needle.len()));
-            i += needle.len();
+}
+
+/// Precompiled case-insensitive KMP matcher:
+/// - Pure ASCII needle + pure ASCII haystack runs zero-allocation SIMD
+///   `memchr2` skips combined with an O(N + M) KMP prefix table.
+/// - Any Unicode needle or haystack streams `text.chars()` through a KMP
+///   table over inline `FoldedChar` keys (zero haystack `Vec<char>` allocation).
+struct CompiledNeedle {
+    ascii: Option<AsciiNeedle>,
+    unicode: Vec<FoldedChar>,
+    unicode_lps: Vec<usize>,
+}
+
+struct AsciiNeedle {
+    lower: Vec<u8>,
+    lps: Vec<usize>,
+    first_lo: u8,
+    first_hi: u8,
+}
+
+fn build_lps<T: Eq>(pat: &[T]) -> Vec<usize> {
+    let mut lps = vec![0usize; pat.len()];
+    let mut len = 0usize;
+    let mut i = 1usize;
+    while i < pat.len() {
+        if pat[i] == pat[len] {
+            len += 1;
+            lps[i] = len;
+            i += 1;
+        } else if len != 0 {
+            len = lps[len - 1];
         } else {
+            lps[i] = 0;
             i += 1;
         }
     }
-    out
+    lps
 }
 
-fn same_letter(hay: char, needle: char) -> bool {
-    if hay.is_ascii() && needle.is_ascii() {
-        return hay.eq_ignore_ascii_case(&needle);
+impl CompiledNeedle {
+    fn new(query: &str) -> Option<Self> {
+        if query.is_empty() {
+            return None;
+        }
+        let unicode: Vec<FoldedChar> = query.chars().map(FoldedChar::of).collect();
+        let unicode_lps = build_lps(&unicode);
+        let ascii = query.is_ascii().then(|| {
+            let lower: Vec<u8> = query.bytes().map(|b| b.to_ascii_lowercase()).collect();
+            let lps = build_lps(&lower);
+            let first_lo = lower[0];
+            let first_hi = first_lo.to_ascii_uppercase();
+            AsciiNeedle {
+                lower,
+                lps,
+                first_lo,
+                first_hi,
+            }
+        });
+        Some(Self {
+            ascii,
+            unicode,
+            unicode_lps,
+        })
     }
-    hay == needle || hay.to_lowercase().eq(needle.to_lowercase())
+
+    fn find_in(&self, text: &str, mut on_hit: impl FnMut(usize, usize)) {
+        // When both needle and haystack are pure ASCII, no non-ASCII fold peers
+        // (such as Kelvin sign U+212A for 'k') can appear, and byte indices equal
+        // Unicode scalar indices.
+        if let Some(ascii) = &self.ascii {
+            if text.is_ascii() {
+                let bytes = text.as_bytes();
+                let m = ascii.lower.len();
+                if m > bytes.len() {
+                    return;
+                }
+                let mut i = 0usize;
+                let mut j = 0usize;
+                while i < bytes.len() {
+                    if j == 0 {
+                        let found = if ascii.first_lo == ascii.first_hi {
+                            memchr::memchr(ascii.first_lo, &bytes[i..])
+                        } else {
+                            memchr::memchr2(ascii.first_lo, ascii.first_hi, &bytes[i..])
+                        };
+                        let Some(rel) = found else {
+                            break;
+                        };
+                        i += rel;
+                        if i + m > bytes.len() {
+                            break;
+                        }
+                        if m == 1 {
+                            on_hit(i, i + 1);
+                            i += 1;
+                        } else {
+                            i += 1;
+                            j = 1;
+                        }
+                    } else if bytes[i].to_ascii_lowercase() == ascii.lower[j] {
+                        i += 1;
+                        j += 1;
+                        if j == m {
+                            on_hit(i - m, i);
+                            j = 0;
+                        }
+                    } else {
+                        j = ascii.lps[j - 1];
+                    }
+                }
+                return;
+            }
+        }
+
+        let m = self.unicode.len();
+        let mut j = 0usize;
+        for (scalar_idx, ch) in text.chars().enumerate() {
+            let folded = FoldedChar::of(ch);
+            while j > 0 && folded != self.unicode[j] {
+                j = self.unicode_lps[j - 1];
+            }
+            if folded == self.unicode[j] {
+                j += 1;
+                if j == m {
+                    on_hit(scalar_idx + 1 - m, scalar_idx + 1);
+                    j = 0;
+                }
+            }
+        }
+    }
 }
 
 #[cfg(test)]

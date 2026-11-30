@@ -31,6 +31,9 @@ base64 = "0.22"
 # Case-insensitive ASCII scans of workspace reads (`workspace_bridge::query`).
 memchr = "2"
 
+[dev-dependencies]
+proptest = { workspace = true }
+
 [[bench]]
 name = "search"
 harness = false
@@ -65,4 +68,8 @@ harness = false
 
 [[bench]]
 name = "inbox_browse"
+harness = false
+
+[[bench]]
+name = "hotpaths"
 harness = false

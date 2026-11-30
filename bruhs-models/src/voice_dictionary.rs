@@ -102,23 +102,75 @@ impl VoiceDictionary {
         if spellings.is_empty() {
             return text.to_owned();
         }
-        let mut words: Vec<(&str, &str)> = spellings
-            .iter()
-            .map(|(spelling, &term)| (spelling.as_str(), term))
-            .collect();
-        words.sort_by_key(|(s, _)| std::cmp::Reverse(s.len()));
+        // Index spellings by their first lowercased character so each word
+        // boundary checks only candidates sharing that leading character.
+        let mut ascii_buckets: [Vec<(&str, &str, bool)>; 128] = std::array::from_fn(|_| Vec::new());
+        let mut unicode_buckets: BTreeMap<char, Vec<(&str, &str, bool)>> = BTreeMap::new();
+        for (spelling, &term) in &spellings {
+            let s = spelling.as_str();
+            let Some(first) = s.chars().next() else {
+                continue;
+            };
+            let entry = (s, term, s.is_ascii());
+            if let Ok(byte) = u8::try_from(first) {
+                if byte < 128 {
+                    ascii_buckets[usize::from(byte)].push(entry);
+                } else {
+                    unicode_buckets.entry(first).or_default().push(entry);
+                }
+            } else {
+                unicode_buckets.entry(first).or_default().push(entry);
+            }
+        }
+        for bucket in &mut ascii_buckets {
+            bucket.sort_by_key(|(s, _, _)| std::cmp::Reverse(s.len()));
+        }
+        for bucket in unicode_buckets.values_mut() {
+            bucket.sort_by_key(|(s, _, _)| std::cmp::Reverse(s.len()));
+        }
         let mut out = String::with_capacity(text.len());
         let mut pos = 0usize;
         let mut prev_is_word = false;
         while pos < text.len() {
+            let Some(ch) = text[pos..].chars().next() else {
+                break;
+            };
             if !prev_is_word {
+                let first_lower = if ch.is_ascii() {
+                    Some(ch.to_ascii_lowercase())
+                } else {
+                    ch.to_lowercase().next()
+                };
+                let candidates = first_lower.and_then(|first| {
+                    if let Ok(byte) = u8::try_from(first) {
+                        if byte < 128 {
+                            let bucket = &ascii_buckets[usize::from(byte)];
+                            return (!bucket.is_empty()).then_some(bucket.as_slice());
+                        }
+                    }
+                    unicode_buckets.get(&first).map(Vec::as_slice)
+                });
                 let mut matched = None;
-                for &(needle, replacement) in &words {
-                    if let Some(len) = match_ci_prefix(&text[pos..], needle) {
-                        let end = pos + len;
-                        if !text[end..].chars().next().is_some_and(is_word_char) {
-                            matched = Some((end, replacement));
-                            break;
+                if let Some(bucket) = candidates {
+                    let rest = &text[pos..];
+                    let rest_bytes = rest.as_bytes();
+                    for &(needle, replacement, needle_ascii) in bucket {
+                        let len = if needle_ascii
+                            && rest_bytes.len() >= needle.len()
+                            && rest_bytes[..needle.len()].is_ascii()
+                        {
+                            rest_bytes[..needle.len()]
+                                .eq_ignore_ascii_case(needle.as_bytes())
+                                .then_some(needle.len())
+                        } else {
+                            match_ci_prefix(rest, needle)
+                        };
+                        if let Some(len) = len {
+                            let end = pos + len;
+                            if !text[end..].chars().next().is_some_and(is_word_char) {
+                                matched = Some((end, replacement));
+                                break;
+                            }
                         }
                     }
                 }
@@ -129,9 +181,6 @@ impl VoiceDictionary {
                     continue;
                 }
             }
-            let Some(ch) = text[pos..].chars().next() else {
-                break;
-            };
             out.push(ch);
             prev_is_word = is_word_char(ch);
             pos += ch.len_utf8();
@@ -150,7 +199,8 @@ fn match_ci_prefix(text: &str, needle_lower: &str) -> Option<usize> {
     let mut target = needle_lower.chars();
     let mut next_target = target.next()?;
     for (idx, ch) in text.char_indices() {
-        for lc in ch.to_lowercase() {
+        let mut lcs = ch.to_lowercase();
+        while let Some(lc) = lcs.next() {
             if lc != next_target {
                 return None;
             }
@@ -158,10 +208,7 @@ fn match_ci_prefix(text: &str, needle_lower: &str) -> Option<usize> {
                 Some(n) => next_target = n,
                 None => {
                     // Ensure the lowercased expansion of `ch` has no extra trailing chars.
-                    let mut check = ch.to_lowercase();
-                    let consumed = check.by_ref().position(|c| c == lc).unwrap_or(0);
-                    let remaining = ch.to_lowercase().skip(consumed + 1).count();
-                    return (remaining == 0).then_some(idx + ch.len_utf8());
+                    return lcs.next().is_none().then_some(idx + ch.len_utf8());
                 }
             }
         }

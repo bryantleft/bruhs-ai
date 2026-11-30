@@ -109,38 +109,83 @@ fn added(new_no: usize, text: &str) -> DiffLine {
     }
 }
 
+/// Maximum edit distance attempted by Myers O(ND) before falling back to the
+/// bounded DP table or pairwise walk.
+const MAX_MYERS_D: usize = 2_048;
+
 /// Longest-common-subsequence line diff. Shared lines become `Context`,
 /// everything else `Remove`/`Add` with 1-based line numbers on each side.
 pub fn lcs_diff(old: &str, new: &str) -> Vec<DiffLine> {
     let a = split_lines(old);
     let b = split_lines(new);
-    let (n, m) = (a.len(), b.len());
+    let (total_a, total_b) = (a.len(), b.len());
 
-    if n.saturating_mul(m) > MAX_LCS_CELLS {
-        return pairwise(&a, &b);
-    }
+    // Trim shared prefix and suffix first: unchanged files and local edits in
+    // large files collapse to O(n + m) without allocating any DP/Myers state.
+    let prefix = a.iter().zip(&b).take_while(|(x, y)| x == y).count();
+    let (a_rest, b_rest) = (&a[prefix..], &b[prefix..]);
+    let suffix = a_rest
+        .iter()
+        .rev()
+        .zip(b_rest.iter().rev())
+        .take_while(|(x, y)| x == y)
+        .count();
 
-    // The LCS walk always emits an equal prefix as context. Keep it out of
-    // the quadratic table, especially for unchanged files and appended output.
-    let prefix = a.iter().zip(&b).take_while(|(a, b)| a == b).count();
-    let mut out = Vec::with_capacity(n.max(m));
+    let a_mid = &a_rest[..a_rest.len() - suffix];
+    let b_mid = &b_rest[..b_rest.len() - suffix];
+    let (n, m) = (a_mid.len(), b_mid.len());
+
+    let mut out = Vec::with_capacity(total_a.max(total_b));
     out.extend(
         a[..prefix]
             .iter()
             .enumerate()
             .map(|(index, text)| context(index + 1, index + 1, text)),
     );
-    let (a, b) = (&a[prefix..], &b[prefix..]);
-    let (n, m) = (a.len(), b.len());
 
-    // dp[i][j] = LCS length of a[i..] and b[j..]
-    let mut dp = vec![vec![0usize; m + 1]; n + 1];
+    if n == 0 {
+        for (idx, text) in b_mid.iter().enumerate() {
+            out.push(added(prefix + idx + 1, text));
+        }
+    } else if m == 0 {
+        for (idx, text) in a_mid.iter().enumerate() {
+            out.push(removed(prefix + idx + 1, text));
+        }
+    } else if n.saturating_mul(m) <= 16_384 {
+        lcs_dp_flat(a_mid, b_mid, prefix, &mut out);
+    } else if !myers_diff(a_mid, b_mid, prefix, &mut out) {
+        if n.saturating_mul(m) <= MAX_LCS_CELLS {
+            lcs_dp_flat(a_mid, b_mid, prefix, &mut out);
+        } else {
+            pairwise_into(a_mid, b_mid, prefix, &mut out);
+        }
+    }
+
+    let suffix_old_start = total_a - suffix;
+    let suffix_new_start = total_b - suffix;
+    for idx in 0..suffix {
+        out.push(context(
+            suffix_old_start + idx + 1,
+            suffix_new_start + idx + 1,
+            a[suffix_old_start + idx],
+        ));
+    }
+    out
+}
+
+/// Exact LCS via a single contiguous `Vec<u32>` table (1 allocation, L1/L2 friendly).
+fn lcs_dp_flat(a: &[&str], b: &[&str], prefix: usize, out: &mut Vec<DiffLine>) {
+    let (n, m) = (a.len(), b.len());
+    let stride = m + 1;
+    let mut dp = vec![0u32; (n + 1) * stride];
     for i in (0..n).rev() {
+        let row = i * stride;
+        let next_row = (i + 1) * stride;
         for j in (0..m).rev() {
-            dp[i][j] = if a[i] == b[j] {
-                dp[i + 1][j + 1] + 1
+            dp[row + j] = if a[i] == b[j] {
+                dp[next_row + j + 1] + 1
             } else {
-                dp[i + 1][j].max(dp[i][j + 1])
+                dp[next_row + j].max(dp[row + j + 1])
             };
         }
     }
@@ -154,7 +199,7 @@ pub fn lcs_diff(old: &str, new: &str) -> Vec<DiffLine> {
             out.push(context(old_no, new_no, a[i]));
             i += 1;
             j += 1;
-        } else if dp[i + 1][j] >= dp[i][j + 1] {
+        } else if dp[(i + 1) * stride + j] >= dp[i * stride + j + 1] {
             old_no += 1;
             out.push(removed(old_no, a[i]));
             i += 1;
@@ -174,25 +219,106 @@ pub fn lcs_diff(old: &str, new: &str) -> Vec<DiffLine> {
         out.push(added(new_no, b[j]));
         j += 1;
     }
-    out
 }
 
-fn pairwise(a: &[&str], b: &[&str]) -> Vec<DiffLine> {
-    let mut out = Vec::new();
+/// Optimal shortest-edit-script diff using Eugene Myers' O((N+M)D) algorithm.
+/// Returns `false` if edit distance exceeds `MAX_MYERS_D` without mutating `out`.
+fn myers_diff(a: &[&str], b: &[&str], prefix: usize, out: &mut Vec<DiffLine>) -> bool {
+    let (n, m) = (a.len(), b.len());
+    let max_d = (n + m).min(MAX_MYERS_D);
+    let offset = max_d;
+    let mut v = vec![0usize; 2 * max_d + 1];
+    let mut trace: Vec<Vec<usize>> = Vec::new();
+    let mut found_d = None;
+
+    'outer: for d in 0..=max_d {
+        let low = offset - d;
+        let high = offset + d;
+        let mut diag = low;
+        while diag <= high {
+            let mut x = if d == 0 {
+                0
+            } else if diag == low || (diag != high && v[diag - 1] < v[diag + 1]) {
+                v[diag + 1]
+            } else {
+                v[diag - 1] + 1
+            };
+            let mut y = (x + offset).saturating_sub(diag);
+            while x < n && y < m && a[x] == b[y] {
+                x += 1;
+                y += 1;
+            }
+            v[diag] = x;
+            if x >= n && y >= m {
+                trace.push(v[low..=high].to_vec());
+                found_d = Some(d);
+                break 'outer;
+            }
+            diag += 2;
+        }
+        trace.push(v[low..=high].to_vec());
+    }
+
+    let Some(found_d) = found_d else {
+        return false;
+    };
+
+    let mut rev_ops: Vec<DiffLine> = Vec::with_capacity(n.max(m) + found_d);
+    let (mut x, mut y) = (n, m);
+    for d in (1..=found_d).rev() {
+        let prev = &trace[d - 1];
+        let prev_base = offset - (d - 1);
+        let low = offset - d;
+        let high = offset + d;
+        let diag = offset + x - y;
+        let prev_diag = if diag == low
+            || (diag != high && prev[diag - 1 - prev_base] < prev[diag + 1 - prev_base])
+        {
+            diag + 1
+        } else {
+            diag - 1
+        };
+        let prev_x = prev[prev_diag - prev_base];
+        let prev_y = (prev_x + offset).saturating_sub(prev_diag);
+        while x > prev_x && y > prev_y {
+            rev_ops.push(context(prefix + x, prefix + y, a[x - 1]));
+            x -= 1;
+            y -= 1;
+        }
+        if x > prev_x {
+            rev_ops.push(removed(prefix + x, a[x - 1]));
+            x -= 1;
+        } else {
+            rev_ops.push(added(prefix + y, b[y - 1]));
+            y -= 1;
+        }
+    }
+    while x > 0 && y > 0 {
+        rev_ops.push(context(prefix + x, prefix + y, a[x - 1]));
+        x -= 1;
+        y -= 1;
+    }
+    rev_ops.reverse();
+    out.extend(rev_ops);
+    true
+}
+
+fn pairwise_into(a: &[&str], b: &[&str], prefix: usize, out: &mut Vec<DiffLine>) {
     for idx in 0..a.len().max(b.len()) {
         match (a.get(idx), b.get(idx)) {
-            (Some(x), Some(y)) if x == y => out.push(context(idx + 1, idx + 1, x)),
+            (Some(x), Some(y)) if x == y => {
+                out.push(context(prefix + idx + 1, prefix + idx + 1, x))
+            }
             (x, y) => {
                 if let Some(x) = x {
-                    out.push(removed(idx + 1, x));
+                    out.push(removed(prefix + idx + 1, x));
                 }
                 if let Some(y) = y {
-                    out.push(added(idx + 1, y));
+                    out.push(added(prefix + idx + 1, y));
                 }
             }
         }
     }
-    out
 }
 
 pub fn stats(lines: &[DiffLine]) -> DiffStats {
@@ -522,8 +648,28 @@ mod tests {
         let old = "a\n".repeat(2_001);
         let new = format!("b\n{}", "a\n".repeat(2_000));
         let d = lcs_diff(&old, &new);
-        // Pairwise: line 1 differs, the rest line up.
+        // Line 1 differs, the rest line up.
         assert_eq!(&kinds(&d)[..3], "-+ ");
+    }
+
+    #[test]
+    fn oversized_high_distance_inputs_use_pairwise_fallback() {
+        let old = (0..2_050)
+            .map(|i| format!("old-{i}"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let new = (0..2_050)
+            .map(|i| format!("new-{i}"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let d = lcs_diff(&old, &new);
+        assert_eq!(
+            stats(&d),
+            DiffStats {
+                additions: 2_050,
+                deletions: 2_050
+            }
+        );
     }
 
     const RAW: &str = "diff --git a/src/a.rs b/src/a.rs\nindex 1..2 100644\n--- a/src/a.rs\n+++ b/src/a.rs\n@@ -1,3 +1,4 @@\n fn main() {\n-    old();\n+    new();\n+    more();\n }\n@@ -12,2 +13,2 @@ fn x()\n a\n b\ndiff --git a/img.png b/img.png\nBinary files a/img.png and b/img.png differ\ndiff --git a/new.txt b/new.txt\nnew file mode 100644\n--- /dev/null\n+++ b/new.txt\n@@ -0,0 +1,2 @@\n+hello\n+world\n";

@@ -188,18 +188,34 @@ pub fn path_glob(pattern: &str, path: &str) -> bool {
     segments_match(&patterns, &segments)
 }
 
+/// Iterative two-pointer segment matching: linear in pattern + path length
+/// even with repeated `**` wildcards (avoids exponential backtracking).
 fn segments_match(patterns: &[&str], segments: &[&str]) -> bool {
-    match patterns.split_first() {
-        None => segments.is_empty(),
-        Some((&"**", rest)) => (0..=segments.len()).any(|skip| {
-            segments
-                .get(skip..)
-                .is_some_and(|tail| segments_match(rest, tail))
-        }),
-        Some((first, rest)) => segments.split_first().is_some_and(|(segment, tail)| {
-            segment_match(first.as_bytes(), segment.as_bytes()) && segments_match(rest, tail)
-        }),
+    let (mut p, mut s) = (0usize, 0usize);
+    let mut star: Option<(usize, usize)> = None;
+    while s < segments.len() {
+        match patterns.get(p) {
+            Some(&"**") => {
+                star = Some((p, s));
+                p += 1;
+            }
+            Some(pat) if segment_match(pat.as_bytes(), segments[s].as_bytes()) => {
+                p += 1;
+                s += 1;
+            }
+            _ => match star {
+                Some((star_p, star_s)) => {
+                    p = star_p + 1;
+                    s = star_s + 1;
+                    star = Some((star_p, star_s + 1));
+                }
+                None => return false,
+            },
+        }
     }
+    patterns
+        .get(p..)
+        .is_some_and(|rest| rest.iter().all(|pat| *pat == "**"))
 }
 
 /// `*` within one segment, iteratively: on a mismatch, the last `*` takes
