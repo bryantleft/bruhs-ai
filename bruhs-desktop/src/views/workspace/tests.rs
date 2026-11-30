@@ -2532,6 +2532,7 @@ fn desktop_workspace_sidebar_controls_and_cards_should_match_web_flow(
     assert_rendered_bounds(cx, "desktop-workspace-navigation");
     let brand = rendered_bounds(cx, "desktop-sidebar-header");
     let navigation = rendered_bounds(cx, "desktop-workspace-navigation");
+    let palette = rendered_bounds(cx, "desktop-sidebar-command-palette");
     assert_eq!(brand.top(), navigation.top());
     assert_eq!(brand.center().y, navigation.center().y);
     // No Threads tab: the active card (and ⌘K) return to the conversation.
@@ -2544,6 +2545,8 @@ fn desktop_workspace_sidebar_controls_and_cards_should_match_web_flow(
     let search = rendered_bounds(cx, "desktop-sidebar-search");
     let new_project = rendered_bounds(cx, "desktop-sidebar-new-project");
     let new_thread = rendered_bounds(cx, "desktop-sidebar-new-thread");
+    assert_eq!(palette.center().x, new_thread.center().x);
+    assert_eq!(palette.size, new_thread.size);
     assert_eq!(
         search.center().y,
         new_project.center().y,
@@ -4728,18 +4731,14 @@ fn desktop_palette_should_reopen_by_keyboard_after_escape_and_navigation(
         theme::apply_bruhs_theme(cx);
         cx.set_global(DesktopState::new().expect("desktop state should initialize"));
     });
-    let workspace_cell = Rc::new(RefCell::new(None));
-    let workspace_for_window = workspace_cell.clone();
     let (_root, cx) = cx.add_window_view(|window, cx| {
         let workspace = cx.new(|cx| Workspace::new(window, cx));
-        *workspace_for_window.borrow_mut() = Some(workspace.clone());
         bruhs_ui::Root::new(workspace, window, cx)
     });
-    let workspace = workspace_cell.borrow().clone().unwrap();
-    workspace.update_in(cx, |workspace, window, cx| {
-        workspace.focus_command_bar(&FocusCommandBar, window, cx);
-    });
     cx.run_until_parked();
+    click_debug_selector(cx, "desktop-sidebar-command-palette");
+    cx.run_until_parked();
+    assert_rendered_bounds(cx, "desktop-command-bar");
     cx.simulate_keystrokes("escape");
     cx.run_until_parked();
     assert_no_rendered_bounds(cx, "desktop-command-bar");

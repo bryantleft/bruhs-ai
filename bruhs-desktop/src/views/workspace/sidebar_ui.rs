@@ -31,9 +31,9 @@ pub(super) struct SidebarRename {
 
 use super::project_art::ProjectMark;
 use super::{
-    element_key, is_web_button_activation_key, provider_mark, redraw_on_edit, threads_ui,
-    DesktopThread, KeyDownEvent, OpenProjectPicker, OpenSettings, SidebarSection, Workspace,
-    WORKSPACE_SIDEBAR_BORDER_OPACITY,
+    element_key, is_web_button_activation_key, keybindings_ui, provider_mark, redraw_on_edit,
+    threads_ui, DesktopThread, FocusCommandBar, KeyDownEvent, OpenProjectPicker, OpenSettings,
+    SidebarSection, Workspace, WORKSPACE_SIDEBAR_BORDER_OPACITY,
 };
 use crate::views::sidebar_order::relative_age;
 use crate::{assets, theme};
@@ -45,6 +45,7 @@ use bruhs_models::logic::sidebar::{
 use bruhs_models::num::ToIntSaturating;
 use bruhs_models::{AppView, EpochMs};
 use bruhs_ui::press::on_press_view;
+use bruhs_ui::tooltip::Tooltip;
 
 /// Shared app drawer width.
 pub const SIDEBAR_WIDTH_PX: f32 = 248.0;
@@ -802,7 +803,8 @@ impl Workspace {
             .id("sidebar-header")
             .debug_selector(|| "desktop-sidebar-header".to_string())
             .h(px(SIDEBAR_BRAND_ROW_HEIGHT_PX))
-            .px_4()
+            .pl_4()
+            .pr(px(SIDEBAR_CONTROLS_X_PADDING_PX))
             .flex()
             .items_center()
             .gap(px(SIDEBAR_HEADER_GAP_PX))
@@ -816,22 +818,47 @@ impl Workspace {
                     .text_color(theme::rambutan_100())
                     .child(SIDEBAR_BRAND_LABEL),
             )
+            .child(self.render_command_palette_button(cx).ml_auto())
             .into_any_element()
+    }
+
+    fn render_command_palette_button(&self, cx: &Context<'_, Self>) -> Stateful<Div> {
+        let label = self
+            .keybindings
+            .iter()
+            .find(|rule| rule.command == "command.palette" && !rule.key.is_empty())
+            .map_or_else(
+                || "Command palette".to_owned(),
+                |rule| {
+                    format!(
+                        "Command palette ({})",
+                        keybindings_ui::shortcut_label(&rule.key)
+                    )
+                },
+            );
+        self.sidebar_icon_button(
+            "desktop-sidebar-command-palette",
+            label.clone(),
+            bruhs_ui::icons::COMMAND,
+            |this, window, cx| this.focus_command_bar(&FocusCommandBar, window, cx),
+            cx,
+        )
+        .aria_expanded(self.command_bar_visible())
+        .tooltip(move |window, cx| Tooltip::new(label.clone()).build(window, cx))
     }
 
     fn sidebar_icon_button(
         &self,
         id: &'static str,
-        label: &'static str,
+        label: impl Into<SharedString>,
         icon_path: &'static str,
-        size: f32,
         on_activate: impl Fn(&mut Self, &mut Window, &mut Context<'_, Self>) + 'static,
         cx: &Context<'_, Self>,
-    ) -> AnyElement {
+    ) -> Stateful<Div> {
         div()
             .id(id)
             .debug_selector(move || id.to_string())
-            .size(px(size))
+            .size(px(SIDEBAR_ICON_BUTTON_PX))
             .rounded(px(SIDEBAR_RADIUS_GRAPE_PX))
             .flex()
             .items_center()
@@ -851,7 +878,6 @@ impl Workspace {
             .cursor_pointer()
             .map(|el| on_press_view(el, cx, on_activate))
             .child(icon(icon_path, SIDEBAR_ICON_PX, theme::rambutan_400()))
-            .into_any_element()
     }
 
     /// One row: search, then choose project folder and new thread.
@@ -901,7 +927,6 @@ impl Workspace {
                 "desktop-sidebar-new-project",
                 SIDEBAR_NEW_PROJECT_LABEL,
                 assets::FOLDER_PLUS_ICON_PATH,
-                SIDEBAR_ICON_BUTTON_PX,
                 |this, window, cx| this.open_project_picker(&OpenProjectPicker, window, cx),
                 cx,
             ))
@@ -909,7 +934,6 @@ impl Workspace {
                 "desktop-sidebar-new-thread",
                 SIDEBAR_NEW_THREAD_LABEL,
                 assets::SQUARE_PEN_ICON_PATH,
-                SIDEBAR_ICON_BUTTON_PX,
                 |this, window, cx| this.new_thread(&super::NewThread, window, cx),
                 cx,
             ))

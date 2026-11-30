@@ -15,10 +15,11 @@ use crate::components::provider::{provider_agent_label_for_model, provider_logo_
 use crate::format::relative_time;
 use crate::state::{
     activate_thread, apply_drag, effect_for, groups_for, instructions_text, new_thread_in_context,
-    set_settled, snooze_until, thread_facts, titled, wake, ActiveView, AppView, ComposerDraft,
-    Drafts, PendingPermissions, PendingPermissionsSignal, SetActiveView, SetProjectPickerOpen,
-    SetSidebarOpen, ShelfClock, SidebarChrome, SidebarUndo, Thread, TitleInstructionsSignal, Turns,
-    UndoEntry, UndoRestore, UnreadThreads,
+    set_settled, snooze_until, thread_facts, titled, wake, ActiveView, AppView, CommandBarOpen,
+    ComposerDraft, Drafts, KeybindingsSignal, PendingPermissions, PendingPermissionsSignal,
+    SetActiveView, SetCommandBarOpen, SetProjectPickerOpen, SetSidebarOpen, ShelfClock,
+    SidebarChrome, SidebarUndo, Thread, TitleInstructionsSignal, Turns, UndoEntry, UndoRestore,
+    UnreadThreads,
 };
 use crate::ui::{
     BrandMark, Button, ButtonSize, ButtonVariant, DateTimePicker, Dropdown, DropdownOption, Icon,
@@ -1587,6 +1588,29 @@ pub fn Sidebar() -> impl IntoView {
         .into_any()
     };
 
+    let CommandBarOpen(command_bar_open) = expect_context::<CommandBarOpen>();
+    let SetCommandBarOpen(set_command_bar_open) = expect_context::<SetCommandBarOpen>();
+    let KeybindingsSignal(keybindings) = expect_context::<KeybindingsSignal>();
+    let mac = super::shell::host_mod_is_command();
+    let palette_label = move || {
+        keybindings.with(|rules| {
+            rules
+                .iter()
+                .find(|rule| rule.command == "command.palette" && !rule.key.is_empty())
+                .map_or_else(
+                    || "Command palette".to_owned(),
+                    |rule| {
+                        let shortcut = match rule.key.as_str() {
+                            "mod+k" if mac => "⌘K",
+                            "mod+k" => "Ctrl+K",
+                            key => key,
+                        };
+                        format!("Command palette ({shortcut})")
+                    },
+                )
+        })
+    };
+
     view! {
         <nav
             aria-label="Threads"
@@ -1599,6 +1623,17 @@ pub fn Sidebar() -> impl IntoView {
                 <span aria-hidden="true" class="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-longan-800/50"></span>
                 <img src="/bruhs.svg" alt="" aria-hidden="true" class="bruhs-brand-logo" />
                 <span class="text-label leading-none text-rambutan-100">"bruhs"</span>
+                <button
+                    type="button"
+                    aria-label=palette_label
+                    title=palette_label
+                    aria-expanded=move || command_bar_open.get().to_string()
+                    aria-haspopup="dialog"
+                    class="bruhs-control ml-auto inline-flex size-control shrink-0 items-center justify-center rounded-grape text-rambutan-400 hover:bg-longan-800/50 hover:text-rambutan-100 cursor-pointer"
+                    on:click=move |_| set_command_bar_open.update(|open| *open = !*open)
+                >
+                    <Icon name="command" size=16 />
+                </button>
             </div>
 
             // One control row: search, then choose project folder and new

@@ -27,6 +27,7 @@ pub const CIRCLE_ALERT: &str = "icons/circle-alert.svg";
 pub const CLIPBOARD_LIST: &str = "icons/clipboard-list.svg";
 pub const CLOCK: &str = "icons/clock.svg";
 pub const CLOSE: &str = "icons/x.svg";
+pub const COMMAND: &str = "icons/command.svg";
 pub const COPY: &str = "icons/copy.svg";
 pub const DOWNLOAD: &str = "icons/download.svg";
 pub const ELLIPSIS: &str = "icons/ellipsis.svg";
@@ -101,6 +102,7 @@ const CIRCLE_ALERT_SVG: &[u8] = br#"<svg width="24" height="24" viewBox="0 0 24 
 const CLIPBOARD_LIST_SVG: &[u8] = br#"<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg"><rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M12 11h4"/><path d="M12 16h4"/><path d="M8 11h.01"/><path d="M8 16h.01"/></svg>"#;
 const CLOCK_SVG: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></svg>"#;
 const CLOSE_SVG: &[u8] = br#"<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>"#;
+const COMMAND_SVG: &[u8] = br#"<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg"><path d="M18 9a3 3 0 1 0-3-3v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3V6a3 3 0 1 0-3 3z"/></svg>"#;
 const COPY_SVG: &[u8] = br#"<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>"#;
 const DOWNLOAD_SVG: &[u8] = br#"<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>"#;
 const ELLIPSIS_SVG: &[u8] = br#"<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg>"#;
@@ -194,6 +196,7 @@ pub const ALL_PATHS: &[&str] = &[
     CLIPBOARD_LIST,
     CLOCK,
     CLOSE,
+    COMMAND,
     COPY,
     DOWNLOAD,
     ELLIPSIS,
@@ -276,6 +279,7 @@ pub fn load(path: &str) -> Option<&'static [u8]> {
         CLIPBOARD_LIST => Some(CLIPBOARD_LIST_SVG),
         CLOCK => Some(CLOCK_SVG),
         CLOSE => Some(CLOSE_SVG),
+        COMMAND => Some(COMMAND_SVG),
         COPY => Some(COPY_SVG),
         DOWNLOAD => Some(DOWNLOAD_SVG),
         ELLIPSIS => Some(ELLIPSIS_SVG),
