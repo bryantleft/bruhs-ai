@@ -987,26 +987,38 @@ impl Workspace {
                     })
                     .vertical_scrollbar(&self.project_picker_scroll),
             )
-            .child(palette_footer(
-                div().child("Click to browse, double click to select"),
-                if self.has_palette_back() {
-                    self.palette_back_button("desktop-project-cancel", cx)
-                } else {
-                    on_press_view(
-                        div()
-                            .id("desktop-project-cancel")
-                            .debug_selector(|| "desktop-project-cancel".into())
-                            .tab_index(0)
-                            .role(Role::Button)
-                            .aria_label("Close project picker")
-                            .cursor_pointer()
-                            .focus_visible(|el| el.text_color(theme::persimmon_400()))
-                            .child(palette_footer_hint("esc", "close")),
-                        cx,
-                        |this, window, cx| this.dismiss_palette_surface(window, cx),
-                    )
-                },
-            ))
+            .child(
+                palette_footer(
+                    div().child("Click to browse, double click to select"),
+                    if self.has_palette_back() {
+                        self.palette_back_button("desktop-project-cancel", cx)
+                    } else {
+                        on_press_view(
+                            div()
+                                .id("desktop-project-cancel")
+                                .debug_selector(|| "desktop-project-cancel".into())
+                                .tab_index(0)
+                                .role(Role::Button)
+                                .aria_label("Close project picker")
+                                .cursor_pointer()
+                                .focus_visible(|el| el.text_color(theme::persimmon_400()))
+                                .child(palette_footer_hint("esc", "close")),
+                            cx,
+                            |this, window, cx| this.dismiss_palette_surface(window, cx),
+                        )
+                    },
+                )
+                .when(!self.has_palette_back(), |footer| {
+                    footer
+                        .px(px(PROJECT_PICKER_FOOTER_X_PADDING_PX))
+                        .py(px(PROJECT_PICKER_FOOTER_Y_PADDING_PX))
+                        .gap(px(PROJECT_PICKER_FOOTER_GAP_PX))
+                        .text_size(px(PROJECT_PICKER_FOOTER_TEXT_SIZE_PX))
+                        .border_color(
+                            theme::longan_800().opacity(PROJECT_PICKER_FOOTER_BORDER_OPACITY),
+                        )
+                }),
+            )
             .child(self.render_modal_focus_sentinel()),
         )
         .into_any_element()
