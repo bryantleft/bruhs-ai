@@ -28,7 +28,7 @@
 //! only point at which its height — driven by its content — is known.
 
 use gpui::{canvas, Bounds, IntoElement, Pixels, Styled, Window};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 /// Matches the web scrim's `backdrop-blur-sm`, a 4px Gaussian.
@@ -170,6 +170,7 @@ fn ring(overlay: Rect, dialog: Rect) -> [Rect; 4] {
 pub struct BlurScrimHandle {
     state: Rc<RefCell<State>>,
     clear_bounds: Rc<RefCell<Option<Bounds<Pixels>>>>,
+    suppressed: Rc<Cell<bool>>,
 }
 
 /// A window that cannot blur says so once, not once per frame.
@@ -184,6 +185,9 @@ enum State {
 impl BlurScrimHandle {
     /// Blur the window everywhere except `dialog`.
     fn show(&self, window: &mut Window, dialog: Bounds<Pixels>, top: Pixels, bottom: Pixels) {
+        if self.suppressed.get() {
+            return;
+        }
         *self.clear_bounds.borrow_mut() = Some(dialog);
         let mut state = self.state.borrow_mut();
         if matches!(*state, State::Unbuilt) {
@@ -214,6 +218,14 @@ impl BlurScrimHandle {
         if let Err(err) = scrim.show(layout, overlay.height) {
             tracing::warn!("no backdrop blur: {err}");
             *state = State::Unavailable;
+        }
+    }
+
+    /// Suspend native blur while an unblurred overlay covers a blurred dialog.
+    pub fn set_suppressed(&self, suppressed: bool) {
+        self.suppressed.set(suppressed);
+        if suppressed {
+            self.hide();
         }
     }
 

@@ -456,17 +456,34 @@ fn the_project_picker_opens_over_a_form_and_escape_closes_both(cx: &mut TestAppC
     });
 }
 
-/// Both layers draw: the form under the bar.
 #[gpui::test]
-fn both_layers_render(cx: &mut TestAppContext) {
+fn command_palette_suppresses_native_blur_over_a_form(cx: &mut TestAppContext) {
     let (workspace, cx) = workspace(cx);
+    workspace.update_in(cx, Workspace::open_task_create);
+    cx.run_until_parked();
+    let clear_bounds = workspace.read_with(cx, |workspace, _| {
+        workspace.blur_scrim.clear_bounds().expect("form blur")
+    });
+
     workspace.update_in(cx, |workspace, window, cx| {
-        workspace.open_task_create(window, cx);
         workspace.focus_command_bar(&super::FocusCommandBar, window, cx);
     });
     cx.run_until_parked();
     assert!(cx.debug_bounds("desktop-command-bar").is_some());
     assert!(cx.debug_bounds("desktop-task-create-dialog").is_some());
+    assert_eq!(
+        workspace.read_with(cx, |workspace, _| workspace.blur_scrim.clear_bounds()),
+        None
+    );
+
+    workspace.update_in(cx, |workspace, window, cx| {
+        workspace.focus_command_bar(&super::FocusCommandBar, window, cx);
+    });
+    cx.run_until_parked();
+    assert_eq!(
+        workspace.read_with(cx, |workspace, _| workspace.blur_scrim.clear_bounds()),
+        Some(clear_bounds)
+    );
 }
 
 #[gpui::test]

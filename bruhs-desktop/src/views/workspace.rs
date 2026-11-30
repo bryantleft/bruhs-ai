@@ -4226,6 +4226,8 @@ impl Render for Workspace {
                 }
             });
         }
+        // Keep a form behind the command palette from re-enabling native blur.
+        self.blur_scrim.set_suppressed(self.command_bar_visible());
         // Retain filters while the same dialog is open. On close, remove them
         // from the native layers so the Metal-backed workspace stays crisp.
         if self.top_layer.is_none() && self.overlay.is_none() {
