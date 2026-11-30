@@ -52,28 +52,46 @@ pub fn root() -> Result<PathBuf, String> {
     crate::git::worktrees_root().map_err(|error| error.to_string())
 }
 
-/// `path` with its nearest existing ancestor's symlinks resolved, so a
-/// folder that is gone still compares equal to its resolved form.
-pub fn resolve(path: &Path) -> PathBuf {
-    let mut existing = path;
-    loop {
+const MAX_SYMLINK_HOPS: u8 = 40;
+
+fn resolve_checked(path: &Path, links: u8) -> Option<PathBuf> {
+    if links > MAX_SYMLINK_HOPS || path.as_os_str().is_empty() {
+        return None;
+    }
+    for existing in path.ancestors() {
+        let rest = path.strip_prefix(existing).ok()?;
+        let join = |base: PathBuf| {
+            if rest.as_os_str().is_empty() {
+                base
+            } else {
+                base.join(rest)
+            }
+        };
         if let Ok(resolved) = std::fs::canonicalize(existing) {
-            // `join("")` would add a trailing separator.
-            return match path.strip_prefix(existing) {
-                Ok(rest) if !rest.as_os_str().is_empty() => resolved.join(rest),
-                _ => resolved,
-            };
+            return Some(join(resolved));
         }
-        match existing.parent() {
-            Some(parent) => existing = parent,
-            None => return path.to_path_buf(),
+        if let Ok(target) = std::fs::read_link(existing) {
+            let expanded = if target.is_absolute() {
+                target
+            } else {
+                existing.parent().unwrap_or(existing).join(target)
+            };
+            return resolve_checked(&join(expanded), links + 1);
         }
     }
+    Some(path.to_path_buf())
+}
+
+/// `path` with its nearest existing ancestor's symlinks (including dangling
+/// symlinks) resolved, so a folder that is gone still compares equal to its
+/// resolved form.
+pub fn resolve(path: &Path) -> PathBuf {
+    resolve_checked(path, 0).unwrap_or_else(|| path.to_path_buf())
 }
 
 /// `path` lies strictly inside `root`, as written and with symlinks of
-/// whatever part exists resolved, so only folders bruhs created are ever
-/// deleted or recreated.
+/// whatever part exists (including dangling symlinks) resolved, so only
+/// folders bruhs created are ever deleted or recreated.
 pub fn inside(root: &Path, path: &Path) -> bool {
     if !path.is_absolute()
         || path
@@ -85,7 +103,15 @@ pub fn inside(root: &Path, path: &Path) -> bool {
     let Ok(root) = std::fs::canonicalize(root) else {
         return false;
     };
-    let resolved = resolve(path);
+    let Some(resolved) = resolve_checked(path, 0) else {
+        return false;
+    };
+    if resolved
+        .components()
+        .any(|part| matches!(part, Component::ParentDir | Component::CurDir))
+    {
+        return false;
+    }
     resolved.starts_with(&root) && resolved != root
 }
 

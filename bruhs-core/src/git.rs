@@ -499,6 +499,9 @@ fn neutralizers_from_null_config(bytes: &[u8], include_transport: bool) -> Vec<S
                 "core.sshcommand" | "core.gitproxy" | "core.askpass" | "credential.helper" => {
                     overrides.insert(format!("{key}="));
                 }
+                _ if key.starts_with("credential.") && key.ends_with(".helper") => {
+                    overrides.insert(format!("{key}="));
+                }
                 _ if key.starts_with("remote.")
                     && (key.ends_with(".uploadpack") || key.ends_with(".receivepack")) =>
                 {
@@ -2535,5 +2538,13 @@ mod tests {
             !marker.exists(),
             "untrusted repository config or hook executed during Git operation"
         );
+    }
+
+    #[test]
+    fn neutralizers_override_subsection_credential_helpers() {
+        let raw = b"credential.https://example.com.helper\n!evil\0credential.helper\n!evil2\0";
+        let overrides = neutralizers_from_null_config(raw, true);
+        assert!(overrides.contains(&"credential.https://example.com.helper=".to_owned()));
+        assert!(overrides.contains(&"credential.helper=".to_owned()));
     }
 }

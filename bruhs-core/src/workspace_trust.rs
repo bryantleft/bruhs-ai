@@ -378,18 +378,23 @@ fn dangerous_git_config_keys(config_text: &str) -> Vec<String> {
         if line.is_empty() || line.starts_with('#') || line.starts_with(';') {
             continue;
         }
+        let mut remainder = line;
         if let Some(rest) = line.strip_prefix('[') {
-            if let Some(end) = rest.find(']') {
-                let header = rest[..end].trim();
-                section = header
-                    .split_whitespace()
-                    .next()
-                    .unwrap_or("")
-                    .to_ascii_lowercase();
+            let Some(end) = rest.find(']') else {
+                continue;
+            };
+            let header = rest[..end].trim();
+            section = header
+                .split(|c: char| c.is_whitespace() || c == '.')
+                .next()
+                .unwrap_or("")
+                .to_ascii_lowercase();
+            remainder = rest[end + 1..].trim();
+            if remainder.is_empty() || remainder.starts_with('#') || remainder.starts_with(';') {
+                continue;
             }
-            continue;
         }
-        let Some((key, value)) = line.split_once('=') else {
+        let Some((key, value)) = remainder.split_once('=') else {
             continue;
         };
         let key = key.trim().to_ascii_lowercase();
@@ -691,5 +696,20 @@ mod tests {
         std::os::unix::fs::symlink(&outside, repo.join(".mcp.json")).unwrap();
         let status = inspect_at(&store, &repo);
         assert!(status.risks.is_empty());
+    }
+
+    #[test]
+    fn dangerous_git_config_catches_legacy_dotted_and_inline_sections() {
+        for cfg in [
+            "[filter.evil]\n\tclean = evil\n",
+            "[diff.evil]\n\ttextconv = evil\n",
+            "[remote.origin]\n\tuploadpack = evil\n",
+            "[credential.https://example.com]\n\thelper = evil\n",
+            "[filter \"x\"] clean = evil\n",
+            "[core] sshCommand = evil\n",
+        ] {
+            let found = dangerous_git_config_keys(cfg);
+            assert!(!found.is_empty(), "expected risky keys for: {cfg:?}");
+        }
     }
 }

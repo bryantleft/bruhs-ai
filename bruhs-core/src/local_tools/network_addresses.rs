@@ -23,6 +23,27 @@ pub(super) struct OwnAddresses {
     cache: Mutex<Option<(Instant, Arc<HashSet<IpAddr>>)>>,
 }
 
+/// Canonical form of `ip`: unwraps both IPv4-mapped (`::ffff:a.b.c.d`) and
+/// deprecated IPv4-compatible (`::a.b.c.d`, excluding `::` and `::1`) IPv6
+/// addresses into their IPv4 equivalent so interface comparisons match every
+/// representation.
+pub(super) fn canonical_ip(ip: IpAddr) -> IpAddr {
+    match ip {
+        IpAddr::V6(v6) => {
+            if let Some(mapped) = v6.to_ipv4_mapped() {
+                return IpAddr::V4(mapped);
+            }
+            if !v6.is_loopback() && !v6.is_unspecified() {
+                if let Some(compat) = v6.to_ipv4() {
+                    return IpAddr::V4(compat);
+                }
+            }
+            IpAddr::V6(v6)
+        }
+        IpAddr::V4(v4) => IpAddr::V4(v4),
+    }
+}
+
 impl OwnAddresses {
     pub(super) fn new(
         read: impl Fn() -> io::Result<Vec<IpAddr>> + Send + Sync + 'static,
@@ -44,7 +65,7 @@ impl OwnAddresses {
     /// start instead of refusing only loopback.
     pub(super) fn primed(self) -> io::Result<Self> {
         let addresses = (self.read)()?;
-        let addresses = Arc::new(addresses.into_iter().map(|ip| ip.to_canonical()).collect());
+        let addresses = Arc::new(addresses.into_iter().map(canonical_ip).collect());
         *self
             .cache
             .lock()
@@ -52,10 +73,10 @@ impl OwnAddresses {
         Ok(self)
     }
 
-    /// Whether `ip` is one of this computer's addresses (an IPv4-mapped form
-    /// counts as its IPv4 address).
+    /// Whether `ip` is one of this computer's addresses (IPv4-mapped and
+    /// IPv4-compatible forms count as their IPv4 address).
     pub(super) fn contains(&self, ip: IpAddr) -> bool {
-        self.current().contains(&ip.to_canonical())
+        self.current().contains(&canonical_ip(ip))
     }
 
     fn current(&self) -> Arc<HashSet<IpAddr>> {
@@ -69,9 +90,7 @@ impl OwnAddresses {
             .map(|(_, addresses)| addresses.clone());
         let addresses = fresh.unwrap_or_else(|| {
             let addresses = match (self.read)() {
-                Ok(addresses) => {
-                    Arc::new(addresses.into_iter().map(|ip| ip.to_canonical()).collect())
-                }
+                Ok(addresses) => Arc::new(addresses.into_iter().map(canonical_ip).collect()),
                 Err(error) => {
                     tracing::warn!(%error, "network guard couldn't read interface addresses");
                     cache

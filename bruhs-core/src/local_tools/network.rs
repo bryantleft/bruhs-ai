@@ -320,9 +320,11 @@ pub(crate) fn is_this_computer(ip: IpAddr) -> bool {
         return true;
     }
     match addresses::interface_addresses() {
-        Ok(own) => own
-            .into_iter()
-            .any(|own| own.to_canonical() == ip.to_canonical()),
+        Ok(own) => {
+            let target = addresses::canonical_ip(ip);
+            own.into_iter()
+                .any(|own| addresses::canonical_ip(own) == target)
+        }
         Err(error) => {
             tracing::warn!(%error, "couldn't read this computer's interface addresses");
             false
@@ -340,10 +342,11 @@ pub(crate) fn interface_addresses() -> io::Result<Vec<IpAddr>> {
 /// [`is_this_computer`] against interface addresses already read: the
 /// guard's fixed rule, or one of `own`.
 pub(crate) fn is_this_computer_among(ip: IpAddr, own: &[IpAddr]) -> bool {
+    let target = addresses::canonical_ip(ip);
     local_address(ip)
         || own
             .iter()
-            .any(|own| own.to_canonical() == ip.to_canonical())
+            .any(|own| addresses::canonical_ip(*own) == target)
 }
 
 /// This computer's interface addresses, for tests outside the guard.

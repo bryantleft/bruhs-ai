@@ -823,6 +823,11 @@ async fn this_computers_interface_addresses_are_refused() {
     let refuse = this_computer(own);
     assert!(refuse("192.168.77.5", &[a("192.168.77.5:80")]));
     assert!(refuse("own.test", &[a("[::ffff:192.168.77.5]:80")]));
+    assert!(refuse("own.test", &[a("[::192.168.77.5]:80")]));
+    assert!(is_this_computer_among(
+        "::192.168.77.5".parse().unwrap(),
+        &["192.168.77.5".parse().unwrap()]
+    ));
     assert!(refuse("own.test", &[a("[fd00::5]:80")]));
     assert!(
         !refuse("printer.lan", &[a("192.168.77.6:80")]),

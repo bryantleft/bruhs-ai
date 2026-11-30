@@ -17,7 +17,7 @@ use bruhs_models::{
 };
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, HashSet},
     fs,
     io::{self, Write},
     path::Path,
@@ -462,8 +462,12 @@ pub fn seal_items(
     random: [u8; 23],
     key: &[u8; 32],
 ) -> Result<Vec<u8>, SecretError> {
+    let mut seen = HashSet::with_capacity(items.len());
     for item in items {
         check_item_ref(&item.service, &item.account)?;
+        if !seen.insert((item.service.as_str(), item.account.as_str())) {
+            return Err(SecretError::Invalid(KEYCHAIN_SET_UNREADABLE));
+        }
     }
     let set = SealedOut { items };
     let mut counter = Counter(0);
@@ -475,18 +479,19 @@ pub fn seal_items(
 }
 
 /// Open a set made by [`seal_items`]. A wrong key, another kind, a damaged
-/// blob or an item outside Bruhs' services (a seal key included) is
-/// `Invalid`, with fixed copy.
+/// blob, a duplicate `(service, account)`, or an item outside Bruhs' services
+/// (a seal key included) is `Invalid`, with fixed copy.
 pub fn unseal_items(blob: &[u8], key: &[u8; 32]) -> Result<Vec<KeychainItem>, SecretError> {
     let unreadable = || SecretError::Invalid(KEYCHAIN_SET_UNREADABLE);
     let plain = bruhs_backup::unseal(blob, &Key::from_bytes(*key)).map_err(|_| unreadable())?;
     let set: SealedIn = serde_json::from_slice(&plain).map_err(|_| unreadable())?;
-    if set
-        .items
-        .iter()
-        .any(|item| check_item_ref(&item.service, &item.account).is_err())
-    {
-        return Err(unreadable());
+    let mut seen = HashSet::with_capacity(set.items.len());
+    for item in &set.items {
+        if check_item_ref(&item.service, &item.account).is_err()
+            || !seen.insert((item.service.as_str(), item.account.as_str()))
+        {
+            return Err(unreadable());
+        }
     }
     Ok(set.items)
 }
@@ -532,3 +537,93 @@ pub fn forget_seal_key(store: &SecretStore, account: &str) -> Result<(), SecretE
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod security_proptests {
+    use super::*;
+    use proptest::prelude::*;
+
+    #[test]
+    fn seal_and_unseal_reject_duplicate_items_and_backup_service() {
+        let key = [0x42u8; 32];
+        let random = [0x11u8; 23];
+
+        let dup = vec![
+            KeychainItem {
+                service: CALENDAR_SERVICE.into(),
+                account: CALENDAR_ACCOUNT.into(),
+                value: Zeroizing::new("secret-a".into()),
+            },
+            KeychainItem {
+                service: CALENDAR_SERVICE.into(),
+                account: CALENDAR_ACCOUNT.into(),
+                value: Zeroizing::new("secret-b".into()),
+            },
+        ];
+        assert!(seal_items(&dup, random, &key).is_err());
+
+        // Even if a hostile blob contains duplicates encrypted under the right key,
+        // `unseal_items` must refuse it.
+        let hostile_json = format!(
+            r#"{{"items":[{{"service":"{CALENDAR_SERVICE}","account":"{CALENDAR_ACCOUNT}","value":"YWE="}},{{"service":"{CALENDAR_SERVICE}","account":"{CALENDAR_ACCOUNT}","value":"YmI="}}]}}"#
+        );
+        let hostile_blob =
+            bruhs_backup::seal(hostile_json.as_bytes(), &Key::from_bytes(key), random);
+        assert!(unseal_items(&hostile_blob, &key).is_err());
+
+        let seal_key_item = vec![KeychainItem {
+            service: BACKUP_SERVICE.into(),
+            account: "staged:0123456789abcdef0123456789abcdef".into(),
+            value: Zeroizing::new("raw-key".into()),
+        }];
+        assert!(seal_items(&seal_key_item, random, &key).is_err());
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig {
+            cases: 64,
+            failure_persistence: None,
+            ..ProptestConfig::default()
+        })]
+
+        #[test]
+        fn prop_seal_items_roundtrips_and_rejects_tampering(
+            values in prop::collection::vec(".{0,128}", 0..=4),
+            key in prop::array::uniform32(any::<u8>()),
+            random in prop::array::uniform23(any::<u8>()),
+            flip_seed in any::<usize>(),
+            flip_bit in 0u8..8u8,
+        ) {
+            let accounts: Vec<(&str, &str)> = std::iter::once((CALENDAR_SERVICE, CALENDAR_ACCOUNT))
+                .chain(
+                    ServiceProvider::ALL
+                        .iter()
+                        .map(|p| (CONNECTIONS_SERVICE, p.id())),
+                )
+                .collect();
+            let items: Vec<KeychainItem> = values
+                .iter()
+                .zip(accounts.iter())
+                .map(|(val, (service, account))| KeychainItem {
+                    service: (*service).into(),
+                    account: (*account).into(),
+                    value: Zeroizing::new(val.clone()),
+                })
+                .collect();
+
+            let sealed = seal_items(&items, random, &key).expect("seal valid items");
+            let opened = unseal_items(&sealed, &key).expect("unseal valid items");
+            prop_assert_eq!(opened.len(), items.len());
+            for (got, want) in opened.iter().zip(items.iter()) {
+                prop_assert_eq!(&got.service, &want.service);
+                prop_assert_eq!(&got.account, &want.account);
+                prop_assert_eq!(got.value.as_str(), want.value.as_str());
+            }
+
+            let mut tampered = sealed;
+            let idx = flip_seed % tampered.len();
+            tampered[idx] ^= 1u8 << flip_bit;
+            prop_assert!(unseal_items(&tampered, &key).is_err());
+        }
+    }
+}

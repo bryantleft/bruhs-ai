@@ -499,6 +499,7 @@ pub(crate) fn secret_strings(
         plain.push(value);
     }
     let mut encoded = vec![secret.token.clone()];
+    encoded.extend(secret.key.clone());
     if connector.auth == AppAuth::Basic {
         if let Some(email) = params.get("email") {
             let credentials = Zeroizing::new(format!("{email}:{}", secret.token.as_str()));

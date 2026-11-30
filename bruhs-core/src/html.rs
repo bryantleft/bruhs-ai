@@ -66,15 +66,28 @@ impl Document {
                 doc.push_text(current_parent(&stack), &decode_entities(&input[pos..lt]));
             }
 
-            // Comment `<!-- ... -->`
+            // Comment `<!-- ... -->` (including HTML5 abrupt `<!-->`, `<!--->` and `--!>`)
             if input[lt..].starts_with("<!--") {
-                let end = input[lt + 4..]
-                    .find("-->")
-                    .map_or(len, |off| lt + 4 + off + 3);
-                let body_end = if end >= lt + 7 && input[..end].ends_with("-->") {
-                    end - 3
-                } else {
-                    end
+                if input[lt..].starts_with("<!-->") {
+                    doc.alloc_child(current_parent(&stack), NodeKind::Comment(String::new()));
+                    pos = lt + 5;
+                    continue;
+                }
+                if input[lt..].starts_with("<!--->") {
+                    doc.alloc_child(current_parent(&stack), NodeKind::Comment(String::new()));
+                    pos = lt + 6;
+                    continue;
+                }
+                let tail = &input[lt + 4..];
+                let close = match (tail.find("-->"), tail.find("--!>")) {
+                    (Some(a), Some(b)) if b < a => Some((b, 4)),
+                    (Some(a), _) => Some((a, 3)),
+                    (None, Some(b)) => Some((b, 4)),
+                    (None, None) => None,
+                };
+                let (body_end, end) = match close {
+                    Some((off, close_len)) => (lt + 4 + off, lt + 4 + off + close_len),
+                    None => (len, len),
                 };
                 doc.alloc_child(
                     current_parent(&stack),

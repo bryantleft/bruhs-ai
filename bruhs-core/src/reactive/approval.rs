@@ -1161,30 +1161,57 @@ fn resolved_input(input: &Value) -> (Value, bool) {
 }
 
 /// The real path `path` names: symlinks resolved, including dangling ones,
-/// and for a path that doesn't exist yet its nearest existing ancestor.
+/// lexical `.`/`..` collapsed with POSIX symlink-before-`..` semantics, and
+/// its nearest existing ancestor canonicalized.
 pub(super) fn resolve(path: &Path, links: u8) -> Option<PathBuf> {
-    if links > MAX_LINKS {
+    if links > MAX_LINKS || path.as_os_str().is_empty() {
         return None;
     }
-    for ancestor in path.ancestors() {
-        let rest = path.strip_prefix(ancestor).ok()?;
-        let join = |base: PathBuf| {
-            if rest.as_os_str().is_empty() {
-                base
-            } else {
-                base.join(rest)
+    let abs = if path.is_absolute() {
+        path.to_path_buf()
+    } else {
+        std::env::current_dir().ok()?.join(path)
+    };
+    let mut cur = PathBuf::new();
+    let mut components = abs.components();
+    while let Some(comp) = components.next() {
+        match comp {
+            std::path::Component::Prefix(prefix) => cur.push(prefix.as_os_str()),
+            std::path::Component::RootDir => cur.push(comp.as_os_str()),
+            std::path::Component::CurDir => {}
+            std::path::Component::ParentDir => {
+                cur.pop();
             }
-        };
-        if let Ok(real) = std::fs::canonicalize(ancestor) {
-            return Some(join(real));
-        }
-        // A link whose target doesn't exist yet: a write would create the target.
-        if let Ok(target) = std::fs::read_link(ancestor) {
-            let base = ancestor.parent().unwrap_or(ancestor).join(target);
-            return resolve(&join(base), links + 1);
+            std::path::Component::Normal(part) => {
+                cur.push(part);
+                if let Ok(meta) = std::fs::symlink_metadata(&cur) {
+                    if meta.file_type().is_symlink() {
+                        let target = std::fs::read_link(&cur).ok()?;
+                        let mut expanded = if target.is_absolute() {
+                            target
+                        } else {
+                            cur.parent().unwrap_or(&cur).join(target)
+                        };
+                        for rest in components {
+                            expanded.push(rest.as_os_str());
+                        }
+                        return resolve(&expanded, links + 1);
+                    }
+                }
+            }
         }
     }
-    None
+    for ancestor in cur.ancestors() {
+        if let Ok(real) = std::fs::canonicalize(ancestor) {
+            let rest = cur.strip_prefix(ancestor).ok()?;
+            return Some(if rest.as_os_str().is_empty() {
+                real
+            } else {
+                real.join(rest)
+            });
+        }
+    }
+    Some(cur)
 }
 
 #[cfg(all(test, unix))]
@@ -1444,6 +1471,30 @@ mod tests {
         assert_eq!(
             private_file_refusal(&home, &roots, &project, "Read", &open),
             None
+        );
+
+        // Non-existent intermediate dir followed by `..` must collapse cleanly
+        // and still be denied when escaping into a private folder.
+        let escaped = work
+            .join("missing")
+            .join("..")
+            .join("..")
+            .join("..")
+            .join("..")
+            .join("..")
+            .join("core")
+            .join("backups")
+            .join("outgoing")
+            .join("x.bruhsbak");
+        assert_eq!(
+            private_file_refusal(
+                &home,
+                &roots,
+                &project,
+                "Read",
+                &serde_json::json!({"file_path": at(&escaped)})
+            ),
+            Some(VAULT_FILE_DENIAL)
         );
     }
 }

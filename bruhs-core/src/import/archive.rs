@@ -192,6 +192,8 @@ const NEVER_OPEN: [&str; 11] = [
 pub(crate) fn never_opened(part: &str) -> bool {
     let lower = part.to_ascii_lowercase();
     NEVER_OPEN.contains(&lower.as_str())
+        || lower.starts_with("secrets.")
+        || lower.starts_with("credentials.")
         || lower.starts_with("prod-mc-")
         || lower.starts_with(".env")
         || (lower.starts_with("auth") && lower.ends_with(".json"))
@@ -1207,4 +1209,23 @@ fn check_zip64(
         usable = true;
     }
     Ok(usable)
+}
+
+#[cfg(test)]
+mod allowlist_security_tests {
+    use super::{entry_kind, never_opened};
+
+    #[test]
+    fn memories_secrets_and_credentials_json_are_never_opened() {
+        for name in [
+            "memories/secrets.json",
+            "memories/credentials.json",
+            "memories/SECRETS.JSON",
+            "memories\\credentials.json",
+        ] {
+            assert_eq!(entry_kind(name), None, "must never open {name}");
+        }
+        assert!(never_opened("secrets.json"));
+        assert!(never_opened("credentials.yaml"));
+    }
 }
