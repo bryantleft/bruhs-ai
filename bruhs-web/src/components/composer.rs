@@ -21,7 +21,7 @@ use crate::components::model_picker::ModelPicker;
 use crate::components::provider::provider_logo_src_for_model;
 use crate::state::{
     activate_thread, ActiveThreadId, ActiveView, AppView, BaseBranchSignal, BranchMenuOpen,
-    ChipRetargetGuard, ClaudeEffortSignal, CompactIdleSignal, ComposerChips, EffortMenuOpen,
+    ChipRetargetGuard, ClaudeEffortSignal, CompactIdleSignal, ComposerChips,
     FollowUpSteerSignal, GitStatusSignal, ModelSelectOpen, PendingPermissions,
     PendingPermissionsSignal, PermissionModeSignal, PermissionRequest, PreviousWorktreeSignal,
     PromptQueueSignal, QueueHolds, RunChoiceSignal, SetActiveThreadId, SetActiveView,
@@ -49,7 +49,7 @@ use bruhs_models::logic::run_place::{WorkspaceChoice, CLAUDE_EFFORTS};
 
 mod options;
 mod question;
-use options::ComposerOptions;
+use options::{ComposerContextControl, ComposerStashChip};
 
 /// The mounted composer publishes the draft Edit from here should keep.
 /// A queued edit cancels first, so the draft from before that edit is the
@@ -230,7 +230,6 @@ pub fn Composer(
     let model_trigger = NodeRef::<leptos::html::Button>::new();
     let PermissionModeSignal(permission_mode) = expect_context::<PermissionModeSignal>();
     let ClaudeEffortSignal(claude_effort) = expect_context::<ClaudeEffortSignal>();
-    let EffortMenuOpen(options_open) = expect_context::<EffortMenuOpen>();
     let PendingPermissionsSignal(pending_permissions) =
         expect_context::<PendingPermissionsSignal>();
     // Re-render the panel only when the request being asked about changes,
@@ -920,92 +919,87 @@ pub fn Composer(
                 }}
 
                 <div data-composer-footer="" class="flex min-w-0 items-center justify-between gap-2 px-3 pb-3 pt-0.5">
-                    <div data-composer-controls="" class="flex min-w-0 flex-1 items-center gap-1">
+                    <div class="flex shrink-0 items-center gap-1">
                         <button type="button" class="composer-action bruhs-control inline-flex size-control shrink-0 items-center justify-center rounded-grape text-rambutan-400 transition-colors hover:bg-longan-800/50 hover:text-rambutan-100 disabled:opacity-50"
                             data-attach-file="" aria-label="Attach file" title="Attach a file" disabled=draft_blocked on:click=pick_files>
                             <Icon name="paperclip" size=16 />
                         </button>
                         <input node_ref=file_input type="file" multiple=true class="sr-only" tabindex="-1" aria-hidden="true" on:change=on_file_input />
-                        <div class="relative min-w-0 max-w-[220px]">
-                            <button node_ref=model_trigger type="button" data-model-trigger=""
-                                class="composer-action bruhs-control inline-flex h-control max-w-full min-w-0 items-center gap-1.5 rounded-grape px-2.5 text-label-sm text-rambutan-400 transition-colors hover:bg-longan-800/50 hover:text-rambutan-100"
-                                title=move || format!("{} ({})", model_label(&current_model.get()), current_model.get())
-                                aria-label=move || format!("Change model (⌘⇧M), {}", model_label(&current_model.get()))
-                                aria-haspopup="dialog" aria-expanded=move || model_select_open.get().to_string()
-                                on:click=move |_| set_model_select_open.update(|open| *open = !*open)>
-                                <BrandMark src=Signal::derive(move || provider_logo_src_for_model(&current_model.get())) />
-                                <span class="min-w-0 truncate text-left">{move || {
-                                    let label = model_label(&current_model.get());
-                                    label.strip_prefix("Claude ").unwrap_or(&label).to_string()
-                                }}</span>
-                                {move || {
-                                    let supports_effort = matches!(
-                                        provider_for_model_id(&current_model.get()),
-                                        AgentProvider::Claude | AgentProvider::Codex
-                                    );
-                                    supports_effort.then(|| view! { <EffortBars effort=claude_effort /> })
-                                }}
-                                <Icon name="chevron-down" size=12 class="text-rambutan-500" />
-                            </button>
-                            <ModelPicker anchor=model_trigger />
-                        </div>
-                        <ComposerOptions value=value set_value=set_value on_slash=on_slash last_usage=last_usage return_compact_available=return_compact_available />
-                        {move || match permission_mode.get() {
-                            PermissionMode::Default => None,
-                            mode => {
-                                let (icon_name, label, tone_class, tip) = match mode {
-                                    PermissionMode::Plan => (
-                                        "clipboard-list",
-                                        "Plan",
-                                        "bg-blueberry-500/12 text-blueberry-300 inset-ring inset-ring-blueberry-400/25 hover:bg-blueberry-500/20 hover:text-blueberry-200",
-                                        "Plan mode is active. Open composer options",
-                                    ),
-                                    PermissionMode::BypassPermissions => (
-                                        "alert-triangle",
-                                        mode.label(),
-                                        "bg-lychee-500/12 text-lychee-300 inset-ring inset-ring-lychee-400/25 hover:bg-lychee-500/20 hover:text-lychee-200",
-                                        "Full access is active. Open composer options",
-                                    ),
-                                    _ => (
-                                        "shield-check",
-                                        mode.label(),
-                                        "bg-longan-800/70 text-rambutan-200 inset-ring inset-ring-white/10 hover:bg-longan-800 hover:text-rambutan-100",
-                                        "Accept edits is active. Open composer options",
-                                    ),
-                                };
-                                Some(view! {
-                                    <button
-                                        type="button"
-                                        data-composer-access=""
-                                        aria-label=tip
-                                        title=tip
-                                        class=format!("bruhs-control inline-flex h-control-xs shrink-0 items-center gap-1 rounded-seed px-2 text-label-sm transition-colors cursor-pointer {tone_class}")
-                                        on:click=move |_| options_open.update(|open| *open = !*open)
-                                    >
-                                        <Icon name=icon_name size=12 />
-                                        <span>{label}</span>
-                                    </button>
-                                })
-                            }
-                        }}
                     </div>
-                    <div data-composer-submit="" class="flex shrink-0 items-center gap-1.5">
-                        {move || last_usage.get().map(|(usage, used_model)| {
-                            let reading = ContextReading::new(context_usage(&usage), &used_model);
-                            let tip = reading.label();
-                            view! {
-                                <button
-                                    type="button"
-                                    data-composer-context-ring=""
-                                    aria-label=tip.clone()
-                                    title=tip
-                                    class="bruhs-control inline-flex size-control-xs shrink-0 items-center justify-center rounded-orb text-rambutan-400 transition-colors hover:bg-longan-800/50 hover:text-rambutan-100 cursor-pointer"
-                                    on:click=move |_| options_open.update(|open| *open = !*open)
-                                >
-                                    <ContextRingSvg reading=reading size=16 />
+                    <div data-composer-submit="" class="flex min-w-0 flex-1 items-center justify-end gap-1.5">
+                        <div data-composer-controls="" class="flex min-w-0 items-center justify-end gap-1">
+                            <div class="relative min-w-0 max-w-[220px]">
+                                <button node_ref=model_trigger type="button" data-model-trigger=""
+                                    class="composer-action bruhs-control inline-flex h-control max-w-full min-w-0 items-center gap-1.5 rounded-grape px-2.5 text-label-sm text-rambutan-400 transition-colors hover:bg-longan-800/50 hover:text-rambutan-100"
+                                    title=move || format!("{} ({})", model_label(&current_model.get()), current_model.get())
+                                    aria-label=move || format!("Change model (⌘⇧M), {}", model_label(&current_model.get()))
+                                    aria-haspopup="dialog" aria-expanded=move || model_select_open.get().to_string()
+                                    on:click=move |_| set_model_select_open.update(|open| *open = !*open)>
+                                    <BrandMark src=Signal::derive(move || provider_logo_src_for_model(&current_model.get())) />
+                                    <span class="min-w-0 truncate text-left">{move || {
+                                        let label = model_label(&current_model.get());
+                                        label.strip_prefix("Claude ").unwrap_or(&label).to_string()
+                                    }}</span>
+                                    {move || {
+                                        let supports_effort = matches!(
+                                            provider_for_model_id(&current_model.get()),
+                                            AgentProvider::Claude | AgentProvider::Codex
+                                        );
+                                        supports_effort.then(|| view! { <EffortBars effort=claude_effort /> })
+                                    }}
+                                    <Icon name="chevron-down" size=12 class="text-rambutan-500" />
                                 </button>
-                            }
-                        })}
+                                <ModelPicker anchor=model_trigger />
+                            </div>
+                            {move || match permission_mode.get() {
+                                PermissionMode::Default => None,
+                                mode => {
+                                    let (icon_name, label, tone_class, tip) = match mode {
+                                        PermissionMode::Plan => (
+                                            "clipboard-list",
+                                            "Plan",
+                                            "bg-blueberry-500/12 text-blueberry-300 inset-ring inset-ring-blueberry-400/25 hover:bg-blueberry-500/20 hover:text-blueberry-200",
+                                            "Plan mode is active. Change mode or access",
+                                        ),
+                                        PermissionMode::BypassPermissions => (
+                                            "alert-triangle",
+                                            mode.label(),
+                                            "bg-lychee-500/12 text-lychee-300 inset-ring inset-ring-lychee-400/25 hover:bg-lychee-500/20 hover:text-lychee-200",
+                                            "Full access is active. Change mode or access",
+                                        ),
+                                        _ => (
+                                            "shield-check",
+                                            mode.label(),
+                                            "bg-longan-800/70 text-rambutan-200 inset-ring inset-ring-white/10 hover:bg-longan-800 hover:text-rambutan-100",
+                                            "Accept edits is active. Change mode or access",
+                                        ),
+                                    };
+                                    Some(view! {
+                                        <button
+                                            type="button"
+                                            data-composer-access=""
+                                            aria-label=tip
+                                            title=tip
+                                            class=format!("bruhs-control inline-flex h-control-xs shrink-0 items-center gap-1 rounded-seed px-2 text-label-sm transition-colors cursor-pointer {tone_class}")
+                                            on:click=move |_| set_model_select_open.update(|open| *open = !*open)
+                                        >
+                                            <Icon name=icon_name size=12 />
+                                            <span>{label}</span>
+                                        </button>
+                                    })
+                                }
+                            }}
+                            <ComposerStashChip value=value set_value=set_value />
+                        </div>
+                        <ComposerContextControl on_slash=on_slash last_usage=last_usage return_compact_available=return_compact_available />
+                        <crate::components::local_tools_panel::DictationButton
+                            compact=true
+                            on_text=Callback::new(move |text: String| {
+                                let old = value.get_untracked();
+                                let separator = if old.is_empty() || old.ends_with(char::is_whitespace) { "" } else { " " };
+                                set_value.set(format!("{old}{separator}{text}"));
+                            })
+                        />
                         {move || {
                             let streaming = is_streaming.get();
                             let draft = value.get();

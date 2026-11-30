@@ -821,11 +821,10 @@ pub fn Shell() -> impl IntoView {
                 }
                 "effort.menu" => {
                     ev.prevent_default();
-                    let open = !effort_menu_open.get_untracked();
                     branch_menu_open.set(false);
                     workspace_menu_open.set(false);
-                    set_model_select_open.set(false);
-                    effort_menu_open.set(open);
+                    effort_menu_open.set(false);
+                    set_model_select_open.update(|open| *open = !*open);
                 }
                 "worktree.previous" => {
                     ev.prevent_default();

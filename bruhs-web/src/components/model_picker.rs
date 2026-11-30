@@ -12,10 +12,16 @@ use bruhs_models::runtime_models::{
 };
 
 use crate::auth::CliAuthSignals;
+use crate::components::composer::PlanToggle;
 use crate::components::provider::{provider_label, provider_logo_src, provider_logo_src_for_model};
-use crate::state::{ModelSelectOpen, RuntimeModelsSignal, SetModelSelectOpen};
+use crate::state::{
+    ClaudeEffortSignal, ModelSelectOpen, PermissionModeSignal, RuntimeModelsSignal,
+    SetModelSelectOpen, SetPermissionModeSignal,
+};
 use crate::ui::{BrandMark, Icon, Kbd};
 use bruhs_models::logic::cli_login::{AuthStatus, CliSetup, CliSetupStep};
+use bruhs_models::logic::run_place::CLAUDE_EFFORTS;
+use bruhs_models::PermissionMode;
 
 /// Models whose label, id or provider contains every word of `query`.
 pub fn filter_models(models: &[ModelChoice], query: &str) -> Vec<ModelChoice> {
@@ -123,6 +129,10 @@ pub fn ModelPicker(anchor: NodeRef<Button>) -> impl IntoView {
     let catalog = expect_context::<crate::thread_catalog::ThreadCatalog>();
     let auth = expect_context::<CliAuthSignals>();
     let RuntimeModelsSignal(runtime_models) = expect_context::<RuntimeModelsSignal>();
+    let ClaudeEffortSignal(effort) = expect_context::<ClaudeEffortSignal>();
+    let PermissionModeSignal(access) = expect_context::<PermissionModeSignal>();
+    let SetPermissionModeSignal(set_access) = expect_context::<SetPermissionModeSignal>();
+    let plan_toggle = StoredValue::new(PlanToggle::new(access.get_untracked()));
 
     let (query, set_query) = signal(String::new());
     let (highlight, set_highlight) = signal(0usize);
@@ -178,8 +188,7 @@ pub fn ModelPicker(anchor: NodeRef<Button>) -> impl IntoView {
         let bounds = menu.get_bounding_client_rect();
         let anchor = anchor.get_bounding_client_rect();
         let menu_height = bounds.height().min(available);
-        let left = anchor
-            .left()
+        let left = (anchor.right() - bounds.width())
             .clamp(inset, (width - bounds.width() - inset).max(inset));
         let top = (anchor.top() - inset - menu_height)
             .clamp(top_bound, (height - menu_height - inset).max(top_bound));
@@ -500,6 +509,98 @@ pub fn ModelPicker(anchor: NodeRef<Button>) -> impl IntoView {
                             </button>
                         }
                     })}
+                </div>
+                <div class="shrink-0 border-t border-white/10 px-3 py-2.5 flex flex-col gap-2.5 bg-longan-800/40">
+                    {move || matches!(provider_for_model_id(&current_model.get()), AgentProvider::Claude | AgentProvider::Codex).then(|| view! {
+                        <div class="flex flex-col gap-1">
+                            <span class="text-[11px] font-medium text-rambutan-500">"Effort"</span>
+                            <div role="radiogroup" aria-label="Effort" class="grid grid-cols-5 gap-1">
+                                {std::iter::once(None).chain(CLAUDE_EFFORTS.into_iter().map(Some)).map(|level| {
+                                    let label = level.unwrap_or("Default");
+                                    view! {
+                                        <button
+                                            type="button"
+                                            role="radio"
+                                            data-effort-default=level.is_none().then_some("")
+                                            aria-checked=move || (effort.get().as_deref() == level).to_string()
+                                            class=move || format!(
+                                                "bruhs-control inline-flex h-7 items-center justify-center rounded-seed px-1.5 text-[11px] font-medium transition-colors cursor-pointer {}",
+                                                if effort.get().as_deref() == level {
+                                                    "bg-longan-700 text-rambutan-100 inset-ring inset-ring-white/15"
+                                                } else {
+                                                    "text-rambutan-400 hover:bg-longan-800/70 hover:text-rambutan-200"
+                                                }
+                                            )
+                                            on:click=move |_| effort.set(level.map(str::to_string))
+                                        >
+                                            {label}
+                                        </button>
+                                    }
+                                }).collect_view()}
+                            </div>
+                        </div>
+                    })}
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div role="radiogroup" aria-label="Mode" class="inline-flex items-center rounded-seed bg-longan-900/70 p-0.5 inset-ring inset-ring-white/8">
+                            {[false, true].into_iter().map(|plan| view! {
+                                <button
+                                    type="button"
+                                    role="radio"
+                                    aria-checked=move || ((access.get() == PermissionMode::Plan) == plan).to_string()
+                                    class=move || format!(
+                                        "bruhs-control inline-flex h-6 items-center justify-center rounded-[5px] px-2 text-[11px] font-medium transition-colors cursor-pointer {}",
+                                        if (access.get() == PermissionMode::Plan) == plan {
+                                            "bg-longan-700 text-rambutan-100"
+                                        } else {
+                                            "text-rambutan-400 hover:text-rambutan-200"
+                                        }
+                                    )
+                                    on:click=move |_| {
+                                        let current = access.get_untracked();
+                                        if (current == PermissionMode::Plan) != plan {
+                                            let next = plan_toggle.try_update_value(|toggle| toggle.toggle(current)).unwrap_or(current);
+                                            set_access.set(next);
+                                        }
+                                    }
+                                >
+                                    {if plan { "Plan" } else { "Build" }}
+                                </button>
+                            }).collect_view()}
+                        </div>
+                        <div role="radiogroup" aria-label="Access mode" class="inline-flex items-center rounded-seed bg-longan-900/70 p-0.5 inset-ring inset-ring-white/8">
+                            {[
+                                (PermissionMode::Default, "Ask"),
+                                (PermissionMode::AcceptEdits, "Edits"),
+                                (PermissionMode::BypassPermissions, "Full"),
+                            ].into_iter().map(|(mode, short)| view! {
+                                <button
+                                    type="button"
+                                    role="radio"
+                                    data-option-access=if mode == PermissionMode::Default { Some("") } else { None }
+                                    aria-label=mode.label()
+                                    aria-checked=move || (access.get() == mode).to_string()
+                                    title=move || mode.description(Some(provider_for_model_id(&current_model.get())))
+                                    class=move || {
+                                        let selected = access.get() == mode;
+                                        let tone = if selected && mode == PermissionMode::BypassPermissions {
+                                            "bg-lychee-500/20 text-lychee-200"
+                                        } else if selected {
+                                            "bg-longan-700 text-rambutan-100"
+                                        } else {
+                                            "text-rambutan-400 hover:text-rambutan-200"
+                                        };
+                                        format!("bruhs-control inline-flex h-6 items-center justify-center rounded-[5px] px-2 text-[11px] font-medium transition-colors cursor-pointer {tone}")
+                                    }
+                                    on:click=move |_| {
+                                        set_access.set(mode);
+                                        plan_toggle.set_value(PlanToggle::new(mode));
+                                    }
+                                >
+                                    {short}
+                                </button>
+                            }).collect_view()}
+                        </div>
+                    </div>
                 </div>
                 <div class="shrink-0 border-t border-white/10 px-3 py-2 text-label-sm text-rambutan-400" role="status">
                     {status_line}

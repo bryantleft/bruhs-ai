@@ -1646,7 +1646,7 @@ fn desktop_composer_hints_and_git_branch_menu_should_match_web_flow(cx: &mut gpu
     assert_chat_rendered_bounds(cx, "desktop-composer-input");
     assert_chat_rendered_bounds(cx, "desktop-status-bar");
     assert_chat_rendered_bounds(cx, "desktop-model-status");
-    assert_chat_rendered_bounds(cx, "desktop-composer-options");
+    assert_chat_rendered_bounds(cx, "desktop-composer-dictate");
     assert_chat_provider_logo_bounds(cx, "desktop-chat-provider-logo-codex");
 
     click_chat_debug_selector(cx, "desktop-composer-input");

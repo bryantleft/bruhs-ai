@@ -1136,10 +1136,72 @@ impl ChatView {
                     .flex_shrink_0()
                     .flex()
                     .items_center()
-                    .gap_1()
+                    .gap_2()
                     .border_t_1()
                     .border_color(theme::ring_floating())
                     .child(div().flex_1().min_w_0().children(footer))
+                    .child({
+                        let is_plan = self.permission_mode == PermissionMode::Plan;
+                        div()
+                            .flex()
+                            .items_center()
+                            .p(px(2.0))
+                            .rounded(px(6.0))
+                            .bg(theme::longan_900().opacity(0.8))
+                            .border_1()
+                            .border_color(theme::ring_card())
+                            .children([false, true].into_iter().map(|plan| {
+                                let selected = is_plan == plan;
+                                let label = if plan { "Plan" } else { "Build" };
+                                on_press_view(
+                                    div()
+                                        .id(if plan {
+                                            "model-picker-mode-plan"
+                                        } else {
+                                            "model-picker-mode-build"
+                                        })
+                                        .debug_selector(move || {
+                                            if plan {
+                                                "desktop-model-picker-mode-plan".to_string()
+                                            } else {
+                                                "desktop-model-picker-mode-build".to_string()
+                                            }
+                                        })
+                                        .role(Role::Button)
+                                        .aria_label(label)
+                                        .aria_toggled(if selected {
+                                            Toggled::True
+                                        } else {
+                                            Toggled::False
+                                        })
+                                        .tab_index(0)
+                                        .cursor_pointer()
+                                        .h(px(22.0))
+                                        .px_2()
+                                        .flex()
+                                        .items_center()
+                                        .rounded(px(4.0))
+                                        .text_size(px(11.0))
+                                        .font_family(theme::UI_SMALL_FONT_FAMILY)
+                                        .font_weight(FontWeight::MEDIUM)
+                                        .when(selected, |el| {
+                                            el.bg(theme::longan_700())
+                                                .text_color(theme::rambutan_100())
+                                        })
+                                        .when(!selected, |el| {
+                                            el.text_color(theme::rambutan_400())
+                                                .hover(|el| el.text_color(theme::rambutan_200()))
+                                        })
+                                        .child(label),
+                                    cx,
+                                    move |this, _, cx| {
+                                        if (this.permission_mode == PermissionMode::Plan) != plan {
+                                            this.toggle_plan(cx);
+                                        }
+                                    },
+                                )
+                            }))
+                    })
                     .child(self.picker_permission_control(cx)),
             )
             .on_mouse_down_out(cx.listener(|chat, event: &MouseDownEvent, _, cx| {

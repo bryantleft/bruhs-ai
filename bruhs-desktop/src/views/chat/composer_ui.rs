@@ -1523,19 +1523,18 @@ impl ChatView {
             (PermissionMode::AcceptEdits, false) => "Accept edits",
             _ => "",
         };
-        let tooltip = format!(
-            "Composer options. Build access: {}. Mode: {}. Effort: {}",
-            composer_access_label(access),
-            if self.permission_mode == PermissionMode::Plan {
-                "Plan"
-            } else {
-                "Build"
-            },
-            effort.as_deref().unwrap_or("Default"),
-        );
         let model_bounds = self.model_chip_bounds.clone();
         let trigger_bounds = self.composer_options_trigger_bounds.clone();
         let view_id = cx.entity_id();
+        let stash_count = self.stash.len();
+        let dictation_active = self.dictation.active();
+        let dictation_off =
+            self.dictation_prefs.destination == crate::voice_capture::Destination::Off;
+        let dictation_tip = if dictation_active {
+            "Stop dictation"
+        } else {
+            self.dictation_prefs.destination.action()
+        };
         div()
             .debug_selector(|| "desktop-status-bar".to_string())
             .px(px(CHAT_COMPOSER_FOOTER_X_PADDING_PX))
@@ -1546,8 +1545,7 @@ impl ChatView {
             .gap(px(CHAT_COMPOSER_FOOTER_GAP_PX))
             .child(
                 div()
-                    .min_w_0()
-                    .flex_1()
+                    .flex_shrink_0()
                     .flex()
                     .items_center()
                     .gap(px(CHAT_COMPOSER_CHIP_GAP_PX))
@@ -1571,7 +1569,16 @@ impl ChatView {
                             },
                             cx,
                         ))
-                    })
+                    }),
+            )
+            .child(
+                div()
+                    .min_w_0()
+                    .flex_1()
+                    .flex()
+                    .items_center()
+                    .justify_end()
+                    .gap_1p5()
                     .child(
                         div()
                             .min_w_0()
@@ -1585,35 +1592,6 @@ impl ChatView {
                             })
                             .child(model_chip),
                     )
-                    .child(
-                        div()
-                            .on_children_prepainted(move |bounds, _, cx| {
-                                if let Some(bounds) = bounds.first() {
-                                    if trigger_bounds.replace(*bounds) == *bounds {
-                                        return;
-                                    }
-                                    cx.defer(move |cx| cx.notify(view_id));
-                                }
-                            })
-                            .child(
-                                self.footer_icon_button(
-                                    "desktop-composer-options",
-                                    &tooltip,
-                                    "icons/settings.svg",
-                                    |this, window, cx| this.toggle_composer_options(window, cx),
-                                    cx,
-                                )
-                                .when(!self.kiro_efforts().is_empty(), |button| {
-                                    button
-                                        .w_auto()
-                                        .px_1()
-                                        .gap_1()
-                                        .child(self.effort_indicator(effort.as_deref()))
-                                })
-                                .track_focus(&self.composer_options_trigger_focus)
-                                .aria_expanded(self.composer_options_open),
-                            ),
-                    )
                     .when(!status.is_empty(), |row| {
                         let is_plan = self.permission_mode == PermissionMode::Plan;
                         let is_full = self.permission_mode == PermissionMode::BypassPermissions;
@@ -1625,7 +1603,7 @@ impl ChatView {
                                     theme::blueberry_500().opacity(0.12),
                                     theme::blueberry_400().opacity(0.25),
                                     theme::blueberry_500().opacity(0.20),
-                                    "Plan mode is active. Open composer options",
+                                    "Plan mode is active. Change mode or access",
                                 )
                             } else if is_full {
                                 (
@@ -1634,7 +1612,7 @@ impl ChatView {
                                     theme::lychee_500().opacity(0.12),
                                     theme::lychee_400().opacity(0.25),
                                     theme::lychee_500().opacity(0.20),
-                                    "Full access is active. Open composer options",
+                                    "Full access is active. Change mode or access",
                                 )
                             } else {
                                 (
@@ -1643,7 +1621,7 @@ impl ChatView {
                                     theme::longan_800().opacity(0.70),
                                     gpui::white().opacity(0.10),
                                     theme::longan_800(),
-                                    "Accept edits is active. Open composer options",
+                                    "Accept edits is active. Change mode or access",
                                 )
                             };
                         row.child(
@@ -1672,59 +1650,134 @@ impl ChatView {
                                 .tooltip(move |window, cx| Tooltip::new(tip).build(window, cx))
                                 .map(|el| {
                                     on_press_view(el, cx, |this, window, cx| {
-                                        this.toggle_composer_options(window, cx);
+                                        this.toggle_model_picker(window, cx);
                                     })
                                 })
                                 .child(icon(icon_path, theme::ICON_XS_PX, text_color))
                                 .child(status),
                         )
-                    }),
-            )
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_1p5()
-                    .flex_shrink_0()
-                    .when_some(self.latest_context_reading(), |el, reading| {
-                        let label: SharedString = reading.label().into();
-                        let tip = label.clone();
+                    })
+                    .when(stash_count > 0 || self.stash_open, |el| {
+                        let count_label = stash_count.to_string();
                         el.child(
                             div()
-                                .id("desktop-composer-context-ring")
-                                .debug_selector(|| "desktop-composer-context-ring".to_string())
-                                .size(px(theme::CONTROL_XS_PX))
+                                .id("desktop-stash-trigger")
+                                .debug_selector(|| "desktop-stash-trigger".to_string())
+                                .h(px(theme::CONTROL_XS_PX))
                                 .flex_shrink_0()
-                                .rounded_full()
-                                .border_1()
-                                .border_color(hsla(0.0, 0.0, 0.0, 0.0))
+                                .px_2()
+                                .rounded(px(4.0))
                                 .flex()
                                 .items_center()
-                                .justify_center()
+                                .gap_1()
+                                .text_size(px(12.0))
+                                .font_family(theme::UI_SMALL_FONT_FAMILY)
+                                .text_color(theme::rambutan_400())
                                 .hover(|el| {
                                     el.bg(theme::longan_800().opacity(CHIP_HOVER_BG_OPACITY))
+                                        .text_color(theme::rambutan_100())
                                 })
                                 .tab_index(0)
                                 .role(Role::Button)
-                                .aria_label(label)
+                                .aria_label(format!("Saved prompts ({stash_count})"))
+                                .aria_expanded(self.stash_open)
+                                .border_1()
+                                .border_color(hsla(0.0, 0.0, 0.0, 0.0))
                                 .focus_visible(|el| el.border_color(theme::persimmon_400()))
                                 .cursor_pointer()
                                 .tooltip(move |window, cx| {
-                                    Tooltip::new(tip.clone()).build(window, cx)
+                                    Tooltip::new(format!("Saved prompts ({stash_count})"))
+                                        .build(window, cx)
                                 })
                                 .map(|el| {
-                                    on_press_view(el, cx, |this, window, cx| {
-                                        if this.composer_options_open {
-                                            this.close_composer_options(window, cx);
-                                        } else {
-                                            this.open_composer_options(window, cx);
-                                            this.composer_options_reveal.set(Some(4));
-                                        }
+                                    on_press_view(el, cx, |this, _, cx| {
+                                        this.composer_options_open = false;
+                                        this.model_picker_open = false;
+                                        this.stash_open = !this.stash_open;
+                                        cx.notify();
                                     })
                                 })
-                                .child(context_ring(reading, CONTEXT_RING_FOOTER_PX)),
+                                .child(icon(assets::BOOKMARK_ICON_PATH, 12.0, theme::rambutan_400()))
+                                .child(count_label),
                         )
                     })
+                    .when_some(self.latest_context_reading(), |el, reading| {
+                        let label: SharedString = reading.label().into();
+                        let tip = label.clone();
+                        let trigger_bounds = trigger_bounds.clone();
+                        el.child(
+                            div()
+                                .on_children_prepainted(move |bounds, _, cx| {
+                                    if let Some(bounds) = bounds.first() {
+                                        if trigger_bounds.replace(*bounds) != *bounds {
+                                            cx.defer(move |cx| cx.notify(view_id));
+                                        }
+                                    }
+                                })
+                                .child(
+                                    div()
+                                        .id("desktop-composer-context-ring")
+                                        .debug_selector(|| {
+                                            "desktop-composer-context-ring".to_string()
+                                        })
+                                        .size(px(theme::CONTROL_XS_PX))
+                                        .flex_shrink_0()
+                                        .rounded_full()
+                                        .border_1()
+                                        .border_color(hsla(0.0, 0.0, 0.0, 0.0))
+                                        .flex()
+                                        .items_center()
+                                        .justify_center()
+                                        .hover(|el| {
+                                            el.bg(theme::longan_800()
+                                                .opacity(CHIP_HOVER_BG_OPACITY))
+                                        })
+                                        .tab_index(0)
+                                        .role(Role::Button)
+                                        .aria_label(label)
+                                        .focus_visible(|el| {
+                                            el.border_color(theme::persimmon_400())
+                                        })
+                                        .cursor_pointer()
+                                        .tooltip(move |window, cx| {
+                                            Tooltip::new(tip.clone()).build(window, cx)
+                                        })
+                                        .map(|el| {
+                                            on_press_view(el, cx, |this, window, cx| {
+                                                if this.composer_options_open {
+                                                    this.close_composer_options(window, cx);
+                                                } else {
+                                                    this.open_composer_options(window, cx);
+                                                    this.composer_options_reveal.set(Some(4));
+                                                }
+                                            })
+                                        })
+                                        .child(context_ring(reading, CONTEXT_RING_FOOTER_PX)),
+                                ),
+                        )
+                    })
+                    .child(
+                        self.footer_icon_button(
+                            "desktop-composer-dictate",
+                            dictation_tip,
+                            assets::MIC_ICON_PATH,
+                            move |this, _, cx| {
+                                if this.dictation.active() {
+                                    this.stop_dictation(cx);
+                                } else if this.dictation_prefs.destination
+                                    != crate::voice_capture::Destination::Off
+                                {
+                                    this.start_dictation(cx);
+                                }
+                            },
+                            cx,
+                        )
+                        .when(dictation_active, |el| {
+                            el.bg(theme::lychee_500().opacity(0.20))
+                                .text_color(theme::lychee_300())
+                        })
+                        .when(dictation_off && !dictation_active, |el| el.opacity(0.45)),
+                    )
                     .when(separate_stop, |el| el.child(self.render_stop_button(cx)))
                     .child(self.render_send_button(cx)),
             )
@@ -1797,14 +1850,6 @@ impl ChatView {
             }
         });
         cx.notify();
-    }
-
-    fn toggle_composer_options(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        if self.composer_options_open {
-            self.close_composer_options(window, cx);
-        } else {
-            self.open_composer_options(window, cx);
-        }
     }
 
     pub(super) fn close_composer_options(

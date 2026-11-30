@@ -226,8 +226,12 @@ pub fn LocalToolsPanel() -> impl IntoView {
 }
 
 #[component]
-pub fn DictationButton(on_text: Callback<String>) -> impl IntoView {
+pub fn DictationButton(
+    on_text: Callback<String>,
+    #[prop(default = false)] compact: bool,
+) -> impl IntoView {
     let thread = expect_context::<crate::state::ActiveThreadId>().0;
+    let notice = use_context::<crate::state::ThreadNotice>();
     let owner = StoredValue::new(thread.get_untracked());
     let active_project = expect_context::<crate::state::ActiveProjectSignal>().0;
     let recorded_project = StoredValue::new(None::<String>);
@@ -385,5 +389,58 @@ pub fn DictationButton(on_text: Callback<String>) -> impl IntoView {
             let _ = busy.try_set(false);
         });
     });
-    view! {<div class="min-w-0 space-y-1"><div class="flex flex-wrap gap-2">{button("Dictate locally",busy,start)}<Show when=move||active.get()>{button("Stop and insert",busy,Callback::new(move|_|stop.run(true)))}{button("Cancel recording",busy,Callback::new(move|_|stop.run(false)))}</Show></div><p class="text-label-sm text-rambutan-400" role="status">{move||if active.get(){"Recording microphone. Stop inserts text into the draft."}else if busy.get(){"Preparing local dictation"}else{"Audio is transcribed on this computer. Review the draft before sending."}}</p>{move||error.get().map(|message|view!{<p class="text-label-sm text-lychee-300" role="alert">{message}</p>})}</div>}
+    if compact {
+        Effect::new(move |_| {
+            if let Some(message) = error.get() {
+                if let Some(notice) = notice {
+                    notice.flash(message);
+                }
+                error.set(None);
+            }
+        });
+        return view! {
+            <div class="inline-flex shrink-0 items-center gap-1">
+                <Show
+                    when=move || active.get()
+                    fallback=move || view! {
+                        <button
+                            type="button"
+                            data-composer-dictate=""
+                            disabled=move || busy.get()
+                            aria-label="Dictate locally"
+                            title=move || if busy.get() { "Preparing local dictation…" } else { "Dictate locally" }
+                            class="composer-action bruhs-control inline-flex size-control shrink-0 items-center justify-center rounded-grape text-rambutan-400 transition-colors hover:bg-longan-800/50 hover:text-rambutan-100 disabled:opacity-50 cursor-pointer"
+                            on:click=move |_| start.run(())
+                        >
+                            <crate::ui::Icon name="mic" size=16 />
+                        </button>
+                    }
+                >
+                    <button
+                        type="button"
+                        data-composer-dictate-stop=""
+                        disabled=move || busy.get()
+                        aria-label="Stop and insert dictation"
+                        title="Stop and insert dictation"
+                        class="composer-action bruhs-control inline-flex h-control shrink-0 items-center gap-1.5 rounded-orb bg-lychee-500/20 px-2.5 text-label-sm font-medium text-lychee-200 inset-ring inset-ring-lychee-500/35 transition-colors hover:bg-lychee-500/30 cursor-pointer"
+                        on:click=move |_| stop.run(true)
+                    >
+                        <span class="size-2 rounded-full bg-lychee-400"></span>
+                        <span>"Stop"</span>
+                    </button>
+                    <button
+                        type="button"
+                        aria-label="Cancel recording"
+                        title="Cancel recording"
+                        class="composer-action bruhs-control inline-flex size-control-xs shrink-0 items-center justify-center rounded-seed text-rambutan-400 transition-colors hover:bg-longan-800/60 hover:text-rambutan-100 cursor-pointer"
+                        on:click=move |_| stop.run(false)
+                    >
+                        <crate::ui::Icon name="x" size=14 />
+                    </button>
+                </Show>
+            </div>
+        }
+        .into_any();
+    }
+    view! {<div class="min-w-0 space-y-1"><div class="flex flex-wrap gap-2">{button("Dictate locally",busy,start)}<Show when=move||active.get()>{button("Stop and insert",busy,Callback::new(move|_|stop.run(true)))}{button("Cancel recording",busy,Callback::new(move|_|stop.run(false)))}</Show></div><p class="text-label-sm text-rambutan-400" role="status">{move||if active.get(){"Recording microphone. Stop inserts text into the draft."}else if busy.get(){"Preparing local dictation"}else{"Audio is transcribed on this computer. Review the draft before sending."}}</p>{move||error.get().map(|message|view!{<p class="text-label-sm text-lychee-300" role="alert">{message}</p>})}</div>}.into_any()
 }

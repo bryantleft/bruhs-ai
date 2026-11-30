@@ -4006,48 +4006,29 @@ fn desktop_status_bar_actions_should_match_web_flow(cx: &mut gpui::TestAppContex
 
     assert_rendered_bounds(cx, "desktop-status-bar");
     assert_rendered_bounds(cx, "desktop-model-status");
-    assert_rendered_bounds(cx, "desktop-composer-options");
+    assert_rendered_bounds(cx, "desktop-composer-dictate");
+    assert_no_rendered_bounds(cx, "desktop-composer-options");
     assert_provider_logo_bounds(cx, "desktop-chat-provider-logo-codex");
 
-    // Access selection stays in the options panel so related settings can be changed together.
-    click_debug_selector(cx, "desktop-composer-options");
+    // Mode and access live inside the unified model picker footer.
+    click_debug_selector(cx, "desktop-model-status");
     cx.run_until_parked();
-    assert_rendered_bounds(cx, "desktop-permission-menu");
-    click_debug_selector(
-        cx,
-        leaked_debug_selector(format!(
-            "desktop-permission-mode-{}",
-            PermissionMode::AcceptEdits.as_str()
-        )),
-    );
-    cx.run_until_parked();
-    assert_rendered_bounds(cx, "desktop-permission-menu");
-    cx.simulate_keystrokes("escape");
-    cx.run_until_parked();
-    assert_no_rendered_bounds(cx, "desktop-composer-options-panel");
-
-    workspace.update_in(cx, |workspace, _window, cx| {
-        assert_eq!(workspace.permission_mode, PermissionMode::AcceptEdits);
-        let active_chat = workspace
-            .active_thread()
-            .expect("workspace should have an active thread")
-            .chat
-            .read(cx);
-        assert_eq!(active_chat.permission_mode, PermissionMode::AcceptEdits);
-    });
-
-    click_debug_selector(cx, "desktop-composer-options");
-    cx.run_until_parked();
-    click_debug_selector(cx, "desktop-composer-mode-plan");
+    assert_rendered_bounds(cx, "desktop-model-picker");
+    assert_rendered_bounds(cx, "desktop-model-picker-mode-plan");
+    assert_rendered_bounds(cx, "desktop-model-picker-mode-build");
+    click_debug_selector(cx, "desktop-model-picker-mode-plan");
     cx.run_until_parked();
     workspace.read_with(cx, |workspace, _| {
         assert_eq!(workspace.permission_mode, PermissionMode::Plan)
     });
-    click_debug_selector(cx, "desktop-composer-mode-build");
+    click_debug_selector(cx, "desktop-model-picker-mode-build");
     cx.run_until_parked();
     workspace.read_with(cx, |workspace, _| {
-        assert_eq!(workspace.permission_mode, PermissionMode::AcceptEdits)
+        assert_eq!(workspace.permission_mode, PermissionMode::Default)
     });
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    assert_no_rendered_bounds(cx, "desktop-model-picker");
     click_debug_selector(
         cx,
         leaked_debug_selector(format!(

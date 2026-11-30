@@ -532,7 +532,7 @@ fn compact_footer_keeps_actions_aligned_and_full_access_visible(cx: &mut TestApp
     let selectors = [
         "desktop-attach-file",
         "desktop-model-status",
-        "desktop-composer-options",
+        "desktop-composer-dictate",
         "desktop-send-button",
     ];
     let mut previous_right = px(0.0);
@@ -555,6 +555,7 @@ fn compact_footer_keeps_actions_aligned_and_full_access_visible(cx: &mut TestApp
             "hover moved {selector}"
         );
     }
+    assert!(cx.debug_bounds("desktop-composer-options").is_none());
     assert!(cx.debug_bounds("desktop-permission-mode").is_none());
     assert!(cx.debug_bounds("desktop-plan-toggle").is_none());
     assert!(cx.debug_bounds("desktop-effort-chip").is_none());
@@ -572,10 +573,10 @@ fn compact_footer_keeps_actions_aligned_and_full_access_visible(cx: &mut TestApp
         let status = cx
             .debug_bounds("desktop-composer-status")
             .expect("active access or plan status");
-        let options = cx.debug_bounds("desktop-composer-options").unwrap();
+        let model = cx.debug_bounds("desktop-model-status").unwrap();
         let send = cx.debug_bounds("desktop-send-button").unwrap();
         assert!(status.size.width > px(0.0));
-        assert!(status.left() > options.right());
+        assert!(status.left() > model.right());
         assert!(status.right() < send.left());
         assert!((status.center().y - send.center().y).abs() <= px(1.0));
     }
