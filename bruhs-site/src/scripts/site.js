@@ -1,258 +1,18 @@
-// Landing-page behavior: the surface tour, the dot mascot, and the action buttons.
-
 import { drawBruh } from "./braille.js";
 
-const IS_MAC = /mac|iphone|ipad/i.test(
-  /** @type {{ userAgentData?: { platform?: string } }} */ (navigator).userAgentData?.platform ?? navigator.platform,
-);
-
-// ---------------------------------------------------------------------------
-// Surface tabs
-
-const tabs = /** @type {HTMLButtonElement[]} */ ([...document.querySelectorAll('[role="tab"]')]);
-
-/**
- * @param {HTMLButtonElement} tab
- * @param {{ focus?: boolean, animate?: boolean }} [options]
- */
-function selectTab(tab, options = {}) {
-  const from = tabs.find((other) => other.getAttribute("aria-selected") === "true");
-  const animate = options.animate ?? !options.focus;
-  hydrateScreenshot(panelOf(tab));
-  if (from && from !== tab) dissolve(panelOf(from), panelOf(tab), animate);
-  for (const other of tabs) {
-    const selected = other === tab;
-    other.setAttribute("aria-selected", String(selected));
-    other.tabIndex = selected ? 0 : -1;
-    const panel = document.getElementById(other.getAttribute("aria-controls") ?? "");
-    if (panel) panel.hidden = !selected;
-  }
-  syncImageHold();
-  revealTab(tab, animate);
-  if (options.focus) tab.focus({ preventScroll: true });
-}
-
-/**
- * On a narrow screen the tab row scrolls: center the selected tab in it, so
- * the tour never highlights a tab you can't see. Scrolls only the row, never
- * the page.
- * @param {HTMLButtonElement} tab
- * @param {boolean} animate
- */
-function revealTab(tab, animate) {
-  const row = tab.parentElement;
-  if (!row || row.scrollWidth <= row.clientWidth) return;
-  const tabBox = tab.getBoundingClientRect();
-  const rowBox = row.getBoundingClientRect();
-  const delta = tabBox.left - rowBox.left - (rowBox.width - tabBox.width) / 2;
-  row.scrollBy({ left: delta, behavior: animate && !reducedMotion.matches ? "smooth" : "instant" });
-}
-
-// Mark which edges of the tab row have more tabs past them, for the fade.
-/** @param {HTMLElement} row */
-function observeScrollEdges(row) {
-  const markEdges = () => {
-    const more = [];
-    if (row.scrollLeft > 2) more.push("left");
-    if (row.scrollLeft + row.clientWidth < row.scrollWidth - 2) more.push("right");
-    row.dataset.more = more.join(" ");
-  };
-  row.addEventListener("scroll", markEdges, { passive: true });
-  new ResizeObserver(markEdges).observe(row);
-  markEdges();
-}
-const tabRow = tabs[0]?.parentElement;
-if (tabRow instanceof HTMLElement) observeScrollEdges(tabRow);
-const sourceRow = document.querySelector(".source");
-if (sourceRow instanceof HTMLElement) observeScrollEdges(sourceRow);
-
-for (const tab of tabs) {
-  tab.addEventListener("click", (event) => {
-    stopTour();
-    selectTab(tab, { animate: event.detail > 0 });
-  });
-  tab.addEventListener("keydown", (event) => {
-    const index = tabs.indexOf(tab);
-    /** @type {number | null} */
-    let next = null;
-    if (event.key === "ArrowRight") next = (index + 1) % tabs.length;
-    else if (event.key === "ArrowLeft") next = (index - 1 + tabs.length) % tabs.length;
-    else if (event.key === "Home") next = 0;
-    else if (event.key === "End") next = tabs.length - 1;
-    else if (/^[1-9]$/.test(event.key) && !event.metaKey && !event.ctrlKey) next = Number(event.key) - 1;
-    const target = next === null ? undefined : tabs[next];
-    if (!target) return;
-    event.preventDefault();
-    stopTour();
-    selectTab(target, { focus: true });
-  });
-}
-
-/** @param {HTMLButtonElement} tab */
-function panelOf(tab) {
-  return document.getElementById(tab.getAttribute("aria-controls") ?? "");
-}
-// ---------------------------------------------------------------------------
-// Dissolve: the new screenshot opens through braille-sized dots over the old
-// one, using the 2×2 ordered-dither mask in site.css (.revealing). It's all
-// CSS: drawing the old screenshot onto a canvas each
-// switch cost a dropped frame on a phone-speed CPU. Nothing waits on it, and
-// a second switch cuts the first one short.
+const movedSections = new Map([
+  ["#faq", "/faq"],
+  ["#subs", "/faq#subs"],
+  ["#source", "/download#source"],
+  ["#get", "/download"],
+]);
+const movedSection = movedSections.get(location.hash);
+if (movedSection) location.replace(movedSection);
 
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
-/**
- * @param {HTMLElement | null} from
- * @param {HTMLElement | null} to
- * @param {boolean} animate
- */
-function dissolve(from, to, animate) {
-  for (const panel of document.querySelectorAll(".panel.leaving")) panel.classList.remove("leaving");
-  for (const figure of document.querySelectorAll(".window.revealing")) figure.classList.remove("revealing");
-  const figure = to?.querySelector("figure");
-  if (!(figure instanceof HTMLElement)) return;
-  figure.classList.remove("revealing");
-  const img = to?.querySelector("img");
-  if (!animate || reducedMotion.matches || typeof CSS.registerProperty !== "function" || !from || !(img instanceof HTMLImageElement) || !img.complete || img.naturalWidth === 0) return;
-  // The old screenshot stays put underneath until the new one has fully opened.
-  from.classList.add("leaving");
-  void figure.offsetWidth; // restart the mask animation
-  figure.classList.add("revealing");
-}
-
-// ---------------------------------------------------------------------------
-// Surface tour: steps through the tabs until the visitor takes over. Each
-// step is the active tab's progress-bar animation (length in site.css), so
-// pausing is just pausing that animation. Any tab pick ends the tour.
-
-const tour = document.querySelector("[data-surfaces]");
-const tourToggle = tour?.querySelector("[data-tour-toggle]");
-tour?.addEventListener("animationend", (event) => {
-  if (!(event instanceof AnimationEvent) || event.animationName !== "dot-d" || !(event.target instanceof HTMLElement)) return;
-  event.target.classList.remove("revealing");
-  for (const panel of tour.querySelectorAll(".panel.leaving")) panel.classList.remove("leaving");
-});
-let touring = false;
-/** @type {Set<"hover" | "focus" | "offscreen" | "hidden" | "user" | "loading">} */
-const tourHolds = new Set(["offscreen"]);
-
-function syncTour() {
-  if (!(tour instanceof HTMLElement) || !(tourToggle instanceof HTMLButtonElement)) return;
-  tour.classList.toggle("is-cycling", touring);
-  tour.classList.toggle("is-paused", tourHolds.size > 0);
-  tourToggle.hidden = !touring;
-  tourToggle.dataset.held = String(tourHolds.has("user"));
-  const label = tourToggle.querySelector(".cycle-label");
-  if (label) label.textContent = tourHolds.has("user") ? "Play tour" : "Pause tour";
-}
-
-function stopTour() {
-  holdTour("user", true);
-}
-
-/** @param {"hover" | "focus" | "offscreen" | "hidden" | "user" | "loading"} reason @param {boolean} on */
-function holdTour(reason, on) {
-  if (on) tourHolds.add(reason);
-  else tourHolds.delete(reason);
-  syncTour();
-}
-
-if (tour instanceof HTMLElement && tourToggle instanceof HTMLButtonElement && !reducedMotion.matches) {
-  for (const tab of tabs) tab.append(Object.assign(document.createElement("span"), { className: "bar" }));
-  touring = true;
-
-  tour.addEventListener("animationend", (event) => {
-    if (!touring || !(event.target instanceof Element) || !event.target.classList.contains("bar")) return;
-    const index = tabs.findIndex((tab) => tab.getAttribute("aria-selected") === "true");
-    const next = tabs[(index + 1) % tabs.length];
-    if (next) selectTab(next);
-  });
-  tourToggle.addEventListener("click", () => holdTour("user", !tourHolds.has("user")));
-  // Touch taps fire pointerenter without a matching leave, so only a mouse holds it.
-  tour.addEventListener("pointerover", (event) => {
-    if (event.pointerType === "mouse" && event.target instanceof Node) holdTour("hover", !tourToggle.contains(event.target));
-  });
-  tour.addEventListener("pointerleave", () => holdTour("hover", false));
-  tour.addEventListener("focusin", (event) => holdTour("focus", event.target !== tourToggle));
-  tour.addEventListener("focusout", (event) => {
-    if (!(event.relatedTarget instanceof Node) || !tour.contains(event.relatedTarget) || event.relatedTarget === tourToggle) holdTour("focus", false);
-  });
-  new IntersectionObserver(([entry]) => holdTour("offscreen", !entry?.isIntersecting)).observe(tour);
-  document.addEventListener("visibilitychange", () => holdTour("hidden", document.hidden));
-  reducedMotion.addEventListener("change", () => {
-    if (reducedMotion.matches) {
-      touring = false;
-      syncTour();
-      for (const figure of document.querySelectorAll(".window.revealing")) figure.classList.remove("revealing");
-      for (const panel of document.querySelectorAll(".panel.leaving")) panel.classList.remove("leaving");
-    }
-  });
-  syncTour();
-}
-
-function syncImageHold() {
-  const active = tour?.querySelector('.panel:not([hidden]) img');
-  holdTour("loading", active instanceof HTMLImageElement && (!active.complete || active.naturalWidth === 0));
-}
-
-/** @param {HTMLElement | null} panel */
-function hydrateScreenshot(panel) {
-  const image = panel?.querySelector("img");
-  if (!(image instanceof HTMLImageElement) || !image.dataset.src) return;
-  if (image.dataset.srcset) image.srcset = image.dataset.srcset;
-  image.src = image.dataset.src;
-  delete image.dataset.src;
-  delete image.dataset.srcset;
-}
-
-for (const panel of document.querySelectorAll(".panel")) {
-  const image = panel.querySelector("img");
-  const figure = panel.querySelector("figure");
-  const feedback = panel.querySelector(".shot-feedback");
-  const status = panel.querySelector(".shot-status");
-  const retry = panel.querySelector(".shot-retry");
-  if (!(image instanceof HTMLImageElement) || !(figure instanceof HTMLElement) || !(feedback instanceof HTMLElement) || !(retry instanceof HTMLButtonElement) || !status) continue;
-  let restoreRetryFocus = false;
-  const update = () => {
-    const loaded = image.complete && image.naturalWidth > 0;
-    const failed = image.complete && image.hasAttribute("src") && !image.naturalWidth;
-    retry.removeAttribute("aria-disabled");
-    if ((loaded || failed) && restoreRetryFocus) {
-      if ((document.activeElement === document.body || document.activeElement === retry) && panel instanceof HTMLElement) {
-        (loaded ? panel : retry).focus({ preventScroll: true });
-      }
-      restoreRetryFocus = false;
-    }
-    figure.toggleAttribute("data-loading", !loaded);
-    figure.setAttribute("aria-busy", String(!loaded && !failed));
-    feedback.hidden = loaded;
-    retry.hidden = !failed;
-    status.textContent = loaded ? "" : failed ? "Screenshot couldn't load." : "Loading screenshot…";
-    syncImageHold();
-  };
-  image.addEventListener("load", update);
-  image.addEventListener("error", update);
-  retry.addEventListener("click", () => {
-    if (retry.getAttribute("aria-disabled") === "true") return;
-    restoreRetryFocus = document.activeElement === retry;
-    figure.setAttribute("aria-busy", "true");
-    retry.setAttribute("aria-disabled", "true");
-    status.textContent = "Loading screenshot…";
-    const src = image.src;
-    const srcset = image.srcset;
-    image.removeAttribute("srcset");
-    image.removeAttribute("src");
-    image.srcset = srcset;
-    image.src = src;
-  });
-  update();
-}
-
-// ---------------------------------------------------------------------------
-// Dot Bruh: the mascot as a halftone sphere of dots. The hero one resolves
-// out of noise once; the closing one peeks up from the bottom edge. Both turn
-// their head toward the pointer, easing there over a few frames. Redraws happen
-// only on resize, the reveal and while a head is still turning.
+// The mascot resolves out of noise and turns toward the pointer. Redraws
+// happen only on resize, during the reveal, and while the head is turning.
 
 const BRUH_COLORS = { face: "#fada5e", mouth: "#fc4141" };
 // How far the head turns at the pointer's farthest reach (1 = its full turn).
@@ -266,7 +26,6 @@ const REVEAL_MS = 700;
  * @typedef {object} Bruh
  * @property {HTMLCanvasElement} canvas
  * @property {CanvasRenderingContext2D} ctx
- * @property {"hero" | "peek"} kind
  * @property {number} width
  * @property {number} height
  * @property {import("./braille.js").Face} face
@@ -284,7 +43,6 @@ for (const canvas of document.querySelectorAll("canvas[data-bruh]")) {
   bruhs.push({
     canvas,
     ctx,
-    kind: canvas.dataset.bruh === "peek" ? "peek" : "hero",
     width: 0,
     height: 0,
     face: { cx: 0, cy: 0, r: 1, lookX: 0, lookY: 0 },
@@ -305,10 +63,9 @@ function layoutBruh(bruh) {
   bruh.ctx.setTransform(scale, 0, 0, scale, 0, 0);
   bruh.width = width;
   bruh.height = height;
-  const r = bruh.kind === "hero" ? Math.min(width, height) * 0.4 : Math.min(height * 0.92, width * 0.32);
-  bruh.face.r = r;
+  bruh.face.r = Math.min(width, height) * 0.4;
   bruh.face.cx = width / 2;
-  bruh.face.cy = bruh.kind === "hero" ? height / 2 : height + r * 0.1;
+  bruh.face.cy = height / 2;
 }
 
 /** @param {Bruh} bruh */
@@ -420,47 +177,6 @@ reducedMotion.addEventListener("change", () => {
     drawOne(bruh);
   }
 });
-
-// ---------------------------------------------------------------------------
-// Copy buttons: `data-copy` names the element whose text goes to the clipboard.
-
-for (const button of document.querySelectorAll("button[data-copy]")) {
-  if (!(button instanceof HTMLButtonElement)) continue;
-  const label = button.textContent;
-  let reset = 0;
-  button.addEventListener("click", async () => {
-    if (button.getAttribute("aria-disabled") === "true") return;
-    const source = document.getElementById(button.getAttribute("data-copy") ?? "");
-    const command = source?.querySelector("code") ?? source;
-    const status = document.querySelector("[data-copy-status]");
-    // Copy the command itself, without the "$ " prompt.
-    const text = (command?.textContent ?? "").replace(/^\s*\$\s*/, "").trim();
-    clearTimeout(reset);
-    button.textContent = label;
-    if (status) status.textContent = "";
-    button.setAttribute("aria-disabled", "true");
-    try {
-      await navigator.clipboard.writeText(text);
-      button.textContent = "Copied";
-      if (status) status.textContent = "Command copied.";
-      reset = window.setTimeout(() => {
-        button.textContent = label;
-        if (status) status.textContent = "";
-      }, 1600);
-    } catch {
-      if (command) {
-        const range = document.createRange();
-        range.selectNodeContents(command);
-        const selection = window.getSelection();
-        selection?.removeAllRanges();
-        selection?.addRange(range);
-        if (status) status.textContent = `Command selected. Press ${IS_MAC ? "⌘C" : "Ctrl+C"} to copy.`;
-      }
-    } finally {
-      button.removeAttribute("aria-disabled");
-    }
-  });
-}
 
 // "Send to desktop" (phones and tablets, see public/os.js): the share sheet
 // hands the link to AirDrop, Messages or Mail; without one, copy it.

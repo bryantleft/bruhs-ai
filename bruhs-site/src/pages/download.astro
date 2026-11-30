@@ -1,6 +1,7 @@
 ---
 import Base from "../layouts/Base.astro";
 import Icon from "../components/Icon.astro";
+import SourceCommand from "../components/SourceCommand.astro";
 
 const releases = "https://github.com/bryantleft/bruhs-ai/releases/latest";
 const allReleases = "https://github.com/bryantleft/bruhs-ai/releases";
@@ -122,15 +123,10 @@ const packages = [
           <span class="badge">Other Linux</span>
         </div>
       </div>
-      <div class="source-row">
-        <p class="source" id="download-source-command" tabindex="0" aria-label="Run it from source"><span class="p" aria-hidden="true">$</span> <code>git clone https://github.com/bryantleft/bruhs-ai &amp;&amp; cd bruhs-ai &amp;&amp; scripts/dev.sh</code></p>
-        <button class="btn btn-quiet copy" type="button" data-copy="download-source-command">Copy</button>
-      </div>
-      <p class="action-status" data-copy-status role="status"></p>
+      <SourceCommand />
       <div class="get-row">
         <a class="btn btn-ghost" href={repo}><Icon name="github" />Browse on GitHub</a>
-        <a class="btn btn-ghost" href="/privacy">Privacy</a>
-        <a class="btn btn-ghost" href="/#faq">Questions</a>
+        <a class="btn btn-ghost" href={`${repo}/blob/main/CONTRIBUTING.md`}>Contribute</a>
       </div>
     </section>
   </main>
@@ -294,6 +290,7 @@ const packages = [
   }
 
   .source-panel {
+    --source-command-bg: var(--longan-950);
     margin-top: 24px;
     padding: 24px;
     background: var(--longan-900);
@@ -315,9 +312,6 @@ const packages = [
   .source-copy { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; max-width: 58ch; min-width: 0; }
   .source-copy p { margin: 0; font-size: .9rem; }
   .source-badges { margin: 0; }
-  .source-panel .source-row { width: 100%; max-width: 100%; min-width: 0; }
-  .source-panel .source { width: 100%; max-width: 100%; background: var(--longan-950); box-shadow: inset 0 0 0 1px var(--ring-10); }
-  .source-panel .action-status { margin: -6px 0 0; font-size: .875rem; color: var(--rambutan-400); }
 
   @media (max-width: 900px) {
     .platform-grid { grid-template-columns: minmax(0, 1fr); }
@@ -328,7 +322,5 @@ const packages = [
   }
   @media (max-width: 560px) {
     .platform-card, .source-panel { padding: 20px; }
-    .source-row { flex-direction: column; }
-    .copy { width: 100%; }
   }
 </style>

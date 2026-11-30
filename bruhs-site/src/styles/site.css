@@ -1,8 +1,7 @@
 /* bruhs.ai landing page. Tokens mirror bruhs-web/tailwind.config.js (sRGB)
    and bruhs-web/vendor/bruhs.css (oklch ramps): all-mono type, warm longan
    surfaces, inset rings instead of shadows, persimmon only for action/focus.
-   The page's texture is dots: the braille mascot (braille.js), the dithered
-   screenshot dissolve, dotted rules and dotted progress. */
+   The dot mascot (braille.js) and dotted rules carry the site texture. */
 
 @font-face { font-family: "Monaspace Neon"; font-weight: 200 800; font-style: normal; font-display: swap; src: url(/fonts/MonaspaceNeonVariable.woff2) format("woff2"); }
 @font-face { font-family: "Monaspace Krypton"; font-weight: 200 800; font-style: normal; font-display: swap; src: url(/fonts/MonaspaceKryptonVariable.woff2) format("woff2"); }
@@ -26,6 +25,8 @@
   --longan-900: #1d1916;
   --longan-800: #2f2922;
   --longan-700: #443a2c;
+  --longan-600: oklch(53.3% .02 62.15);
+  --longan-500: oklch(62% .024 64.87);
   --longan-300: #b39c7d;
   --rambutan-100: #f5ede7;
   --rambutan-200: oklch(91.7% .018 62.15);
@@ -64,11 +65,28 @@
   --ease: cubic-bezier(.2, .8, .2, 1);
   --quick: 140ms;
   --page: 1120px;
-  --stage: 1280px;
 }
 
 *, *::before, *::after { box-sizing: border-box; }
 html { scroll-padding-top: calc(var(--nav-height, 64px) + 24px); }
+
+/* Match the Bruhs app's scrollbar palette on the page viewport. */
+@media (forced-colors: none) {
+  html {
+    scrollbar-width: thin;
+    scrollbar-color: var(--longan-600) transparent;
+  }
+  html::-webkit-scrollbar { width: 10px; height: 10px; }
+  html::-webkit-scrollbar-track, html::-webkit-scrollbar-corner { background: transparent; }
+  html::-webkit-scrollbar-thumb {
+    background: var(--longan-600);
+    border: 2px solid transparent;
+    border-radius: var(--orb);
+    background-clip: padding-box;
+  }
+  html::-webkit-scrollbar-thumb:hover { background-color: var(--longan-500); }
+}
+
 body {
   margin: 0;
   background: var(--longan-950);
@@ -79,7 +97,7 @@ body {
 }
 a { color: inherit; }
 main:focus { outline: none; }
-main, .hero-stack, .hero-stack > *, .nav-actions { min-width: 0; }
+main, .nav-actions { min-width: 0; }
 h1, h2, h3, p, li { overflow-wrap: anywhere; }
 img { display: block; }
 ::selection { background: var(--longan-700); }
@@ -116,7 +134,7 @@ img { display: block; }
 
 .btn-ghost { background: none; color: var(--rambutan-300); }
 .btn-ghost:hover { background: var(--longan-900); color: var(--rambutan-100); }
-.btn:active, .shot-open:active { background-color: var(--longan-700); }
+.btn:active { background-color: var(--longan-700); }
 .btn-primary:active { background-color: var(--persimmon-300); }
 
 /* Nav */
@@ -127,27 +145,6 @@ img { display: block; }
 .nav-link { display: inline-flex; align-items: center; gap: 6px; font: 500 .875rem/1 var(--argon); color: var(--rambutan-400); text-decoration: none; padding: 12px 10px; border-radius: var(--grape); }
 .nav-link:hover, .nav-link[aria-current="page"] { color: var(--rambutan-100); }
 
-/* Screenshot frames. The wide stage breaks out of the text column so the
-   product, not the copy, sets the page width. */
-.stage { width: min(var(--stage), 100% - 48px); margin-inline: auto; }
-.stage .wrap { width: min(var(--page), 100%); }
-.window { position: relative; margin: 0; border-radius: var(--mango); background: var(--longan-900); }
-.window img { width: 100%; height: auto; border-radius: inherit; outline: 1px solid var(--ring-10); outline-offset: -1px; }
-.window[data-loading] { background: radial-gradient(circle, var(--longan-700) 1px, transparent 1.5px) center / 8px 8px, var(--longan-900); }
-.window[data-loading] img { visibility: hidden; }
-.shot-feedback { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 24px; text-align: center; }
-.shot-feedback[hidden], .shot-retry[hidden] { display: none; }
-.shot-status { margin: 0; padding: 4px 8px; color: var(--rambutan-300); background: var(--longan-900); font-size: .875rem; }
-.shot-open { position: absolute; top: 12px; right: 12px; display: grid; place-items: center; width: 44px; height: 44px; border-radius: var(--grape); color: var(--rambutan-100); background: var(--longan-900); box-shadow: inset 0 0 0 1px var(--ring-15); }
-.shot-open:hover { background: var(--longan-800); }
-
-/* Hero: one centered column, the dot bruh above the line */
-.hero { padding: 36px 0 48px; }
-.hero-stack { display: grid; justify-items: center; text-align: center; gap: 20px; }
-.hero .display { font-size: clamp(2.25rem, 6.4vw, 5.25rem); line-height: 1; max-width: 16ch; text-wrap: balance; }
-.hero .lede { max-width: 46ch; text-wrap: balance; }
-.hero .get-row { justify-content: center; margin-top: 4px; }
-.hero-note { margin: -8px 0 0; font: 400 .8125rem/1.4 var(--argon); color: var(--rambutan-500); text-wrap: balance; }
 .get-row { display: flex; flex-wrap: wrap; max-width: 100%; gap: 8px; }
 :root:not([data-os="mac"]) .for-desktop .icon-apple,
 :root:not([data-os="mac"]) .for-desktop .os-mac,
@@ -165,73 +162,6 @@ img { display: block; }
 
 .icon, .works-with img { flex: none; translate: 0 var(--icon-lift, -0.1em); }
 
-.bruh { display: block; width: 100%; }
-.bruh-hero { aspect-ratio: 1; max-width: min(184px, 20vh); }
-
-/* Sections, split by a dotted rule instead of a hairline */
-.section {
-  padding: 96px 0;
-  background: radial-gradient(circle, var(--longan-700) 1px, transparent 1.5px) 0 0 / 7px 7px repeat-x;
-}
-.h2:focus, .display:focus { outline: none; }
-
-/* Surfaces tour */
-.tour { padding: 48px 0 96px; }
-.tabs-row { display: flex; align-items: center; justify-content: center; gap: 12px; margin-bottom: 20px; }
-.tabs { display: flex; gap: 4px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
-.tabs::-webkit-scrollbar { display: none; }
-.tab {
-  position: relative; flex: none; display: inline-flex; align-items: center; gap: 10px;
-  min-height: 44px; padding: 0 14px;
-  font: 500 .9375rem/1 var(--xenon); color: var(--rambutan-400);
-  background: none; border: 0; border-radius: var(--grape); cursor: pointer;
-  transition: background-color var(--quick) var(--ease), color var(--quick) var(--ease);
-}
-.tab:hover { color: var(--rambutan-100); background: var(--longan-900); }
-.tab:focus-visible, .source:focus-visible { outline-offset: -2px; }
-.tab[aria-selected="true"] { color: var(--rambutan-100); background: var(--longan-900); box-shadow: inset 0 0 0 1px var(--ring-10); }
-.tab .dot { width: 8px; height: 8px; border-radius: var(--orb); background: currentColor; }
-/* Reveal whole 5px dot cells so neither the fill edge nor the line's end cuts a dot.
-   7s per surface: each caption is one line, and
-   most visitors skim the picture first. Hovering, focusing, or the Pause
-   button holds it. */
-@property --tab-progress { syntax: "<percentage>"; inherits: false; initial-value: 0%; }
-.tab .bar {
-  position: absolute; left: 50%; bottom: 4px; width: round(down, calc(100% - 28px), 5px); height: 3px; opacity: 0;
-  translate: -50% 0;
-  background: radial-gradient(circle, var(--blueberry-300) 1px, transparent 1.5px) 0 50% / 5px 3px repeat-x;
-  clip-path: inset(0 round(nearest, calc(100% - var(--tab-progress)), 5px) 0 0);
-}
-.is-cycling .tab[aria-selected="true"] .bar { opacity: 1; animation: tab-progress var(--cycle, 7s) linear forwards; }
-.is-cycling.is-paused .tab[aria-selected="true"] .bar { animation-play-state: paused; }
-@keyframes tab-progress { to { --tab-progress: 100%; } }
-.cycle-toggle { flex: none; gap: 8px; }
-.cycle-toggle svg { fill: currentColor; }
-.cycle-toggle .icon-play, .cycle-toggle[data-held="true"] .icon-pause { display: none; }
-.cycle-toggle[data-held="true"] .icon-play { display: block; }
-.cycle-toggle[hidden] { display: none; }
-.dot-calendar { color: var(--blueberry-300); }
-.dot-tasks { color: var(--pandan-300); }
-.dot-meetings { color: var(--mangosteen-300); }
-.dot-agent { color: var(--durian-300); }
-.dot-usage { color: var(--persimmon-300); }
-.dot-people { color: var(--longan-300); }
-.dot-notes { color: var(--rambutan-400); }
-.dot-life { color: var(--dragonfruit-300); }
-
-/* Panels share one grid cell, so switching never changes the page height,
-   and hidden panels keep a box so their lazy screenshots load ahead of time. */
-.panels { display: grid; width: min(var(--page), 100% - 48px); }
-.panel { grid-area: 1 / 1; display: grid; gap: 28px; align-content: start; }
-.panel[hidden] { display: grid; visibility: hidden; }
-.panel:focus-visible { outline-offset: 6px; border-radius: var(--mango); }
-.panel { gap: 20px; }
-.caption { margin: 0; color: var(--rambutan-300); text-align: center; }
-/* Switching: the old panel's screenshot stays visible under the new one
-   (its caption doesn't) while the new one opens through dots. */
-.panel.leaving figure { visibility: visible; }
-.panel:not([hidden]) { z-index: 1; }
-
 /* Provider choice, using the logins and model settings the app supports. */
 .providers { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); align-items: center; gap: 40px 80px; }
 .provider-copy h2 { text-wrap: balance; }
@@ -240,11 +170,8 @@ img { display: block; }
 .provider-list li { min-width: 0; padding: 20px 0; border-bottom: 1px dotted var(--longan-700); }
 .provider-list p { margin: 6px 0 0; color: var(--rambutan-400); font-size: .875rem; }
 
-.faq h2, .open-source h2 { text-wrap: balance; }
-
 /* Questions: plain disclosure rows */
 .faq { max-width: 720px; }
-.faq h2 { margin: 0 0 20px; text-align: center; }
 .faq details { box-shadow: inset 0 -1px 0 var(--ring-5); }
 .faq summary { list-style: none; display: flex; justify-content: space-between; align-items: center; gap: 16px; min-height: 56px; padding: 8px 4px; cursor: pointer; font: 500 1rem/1.4 var(--xenon); color: var(--rambutan-100); }
 .faq summary::-webkit-details-marker { display: none; }
@@ -253,34 +180,6 @@ img { display: block; }
 .faq summary:hover::after { color: var(--rambutan-200); }
 .faq details p { margin: 0 4px 20px; color: var(--rambutan-300); max-width: 62ch; }
 .faq code { font: 400 .875em/1.4 var(--neon); color: var(--rambutan-100); }
-
-/* Open source: the license, the command, the repo */
-.open-source { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 18px; text-align: center; }
-.open-source h2, .open-source p { margin: 0; }
-.source-row { display: flex; gap: 8px; width: min(100%, 720px); }
-.source {
-  flex: 1; min-width: 0; margin: 0; padding: 12px 16px; white-space: nowrap; overflow-x: auto; text-align: left;
-  font: 400 .875rem/1.6 var(--neon); color: var(--rambutan-300);
-  border-radius: var(--grape); background: var(--longan-900); box-shadow: inset 0 0 0 1px var(--ring-5);
-  scrollbar-width: thin; scrollbar-color: var(--longan-700) transparent;
-}
-.source[data-more~="right"] { mask-image: linear-gradient(90deg, #000 calc(100% - 32px), transparent); }
-.source[data-more~="left"] { mask-image: linear-gradient(90deg, transparent, #000 32px); }
-.source[data-more~="left"][data-more~="right"] { mask-image: linear-gradient(90deg, transparent, #000 32px, #000 calc(100% - 32px), transparent); }
-.source code { font: inherit; }
-.copy { flex: none; width: calc(7ch + 32px); }
-.open-source .action-status { margin: 0; font-size: .875rem; color: var(--rambutan-400); }
-.action-status:empty { display: none; }
-.open-source .get-row { justify-content: center; }
-
-.p { color: var(--persimmon-400); }
-
-/* Closing: one line, the buttons, and the bruh peeking over the footer */
-.closing { padding: 120px 0 0; overflow: hidden; }
-.closing .wrap { display: grid; justify-items: center; text-align: center; gap: 28px; }
-.closing .get-row { justify-content: center; }
-.display-sm { font-size: clamp(2rem, 4.8vw, 3.75rem); line-height: 1.05; max-width: 18ch; }
-.bruh-peek { height: clamp(150px, 20vw, 230px); margin-top: 64px; }
 
 /* Changelog: one release per week. The week stays in view while its
    changes scroll past. */
@@ -324,6 +223,10 @@ img { display: block; }
 .foot a { display: inline-flex; align-items: center; gap: 6px; color: var(--rambutan-400); text-decoration: none; }
 .foot a:hover { color: var(--rambutan-100); }
 
+.home-page { display: grid; grid-template-rows: auto 1fr auto; min-height: 100svh; }
+.home-page .foot { padding-block: 16px; }
+.home-page .foot .wrap { justify-content: space-between; }
+
 /* Plain document pages (privacy, joined) */
 .doc { padding: 72px 0 96px; }
 .doc .wrap { max-width: 720px; }
@@ -345,73 +248,22 @@ img { display: block; }
   .release { grid-template-columns: minmax(0, 1fr); gap: 24px; padding: 48px 0; }
   .release-meta { position: static; }
 }
-/* Phones: one column, with the bruh small enough (22% of the screen's height)
-   that the headline and the Download button fit the first screen, down to a
-   320×568 phone. */
 @media (max-width: 640px) {
   .nav .hide-sm { display: none; }
-  .hero { padding: 24px 0 48px; }
-  .hero-stack { gap: 20px; }
-  .bruh-hero { max-width: min(96px, 14vh); }
-}
-/* Landscape phones: short, so the headline and Download come first. */
-@media (max-height: 500px) and (orientation: landscape) {
-  .hero { padding: 24px 0 32px; }
-  .hero .display { font-size: clamp(2.25rem, 7vh, 3rem); }
-  .bruh-hero { max-width: 48px; }
-  .hero-stack { gap: 14px; }
 }
 @media (max-width: 560px) {
-  .section, .tour { padding: 72px 0; }
-  .closing { padding: 88px 0 0; }
-  .source { font-size: .8125rem; padding: 10px 14px; }
-  /* Fade the tab row's cut edge so it reads as scrollable. */
-  .tabs[data-more~="right"] { mask-image: linear-gradient(90deg, #000 calc(100% - 40px), transparent); }
-  .tabs[data-more~="left"] { mask-image: linear-gradient(90deg, transparent, #000 40px); }
-  .tabs[data-more~="left"][data-more~="right"] { mask-image: linear-gradient(90deg, transparent, #000 40px, #000 calc(100% - 40px), transparent); }
-  .nav .hide-sm { display: none; }
   .nav .wrap { gap: 12px; }
   .nav-actions { gap: 4px; }
   .nav-link { padding: 12px 8px; font-size: .8125rem; }
   .nav .btn-primary { padding: 0 12px; font-size: .8125rem; }
   .changes { grid-template-columns: minmax(0, 1fr); }
   .changelog-head { padding: 56px 0 40px; }
-  .tabs-row { width: 100%; padding: 0 12px 0 24px; gap: 4px; }
-  .cycle-toggle { min-width: 44px; padding: 0; }
-  .cycle-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 }
 
 @media (max-width: 360px) {
   .brand-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 }
 
-/* Pointer-driven screenshot changes resolve through ordered braille dots. */
-@property --dot-a { syntax: "<length>"; inherits: false; initial-value: 0px; }
-@property --dot-b { syntax: "<length>"; inherits: false; initial-value: 0px; }
-@property --dot-c { syntax: "<length>"; inherits: false; initial-value: 0px; }
-@property --dot-d { syntax: "<length>"; inherits: false; initial-value: 0px; }
-.window.revealing {
-  mask-image:
-    radial-gradient(circle at center, #000 var(--dot-a), transparent calc(var(--dot-a) + .5px)),
-    radial-gradient(circle at center, #000 var(--dot-b), transparent calc(var(--dot-b) + .5px)),
-    radial-gradient(circle at center, #000 var(--dot-c), transparent calc(var(--dot-c) + .5px)),
-    radial-gradient(circle at center, #000 var(--dot-d), transparent calc(var(--dot-d) + .5px));
-  mask-size: 16px 16px;
-  mask-position: 0 0, 8px 8px, 8px 0, 0 8px;
-  /* 200ms per layer, 33ms apart: done in ~300ms, the reveal budget. */
-  animation:
-    dot-a 200ms var(--ease) both,
-    dot-b 200ms var(--ease) 33ms both,
-    dot-c 200ms var(--ease) 66ms both,
-    dot-d 200ms var(--ease) 100ms both;
-}
-/* 6px covers the corners of each 8px cell (half-diagonal 5.7px). */
-@keyframes dot-a { to { --dot-a: 6px; } }
-@keyframes dot-b { to { --dot-b: 6px; } }
-@keyframes dot-c { to { --dot-c: 6px; } }
-@keyframes dot-d { to { --dot-d: 6px; } }
-
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
-  .window.revealing { mask-image: none; }
 }

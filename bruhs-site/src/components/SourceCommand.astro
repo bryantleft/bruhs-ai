@@ -1,0 +1,109 @@
+---
+const command = "git clone https://github.com/bryantleft/bruhs-ai && cd bruhs-ai && scripts/dev.sh";
+---
+
+<div class="source-command">
+  <button class="command" type="button" data-copy-command
+    aria-label={`Copy command: ${command}`} title="Copy command">
+    <span class="prompt" aria-hidden="true">$</span>
+    <code>{command}</code>
+    <svg class="copy-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+      <rect x="8" y="8" width="12" height="12" rx="2" />
+      <path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" />
+    </svg>
+    <svg class="check-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="m5 12 4 4L19 6" />
+    </svg>
+  </button>
+  <p class="copy-status" data-copy-status role="status"></p>
+</div>
+
+<script>
+  for (const button of document.querySelectorAll<HTMLButtonElement>("[data-copy-command]")) {
+    const command = button.querySelector("code");
+    const status = button.parentElement?.querySelector("[data-copy-status]");
+    if (!command || !status) continue;
+
+    let reset = 0;
+    button.addEventListener("click", async () => {
+      if (button.getAttribute("aria-disabled") === "true") return;
+      clearTimeout(reset);
+      button.setAttribute("aria-disabled", "true");
+      status.removeAttribute("data-visible");
+      status.textContent = "";
+      try {
+        await navigator.clipboard.writeText(command.textContent ?? "");
+        button.setAttribute("data-copied", "");
+        status.textContent = "Command copied.";
+        reset = window.setTimeout(() => {
+          button.removeAttribute("data-copied");
+          status.textContent = "";
+        }, 1600);
+      } catch {
+        button.removeAttribute("data-copied");
+        const range = document.createRange();
+        range.selectNodeContents(command);
+        const selection = window.getSelection();
+        selection?.removeAllRanges();
+        selection?.addRange(range);
+        status.setAttribute("data-visible", "");
+        status.textContent = "Command selected. Copy it manually.";
+      } finally {
+        button.removeAttribute("aria-disabled");
+      }
+    });
+  }
+</script>
+
+<style>
+  .source-command {
+    width: 100%;
+    text-align: left;
+  }
+  .command {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: start;
+    gap: 10px;
+    width: 100%;
+    min-height: 44px;
+    padding: 12px 16px;
+    border: 0;
+    border-radius: var(--grape);
+    background: var(--source-command-bg, var(--longan-900));
+    box-shadow: inset 0 0 0 1px var(--ring-10);
+    color: var(--rambutan-300);
+    font: 400 .875rem/1.6 var(--neon);
+    text-align: left;
+    cursor: pointer;
+  }
+  .command:hover, .command:focus-visible {
+    background: var(--longan-800);
+    color: var(--rambutan-100);
+  }
+  .command:active { background: var(--longan-700); }
+  .command code {
+    font: inherit;
+    overflow-wrap: anywhere;
+  }
+  .prompt { color: var(--persimmon-400); }
+  .copy-icon, .check-icon { margin-top: 2px; }
+  .check-icon { color: var(--pandan-300); }
+  .command:not([data-copied]) .check-icon,
+  .command[data-copied] .copy-icon { display: none; }
+  .copy-status {
+    margin: 6px 0 0;
+    color: var(--rambutan-400);
+    font-size: .875rem;
+  }
+  .copy-status:not([data-visible]) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  @media (max-width: 560px) {
+    .command { font-size: .8125rem; padding: 10px 14px; }
+  }
+</style>

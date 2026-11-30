@@ -5,17 +5,23 @@ import { describe, it } from "node:test";
 // The built site: `npm test` runs `astro build` first.
 const PUBLIC = new URL("../dist/", import.meta.url);
 const html = readFileSync(new URL("index.html", PUBLIC), "utf8");
-const ids = new Set([...html.matchAll(/\sid="([^"]+)"/g)].map((match) => match[1]));
+
+function assertSourceCommand(page: string) {
+  const buttons = [...page.matchAll(/<button\b([^>]*\bdata-copy-command\b[^>]*)>([\s\S]*?)<\/button>/g)];
+  assert.equal(buttons.length, 1);
+  assert.match(buttons[0]?.[1] ?? "", /\stype="button"/);
+  assert.match(buttons[0]?.[1] ?? "", /\saria-label="Copy command:/);
+  assert.match(buttons[0]?.[2] ?? "", /<code\b[^>]*>git clone [^<]+scripts\/dev\.sh<\/code>/);
+}
 
 describe("index.html", () => {
   it("omits the command palette and its trigger", () => {
     assert.doesNotMatch(html, /data-open-palette|palette-dialog/);
   });
 
-  it("gives every Copy button an element to copy from", () => {
-    const targets = [...html.matchAll(/data-copy="([^"]+)"/g)].map((match) => match[1] ?? "");
-    assert.ok(targets.length > 0);
-    for (const target of targets) assert.ok(ids.has(target), `Copy button points at missing #${target}`);
+  it("links to the dedicated questions page", () => {
+    assert.match(html, /href="\/faq">Questions<\/a>/);
+    assert.doesNotMatch(html, /<details\b|data-copy-command/);
   });
 
   it("only references images that exist", () => {
@@ -34,19 +40,12 @@ describe("index.html", () => {
       assert.match(match[0], /\salt="[^"]{20,}"/, `screenshot needs a real alt text: ${match[0].slice(0, 80)}`);
     }
   });
-  it("loads only the first tour image until another tab is selected", () => {
-    const panels = [...html.matchAll(/<div class="panel"([^>]*)>([\s\S]*?)<\/figure>/g)];
-    assert.equal(panels.length, 8);
-    for (const [, attributes, content] of panels) {
-      const image = content?.match(/<img\s[^>]*>/)?.[0];
-      assert.ok(image, "every surface needs its screenshot");
-      if (/\shidden(?:\s|$)/.test(attributes ?? "")) {
-        assert.doesNotMatch(image, /\ssrc(?:set)?=/, "inactive images must not contend with fonts and the selected screenshot");
-        assert.match(image, /\sdata-src="\/shots\//);
-      } else {
-        assert.match(image, /\ssrc="\/shots\//);
-      }
-    }
+  it("renders a single static app screenshot", () => {
+    const screenshots = [...html.matchAll(/<img\s[^>]*src="\/shots\/[^"]+"[^>]*>/g)];
+    assert.equal(screenshots.length, 1);
+    assert.match(screenshots[0]?.[0] ?? "", /fetchpriority="high"/);
+    assert.match(html, /href="\/shots\/hero-2880\.webp"/);
+    assert.doesNotMatch(html, /role="tablist"|data-tour-toggle/);
   });
 });
 
@@ -83,7 +82,6 @@ describe("changelog.html", () => {
 describe("download.html", () => {
   const downloads = readFileSync(new URL("download.html", PUBLIC), "utf8");
   const downloadScript = readFileSync(new URL("../src/scripts/download.ts", import.meta.url), "utf8");
-  const downloadIds = new Set([...downloads.matchAll(/\sid="([^"]+)"/g)].map((match) => match[1]));
 
   it("offers the three supported package formats with a working offline-metadata fallback", () => {
     const names = [...downloads.matchAll(/data-package="([^"]+)"/g)].map((match) => match[1]);
@@ -101,9 +99,7 @@ describe("download.html", () => {
     assert.doesNotMatch(downloadScript, /[·•]/, "download.ts should use badges instead of middle-dot or bullet separators");
   });
 
-  it("wires the source command Copy button to an existing element", () => {
-    const targets = [...downloads.matchAll(/data-copy="([^"]+)"/g)].map((match) => match[1] ?? "");
-    assert.ok(targets.length > 0);
-    for (const target of targets) assert.ok(downloadIds.has(target), `Copy button points at missing #${target}`);
+  it("makes the displayed source command a copy button", () => {
+    assertSourceCommand(downloads);
   });
 });

@@ -1,62 +1,6 @@
 import { detectChip } from "./chip.js";
 
 const REPO = "https://github.com/bryantleft/bruhs-ai";
-const IS_MAC = /mac|iphone|ipad/i.test(
-  (navigator as { userAgentData?: { platform?: string } }).userAgentData?.platform ?? navigator.platform,
-);
-
-function observeScrollEdges(row: HTMLElement) {
-  const markEdges = () => {
-    const more: string[] = [];
-    if (row.scrollLeft > 2) more.push("left");
-    if (row.scrollLeft + row.clientWidth < row.scrollWidth - 2) more.push("right");
-    row.dataset.more = more.join(" ");
-  };
-  row.addEventListener("scroll", markEdges, { passive: true });
-  new ResizeObserver(markEdges).observe(row);
-  markEdges();
-}
-
-function wireSourceCopy() {
-  const sourceRow = document.querySelector<HTMLElement>(".source");
-  if (sourceRow) observeScrollEdges(sourceRow);
-
-  for (const button of document.querySelectorAll<HTMLButtonElement>("button[data-copy]")) {
-    const label = button.textContent ?? "Copy";
-    let reset = 0;
-    button.addEventListener("click", async () => {
-      if (button.getAttribute("aria-disabled") === "true") return;
-      const source = document.getElementById(button.getAttribute("data-copy") ?? "");
-      const command = source?.querySelector("code") ?? source;
-      const status = document.querySelector("[data-copy-status]");
-      const text = (command?.textContent ?? "").replace(/^\s*\$\s*/, "").trim();
-      clearTimeout(reset);
-      button.textContent = label;
-      if (status) status.textContent = "";
-      button.setAttribute("aria-disabled", "true");
-      try {
-        await navigator.clipboard.writeText(text);
-        button.textContent = "Copied";
-        if (status) status.textContent = "Command copied.";
-        reset = window.setTimeout(() => {
-          button.textContent = label;
-          if (status) status.textContent = "";
-        }, 1600);
-      } catch {
-        if (command) {
-          const range = document.createRange();
-          range.selectNodeContents(command);
-          const selection = window.getSelection();
-          selection?.removeAllRanges();
-          selection?.addRange(range);
-          if (status) status.textContent = `Command selected. Press ${IS_MAC ? "⌘C" : "Ctrl+C"} to copy.`;
-        }
-      } finally {
-        button.removeAttribute("aria-disabled");
-      }
-    });
-  }
-}
 
 async function applyChipDetection(): Promise<boolean> {
   const os = document.documentElement.dataset.os;
@@ -119,6 +63,5 @@ async function loadDownloads() {
   }
 }
 
-wireSourceCopy();
 // The static page links to the published files even if GitHub is unavailable.
 loadDownloads().catch(() => {});

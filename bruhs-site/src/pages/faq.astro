@@ -1,0 +1,58 @@
+---
+import Base from "../layouts/Base.astro";
+---
+
+<Base
+  title="Questions | bruhs"
+  description="Learn how Bruhs handles your data, connects to AI agents, and works on your desktop."
+  path="/faq"
+  current="faq"
+  fonts={["Xenon", "Neon"]}
+>
+  <main class="doc" id="main" tabindex="-1">
+    <div class="wrap faq">
+      <h1>Questions</h1>
+      <details>
+        <summary>Where does my data live?</summary>
+        <p>Right on your machine. Search works offline, and you decide what an agent gets to see. <a href="/privacy">Read about data and privacy.</a></p>
+      </details>
+      <details>
+        <summary>Is it free?</summary>
+        <p>Yes. bruhs is open source under the MIT license, with no paid tier and no account to create. Any AI runtime you connect uses your own subscription, API key, or local model.</p>
+      </details>
+      <details id="subs">
+        <summary>Which agents can I use?</summary>
+        <p>Pick Claude Code, Codex, Cursor, Antigravity, Grok, or OpenCode per thread. Each runtime uses the login or config you already have, and OpenCode lets you run local models too.</p>
+      </details>
+      <details>
+        <summary>Can I use an API key instead?</summary>
+        <p>Yes. OpenCode works with your own API providers, custom endpoints, and local models. Pick its default model or type <code>opencode/provider/model</code> in the picker. Claude Code supports an API key when you set <code>BRUHS_CLAUDE_USE_API_KEY=1</code>, and Codex uses whatever <code>codex login</code> configured.</p>
+      </details>
+      <details>
+        <summary>Will an agent change my code without asking?</summary>
+        <p>Not by default. Claude Code asks before editing, and other runtimes stay read only unless you switch to Accept edits or Full access. If a runtime cannot enforce the mode you picked, bruhs stops with an error instead of silently granting more access.</p>
+      </details>
+      <details>
+        <summary>Does a bot join my calls?</summary>
+        <p>Never. On macOS, bruhs captures your microphone and system audio directly from Zoom, Meet, Teams, or any other app. Windows and Linux record from your microphone. Just remember to let people know before you hit record.</p>
+      </details>
+      <details>
+        <summary>What leaves my device?</summary>
+        <p>Cloud models receive the prompts, attachments, and context they need to respond. Audio is transcribed locally by default. Choosing cloud speech or a remote transcription endpoint sends audio to that service. Connected services such as Google Calendar sync with their providers.</p>
+        <p>Bruhs disables built-in analytics for the Claude Code, Codex, and Grok agent sessions it starts. Other runtimes can send their own telemetry. Update checks run by default and can be turned off in Settings. Diagnostic export starts off and sends request metadata to the receiver you configure. <a href="/privacy">Read the privacy details.</a></p>
+      </details>
+      <details>
+        <summary>Does it work with my calendar?</summary>
+        <p>It connects to Google Calendar in read only mode using your own Google Cloud client (the README walks you through setup). Tasks and focus blocks live inside bruhs. Outlook and iCloud are not supported yet.</p>
+      </details>
+      <details>
+        <summary>Does it sync between my devices?</summary>
+        <p>Not right now. There is no bruhs cloud server in the middle, so everything stays on the machine you run it on.</p>
+      </details>
+      <details>
+        <summary>What do I need to run it?</summary>
+        <p>Check the <a href="/download">download page</a> for supported systems and the latest builds.</p>
+      </details>
+    </div>
+  </main>
+</Base>

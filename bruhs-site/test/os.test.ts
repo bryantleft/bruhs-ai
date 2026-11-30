@@ -44,9 +44,9 @@ describe("index.html", () => {
     assert.doesNotMatch(head, /<script src="\/os\.js"[^>]*\b(?:async|defer|type="module")/);
   });
 
-  it("links the hero and closing download actions to the platform picker", () => {
+  it("links the homepage download action to the platform picker", () => {
     const actions = [...html.matchAll(/<a class="btn btn-primary for-desktop" href="\/download">([^]*?)<\/a>/g)];
-    assert.equal(actions.length, 2);
+    assert.equal(actions.length, 1);
     for (const [, content] of actions) {
       assert.match(content!, /Download for macOS/);
       assert.match(content!, /Download for Windows/);
@@ -54,6 +54,6 @@ describe("index.html", () => {
       assert.match(content!, /Download for desktop/);
       for (const icon of ["apple", "windows", "linux"]) assert.ok(content!.includes("icon-" + icon));
     }
-    assert.equal(html.match(/<button class="btn btn-primary for-phone"[^>]* data-share>/g)?.length, 2);
+    assert.equal(html.match(/<button class="btn btn-primary for-phone"[^>]* data-share>/g)?.length, 1);
   });
 });
