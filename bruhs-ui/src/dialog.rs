@@ -102,6 +102,12 @@ pub fn dialog_card_with_corners(
     corners.apply(dialog_frame(id, aria_label, role, cx), blur)
 }
 
+/// Native blur mask for a card with the shared dialog radius.
+pub fn dialog_blur(blur: &BlurScrimHandle) -> impl gpui::IntoElement {
+    let radius = px(DIALOG_RADIUS_PX);
+    blur.backdrop(radius, radius)
+}
+
 /// Centered modal card without the platform blur mask.
 pub fn dialog_panel(
     id: impl Into<ElementId>,

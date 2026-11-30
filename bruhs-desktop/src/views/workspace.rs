@@ -640,6 +640,15 @@ enum PaletteMode {
     Servers,
 }
 
+enum PaletteBack {
+    Dialog(TopLayer),
+    Servers {
+        query: SharedString,
+        selected_index: usize,
+        scroll: Point<Pixels>,
+    },
+}
+
 #[derive(Clone, Debug)]
 enum PaletteItem {
     Action(&'static CommandAction),
@@ -1929,6 +1938,8 @@ pub struct Workspace {
     #[cfg(target_os = "macos")]
     last_embedded_shell_focus: Option<FocusHandle>,
     palette_return_focus: Option<(AppView, FocusHandle)>,
+    palette_back: Option<PaletteBack>,
+    palette_back_focus: FocusHandle,
     modal_start_focus_handle: FocusHandle,
     modal_end_focus_handle: FocusHandle,
     modal_focus: modal_ui::ModalFocus,
@@ -3336,6 +3347,8 @@ impl Workspace {
             #[cfg(target_os = "macos")]
             last_embedded_shell_focus: None,
             palette_return_focus: None,
+            palette_back: None,
+            palette_back_focus: cx.focus_handle().tab_stop(true),
             modal_start_focus_handle,
             blur_scrim: BlurScrimHandle::default(),
             modal_end_focus_handle,
@@ -3696,7 +3709,7 @@ impl Workspace {
     }
 
     fn navigate_back(&mut self, _: &NavigateBack, window: &mut Window, cx: &mut Context<'_, Self>) {
-        if !self.return_from_palette_picker(window, cx) {
+        if !self.return_to_palette(window, cx) {
             self.step_page(true, window, cx);
         }
     }
@@ -4236,9 +4249,10 @@ impl Render for Workspace {
                 }
             });
         }
-        // The palette and picker share a uniform scrim, including over an open form.
-        self.blur_scrim
-            .set_suppressed(self.command_bar_visible() || self.project_picker_visible());
+        // Keep the palette's scrim uniform even when it covers another dialog.
+        self.blur_scrim.set_suppressed(
+            self.command_bar_visible() || self.project_picker_visible() || self.has_palette_back(),
+        );
         // Retain filters while the same dialog is open. On close, remove them
         // from the native layers so the Metal-backed workspace stays crisp.
         if self.top_layer.is_none() && self.overlay.is_none() {

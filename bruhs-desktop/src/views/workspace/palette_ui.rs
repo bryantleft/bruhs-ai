@@ -134,6 +134,79 @@ pub(super) fn palette_navigation_hints() -> Div {
 }
 
 impl Workspace {
+    pub(super) fn has_palette_back(&self) -> bool {
+        match self.top_layer {
+            Some(TopLayer::ProjectPicker { palette_page, .. }) => palette_page.is_some(),
+            Some(TopLayer::CommandBar) => {
+                matches!(self.palette_back, Some(PaletteBack::Servers { .. }))
+            }
+            Some(layer) => {
+                matches!(self.palette_back, Some(PaletteBack::Dialog(child)) if child == layer)
+            }
+            None => false,
+        }
+    }
+
+    pub(super) fn return_to_palette(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> bool {
+        if !self.has_palette_back() {
+            return false;
+        }
+        let back = self.palette_back.take();
+        self.open_top_layer(TopLayer::CommandBar);
+        self.palette_mode = PaletteMode::Commands;
+        if let Some(PaletteBack::Servers {
+            query,
+            selected_index,
+            scroll,
+        }) = back
+        {
+            self.command_input
+                .update(cx, |input, cx| input.set_value(query, window, cx));
+            self.command_selected_index = selected_index;
+            self.command_scroll.set_offset(scroll);
+        }
+        self.focus_command_input(window, cx);
+        cx.notify();
+        true
+    }
+
+    pub(super) fn dismiss_palette_surface(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if !self.return_to_palette(window, cx) {
+            self.close_transient_surfaces();
+            cx.notify();
+        }
+    }
+
+    pub(super) fn palette_back_button(
+        &self,
+        id: &'static str,
+        cx: &Context<'_, Self>,
+    ) -> Stateful<Div> {
+        let button = div()
+            .id(id)
+            .debug_selector(move || id.into())
+            .role(Role::Button)
+            .aria_label("Back to command palette")
+            .track_focus(&self.palette_back_focus)
+            .tab_index(0)
+            .cursor_pointer()
+            .rounded(px(2.))
+            .hover(|el| el.text_color(theme::rambutan_200()))
+            .focus_visible(|el| el.bg(theme::longan_700()).text_color(theme::rambutan_100()))
+            .child(palette_footer_hint("esc", "back"));
+        on_press_view(button, cx, |this, window, cx| {
+            this.return_to_palette(window, cx);
+        })
+    }
+
     pub(super) fn reset_and_focus_command_input(
         &mut self,
         window: &mut Window,
@@ -284,16 +357,25 @@ impl Workspace {
             "nav-terminal" => self.open_terminal_view(&OpenTerminalView, window, cx),
             "open-project" => self.open_palette_picker(PalettePickerPage::Project, window, cx),
             "new-thread" => self.open_palette_picker(PalettePickerPage::Thread, window, cx),
-            "import-thread" => self.open_import_thread(&ImportThread, window, cx),
-            "move-in" => self.open_move_in(
-                move_in_ui::MoveInStart {
-                    tab: move_in_ui::MoveInTab::OpenClaw,
-                    text: None,
-                    from: None,
-                },
-                window,
-                cx,
-            ),
+            "import-thread" => {
+                let from_palette = self.command_bar_visible();
+                self.open_import_thread(&ImportThread, window, cx);
+                self.palette_back =
+                    from_palette.then_some(PaletteBack::Dialog(TopLayer::ImportThread));
+            }
+            "move-in" => {
+                let from_palette = self.command_bar_visible();
+                self.open_move_in(
+                    move_in_ui::MoveInStart {
+                        tab: move_in_ui::MoveInTab::OpenClaw,
+                        text: None,
+                        from: None,
+                    },
+                    window,
+                    cx,
+                );
+                self.palette_back = from_palette.then_some(PaletteBack::Dialog(TopLayer::MoveIn));
+            }
             "open-terminal" => self.open_terminal(&OpenTerminal, window, cx),
             "toggle-terminal" => self.toggle_terminal(&ToggleTerminal, window, cx),
             "new-terminal" => self.open_new_terminal(window, cx),
@@ -382,7 +464,7 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        if self.return_from_palette_picker(window, cx) {
+        if self.return_to_palette(window, cx) {
             return;
         }
         // Web ⌘K: toggles the bar alone; a form dialog under it stays open.
@@ -427,7 +509,15 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        self.open_palette_in_mode(PaletteMode::Servers, window, cx);
+        if !self.command_bar_visible() || self.palette_mode != PaletteMode::Servers {
+            let back = self.command_bar_visible().then(|| PaletteBack::Servers {
+                query: self.command_input.read(cx).value(),
+                selected_index: self.command_selected_index,
+                scroll: self.command_scroll.offset(),
+            });
+            self.open_palette_in_mode(PaletteMode::Servers, window, cx);
+            self.palette_back = back;
+        }
         self.refresh_local_servers(cx);
     }
 
@@ -930,10 +1020,7 @@ impl Workspace {
             bruhs_ui::dialog::DialogPlacement::Centered,
         )
         .debug_selector(|| "desktop-command-bar-overlay".to_string())
-        .on_click(cx.listener(|this, _ev, _window, cx| {
-            this.close_transient_surfaces();
-            cx.notify();
-        }))
+        .on_click(cx.listener(|this, _ev, window, cx| this.dismiss_palette_surface(window, cx)))
         .child(
             bruhs_ui::dialog::dialog_panel(
                 "desktop-command-bar",
@@ -947,6 +1034,9 @@ impl Workspace {
             .track_focus(&self.modal_start_focus_handle)
             .capture_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                 let key = event.keystroke.key.as_str();
+                if key == "enter" && this.palette_back_focus.is_focused(window) {
+                    return;
+                }
                 if event.keystroke.modifiers == Modifiers::default()
                     && (matches!(key, "escape" | "enter")
                         || Self::move_command_selected_index(0, 0, key).is_some())
@@ -970,8 +1060,7 @@ impl Workspace {
                         return;
                     }
                     if key == "escape" {
-                        this.close_transient_surfaces();
-                        cx.notify();
+                        this.dismiss_palette_surface(window, cx);
                     } else {
                         this.move_command_selection(key, cx);
                     }
@@ -1017,7 +1106,12 @@ impl Workspace {
             .child(self.render_command_action_list(cx))
             .child(palette_footer(
                 palette_navigation_hints(),
-                palette_footer_hint("esc", "close"),
+                if self.has_palette_back() {
+                    self.palette_back_button("desktop-local-servers-back", cx)
+                        .into_any_element()
+                } else {
+                    palette_footer_hint("esc", "close").into_any_element()
+                },
             ))
             .child(self.render_modal_focus_sentinel()),
         )

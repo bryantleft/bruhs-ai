@@ -594,11 +594,6 @@ impl Workspace {
         self.open_create_bruh_from_import_dialog(prefill, window, cx);
     }
 
-    fn close_move_in(&mut self, cx: &mut Context<'_, Self>) {
-        self.close_transient_surfaces();
-        cx.notify();
-    }
-
     fn render_move_in_tabs(&self, open: &MoveIn, cx: &Context<'_, Self>) -> AnyElement {
         let selected_index = TABS.iter().position(|&tab| tab == open.tab).unwrap_or(0);
         let view = cx.entity().downgrade();
@@ -933,24 +928,27 @@ impl Workspace {
             .pb_3()
             .when(pinned.drawn, |el| el.pt_1())
             .children(pinned.items);
+        let from_palette = self.has_palette_back();
         bruhs_ui::dialog::dialog_backdrop(
             "desktop-move-in-overlay",
-            bruhs_ui::dialog::DialogPlacement::Top,
+            bruhs_ui::dialog::DialogPlacement::Centered,
         )
         .debug_selector(|| "desktop-move-in-overlay".to_string())
-        .on_click(cx.listener(|this, _event, _window, cx| this.close_move_in(cx)))
+        .on_click(cx.listener(|this, _event, window, cx| this.dismiss_palette_surface(window, cx)))
         .child(
-            bruhs_ui::dialog::dialog_card(
+            bruhs_ui::dialog::dialog_panel(
                 "desktop-move-in-dialog",
                 MOVE_IN_TITLE,
                 Role::Dialog,
-                &self.blur_scrim,
                 cx,
             )
             .debug_selector(|| "desktop-move-in-dialog".to_string())
             .w(px(IMPORT_DIALOG_WIDTH_PX))
-            .max_h(modal_ui::picker_max_height(window))
-            .bg(theme::longan_800())
+            .max_h(modal_ui::dialog_max_height(window))
+            .when(!from_palette, |card| {
+                card.bg(theme::longan_800())
+                    .child(bruhs_ui::dialog::dialog_blur(&self.blur_scrim))
+            })
             .track_focus(&self.modal_start_focus_handle)
             .capture_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                 if event.keystroke.key.as_str() != "escape"
@@ -962,7 +960,7 @@ impl Workspace {
                 cx.stop_propagation();
                 // An open bruh list closes first.
                 if !this.close_move_in_bruh_list(cx) {
-                    this.close_move_in(cx);
+                    this.dismiss_palette_surface(window, cx);
                 }
             }))
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
@@ -990,6 +988,12 @@ impl Workspace {
             )
             .child(scroll.vertical_scrollbar(&open.body_scroll))
             .child(actions)
+            .when(from_palette, |card| {
+                card.child(super::palette_ui::palette_footer(
+                    div(),
+                    self.palette_back_button("desktop-move-in-back", cx),
+                ))
+            })
             .child(self.render_modal_focus_sentinel()),
         )
         .into_any_element()

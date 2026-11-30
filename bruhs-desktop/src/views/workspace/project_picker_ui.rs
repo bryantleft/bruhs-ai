@@ -440,27 +440,6 @@ impl Workspace {
         }
     }
 
-    pub(super) fn return_from_palette_picker(
-        &mut self,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) -> bool {
-        if self.palette_picker_page().is_none() {
-            return false;
-        }
-        self.open_top_layer(TopLayer::CommandBar);
-        self.focus_command_input(window, cx);
-        cx.notify();
-        true
-    }
-
-    fn dismiss_project_picker(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        if !self.return_from_palette_picker(window, cx) {
-            self.close_transient_surfaces();
-            cx.notify();
-        }
-    }
-
     fn open_project_picker_page(
         &mut self,
         palette_page: Option<PalettePickerPage>,
@@ -777,7 +756,7 @@ impl Workspace {
             bruhs_ui::dialog::DialogPlacement::Centered,
         )
         .debug_selector(|| "desktop-project-picker-overlay".to_string())
-        .on_click(cx.listener(|this, _ev, window, cx| this.dismiss_project_picker(window, cx)))
+        .on_click(cx.listener(|this, _ev, window, cx| this.dismiss_palette_surface(window, cx)))
         .child(
             bruhs_ui::dialog::dialog_panel(
                 "desktop-project-picker-dialog",
@@ -1010,30 +989,23 @@ impl Workspace {
             )
             .child(palette_footer(
                 div().child("Click to browse, double click to select"),
-                on_press_view(
-                    div()
-                        .id("desktop-project-cancel")
-                        .debug_selector(|| "desktop-project-cancel".into())
-                        .tab_index(0)
-                        .role(Role::Button)
-                        .aria_label(if self.palette_picker_page().is_some() {
-                            "Back to command palette"
-                        } else {
-                            "Close project picker"
-                        })
-                        .cursor_pointer()
-                        .focus_visible(|el| el.text_color(theme::persimmon_400()))
-                        .child(palette_footer_hint(
-                            "esc",
-                            if self.palette_picker_page().is_some() {
-                                "back"
-                            } else {
-                                "close"
-                            },
-                        )),
-                    cx,
-                    |this, window, cx| this.dismiss_project_picker(window, cx),
-                ),
+                if self.has_palette_back() {
+                    self.palette_back_button("desktop-project-cancel", cx)
+                } else {
+                    on_press_view(
+                        div()
+                            .id("desktop-project-cancel")
+                            .debug_selector(|| "desktop-project-cancel".into())
+                            .tab_index(0)
+                            .role(Role::Button)
+                            .aria_label("Close project picker")
+                            .cursor_pointer()
+                            .focus_visible(|el| el.text_color(theme::persimmon_400()))
+                            .child(palette_footer_hint("esc", "close")),
+                        cx,
+                        |this, window, cx| this.dismiss_palette_surface(window, cx),
+                    )
+                },
             ))
             .child(self.render_modal_focus_sentinel()),
         )

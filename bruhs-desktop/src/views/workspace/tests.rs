@@ -5184,6 +5184,76 @@ fn desktop_palette_picker_back_restores_search_and_focus(cx: &mut gpui::TestAppC
 }
 
 #[gpui::test]
+fn desktop_palette_child_dialogs_and_servers_return_to_search(cx: &mut gpui::TestAppContext) {
+    let (workspace, cx, _, _) = thread_menu_workspace(cx);
+    cx.simulate_resize(gpui::size(px(640.0), px(480.0)));
+    cx.simulate_keystrokes("cmd-k");
+    cx.run_until_parked();
+
+    for (query, action, back) in [
+        (
+            "import thread",
+            "desktop-command-action-import-thread",
+            "desktop-import-back",
+        ),
+        (
+            "move in",
+            "desktop-command-action-move-in",
+            "desktop-move-in-back",
+        ),
+        (
+            "local server",
+            "desktop-command-action-local-servers",
+            "desktop-local-servers-back",
+        ),
+    ] {
+        workspace.update_in(cx, |workspace, window, cx| {
+            workspace
+                .command_input
+                .update(cx, |input, cx| input.set_value(query, window, cx));
+        });
+        cx.run_until_parked();
+        click_debug_selector(cx, action);
+        cx.run_until_parked();
+        assert_rendered_bounds(cx, back);
+        assert!(workspace.read_with(cx, |workspace, _| workspace
+            .blur_scrim
+            .clear_bounds()
+            .is_none()));
+        match back {
+            "desktop-import-back" => cx.simulate_keystrokes("escape"),
+            "desktop-move-in-back" => click_debug_selector(cx, back),
+            _ => {
+                cx.simulate_input("filtered server");
+                workspace.update_in(cx, |workspace, window, cx| {
+                    workspace.palette_back_focus.focus(window, cx);
+                });
+                press_key(cx, "enter");
+            }
+        }
+        cx.run_until_parked();
+        assert_rendered_bounds(cx, action);
+        assert_no_rendered_bounds(cx, back);
+        workspace.update_in(cx, |workspace, window, cx| {
+            assert_eq!(workspace.command_query(cx), query);
+            assert!(workspace.command_input.focus_handle(cx).is_focused(window));
+        });
+    }
+
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    workspace.update_in(cx, |workspace, window, cx| {
+        workspace.open_local_servers(&OpenLocalServers, window, cx);
+    });
+    cx.run_until_parked();
+    assert_rendered_bounds(cx, "desktop-command-mode");
+    assert_no_rendered_bounds(cx, "desktop-local-servers-back");
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    assert_no_rendered_bounds(cx, "desktop-command-bar");
+}
+
+#[gpui::test]
 fn desktop_project_sidebar_create_select_and_delete_should_match_web_flow(
     cx: &mut gpui::TestAppContext,
 ) {

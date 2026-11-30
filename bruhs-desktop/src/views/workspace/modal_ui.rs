@@ -50,6 +50,7 @@ impl Workspace {
     }
 
     pub(super) fn close_transient_surfaces(&mut self) {
+        self.palette_back = None;
         self.license_browser = None;
         self.settings_dropdown_trigger = None;
         self.details.close();
@@ -302,6 +303,7 @@ impl Workspace {
     /// Opens a form dialog, replacing any other and closing the command bar
     /// or project picker it was started from.
     pub(super) fn open_overlay(&mut self, overlay: Overlay) {
+        self.palette_back = None;
         self.details.close();
         self.cancel_picker_tasks();
         self.close_sidebar_menus();
@@ -315,6 +317,7 @@ impl Workspace {
     /// Opens the command bar or project picker above any form dialog. Settings
     /// is not a form behind which either belongs, so it closes.
     pub(super) fn open_top_layer(&mut self, top_layer: TopLayer) {
+        self.palette_back = None;
         self.cancel_picker_tasks();
         self.close_sidebar_menus();
         self.dismiss_overlay(|overlay| {
@@ -432,7 +435,7 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        if self.return_from_palette_picker(window, cx) {
+        if self.return_to_palette(window, cx) {
             cx.stop_propagation();
             return;
         }

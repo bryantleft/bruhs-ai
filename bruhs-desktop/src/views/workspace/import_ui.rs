@@ -905,30 +905,40 @@ impl Workspace {
         } else {
             self.import_picker.error.is_none() && !local_rows.is_empty()
         };
+        let from_palette = self.has_palette_back();
+        let footer_hint = if importing {
+            IMPORT_FOOTER_IMPORTING
+        } else if choosable {
+            IMPORT_FOOTER_HINT
+        } else {
+            ""
+        };
         bruhs_ui::dialog::dialog_backdrop(
             "desktop-import-thread-overlay",
-            bruhs_ui::dialog::DialogPlacement::Top,
+            bruhs_ui::dialog::DialogPlacement::Centered,
         )
         .debug_selector(|| "desktop-import-thread-overlay".to_string())
-        .on_click(cx.listener(|this, _ev, _window, cx| {
-            this.close_transient_surfaces();
-            cx.notify();
-        }))
+        .on_click(cx.listener(|this, _ev, window, cx| this.dismiss_palette_surface(window, cx)))
         .child(
-            bruhs_ui::dialog::dialog_card(
+            bruhs_ui::dialog::dialog_panel(
                 "desktop-import-thread-dialog",
                 IMPORT_DIALOG_LABEL,
                 Role::Dialog,
-                &self.blur_scrim,
                 cx,
             )
             .debug_selector(|| "desktop-import-thread-dialog".to_string())
             .w(px(IMPORT_DIALOG_WIDTH_PX))
-            .max_h(modal_ui::picker_max_height(window))
-            .bg(theme::longan_800())
+            .max_h(modal_ui::dialog_max_height(window))
+            .when(!from_palette, |card| {
+                card.bg(theme::longan_800())
+                    .child(bruhs_ui::dialog::dialog_blur(&self.blur_scrim))
+            })
             .track_focus(&self.modal_start_focus_handle)
             .capture_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                 let key = event.keystroke.key.as_str();
+                if key == "enter" && this.palette_back_focus.is_focused(window) {
+                    return;
+                }
                 let navigates = Self::move_command_selected_index(0, 0, key).is_some();
                 if event.keystroke.modifiers != Modifiers::default()
                     || !(matches!(key, "escape" | "enter") || navigates)
@@ -955,10 +965,7 @@ impl Workspace {
                 cx.stop_propagation();
                 match key {
                     "enter" => this.import_selected(window, cx),
-                    "escape" => {
-                        this.close_transient_surfaces();
-                        cx.notify();
-                    }
+                    "escape" => this.dismiss_palette_surface(window, cx),
                     _ => this.move_import_selection(key, cx),
                 }
             }))
@@ -1020,50 +1027,52 @@ impl Workspace {
                 ImportTab::Export => self.render_export_tab(&export_rows, export_left, window, cx),
                 ImportTab::Local(source) => self.render_import_rows(source, local_rows, cx),
             })
-            .child(
-                div()
-                    .flex_shrink_0()
-                    .px_4()
-                    .py(px(10.0))
-                    .border_t_1()
-                    .border_color(theme::longan_800().opacity(IMPORT_FOOTER_BORDER_OPACITY))
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .font_family(theme::UI_FONT_FAMILY)
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_size(px(IMPORT_LABEL_TEXT_SIZE_PX))
-                    .text_color(theme::rambutan_300())
-                    .child(if importing {
-                        IMPORT_FOOTER_IMPORTING
-                    } else if choosable {
-                        IMPORT_FOOTER_HINT
-                    } else {
-                        ""
-                    })
-                    .child(
-                        div()
-                            .id("desktop-import-cancel")
-                            .debug_selector(|| "desktop-import-cancel".to_string())
-                            .flex_shrink_0()
-                            .text_color(theme::rambutan_500())
-                            .tab_index(0)
-                            .role(Role::Button)
-                            .aria_label("Cancel")
-                            .border_1()
-                            .border_color(gpui::transparent_black())
-                            .focus_visible(|el| el.border_color(theme::persimmon_400()))
-                            .cursor_pointer()
-                            .hover(|el| el.text_color(theme::rambutan_300()))
-                            .map(|el| {
-                                on_press_view(el, cx, |this, _window, cx| {
-                                    this.close_transient_surfaces();
-                                    cx.notify();
+            .when(from_palette, |card| {
+                card.child(super::palette_ui::palette_footer(
+                    div().child(footer_hint),
+                    self.palette_back_button("desktop-import-back", cx),
+                ))
+            })
+            .when(!from_palette, |card| {
+                card.child(
+                    div()
+                        .flex_shrink_0()
+                        .px_4()
+                        .py(px(10.0))
+                        .border_t_1()
+                        .border_color(theme::longan_800().opacity(IMPORT_FOOTER_BORDER_OPACITY))
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .font_family(theme::UI_FONT_FAMILY)
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_size(px(IMPORT_LABEL_TEXT_SIZE_PX))
+                        .text_color(theme::rambutan_300())
+                        .child(footer_hint)
+                        .child(
+                            div()
+                                .id("desktop-import-cancel")
+                                .debug_selector(|| "desktop-import-cancel".to_string())
+                                .flex_shrink_0()
+                                .text_color(theme::rambutan_500())
+                                .tab_index(0)
+                                .role(Role::Button)
+                                .aria_label("Cancel")
+                                .border_1()
+                                .border_color(gpui::transparent_black())
+                                .focus_visible(|el| el.border_color(theme::persimmon_400()))
+                                .cursor_pointer()
+                                .hover(|el| el.text_color(theme::rambutan_300()))
+                                .map(|el| {
+                                    on_press_view(el, cx, |this, _window, cx| {
+                                        this.close_transient_surfaces();
+                                        cx.notify();
+                                    })
                                 })
-                            })
-                            .child("Cancel"),
-                    ),
-            )
+                                .child("Cancel"),
+                        ),
+                )
+            })
             .child(self.render_modal_focus_sentinel()),
         )
         .into_any_element()
