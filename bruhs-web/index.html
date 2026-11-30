@@ -70,16 +70,18 @@
       html, body { height: 100dvh; margin: 0; padding: 0; }
 
       /* Monaspace from this origin (the theme's CDN-relative @font-face src fails
-         cross-origin in some browsers, which silently fell back to the system mono). */
-      @font-face { font-family: 'MonaspaceArgonVariable'; font-weight: 200 800; font-stretch: 100% 125%; font-style: normal; font-display: swap; src: url(/fonts/MonaspaceArgonVariable.woff2) format("woff2"); }
-      @font-face { font-family: 'MonaspaceNeonVariable'; font-weight: 200 800; font-stretch: 100% 125%; font-style: normal; font-display: swap; src: url(/fonts/MonaspaceNeonVariable.woff2) format("woff2"); }
+         cross-origin in some browsers, which silently fell back to the system mono).
+         Balance ascent/descent around the 73% cap-height (matching desktop's static
+         OTF metrics) so icons and single-line labels share the same vertical center. */
+      @font-face { font-family: 'MonaspaceArgonVariable'; font-weight: 200 800; font-stretch: 100% 125%; font-style: normal; font-display: swap; ascent-override: 93%; descent-override: 20%; line-gap-override: 7%; src: url(/fonts/MonaspaceArgonVariable.woff2) format("woff2"); }
+      @font-face { font-family: 'MonaspaceNeonVariable'; font-weight: 200 800; font-stretch: 100% 125%; font-style: normal; font-display: swap; ascent-override: 93%; descent-override: 20%; line-gap-override: 7%; src: url(/fonts/MonaspaceNeonVariable.woff2) format("woff2"); }
       /* Transcript prose uses the same Neon font without its optional joining
          features. Scope these defaults to the face so fallback fonts keep
          their own script shaping; other Neon roles retain their features. */
-      @font-face { font-family: 'MonaspaceNeonTranscript'; font-weight: 200 800; font-stretch: 100% 125%; font-style: normal; font-display: swap; font-feature-settings: 'calt' 0, 'liga' 0; src: url(/fonts/MonaspaceNeonVariable.woff2) format("woff2"); }
-      @font-face { font-family: 'MonaspaceXenonVariable'; font-weight: 200 800; font-stretch: 100% 125%; font-style: normal; font-display: swap; src: url(/fonts/MonaspaceXenonVariable.woff2) format("woff2"); }
-      @font-face { font-family: 'MonaspaceKryptonVariable'; font-weight: 200 800; font-stretch: 100% 125%; font-style: normal; font-display: swap; src: url(/fonts/MonaspaceKryptonVariable.woff2) format("woff2"); }
-      @font-face { font-family: 'MonaspaceRadonVariable'; font-weight: 200 800; font-stretch: 100% 125%; font-style: normal; font-display: swap; src: url(/fonts/MonaspaceRadonVariable.woff2) format("woff2"); }
+      @font-face { font-family: 'MonaspaceNeonTranscript'; font-weight: 200 800; font-stretch: 100% 125%; font-style: normal; font-display: swap; ascent-override: 93%; descent-override: 20%; line-gap-override: 7%; font-feature-settings: 'calt' 0, 'liga' 0; src: url(/fonts/MonaspaceNeonVariable.woff2) format("woff2"); }
+      @font-face { font-family: 'MonaspaceXenonVariable'; font-weight: 200 800; font-stretch: 100% 125%; font-style: normal; font-display: swap; ascent-override: 93%; descent-override: 20%; line-gap-override: 7%; src: url(/fonts/MonaspaceXenonVariable.woff2) format("woff2"); }
+      @font-face { font-family: 'MonaspaceKryptonVariable'; font-weight: 200 800; font-stretch: 100% 125%; font-style: normal; font-display: swap; ascent-override: 93%; descent-override: 20%; line-gap-override: 7%; src: url(/fonts/MonaspaceKryptonVariable.woff2) format("woff2"); }
+      @font-face { font-family: 'MonaspaceRadonVariable'; font-weight: 200 800; font-stretch: 100% 125%; font-style: normal; font-display: swap; ascent-override: 93%; descent-override: 20%; line-gap-override: 7%; src: url(/fonts/MonaspaceRadonVariable.woff2) format("woff2"); }
       /* Explicit emoji fallbacks avoid repeated system font searches for
          symbol-heavy text. Keep monospace ahead of them for ordinary glyphs. */
       :root { --font-emoji: 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji'; }

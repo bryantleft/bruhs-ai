@@ -1598,7 +1598,7 @@ pub fn Sidebar() -> impl IntoView {
             <div class="relative flex h-11 shrink-0 items-center gap-2 px-4">
                 <span aria-hidden="true" class="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-longan-800/50"></span>
                 <img src="/bruhs.svg" alt="" aria-hidden="true" class="bruhs-brand-logo" />
-                <span class="translate-y-[0.5px] text-label leading-none text-rambutan-100">"bruhs"</span>
+                <span class="text-label leading-none text-rambutan-100">"bruhs"</span>
             </div>
 
             // One control row: search, then choose project folder and new
@@ -1611,7 +1611,7 @@ pub fn Sidebar() -> impl IntoView {
                         type="search"
                         placeholder="Search"
                         aria-label="Search threads and projects"
-                        class="min-w-0 flex-1 bg-transparent text-body-sm text-rambutan-100 placeholder:text-rambutan-500 focus:outline-none"
+                        class="h-full min-w-0 flex-1 bg-transparent text-body-sm leading-none text-rambutan-100 placeholder:text-rambutan-500 focus:outline-none"
                         prop:value=move || query.get()
                         on:input=move |ev| set_query.set(event_target_value(&ev))
                     />
