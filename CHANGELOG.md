@@ -9,6 +9,27 @@ and [bruhs.ai/changelog](https://bruhs.ai/changelog) shows the same entries.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-11-29
+
+### Added
+
+- Unified workspace top bar (44px) merging chat thread controls and moving thread context into a top-bar details popover, plus a single-row sidebar footer dock with a grouped Apps popover across desktop and web.
+- Guided CLI installation and sign-in from chat and inline in Settings for every supported runtime, with ready-provider switching when another configured provider is available.
+- Standalone Usage dashboard on the web with model pricing editor, alongside Settings parity for Appearance, Chat & Diffs, Diagnostics, Access, Browser, Providers, Voice, Environments, Devices, and Labs, plus a Settings quick-filter and mobile switcher.
+- Split diff view, auto-scroll preference, warm Light Mode palette, linked project conversations, binary attachments, Windows desktop notifications, and managed-relay offline webhook mailbox with WSL backend support.
+- Thread deletion from the `⋯` menu (and archiving on the web), compact Crew rail controls, and a unified composer model picker.
+
+### Changed
+
+- Major hot-path speedups across shared diffing (`lcs_diff` with prefix/suffix trimming and Myers O(ND)), transcript search (SIMD `memchr` + KMP), glob matching (linear two-pointer `**`), and voice dictionary replacement.
+- Consolidated shared command palette, mail compose, and reactive automation logic into `bruhs-models` and shared UI primitives into `bruhs-ui`, aligning web and desktop behavior and Monaspace font metrics.
+
+### Security
+
+- Hardened secret redaction against multi-layer percent/JSON encodings and `secret.key` base64 forms, stripped RFC 6874 IPv6 zone IDs in loopback checks, and unwrapped deprecated IPv4-compatible IPv6 addresses in host-interface checks.
+- Closed path-confinement edge cases on non-existent `..` traversals and dangling symlinks/loops in worktree and private-folder checks.
+- Hardened untrusted Git config scanning for legacy dotted subsections and inline section assignments, neutralized subsection `credential.<url>.helper` directives, tightened HTML5 comment and JS Unicode/postfix-division artifact sandbox checks, blocked `secrets.*`/`credentials.*` in import archives, and rejected duplicate keychain items in sealed backup sets.
+
 ## [0.3.0] - 2026-11-26
 
 ### Added
@@ -545,7 +566,9 @@ signed Mac app and a web app that both run on your machine.
   when you choose Restart to update.
 - Editable keyboard shortcuts for every action, and a command bar (⌘K).
 
-[Unreleased]: https://github.com/bryantleft/bruhs-ai/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/bryantleft/bruhs-ai/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/bryantleft/bruhs-ai/compare/v0.3.0...v0.4.0
+[0.3.0]: https://github.com/bryantleft/bruhs-ai/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/bryantleft/bruhs-ai/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/bryantleft/bruhs-ai/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/bryantleft/bruhs-ai/releases/tag/v0.1.0
