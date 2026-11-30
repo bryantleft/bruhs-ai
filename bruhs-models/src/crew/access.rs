@@ -928,7 +928,10 @@ pub fn is_local_host(host: &str) -> bool {
     if bare == "localhost" || bare.ends_with(".localhost") {
         return true;
     }
-    if let Ok(ip) = bare.parse::<std::net::Ipv6Addr>() {
+    // Strip RFC 6874 IPv6 zone/scope identifiers (`[::1%25lo0]`, `::1%lo0`)
+    // before parsing so scoped loopback addresses never bypass the local check.
+    let v6_bare = bare.split('%').next().unwrap_or(bare);
+    if let Ok(ip) = v6_bare.parse::<std::net::Ipv6Addr>() {
         return is_local_ip(ip.into());
     }
     loose_ipv4(bare).is_some_and(|ip| is_local_ip(ip.into()))

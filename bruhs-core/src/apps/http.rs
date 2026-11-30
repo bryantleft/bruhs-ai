@@ -587,19 +587,75 @@ fn hides_secret(text: &str, secrets: &[&str]) -> bool {
     if !text.contains(['%', '\\']) {
         return false;
     }
-    // The decoded copies may hold a secret, so they're wiped when dropped.
-    let unescaped = Zeroizing::new(json_unescape(text));
-    let decoded = Zeroizing::new(percent_decode_str(text).decode_utf8_lossy().into_owned());
-    let both = Zeroizing::new(
-        percent_decode_str(&unescaped)
-            .decode_utf8_lossy()
-            .into_owned(),
-    );
-    [&unescaped, &decoded, &both].iter().any(|copy| {
+    let contains_secret = |candidate: &str| {
         secrets
             .iter()
-            .any(|secret| !secret.is_empty() && copy.contains(secret))
-    })
+            .any(|secret| !secret.is_empty() && candidate.contains(secret))
+    };
+    // Decode JSON escapes and percent escapes in both orders, iterating up to
+    // four rounds to catch mixed-order (`%5Cu0073`) and nested (`%2573`,
+    // `\\u0073`) encodings. Every decoded copy is wiped when dropped.
+    const MAX_ROUNDS: usize = 4;
+    let mut json_first = Zeroizing::new(text.to_owned());
+    let mut percent_first = Zeroizing::new(text.to_owned());
+    for _ in 0..MAX_ROUNDS {
+        let mut progressed = false;
+
+        if json_first.contains('\\') {
+            let next = Zeroizing::new(json_unescape(&json_first));
+            if *next != *json_first {
+                if contains_secret(&next) {
+                    return true;
+                }
+                json_first = next;
+                progressed = true;
+            }
+        }
+        if json_first.contains('%') {
+            let next = Zeroizing::new(
+                percent_decode_str(&json_first)
+                    .decode_utf8_lossy()
+                    .into_owned(),
+            );
+            if *next != *json_first {
+                if contains_secret(&next) {
+                    return true;
+                }
+                json_first = next;
+                progressed = true;
+            }
+        }
+
+        if percent_first.contains('%') {
+            let next = Zeroizing::new(
+                percent_decode_str(&percent_first)
+                    .decode_utf8_lossy()
+                    .into_owned(),
+            );
+            if *next != *percent_first {
+                if contains_secret(&next) {
+                    return true;
+                }
+                percent_first = next;
+                progressed = true;
+            }
+        }
+        if percent_first.contains('\\') {
+            let next = Zeroizing::new(json_unescape(&percent_first));
+            if *next != *percent_first {
+                if contains_secret(&next) {
+                    return true;
+                }
+                percent_first = next;
+                progressed = true;
+            }
+        }
+
+        if !progressed {
+            break;
+        }
+    }
+    false
 }
 
 /// Undoes JSON string escapes wherever they appear, surrogate pairs

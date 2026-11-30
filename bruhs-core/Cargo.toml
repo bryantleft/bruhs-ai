@@ -94,5 +94,6 @@ portable-pty = "0.9"
 
 [dev-dependencies]
 axum = { workspace = true, features = ["ws"] }
+proptest = { workspace = true }
 tokio = { workspace = true, features = ["full", "test-util"] }
 wiremock = "0.6"

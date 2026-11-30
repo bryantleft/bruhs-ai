@@ -922,3 +922,58 @@ fn the_test_upstream_is_loopback_http_in_debug_builds_only() {
     }
     assert_eq!(upstream_from(None, true), None);
 }
+
+#[test]
+fn hides_secret_catches_mixed_order_and_nested_encodings() {
+    let secret = "sk_live_secret99";
+    // Counterexample 1: percent-encoded JSON `\u0073` (`%5Cu0073`) — previously
+    // bypassed because `hides_secret` only checked json->percent, not percent->json.
+    let pct_then_json = "sk_live_%5Cu0073ecret99";
+    assert_eq!(clean(pct_then_json, &[secret]), "[redacted]");
+    // Counterexample 2: double percent encoding (`%2573` -> `%73` -> `s`).
+    let double_pct = "sk_live_%2573ecret99";
+    assert_eq!(clean(double_pct, &[secret]), "[redacted]");
+    // Counterexample 3: double JSON escaping (`\\u0073` -> `\u0073` -> `s`).
+    let double_json = r"sk_live_\\u0073ecret99";
+    assert_eq!(clean(double_json, &[secret]), "[redacted]");
+    // Clean non-secret strings with escapes pass through untouched.
+    assert_eq!(clean("hello%20world\\n", &[secret]), "hello%20world\\n");
+}
+
+proptest::proptest! {
+    #![proptest_config(proptest::prelude::ProptestConfig {
+        cases: 64,
+        failure_persistence: None,
+        ..proptest::prelude::ProptestConfig::default()
+    })]
+
+    #[test]
+    fn prop_clean_never_leaks_encoded_secrets(
+        prefix in proptest::sample::select(&["tok_", "sk_", "ghp_", "pat_"][..]),
+        body in proptest::collection::vec(
+            proptest::sample::select(&['a', 'b', 'c', 's', 'x', 'Z', '0', '9', '_'][..]),
+            8..16,
+        ),
+        split_at in 1usize..8,
+        mode in 0u8..5,
+    ) {
+        let body: String = body.into_iter().collect();
+        let secret = format!("{prefix}{body}");
+        let idx = split_at.min(secret.len() - 1);
+        let ch = secret.as_bytes()[idx];
+        let head = &secret[..idx];
+        let tail = &secret[idx + 1..];
+        let encoded = match mode {
+            0 => format!("wrapped {secret} end"),
+            1 => format!("{head}\\u{ch:04x}{tail}"),
+            2 => format!("{head}%{ch:02x}{tail}"),
+            3 => format!("{head}%5Cu{ch:04x}{tail}"),
+            _ => format!("{head}%25{ch:02x}{tail}"),
+        };
+        let cleaned = clean(&encoded, &[secret.as_str()]);
+        let leaked = cleaned.contains(&secret);
+        let redacted = cleaned.contains("[redacted]");
+        proptest::prop_assert!(!leaked);
+        proptest::prop_assert!(redacted);
+    }
+}

@@ -1026,6 +1026,7 @@ dependencies = [
  "aes",
  "aes-gcm",
  "argon2",
+ "proptest",
  "thiserror 2.0.21",
  "zeroize",
 ]
@@ -1091,6 +1092,7 @@ dependencies = [
  "mail-parser",
  "percent-encoding",
  "portable-pty",
+ "proptest",
  "qrcodegen",
  "rand 0.9.4",
  "reqwest",
@@ -1197,6 +1199,7 @@ dependencies = [
  "indexmap",
  "memchr",
  "percent-encoding",
+ "proptest",
  "pulldown-cmark",
  "serde",
  "serde_bytes",

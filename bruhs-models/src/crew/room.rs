@@ -229,10 +229,13 @@ fn one_line(text: &str) -> String {
     text.split(LINE_BREAKS).collect::<Vec<_>>().join(" ")
 }
 
-/// A bruh's name as the envelope prints it: on one line, and never one of
-/// the envelope's own labels.
+/// A bruh's name as the envelope prints it: on one line, without hidden/bidi
+/// characters, and never one of the envelope's own labels.
 fn speaker(name: &str) -> String {
-    let name = one_line(name);
+    let name: String = one_line(name)
+        .chars()
+        .filter(|&c| !crate::imports::is_hidden_char(c))
+        .collect();
     if RESERVED_LABELS.contains(&name.trim().to_lowercase().as_str()) {
         format!("{name} (bruh)")
     } else {
