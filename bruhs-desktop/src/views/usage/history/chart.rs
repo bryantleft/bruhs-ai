@@ -99,3 +99,65 @@ pub(super) fn render(
             el.child(muted("Gaps indicate missing model prices."))
         })
 }
+
+pub(super) fn render_model(
+    timeline: &[Bucket<'_>],
+    provider: AgentProvider,
+    history: &UsageModelHistory,
+    cost: bool,
+) -> Div {
+    let heading = if cost { "Cost trend" } else { "Token trend" };
+    let intervals = timeline
+        .iter()
+        .map(|bucket| LineChartInterval {
+            axis_label: bucket.axis_label.clone().into(),
+            tooltip_title: format!("{} (UTC)", bucket.label).into(),
+        })
+        .collect();
+    let points = timeline
+        .iter()
+        .map(|bucket| {
+            let (value, label) = match bucket.model(history) {
+                Some(usage) if cost => (usage.estimated_usd, row_cost(usage)),
+                Some(usage) => {
+                    let tokens = processed(usage);
+                    (Some(tokens.to_f64_lossy()), tokens.to_string())
+                }
+                None if cost => (Some(0.), dollars(0.)),
+                None => (Some(0.), "0".into()),
+            };
+            LineChartPoint {
+                value,
+                tooltip_value: label.into(),
+            }
+        })
+        .collect();
+    div()
+        .min_w_0()
+        .flex()
+        .flex_col()
+        .gap_2()
+        .child(title(heading))
+        .child(line_chart(
+            "usage-model-chart",
+            heading,
+            px(142.),
+            intervals,
+            vec![LineChartSeries {
+                label: provider.label().into(),
+                color: provider_color(provider),
+                points,
+            }],
+            LineChartStyle {
+                rounded: true,
+                fill_opacity: 0.11,
+            },
+            |value| {
+                if cost {
+                    dollars(value)
+                } else {
+                    format_tokens(value.to_u64_saturating())
+                }
+            },
+        ))
+}

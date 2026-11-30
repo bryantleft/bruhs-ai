@@ -3,9 +3,8 @@
 //! Browsers allow six HTTP/1.1 connections per host, and the plain
 //! `http://localhost` server is HTTP/1.1. One stream per source (tasks,
 //! calendar, meetings) took half of them per tab, so a second tab stalled
-//! every other request. This stream carries all three, each frame named by
-//! its source (`event: tasks|calendar|meetings`) with the same JSON the
-//! single-source streams send. The desktop app still uses those.
+//! every other request. This stream carries those sources and other app
+//! notifications, with each frame named by its source.
 //!
 //! `?resume=true` (`RESUME_QUERY`) marks a reopen (after an error, or a page
 //! restored from the back/forward cache). Google sync tokens advance once any
@@ -21,7 +20,7 @@ use axum::{
 use bruhs_core::AppState;
 #[cfg(unix)]
 use bruhs_models::api::live_events::WORKSPACE_BRIDGE;
-use bruhs_models::api::live_events::{CALENDAR, MEETINGS, REACTIVE, TASKS};
+use bruhs_models::api::live_events::{CALENDAR, MEETINGS, REACTIVE, TASKS, USAGE};
 use futures_core::Stream;
 use std::{convert::Infallible, sync::Arc};
 use tokio_stream::StreamExt as _;
@@ -90,10 +89,31 @@ fn events(
         CALENDAR,
     );
     let reactive = named(reactive_signals(state.reactive().cloned(), owner), REACTIVE);
+    let usage = named(usage_changes(owner), USAGE);
     if resume {
         state.google_calendar().force_full_sync();
     }
-    tasks.merge(calendar).merge(meetings).merge(reactive)
+    tasks
+        .merge(calendar)
+        .merge(meetings)
+        .merge(reactive)
+        .merge(usage)
+}
+
+fn usage_changes(owner: bool) -> impl Stream<Item = Result<Event, Infallible>> {
+    async_stream::stream! {
+        use bruhs_core::agent_extensions::{directory, watch_usage_at};
+        if !owner {
+            return;
+        }
+        let Ok(root) = directory() else { return; };
+        let mut changes = watch_usage_at(root);
+        while let Some(version) = changes.next().await {
+            if let Ok(event) = Event::default().json_data(version) {
+                yield Ok(event);
+            }
+        }
+    }
 }
 
 /// Agent update counts: one frame on open, then one per change (coalesced).
@@ -165,7 +185,7 @@ mod tests {
         .into_body()
         .into_data_stream();
         let mut text = String::new();
-        while ["tasks", "calendar", "meetings"]
+        while [TASKS, CALENDAR, MEETINGS, USAGE]
             .iter()
             .any(|name| !text.contains(&format!("event: {name}\n")))
         {
@@ -177,6 +197,12 @@ mod tests {
             text.push_str(&String::from_utf8_lossy(&chunk));
         }
         let frames: Vec<&str> = text.split("\n\n").collect();
+        let usage = frames
+            .iter()
+            .find(|frame| frame.lines().any(|line| line == "event: usage"))
+            .and_then(|frame| frame.lines().find_map(|line| line.strip_prefix("data: ")));
+        let revision: String = serde_json::from_str(usage.expect("usage handshake")).unwrap();
+        assert!(revision.len() == 16 && revision.bytes().all(|byte| byte.is_ascii_hexdigit()));
         for (name, data) in [
             ("tasks", "[]"),
             ("calendar", r#"{"kind":"stream_opened"}"#),

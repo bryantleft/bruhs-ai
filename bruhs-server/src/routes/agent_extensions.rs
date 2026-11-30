@@ -3,9 +3,106 @@ pub mod prices;
 use crate::error::AppError;
 use axum::{response::Html, Json};
 use bruhs_models::agent_extensions::{
-    AcpInstance, ExtensionConfig, ImportedUsageSnapshot, UsageHistoryPreview, UsageHistoryRequest,
+    AcpInstance, ExtensionConfig, ImportedUsageSnapshot, UsageDashboardReport,
+    UsageDashboardRequest, UsageHistoryPreview, UsageHistoryRequest, UsageHistorySource,
     UsageModelPricing, UsageModelPricingChange, UsageSnapshot,
 };
+
+pub(crate) const HISTORY_FOLLOW_PATH: &str = "/api/agent-extensions/history/follow";
+pub(crate) const USAGE_HISTORY_PATH: &str = "/api/agent-extensions/usage/history";
+pub(crate) const LINKED_USAGE_HISTORY_PATH: &str = "/api/agent-extensions/usage/history/linked";
+
+fn validate_history(request: &UsageDashboardRequest) -> Result<(), AppError> {
+    if bruhs_core::agent_extensions::UsageHistoryRange::from_period(request.period).is_none() {
+        return Err(AppError::BadRequest(
+            "Choose a current rolling 24-hour period or a range from 1 to 90 days.".into(),
+        ));
+    }
+    Ok(())
+}
+
+pub async fn usage_history(
+    Json(request): Json<UsageDashboardRequest>,
+) -> Result<Json<UsageDashboardReport>, AppError> {
+    validate_history(&request)?;
+    bruhs_core::agent_extensions::dashboard::local(&request)
+        .await
+        .map(Json)
+        .map_err(AppError::internal)
+}
+
+pub async fn linked_usage_history(
+    manager: Option<axum::Extension<bruhs_core::remote_hosts::RemoteHostManager>>,
+    Json(request): Json<UsageDashboardRequest>,
+) -> Result<Json<UsageDashboardReport>, AppError> {
+    validate_history(&request)?;
+    Ok(Json(
+        bruhs_core::agent_extensions::dashboard::linked(&request, async move {
+            Some(manager?.0.snapshot().await)
+        })
+        .await,
+    ))
+}
+
+#[derive(serde::Deserialize)]
+pub struct HistoryFollow {
+    source: UsageHistorySource,
+    preview_id: Option<String>,
+}
+
+#[derive(serde::Serialize)]
+pub struct Following {
+    source: UsageHistorySource,
+    directory: std::path::PathBuf,
+}
+
+pub async fn history_following() -> Result<Json<Vec<Following>>, AppError> {
+    history_follow_result(None).await
+}
+
+pub async fn set_history_following(
+    Json(change): Json<HistoryFollow>,
+) -> Result<Json<Vec<Following>>, AppError> {
+    history_follow_result(Some(change)).await
+}
+
+async fn history_follow_result(
+    change: Option<HistoryFollow>,
+) -> Result<Json<Vec<Following>>, AppError> {
+    use bruhs_core::agent_extensions::{directory, history::follow};
+    let home = if change
+        .as_ref()
+        .is_some_and(|change| change.preview_id.is_some())
+    {
+        Some(crate::routes::paths::HomePath::home().await?)
+    } else {
+        None
+    };
+    tokio::task::spawn_blocking(move || {
+        let root = directory()?;
+        let sources = if let Some(change) = change {
+            let approval = change
+                .preview_id
+                .as_deref()
+                .zip(home.as_ref().map(|home| home.as_path()));
+            follow::set_at(&root, change.source, approval)?
+        } else {
+            follow::sources_at(&root)?
+        };
+        Ok::<_, std::io::Error>(Json(
+            sources
+                .into_iter()
+                .map(|source| Following {
+                    source: source.source,
+                    directory: source.directory,
+                })
+                .collect(),
+        ))
+    })
+    .await
+    .map_err(AppError::internal)?
+    .map_err(|error| AppError::BadRequest(error.to_string()))
+}
 
 pub async fn edit_usage_model_pricing(
     Json(request): Json<UsageModelPricingChange>,
@@ -143,6 +240,15 @@ pub async fn usage() -> Result<Json<UsageSnapshot>, AppError> {
     .map_err(AppError::internal)?
     .map(Json)
     .map_err(AppError::internal)
+}
+
+pub async fn usage_revision() -> Result<Json<String>, AppError> {
+    use bruhs_core::agent_extensions::{directory, usage_revision_at};
+    tokio::task::spawn_blocking(|| usage_revision_at(&directory()?))
+        .await
+        .map_err(AppError::internal)?
+        .map(Json)
+        .map_err(AppError::internal)
 }
 pub async fn refresh() -> Result<Json<UsageSnapshot>, AppError> {
     bruhs_core::agent_extensions::refresh_codex()

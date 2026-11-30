@@ -1,6 +1,8 @@
 //! Metadata-only CLI usage import. Native and Bruhs totals stay separate because
 //! older Bruhs receipts cannot prove which native sessions overlap.
 use super::{private_directory, WRITER};
+
+pub mod follow;
 use bruhs_models::agent_extensions::*;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -8,7 +10,7 @@ use sha2::{Digest, Sha256};
 use std::{
     collections::BTreeMap,
     fs::{File, OpenOptions},
-    io::{self, BufRead, BufReader, Read, Write},
+    io::{self, BufRead, BufReader, Read, Seek, Write},
     path::{Path, PathBuf},
 };
 
@@ -17,7 +19,7 @@ use std::{
 pub const SCAN_BYTES: u64 = 50 << 20;
 // Same single-JSON-frame bound as the ACP transport and default JSON API.
 const FRAME_BYTES: u64 = 2 << 20;
-const LEDGER: &str = "native-usage.json";
+pub(super) const LEDGER: &str = "native-usage.json";
 const PREVIEW: &str = "history-preview.json";
 #[derive(Serialize, Deserialize, Default)]
 struct Ledger {
@@ -308,6 +310,13 @@ impl LogTree {
             open_regular(path)
         }
     }
+
+    fn metadata(&self) -> io::Result<std::fs::Metadata> {
+        #[cfg(unix)]
+        return self.directory.metadata();
+        #[cfg(not(unix))]
+        std::fs::symlink_metadata(&self.root)
+    }
 }
 fn inventory(root: &Path, paths: &[PathBuf], source: UsageHistorySource) -> String {
     let mut hash = Sha256::new();
@@ -328,7 +337,7 @@ fn timestamp(row: &Value) -> Option<i64> {
         .and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok())
         .map(|time| time.timestamp())
 }
-#[derive(Default, Clone, Copy)]
+#[derive(Default, Clone, Copy, Serialize, Deserialize)]
 struct Counters {
     input: u64,
     output: u64,
@@ -394,6 +403,31 @@ fn merge(records: &mut BTreeMap<String, UsageRecord>, record: UsageRecord) -> io
     }
     Ok(())
 }
+#[derive(Clone, Serialize, Deserialize)]
+struct Cursor {
+    offset: u64,
+    session: String,
+    project: String,
+    model: Option<String>,
+    previous: Counters,
+}
+
+impl Cursor {
+    fn new(path: &Path) -> Self {
+        Self {
+            offset: 0,
+            session: path
+                .file_stem()
+                .and_then(|stem| stem.to_str())
+                .unwrap_or("unknown")
+                .into(),
+            project: "Unknown project".into(),
+            model: None,
+            previous: Counters::default(),
+        }
+    }
+}
+
 fn parse_file(
     path: &Path,
     file: File,
@@ -401,16 +435,27 @@ fn parse_file(
     budget: &mut u64,
     warnings: &mut Vec<String>,
 ) -> io::Result<(BTreeMap<String, UsageRecord>, bool)> {
+    parse_from(
+        file,
+        source,
+        budget,
+        warnings,
+        &mut Cursor::new(path),
+        false,
+    )
+}
+
+fn parse_from(
+    mut file: File,
+    source: UsageHistorySource,
+    budget: &mut u64,
+    warnings: &mut Vec<String>,
+    cursor: &mut Cursor,
+    following: bool,
+) -> io::Result<(BTreeMap<String, UsageRecord>, bool)> {
+    file.seek(io::SeekFrom::Start(cursor.offset))?;
     let mut reader = BufReader::new(file);
     let mut records = BTreeMap::new();
-    let mut session = path
-        .file_stem()
-        .and_then(|s| s.to_str())
-        .unwrap_or("unknown")
-        .to_owned();
-    let mut project = "Unknown project".to_owned();
-    let mut model = None;
-    let mut previous = Counters::default();
     let mut retained = 0usize;
     loop {
         if *budget == 0 {
@@ -426,25 +471,45 @@ fn parse_file(
         }
         let n = u64::try_from(n).map_err(io::Error::other)?;
         if n > *budget {
+            if following {
+                *budget = 0;
+                return Ok((records, true));
+            }
             warning(warnings, "Scan byte budget reached. This file was excluded; increase the budget to retry it from the beginning.");
             return Ok((records, true));
         }
         *budget -= n;
+        if following && n <= FRAME_BYTES && line.last() != Some(&b'\n') {
+            // The writer may still be filling this frame. Resume at its first byte.
+            break;
+        }
+        let before = cursor.offset;
+        cursor.offset += n;
         if n > FRAME_BYTES {
             if matches!(source, UsageHistorySource::Codex) {
                 warning(warnings, "A Codex frame exceeded 2 MiB and could contain model/session context. This file was excluded; no usage was attributed to a stale model.");
+                if following {
+                    return Err(invalid(warnings.last().cloned().unwrap_or_default()));
+                }
                 return Ok((BTreeMap::new(), false));
             }
             let mut ended = line.last() == Some(&b'\n');
             while !ended {
                 if *budget == 0 {
+                    cursor.offset = before;
                     return Ok((records, true));
                 }
                 line.clear();
                 let n = (&mut reader)
                     .take(FRAME_BYTES.min(*budget))
                     .read_until(b'\n', &mut line)?;
-                *budget = budget.saturating_sub(u64::try_from(n).unwrap_or(u64::MAX));
+                let n = u64::try_from(n).map_err(io::Error::other)?;
+                *budget -= n;
+                cursor.offset += n;
+                if following && n == 0 {
+                    cursor.offset = before;
+                    return Ok((records, false));
+                }
                 ended = n == 0 || line.last() == Some(&b'\n');
             }
             warning(
@@ -458,6 +523,9 @@ fn parse_file(
             Err(_) => {
                 if matches!(source, UsageHistorySource::Codex) {
                     warning(warnings, "A Codex row was incomplete or malformed and could contain model/session context. This file was excluded; retry after its log is complete.");
+                    if following {
+                        return Err(invalid(warnings.last().cloned().unwrap_or_default()));
+                    }
                     return Ok((BTreeMap::new(), false));
                 }
                 warning(
@@ -471,10 +539,10 @@ fn parse_file(
             .as_str()
             .or_else(|| row["payload"]["cwd"].as_str())
         {
-            project = cwd.into();
+            cursor.project = cwd.into();
         }
         if let Some(id) = row["sessionId"].as_str() {
-            session = id.into();
+            cursor.session = id.into();
         }
         let (id, counters) = match source {
             UsageHistorySource::Claude => {
@@ -485,7 +553,7 @@ fn parse_file(
                 let Some(name) = message["model"].as_str() else {
                     continue;
                 };
-                model = Some(name.to_owned());
+                cursor.model = Some(name.to_owned());
                 let Some(id) = message["id"].as_str() else {
                     warning(warnings, "A Claude usage row has no message identity.");
                     continue;
@@ -493,17 +561,17 @@ fn parse_file(
                 let Some(counters) = Counters::parse(&message["usage"], false) else {
                     continue;
                 };
-                (format!("claude:{session}:{id}"), counters)
+                (format!("claude:{}:{id}", cursor.session), counters)
             }
             UsageHistorySource::Codex => {
                 if row["type"] == "session_meta" {
                     if let Some(id) = row["payload"]["id"].as_str() {
-                        session = id.into();
+                        cursor.session = id.into();
                     }
                     continue;
                 }
                 if row["type"] == "turn_context" {
-                    model = row["payload"]["model"].as_str().map(str::to_owned);
+                    cursor.model = row["payload"]["model"].as_str().map(str::to_owned);
                     continue;
                 }
                 if row["type"] != "event_msg" || row["payload"]["type"] != "token_count" {
@@ -514,22 +582,28 @@ fn parse_file(
                 else {
                     continue;
                 };
-                let Some(delta) = total.delta(previous) else {
+                let Some(delta) = total.delta(cursor.previous) else {
                     warning(warnings, "A Codex session counter decreased; that session was excluded rather than guessing a reset.");
+                    if following {
+                        return Err(invalid(warnings.last().cloned().unwrap_or_default()));
+                    }
                     return Ok((BTreeMap::new(), false));
                 };
-                previous = total;
+                cursor.previous = total;
                 let Some(input) = delta.input.checked_sub(delta.read) else {
                     warning(
                         warnings,
                         "A Codex cache delta exceeded its input; the session was excluded.",
                     );
+                    if following {
+                        return Err(invalid(warnings.last().cloned().unwrap_or_default()));
+                    }
                     return Ok((BTreeMap::new(), false));
                 };
                 (
                     format!(
-                        "codex:{session}:{}:{}:{}",
-                        total.input, total.output, total.read
+                        "codex:{}:{}:{}:{}",
+                        cursor.session, total.input, total.output, total.read
                     ),
                     Counters { input, ..delta },
                 )
@@ -538,16 +612,16 @@ fn parse_file(
         if counters.empty() {
             continue;
         }
-        let (Some(model), Some(at)) = (model.clone(), timestamp(&row)) else {
+        let (Some(model), Some(at)) = (cursor.model.clone(), timestamp(&row)) else {
             warning(warnings, "Usage without a model or timestamp was skipped.");
             continue;
         };
         let record = UsageRecord {
             id,
-            thread_id: session.clone(),
-            session_id: Some(session.clone()),
+            thread_id: cursor.session.clone(),
+            session_id: Some(cursor.session.clone()),
             model,
-            project: project.clone(),
+            project: cursor.project.clone(),
             at,
             input: counters.input,
             output: counters.output,
@@ -568,6 +642,17 @@ fn parse_file(
     }
     Ok((records, false))
 }
+fn log_root(cli_root: &Path, source: UsageHistorySource) -> io::Result<PathBuf> {
+    let logs = std::fs::canonicalize(cli_root.join(match source {
+        UsageHistorySource::Claude => "projects",
+        UsageHistorySource::Codex => "sessions",
+    }))?;
+    if !logs.starts_with(&cli_root) {
+        return Err(invalid("The CLI log directory resolves outside the chosen CLI data directory. Choose its real parent directory; no logs were imported."));
+    }
+    Ok(logs)
+}
+
 pub fn preview_at(store: &Path, request: UsageHistoryRequest) -> io::Result<UsageHistoryPreview> {
     if request.max_files == 0
         || request.max_files > bruhs_models::reactive::HISTORY_LIMIT
@@ -578,13 +663,7 @@ pub fn preview_at(store: &Path, request: UsageHistoryRequest) -> io::Result<Usag
         ));
     }
     let cli_root = std::fs::canonicalize(source_root(&request))?;
-    let logs = std::fs::canonicalize(cli_root.join(match request.source {
-        UsageHistorySource::Claude => "projects",
-        UsageHistorySource::Codex => "sessions",
-    }))?;
-    if !logs.starts_with(&cli_root) {
-        return Err(invalid("The CLI log directory resolves outside the chosen CLI data directory. Choose its real parent directory; no logs were imported."));
-    }
+    let logs = log_root(&cli_root, request.source)?;
     let tree = LogTree::open(logs.clone())?;
     let (paths, directory_limited) = discover(&logs, SCAN_BYTES)?;
     if directory_limited {

@@ -2154,7 +2154,9 @@ impl Workspace {
         let mut subscriptions = Vec::new();
         subscriptions.push(cx.observe_window_activation(window, |this, window, cx| {
             this.cancel_quit_on_blur(window, cx);
-            if !window.is_window_active() {
+            if window.is_window_active() {
+                this.reconcile_usage_on_focus(cx);
+            } else {
                 this.release_voice_shortcut(cx);
             }
         }));

@@ -1,13 +1,20 @@
 //! The native Usage window, shared by the desktop entry points.
 use super::web_button::{web_button, ButtonState, WebButtonSize, WebButtonVariant};
 use crate::{app_state::DesktopState, server_client::ServerClient, theme};
+use bruhs_core::agent_extensions::dashboard;
 use bruhs_models::{
     agent::AgentProvider,
-    agent_extensions::{QuotaWindow, SharedUsageHistory, UsageHistoryPeriod, UsageLimitSnapshot},
+    agent_extensions::{
+        usage_provider_bit, QuotaWindow, UsageDashboardReport as HistoryData,
+        UsageDashboardRequest, UsageHistoryPeriod, UsageLimitSnapshot, ALL_USAGE_PROVIDERS,
+        THIS_COMPUTER as LOCAL,
+    },
+    logic::usage_dashboard::ModelKey,
 };
 use bruhs_ui::dropdown::{
     Dropdown, DropdownGroup, DropdownOption, DropdownTriggerVariant, Listbox,
 };
+use bruhs_ui::icons::refresh_icon;
 use bruhs_ui::{press::on_press_view, zoom::px};
 use gpui::{prelude::*, *};
 use std::rc::Rc;
@@ -17,23 +24,7 @@ mod limits;
 mod pools;
 mod pricing;
 
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub(super) enum View {
-    Cost,
-    Tokens,
-    #[default]
-    Limits,
-}
-
-impl View {
-    fn label(self) -> &'static str {
-        match self {
-            Self::Cost => "Cost",
-            Self::Tokens => "Tokens",
-            Self::Limits => "Limits",
-        }
-    }
-}
+pub(super) use bruhs_models::logic::usage_dashboard::Metric as View;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Filter {
@@ -58,7 +49,6 @@ impl Filter {
 }
 
 const ALL: &str = "all";
-const LOCAL: &str = "This computer";
 const MODEL_PRICES: &str = "usage-model-prices";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -87,105 +77,6 @@ impl UsageShortcut {
     }
 }
 
-#[derive(Default)]
-struct HistoryData {
-    report: SharedUsageHistory,
-    local_unpriced_models: std::collections::BTreeSet<String>,
-    imported_records: usize,
-    environments: Vec<String>,
-    notices: Vec<String>,
-    has_source: bool,
-    last_24h_ending_at: Option<i64>,
-}
-
-impl HistoryData {
-    async fn load(environment: Option<String>, period: UsageHistoryPeriod) -> Self {
-        use bruhs_core::{
-            agent_extensions::{directory, snapshot_for_period_at, UsageHistoryRange},
-            delivery::writer::desktop_state_file,
-            usage_hubs::linked::history_reports,
-        };
-
-        let selected = environment.as_deref();
-        let local = async {
-            if selected.is_none_or(|name| name == LOCAL) {
-                Some(
-                    tokio::task::spawn_blocking(move || {
-                        let range = UsageHistoryRange::from_period(period).ok_or_else(|| {
-                            std::io::Error::other("Usage history period is invalid.")
-                        })?;
-                        snapshot_for_period_at(&directory()?, range, period.provider)
-                    })
-                    .await
-                    .map_err(std::io::Error::other)
-                    .and_then(|result| result),
-                )
-            } else {
-                None
-            }
-        };
-        let linked = async {
-            history_reports(desktop_state_file(), selected, period, async {
-                ServerClient::workbench_client()
-                    .remote_hosts(None)
-                    .await
-                    .ok()
-            })
-            .await
-        };
-        let (local, linked) = tokio::join!(local, linked);
-        let mut data = Self {
-            last_24h_ending_at: period.last_24h_ending_at,
-            ..Self::default()
-        };
-        match local {
-            Some(Ok(snapshot)) => {
-                data.has_source = true;
-                data.imported_records = snapshot.imported.records;
-                data.local_unpriced_models.extend(
-                    snapshot
-                        .by_model
-                        .iter()
-                        .filter(|(_, usage)| usage.unpriced_turns > 0)
-                        .map(|(model, _)| model.clone()),
-                );
-                data.report = snapshot.into();
-            }
-            Some(Err(error)) => data.notices.push(format!("{LOCAL}: {error}")),
-            None => {}
-        }
-        match linked {
-            Ok(linked) => {
-                data.environments = linked.environments;
-                if let Some(name) =
-                    selected.filter(|name| *name != LOCAL && linked.reports.is_empty())
-                {
-                    data.notices.push(format!(
-                        "{name}: Cost and token history isn’t shared with this computer."
-                    ));
-                }
-                for (name, report) in linked.reports {
-                    match report {
-                        Ok(report) => {
-                            data.has_source = true;
-                            data.report.merge(report);
-                        }
-                        Err(error) => data.notices.push(format!("{name}: {error}")),
-                    }
-                }
-            }
-            Err(_) => data
-                .notices
-                .push("Could not read linked environments for usage history.".into()),
-        }
-        data.environments.sort();
-        data.environments.dedup();
-        data.environments.retain(|name| name != LOCAL);
-        data.environments.insert(0, LOCAL.into());
-        data
-    }
-}
-
 struct Report<T> {
     data: Option<T>,
     error: Option<String>,
@@ -211,14 +102,6 @@ impl<T> Report<T> {
             Err(error) => self.error = Some(error),
         }
     }
-
-    fn notice(&self) -> Option<&str> {
-        if self.loading {
-            Some("Refreshing…")
-        } else {
-            self.error.as_deref()
-        }
-    }
 }
 
 #[derive(Clone, PartialEq)]
@@ -241,7 +124,8 @@ pub(super) struct UsageWindow {
     breakdown: history::Breakdown,
     period: Period,
     environment: Option<String>,
-    history_environment: Option<String>,
+    selected_environments: Option<Vec<String>>,
+    history_providers: u8,
     provider: Option<String>,
     environments: Vec<String>,
     history_environments: Vec<String>,
@@ -252,7 +136,18 @@ pub(super) struct UsageWindow {
     limits: Report<UsageLimitSnapshot>,
     recorded: Report<Vec<QuotaWindow>>,
     history: Report<HistoryData>,
+    history_refreshing: bool,
+    local_history: Option<HistoryData>,
+    linked_history: Option<HistoryData>,
+    local_history_pending: bool,
+    linked_history_pending: bool,
+    local_history_dirty: bool,
     history_total: bruhs_ui::animated_number::AnimatedNumber,
+    detail: Option<ModelKey>,
+    detail_focus: FocusHandle,
+    detail_origin: Option<FocusHandle>,
+    detail_scroll: ScrollHandle,
+    detail_price_focus: FocusHandle,
     selection: Option<Selection>,
     reveal_email: bool,
     credit: Credit,
@@ -272,7 +167,8 @@ impl UsageWindow {
             breakdown: history::Breakdown::default(),
             period: Period::Days(30),
             environment: None,
-            history_environment: None,
+            selected_environments: None,
+            history_providers: ALL_USAGE_PROVIDERS,
             provider: None,
             environments: vec![LOCAL.into()],
             history_environments: vec![LOCAL.into()],
@@ -283,7 +179,18 @@ impl UsageWindow {
             limits: Report::default(),
             recorded: Report::default(),
             history: Report::default(),
+            history_refreshing: false,
+            local_history: None,
+            linked_history: None,
+            local_history_pending: false,
+            linked_history_pending: false,
+            local_history_dirty: false,
             history_total: Default::default(),
+            detail: None,
+            detail_focus: cx.focus_handle().tab_stop(true),
+            detail_origin: None,
+            detail_scroll: ScrollHandle::new(),
+            detail_price_focus: cx.focus_handle().tab_stop(true),
             selection: None,
             reveal_email: false,
             credit: Credit::default(),
@@ -298,13 +205,15 @@ impl UsageWindow {
     pub(super) fn reopen(&mut self, cx: &mut Context<'_, Self>) {
         self.selection = None;
         self.open_filter = None;
+        self.detail = None;
+        self.detail_origin = None;
         self.prices = None;
         self.reveal_email = false;
         self.credit.confirming = false;
         if self.view == View::Limits {
             self.refresh_limits(cx);
         } else {
-            self.refresh_history(cx);
+            self.reconcile_visible_history(cx);
         }
     }
 
@@ -318,9 +227,10 @@ impl UsageWindow {
         }
         if self.open_filter.take().is_some() {
             cx.notify();
-        } else if self.view == View::Limits && self.selection.take().is_some() {
-            self.credit = Credit::default();
-            cx.notify();
+        } else if self.detail.is_some() {
+            self.close_model_detail(window, cx);
+        } else if self.view == View::Limits && self.selection.is_some() {
+            self.close_limit_details(cx);
         } else {
             cx.emit(CloseUsage);
         }
@@ -328,6 +238,17 @@ impl UsageWindow {
 
     pub(super) fn can_close(&self) -> bool {
         !self.credit.pending && self.prices.as_ref().is_none_or(|page| !page.saving())
+    }
+
+    fn close_limit_details(&mut self, cx: &mut Context<'_, Self>) {
+        if self.credit.pending || self.selection.take().is_none() {
+            return;
+        }
+        self.reveal_email = false;
+        if self.credit.confirming {
+            self.credit = Credit::default();
+        }
+        cx.notify();
     }
 
     fn refresh_limits(&mut self, cx: &mut Context<'_, Self>) {
@@ -380,63 +301,159 @@ impl UsageWindow {
     }
 
     fn refresh_history(&mut self, cx: &mut Context<'_, Self>) {
-        if self.history.loading {
-            return;
+        self.load_history(true, true, cx);
+    }
+
+    pub(super) fn usage_history_changed(&mut self, cx: &mut Context<'_, Self>) {
+        self.local_history_dirty = true;
+        if self.view != View::Limits && self.prices.is_none() {
+            self.load_history(false, false, cx);
         }
+    }
+
+    pub(super) fn reconcile_visible_history(&mut self, cx: &mut Context<'_, Self>) {
+        if self.view != View::Limits && self.prices.is_none() {
+            self.local_history_dirty = true;
+            self.load_history(false, true, cx);
+        }
+    }
+
+    fn history_period(&self) -> UsageHistoryPeriod {
+        let (days, last_24h_ending_at) = match self.period {
+            // Receipts use whole seconds and the range excludes its end.
+            Period::Last24h => (None, Some(chrono::Utc::now().timestamp() + 1)),
+            Period::Days(days) => (Some(days), None),
+        };
+        UsageHistoryPeriod {
+            days,
+            last_24h_ending_at,
+            provider: None,
+            providers: (self.history_providers != ALL_USAGE_PROVIDERS)
+                .then_some(self.history_providers),
+        }
+    }
+
+    fn load_history(&mut self, show_progress: bool, reconcile: bool, cx: &mut Context<'_, Self>) {
         let Some(runtime) = cx
             .try_global::<DesktopState>()
             .map(|state| state.runtime.clone())
         else {
-            self.history.error = Some("The desktop usage service is unavailable.".into());
-            cx.notify();
+            if show_progress {
+                self.history.error = Some("The desktop usage service is unavailable.".into());
+                cx.notify();
+            }
             return;
         };
-        self.history.loading = true;
         let revision = self.history_revision;
-        let provider = self.provider.as_deref().and_then(|provider| {
-            AgentProvider::ALL.into_iter().find(|choice| {
-                choice.as_str().eq_ignore_ascii_case(provider)
-                    || choice.label().eq_ignore_ascii_case(provider)
-            })
-        });
-        let (days, last_24h_ending_at) = match self.period {
-            Period::Last24h => (None, Some(chrono::Utc::now().timestamp())),
-            Period::Days(days) => (Some(days), None),
+        let period = self.history_period();
+        let selection = UsageDashboardRequest {
+            period,
+            environments: self.selected_environments.clone(),
         };
-        let period = UsageHistoryPeriod {
-            days,
-            last_24h_ending_at,
-            provider,
-        };
-        let request = runtime.spawn(HistoryData::load(self.history_environment.clone(), period));
-        cx.spawn(async move |this, cx| {
-            let result = request.await.map_err(|error| error.to_string());
-            let _ = this.update(cx, |this, cx| {
-                if this.history_revision == revision {
-                    if let Ok(data) = &result {
-                        this.history_environments.clone_from(&data.environments);
+        let refresh_local =
+            show_progress || self.local_history_dirty || self.local_history.is_none();
+        if refresh_local && !self.local_history_pending {
+            self.local_history_pending = true;
+            self.local_history_dirty = false;
+            let local = selection.clone();
+            let request = runtime.spawn(async move { dashboard::local(&local).await });
+            cx.spawn(async move |this, cx| {
+                let result = request
+                    .await
+                    .map_err(|error| error.to_string())
+                    .and_then(|result| result);
+                let _ = this.update(cx, |this, cx| {
+                    if this.history_revision == revision {
+                        this.local_history_pending = false;
+                        match result {
+                            Ok(data) => {
+                                this.local_history = Some(data);
+                                this.history.error = None;
+                            }
+                            Err(error)
+                                if this.history_refreshing || this.local_history.is_none() =>
+                            {
+                                this.history.error = Some(error);
+                            }
+                            Err(_) => {}
+                        }
+                        this.publish_history(cx);
+                        if this.local_history_dirty
+                            && this.view != View::Limits
+                            && this.prices.is_none()
+                        {
+                            this.load_history(false, false, cx);
+                        }
                     }
-                    this.history.finish(result);
-                    cx.notify();
-                }
+                });
+            })
+            .detach();
+        }
+        if reconcile && !self.linked_history_pending {
+            self.linked_history_pending = true;
+            let request = runtime.spawn(async move {
+                dashboard::linked(&selection, async {
+                    ServerClient::workbench_client()
+                        .remote_hosts(None)
+                        .await
+                        .ok()
+                })
+                .await
             });
-        })
-        .detach();
+            cx.spawn(async move |this, cx| {
+                let result = request.await;
+                let _ = this.update(cx, |this, cx| {
+                    if this.history_revision == revision {
+                        this.linked_history_pending = false;
+                        this.linked_history = Some(result.unwrap_or_else(|error| HistoryData {
+                            last_24h_ending_at: period.last_24h_ending_at,
+                            notices: vec![error.to_string()],
+                            ..HistoryData::default()
+                        }));
+                        this.publish_history(cx);
+                    }
+                });
+            })
+            .detach();
+        }
+        if show_progress {
+            self.history_refreshing = self.local_history_pending || self.linked_history_pending;
+            self.history.error = None;
+            cx.notify();
+        }
+    }
+
+    fn publish_history(&mut self, cx: &mut Context<'_, Self>) {
+        self.history_refreshing &= self.local_history_pending || self.linked_history_pending;
+        if self.local_history.is_some() || self.linked_history.is_some() {
+            let mut data = self.local_history.clone().unwrap_or_default();
+            if let Some(linked) = &self.linked_history {
+                data.merge(linked.clone());
+                self.history_environments.clone_from(&data.environments);
+            }
+            self.history.data = Some(data);
+        }
         cx.notify();
     }
 
     fn switch_view(&mut self, view: View, cx: &mut Context<'_, Self>) {
-        if self.view == view {
+        if self.view == view || self.credit.pending {
             return;
         }
+        self.close_limit_details(cx);
+        let previous = self.view;
         self.view = view;
         self.history_total = Default::default();
         self.open_filter = None;
         self.scroll.set_offset(Point::default());
-        if view != View::Limits && self.history.data.is_none() {
+        if view == View::Limits {
+            if self.limits.data.is_none() {
+                self.refresh_limits(cx);
+            }
+        } else if self.history.data.is_none() {
             self.refresh_history(cx);
-        } else if view == View::Limits && self.limits.data.is_none() {
-            self.refresh_limits(cx);
+        } else if previous == View::Limits {
+            self.reconcile_visible_history(cx);
         }
         cx.notify();
     }
@@ -456,6 +473,7 @@ impl UsageWindow {
     ) -> bool {
         if self.open_filter.is_some()
             || self.prices.is_some()
+            || self.detail.is_some()
             || self.credit.confirming
             || self.credit.pending
         {
@@ -474,8 +492,15 @@ impl UsageWindow {
 
     fn change_filter(&mut self, filter: Filter, value: Option<String>, cx: &mut Context<'_, Self>) {
         self.open_filter = None;
+        if self.view != View::Limits {
+            if filter == Filter::Environment {
+                self.selected_environments = value.map(|name| vec![name]);
+                self.reset_history();
+                self.refresh_history(cx);
+            }
+            return;
+        }
         let field = match filter {
-            Filter::Environment if self.view != View::Limits => &mut self.history_environment,
             Filter::Environment => &mut self.environment,
             Filter::Provider => &mut self.provider,
         };
@@ -501,36 +526,30 @@ impl UsageWindow {
     }
 
     fn reset_history(&mut self) {
-        self.history_revision = self.history_revision.wrapping_add(1);
+        self.invalidate_history_requests();
         self.history = Report::default();
+        self.detail = None;
+        self.detail_origin = None;
+        self.local_history = None;
+        self.linked_history = None;
+        self.local_history_dirty = false;
         self.history_total = Default::default();
     }
 
+    fn invalidate_history_requests(&mut self) {
+        self.history_revision = self.history_revision.wrapping_add(1);
+        self.history_refreshing = false;
+        self.local_history_pending = false;
+        self.linked_history_pending = false;
+    }
+
     fn render_filter(&self, filter: Filter, cx: &Context<'_, Self>) -> AnyElement {
-        let provider_choices;
+        if self.view != View::Limits {
+            return self.render_history_filter(filter, cx);
+        }
         let (selected, choices) = match filter {
-            Filter::Environment if self.view != View::Limits => (
-                &self.history_environment,
-                self.history_environments.as_slice(),
-            ),
             Filter::Environment => (&self.environment, self.environments.as_slice()),
-            Filter::Provider if self.view == View::Limits => {
-                (&self.provider, self.providers.as_slice())
-            }
-            Filter::Provider => {
-                provider_choices = AgentProvider::ALL
-                    .into_iter()
-                    .map(|provider| {
-                        if provider == AgentProvider::Claude {
-                            "Claude"
-                        } else {
-                            provider.label()
-                        }
-                        .to_owned()
-                    })
-                    .collect::<Vec<_>>();
-                (&self.provider, provider_choices.as_slice())
-            }
+            Filter::Provider => (&self.provider, self.providers.as_slice()),
         };
         let toggle = cx.entity().downgrade();
         let select = toggle.clone();
@@ -574,6 +593,10 @@ impl UsageWindow {
             },
             Rc::new(move |_, cx| {
                 let _ = toggle.update(cx, |this, cx| {
+                    if this.credit.pending {
+                        return;
+                    }
+                    this.close_limit_details(cx);
                     this.open_filter = (this.open_filter != Some(filter)).then_some(filter);
                     cx.notify();
                 });
@@ -593,6 +616,170 @@ impl UsageWindow {
         .compact()
         .trigger_variant(DropdownTriggerVariant::Toolbar)
         .into_any_element()
+    }
+
+    fn render_history_filter(&self, filter: Filter, cx: &Context<'_, Self>) -> AnyElement {
+        let (all_selected, choices): (bool, Vec<(SharedString, String, bool)>) = match filter {
+            Filter::Environment => (
+                self.selected_environments.is_none(),
+                self.history_environments
+                    .iter()
+                    .chain(
+                        self.selected_environments
+                            .iter()
+                            .flatten()
+                            .filter(|name| !self.history_environments.contains(name)),
+                    )
+                    .map(|name| {
+                        (
+                            format!("environment:{name}").into(),
+                            name.clone(),
+                            self.selected_environments
+                                .as_ref()
+                                .is_none_or(|names| names.contains(name)),
+                        )
+                    })
+                    .collect(),
+            ),
+            Filter::Provider => (
+                self.history_providers == ALL_USAGE_PROVIDERS,
+                AgentProvider::ALL
+                    .into_iter()
+                    .map(|provider| {
+                        (
+                            provider.as_str().into(),
+                            provider.label().into(),
+                            self.history_providers & usage_provider_bit(provider) != 0,
+                        )
+                    })
+                    .collect(),
+            ),
+        };
+        let selected: Vec<_> = choices.iter().filter(|(_, _, checked)| *checked).collect();
+        let (none, plural) = match filter {
+            Filter::Environment => ("No environments", "environments"),
+            Filter::Provider => ("No providers", "providers"),
+        };
+        let summary = if all_selected {
+            filter.label().into()
+        } else {
+            match selected.as_slice() {
+                [] => none.into(),
+                [single] => single.1.clone(),
+                many => format!("{} {plural}", many.len()),
+            }
+        };
+        let checked = selected.into_iter().map(|(id, _, _)| id.clone()).collect();
+        let options = choices
+            .into_iter()
+            .map(|(value, label, _)| DropdownOption {
+                value,
+                label,
+                description: None,
+            })
+            .collect();
+        let mut groups = vec![
+            DropdownGroup {
+                label: None,
+                mark: None,
+                options: vec![DropdownOption {
+                    value: ALL.into(),
+                    label: filter.label().into(),
+                    description: None,
+                }],
+            },
+            DropdownGroup {
+                label: None,
+                mark: None,
+                options,
+            },
+        ];
+        if filter == Filter::Environment {
+            groups.push(DropdownGroup {
+                label: None,
+                mark: None,
+                options: vec![DropdownOption {
+                    value: MODEL_PRICES.into(),
+                    label: "Model prices".into(),
+                    description: None,
+                }],
+            });
+        }
+        let toggle = cx.weak_entity();
+        let choose = toggle.clone();
+        Dropdown::new(
+            filter.id(),
+            filter.label(),
+            if all_selected { ALL } else { "" },
+            groups,
+            if self.open_filter == Some(filter) {
+                Listbox::Popover
+            } else {
+                Listbox::Closed
+            },
+            Rc::new(move |_, cx| {
+                let _ = toggle.update(cx, |this, cx| {
+                    this.open_filter = (this.open_filter != Some(filter)).then_some(filter);
+                    cx.notify();
+                });
+            }),
+            Rc::new(move |value, window, cx| {
+                let _ = choose.update(cx, |this, cx| {
+                    if value == MODEL_PRICES {
+                        this.open_model_prices(None, window, cx);
+                        return;
+                    }
+                    this.toggle_history_filter(filter, value, cx);
+                });
+            }),
+        )
+        .group_selection(summary, checked, vec![ALL.into()])
+        .compact()
+        .trigger_variant(DropdownTriggerVariant::Toolbar)
+        .into_any_element()
+    }
+
+    fn toggle_history_filter(&mut self, filter: Filter, value: &str, cx: &mut Context<'_, Self>) {
+        match filter {
+            Filter::Environment if value == ALL => {
+                self.selected_environments = self.selected_environments.is_none().then(Vec::new);
+            }
+            Filter::Environment => {
+                let Some(name) = value.strip_prefix("environment:") else {
+                    return;
+                };
+                let mut selected = self
+                    .selected_environments
+                    .take()
+                    .unwrap_or_else(|| self.history_environments.clone());
+                if let Some(index) = selected.iter().position(|choice| choice == name) {
+                    selected.remove(index);
+                } else {
+                    selected.push(name.into());
+                }
+                self.selected_environments = (selected.len() != self.history_environments.len()
+                    || !selected
+                        .iter()
+                        .all(|name| self.history_environments.contains(name)))
+                .then_some(selected);
+            }
+            Filter::Provider if value == ALL => {
+                self.history_providers = if self.history_providers == ALL_USAGE_PROVIDERS {
+                    0
+                } else {
+                    ALL_USAGE_PROVIDERS
+                };
+            }
+            Filter::Provider => {
+                let Ok(provider) = value.parse() else {
+                    return;
+                };
+                self.history_providers ^= usage_provider_bit(provider);
+            }
+        }
+        self.reset_history();
+        self.refresh_history(cx);
+        cx.notify();
     }
 
     fn button(
@@ -636,6 +823,16 @@ impl UsageWindow {
         // Match the compact dropdown's horizontal padding and border.
         let filter_inset = px(9.);
         let limits = self.view == View::Limits;
+        let refreshing = if limits {
+            self.limits.loading
+        } else {
+            self.history_refreshing
+        };
+        let refresh_label = if limits {
+            "Refresh limits"
+        } else {
+            "Refresh usage"
+        };
         let views =
             Self::control_group().children([View::Cost, View::Tokens, View::Limits].map(|view| {
                 let selected = view == self.view;
@@ -643,7 +840,7 @@ impl UsageWindow {
                     view.label(),
                     view.label(),
                     WebButtonVariant::Ghost,
-                    false,
+                    self.credit.pending,
                     cx,
                     move |this, _, cx| this.switch_view(view, cx),
                 )
@@ -707,31 +904,20 @@ impl UsageWindow {
                     "usage-refresh",
                     WebButtonVariant::Ghost,
                     WebButtonSize::IconSmall,
-                    ButtonState::disabled_if(if limits {
-                        self.limits.loading || self.credit.pending
-                    } else {
-                        self.history.loading
-                    }),
+                    ButtonState::disabled_if(refreshing || (limits && self.credit.pending)),
                 )
-                .aria_label(if limits {
-                    "Refresh limits"
-                } else {
-                    "Refresh usage"
-                })
+                .debug_selector(|| "usage-refresh".into())
+                .aria_label(refresh_label)
+                .when(refreshing, |el| el.aria_description("Refresh in progress"))
                 .tooltip(move |window, cx| {
-                    bruhs_ui::tooltip::Tooltip::new(if limits {
-                        "Refresh limits"
-                    } else {
-                        "Refresh usage"
-                    })
-                    .build(window, cx)
+                    bruhs_ui::tooltip::Tooltip::new(refresh_label).build(window, cx)
                 })
-                .child(
-                    svg()
-                        .path(crate::assets::REFRESH_ICON_PATH)
-                        .size(px(14.))
-                        .text_color(theme::rambutan_400()),
-                ),
+                .child(refresh_icon(
+                    px(14.),
+                    theme::rambutan_400(),
+                    refreshing,
+                    cx,
+                )),
                 cx,
                 move |this, _, cx| {
                     if limits {
@@ -866,18 +1052,22 @@ impl Render for UsageWindow {
         }
         let view = self.view.label();
         let content = match self.view {
-            View::Limits => self.render_limits(narrow, cx),
+            View::Limits => self.render_limits(narrow, window.viewport_size(), cx),
             View::Tokens | View::Cost => self.render_history(narrow, window, cx),
         };
         div()
             .id("usage-window")
             .debug_selector(move || format!("usage-mode-{view}"))
             .size_full()
+            .relative()
             .flex()
             .flex_col()
             .track_focus(&self.usage_focus)
             .text_color(theme::rambutan_100())
             .font_family(theme::UI_FONT_FAMILY)
+            .when(self.selection.is_some(), |el| {
+                el.on_click(cx.listener(|this, _, _, cx| this.close_limit_details(cx)))
+            })
             .child(self.header(cx))
             .child(
                 div()
@@ -895,6 +1085,7 @@ impl Render for UsageWindow {
                             .child(content),
                     ),
             )
+            .children(self.render_model_detail(window, cx))
             .into_any_element()
     }
 }

@@ -513,7 +513,7 @@ async fn remote_project_usage_history(
         bruhs_models::agent_extensions::UsageHistoryPeriod,
     >,
 ) -> Result<impl IntoResponse, AppError> {
-    use bruhs_core::agent_extensions::{shared_history_at, UsageHistoryRange};
+    use bruhs_core::agent_extensions::dashboard::snapshot_for_dashboard_at;
 
     let bearer = token(&headers)?;
     if !state
@@ -524,16 +524,17 @@ async fn remote_project_usage_history(
     {
         return Err(CoordinationError::Unauthorized.into());
     }
-    let range = UsageHistoryRange::from_period(period).ok_or_else(|| {
-        AppError::BadRequest(
-            "Choose a current rolling 24-hour period or a range from 1 to 90 days.".into(),
-        )
-    })?;
     let root = state.usage_root()?;
+    if bruhs_core::agent_extensions::UsageHistoryRange::from_period(period).is_none() {
+        return Err(AppError::BadRequest(
+            "Choose a current rolling 24-hour period or a range from 1 to 90 days.".into(),
+        ));
+    }
     let history =
-        tokio::task::spawn_blocking(move || shared_history_at(&root, range, period.provider))
+        tokio::task::spawn_blocking(move || snapshot_for_dashboard_at(&root, period, false))
             .await
             .map_err(AppError::internal)?
+            .map(bruhs_models::agent_extensions::SharedUsageHistory::from)
             .map_err(AppError::internal)?;
     if !state
         .runtime
@@ -543,7 +544,16 @@ async fn remote_project_usage_history(
     {
         return Err(CoordinationError::Unauthorized.into());
     }
-    Ok(([(header::CACHE_CONTROL, "no-store")], Json(history)))
+    Ok((
+        [
+            (header::CACHE_CONTROL, "no-store"),
+            (
+                header::HeaderName::from_static("x-bruhs-usage-provider-filter"),
+                "1",
+            ),
+        ],
+        Json(history),
+    ))
 }
 
 async fn remote_usage_model_prices(
@@ -1425,6 +1435,7 @@ mod tests {
                 days: None,
                 last_24h_ending_at: Some(chrono::Utc::now().timestamp() + 1),
                 provider: Some(bruhs_models::agent::AgentProvider::Codex),
+                providers: None,
             })
             .bearer_auth(&history_grant.token)
             .send()

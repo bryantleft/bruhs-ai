@@ -2,27 +2,35 @@
 use bruhs_models::{
     agent::AgentProvider,
     agent_extensions::{
-        ExtensionConfig, QuotaWindow, SharedUsageHistory, UsageEstimate, UsageHistoryPeriod,
+        usage_provider_bit, ExtensionConfig, QuotaWindow, SharedUsageHistory, UsageHistoryPeriod,
         UsageModelPricing, UsageModelPricingChange, UsageRecord, UsageSnapshot,
+        ALL_USAGE_PROVIDERS,
     },
 };
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
     fs::OpenOptions,
-    io::{BufRead, Write},
+    io::Write,
     path::{Path, PathBuf},
     sync::Mutex,
 };
 
 static WRITER: Mutex<()> = Mutex::new(());
+const CONFIG_FILE: &str = "agents.json";
 pub mod availability;
+mod changes;
+pub mod dashboard;
 pub mod environment;
 pub mod history;
 pub mod instances;
+mod journal;
 pub mod kiro;
 pub mod quota;
 pub mod registry;
+
+pub use changes::{usage_revision_at, watch_usage_at, UsageChanges};
+use journal::read_snapshot;
 
 pub fn directory() -> std::io::Result<PathBuf> {
     if let Some(path) = std::env::var_os("BRUHS_WORKBENCH_DIR") {
@@ -47,7 +55,7 @@ pub(crate) fn private_directory(root: &Path) -> std::io::Result<()> {
 }
 
 pub fn load_config_at(root: &Path) -> std::io::Result<ExtensionConfig> {
-    match std::fs::read(root.join("agents.json")) {
+    match std::fs::read(root.join(CONFIG_FILE)) {
         Ok(bytes) => {
             let config: ExtensionConfig = serde_json::from_slice(&bytes)
                 .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
@@ -193,7 +201,7 @@ fn write_config(root: &Path, config: &ExtensionConfig) -> std::io::Result<()> {
     serde_json::to_writer_pretty(&mut temporary, config).map_err(std::io::Error::other)?;
     temporary.as_file().sync_all()?;
     temporary
-        .persist(root.join("agents.json"))
+        .persist(root.join(CONFIG_FILE))
         .map_err(std::io::Error::other)?;
     Ok(())
 }
@@ -211,17 +219,24 @@ fn append(root: &Path, entry: &Entry) -> std::io::Result<()> {
         .map_err(|_| std::io::Error::other("Usage journal lock failed."))?;
     private_directory(root)?;
     let mut options = OpenOptions::new();
-    options.create(true).append(true);
+    options.create(true).append(true).read(true);
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
         options.mode(0o600);
     }
-    let mut file = options.open(root.join("usage.jsonl"))?;
     let mut bytes = serde_json::to_vec(entry).map_err(std::io::Error::other)?;
     bytes.push(b'\n');
-    file.write_all(&bytes)?;
-    file.sync_data()
+    let mut file = options.open(root.join(journal::FILE))?;
+    file.lock()?;
+    let previous = file.metadata()?.len();
+    if let Err(error) = file.write_all(&bytes).and_then(|()| file.sync_data()) {
+        file.set_len(previous)?;
+        return Err(error);
+    }
+    drop(file);
+    changes::wake(root);
+    Ok(())
 }
 
 pub fn record_at(root: &Path, record: UsageRecord) -> std::io::Result<()> {
@@ -323,10 +338,10 @@ pub async fn refresh_codex() -> std::io::Result<Vec<QuotaWindow>> {
 }
 
 pub fn snapshot_at(root: &Path) -> std::io::Result<UsageSnapshot> {
-    read_snapshot(root, None, None, true)
+    read_snapshot(root, None, ALL_USAGE_PROVIDERS, true)
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub enum UsageHistoryRange {
     Daily(chrono::NaiveDate),
     Last24h { end: i64 },
@@ -334,6 +349,12 @@ pub enum UsageHistoryRange {
 
 impl UsageHistoryRange {
     pub fn from_period(period: UsageHistoryPeriod) -> Option<Self> {
+        if period
+            .providers
+            .is_some_and(|mask| mask & !ALL_USAGE_PROVIDERS != 0)
+        {
+            return None;
+        }
         let now = chrono::Utc::now();
         match (period.days, period.last_24h_ending_at) {
             (Some(days @ 1..=90), None) => now
@@ -354,7 +375,12 @@ pub fn snapshot_for_period_at(
     range: UsageHistoryRange,
     provider: Option<AgentProvider>,
 ) -> std::io::Result<UsageSnapshot> {
-    read_snapshot(root, Some(range), provider, true)
+    read_snapshot(
+        root,
+        Some(range),
+        provider.map_or(ALL_USAGE_PROVIDERS, usage_provider_bit),
+        true,
+    )
 }
 
 pub fn shared_history_at(
@@ -362,152 +388,13 @@ pub fn shared_history_at(
     range: UsageHistoryRange,
     provider: Option<AgentProvider>,
 ) -> std::io::Result<SharedUsageHistory> {
-    read_snapshot(root, Some(range), provider, false).map(SharedUsageHistory::from)
-}
-
-fn read_snapshot(
-    root: &Path,
-    range: Option<UsageHistoryRange>,
-    provider: Option<AgentProvider>,
-    include_private: bool,
-) -> std::io::Result<UsageSnapshot> {
-    let config = load_config_at(root)?;
-    let mut snapshot = UsageSnapshot {
-        imported: if include_private {
-            history::snapshot_at(root, &config)?
-        } else {
-            Default::default()
-        },
-        ..UsageSnapshot::default()
-    };
-    let today = chrono::Utc::now().date_naive();
-    let file = match std::fs::File::open(root.join("usage.jsonl")) {
-        Ok(file) => file,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(snapshot),
-        Err(e) => return Err(e),
-    };
-    let mut seen = std::collections::BTreeSet::new();
-    let mut sessions: BTreeMap<&str, std::collections::BTreeSet<String>> = BTreeMap::new();
-    let mut limits: BTreeMap<(String, String, String), QuotaWindow> = BTreeMap::new();
-    for (line_number, line) in std::io::BufReader::new(file).lines().enumerate() {
-        let line = line?;
-        let entry:Entry=serde_json::from_str(&line).map_err(|e|std::io::Error::other(format!("Usage journal line {} is invalid: {e}. Restore the private usage journal from backup.",line_number+1)))?;
-        match entry {
-            Entry::Turn(record) if seen.insert(record.id.clone()) => {
-                let day = chrono::DateTime::from_timestamp(record.at, 0)
-                    .ok_or_else(|| std::io::Error::other("Usage timestamp is invalid."))?
-                    .date_naive();
-                let runtime = AgentProvider::for_model(&record.model);
-                if range.is_some_and(|range| match range {
-                    UsageHistoryRange::Daily(since) => day < since || day > today,
-                    UsageHistoryRange::Last24h { end } => {
-                        record.at < end - 86_400 || record.at >= end
-                    }
-                }) || provider.is_some_and(|provider| provider != runtime)
-                    || config
-                        .usage_model_filter
-                        .as_ref()
-                        .is_some_and(|filter| !filter.allows(runtime, &record.model))
-                {
-                    continue;
-                }
-                let model = config.usage_model(&record.model);
-                let price = config.prices.get(model);
-                snapshot
-                    .by_model
-                    .entry(model.to_owned())
-                    .or_default()
-                    .add(&record, price);
-                if include_private {
-                    snapshot
-                        .by_project
-                        .entry(record.project.clone())
-                        .or_default()
-                        .add(&record, price);
-                }
-                let breakdown = &mut snapshot.breakdown;
-                let providers = if let Some(UsageHistoryRange::Last24h { .. }) = range {
-                    let hour = record.at.div_euclid(3600) * 3600;
-                    snapshot
-                        .by_hour
-                        .entry(hour)
-                        .or_default()
-                        .add(&record, price);
-                    Some(breakdown.by_hour_provider.entry(hour).or_default())
-                } else {
-                    let day = day.to_string();
-                    snapshot
-                        .by_day
-                        .entry(day.clone())
-                        .or_default()
-                        .add(&record, price);
-                    range.map(|_| breakdown.by_day_provider.entry(day).or_default())
-                };
-                if let Some(providers) = providers {
-                    if let Some(usd) = record
-                        .cli_cost_usd
-                        .filter(|usd| usd.is_finite() && *usd >= 0.)
-                    {
-                        breakdown
-                            .cli_costs
-                            .entry(runtime.as_str().into())
-                            .or_default()
-                            .add(usd);
-                    }
-                    providers
-                        .entry(runtime.as_str().into())
-                        .or_default()
-                        .add(&record, price);
-                    let estimate = price.map(|price| UsageEstimate::for_record(&record, price));
-                    if record.requested_speed == bruhs_models::agent_extensions::UsageSpeed::Fast {
-                        breakdown
-                            .fast_pricing
-                            .add_fast_turn(&record, price, estimate.as_ref());
-                    }
-                    if let (Some(price), Some(estimate)) = (price, estimate) {
-                        *breakdown
-                            .cost_by_speed
-                            .entry(record.requested_speed)
-                            .or_default() += estimate.total();
-                        breakdown.cache_savings.add(&record, price, &estimate);
-                        breakdown.cost_by_type.merge(estimate);
-                    }
-                    if let Some(session) = record.session_id.filter(|id| !id.is_empty()) {
-                        sessions
-                            .entry(runtime.as_str())
-                            .or_default()
-                            .insert(session);
-                    }
-                }
-            }
-            Entry::Turn(_) => {}
-            Entry::Limit(window) if include_private => {
-                let key = (
-                    window.provider.clone(),
-                    window.account.clone(),
-                    window.name.clone(),
-                );
-                if limits
-                    .get(&key)
-                    .is_none_or(|old| old.observed_at <= window.observed_at)
-                {
-                    limits.insert(key, window);
-                }
-            }
-            Entry::Limit(_) => {}
-        }
-    }
-    snapshot.limits = limits.into_values().collect();
-    snapshot.breakdown.sessions_by_provider = sessions
-        .into_iter()
-        .map(|(provider, ids)| {
-            (
-                provider.to_owned(),
-                u64::try_from(ids.len()).unwrap_or(u64::MAX),
-            )
-        })
-        .collect();
-    Ok(snapshot)
+    read_snapshot(
+        root,
+        Some(range),
+        provider.map_or(ALL_USAGE_PROVIDERS, usage_provider_bit),
+        false,
+    )
+    .map(SharedUsageHistory::from)
 }
 
 #[cfg(test)]
@@ -578,7 +465,7 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let path = root.path();
         std::fs::write(
-            path.join("agents.json"),
+            path.join(CONFIG_FILE),
             r#"{"usage_model_filter":{"exclude":[
             {"provider":"codex","model":"codex/skip"}
         ]}}"#,
@@ -695,7 +582,7 @@ mod tests {
         let today = chrono::Utc::now();
         let since = today.date_naive();
         let day = since.to_string();
-        std::fs::write(root.path().join("agents.json"), r#"{"prices": {
+        std::fs::write(root.path().join(CONFIG_FILE), r#"{"prices": {
             "gpt-5.5": {"input_per_million": 4, "output_per_million": 8, "cache_read_per_million": 1, "cache_write_per_million": 2},
             "claude-sonnet-4-6": {"input_per_million": 3, "output_per_million": 5}
         }}"#).unwrap();
@@ -780,7 +667,7 @@ mod tests {
 
         let root = tempfile::tempdir().unwrap();
         let now = chrono::Utc::now();
-        std::fs::write(root.path().join("agents.json"), r#"{"prices": {
+        std::fs::write(root.path().join(CONFIG_FILE), r#"{"prices": {
             "gpt-5.5": {"input_per_million": 1, "output_per_million": 2, "cache_read_per_million": 0.5, "cache_write_per_million": 0.75,
                 "fast": {"input_per_million": 2, "output_per_million": 4, "cache_read_per_million": 1, "cache_write_per_million": 1.5}},
             "codex/fallback": {"input_per_million": 1, "output_per_million": 1}

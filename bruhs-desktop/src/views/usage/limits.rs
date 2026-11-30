@@ -1,6 +1,6 @@
 use super::*;
 use bruhs_models::{
-    agent_extensions::{UsageCreditChoice, UsageLimitAccount},
+    agent_extensions::{quota_countdown, UsageLimitAccount},
     num::ToFloatLossy as _,
 };
 use std::collections::BTreeMap;
@@ -8,13 +8,23 @@ use std::collections::BTreeMap;
 use pools::{Kind, Pool, Segment};
 
 impl UsageWindow {
-    pub(super) fn render_limits(&self, narrow: bool, cx: &Context<'_, Self>) -> Div {
+    pub(super) fn render_limits(
+        &self,
+        narrow: bool,
+        viewport: Size<Pixels>,
+        cx: &Context<'_, Self>,
+    ) -> Div {
         let mut content = div().flex().flex_col().gap(px(32.));
-        if let Some(notice) = self.limits.notice() {
-            content = content.child(muted(notice.to_owned()));
+        if let Some(error) = &self.limits.error {
+            content = content.child(muted(error.clone()));
         }
-        if let Some(message) = &self.credit.message {
-            content = content.child(muted(message.clone()));
+        if let Some(message) = self
+            .credit
+            .message
+            .as_deref()
+            .filter(|_| !self.credit.confirming)
+        {
+            content = content.child(muted(message.to_owned()));
         }
         let Some(report) = &self.limits.data else {
             return content;
@@ -67,7 +77,7 @@ impl UsageWindow {
                         accounts: &accounts,
                         now,
                     };
-                    self.render_pool(&card, narrow, cx)
+                    self.render_pool(&card, narrow, viewport, cx)
                 }))
         }));
         content = content.children(report.external.iter().filter_map(|page| {
@@ -146,7 +156,11 @@ impl UsageWindow {
                 .items_start()
                 .gap_3()
                 .child(expand)
-                .when(self.show_recorded, |el| el.child(self.recorded_windows())),
+                .when(
+                    self.show_recorded
+                        && (self.recorded.data.is_some() || self.recorded.error.is_some()),
+                    |el| el.child(self.recorded_windows()),
+                ),
         )
     }
 
@@ -173,14 +187,13 @@ impl UsageWindow {
     }
 
     fn recorded_windows(&self) -> Div {
-        let notice = self.recorded.notice().map(str::to_owned);
         let empty = self.recorded.data.as_ref().is_some_and(Vec::is_empty);
         card_surface()
             .w_full()
             .flex()
             .flex_col()
             .gap_2()
-            .children(notice.map(muted))
+            .children(self.recorded.error.clone().map(muted))
             .when(empty, |el| {
                 el.child(muted("No recorded subscription windows."))
             })
@@ -221,7 +234,13 @@ impl UsageWindow {
             }))
     }
 
-    fn render_pool(&self, card: &PoolCard<'_>, narrow: bool, cx: &Context<'_, Self>) -> AnyElement {
+    fn render_pool(
+        &self,
+        card: &PoolCard<'_>,
+        narrow: bool,
+        viewport: Size<Pixels>,
+        cx: &Context<'_, Self>,
+    ) -> AnyElement {
         let row = card.row;
         let summary = div()
             .flex()
@@ -255,7 +274,7 @@ impl UsageWindow {
                 |el, (reset, refill)| {
                     el.child(muted(format!(
                         "↻ +{refill:.0}% {}",
-                        reset_label(reset, card.now)
+                        quota_countdown(reset, card.now)
                     )))
                 },
             );
@@ -278,17 +297,7 @@ impl UsageWindow {
                             .when(active, |el| {
                                 el.child(bruhs_ui::menu_popover::menu_popover(
                                     size(px(180.), px(34.)),
-                                    self.render_account(data, segment, card.now, cx)
-                                        .id("usage-account-popover")
-                                        .debug_selector(|| "usage-account-popover".into())
-                                        .w(px(308.))
-                                        .max_w_full()
-                                        .p_3()
-                                        .rounded(px(9.))
-                                        .border_1()
-                                        .border_color(theme::ring_modal())
-                                        .bg(theme::longan_900())
-                                        .on_click(|_, _, cx| cx.stop_propagation())
+                                    self.render_account(data, segment, card, viewport, cx)
                                         .into_any_element(),
                                 ))
                             })
@@ -374,7 +383,7 @@ impl UsageWindow {
         cx: &Context<'_, Self>,
     ) -> Stateful<Div> {
         let name = short_name(account);
-        let reset = segment.reset.map(|reset| reset_label(reset, card.now));
+        let reset = segment.reset.map(|reset| quota_countdown(reset, card.now));
         let label = format!(
             "{name}, {:.0}% left{}",
             segment.left,
@@ -450,7 +459,7 @@ impl UsageWindow {
         .h(px(34.))
         .min_w_0()
         .px_2()
-        .aria_selected(is_selected)
+        .aria_expanded(is_selected)
         .when(is_selected, |el| el.border_color(theme::persimmon_400()))
         .child(bar)
         .child(
@@ -537,74 +546,182 @@ impl UsageWindow {
         &self,
         account: &UsageLimitAccount,
         segment: &Segment,
-        now: i64,
+        card: &PoolCard<'_>,
+        viewport: Size<Pixels>,
         cx: &Context<'_, Self>,
-    ) -> Div {
-        let identity = account.email.as_ref().map(|email| {
-            Self::button(
-                "usage-account-email",
-                if self.reveal_email {
-                    email.clone()
-                } else {
-                    "Reveal account email".into()
-                },
-                WebButtonVariant::Ghost,
-                false,
+    ) -> Stateful<Div> {
+        let logo = account
+            .provider
+            .to_ascii_lowercase()
+            .parse::<AgentProvider>()
+            .ok();
+        let provider = match logo {
+            Some(logo) => logo.label(),
+            None => &account.provider,
+        };
+        let name = short_name(account);
+        let identity = if let Some(email) = &account.email {
+            let (label, text) = if self.reveal_email {
+                ("Hide account email", email.as_str())
+            } else {
+                ("Reveal account email", name)
+            };
+            on_press_view(
+                web_button(
+                    "usage-account-email",
+                    WebButtonVariant::Ghost,
+                    WebButtonSize::Small,
+                    ButtonState::Enabled,
+                )
+                .aria_label(label)
+                .min_w_0()
+                .h(px(20.))
+                .px_1()
+                .text_color(theme::rambutan_300())
+                .child(div().truncate().child(text.to_owned()))
+                .child(usage_icon(bruhs_ui::icons::EYE, 12., theme::rambutan_400()))
+                .tooltip(move |window, cx| {
+                    bruhs_ui::tooltip::Tooltip::new(label).build(window, cx)
+                }),
                 cx,
                 |this, _, cx| {
                     this.reveal_email = !this.reveal_email;
                     cx.notify();
                 },
             )
-        });
-        let mut badges = div().flex().flex_wrap().items_center().gap_1p5();
-        if let Some(plan) = account.plan.as_ref() {
-            badges = badges.child(info_pill(format!("Plan: {plan}")));
-        }
-        if let Some(workspace) = account.workspace.as_ref() {
-            badges = badges.child(meta_pill(format!("Workspace: {workspace}")));
-        }
-        for source in &account.sources {
-            badges = badges.child(meta_pill(source.clone()));
-        }
-        let mut details = div()
-            .flex()
-            .flex_col()
-            .items_start()
-            .gap_2()
-            .child(title(short_name(account).to_owned()))
-            .children(identity)
-            .child(badges)
+            .into_any_element()
+        } else {
+            muted(name.to_owned()).into_any_element()
+        };
+        let locations = account.sign_in_locations();
+        let metadata = [
+            ("Plan", account.plan.clone()),
+            ("Signed in", locations),
+            ("Workspace", account.workspace.clone()),
+        ];
+        let stats = detail_section()
+            .child(detail_row("Left", format!("{:.0}%", segment.left)))
             .when_some(segment.reset, |el, reset| {
-                el.child(muted(format!("Resets {}", reset_label(reset, now))))
+                el.child(detail_row("Resets", reset_time(reset, card.now)))
             })
             .when_some(segment.time_left, |el, time| {
-                el.child(muted(format!("{:.0}% of the window left", time * 100.)))
+                el.child(detail_row(
+                    "Even pace",
+                    format!("{:.0}% left by now", time * 100.),
+                ))
+            })
+            .when(segment.pool_refill > 0., |el| {
+                let gain = if segment.pool_refill < 1. {
+                    "<1% of pool".into()
+                } else {
+                    format!("+{:.0}% of pool", segment.pool_refill)
+                };
+                el.child(detail_row("Restores", gain))
             });
-        if let Some(choice) = &account.reset {
-            details = details.child(self.render_credit(choice, account.credits, cx));
-        }
-        details
+        let close = on_press_view(
+            web_button(
+                "usage-account-close",
+                WebButtonVariant::Ghost,
+                WebButtonSize::IconSmall,
+                ButtonState::disabled_if(self.credit.pending),
+            )
+            .aria_label("Close limit details")
+            .child(usage_icon(
+                bruhs_ui::icons::CLOSE,
+                14.,
+                theme::rambutan_400(),
+            )),
+            cx,
+            |this, _, cx| this.close_limit_details(cx),
+        );
+        bruhs_ui::card::popover_card("usage-account-popover")
+            .debug_selector(|| "usage-account-popover".into())
+            .role(Role::Dialog)
+            .aria_label(format!("{provider} limit details"))
+            .w(px(328.).min(viewport.width - px(16.)))
+            .max_h(viewport.height - px(16.))
+            .overflow_y_scroll()
+            .p_3()
+            .gap_2p5()
+            .on_click(|_, _, cx| cx.stop_propagation())
+            .child(
+                div()
+                    .flex()
+                    .items_start()
+                    .justify_between()
+                    .gap_2()
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .min_w_0()
+                            .gap_1()
+                            .child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .gap_2()
+                                    .children(logo.map(usage_provider_mark))
+                                    .child(title(provider.to_owned())),
+                            )
+                            .child(
+                                div()
+                                    .flex()
+                                    .flex_wrap()
+                                    .items_center()
+                                    .gap_1()
+                                    .child(identity)
+                                    .when(!card.row.label.is_empty(), |el| {
+                                        el.child(muted(format!("· {}", card.row.label)))
+                                    }),
+                            ),
+                    )
+                    .child(close),
+            )
+            .when(metadata.iter().any(|(_, value)| value.is_some()), |el| {
+                el.child(
+                    detail_section().children(
+                        metadata.into_iter().filter_map(|(label, value)| {
+                            value.map(|value| detail_row(label, value))
+                        }),
+                    ),
+                )
+            })
+            .child(stats)
+            .when_some(account.reset_credit_summary(card.now), |el, summary| {
+                el.child(self.render_credit(account, summary, card.now, cx))
+            })
     }
 
     fn render_credit(
         &self,
-        choice: &UsageCreditChoice,
-        credits: usize,
+        account: &UsageLimitAccount,
+        summary: String,
+        now: i64,
         cx: &Context<'_, Self>,
     ) -> Div {
-        let mut details = div().flex().flex_col().items_start().gap_2();
+        let details = detail_section();
+        let Some(choice) = account.reset.as_ref().filter(|choice| choice.expires > now) else {
+            return details.child(muted(summary));
+        };
         if self.credit.confirming {
             let handle = choice.handle;
-            details = details
+            details
                 .child(muted(format!(
-                    "Use one reset credit from {}? This clears the account’s current rate limits.",
+                    "Use one credit from {} to reset this account’s limits?",
                     choice.hub
                 )))
+                .children(
+                    self.credit
+                        .message
+                        .as_ref()
+                        .map(|message| muted(message.clone()).text_color(theme::lychee_300())),
+                )
                 .child(
                     div()
                         .flex()
                         .flex_wrap()
+                        .justify_end()
                         .gap_2()
                         .child(Self::button(
                             "usage-credit-cancel",
@@ -625,25 +742,36 @@ impl UsageWindow {
                                 "Use credit"
                             },
                             WebButtonVariant::Primary,
-                            self.credit.pending,
+                            self.credit.pending || self.limits.loading,
                             cx,
                             move |this, _, cx| this.redeem_credit(handle, cx),
                         )),
-                );
+                )
         } else {
-            details = details.child(Self::button(
-                "usage-credit-open",
-                format!("Reset credits available ({credits})"),
-                WebButtonVariant::Outline,
-                self.limits.loading,
-                cx,
-                |this, _, cx| {
-                    this.credit.confirming = true;
-                    cx.notify();
-                },
-            ));
+            details.child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .justify_between()
+                    .gap_2()
+                    .child(muted(summary))
+                    .child(
+                        Self::button(
+                            "usage-credit-open",
+                            "Use reset",
+                            WebButtonVariant::Outline,
+                            self.limits.loading,
+                            cx,
+                            |this, _, cx| {
+                                this.credit.confirming = true;
+                                cx.notify();
+                            },
+                        )
+                        .debug_selector(|| "usage-credit-open".into()),
+                    ),
+            )
         }
-        details
     }
 
     fn redeem_credit(&mut self, handle: uuid::Uuid, cx: &mut Context<'_, Self>) {
@@ -790,12 +918,39 @@ fn usage_provider_mark(provider: AgentProvider) -> Div {
         .child(mark)
 }
 
-fn reset_label(reset: i64, now: i64) -> String {
-    let minutes = reset.saturating_sub(now) / 60;
-    match minutes {
-        ..1 => "now".into(),
-        1..60 => format!("in {minutes}m"),
-        60..1440 => format!("in {}h {}m", minutes / 60, minutes % 60),
-        _ => format!("in {}d {}h", minutes / 1440, minutes % 1440 / 60),
-    }
+fn detail_section() -> Div {
+    div()
+        .flex()
+        .flex_col()
+        .gap_1()
+        .pt_2()
+        .border_t_1()
+        .border_color(theme::longan_800())
+}
+
+fn detail_row(label: &'static str, value: String) -> Div {
+    div()
+        .debug_selector(move || format!("usage-detail-{label}"))
+        .flex()
+        .items_baseline()
+        .gap_2()
+        .child(muted(label).w(px(76.)).flex_none())
+        .child(
+            div()
+                .min_w_0()
+                .flex_1()
+                .text_size(px(12.))
+                .line_height(px(17.))
+                .child(value),
+        )
+}
+
+fn reset_time(reset: i64, now: i64) -> String {
+    let countdown = quota_countdown(reset, now);
+    let Some(date) = chrono::DateTime::from_timestamp(reset, 0) else {
+        return countdown;
+    };
+    let date = date.with_timezone(&chrono::Local);
+    let clock = date.format(crate::clock_format::pattern());
+    format!("{} {clock} · {countdown}", date.format("%-m/%-d"))
 }

@@ -1,7 +1,4 @@
-use bruhs_models::{
-    agent_extensions::{QuotaWindow, UsageLimitAccount},
-    num::ToFloatLossy as _,
-};
+use bruhs_models::agent_extensions::{QuotaWindow, UsageLimitAccount};
 use std::collections::BTreeMap;
 
 #[derive(Clone, Copy, Eq, Ord, PartialEq, PartialOrd)]
@@ -104,6 +101,7 @@ pub(super) struct Segment {
     pub(super) left: f64,
     pub(super) reset: Option<i64>,
     pub(super) time_left: Option<f64>,
+    pub(super) pool_refill: f64,
     refill: f64,
 }
 
@@ -138,21 +136,16 @@ impl Segment {
                     left: 0.,
                     reset,
                     time_left: None,
+                    pool_refill: 0.,
                     refill,
                 };
             }
         }
-        let time_left = window
-            .resets_at
-            .zip(window.duration_minutes.filter(|duration| *duration > 0))
-            .map(|(reset, duration)| {
-                (reset.saturating_sub(now).to_f64_lossy() / (f64::from(duration) * 60.))
-                    .clamp(0., 1.)
-            });
         Self {
             left: 100. - used,
             reset: window.resets_at,
-            time_left,
+            time_left: window.even_pace_remaining(now),
+            pool_refill: 0.,
             refill: used,
         }
     }
@@ -214,9 +207,10 @@ impl Pool {
         });
         self.refill = self
             .segments
-            .iter()
+            .iter_mut()
             .filter_map(|(&index, segment)| {
-                let gain = (segment.refill * weight(index) / total).round();
+                segment.pool_refill = segment.refill() * weight(index) / total;
+                let gain = segment.pool_refill.round();
                 segment
                     .reset
                     .filter(|_| gain > 0.)

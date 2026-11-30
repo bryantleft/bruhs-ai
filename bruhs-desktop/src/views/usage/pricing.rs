@@ -124,16 +124,21 @@ impl PriceTarget {
 
 fn initial_selection(
     targets: &[PriceTarget],
-    scope: Option<&str>,
+    scope: Option<&[String]>,
 ) -> (BTreeSet<usize>, Option<String>) {
-    if let Some(name) = scope {
+    let Some(names) = scope else {
+        return ((0..targets.len()).collect(), None);
+    };
+    let mut selected = BTreeSet::new();
+    for name in names {
         let mut matches = targets
             .iter()
             .enumerate()
             .filter(|(_, target)| target.name() == name);
         if let Some((index, _)) = matches.next() {
             if name == LOCAL || matches.next().is_none() {
-                return (BTreeSet::from([index]), None);
+                selected.insert(index);
+                continue;
             }
             return (
                 BTreeSet::new(),
@@ -145,7 +150,7 @@ fn initial_selection(
         }
         return (BTreeSet::new(), Some("Link an environment grant that allows editing model prices, or choose another destination.".into()));
     }
-    ((0..targets.len()).collect(), None)
+    (selected, None)
 }
 
 fn price_summary(row: &UsageModelPricing) -> String {
@@ -431,14 +436,16 @@ impl PriceForm {
 }
 
 impl UsageWindow {
-    fn pricing_scope(&self, local_model: bool) -> Option<&str> {
+    fn pricing_scope(&self, local_model: bool) -> Option<Vec<String>> {
         if local_model {
-            return Some(LOCAL);
+            return Some(vec![LOCAL.into()]);
         }
         if self.view == View::Limits {
-            self.environment.as_deref()
+            self.environment
+                .clone()
+                .map(|environment| vec![environment])
         } else {
-            self.history_environment.as_deref()
+            self.selected_environments.clone()
         }
     }
 
@@ -452,7 +459,7 @@ impl UsageWindow {
             return;
         }
         self.open_filter = None;
-        let scope = self.pricing_scope(model.is_some()).map(str::to_owned);
+        let scope = self.pricing_scope(model.is_some());
         let back_focus = cx.focus_handle().tab_stop(true);
         window.focus(&back_focus, cx);
         let mut page = PricePage {
@@ -616,6 +623,7 @@ impl UsageWindow {
         } else {
             self.prices = None;
             window.focus(&self.usage_focus, cx);
+            self.reconcile_visible_history(cx);
         }
         cx.notify();
     }
@@ -754,8 +762,7 @@ impl UsageWindow {
                 window.focus(&page.back_focus, cx);
                 if wrote {
                     // Keep the settled chart visible until the replacement arrives.
-                    this.history_revision = this.history_revision.wrapping_add(1);
-                    this.history.loading = false;
+                    this.invalidate_history_requests();
                     this.refresh_history(cx);
                 }
                 cx.notify();
@@ -1422,18 +1429,24 @@ mod tests {
             cx.new(|cx| {
                 let mut view = UsageWindow::new(cx);
                 view.view = View::Cost;
-                view.history_environment = Some("Fixture environment".into());
+                view.selected_environments = Some(vec!["Fixture environment".into()]);
                 view
             })
         });
         usage.read_with(cx, |view, _| {
-            assert_eq!(view.pricing_scope(false), Some("Fixture environment"));
-            assert_eq!(view.pricing_scope(true), Some(LOCAL));
+            assert_eq!(
+                view.pricing_scope(false),
+                Some(vec!["Fixture environment".into()])
+            );
+            assert_eq!(view.pricing_scope(true), Some(vec![LOCAL.into()]));
         });
         let (selection, error) =
-            initial_selection(&[PriceTarget::Local], Some("Fixture environment"));
+            initial_selection(&[PriceTarget::Local], Some(&["Fixture environment".into()]));
         assert!(selection.is_empty());
         assert!(error.is_some());
+        let (selection, error) = initial_selection(&[PriceTarget::Local], Some(&[]));
+        assert!(selection.is_empty());
+        assert!(error.is_none());
     }
 
     #[gpui::test]

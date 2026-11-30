@@ -1,7 +1,8 @@
 use super::*;
 use ::core::prelude::v1::test;
 use bruhs_models::agent_extensions::{
-    QuotaWindow, UsageEstimate, UsageHistoryBreakdown, UsageLimitAccount, UsageSpeed, UsageTotal,
+    QuotaWindow, SharedUsageHistory, UsageCreditChoice, UsageEstimate, UsageHistoryBreakdown,
+    UsageLimitAccount, UsageSpeed, UsageTotal,
 };
 
 fn account(name: &str, plan: &str, used: f64, reset: i64) -> UsageLimitAccount {
@@ -37,6 +38,11 @@ fn pooled_limits_weight_known_plans_and_align_refills_by_account() {
     let (order, rows) = pools::collect("Codex", &[&a, &b], 800);
     assert_eq!(order, [1, 0]);
     assert_eq!(rows[0].1.left.round().to_string(), "27");
+    assert_eq!(format!("{:.2}", rows[0].1.segments[&0].pool_refill), "1.19");
+    assert_eq!(
+        format!("{:.2}", rows[0].1.segments[&1].pool_refill),
+        "71.43"
+    );
     assert_eq!(
         rows[0]
             .1
@@ -86,10 +92,17 @@ fn usage_switches_between_limits_tokens_and_cost(cx: &mut TestAppContext) {
             ..UsageTotal::default()
         };
         view.providers = vec!["Codex".into(), "Claude".into()];
+        let mut limit = account("Fixture", "plus", 25., now.timestamp() + 3600);
+        limit.credits = 2;
+        limit.reset = Some(UsageCreditChoice {
+            handle: uuid::Uuid::nil(),
+            hub: "Fixture".into(),
+            expires: now.timestamp() + 86400,
+        });
         view.limits.finish(Ok(UsageLimitSnapshot {
             environments: vec!["This computer".into()],
             providers: view.providers.clone(),
-            accounts: vec![account("Fixture", "plus", 25., now.timestamp() + 3600)],
+            accounts: vec![limit],
             notices: vec![],
             external: vec![],
         }));
@@ -121,10 +134,52 @@ fn usage_switches_between_limits_tokens_and_cost(cx: &mut TestAppContext) {
     visual.simulate_resize(size(px(1024.), px(760.)));
     visual.run_until_parked();
     let segment = visual.debug_bounds("usage-segment-0").expect("quota rail");
+    let refresh = visual
+        .debug_bounds("usage-refresh")
+        .expect("refresh button");
+    usage.update(visual, |view, cx| {
+        bruhs_ui::motion::set_reduced_motion(false, cx);
+        view.limits.loading = true;
+        cx.notify();
+    });
+    visual.run_until_parked();
+    assert_eq!(visual.debug_bounds("usage-refresh"), Some(refresh));
+    assert_eq!(visual.debug_bounds("usage-segment-0"), Some(segment));
+    usage.update(visual, |view, cx| {
+        view.limits.loading = false;
+        cx.notify();
+    });
+    visual.run_until_parked();
     visual.simulate_click(segment.center(), Modifiers::default());
+    visual.run_until_parked();
     assert!(usage.read_with(visual, |view, _| view.selection.is_some()));
+    let details = visual
+        .debug_bounds("usage-account-popover")
+        .expect("limit details");
+    assert!(details.top() >= segment.bottom());
+    assert!(details.right() <= px(1024.));
+    assert_eq!(visual.debug_bounds("usage-segment-0"), Some(segment));
+    for selector in [
+        "usage-detail-Plan",
+        "usage-detail-Signed in",
+        "usage-detail-Left",
+        "usage-detail-Resets",
+        "usage-detail-Even pace",
+        "usage-detail-Restores",
+    ] {
+        let row = visual.debug_bounds(selector).expect(selector);
+        assert!(row.top() >= details.top() && row.bottom() <= details.bottom());
+    }
+    let use_reset = visual
+        .debug_bounds("usage-credit-open")
+        .expect("reset action");
+    visual.simulate_click(use_reset.center(), Modifiers::default());
+    assert!(usage.read_with(visual, |view, _| view.credit.confirming
+        && !view.credit.pending));
     usage.update_in(visual, |view, window, cx| view.escape(window, cx));
+    visual.run_until_parked();
     assert!(usage.read_with(visual, |view, _| view.selection.is_none()));
+    assert!(visual.debug_bounds("usage-account-popover").is_none());
     for selector in ["usage-view-Tokens", "usage-view-Cost"] {
         let button = visual.debug_bounds(selector).expect("metric switch");
         visual.simulate_click(button.center(), Modifiers::default());

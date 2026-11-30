@@ -2,9 +2,14 @@
 use super::provider_editor::editor_button;
 use super::*;
 use bruhs_core::{
+    agent_extensions::{directory, usage_revision_at},
     secret_sources::{validate_reference, SecretReference},
     usage_hubs::{self as api, AccountUsage, Hub, ManagementKey},
 };
+use std::time::{Duration, Instant};
+
+const JOURNAL_CHECK_INTERVAL: Duration = Duration::from_millis(350);
+const HISTORY_RECONCILE_INTERVAL: Duration = Duration::from_secs(30);
 
 fn hub_pill(text: impl Into<SharedString>) -> Div {
     div()
@@ -67,7 +72,8 @@ type LinkedUsageReport = (String, Option<Result<Vec<AccountUsage>, String>>);
 
 pub(super) struct UsageHubs {
     dashboard: Option<Entity<crate::views::usage::UsageWindow>>,
-    dashboard_subscription: Option<Subscription>,
+    dashboard_subscriptions: Option<[Subscription; 2]>,
+    dashboard_watch: Option<Task<()>>,
     dashboard_trigger: Option<FocusHandle>,
     pub(super) dashboard_footer_focus: FocusHandle,
     dashboard_settings_scroll: Point<Pixels>,
@@ -94,7 +100,8 @@ impl UsageHubs {
     pub(super) fn new(cx: &App) -> Self {
         Self {
             dashboard: None,
-            dashboard_subscription: None,
+            dashboard_subscriptions: None,
+            dashboard_watch: None,
             dashboard_trigger: None,
             dashboard_footer_focus: cx.focus_handle().tab_stop(true),
             dashboard_settings_scroll: Point::default(),
@@ -181,17 +188,84 @@ impl Workspace {
             dashboard.update(cx, |view, cx| view.reopen(cx));
         } else {
             let dashboard = cx.new(crate::views::usage::UsageWindow::new);
-            self.usage_hubs.dashboard_subscription = Some(cx.subscribe_in(
+            let close = cx.subscribe_in(
                 &dashboard,
                 window,
                 |this, _, _: &crate::views::usage::CloseUsage, window, cx| {
                     this.close_usage_dashboard(window, cx);
                 },
-            ));
+            );
+            let redraw = cx.observe_in(&dashboard, window, |this, _, window, cx| {
+                if this.usage_dashboard_open() {
+                    cx.notify();
+                    window.on_next_frame(|window, _| window.refresh());
+                }
+            });
+            self.usage_hubs.dashboard_subscriptions = Some([close, redraw]);
             self.usage_hubs.dashboard = Some(dashboard);
         }
+        let root = directory().ok();
+        self.usage_hubs.dashboard_watch = Some(cx.spawn_in(window, async move |workspace, cx| {
+            let mut previous = None;
+            let mut reconcile_at = Instant::now() + HISTORY_RECONCILE_INTERVAL;
+            loop {
+                let path = root.clone();
+                let revision = cx
+                    .background_executor()
+                    .spawn(async move { usage_revision_at(path.as_deref()?).ok() })
+                    .await;
+                let changed = revision.is_some() && revision != previous;
+                if revision.is_some() {
+                    previous = revision;
+                }
+                let now = Instant::now();
+                let reconcile = now >= reconcile_at;
+                if reconcile {
+                    reconcile_at = now + HISTORY_RECONCILE_INTERVAL;
+                }
+                let keep_watching = workspace.update_in(cx, |workspace, _, cx| {
+                    if !workspace.usage_dashboard_open() {
+                        return false;
+                    }
+                    if let Some(dashboard) = &workspace.usage_hubs.dashboard {
+                        dashboard.update(cx, |usage, cx| {
+                            if changed {
+                                tracing::debug!("Saved local usage changed");
+                                usage.usage_history_changed(cx);
+                            }
+                            if reconcile {
+                                usage.reconcile_visible_history(cx);
+                            }
+                        });
+                    }
+                    true
+                });
+                if !keep_watching.unwrap_or(false) {
+                    break;
+                }
+                cx.background_executor().timer(JOURNAL_CHECK_INTERVAL).await;
+            }
+        }));
         self.focus_modal_dialog(window, cx);
         cx.notify();
+    }
+
+    fn usage_dashboard_open(&self) -> bool {
+        match &self.overlay {
+            Some(Overlay::Usage { .. }) => true,
+            Some(Overlay::RestartConfirm { previous }) => {
+                matches!(previous.as_deref(), Some(Overlay::Usage { .. }))
+            }
+            _ => false,
+        }
+    }
+
+    pub(super) fn reconcile_usage_on_focus(&mut self, cx: &mut Context<'_, Self>) {
+        if self.usage_dashboard_open() {
+            if let Some(dashboard) = &self.usage_hubs.dashboard {
+                dashboard.update(cx, |usage, cx| usage.reconcile_visible_history(cx));
+            }
+        }
     }
 
     pub(super) fn open_environment_usage(
@@ -224,6 +298,7 @@ impl Workspace {
             self.modal_scroll
                 .set_offset(self.usage_hubs.dashboard_settings_scroll);
         }
+        self.usage_hubs.dashboard_watch = None;
         self.overlay = from_settings.then_some(Overlay::Settings {
             open_dropdown: None,
         });

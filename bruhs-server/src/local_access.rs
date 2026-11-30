@@ -211,6 +211,9 @@ fn requires_owner_origin(path: &str, method: &Method) -> bool {
             | "/api/agent/prompt-clone"
             | "/api/open-in-editor"
             | "/api/open-in-terminal"
+            | crate::routes::agent_extensions::HISTORY_FOLLOW_PATH
+            | crate::routes::agent_extensions::USAGE_HISTORY_PATH
+            | crate::routes::agent_extensions::LINKED_USAGE_HISTORY_PATH
             | "/api/terminal/ws"
             | "/api/terminal/sessions"
     ) || path.starts_with("/api/terminal/sessions/")

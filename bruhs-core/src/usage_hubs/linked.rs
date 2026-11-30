@@ -237,7 +237,7 @@ pub struct HistoryReports {
 
 pub async fn history_reports(
     path: Option<PathBuf>,
-    environment: Option<&str>,
+    environments: Option<&[String]>,
     period: UsageHistoryPeriod,
     tunnels: impl Future<Output = Option<RemoteHostSnapshot>>,
 ) -> io::Result<HistoryReports> {
@@ -247,7 +247,11 @@ pub async fn history_reports(
     let selected: Vec<_> = saved(&path)
         .await?
         .into_iter()
-        .filter(|h| h.usage_history && environment.is_none_or(|name| name == h.name))
+        .filter(|h| {
+            h.usage_history
+                && period.provider_mask() != 0
+                && environments.is_none_or(|names| names.contains(&h.name))
+        })
         .collect();
     let tunnels = if selected
         .iter()
@@ -291,8 +295,20 @@ pub async fn history_reports(
 async fn fetch_history(
     host: &SavedHost,
     tunnels: Option<&RemoteHostSnapshot>,
-    period: UsageHistoryPeriod,
+    mut period: UsageHistoryPeriod,
 ) -> Result<SharedUsageHistory, String> {
+    use bruhs_models::agent_extensions::{usage_provider_bit, ALL_USAGE_PROVIDERS};
+
+    let mask = period.provider_mask();
+    if mask == ALL_USAGE_PROVIDERS {
+        period.providers = None;
+    } else if let Some(provider) = AgentProvider::ALL
+        .into_iter()
+        .find(|provider| usage_provider_bit(*provider) == mask)
+    {
+        period.provider = Some(provider);
+        period.providers = None;
+    }
     let (client, mut url, token) = session(host, tunnels).await?;
     url.set_path("/api/projects/usage/history");
     let mut response = client
@@ -315,6 +331,14 @@ async fn fetch_history(
             return Err("Hourly history is unavailable. Check that the environment is up to date and its clock is correct.".into());
         }
         _ => return Err("The environment could not report cost and token history.".into()),
+    }
+    if period.providers.is_some()
+        && response
+            .headers()
+            .get("x-bruhs-usage-provider-filter")
+            .is_none()
+    {
+        return Err("Update the linked environment to use this combination of providers.".into());
     }
     let mut body = Vec::new();
     while let Some(chunk) = response

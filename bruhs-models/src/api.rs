@@ -42,6 +42,8 @@ pub mod live_events {
     pub const MEETINGS: &str = "meetings";
     /// `reactive::OutboxSignal` whenever agent updates change.
     pub const REACTIVE: &str = "reactive";
+    /// Opaque usage revision on open and whenever saved usage changes.
+    pub const USAGE: &str = "usage";
     /// `workspace_bridge::relay::RelayFrame`: this stream's ID, then the
     /// requests of an MCP workspace session bound to it.
     pub const WORKSPACE_BRIDGE: &str = "workspace_bridge";
@@ -49,6 +51,9 @@ pub mod live_events {
     /// on both apps, until the stream opens again.
     pub const LIVE_TRANSCRIPT_DISCONNECTED: &str = "Live transcript disconnected. Reconnecting…";
 }
+
+/// Metadata-only check when the live usage stream is unavailable.
+pub const USAGE_REVISION_PATH: &str = "/api/agent-extensions/usage/revision";
 
 // ── Background service ─────────────────────────────────────────────────────
 

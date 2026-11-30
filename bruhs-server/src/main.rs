@@ -164,6 +164,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let _reactive_events = reactive_events::start(reactive.clone(), Arc::clone(&state));
     // Google Calendar sync (when BRUHS_GOOGLE_* is configured).
     state.start_background(&tokio::runtime::Handle::current());
+    if let Err(error) = bruhs_core::agent_extensions::directory()
+        .and_then(bruhs_core::agent_extensions::history::follow::start)
+    {
+        tracing::warn!("Could not start CLI usage following: {error}");
+    }
     routes::uploads::schedule_capture_cleanup();
     // One upstream subscription and bounded linking worker for the process,
     // including when no browser/native SSE clients are connected.
@@ -431,6 +436,11 @@ fn router_with_capture_daemon(
             post(routes::agent_extensions::history_commit),
         )
         .route(
+            routes::agent_extensions::HISTORY_FOLLOW_PATH,
+            get(routes::agent_extensions::history_following)
+                .post(routes::agent_extensions::set_history_following),
+        )
+        .route(
             "/api/workbench/ui",
             get(routes::agent_extensions::workbench),
         )
@@ -469,6 +479,18 @@ fn router_with_capture_daemon(
         .route(
             "/api/agent-extensions/usage",
             get(routes::agent_extensions::usage),
+        )
+        .route(
+            bruhs_models::api::USAGE_REVISION_PATH,
+            get(routes::agent_extensions::usage_revision),
+        )
+        .route(
+            routes::agent_extensions::USAGE_HISTORY_PATH,
+            post(routes::agent_extensions::usage_history),
+        )
+        .route(
+            routes::agent_extensions::LINKED_USAGE_HISTORY_PATH,
+            post(routes::agent_extensions::linked_usage_history),
         )
         .route(
             "/api/agent-extensions/usage/model-pricing",

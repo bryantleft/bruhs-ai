@@ -599,7 +599,7 @@ impl UsageTotal {
         self.priced_usd.or(self.estimated_usd)
     }
 
-    fn merge(&mut self, other: Self) {
+    pub(crate) fn merge(&mut self, other: Self) {
         self.priced_usd = match (self.priced_subtotal(), other.priced_subtotal()) {
             (Some(left), Some(right)) => Some(left + right),
             (left, right) => left.or(right),
@@ -617,7 +617,7 @@ impl UsageTotal {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct QuotaWindow {
     /// Provider identity when independent windows share a display name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -630,6 +630,26 @@ pub struct QuotaWindow {
     pub duration_minutes: Option<u32>,
     pub resets_at: Option<i64>,
     pub observed_at: i64,
+}
+
+impl QuotaWindow {
+    /// The fraction an evenly paced account would have left at this point in the window.
+    pub fn even_pace_remaining(&self, now: i64) -> Option<f64> {
+        let minutes = self.duration_minutes.filter(|minutes| *minutes > 0)?;
+        let remaining = self.resets_at?.saturating_sub(now).to_f64_lossy();
+        Some((remaining / (f64::from(minutes) * 60.0)).clamp(0.0, 1.0))
+    }
+}
+
+/// Relative reset or credit expiry, with enough precision to compare nearby times.
+pub fn quota_countdown(at: i64, now: i64) -> String {
+    let minutes = at.saturating_sub(now) / 60;
+    match minutes {
+        ..1 => "now".into(),
+        1..60 => format!("in {minutes}m"),
+        60..1440 => format!("in {}h {}m", minutes / 60, minutes % 60),
+        _ => format!("in {}d {}h", minutes / 1440, minutes % 1440 / 60),
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -662,6 +682,37 @@ pub struct UsageLimitAccount {
     pub windows: Vec<QuotaWindow>,
     pub credits: usize,
     pub reset: Option<UsageCreditChoice>,
+}
+
+impl UsageLimitAccount {
+    pub fn sign_in_locations(&self) -> Option<String> {
+        if !self.sources.is_empty() {
+            Some(self.sources.join(" · "))
+        } else if !self.via.is_empty() {
+            Some(self.via.join(" · "))
+        } else {
+            self.on_device.then(|| "This computer".into())
+        }
+    }
+
+    pub fn reset_credit_summary(&self, now: i64) -> Option<String> {
+        if self.credits == 0 {
+            return None;
+        }
+        let mut summary = format!("{} banked", self.credits);
+        if let Some(credit) = self.reset.as_ref().filter(|credit| credit.expires > now) {
+            let label = if self.credits > 1 {
+                "next expires"
+            } else {
+                "expires"
+            };
+            summary.push_str(&format!(
+                " · {label} {}",
+                quota_countdown(credit.expires, now)
+            ));
+        }
+        Some(summary)
+    }
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct UsageCreditChoice {
@@ -700,6 +751,21 @@ pub struct UsageHistoryBreakdown {
     pub fast_pricing: FastPricing,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub cli_costs: BTreeMap<String, CliCost>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub model_details: BTreeMap<String, BTreeMap<String, UsageModelHistory>>,
+}
+
+/// Period detail for one mapped model. Contains aggregate usage only.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct UsageModelHistory {
+    pub total: UsageTotal,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub by_day: BTreeMap<String, UsageTotal>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub by_hour: BTreeMap<i64, UsageTotal>,
+    pub cost_by_type: UsageEstimate,
+    pub cost_by_speed: BTreeMap<UsageSpeed, f64>,
+    pub fast_pricing: FastPricing,
 }
 
 /// Cost reported by the provider CLI. Subscription billing is independent.
@@ -797,6 +863,66 @@ pub struct UsageHistoryPeriod {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last_24h_ending_at: Option<i64>,
     pub provider: Option<crate::agent::AgentProvider>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub providers: Option<u8>,
+}
+
+pub const ALL_USAGE_PROVIDERS: u8 = 0b111_1111;
+
+pub const fn usage_provider_bit(provider: crate::agent::AgentProvider) -> u8 {
+    use crate::agent::AgentProvider::*;
+    match provider {
+        Claude => 1,
+        Codex => 2,
+        Cursor => 4,
+        Antigravity => 8,
+        Grok => 16,
+        OpenCode => 32,
+        Acp => 64,
+    }
+}
+
+impl UsageHistoryPeriod {
+    pub fn provider_mask(self) -> u8 {
+        self.provider
+            .map_or(ALL_USAGE_PROVIDERS, usage_provider_bit)
+            & self.providers.unwrap_or(ALL_USAGE_PROVIDERS)
+    }
+}
+
+pub const THIS_COMPUTER: &str = "This computer";
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct UsageDashboardRequest {
+    pub period: UsageHistoryPeriod,
+    /// An absent selection includes every environment.
+    pub environments: Option<Vec<String>>,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct UsageDashboardReport {
+    pub report: SharedUsageHistory,
+    pub local_unpriced_models: std::collections::BTreeSet<String>,
+    pub imported_records: usize,
+    pub environments: Vec<String>,
+    pub notices: Vec<String>,
+    pub has_source: bool,
+    pub last_24h_ending_at: Option<i64>,
+}
+
+impl UsageDashboardReport {
+    pub fn merge(&mut self, other: Self) {
+        self.report.merge(other.report);
+        self.local_unpriced_models
+            .extend(other.local_unpriced_models);
+        self.imported_records = self.imported_records.saturating_add(other.imported_records);
+        if !other.environments.is_empty() {
+            self.environments = other.environments;
+        }
+        self.notices.extend(other.notices);
+        self.has_source |= other.has_source;
+        self.last_24h_ending_at = self.last_24h_ending_at.or(other.last_24h_ending_at);
+    }
 }
 
 /// Aggregate history that an environment can share without project or thread identifiers.
@@ -863,6 +989,27 @@ impl SharedUsageHistory {
                 providers,
             );
         }
+        for (provider, models) in other.breakdown.model_details {
+            let destination = self.breakdown.model_details.entry(provider).or_default();
+            for (model, detail) in models {
+                use std::collections::btree_map::Entry;
+                let total = match destination.entry(model) {
+                    Entry::Vacant(entry) => {
+                        entry.insert(detail);
+                        continue;
+                    }
+                    Entry::Occupied(entry) => entry.into_mut(),
+                };
+                total.total.merge(detail.total);
+                merge_totals(&mut total.by_day, detail.by_day);
+                merge_totals(&mut total.by_hour, detail.by_hour);
+                total.cost_by_type.merge(detail.cost_by_type);
+                total.fast_pricing.merge(detail.fast_pricing);
+                for (speed, cost) in detail.cost_by_speed {
+                    *total.cost_by_speed.entry(speed).or_default() += cost;
+                }
+            }
+        }
         for (provider, cost) in other.breakdown.cli_costs {
             let total = self.breakdown.cli_costs.entry(provider).or_default();
             total.runs = total.runs.saturating_add(cost.runs);
@@ -897,7 +1044,7 @@ pub struct ImportedUsageSnapshot {
     pub imported_at: Option<i64>,
 }
 
-#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum UsageHistorySource {
     Claude,
@@ -937,6 +1084,30 @@ pub struct UsageHistoryPreview {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn quota_reset_countdowns_and_pace_match_the_window() {
+        let now = 1_000;
+        let reset = now + 3 * 3600 + 15 * 60;
+        let mut window = QuotaWindow {
+            window_id: None,
+            provider: "codex".into(),
+            account: "Fixture".into(),
+            name: "Session".into(),
+            used_percent: 25.,
+            duration_minutes: Some(300),
+            resets_at: Some(reset),
+            observed_at: now,
+        };
+        assert_eq!(quota_countdown(now, now), "now");
+        assert_eq!(quota_countdown(reset, now), "in 3h 15m");
+        assert_eq!(quota_countdown(now + 2 * 86400 + 5 * 3600, now), "in 2d 5h");
+        assert_eq!(window.even_pace_remaining(now), Some(0.65));
+        assert_eq!(window.even_pace_remaining(reset + 60), Some(0.));
+        window.duration_minutes = None;
+        assert_eq!(window.even_pace_remaining(now), None);
+    }
+
     #[test]
     fn unknown_prices_remain_unknown_and_cache_is_not_counted_as_input() {
         let record = UsageRecord {
