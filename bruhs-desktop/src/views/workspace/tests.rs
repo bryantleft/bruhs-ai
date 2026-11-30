@@ -7811,14 +7811,54 @@ fn desktop_update_pills_dialog_and_settings_should_match_web(cx: &mut gpui::Test
         (("0.166.0", "0.167.0"), AppUpdateState::UpToDate, true),
         (("0.167.0", "0.167.0"), AppUpdateState::Behind, false),
     ] {
-        seed(cx, update_report(provider, app, vec![]));
+        let mut report = update_report(provider, app, vec![]);
+        if can_update_providers {
+            let mut claude = report.providers[0].clone();
+            claude.latest = Some("2.1.320".into());
+            report.providers[0] = claude.settle();
+        }
+        seed(cx, report);
         click_debug_selector(cx, "desktop-sidebar-update");
         cx.run_until_parked();
         assert_rendered_bounds(cx, "desktop-settings-row-update-app");
         if can_update_providers {
             assert_rendered_bounds(cx, "desktop-update-confirm-run");
+            assert_no_rendered_bounds(cx, "desktop-update-confirm-command-codex");
+            assert_no_rendered_bounds(cx, "desktop-update-confirm-command-claude");
+
+            click_debug_selector(cx, "desktop-update-confirm-provider-claude");
+            let claude_command = rendered_bounds(cx, "desktop-update-confirm-command-claude");
+            assert!(
+                claude_command.bottom()
+                    <= rendered_bounds(cx, "desktop-update-confirm-provider-codex").top()
+            );
+            assert_no_rendered_bounds(cx, "desktop-update-confirm-command-codex");
+
+            click_debug_selector(cx, "desktop-update-confirm-provider-codex");
+            assert_rendered_bounds(cx, "desktop-update-confirm-command-codex");
+            keys::press(cx, "space");
+            assert_no_rendered_bounds(cx, "desktop-update-confirm-command-codex");
+            assert_rendered_bounds(cx, "desktop-update-confirm-command-claude");
+
+            hover_debug_selector(cx, "desktop-update-session-info");
+            cx.run_until_parked();
+            cx.executor()
+                .advance_clock(std::time::Duration::from_millis(500));
+            cx.run_until_parked();
+            assert_rendered_bounds(cx, "tooltip-bubble");
+
+            workspace.update_in(cx, |ws, window, cx| ws.modal_focus.close.focus(window, cx));
+            cx.run_until_parked();
+            keys::press(cx, "shift-tab");
+            workspace.update_in(cx, |ws, window, _| {
+                assert!(ws.modal_focus.update_session_info.is_focused(window));
+            });
+            assert_rendered_bounds(cx, "tooltip-bubble");
+            keys::press(cx, "tab");
+            assert_no_rendered_bounds(cx, "tooltip-bubble");
         } else {
             assert_no_rendered_bounds(cx, "desktop-update-confirm-run");
+            assert_no_rendered_bounds(cx, "desktop-update-session-info");
         }
         click_debug_selector(cx, "desktop-update-confirm-cancel");
         cx.run_until_parked();
@@ -8322,6 +8362,7 @@ fn update_confirm_uses_responsive_panel_breakpoints(cx: &mut gpui::TestAppContex
         ws.overlay = Some(Overlay::UpdateConfirm {
             from_settings: true,
             details_open: false,
+            expanded_commands: Default::default(),
         });
         cx.notify();
     });

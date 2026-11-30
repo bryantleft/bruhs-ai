@@ -44,6 +44,27 @@ impl Tooltip {
         &self.text
     }
 
+    /// The shared bubble for a tooltip positioned by its trigger.
+    pub fn bubble(&self, window: &Window) -> impl IntoElement {
+        div()
+            .id("tooltip")
+            .debug_selector(|| "tooltip-bubble".to_owned())
+            .role(gpui::Role::Tooltip)
+            .max_w(Self::max_bubble_width(window.viewport_size().width))
+            .rounded(px(RADIUS_PX))
+            .bg(theme::longan_700())
+            .border_1()
+            .border_color(theme::ring_floating())
+            .px(px(X_PADDING_PX))
+            .py(px(Y_PADDING_PX))
+            .font_family(theme::FontFace::Small)
+            .text_size(px(TEXT_SIZE_PX))
+            .font_weight(FontWeight::MEDIUM)
+            .text_color(theme::rambutan_100())
+            .whitespace_normal()
+            .child(self.text.clone())
+    }
+
     fn max_bubble_width(viewport_width: gpui::Pixels) -> gpui::Pixels {
         let available = (viewport_width - px(OFFSET_PX * 2.0)).max(px(MIN_WIDTH_PX));
         available.min(px(MAX_WIDTH_PX))
@@ -52,27 +73,8 @@ impl Tooltip {
 
 impl Render for Tooltip {
     fn render(&mut self, window: &mut Window, _cx: &mut Context<'_, Self>) -> impl IntoElement {
-        let max_width = Self::max_bubble_width(window.viewport_size().width);
         // The margin sits on an outer box so the bubble keeps its own size.
-        div().p(px(OFFSET_PX)).child(
-            div()
-                .id("tooltip")
-                .debug_selector(|| "tooltip-bubble".to_owned())
-                .role(gpui::Role::Tooltip)
-                .max_w(max_width)
-                .rounded(px(RADIUS_PX))
-                .bg(theme::longan_700())
-                .border_1()
-                .border_color(theme::ring_floating())
-                .px(px(X_PADDING_PX))
-                .py(px(Y_PADDING_PX))
-                .font_family(theme::FontFace::Small)
-                .text_size(px(TEXT_SIZE_PX))
-                .font_weight(FontWeight::MEDIUM)
-                .text_color(theme::rambutan_100())
-                .whitespace_normal()
-                .child(self.text.clone()),
-        )
+        div().p(px(OFFSET_PX)).child(self.bubble(window))
     }
 }
 

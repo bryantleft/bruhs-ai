@@ -12,10 +12,10 @@ use bruhs_models::agent::AgentProvider;
 use bruhs_models::time::{format_relative_ms, EpochMs, RelativeTimeStyle};
 use bruhs_models::updates::{
     provider_cli_label, running_label, sidebar_label, AppUpdateState, ProviderRun, ProviderUpdate,
-    ProviderUpdateState, ReleaseUpdate, UpdatesReport, POLL_INTERVAL_MS, RUN_POLL_INTERVAL_MS,
-    SUCCESS_VISIBLE_MS,
+    ProviderUpdateState, ReleaseUpdate, UpdatesReport, POLL_INTERVAL_MS,
+    PROVIDER_UPDATE_SESSION_NOTE, RUN_POLL_INTERVAL_MS, SUCCESS_VISIBLE_MS,
 };
-use bruhs_ui::press::on_press_view;
+use bruhs_ui::press::{focusable_control, on_press_view, Interactivity};
 use bruhs_ui::zoom::px;
 use combined::CombinedRun;
 use std::collections::{HashMap, HashSet};
@@ -958,6 +958,7 @@ impl Workspace {
             self.open_overlay(Overlay::UpdateConfirm {
                 from_settings: self.settings_visible(),
                 details_open: false,
+                expanded_commands: HashSet::new(),
             });
             if self
                 .updates
@@ -1124,6 +1125,8 @@ impl Workspace {
         &self,
         window: &Window,
         cx: &Context<'_, Self>,
+        details_open: bool,
+        expanded_commands: &HashSet<AgentProvider>,
     ) -> AnyElement {
         let report = self.updates.read(cx).report.clone();
         let targets = report
@@ -1141,13 +1144,6 @@ impl Workspace {
             || !self.linked_projects.peer_updates().is_empty();
         let combined = updates.combined_targets(self.linked_projects.peer_updates());
         let combined_dialog = combined.is_some();
-        let details_open = matches!(
-            self.overlay,
-            Some(Overlay::UpdateConfirm {
-                details_open: true,
-                ..
-            })
-        );
         let show_details = !combined_dialog || details_open;
         let restarting = combined.as_ref().is_some_and(|p| p.version.is_some());
         let remote = combined.as_ref().is_some_and(|p| !p.peers.is_empty());
@@ -1165,17 +1161,14 @@ impl Workspace {
         let skipped_count = skipped.len();
         let rows = targets
             .iter()
-            .filter_map(|p| report.as_ref().and_then(|r| r.provider(*p)).cloned())
+            .filter_map(|p| report.as_ref().and_then(|r| r.provider(*p)))
             .map(|p| {
-                confirm_provider_row(
-                    provider_cli_label(p.provider),
-                    format!(
-                        "{} → {}",
-                        p.installed.as_deref().unwrap_or_default(),
-                        p.latest.as_deref().unwrap_or_default()
-                    ),
-                    p.command_line().unwrap_or_default(),
-                )
+                confirm_cli_provider_row(p, expanded_commands.contains(&p.provider), cx)
+                    .rounded(px(8.0))
+                    .bg(theme::longan_900())
+                    .border_1()
+                    .border_color(gpui::white().opacity(0.05))
+                    .overflow_hidden()
             })
             .chain(registry.iter().map(|r| {
                 let detail = updates
@@ -1208,10 +1201,7 @@ impl Workspace {
                 el.children(self.render_app_update_row(UpdateRow::Confirmation, cx))
             })
             .when(has_targets && show_details, |el| {
-                el.child(meta(
-                    "Running chats keep their current CLI. New sessions use updated providers.",
-                ))
-                .child(div().flex().flex_col().gap(px(6.0)).children(rows))
+                el.child(div().flex().flex_col().gap(px(6.0)).children(rows))
             })
             .when(restarting, |el| {
                 let working = self
@@ -1348,7 +1338,7 @@ impl Workspace {
         } else if !has_targets && desktop_update {
             "Desktop update".into()
         } else {
-            "Provider and desktop updates".into()
+            "Updates".into()
         };
         let corners = if compact {
             bruhs_ui::dialog::DialogCorners::TopRounded(16.0)
@@ -1400,12 +1390,21 @@ impl Workspace {
                         .justify_between()
                         .child(
                             div()
-                                .font_family(theme::HEADING_FONT_FAMILY)
-                                .text_size(px(DESKTOP_MODAL_TITLE_TEXT_SIZE_PX))
-                                .font_weight(FontWeight::MEDIUM)
-                                .line_height(relative(1.5))
-                                .text_color(theme::rambutan_100())
-                                .child(title),
+                                .flex()
+                                .items_center()
+                                .gap(px(4.0))
+                                .child(
+                                    div()
+                                        .font_family(theme::HEADING_FONT_FAMILY)
+                                        .text_size(px(DESKTOP_MODAL_TITLE_TEXT_SIZE_PX))
+                                        .font_weight(FontWeight::MEDIUM)
+                                        .line_height(relative(1.5))
+                                        .text_color(theme::rambutan_100())
+                                        .child(title),
+                                )
+                                .when(!targets.is_empty() || !registry.is_empty(), |el| {
+                                    el.child(self.render_update_session_info(window))
+                                }),
                         )
                         .child(
                             web_button(
@@ -1459,6 +1458,50 @@ impl Workspace {
                 .child(self.render_modal_focus_sentinel()),
         )
         .into_any_element()
+    }
+
+    fn render_update_session_info(&self, window: &Window) -> Stateful<Div> {
+        let focus = &self.modal_focus.update_session_info;
+        let trigger = div()
+            .id("desktop-update-session-info")
+            .debug_selector(|| "desktop-update-session-info".into())
+            .role(Role::Image)
+            .aria_label("How updates affect sessions")
+            .aria_description(PROVIDER_UPDATE_SESSION_NOTE)
+            .track_focus(focus)
+            .tab_index(0)
+            .relative()
+            .size(px(theme::CONTROL_XS_PX))
+            .flex_shrink_0()
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded(px(6.0))
+            .border_1()
+            .border_color(gpui::transparent_black())
+            .focus_visible(|el| el.border_color(theme::persimmon_400()))
+            .child(icon_svg(
+                bruhs_ui::icons::INFO,
+                theme::ICON_INLINE_PX,
+                theme::rambutan_400(),
+            ));
+        if focus.is_focused(window) && window.last_input_was_keyboard() {
+            trigger.child(
+                div()
+                    .absolute()
+                    .top(relative(1.0))
+                    .left_0()
+                    .mt(px(6.0))
+                    .child(gpui::deferred(
+                        gpui::anchored()
+                            .snap_to_window_with_margin(px(8.0))
+                            .child(Tooltip::new(PROVIDER_UPDATE_SESSION_NOTE).bubble(window)),
+                    )),
+            )
+        } else {
+            trigger
+                .tooltip(|window, cx| Tooltip::new(PROVIDER_UPDATE_SESSION_NOTE).build(window, cx))
+        }
     }
 
     pub(super) fn render_settings_updates_rows(&self, cx: &Context<'_, Self>) -> Vec<AnyElement> {
@@ -2241,6 +2284,111 @@ pub(super) fn copy_button(
             );
         });
     }))
+}
+
+fn confirm_cli_provider_row(
+    update: &ProviderUpdate,
+    expanded: bool,
+    cx: &Context<'_, Workspace>,
+) -> Div {
+    let provider = update.provider;
+    let id = provider.as_str();
+    let name = provider_cli_label(provider);
+    let installed = update.installed.clone().unwrap_or_default();
+    let latest = update.latest.clone().unwrap_or_default();
+    let version_pair = format!("{installed} to {latest}");
+    let header = confirm_provider_header(
+        assets::provider_logo_path(provider),
+        name,
+        div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .justify_end()
+            .gap(px(6.0))
+            .child(meta(installed))
+            .child(meta("→"))
+            .child(meta(latest).text_color(theme::rambutan_100())),
+    );
+    let Some(command) = update.command_line() else {
+        return div().child(header.px(px(12.0)).py(px(9.0)));
+    };
+    let toggle = focusable_control(
+        div()
+            .id(SharedString::from(format!("update-confirm-provider-{id}")))
+            .debug_selector(move || format!("desktop-update-confirm-provider-{id}"))
+            .px(px(11.0))
+            .py(px(8.0))
+            .rounded(px(6.0))
+            .hover(|style| style.bg(theme::longan_800()))
+            .child(
+                header.child(
+                    icon_svg(
+                        if expanded {
+                            assets::CHEVRON_DOWN_ICON_PATH
+                        } else {
+                            assets::CHEVRON_RIGHT_ICON_PATH
+                        },
+                        theme::ICON_XS_PX,
+                        theme::rambutan_400(),
+                    )
+                    .flex_shrink_0(),
+                ),
+            ),
+        Role::Button,
+        format!("{name} update command"),
+        Interactivity::Enabled,
+    )
+    .aria_description(version_pair)
+    .aria_expanded(expanded);
+    div()
+        .flex()
+        .flex_col()
+        .child(on_press_view(toggle, cx, move |ws, _, cx| {
+            if let Some(Overlay::UpdateConfirm {
+                expanded_commands, ..
+            }) = &mut ws.overlay
+            {
+                if !expanded_commands.remove(&provider) {
+                    expanded_commands.insert(provider);
+                }
+                cx.notify();
+            }
+        }))
+        .when(expanded, |row| {
+            row.child(
+                div()
+                    .debug_selector(move || format!("desktop-update-confirm-command-{id}"))
+                    .pl(px(36.0))
+                    .pr(px(12.0))
+                    .pb(px(9.0))
+                    .font_family(
+                        crate::theme::FontFace::Code.with_default(SETTINGS_CODE_FONT_FAMILY),
+                    )
+                    .text_size(px(SETTINGS_META_TEXT_SIZE_PX))
+                    .text_color(theme::rambutan_200())
+                    .whitespace_normal()
+                    .child(command),
+            )
+        })
+}
+
+fn confirm_provider_header(icon: &'static str, name: impl Into<SharedString>, version: Div) -> Div {
+    div()
+        .flex()
+        .items_center()
+        .gap(px(8.0))
+        .child(icon_svg(icon, theme::ICON_PX, theme::rambutan_300()).flex_shrink_0())
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .truncate()
+                .text_size(px(SETTINGS_ROW_TITLE_TEXT_SIZE_PX))
+                .text_color(theme::rambutan_100())
+                .child(name.into()),
+        )
+        .child(version.max_w(relative(0.65)))
 }
 
 fn confirm_provider_row(name: impl Into<SharedString>, version: String, detail: String) -> Div {

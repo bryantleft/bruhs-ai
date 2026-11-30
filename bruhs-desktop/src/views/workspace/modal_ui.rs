@@ -1020,6 +1020,7 @@ pub(super) struct ModalFocus {
     pub(super) restart_sidebar: FocusHandle,
     pub(super) update_all: FocusHandle,
     pub(super) update_cancel: FocusHandle,
+    pub(super) update_session_info: FocusHandle,
 }
 
 impl ModalFocus {
@@ -1035,6 +1036,7 @@ impl ModalFocus {
             restart_sidebar: cx.focus_handle().tab_stop(true),
             update_all: cx.focus_handle().tab_stop(true),
             update_cancel: cx.focus_handle().tab_stop(true),
+            update_session_info: cx.focus_handle().tab_stop(true),
         }
     }
 }

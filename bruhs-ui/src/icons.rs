@@ -46,6 +46,7 @@ pub const HAMMER: &str = "icons/hammer.svg";
 pub const HAND_METAL: &str = "icons/hand-metal.svg";
 pub const HELP_CIRCLE: &str = "icons/help-circle.svg";
 pub const INBOX: &str = "icons/inbox.svg";
+pub const INFO: &str = "icons/info.svg";
 pub const KEYBOARD: &str = "icons/keyboard.svg";
 pub const LAYOUT_DASHBOARD: &str = "icons/layout-dashboard.svg";
 pub const LIST_CHECKS: &str = "icons/list-checks.svg";
@@ -120,6 +121,7 @@ const GLOBE_SVG: &[u8] = br#"<svg width="24" height="24" viewBox="0 0 24 24" fil
 const HAMMER_SVG: &[u8] = br#"<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg"><path d="m15 12-8.373 8.373a1 1 0 1 1-3-3L12 9"/><path d="m18 15 4-4"/><path d="m21.5 11.5-1.914-1.914A2 2 0 0 1 19 8.172V7l-2.26-2.26a6 6 0 0 0-4.202-1.756L9 2.96l.92.82A6.18 6.18 0 0 1 12 8.4V10l2 2h1.172a2 2 0 0 1 1.414.586L18.5 14.5"/></svg>"#;
 const HAND_METAL_SVG: &[u8] = br#"<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg"><path d="M18 12.5V10a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v1.4"/><path d="M14 11V9a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v2"/><path d="M10 10.5V5a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v9"/><path d="M18 10.5a2 2 0 1 1 4 0V14a8 8 0 0 1-8 8h-4a8 8 0 0 1-8-8 2 2 0 1 1 4 0"/></svg>"#;
 const HELP_CIRCLE_SVG: &[u8] = br#"<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg>"#;
+const INFO_SVG: &[u8] = br#"<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>"#;
 const INBOX_SVG: &[u8] = br#"<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg>"#;
 const KEYBOARD_SVG: &[u8] = br#"<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg"><path d="M10 8h.01"/><path d="M12 12h.01"/><path d="M14 8h.01"/><path d="M16 12h.01"/><path d="M18 8h.01"/><path d="M6 8h.01"/><path d="M7 16h10"/><path d="M8 12h.01"/><rect width="20" height="16" x="2" y="4" rx="2"/></svg>"#;
 const LAYOUT_DASHBOARD_SVG: &[u8] = include_bytes!("../assets/icons/layout-dashboard.svg");
@@ -215,6 +217,7 @@ pub const ALL_PATHS: &[&str] = &[
     HAND_METAL,
     HELP_CIRCLE,
     INBOX,
+    INFO,
     KEYBOARD,
     LAYOUT_DASHBOARD,
     LIST_CHECKS,
@@ -298,6 +301,7 @@ pub fn load(path: &str) -> Option<&'static [u8]> {
         HAND_METAL => Some(HAND_METAL_SVG),
         HELP_CIRCLE => Some(HELP_CIRCLE_SVG),
         INBOX => Some(INBOX_SVG),
+        INFO => Some(INFO_SVG),
         KEYBOARD => Some(KEYBOARD_SVG),
         LAYOUT_DASHBOARD => Some(LAYOUT_DASHBOARD_SVG),
         LIST_CHECKS => Some(LIST_CHECKS_SVG),

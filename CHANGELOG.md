@@ -9,6 +9,10 @@ and [bruhs.ai/changelog](https://bruhs.ai/changelog) shows the same entries.
 
 ## [Unreleased]
 
+### Changed
+
+- The Updates dialog shows installer commands inside expandable provider rows and explains how updates affect sessions in a tooltip beside the title.
+
 ## [0.4.0] - 2026-11-29
 
 ### Added
