@@ -29,6 +29,10 @@ pub const LAST_LINE_LIMIT: usize = 200;
 /// How long a successful run stays in the sidebar.
 pub const SUCCESS_VISIBLE_MS: i64 = 3_000;
 
+/// How provider updates affect new and running sessions.
+pub const PROVIDER_UPDATE_SESSION_NOTE: &str =
+    "New sessions use the updates. Running chats keep their versions.";
+
 /// Whether bruhs owns CLI compatibility checks and update commands.
 pub fn managed_provider(provider: AgentProvider) -> bool {
     matches!(provider, AgentProvider::Claude | AgentProvider::Codex)

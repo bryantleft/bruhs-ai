@@ -13,19 +13,20 @@ use bruhs_models::agent::AgentProvider;
 use bruhs_models::logic::cli_login::{CliSetup, CliSetupStep};
 use bruhs_models::time::{format_relative_ms, RelativeTimeStyle};
 use bruhs_models::updates::{
-    confirm_title, provider_cli_label, running_label, sidebar_label, AppUpdateState,
-    ProviderUpdate, ProviderUpdateState, RunOutcome, SUCCESS_VISIBLE_MS,
+    provider_cli_label, running_label, sidebar_label, AppUpdateState, ProviderUpdate,
+    ProviderUpdateState, RunOutcome, PROVIDER_UPDATE_SESSION_NOTE, SUCCESS_VISIBLE_MS,
 };
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 
 use crate::auth::{CliAuth, CliAuthSignals};
+use crate::components::provider::provider_logo_src;
 use crate::components::settings_page::SettingsRow;
 use crate::components::terminal_panel::open_cli_setup_terminal;
 use crate::state::{ActiveTerminalId, AppView, SetActiveView, TerminalOpen, TerminalSessions};
 use crate::ui::{
-    button_class, Badge, BadgeTone, Button, ButtonSize, ButtonVariant, CopyButton, Dialog, Icon,
-    Switch,
+    button_class, Badge, BadgeTone, BrandMark, Button, ButtonSize, ButtonVariant, CopyButton,
+    Dialog, Icon, Switch, Tooltip,
 };
 use crate::updates::{now, SidebarRuns, Updates};
 
@@ -182,7 +183,7 @@ fn UpdateConfirmDialog() -> impl IntoView {
             open=Signal::derive(move || updates.confirm_open.get())
             on_close=Callback::new(move |()| updates.confirm_open.set(false))
             max_width="max-w-md".to_string()
-            label="Update providers"
+            label="Updates"
         >
             {move || report.get().map(|report| {
                 let targets = report.updatable_providers();
@@ -192,26 +193,37 @@ fn UpdateConfirmDialog() -> impl IntoView {
                 let skipped_count = skipped.len() + usize::from(app_behind);
                 let rows = targets
                     .iter()
-                    .filter_map(|p| report.provider(*p).cloned())
-                    .map(|p| view! {
-                        <li class="flex flex-col gap-0.5 rounded-grape bg-longan-900 px-3 py-2 inset-ring inset-ring-white/5">
-                            <span class="flex items-center justify-between gap-2 text-label text-rambutan-100">
-                                {provider_cli_label(p.provider)}
-                                <span class="text-label-sm text-rambutan-400">
-                                    {format!("{} → {}", p.installed.clone().unwrap_or_default(), p.latest.clone().unwrap_or_default())}
-                                </span>
-                            </span>
-                            <code class="truncate text-code-sm text-rambutan-500">{p.command_line().unwrap_or_default()}</code>
-                        </li>
-                    })
+                    .filter_map(|p| report.provider(*p))
+                    .map(update_confirm_provider_row)
                     .collect_view();
                 view! {
                     <div class="space-y-3 p-4" data-testid="update-confirm">
-                        <div>
-                            <h2 class="text-h4 text-rambutan-100">{confirm_title(targets.len())}</h2>
-                            <p class="mt-0.5 text-label-sm text-rambutan-500">
-                                "Running chats keep the CLI they started with. New sessions use the update."
-                            </p>
+                        <div class="relative flex items-center justify-between gap-2">
+                            <div class="flex items-center gap-1">
+                                <h2 class="text-h4 text-rambutan-100">"Updates"</h2>
+                                {(!no_targets).then(|| view! {
+                                    <Tooltip tip=PROVIDER_UPDATE_SESSION_NOTE id="provider-update-session-note" below_container=true>
+                                        <span
+                                            class="bruhs-control inline-flex size-control-xs items-center justify-center rounded-seed text-rambutan-400 focus-visible:outline-2 focus-visible:outline-persimmon-400"
+                                            role="img"
+                                            tabindex="0"
+                                            aria-label="How updates affect sessions"
+                                            aria-describedby="provider-update-session-note"
+                                        >
+                                            <Icon name="info" size=14 />
+                                        </span>
+                                    </Tooltip>
+                                })}
+                            </div>
+                            <button
+                                type="button"
+                                class=button_class(ButtonVariant::Ghost, ButtonSize::IconSmall, "")
+                                aria-label="Close dialog"
+                                data-autofocus=""
+                                on:click=move |_| updates.confirm_open.set(false)
+                            >
+                                <Icon name="x" size=16 />
+                            </button>
                         </div>
                         <ul class="space-y-1.5">{rows}</ul>
                         {(skipped_count > 0).then(|| view! {
@@ -251,6 +263,46 @@ fn UpdateConfirmDialog() -> impl IntoView {
                 }
             })}
         </Dialog>
+    }
+}
+
+fn update_confirm_provider_row(update: &ProviderUpdate) -> impl IntoView {
+    const HEADER: &str = "flex items-center gap-2 px-3 py-2.5 text-label text-rambutan-100";
+    let name = provider_cli_label(update.provider);
+    let installed = update.installed.clone().unwrap_or_default();
+    let latest = update.latest.clone().unwrap_or_default();
+    let disclosure_label = format!("{name} update command, {installed} to {latest}");
+    let header = view! {
+        <BrandMark src=provider_logo_src(update.provider) />
+        <span class="min-w-0 flex-1 truncate">{name}</span>
+        <span class="flex max-w-[65%] flex-wrap justify-end gap-x-1.5 text-label-sm text-rambutan-400">
+            <span>{installed}</span>
+            <span>"→"</span>
+            <span class="text-rambutan-100">{latest}</span>
+        </span>
+    };
+    view! {
+        <li class="rounded-grape bg-longan-900 inset-ring inset-ring-white/5">
+            {if let Some(command) = update.command_line() {
+                view! {
+                    <details class="group">
+                        <summary
+                            tabindex="0"
+                            aria-label=disclosure_label
+                            class=format!("{HEADER} bruhs-control cursor-pointer select-none list-none rounded-seed hover:bg-longan-800 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-persimmon-400 [&::-webkit-details-marker]:hidden")
+                        >
+                            {header}
+                            <Icon name="chevron-right" size=12 class="shrink-0 text-rambutan-400 group-open:rotate-90" />
+                        </summary>
+                        <code class="block select-text whitespace-pre-wrap pl-9 pr-3 pb-2.5 text-code-sm text-rambutan-200 [overflow-wrap:anywhere]">
+                            {command}
+                        </code>
+                    </details>
+                }.into_any()
+            } else {
+                view! { <div class=HEADER>{header}</div> }.into_any()
+            }}
+        </li>
     }
 }
 
