@@ -19,11 +19,6 @@ describe("index.html", () => {
     assert.doesNotMatch(html, /data-open-palette|palette-dialog/);
   });
 
-  it("links to the dedicated questions page", () => {
-    assert.match(html, /href="\/faq">Questions<\/a>/);
-    assert.doesNotMatch(html, /<details\b|data-copy-command/);
-  });
-
   it("only references images that exist", () => {
     const sources = [...html.matchAll(/\s(?:src|srcset|data-src|data-srcset)="([^"]+)"/g)]
       .flatMap((match) => (match[1] ?? "").split(","))

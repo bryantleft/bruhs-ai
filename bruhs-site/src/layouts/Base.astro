@@ -13,7 +13,7 @@ interface Props {
   /** Font files to preload, by Monaspace family name, e.g. "Krypton". */
   fonts?: readonly string[];
   /** Highlights the matching nav and footer link. */
-  current?: "home" | "download" | "changelog" | "faq" | "privacy";
+  current?: "home" | "download" | "changelog" | "privacy";
   noIndex?: boolean;
 }
 
@@ -79,7 +79,6 @@ const here = (page: Props["current"]) => (page === current ? "page" : undefined)
       <div class="wrap">
         <span>© 2026 bruhs.ai</span>
         <nav aria-label="Footer">
-          <a href="/faq" aria-current={here("faq")}>Questions</a>
           <a href="/privacy" aria-current={here("privacy")}>Privacy</a>
           <a href="/changelog" aria-current={here("changelog")}>Changelog</a>
           <a href="https://github.com/bryantleft/bruhs-ai"><Icon name="github" size={14} />GitHub</a>

@@ -170,17 +170,6 @@ img { display: block; }
 .provider-list li { min-width: 0; padding: 20px 0; border-bottom: 1px dotted var(--longan-700); }
 .provider-list p { margin: 6px 0 0; color: var(--rambutan-400); font-size: .875rem; }
 
-/* Questions: plain disclosure rows */
-.faq { max-width: 720px; }
-.faq details { box-shadow: inset 0 -1px 0 var(--ring-5); }
-.faq summary { list-style: none; display: flex; justify-content: space-between; align-items: center; gap: 16px; min-height: 56px; padding: 8px 4px; cursor: pointer; font: 500 1rem/1.4 var(--xenon); color: var(--rambutan-100); }
-.faq summary::-webkit-details-marker { display: none; }
-.faq summary::after { content: "+"; flex: none; font: 400 1.25rem/1 var(--neon); color: var(--rambutan-500); }
-.faq details[open] summary::after { content: "–"; }
-.faq summary:hover::after { color: var(--rambutan-200); }
-.faq details p { margin: 0 4px 20px; color: var(--rambutan-300); max-width: 62ch; }
-.faq code { font: 400 .875em/1.4 var(--neon); color: var(--rambutan-100); }
-
 /* Changelog: one release per week. The week stays in view while its
    changes scroll past. */
 .changelog-head { padding: 80px 0 64px; display: grid; gap: 20px; }

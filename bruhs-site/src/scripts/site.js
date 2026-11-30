@@ -1,8 +1,6 @@
 import { drawBruh } from "./braille.js";
 
 const movedSections = new Map([
-  ["#faq", "/faq"],
-  ["#subs", "/faq#subs"],
   ["#source", "/download#source"],
   ["#get", "/download"],
 ]);
