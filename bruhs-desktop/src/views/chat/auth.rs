@@ -1,7 +1,7 @@
 //! Claude CLI sign-in: status checks, the login flow with polling, and the banner.
 
 use super::*;
-use bruhs_models::logic::cli_login::{CliSetup, CliSetupStep};
+use bruhs_models::logic::cli_login::{CliSetup, CliSetupStep, SwitchAlternative};
 use bruhs_ui::press::on_press_view;
 use std::borrow::Cow;
 pub(super) const CLAUDE_LOGIN_WAITING_MESSAGE: &str =
@@ -25,7 +25,7 @@ impl DesktopAuthStatus {
         })
     }
 
-    pub(super) fn is_authenticated(&self) -> bool {
+    pub(crate) fn is_authenticated(&self) -> bool {
         matches!(self, Self::SignedIn(_))
     }
 
@@ -37,7 +37,7 @@ impl DesktopAuthStatus {
         }
     }
 
-    pub(super) fn message(&self) -> Option<&str> {
+    pub(crate) fn message(&self) -> Option<&str> {
         match self {
             Self::SignedIn(_) => None,
             Self::SignedOut(signed_out) => signed_out.message.as_deref(),
@@ -555,6 +555,110 @@ impl ChatView {
         ))
     }
 
+    pub(crate) fn set_provider_health(
+        &mut self,
+        health: Vec<bruhs_core::agent::health::ProviderHealth>,
+        ready_acp: Vec<SwitchAlternative>,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.provider_health = health;
+        self.ready_acp_alternatives = ready_acp;
+        cx.notify();
+    }
+
+    #[cfg(test)]
+    pub(crate) fn is_codex_authenticated(&self) -> bool {
+        self.codex_auth
+            .as_ref()
+            .is_some_and(DesktopAuthStatus::is_authenticated)
+    }
+
+    pub(crate) fn apply_provider_auth_status(
+        &mut self,
+        provider: AgentProvider,
+        status: DesktopAuthStatus,
+        cx: &mut Context<'_, Self>,
+    ) {
+        match provider {
+            AgentProvider::Claude => {
+                self.initial_auth_pending = false;
+                self.claude_auth_checking = false;
+                self.auth_status = status;
+                cx.notify();
+            }
+            AgentProvider::Codex => {
+                self.codex_auth_checking = false;
+                self.codex_auth = Some(status);
+                cx.notify();
+            }
+            _ => {}
+        }
+    }
+
+    pub(super) fn ready_switch_alternative(&self) -> Option<SwitchAlternative> {
+        let current = AgentProvider::for_model(&self.model_id);
+        for candidate in [
+            AgentProvider::Claude,
+            AgentProvider::Codex,
+            AgentProvider::Cursor,
+            AgentProvider::Antigravity,
+            AgentProvider::Grok,
+            AgentProvider::OpenCode,
+        ] {
+            if candidate == current || !self.provider_enabled_for_chat(candidate) {
+                continue;
+            }
+            let ready = match candidate {
+                AgentProvider::Claude => {
+                    self.auth_status.is_authenticated()
+                        || self
+                            .provider_health
+                            .iter()
+                            .any(|row| row.provider == AgentProvider::Claude && row.is_ready())
+                }
+                AgentProvider::Codex => {
+                    self.codex_auth
+                        .as_ref()
+                        .is_some_and(DesktopAuthStatus::is_authenticated)
+                        || self
+                            .provider_health
+                            .iter()
+                            .any(|row| row.provider == AgentProvider::Codex && row.is_ready())
+                }
+                provider => self
+                    .provider_health
+                    .iter()
+                    .any(|row| row.provider == provider && row.is_ready()),
+            };
+            if ready {
+                if let Some(model_id) = candidate.default_model() {
+                    return Some(SwitchAlternative::new(model_id, candidate.label()));
+                }
+            }
+        }
+        let current_acp = self
+            .model_id
+            .strip_prefix("acp/")
+            .and_then(|rest| rest.split_once('/'))
+            .map(|(id, _)| id);
+        self.ready_acp_alternatives
+            .iter()
+            .find(|alt| {
+                let alt_acp = alt
+                    .model_id
+                    .strip_prefix("acp/")
+                    .and_then(|rest| rest.split_once('/'))
+                    .map(|(id, _)| id);
+                alt_acp != current_acp
+            })
+            .cloned()
+    }
+
+    fn switch_to_ready_model(&mut self, model_id: String, cx: &mut Context<'_, Self>) {
+        self.set_model(model_id.clone(), cx);
+        cx.emit(ChatViewEvent::SelectModel(model_id));
+    }
+
     fn start_cli_login(&mut self, provider: AgentProvider, cx: &mut Context<'_, Self>) {
         match provider {
             AgentProvider::Codex => self.start_codex_login(cx),
@@ -589,6 +693,9 @@ impl ChatView {
         } else {
             step.command(setup)
         };
+        let alternative = (step != CliSetupStep::SigningIn)
+            .then(|| self.ready_switch_alternative())
+            .flatten();
         let icon_color = if matches!(
             step,
             CliSetupStep::Install | CliSetupStep::InstallGuide | CliSetupStep::CheckFailed
@@ -747,14 +854,30 @@ impl ChatView {
                         cx,
                         move |this, _, cx| this.start_cli_auth_check(provider, cx),
                     ))
+                    .when_some(alternative, |el, alt| {
+                        let model_id = alt.model_id.clone();
+                        el.child(setup_button(
+                            "desktop-cli-switch-provider",
+                            alt.button_label(),
+                            WebButtonVariant::Outline,
+                            false,
+                            cx,
+                            move |this, _, cx| this.switch_to_ready_model(model_id.clone(), cx),
+                        ))
+                    })
                     .when(
                         matches!(step, CliSetupStep::Install | CliSetupStep::InstallGuide),
                         |el| {
+                            let variant = if step == CliSetupStep::InstallGuide {
+                                WebButtonVariant::Primary
+                            } else {
+                                WebButtonVariant::Ghost
+                            };
                             el.child(
                                 setup_button(
                                     "desktop-cli-install-guide",
                                     "Install guide",
-                                    WebButtonVariant::Ghost,
+                                    variant,
                                     false,
                                     cx,
                                     move |_, _, cx| cx.open_url(setup.install_guide),
@@ -812,12 +935,13 @@ impl ChatView {
 
 fn setup_button(
     id: &'static str,
-    label: &'static str,
+    label: impl Into<SharedString>,
     variant: WebButtonVariant,
     disabled: bool,
     cx: &Context<'_, ChatView>,
     press: impl Fn(&mut ChatView, &mut Window, &mut Context<'_, ChatView>) + 'static,
 ) -> Stateful<Div> {
+    let label = label.into();
     web_button(
         id,
         variant,
@@ -825,7 +949,7 @@ fn setup_button(
         ButtonState::disabled_if(disabled),
     )
     .debug_selector(move || id.into())
-    .aria_label(label)
+    .aria_label(label.clone())
     .role(Role::Button)
     .child(label)
     .when(!disabled, |el| {

@@ -1850,6 +1850,59 @@ impl Workspace {
             }
             (ProviderUpdateState::Outdated, None) => meta("Update by hand").into_any_element(),
             (ProviderUpdateState::UpToDate, _) => up_to_date_badge(),
+            (ProviderUpdateState::NotInstalled, _) => {
+                let Some(setup) = bruhs_models::logic::cli_login::CliSetup::for_provider(provider)
+                else {
+                    return div().into_any_element();
+                };
+                let id = provider.as_str();
+                let name = provider.label();
+                let can_install =
+                    bruhs_core::agent::health::setup_terminal_command(provider, false).is_some();
+                let guide_id = format!("desktop-settings-guide-{id}");
+                let guide_selector = guide_id.clone();
+                let guide = web_button(
+                    SharedString::from(guide_id),
+                    if can_install {
+                        WebButtonVariant::Ghost
+                    } else {
+                        WebButtonVariant::Outline
+                    },
+                    WebButtonSize::Small,
+                    ButtonState::Enabled,
+                )
+                .debug_selector(move || guide_selector.clone())
+                .aria_label(format!("{name} install guide"))
+                .child("Install guide")
+                .child(
+                    svg()
+                        .path(bruhs_ui::icons::EXTERNAL_LINK)
+                        .size(px(theme::ICON_XS_PX)),
+                )
+                .on_click(cx.listener(move |_, _, _, cx| {
+                    cx.open_url(setup.install_guide);
+                }));
+                let mut controls = div().flex().items_center().gap(px(8.0));
+                if can_install {
+                    let install_id = format!("desktop-settings-install-{id}");
+                    let install_selector = install_id.clone();
+                    controls = controls.child(
+                        web_button(
+                            SharedString::from(install_id),
+                            WebButtonVariant::Outline,
+                            WebButtonSize::Small,
+                            ButtonState::Enabled,
+                        )
+                        .debug_selector(move || install_selector.clone())
+                        .aria_label(format!("Install {name}"))
+                        .child("Install")
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            this.open_cli_setup_terminal(provider, false, window, cx);
+                        })),
+                    );
+                }
+                controls.child(guide).into_any_element()
+            }
             _ => div().into_any_element(),
         }
     }

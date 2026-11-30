@@ -558,8 +558,12 @@ impl Workspace {
                 .as_deref()
                 .and_then(|id| self.roles.resolve(id, &view.project_name))
         };
+        let provider_health = self.health_result.clone().unwrap_or_default();
+        let ready_acp = self.ready_acp_alternatives();
         chat.update(cx, |chat, cx| {
             chat.favorite_models.clone_from(&self.favorite_models);
+            chat.provider_health = provider_health;
+            chat.ready_acp_alternatives = ready_acp;
             chat.role_profile = role;
             chat.dictation_prefs.clone_from(&self.dictation_prefs);
             chat.text_generation_model =

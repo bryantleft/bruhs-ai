@@ -507,7 +507,12 @@ impl Workspace {
             return;
         };
         self.close_transient_surfaces();
-        self.terminal_drawer_open = true;
+        if self.active_view == AppView::Chat {
+            self.terminal_drawer_open = true;
+        } else {
+            self.active_view = AppView::Terminal;
+            self.compact_sidebar_open = false;
+        }
         self.terminal_panel.update(cx, |panel, cx| {
             panel.open_prefilled(format!("{} setup", provider.label()), command, window, cx);
         });

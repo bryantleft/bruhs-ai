@@ -1797,6 +1797,8 @@ pub struct Workspace {
     checkout_defaults: bruhs_core::git::ProjectCheckoutDefaults,
     checkout_defaults_watch: Option<Task<()>>,
     provider_change_error: Option<String>,
+    provider_sign_in_pending: HashSet<AgentProvider>,
+    provider_sign_in_notice: std::collections::HashMap<AgentProvider, String>,
     health_result: Option<Vec<bruhs_core::agent::health::ProviderHealth>>,
     health_timer: Option<Task<()>>,
     health_check: Option<Task<()>>,
@@ -3198,6 +3200,8 @@ impl Workspace {
                 bruhs_core::agent_extensions::availability::ProviderAvailability::load()
                     .map_err(|err| err.to_string()),
             provider_change_error: None,
+            provider_sign_in_pending: HashSet::new(),
+            provider_sign_in_notice: std::collections::HashMap::new(),
             usage_hubs: usage_hubs::UsageHubs::new(cx),
             provider_editor: None,
             provider_add_focus: cx.focus_handle(),

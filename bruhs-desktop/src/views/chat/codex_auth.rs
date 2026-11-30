@@ -465,6 +465,73 @@ mod tests {
         assert_eq!(calls.lines().count(), 1, "both chats share one check");
     }
 
+    #[gpui::test]
+    fn missing_codex_banner_offers_switching_to_ready_provider(cx: &mut TestAppContext) {
+        use bruhs_core::agent::health::{ProviderHealth, Status};
+        cx.executor().allow_parking();
+        let dir = tempfile::tempdir().expect("fixture dir");
+        let missing = dir.path().join("codex").to_string_lossy().into_owned();
+        let (chat, visual) = super::super::behavior_tests::chat_window(cx);
+        let switched = std::rc::Rc::new(std::cell::RefCell::new(None::<String>));
+        let recorded = switched.clone();
+        let _subscription = visual.update(|_, cx| {
+            cx.set_global(CodexProbe(Some(missing)));
+            cx.subscribe(&chat, move |_, event, _| {
+                if let ChatViewEvent::SelectModel(model) = event {
+                    *recorded.borrow_mut() = Some(model.clone());
+                }
+            })
+        });
+        visual.simulate_resize(gpui::size(gpui::px(640.0), gpui::px(480.0)));
+
+        chat.update(visual, |chat, cx| {
+            chat.set_model("gpt-5.5", cx);
+            chat.set_provider_health(
+                vec![
+                    ProviderHealth::new(AgentProvider::Codex, Status::NotInstalled),
+                    ProviderHealth::new(AgentProvider::Cursor, Status::SignedIn),
+                ],
+                Vec::new(),
+                cx,
+            );
+        });
+        wait_for(visual, &chat, |chat| chat.codex_auth.is_some());
+        chat.read_with(visual, |chat, _| {
+            let alt = chat
+                .ready_switch_alternative()
+                .expect("ready Cursor alternative");
+            assert_eq!(alt.model_id, "cursor/default");
+            assert_eq!(alt.button_label(), "Use Cursor");
+        });
+
+        // When Claude Code is signed in, it is preferred first and clicking it switches immediately.
+        chat.update(visual, |chat, cx| {
+            chat.apply_provider_auth_status(
+                AgentProvider::Claude,
+                DesktopAuthStatus::SignedIn(Default::default()),
+                cx,
+            );
+        });
+        visual.update(|window, _| window.refresh());
+        visual.run_until_parked();
+        let panel = visual.debug_bounds("desktop-auth-banner").unwrap();
+        let switch = visual.debug_bounds("desktop-cli-switch-provider").unwrap();
+        assert!(switch.left() >= panel.left() && switch.right() <= panel.right());
+        assert!(switch.top() >= panel.top() && switch.bottom() <= panel.bottom());
+
+        visual.simulate_click(switch.center(), gpui::Modifiers::default());
+        visual.update(|window, _| window.refresh());
+        visual.run_until_parked();
+        assert_eq!(
+            switched.borrow().as_deref(),
+            Some(bruhs_models::agent::DEFAULT_AGENT_MODEL)
+        );
+        chat.read_with(visual, |chat, _| {
+            assert_eq!(chat.model_id, bruhs_models::agent::DEFAULT_AGENT_MODEL);
+        });
+        assert!(visual.debug_bounds("desktop-auth-banner").is_none());
+    }
+
     #[test]
     fn codex_status_maps_to_the_desktop_banner_state() {
         assert!(desktop_codex_status(CliLogin::SignedIn { method: None }).is_authenticated());

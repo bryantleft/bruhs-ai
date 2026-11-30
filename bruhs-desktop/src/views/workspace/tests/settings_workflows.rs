@@ -3780,3 +3780,108 @@ fn t3_parity_batch3_relay_simlock_and_guest_links_enforcement(cx: &mut gpui::Tes
     assert!(!restored.labs_flags.guest_links);
     assert_eq!(restored.device_preferences.policy.key(), "off");
 }
+
+#[cfg(unix)]
+#[gpui::test]
+fn settings_providers_card_offers_inline_install_and_sign_in_actions(
+    cx: &mut gpui::TestAppContext,
+) {
+    use super::super::SettingsSection;
+    use bruhs_core::agent::health::{ProviderHealth, Status};
+    use std::os::unix::fs::PermissionsExt;
+
+    cx.executor().allow_parking();
+    let dir = tempfile::tempdir().expect("fixture dir");
+    let state = dir.path().join("signed-in");
+    let script = dir.path().join("codex");
+    std::fs::write(
+        &script,
+        format!(
+            "#!/bin/sh\ncase \"$1 $2\" in\n'--version ') echo 'codex 0.1.0' ;;\n'login status') if [ -f '{state}' ]; then echo 'Logged in using ChatGPT'; else echo 'Not logged in'; exit 1; fi ;;\n'login ') /usr/bin/touch '{state}' ;;\n*) exit 99 ;;\nesac\n",
+            state = state.display(),
+        ),
+    )
+    .expect("write codex fixture");
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755))
+        .expect("chmod codex fixture");
+
+    let (workspace, visual, _, _) = thread_menu_workspace(cx);
+    visual.simulate_resize(gpui::size(gpui::px(1200.0), gpui::px(900.0)));
+    workspace.update_in(visual, |ws, w, cx| {
+        cx.set_global(crate::views::chat::CodexProbe(Some(
+            script.to_string_lossy().into_owned(),
+        )));
+        ws.open_settings(&OpenSettings, w, cx);
+        ws.set_settings_section(SettingsSection::Updates, cx);
+        ws.health_check = None;
+        ws.health_result = Some(vec![
+            ProviderHealth::new(AgentProvider::Claude, Status::SignedIn),
+            ProviderHealth::new(AgentProvider::Codex, Status::NotInstalled),
+            ProviderHealth::new(AgentProvider::Cursor, Status::SignedOut),
+            ProviderHealth::new(AgentProvider::OpenCode, Status::Installed),
+        ]);
+        ws.sync_chat_provider_health(cx);
+        cx.notify();
+    });
+    visual.update(|window, _| window.refresh());
+    visual.run_until_parked();
+
+    assert!(visual.debug_bounds("provider-install-claude").is_none());
+    assert!(visual.debug_bounds("provider-sign-in-claude").is_none());
+    let install_codex = visual
+        .debug_bounds("provider-install-codex")
+        .expect("Install button for missing Codex");
+    assert!(visual.debug_bounds("provider-guide-codex").is_some());
+    assert!(visual.debug_bounds("provider-sign-in-cursor").is_some());
+    assert!(visual.debug_bounds("provider-sign-in-opencode").is_some());
+
+    // Clicking Install from Settings closes Settings and opens the prefilled terminal drawer.
+    visual.simulate_click(install_codex.center(), gpui::Modifiers::default());
+    visual.run_until_parked();
+    workspace.read_with(visual, |ws, cx| {
+        assert!(!ws.settings_visible());
+        assert!(ws.terminal_drawer_open);
+        assert!(ws.terminal_panel.read(cx).has_sessions());
+    });
+
+    // Return to Settings with Codex installed but signed out, and sign in inline.
+    workspace.update_in(visual, |ws, w, cx| {
+        ws.open_settings(&OpenSettings, w, cx);
+        ws.set_settings_section(SettingsSection::Updates, cx);
+        ws.health_check = None;
+        ws.health_result = Some(vec![
+            ProviderHealth::new(AgentProvider::Claude, Status::SignedIn),
+            ProviderHealth::new(AgentProvider::Codex, Status::SignedOut),
+        ]);
+        cx.notify();
+    });
+    visual.update(|window, _| window.refresh());
+    visual.run_until_parked();
+
+    let sign_in_codex = visual
+        .debug_bounds("provider-sign-in-codex")
+        .expect("Sign in button for signed-out Codex");
+    visual.simulate_click(sign_in_codex.center(), gpui::Modifiers::default());
+
+    for _ in 0..500 {
+        visual.run_until_parked();
+        let done = workspace.read_with(visual, |ws, cx| {
+            !ws.provider_sign_in_pending.contains(&AgentProvider::Codex)
+                && ws
+                    .active_thread()
+                    .is_some_and(|thread| thread.chat.read(cx).is_codex_authenticated())
+        });
+        if done {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    workspace.read_with(visual, |ws, cx| {
+        assert!(!ws.provider_sign_in_pending.contains(&AgentProvider::Codex));
+        assert!(
+            ws.active_thread()
+                .is_some_and(|thread| thread.chat.read(cx).is_codex_authenticated()),
+            "open thread learns Codex sign-in from Settings"
+        );
+    });
+}

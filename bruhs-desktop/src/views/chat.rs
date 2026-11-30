@@ -68,6 +68,8 @@ mod auth;
 #[cfg(test)]
 mod behavior_tests;
 mod codex_auth;
+#[cfg(test)]
+pub(crate) use codex_auth::CodexProbe;
 pub(crate) mod composer_ui;
 mod content_cache;
 mod dictation;
@@ -155,7 +157,7 @@ struct ThreadHit {
 
 /// The account `claude auth status` reported.
 #[derive(Clone, Debug, Default, PartialEq)]
-struct ClaudeAccount {
+pub(crate) struct ClaudeAccount {
     user: Option<String>,
     subscription_type: Option<String>,
     auth_method: Option<String>,
@@ -163,7 +165,7 @@ struct ClaudeAccount {
 
 /// Why the banner shows while signed out.
 #[derive(Clone, Debug, Default, PartialEq)]
-struct SignedOut {
+pub(crate) struct SignedOut {
     /// The status check itself failed (CLI missing, timed out, …).
     error: Option<String>,
     cli_missing: bool,
@@ -176,7 +178,7 @@ struct SignedOut {
 /// The Claude CLI login as last checked. Until the first check answers it
 /// reads as signed out, so the banner shows like the web's.
 #[derive(Clone, Debug, PartialEq)]
-enum DesktopAuthStatus {
+pub(crate) enum DesktopAuthStatus {
     SignedIn(ClaudeAccount),
     SignedOut(SignedOut),
 }
@@ -246,6 +248,31 @@ pub(crate) fn cli_health(
         let mut rows = vec![claude, codex];
         rows.extend(external);
         rows
+    }
+}
+
+/// Run the interactive CLI login flow for Claude or Codex using the same
+/// executable selection (and test fixtures) as chat.
+pub(crate) fn run_cli_login(
+    provider: bruhs_models::agent::AgentProvider,
+    cx: &App,
+) -> Option<std::pin::Pin<Box<dyn std::future::Future<Output = DesktopAuthStatus> + Send + 'static>>>
+{
+    use bruhs_models::agent::AgentProvider;
+    match provider {
+        AgentProvider::Claude => {
+            let program = auth::auth_check_program(cx, true)?.into_owned();
+            Some(Box::pin(async move {
+                auth::run_login_and_fetch_status_with(&program, LoginTiming::default()).await
+            }))
+        }
+        AgentProvider::Codex => {
+            let program = codex_auth::codex_program(cx, true)?;
+            Some(Box::pin(async move {
+                codex_auth::run_codex_login_with(&program, LoginTiming::default()).await
+            }))
+        }
+        _ => None,
     }
 }
 
@@ -931,6 +958,10 @@ pub struct ChatView {
     external_setup_checking: bool,
     claude_auth_checking: bool,
     codex_auth_checking: bool,
+    /// Latest workspace-level provider health snapshot for offering ready alternatives in setup.
+    pub(crate) provider_health: Vec<bruhs_core::agent::health::ProviderHealth>,
+    /// Ready ACP alternatives synced from Workspace.
+    pub(crate) ready_acp_alternatives: Vec<bruhs_models::logic::cli_login::SwitchAlternative>,
     pending_permission: Option<DesktopPermissionRequest>,
     question_prompt: Option<Entity<question_prompt::QuestionPrompt>>,
     question_response: Option<question_prompt::QuestionResponse>,
@@ -1513,6 +1544,8 @@ impl ChatView {
             external_setup_checking: false,
             claude_auth_checking: false,
             codex_auth_checking: false,
+            provider_health: Vec::new(),
+            ready_acp_alternatives: Vec::new(),
             pending_permission: None,
             question_prompt: None,
             question_response: None,

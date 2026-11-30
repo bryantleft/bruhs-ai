@@ -3,6 +3,7 @@ use super::updates_ui::icon_svg;
 use super::*;
 use crate::app_state::spawn_tokio;
 use bruhs_core::agent_extensions::availability::ProviderAvailability;
+use bruhs_models::logic::cli_login::{CliSetup, SwitchAlternative};
 use std::time::Duration;
 
 impl Workspace {
@@ -75,9 +76,82 @@ impl Workspace {
                 this.acp_models = crate::views::acp_models::load().unwrap_or_default();
                 this.health_result = Some(health);
                 this.health_check = None;
+                this.sync_chat_provider_health(cx);
                 cx.notify();
             });
         }));
+        cx.notify();
+    }
+
+    pub(super) fn ready_acp_alternatives(&self) -> Vec<SwitchAlternative> {
+        let Some(health) = self.health_result.as_deref() else {
+            return Vec::new();
+        };
+        let prefs = self.provider_availability.as_ref().ok();
+        health
+            .iter()
+            .filter(|row| row.provider == AgentProvider::Acp && row.is_ready())
+            .filter_map(|row| {
+                let id = row.id.strip_prefix("acp/")?;
+                let instance = self.acp_models.iter().find(|instance| {
+                    instance.id == id && prefs.is_none_or(|prefs| instance.enabled(prefs))
+                })?;
+                let model = instance.choices.first()?;
+                Some(SwitchAlternative::new(model.id.clone(), row.name.clone()))
+            })
+            .collect()
+    }
+
+    pub(super) fn sync_chat_provider_health(&self, cx: &mut Context<'_, Self>) {
+        let health = self.health_result.clone().unwrap_or_default();
+        let acp = self.ready_acp_alternatives();
+        for thread in &self.threads {
+            thread.chat.update(cx, |chat, cx| {
+                chat.set_provider_health(health.clone(), acp.clone(), cx);
+            });
+        }
+    }
+
+    pub(super) fn start_provider_sign_in(
+        &mut self,
+        provider: AgentProvider,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if provider.is_external() {
+            self.open_cli_setup_terminal(provider, true, window, cx);
+            return;
+        }
+        if self.provider_sign_in_pending.contains(&provider) {
+            return;
+        }
+        let Some(login) = crate::views::chat::run_cli_login(provider, cx) else {
+            self.open_cli_setup_terminal(provider, true, window, cx);
+            return;
+        };
+        self.provider_sign_in_pending.insert(provider);
+        self.provider_sign_in_notice.remove(&provider);
+        let task = spawn_tokio(cx, login);
+        cx.spawn(async move |this, cx| {
+            let status = task.await;
+            let _ = this.update(cx, |this, cx| {
+                this.provider_sign_in_pending.remove(&provider);
+                if status.is_authenticated() {
+                    this.provider_sign_in_notice.remove(&provider);
+                } else if let Some(message) = status.message() {
+                    this.provider_sign_in_notice
+                        .insert(provider, message.to_owned());
+                }
+                for thread in &this.threads {
+                    thread.chat.update(cx, |chat, cx| {
+                        chat.apply_provider_auth_status(provider, status.clone(), cx);
+                    });
+                }
+                this.health_check = None;
+                this.check_provider_health(cx);
+            });
+        })
+        .detach();
         cx.notify();
     }
     fn change_provider(
@@ -286,11 +360,45 @@ impl Workspace {
             let row = providers.iter().find(|row| row.provider == provider);
             let prefs = self.provider_availability.as_ref().ok();
             let enabled = prefs.is_some_and(|prefs| prefs.enabled(provider));
-            let label = status_label(
-                provider,
-                provider.label(),
-                row.filter(|r| !enabled || r.status != Status::Disabled),
-            );
+            let visible_row = row.filter(|r| !enabled || r.status != Status::Disabled);
+            let label = status_label(provider, provider.label(), visible_row);
+            let notice = enabled
+                .then(|| self.provider_sign_in_notice.get(&provider))
+                .flatten();
+            let label = if let Some(notice) = notice {
+                div()
+                    .flex()
+                    .min_w_0()
+                    .flex_col()
+                    .gap_1()
+                    .child(label)
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(theme::durian_200())
+                            .line_clamp(2)
+                            .child(notice.clone()),
+                    )
+                    .into_any_element()
+            } else {
+                label
+            };
+            let actions = enabled
+                .then(|| self.builtin_provider_setup_actions(provider, visible_row, cx))
+                .flatten();
+            let label = if let Some(actions) = actions {
+                div()
+                    .flex()
+                    .min_w_0()
+                    .flex_wrap()
+                    .items_center()
+                    .gap_2()
+                    .child(div().min_w_0().flex_1().child(label))
+                    .child(actions)
+                    .into_any_element()
+            } else {
+                label
+            };
             let content = self.provider_switch(
                 label,
                 provider.as_str(),
@@ -394,6 +502,114 @@ impl Workspace {
 }
 
 impl Workspace {
+    fn builtin_provider_setup_actions(
+        &self,
+        provider: AgentProvider,
+        row: Option<&bruhs_core::agent::health::ProviderHealth>,
+        cx: &Context<'_, Workspace>,
+    ) -> Option<AnyElement> {
+        use bruhs_core::agent::health::{setup_terminal_command, Status};
+        let row = row?;
+        let setup = CliSetup::for_provider(provider)?;
+        let id = provider.as_str();
+        let name = provider.label();
+        if row.status == Status::NotInstalled {
+            let can_install = setup_terminal_command(provider, false).is_some();
+            let guide_id = format!("provider-guide-{id}");
+            let guide_selector = guide_id.clone();
+            let guide = web_button(
+                SharedString::from(guide_id),
+                if can_install {
+                    WebButtonVariant::Ghost
+                } else {
+                    WebButtonVariant::Outline
+                },
+                WebButtonSize::Small,
+                ButtonState::Enabled,
+            )
+            .debug_selector(move || guide_selector.clone())
+            .aria_label(format!("{name} install guide"))
+            .child("Install guide")
+            .child(
+                svg()
+                    .path(bruhs_ui::icons::EXTERNAL_LINK)
+                    .size(px(theme::ICON_XS_PX)),
+            );
+            let guide = on_press_view(guide, cx, move |_, _, cx| {
+                cx.open_url(setup.install_guide);
+            });
+            let mut controls = div().flex().flex_wrap().items_center().gap_1p5();
+            if can_install {
+                let install_id = format!("provider-install-{id}");
+                let install_selector = install_id.clone();
+                let install = web_button(
+                    SharedString::from(install_id),
+                    WebButtonVariant::Outline,
+                    WebButtonSize::Small,
+                    ButtonState::disabled_if(self.provider_change_pending),
+                )
+                .debug_selector(move || install_selector.clone())
+                .aria_label(format!("Install {name}"))
+                .child("Install");
+                controls = controls.child(on_press_view(install, cx, move |this, window, cx| {
+                    this.open_cli_setup_terminal(provider, false, window, cx);
+                }));
+            }
+            return Some(controls.child(guide).into_any_element());
+        }
+        if !row.needs_sign_in() {
+            return None;
+        }
+        let signing_in = self.provider_sign_in_pending.contains(&provider);
+        let disabled = signing_in || self.provider_change_pending;
+        let label = if signing_in {
+            "Signing in…"
+        } else if provider == AgentProvider::OpenCode {
+            "Set up"
+        } else {
+            "Sign in"
+        };
+        let sign_in_id = format!("provider-sign-in-{id}");
+        let sign_in_selector = sign_in_id.clone();
+        let sign_in = web_button(
+            SharedString::from(sign_in_id),
+            WebButtonVariant::Outline,
+            WebButtonSize::Small,
+            ButtonState::disabled_if(disabled),
+        )
+        .debug_selector(move || sign_in_selector.clone())
+        .aria_label(format!("{label} {name}"))
+        .child(label);
+        let sign_in = sign_in.when(!disabled, |el| {
+            on_press_view(el, cx, move |this, window, cx| {
+                this.start_provider_sign_in(provider, window, cx);
+            })
+        });
+        let mut controls = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap_1p5()
+            .child(sign_in);
+        if !provider.is_external() && self.provider_sign_in_notice.contains_key(&provider) {
+            let terminal_id = format!("provider-terminal-{id}");
+            let terminal_selector = terminal_id.clone();
+            let terminal = web_button(
+                SharedString::from(terminal_id),
+                WebButtonVariant::Ghost,
+                WebButtonSize::Small,
+                ButtonState::disabled_if(self.provider_change_pending),
+            )
+            .debug_selector(move || terminal_selector.clone())
+            .aria_label(format!("Open terminal to sign in to {name}"))
+            .child("Open terminal");
+            controls = controls.child(on_press_view(terminal, cx, move |this, window, cx| {
+                this.open_cli_setup_terminal(provider, true, window, cx);
+            }));
+        }
+        Some(controls.into_any_element())
+    }
+
     fn provider_source_button(
         &self,
         id: &str,
