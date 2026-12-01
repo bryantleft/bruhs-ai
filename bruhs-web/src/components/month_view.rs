@@ -390,75 +390,11 @@ pub fn MonthView() -> impl IntoView {
             >
                 {move || day_list.get().map(|day_ms| {
                     let (day_label, _) = day_names(day_ms);
-                    let day_events = events.with(|evs| events_for_day(evs, day_ms));
-                    let day_tasks = work_items.with(|items| tasks_due_on(items, day_ms));
-                    let event_rows = day_events.into_iter().map(|e| {
-                        let id = e.id.clone();
-                        let is_google = matches!(e.source, EventSource::Google);
-                        let title = e.title.clone();
-                        let label = if is_google {
-                            format!("Open Google event {title}, read only")
-                        } else {
-                            format!("Edit event {title}")
-                        };
-                        let dot = color_dot_class(e.color.as_deref());
-                        let open_event = move |_| {
-                            day_list.set(None);
-                            set_selected_event_id.set(Some(id.clone()));
-                            set_event_create_open.set(true);
-                        };
-                        view! {
-                            <li>
-                                <button
-                                    type="button"
-                                    on:click=open_event
-                                    aria-label=label
-                                    data-day-list-event=e.id
-                                    class="bruhs-control flex min-h-[32px] w-full items-center gap-2 rounded-grape px-2 text-left text-label-sm text-rambutan-300 hover:bg-longan-700 hover:text-rambutan-100 cursor-pointer"
-                                >
-                                    <span class=format!("size-1.5 rounded-orb shrink-0 {dot}")></span>
-                                    {is_google.then(|| view! {
-                                        <span title="Synced from Google Calendar" class="text-label-sm text-blueberry-300/80 bg-blueberry-500/15 inset-ring inset-ring-blueberry-500/40 rounded-seed px-0.5 leading-none shrink-0">"G"</span>
-                                    })}
-                                    <span class="truncate">{title}</span>
-                                </button>
-                            </li>
-                        }
-                    }).collect_view();
-                    let task_rows = day_tasks.into_iter().map(|t| {
-                        let id = t.id.clone();
-                        let title = t.title;
-                        let label = format!("Open task {title}, due this day");
-                        let open_task = move |_| {
-                            day_list.set(None);
-                            set_selected_work_item.set(Some(id.clone()));
-                            set_active_view.set(AppView::Tasks);
-                            super::record_focus::focus_record("task-detail-title".into());
-                        };
-                        view! {
-                            <li>
-                                <button
-                                    type="button"
-                                    on:click=open_task
-                                    title="Task due"
-                                    aria-label=label
-                                    data-day-list-task=t.id
-                                    class="bruhs-control flex min-h-[32px] w-full items-center gap-2 rounded-grape px-2 text-left text-label-sm italic text-rambutan-300 hover:bg-longan-700 hover:text-rambutan-100 cursor-pointer"
-                                >
-                                    <span class="size-1.5 rounded-orb shrink-0 inset-ring inset-ring-rambutan-300"></span>
-                                    <span class="truncate">{title}</span>
-                                </button>
-                            </li>
-                        }
-                    }).collect_view();
                     view! {
                         <div class="border-b border-longan-800 px-4 py-3">
                             <h2 class="text-h4 text-rambutan-100">{day_label}</h2>
                         </div>
-                        <ul class="max-h-[calc(100dvh-10rem)] space-y-0.5 overflow-y-auto px-2 py-2">
-                            {event_rows}
-                            {task_rows}
-                        </ul>
+                        <CalendarDayRows day_ms on_open=Callback::new(move |_| day_list.set(None)) />
                         // On touch, the day's tap opens this list, so it also
                         // offers what a mouse click on the day does.
                         {coarse_pointer().then(|| view! {
@@ -489,4 +425,95 @@ fn coarse_pointer() -> bool {
     web_sys::window()
         .and_then(|window| window.match_media("(pointer: coarse)").ok().flatten())
         .is_some_and(|query| query.matches())
+}
+/// Shared chronological agenda for the selected day.
+#[component]
+pub(super) fn CalendarDayRows(day_ms: f64, on_open: Callback<()>) -> impl IntoView {
+    let CalendarEventsSignal(events) = expect_context::<CalendarEventsSignal>();
+    let WorkItemsSignal(work_items) = expect_context::<WorkItemsSignal>();
+    let SetSelectedEventId(set_selected_event_id) = expect_context::<SetSelectedEventId>();
+    let SetEventCreateOpen(set_event_create_open) = expect_context::<SetEventCreateOpen>();
+    let SetSelectedWorkItem(set_selected_work_item) = expect_context::<SetSelectedWorkItem>();
+    let SetActiveView(set_active_view) = expect_context::<SetActiveView>();
+    view! {
+        <ul aria-label="Day agenda" class="max-h-[calc(100dvh-10rem)] space-y-0.5 overflow-y-auto p-3">
+            {move || {
+                let day_events = events.with(|evs| events_for_day(evs, day_ms));
+                let day_tasks = work_items.with(|items| tasks_due_on(items, day_ms));
+                let empty = day_events.is_empty() && day_tasks.is_empty();
+                let event_rows = day_events.into_iter().map(|e| {
+                    let id = e.id.clone();
+                    let is_google = matches!(e.source, EventSource::Google);
+                    let title = e.title.clone();
+                    let label = if is_google {
+                        format!("Open Google event {title}, read only")
+                    } else {
+                        format!("Edit event {title}")
+                    };
+                    let dot = color_dot_class(e.color.as_deref());
+                    let time = if e.all_day {
+                        "All day".to_string()
+                    } else if e.start_at_ms < day_ms {
+                        "Continues".to_string()
+                    } else {
+                        crate::components::today_page::format_time(e.start_at_ms)
+                    };
+                    let open_event = move |_| {
+                        on_open.run(());
+                        set_selected_event_id.set(Some(id.clone()));
+                        set_event_create_open.set(true);
+                    };
+                    view! {
+                        <li>
+                            <button
+                                type="button"
+                                on:click=open_event
+                                aria-label=label
+                                data-day-list-event=e.id
+                                class="bruhs-control flex min-h-[32px] w-full items-center gap-2 rounded-grape px-2 text-left text-label-sm text-rambutan-300 hover:bg-longan-700 hover:text-rambutan-100 cursor-pointer"
+                            >
+                                <span class=format!("size-1.5 rounded-orb shrink-0 {dot}")></span>
+                                {is_google.then(|| view! {
+                                    <span title="Read only. Synced from Google Calendar" class="text-label-sm text-blueberry-300/80 bg-blueberry-500/15 inset-ring inset-ring-blueberry-500/40 rounded-seed px-0.5 leading-none shrink-0">"G"</span>
+                                })}
+                                <span class="w-20 shrink-0 tabular-nums text-rambutan-400">{time}</span>
+                                <span class="min-w-0 flex-1 break-words">{title}</span>
+                            </button>
+                        </li>
+                    }
+                }).collect_view();
+                let task_rows = day_tasks.into_iter().map(|t| {
+                    let id = t.id.clone();
+                    let title = t.title;
+                    let label = format!("Open task {title}, due this day");
+                    let open_task = move |_| {
+                        on_open.run(());
+                        set_selected_work_item.set(Some(id.clone()));
+                        set_active_view.set(AppView::Tasks);
+                        super::record_focus::focus_record("task-detail-title".into());
+                    };
+                    view! {
+                        <li>
+                            <button
+                                type="button"
+                                on:click=open_task
+                                title="Task due"
+                                aria-label=label
+                                data-day-list-task=t.id
+                                class="bruhs-control flex min-h-[32px] w-full items-center gap-2 rounded-grape px-2 text-left text-label-sm italic text-rambutan-300 hover:bg-longan-700 hover:text-rambutan-100 cursor-pointer"
+                            >
+                                <span class="size-1.5 rounded-orb shrink-0 inset-ring inset-ring-rambutan-300"></span>
+                                <span class="truncate">{title}</span>
+                            </button>
+                        </li>
+                    }
+                }).collect_view();
+                view! {
+                    {empty.then(|| view! { <li class="px-2 py-4 text-body-sm text-rambutan-400">"No events or tasks for this day."</li> })}
+                    {event_rows}
+                    {task_rows}
+                }
+            }}
+        </ul>
+    }
 }

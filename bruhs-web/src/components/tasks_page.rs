@@ -25,6 +25,8 @@ pub fn TasksPage() -> impl IntoView {
     // toggle whichever sidebar is contextually visible (chat sidebar on Chat
     // view, project sidebar here on Tasks view).
     let SidebarOpen(sidebar_open) = expect_context::<SidebarOpen>();
+    let crate::state::HideCompletedTasks(hide_completed) =
+        expect_context::<crate::state::HideCompletedTasks>();
     let project_picker_open = RwSignal::new(false);
     Effect::new(move |_| {
         let _ = selected_project.get();
@@ -34,6 +36,7 @@ pub fn TasksPage() -> impl IntoView {
     // Filter items by the active project (or show all when none selected).
     let filtered_items = Memo::new(move |_| {
         let pid = selected_project.get();
+        let hide_completed = hide_completed.get();
         work_items.with(|items| {
             items
                 .iter()
@@ -41,6 +44,7 @@ pub fn TasksPage() -> impl IntoView {
                     Some(p) => w.project_id.as_deref() == Some(p.as_str()),
                     None => true,
                 })
+                .filter(|item| !hide_completed || !item.status.is_completed())
                 .map(TaskPreview::from)
                 .collect::<Vec<_>>()
         })
@@ -77,7 +81,7 @@ pub fn TasksPage() -> impl IntoView {
                 // border-b only, no bg/ring; px-4 py-2; project name on
                 // left as text-xs font-medium tracking-wide rambutan-400.
                 <div class="flex flex-wrap items-center justify-between gap-2 border-b border-longan-800/40 px-4 py-2 shrink-0">
-                    <h1 class="text-label tracking-wide text-rambutan-400 truncate">
+                    <h1 class="text-label font-medium text-rambutan-100 truncate">
                         {move || header_label.get()}
                     </h1>
                     <button type="button" class="rounded-grape px-2 py-2 text-button text-rambutan-300 inset-ring inset-ring-longan-700 md:hidden" on:click=move |_| project_picker_open.set(true)>"Projects"</button>
@@ -94,6 +98,7 @@ pub fn TasksPage() -> impl IntoView {
                                     <button
                                         type="button"
                                         class=cls(mode == TaskViewMode::List)
+                                        aria-pressed=(mode == TaskViewMode::List).to_string()
                                         on:click=move |ev| on_list.run(ev)
                                     >
                                         "List"
@@ -101,6 +106,7 @@ pub fn TasksPage() -> impl IntoView {
                                     <button
                                         type="button"
                                         class=cls(mode == TaskViewMode::Board)
+                                        aria-pressed=(mode == TaskViewMode::Board).to_string()
                                         on:click=move |ev| on_board.run(ev)
                                     >
                                         "Board"
@@ -108,7 +114,13 @@ pub fn TasksPage() -> impl IntoView {
                                 </>
                             }
                         }}
-                        // "+ New" — opens TaskCreateDialog. Same dialog the
+                        <button
+                            type="button"
+                            class="bruhs-control min-h-control rounded-grape px-2 text-label text-rambutan-400 hover:bg-longan-800 aria-pressed:bg-blueberry-500/15 aria-pressed:text-blueberry-300"
+                            aria-pressed=move || hide_completed.get().to_string()
+                            on:click=move |_| hide_completed.update(|value| *value = !*value)
+                        >"Open only"</button>
+                        // Open the same TaskCreateDialog the
                         // command bar's "New task" entry triggers.
                         <button
                             type="button"
@@ -116,7 +128,7 @@ pub fn TasksPage() -> impl IntoView {
                             title="New task"
                             class="ml-1 rounded-grape bg-persimmon-500/15 text-persimmon-200 inset-ring inset-ring-persimmon-400/20 px-2.5 py-1 text-button hover:bg-persimmon-500/25 transition-colors cursor-pointer"
                         >
-                            "+ New"
+                            "New task"
                         </button>
                     </div>
                 </div>

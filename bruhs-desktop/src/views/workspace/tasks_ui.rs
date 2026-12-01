@@ -1220,7 +1220,7 @@ impl Workspace {
                     .truncate()
                     .text_size(px(TASKS_HEADER_TITLE_TEXT_SIZE_PX))
                     .font_weight(FontWeight::MEDIUM)
-                    .text_color(theme::rambutan_400())
+                    .text_color(theme::rambutan_100())
                     .child(self.selected_project_name()),
             )
             .when(compact, |header| {
@@ -1257,6 +1257,32 @@ impl Workspace {
                     .child(self.render_task_view_mode_button(DesktopTaskViewMode::List, cx))
                     .child(self.render_task_view_mode_button(DesktopTaskViewMode::Board, cx))
                     .child(
+                        web_button(
+                            "tasks-hide-completed",
+                            WebButtonVariant::Ghost,
+                            WebButtonSize::Small,
+                            ButtonState::Enabled,
+                        )
+                        .aria_toggled(if self.library_pages.hide_completed_tasks {
+                            gpui::Toggled::True
+                        } else {
+                            gpui::Toggled::False
+                        })
+                        .when(self.library_pages.hide_completed_tasks, |el| {
+                            el.bg(theme::blueberry_500().opacity(0.15))
+                                .text_color(theme::blueberry_300())
+                        })
+                        .child("Open only")
+                        .map(|el| {
+                            on_press_view(el, cx, |this, _, cx| {
+                                this.library_pages.hide_completed_tasks =
+                                    !this.library_pages.hide_completed_tasks;
+                                this.reset_task_pages();
+                                cx.notify();
+                            })
+                        }),
+                    )
+                    .child(
                         div()
                             .id("tasks-open-create")
                             .debug_selector(|| "desktop-task-open-create".to_string())
@@ -1291,7 +1317,7 @@ impl Workspace {
                                     this.open_task_create(window, cx);
                                 })
                             })
-                            .child("+ New"),
+                            .child("New task"),
                     ),
             )
     }
@@ -1348,7 +1374,10 @@ impl Workspace {
     }
 
     pub(super) fn render_task_list(&self, cx: &Context<'_, Self>) -> AnyElement {
-        let items = self.filtered_work_items().collect::<Vec<_>>();
+        let items = self
+            .filtered_work_items()
+            .filter(|item| !self.library_pages.hide_completed_tasks || !item.status.is_completed())
+            .collect::<Vec<_>>();
         let total = items.len();
         let start = self
             .library_pages
@@ -1598,7 +1627,10 @@ impl Workspace {
 
     pub(super) fn render_task_board(&self, cx: &Context<'_, Self>) -> AnyElement {
         let mut items: [Vec<&DesktopWorkItem>; 4] = std::array::from_fn(|_| Vec::new());
-        for item in self.filtered_work_items() {
+        for item in self
+            .filtered_work_items()
+            .filter(|item| !self.library_pages.hide_completed_tasks || !item.status.is_completed())
+        {
             if let Some(column) = DesktopWorkItemStatus::board_columns()
                 .iter()
                 .position(|status| *status == item.status)
@@ -1609,6 +1641,9 @@ impl Workspace {
         let columns: Vec<AnyElement> = DesktopWorkItemStatus::board_columns()
             .iter()
             .enumerate()
+            .filter(|(_, status)| {
+                !self.library_pages.hide_completed_tasks || !status.is_completed()
+            })
             .map(|(column, status)| {
                 self.render_task_board_column(*status, column, &items[column], cx)
             })

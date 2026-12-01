@@ -767,7 +767,7 @@ impl Workspace {
         events
     }
 
-    pub(super) fn render_calendar_page(&self, cx: &Context<'_, Self>) -> Div {
+    pub(super) fn render_calendar_page(&self, window: &Window, cx: &Context<'_, Self>) -> Div {
         div()
             .relative()
             .flex_1()
@@ -791,7 +791,20 @@ impl Workspace {
                     .when_some(self.render_search_record_detail(cx), |page, detail| {
                         page.child(detail)
                     })
-                    .child(self.render_calendar_body(cx)),
+                    .child(
+                        if self.calendar_mode == DesktopCalendarMode::Day
+                            && Self::narrower_than(window, super::MD_BREAKPOINT_PX)
+                        {
+                            div()
+                                .flex_1()
+                                .min_h_0()
+                                .overflow_y_scrollbar()
+                                .child(self.render_calendar_day_agenda(self.calendar_anchor, cx))
+                                .into_any_element()
+                        } else {
+                            self.render_calendar_body(cx)
+                        },
+                    ),
             )
             .when(self.scheduling_visible, |page| {
                 page.child(self.render_scheduling_panel(cx))
@@ -1927,6 +1940,7 @@ impl Workspace {
     fn render_calendar_day_list_event(
         &self,
         event: &DesktopCalendarEvent,
+        date: NaiveDate,
         cx: &Context<'_, Self>,
     ) -> AnyElement {
         let key = element_key(&event.id);
@@ -1935,6 +1949,16 @@ impl Workspace {
             format!("Open Google event {}, read only", event.title)
         } else {
             format!("Edit event {}", event.title)
+        };
+        let time = if event.all_day {
+            "All day".into()
+        } else if event.start_at.date() < date {
+            "Continues".into()
+        } else {
+            event
+                .start_at
+                .format(crate::clock_format::pattern())
+                .to_string()
         };
         let event_id = event.id.clone();
         Self::calendar_day_list_row(
@@ -1966,6 +1990,13 @@ impl Workspace {
                     .child("G"),
             )
         })
+        .child(
+            div()
+                .w(px(76.0))
+                .flex_shrink_0()
+                .text_color(theme::rambutan_400())
+                .child(time),
+        )
         .child(
             div()
                 .flex_1()
@@ -2021,17 +2052,27 @@ impl Workspace {
         window: &Window,
         cx: &Context<'_, Self>,
     ) -> AnyElement {
+        self.render_modal_shell(
+            CALENDAR_DAY_LIST_LABEL,
+            self.render_calendar_day_agenda(date, cx),
+            None,
+            window,
+            cx,
+        )
+    }
+
+    fn render_calendar_day_agenda(&self, date: NaiveDate, cx: &Context<'_, Self>) -> Div {
         let (events, tasks) = self.calendar_day_records(date, cx);
         let rows: Vec<AnyElement> = events
             .iter()
-            .map(|event| self.render_calendar_day_list_event(event, cx))
+            .map(|event| self.render_calendar_day_list_event(event, date, cx))
             .chain(
                 tasks
                     .iter()
                     .map(|item| self.render_calendar_day_list_task(item, cx)),
             )
             .collect();
-        let content = div()
+        div()
             .debug_selector(|| "desktop-calendar-day-list".to_string())
             .p(px(CALENDAR_DAY_LIST_PADDING_PX))
             .flex()
@@ -2046,8 +2087,16 @@ impl Workspace {
                     .text_color(theme::rambutan_200())
                     .child(date.format("%A, %B %-d").to_string()),
             )
-            .children(rows);
-        self.render_modal_shell(CALENDAR_DAY_LIST_LABEL, content, None, window, cx)
+            .when(rows.is_empty(), |list| {
+                list.child(
+                    div()
+                        .px_2()
+                        .py_4()
+                        .text_color(theme::rambutan_400())
+                        .child("No events or tasks for this day."),
+                )
+            })
+            .children(rows)
     }
 }
 

@@ -1551,10 +1551,7 @@ impl Workspace {
                             .flex_col()
                             .gap_4()
                             .children(self.render_day_plan_recovery(cx))
-                            .children(proposal)
                             .children(self.render_day_plan_applied(cx))
-                            .children(suggestion)
-                            .child(briefing)
                             // Web: Now & next beside Focus queue, 0.9 to 1.1,
                             // from its `lg` breakpoint; stacked below it.
                             .child(
@@ -1571,6 +1568,7 @@ impl Workspace {
                                             today_copy::SCHEDULE_EMPTY,
                                             8.0,
                                         )
+                                        .children(proposal)
                                         .when(two_columns, |card| {
                                             card.flex_basis(px(0.0)).flex_grow(0.9)
                                         }),
@@ -1588,6 +1586,8 @@ impl Workspace {
                                         }),
                                     ),
                             )
+                            .child(briefing)
+                            .children(suggestion)
                             // Web: the four status cards, each with its dot,
                             // four to a row from `xl`, two from `md`.
                             .child(

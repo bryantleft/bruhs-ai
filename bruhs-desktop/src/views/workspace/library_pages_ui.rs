@@ -34,6 +34,7 @@ pub(super) struct LibraryPages {
     pub task_scroll: ScrollHandle,
     pub column_scroll: [ScrollHandle; 4],
     pub knowledge_scroll: ScrollHandle,
+    pub hide_completed_tasks: bool,
 }
 
 impl LibraryPages {

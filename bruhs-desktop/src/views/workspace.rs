@@ -4061,7 +4061,7 @@ impl Workspace {
                 .child(self.render_terminal_page_header())
                 .child(self.render_focusable_terminal()),
             AppView::Tasks => self.render_tasks_page(window, cx),
-            AppView::Calendar => self.render_calendar_page(cx),
+            AppView::Calendar => self.render_calendar_page(window, cx),
             AppView::Life => self.render_life_page(window, cx),
             AppView::Automations => self.render_automations_page(window, cx),
             AppView::Bruh { .. } => self.render_bruh_page(),

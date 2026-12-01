@@ -19,6 +19,8 @@ pub fn TaskBoard(
     #[prop(into)]
     items: Signal<Vec<TaskPreview>>,
 ) -> impl IntoView {
+    let crate::state::HideCompletedTasks(hide_completed) =
+        expect_context::<crate::state::HideCompletedTasks>();
     let SelectedWorkItem(selected) = expect_context::<SelectedWorkItem>();
     let SetSelectedWorkItem(set_selected) = expect_context::<SetSelectedWorkItem>();
     // For drop handlers — when a card is dropped on a column we mutate the
@@ -104,6 +106,7 @@ pub fn TaskBoard(
                 };
                 view! {
                     <div
+                        class:hidden=move || hide_completed.get() && status.is_completed()
                         class=column_class
                         // Drop target: prevent default on dragover so the
                         // browser allows the drop, then handle it.

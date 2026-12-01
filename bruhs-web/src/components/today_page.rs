@@ -9,7 +9,7 @@ use crate::state::{
     WorkItemsSignal,
 };
 use crate::task_saves::TaskSaves;
-use crate::ui::{Button, ButtonSize, ButtonVariant, Dialog};
+use crate::ui::{Button, ButtonSize, ButtonVariant};
 use bruhs_models::{propose_day_plan_with_availability, today_copy, DayPlanProposal};
 
 fn local_day_bounds(now_ms: f64) -> (f64, f64) {
@@ -72,7 +72,7 @@ fn greeting_date(ms: f64) -> String {
     )
 }
 
-fn format_time(ms: f64) -> String {
+pub(super) fn format_time(ms: f64) -> String {
     let date = js_sys::Date::new(&wasm_bindgen::JsValue::from_f64(ms));
     let hour = date.get_hours();
     let minute = date.get_minutes();
@@ -255,6 +255,7 @@ pub fn TodayPage() -> impl IntoView {
             Ok(plan) => {
                 reviewed_window.set(Some(window));
                 proposal.set(Some(plan));
+                super::record_focus::focus_record("day-plan-review".into());
             }
             Err(error) => planning.update(|state| state.error = Some(error.to_string())),
         }
@@ -265,7 +266,6 @@ pub fn TodayPage() -> impl IntoView {
             draft();
         }
     });
-    let close_plan = Callback::new(move |_| proposal.set(None));
     let apply_plan = move |_| {
         let (Some(plan), Some(window)) =
             (proposal.get_untracked(), reviewed_window.get_untracked())
@@ -274,7 +274,12 @@ pub fn TodayPage() -> impl IntoView {
         };
         if saves.apply_day_plan(plan, window) {
             proposal.set(None);
+            super::record_focus::focus_record("plan-my-day".into());
         }
+    };
+    let cancel_plan = move || {
+        proposal.set(None);
+        super::record_focus::focus_record("plan-my-day".into());
     };
     let undo_plan = move |_| saves.undo_day_plan();
 
@@ -292,7 +297,8 @@ pub fn TodayPage() -> impl IntoView {
                     <Button variant=ButtonVariant::Ghost size=ButtonSize::Small on_click=Callback::new(move |_| set_active_view.set(AppView::Life))>
                         {today_copy::LIFE}
                     </Button>
-                    <Button variant=ButtonVariant::Primary size=ButtonSize::Small disabled=Signal::derive(move || planning.with(|state| state.busy)) on_click=Callback::new(draft_plan)>
+                    <Button variant=ButtonVariant::Primary size=ButtonSize::Small attr:id="plan-my-day" attr:aria-expanded=move || proposal.with(Option::is_some).to_string()
+                        disabled=Signal::derive(move || planning.with(|state| state.busy)) on_click=Callback::new(draft_plan)>
                         "Plan my day"
                     </Button>
                 </div>
@@ -326,34 +332,6 @@ pub fn TodayPage() -> impl IntoView {
                             </Show>
                         </div>
                     </Show>
-
-                    {move || automation.with(|state| state.surfaceable_suggestions(crate::clock::now_ms()).into_iter().next().cloned().map(|suggestion| {
-                        let id = suggestion.id.clone();
-                        view! {
-                            <article class="flex flex-wrap items-start justify-between gap-3 rounded-2xl bg-blueberry-500/10 px-4 py-3 inset-ring inset-ring-blueberry-400/20" aria-label="Proactive agent suggestion">
-                                <div class="min-w-0 w-full break-words sm:w-auto sm:flex-1">
-                                    <p class="text-label-sm uppercase tracking-wider text-blueberry-300">"Suggested locally"</p>
-                                    <p class="mt-1 text-label text-rambutan-100">{suggestion.title}</p>
-                                    <p class="mt-1 text-body-sm text-rambutan-400">{suggestion.explanation}</p>
-                                    <p class="mt-1 text-label-sm text-blueberry-300">{format!("Evidence: {}", suggestion.evidence)}</p>
-                                </div>
-                                <div class="flex items-center gap-2">
-                                    <button type="button" class="bruhs-control text-button text-rambutan-500 hover:text-rambutan-200 cursor-pointer" aria-label="Dismiss proactive suggestion" on:click=move |_| automation.update(|state| { let _ = state.dismiss_suggestion(&id, crate::clock::now_ms()); })>"Dismiss"</button>
-                                    <button type="button" class="rounded-grape bg-blueberry-500/15 px-3 py-1.5 text-button text-blueberry-200 inset-ring inset-ring-blueberry-400/20 hover:bg-blueberry-500/20 cursor-pointer" on:click=move |_| set_active_view.set(AppView::Automations)>"Review"</button>
-                                </div>
-                            </article>
-                        }
-                    }))}
-
-                    <article class="rounded-2xl bg-longan-900 inset-ring inset-ring-white/5 px-4 py-4 sm:px-5">
-                        <div class="flex items-start gap-3">
-                            <div class="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-grape bg-persimmon-500/15 text-persimmon-300 inset-ring inset-ring-persimmon-400/20" aria-hidden="true">"✦"</div>
-                            <div class="min-w-0">
-                                <p class="text-label-sm uppercase tracking-wider text-persimmon-300">"Briefing"</p>
-                                <p class="mt-1 text-body text-rambutan-200">{move || snapshot.get().briefing}</p>
-                            </div>
-                        </div>
-                    </article>
 
                     <div class="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
                         <section class="min-w-0 rounded-2xl bg-longan-900 inset-ring inset-ring-white/5 p-4" aria-labelledby="schedule-heading">
@@ -393,6 +371,48 @@ pub fn TodayPage() -> impl IntoView {
                                     }
                                 }}
                             </div>
+                            {move || proposal.get().map(|plan| {
+                                let unscheduled_count = plan.unscheduled_count;
+                                let has_unscheduled = unscheduled_count != 0;
+                                view! {
+                                <section id="day-plan-review" tabindex="-1" aria-label="Review day plan"
+                                    on:keydown=move |event: web_sys::KeyboardEvent| {
+                                        if event.key() == "Escape" {
+                                            event.stop_propagation();
+                                            cancel_plan();
+                                        }
+                                    }
+                                    class="mt-4 rounded-grape border border-blueberry-400/30 bg-longan-900">
+                                <Show when=move || persistence_error.get().is_some() fallback=|| ()>
+                                    <p role="alert" class="px-4 pt-3 text-body-sm text-lychee-200">{move || persistence_error.get().unwrap_or_default()}</p>
+                                </Show>
+                                <div class="border-b border-longan-800 px-4 py-3">
+                                    <h2 class="text-h4 text-rambutan-100">"Review day plan"</h2>
+                                    <p class="mt-1 text-body-sm text-rambutan-500">{format!("{} focus block(s), using saved working hours and respecting {} calendar commitment(s)", plan.blocks.len(), plan.busy_blocks_respected)}</p>
+                                </div>
+                                <div class="p-3 space-y-2">
+                                    {if plan.blocks.is_empty() {
+                                        empty_row("No unscheduled ready work fits in the rest of today.").into_any()
+                                    } else {
+                                        plan.blocks.into_iter().map(|block| view! {
+                                            <div class="flex flex-wrap items-center gap-2 rounded-grape bg-longan-800/50 px-2 py-2">
+                                                <span class="w-24 shrink-0 text-label-sm text-persimmon-300">{format!("{} to {}", format_time(block.start_at_ms), format_time(block.end_at_ms))}</span>
+                                                <span class="min-w-0 flex-1 break-words text-body text-rambutan-200">{block.task_title}</span>
+                                                <span class="text-label-sm text-rambutan-400">{duration_label(block.start_at_ms, block.end_at_ms)}</span>
+                                            </div>
+                                        }).collect_view().into_any()
+                                    }}
+                                    <Show when=move || has_unscheduled fallback=|| ()>
+                                        <p class="pt-1 text-body-sm text-rambutan-400">{format!("{unscheduled_count} ready task(s) stay unscheduled.")}</p>
+                                    </Show>
+                                </div>
+                                <div class="flex items-center justify-end gap-2 border-t border-longan-800 px-4 py-3">
+                                    <Button variant=ButtonVariant::Ghost size=ButtonSize::Default on_click=Callback::new(move |_| cancel_plan())>"Cancel"</Button>
+                                    <Button variant=ButtonVariant::Primary size=ButtonSize::Default disabled=Signal::derive(move || proposal.get().is_none_or(|plan| plan.blocks.is_empty()) || planning.with(|state| state.busy)) on_click=Callback::new(apply_plan)>"Apply plan"</Button>
+                                </div>
+                                </section>
+                                }
+                            })}
                         </section>
 
                         <section class="min-w-0 rounded-2xl bg-longan-900 inset-ring inset-ring-white/5 p-4" aria-labelledby="focus-heading">
@@ -469,45 +489,39 @@ pub fn TodayPage() -> impl IntoView {
                             </div>
                         </section>
                     </div>
+                    {move || automation.with(|state| state.surfaceable_suggestions(crate::clock::now_ms()).into_iter().next().cloned().map(|suggestion| {
+                        let id = suggestion.id.clone();
+                        view! {
+                            <article class="flex flex-wrap items-start justify-between gap-3 rounded-2xl bg-blueberry-500/10 px-4 py-3 inset-ring inset-ring-blueberry-400/20" aria-label="Proactive agent suggestion">
+                                <div class="min-w-0 w-full break-words sm:w-auto sm:flex-1">
+                                    <p class="text-label-sm uppercase tracking-wider text-blueberry-300">"Suggested locally"</p>
+                                    <p class="mt-1 text-label text-rambutan-100">{suggestion.title}</p>
+                                    <p class="mt-1 text-body-sm text-rambutan-400">{suggestion.explanation}</p>
+                                    <p class="mt-1 text-label-sm text-blueberry-300">{format!("Evidence: {}", suggestion.evidence)}</p>
+                                </div>
+                                <div class="flex items-center gap-2">
+                                    <button type="button" class="bruhs-control text-button text-rambutan-500 hover:text-rambutan-200 cursor-pointer" aria-label="Dismiss proactive suggestion" on:click=move |_| automation.update(|state| { let _ = state.dismiss_suggestion(&id, crate::clock::now_ms()); })>"Dismiss"</button>
+                                    <button type="button" class="rounded-grape bg-blueberry-500/15 px-3 py-1.5 text-button text-blueberry-200 inset-ring inset-ring-blueberry-400/20 hover:bg-blueberry-500/20 cursor-pointer" on:click=move |_| set_active_view.set(AppView::Automations)>"Review"</button>
+                                </div>
+                            </article>
+                        }
+                    }))}
+
+                    <article class="rounded-2xl bg-longan-900 inset-ring inset-ring-white/5 px-4 py-4 sm:px-5">
+                        <div class="flex items-start gap-3">
+                            <div class="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-grape bg-persimmon-500/15 text-persimmon-300 inset-ring inset-ring-persimmon-400/20" aria-hidden="true">"✦"</div>
+                            <div class="min-w-0">
+                                <p class="text-label-sm uppercase tracking-wider text-persimmon-300">"Briefing"</p>
+                                <p class="mt-1 text-body text-rambutan-200">{move || snapshot.get().briefing}</p>
+                            </div>
+                        </div>
+                    </article>
+
                 </div>
             </div>
         </section>
 
-        <Dialog open=Signal::derive(move || proposal.get().is_some()) on_close=close_plan max_width="max-w-lg" label="Review day plan">
-            {move || proposal.get().map(|plan| {
-                let unscheduled_count = plan.unscheduled_count;
-                let has_unscheduled = unscheduled_count != 0;
-                view! {
-                <Show when=move || persistence_error.get().is_some() fallback=|| ()>
-                    <p role="alert" class="px-4 pt-3 text-body-sm text-lychee-200">{move || persistence_error.get().unwrap_or_default()}</p>
-                </Show>
-                <div class="border-b border-longan-800 px-4 py-3">
-                    <h2 class="text-h4 text-rambutan-100">"Review day plan"</h2>
-                    <p class="mt-1 text-body-sm text-rambutan-500">{format!("{} focus block(s), using saved working hours and respecting {} calendar commitment(s)", plan.blocks.len(), plan.busy_blocks_respected)}</p>
-                </div>
-                <div class="max-h-[55vh] overflow-y-auto p-4 space-y-2">
-                    {if plan.blocks.is_empty() {
-                        empty_row("No unscheduled ready work fits in the rest of today.").into_any()
-                    } else {
-                        plan.blocks.into_iter().map(|block| view! {
-                            <div class="flex items-center gap-3 rounded-grape bg-longan-800/50 px-3 py-2.5">
-                                <span class="w-24 shrink-0 text-label-sm text-persimmon-300">{format!("{} to {}", format_time(block.start_at_ms), format_time(block.end_at_ms))}</span>
-                                <span class="min-w-0 flex-1 truncate text-body text-rambutan-200">{block.task_title}</span>
-                                <span class="text-label-sm text-rambutan-400">{duration_label(block.start_at_ms, block.end_at_ms)}</span>
-                            </div>
-                        }).collect_view().into_any()
-                    }}
-                    <Show when=move || has_unscheduled fallback=|| ()>
-                        <p class="pt-1 text-body-sm text-rambutan-400">{format!("{unscheduled_count} ready task(s) stay unscheduled.")}</p>
-                    </Show>
-                </div>
-                <div class="flex items-center justify-end gap-2 border-t border-longan-800 px-4 py-3">
-                    <Button variant=ButtonVariant::Ghost size=ButtonSize::Default on_click=Callback::new(move |_| proposal.set(None))>"Cancel"</Button>
-                    <Button variant=ButtonVariant::Primary size=ButtonSize::Default disabled=Signal::derive(move || proposal.get().is_none_or(|plan| plan.blocks.is_empty()) || planning.with(|state| state.busy)) on_click=Callback::new(apply_plan)>"Apply plan"</Button>
-                </div>
-                }
-            })}
-        </Dialog>
+
     }
 }
 

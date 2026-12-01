@@ -91,7 +91,11 @@ pub struct SelectedProject(pub ReadSignal<Option<String>>);
 pub struct SetSelectedProject(pub WriteSignal<Option<String>>);
 
 /// Work items, projects and the Tasks view's selection and mode.
+#[derive(Clone, Copy)]
+pub struct HideCompletedTasks(pub RwSignal<bool>);
+
 pub(super) fn provide() {
+    provide_context(HideCompletedTasks(RwSignal::new(false)));
     let (work_items, set_work_items) = signal(Vec::<WorkItem>::new());
     let (projects, set_projects) = signal(Vec::<Project>::new());
     let (selected_work_item, set_selected_work_item) = signal::<Option<String>>(None);

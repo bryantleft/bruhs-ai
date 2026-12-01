@@ -6,7 +6,7 @@
 use leptos::prelude::*;
 
 use crate::components::event_create_dialog::EventCreateDialog;
-use crate::components::month_view::MonthView;
+use crate::components::month_view::{CalendarDayRows, MonthView};
 use crate::components::smart_schedule_panel::SmartSchedulePanel;
 use crate::components::timegrid_view::TimegridView;
 use crate::state::{
@@ -241,7 +241,7 @@ pub fn CalendarPage() -> impl IntoView {
                             aria-label="New event"
                             class="bruhs-control inline-flex min-h-[32px] items-center rounded-grape bg-persimmon-500/15 text-persimmon-200 inset-ring inset-ring-persimmon-400/20 px-2.5 py-1 text-body-sm hover:bg-persimmon-500/25 cursor-pointer"
                         >
-                            "+ New"
+                            "New event"
                         </button>
                     </div>
                 </div>
@@ -262,7 +262,33 @@ pub fn CalendarPage() -> impl IntoView {
                     {move || match mode.get() {
                         CalendarMode::Month => view! { <MonthView /> }.into_any(),
                         CalendarMode::Week => view! { <TimegridView columns=7 /> }.into_any(),
-                        CalendarMode::Day => view! { <TimegridView columns=1 /> }.into_any(),
+                        CalendarMode::Day => view! {
+                            <div class="flex w-full min-w-0 flex-col md:hidden">
+                                <div role="group" aria-label="Choose a day" class="grid shrink-0 grid-cols-7 gap-0.5 border-b border-longan-800 px-2 py-2">
+                                    {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].into_iter().enumerate().map(|(index, weekday)| {
+                                        let day = Memo::new(move |_| {
+                                            let selected = crate::clock::local_day_start(anchor.get());
+                                            let date = js_sys::Date::new(&wasm_bindgen::JsValue::from_f64(selected));
+                                            let offset = i32::try_from(index).unwrap_or_default() - crate::clock::field(date.get_day());
+                                            crate::clock::add_local_days(selected, offset)
+                                        });
+                                        view! {
+                                            <button type="button" aria-label=move || format_full_date(day.get())
+                                                aria-pressed=move || (day.get() == crate::clock::local_day_start(anchor.get())).to_string()
+                                                class="bruhs-control flex min-h-11 min-w-0 flex-col items-center justify-center rounded-grape px-0.5 text-label-sm text-rambutan-400 hover:bg-longan-800 aria-pressed:bg-blueberry-500/15 aria-pressed:text-blueberry-200"
+                                                on:click=move |_| set_anchor.set(day.get_untracked())>
+                                                <span>{weekday}</span>
+                                                <span class="tabular-nums">{move || js_sys::Date::new(&wasm_bindgen::JsValue::from_f64(day.get())).get_date()}</span>
+                                            </button>
+                                        }
+                                    }).collect_view()}
+                                </div>
+                                {move || view! {
+                                    <CalendarDayRows day_ms=crate::clock::local_day_start(anchor.get()) on_open=Callback::new(|_| ()) />
+                                }}
+                            </div>
+                            <div class="hidden min-w-0 flex-1 md:flex"><TimegridView columns=1 /></div>
+                        }.into_any(),
                     }}
                 </div>
             </div>
