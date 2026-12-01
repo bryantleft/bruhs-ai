@@ -9,6 +9,12 @@ and [bruhs.ai/changelog](https://bruhs.ai/changelog) shows the same entries.
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-11-30
+
+### Added
+
+- Create project folders from the folder picker.
+
 ### Fixed
 
 - Windows and Ubuntu x64 download and verify Bruhs updates inside the app, then show the installer or package and how to install it.
@@ -23,9 +29,7 @@ and [bruhs.ai/changelog](https://bruhs.ai/changelog) shows the same entries.
 ### Changed
 
 - Select the updates you want in the Updates dialog. Its main button names the selected updates and shows when Bruhs will restart.
-
 - The Updates dialog groups Bruhs and provider updates in one list, with Bruhs first.
-
 - Usage has live Cost and Tokens views with date and provider filters, token-type breakdowns, and model details on desktop and web.
 - The project folder browser offers an editable path field with folder suggestions and keyboard completion. On desktop, it also offers a system folder chooser.
 - Provider logos in Settings line up with their names.
@@ -591,7 +595,8 @@ signed Mac app and a web app that both run on your machine.
   when you choose Restart to update.
 - Editable keyboard shortcuts for every action, and a command bar (⌘K).
 
-[Unreleased]: https://github.com/bryantleft/bruhs-ai/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/bryantleft/bruhs-ai/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/bryantleft/bruhs-ai/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/bryantleft/bruhs-ai/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/bryantleft/bruhs-ai/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/bryantleft/bruhs-ai/compare/v0.1.1...v0.2.0
