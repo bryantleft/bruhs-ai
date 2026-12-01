@@ -1,5 +1,5 @@
 use super::*;
-use bruhs_ui::press::on_press_view;
+use bruhs_ui::press::Pressable;
 use bruhs_ui::zoom::px;
 fn note(text: impl Into<SharedString>) -> Div {
     div()
@@ -31,22 +31,6 @@ fn control(
     )
     .aria_label(label.clone())
     .child(label)
-}
-trait Activate {
-    fn activate(
-        self,
-        cx: &Context<'_, Workspace>,
-        f: impl Fn(&mut Workspace, &mut Window, &mut Context<'_, Workspace>) + 'static,
-    ) -> Self;
-}
-impl Activate for Stateful<Div> {
-    fn activate(
-        self,
-        cx: &Context<'_, Workspace>,
-        f: impl Fn(&mut Workspace, &mut Window, &mut Context<'_, Workspace>) + 'static,
-    ) -> Self {
-        on_press_view(self, cx, f)
-    }
 }
 impl Workspace {
     pub(in crate::views::workspace) fn select_access_option(

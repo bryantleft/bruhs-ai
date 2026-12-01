@@ -1,18 +1,15 @@
 //! Native controls for the same server-owned connections and read policy as the web.
-use super::web_button::{web_button, ButtonState, WebButtonSize, WebButtonVariant};
+use super::tool_form::{self, field, input, text, value, FieldKind};
 use crate::{
     app_state::spawn_tokio,
     server_client::{ServerClient, ServerError},
     theme,
 };
 use bruhs_models::{database::*, num::ToFloatLossy};
-use bruhs_ui::press::on_press_view;
+use bruhs_ui::press::Pressable;
 use bruhs_ui::text_field::TextField;
 use bruhs_ui::zoom::px;
-use bruhs_ui::{
-    input::{InputEvent, InputState, TextareaState},
-    scroll::ScrollableElement,
-};
+use bruhs_ui::{input::InputEvent, scroll::ScrollableElement};
 use gpui::{prelude::*, *};
 use std::{collections::BTreeSet, future::Future};
 use uuid::Uuid;
@@ -62,80 +59,14 @@ pub(crate) struct DatabasePanel {
     input_subscriptions: Vec<Subscription>,
 }
 impl EventEmitter<DatabaseAttachment> for DatabasePanel {}
-fn input(
-    value: &str,
-    multiline: bool,
-    secret: bool,
-    window: &mut Window,
-    cx: &mut App,
-) -> TextField {
-    let field = if multiline {
-        TextField::Area(cx.new(|cx| TextareaState::new(window, cx)))
-    } else {
-        TextField::Line(cx.new(|cx| InputState::new(window, cx).masked(secret)))
-    };
-    field.set_value(value.to_string(), window, cx);
-    field
-}
-fn value(input: &TextField, cx: &App) -> String {
-    input.value(cx).to_string()
-}
-fn field(label: &'static str, input: &TextField, multiline: bool, disabled: bool) -> Div {
-    div()
-        .min_w_0()
-        .w_full()
-        .flex()
-        .flex_col()
-        .gap_1()
-        .child(text(label))
-        .child(
-            input
-                .element(label, disabled)
-                .h(px(if multiline { 96.0 } else { 32.0 }))
-                .text_size(px(14.0)),
-        )
-}
-fn text(label: impl Into<SharedString>) -> Div {
-    div()
-        .min_w_0()
-        .text_size(px(12.0))
-        .line_height(relative(1.5))
-        .text_color(theme::rambutan_400())
-        .child(label.into())
-}
 fn control(
     id: impl Into<ElementId>,
     label: impl Into<SharedString>,
     disabled: bool,
 ) -> Stateful<Div> {
-    let label = label.into();
-    let debug = label.clone();
-    web_button(
-        id,
-        WebButtonVariant::Outline,
-        WebButtonSize::Small,
-        ButtonState::disabled_if(disabled),
-    )
-    .aria_label(label.clone())
-    .debug_selector(move || format!("database-{debug}"))
-    .child(label)
+    tool_form::control("database", id, label, disabled)
 }
-trait Action {
-    fn activate(
-        self,
-        cx: &Context<'_, DatabasePanel>,
-        f: impl Fn(&mut DatabasePanel, &mut Window, &mut Context<'_, DatabasePanel>) + 'static,
-    ) -> Self;
-}
-impl Action for Stateful<Div> {
-    fn activate(
-        self,
-        cx: &Context<'_, DatabasePanel>,
-        f: impl Fn(&mut DatabasePanel, &mut Window, &mut Context<'_, DatabasePanel>) + 'static,
-    ) -> Self {
-        on_press_view(self, cx, f)
-    }
-}
+
 impl DatabasePanel {
     pub fn new(project_path: String, window: &mut Window, cx: &mut Context<'_, Self>) -> Self {
         let client =
@@ -162,10 +93,10 @@ impl DatabasePanel {
             offset: 0,
             previous_offsets: Vec::new(),
             last_browse: None,
-            sql: input("SELECT 1", true, false, window, cx),
-            filter_column: input("", false, false, window, cx),
-            filter: input("", false, false, window, cx),
-            sort: input("", false, false, window, cx),
+            sql: input("SELECT 1", FieldKind::Area, window, cx),
+            filter_column: input("", FieldKind::Line, window, cx),
+            filter: input("", FieldKind::Line, window, cx),
+            sort: input("", FieldKind::Line, window, cx),
             descending: false,
             editor: None,
             error: None,
@@ -383,19 +314,18 @@ impl DatabasePanel {
         self.editor = Some(Editor {
             name: input(
                 previous.as_ref().map_or("", |value| value.name.as_str()),
-                false,
-                false,
+                FieldKind::Line,
                 window,
                 cx,
             ),
             previous,
             postgres,
-            path: input(&path, false, false, window, cx),
-            host: input(&host, false, false, window, cx),
-            port: input(&port, false, false, window, cx),
-            database: input(&database, false, false, window, cx),
-            user: input(&user, false, false, window, cx),
-            password: input("", false, true, window, cx),
+            path: input(&path, FieldKind::Line, window, cx),
+            host: input(&host, FieldKind::Line, window, cx),
+            port: input(&port, FieldKind::Line, window, cx),
+            database: input(&database, FieldKind::Line, window, cx),
+            user: input(&user, FieldKind::Line, window, cx),
+            password: input("", FieldKind::Secret, window, cx),
         });
         cx.notify();
     }
@@ -871,7 +801,7 @@ impl Render for DatabasePanel {
                 .flex()
                 .flex_col()
                 .gap_2()
-                .child(field("Connection name", &editor.name, false, self.busy))
+                .child(field("Connection name", &editor.name, self.busy))
                 .child(
                     div()
                         .flex()
@@ -903,14 +833,13 @@ impl Render for DatabasePanel {
                 );
             if editor.postgres {
                 form = form
-                    .child(field("Host", &editor.host, false, self.busy))
-                    .child(field("Port", &editor.port, false, self.busy))
-                    .child(field("Database", &editor.database, false, self.busy))
-                    .child(field("User", &editor.user, false, self.busy))
+                    .child(field("Host", &editor.host, self.busy))
+                    .child(field("Port", &editor.port, self.busy))
+                    .child(field("Database", &editor.database, self.busy))
+                    .child(field("User", &editor.user, self.busy))
                     .child(field(
                         "Password (blank keeps saved value)",
                         &editor.password,
-                        false,
                         self.busy,
                     ))
                     .child(text(
@@ -920,7 +849,6 @@ impl Render for DatabasePanel {
                 form = form.child(field(
                     "SQLite file on this machine",
                     &editor.path,
-                    false,
                     self.busy,
                 ));
             }
@@ -1045,14 +973,9 @@ impl Render for DatabasePanel {
                                     .activate(cx, |this, _, cx| this.browse(true, cx)),
                             ),
                     )
-                    .child(field(
-                        "Filter column",
-                        &self.filter_column,
-                        false,
-                        self.busy,
-                    ))
-                    .child(field("Contains text", &self.filter, false, self.busy))
-                    .child(field("Sort column", &self.sort, false, self.busy))
+                    .child(field("Filter column", &self.filter_column, self.busy))
+                    .child(field("Contains text", &self.filter, self.busy))
+                    .child(field("Sort column", &self.sort, self.busy))
                     .child(
                         control("db-descending", "Descending", self.busy)
                             .role(Role::CheckBox)
@@ -1070,7 +993,7 @@ impl Render for DatabasePanel {
                     );
             }
             body = body
-                .child(field("Read-only SQL", &self.sql, true, self.busy))
+                .child(field("Read-only SQL", &self.sql, self.busy))
                 .child(
                     control("db-run", "Run query", self.busy)
                         .activate(cx, |this, _, cx| this.query(value(&this.sql, cx), cx)),

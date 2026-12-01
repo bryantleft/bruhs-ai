@@ -1,18 +1,15 @@
 //! Native controls for the shared project API host.
-use super::web_button::{web_button, ButtonState, WebButtonSize, WebButtonVariant};
+use super::tool_form::{self, field, input, text, value, FieldKind};
 use crate::{
     app_state::{spawn_tokio, DesktopState},
     server_client::{ServerClient, ServerError},
     theme,
 };
 use bruhs_models::{api_client::*, num::ToFloatLossy};
-use bruhs_ui::press::on_press_view;
+use bruhs_ui::press::Pressable;
+use bruhs_ui::scroll::ScrollableElement;
 use bruhs_ui::text_field::TextField;
 use bruhs_ui::zoom::px;
-use bruhs_ui::{
-    input::{InputState, TextareaState},
-    scroll::ScrollableElement,
-};
 use gpui::{prelude::*, *};
 use std::{collections::BTreeSet, future::Future, sync::Arc};
 use uuid::Uuid;
@@ -62,83 +59,17 @@ impl Drop for ApiClientPanel {
         }
     }
 }
-fn input(
-    value: &str,
-    multiline: bool,
-    secret: bool,
-    window: &mut Window,
-    cx: &mut App,
-) -> TextField {
-    let field = if multiline {
-        TextField::Area(cx.new(|cx| TextareaState::new(window, cx)))
-    } else {
-        TextField::Line(cx.new(|cx| InputState::new(window, cx).masked(secret)))
-    };
-    field.set_value(value.to_string(), window, cx);
-    field
-}
-fn value(input: &TextField, cx: &App) -> String {
-    input.value(cx).to_string()
-}
 fn set(input: &TextField, value: impl Into<SharedString>, window: &mut Window, cx: &mut App) {
     input.set_value(value, window, cx);
-}
-fn text(value: impl Into<SharedString>) -> Div {
-    div()
-        .min_w_0()
-        .text_size(px(12.0))
-        .line_height(relative(1.5))
-        .text_color(theme::rambutan_400())
-        .child(value.into())
-}
-fn field(label: &'static str, input: &TextField, multiline: bool, disabled: bool) -> Div {
-    div()
-        .w_full()
-        .min_w_0()
-        .flex()
-        .flex_col()
-        .gap_1()
-        .child(text(label))
-        .child(
-            input
-                .element(label, disabled)
-                .h(px(if multiline { 96.0 } else { 32.0 }))
-                .text_size(px(14.0)),
-        )
 }
 fn control(
     id: impl Into<ElementId>,
     label: impl Into<SharedString>,
     disabled: bool,
 ) -> Stateful<Div> {
-    let label = label.into();
-    let selector = label.clone();
-    web_button(
-        id,
-        WebButtonVariant::Outline,
-        WebButtonSize::Small,
-        ButtonState::disabled_if(disabled),
-    )
-    .aria_label(label.clone())
-    .debug_selector(move || format!("api-client-{selector}"))
-    .child(label)
+    tool_form::control("api-client", id, label, disabled)
 }
-trait Action {
-    fn activate(
-        self,
-        cx: &Context<'_, ApiClientPanel>,
-        f: impl Fn(&mut ApiClientPanel, &mut Window, &mut Context<'_, ApiClientPanel>) + 'static,
-    ) -> Self;
-}
-impl Action for Stateful<Div> {
-    fn activate(
-        self,
-        cx: &Context<'_, ApiClientPanel>,
-        f: impl Fn(&mut ApiClientPanel, &mut Window, &mut Context<'_, ApiClientPanel>) + 'static,
-    ) -> Self {
-        on_press_view(self, cx, f)
-    }
-}
+
 impl ApiClientPanel {
     pub fn new(project_path: String, window: &mut Window, cx: &mut Context<'_, Self>) -> Self {
         let client =
@@ -159,16 +90,16 @@ impl ApiClientPanel {
             runtime,
             snapshot: None,
             id: request.id,
-            name: input(&request.name, false, false, window, cx),
-            method: input(&request.method, false, false, window, cx),
-            url: input(&request.url, false, false, window, cx),
-            headers: input("", true, false, window, cx),
-            body: input("", true, false, window, cx),
-            values: input("", true, false, window, cx),
-            secrets: input("", true, false, window, cx),
-            curl: input("", true, false, window, cx),
-            credential_name: input("", false, false, window, cx),
-            credential_value: input("", false, true, window, cx),
+            name: input(&request.name, FieldKind::Line, window, cx),
+            method: input(&request.method, FieldKind::Line, window, cx),
+            url: input(&request.url, FieldKind::Line, window, cx),
+            headers: input("", FieldKind::Area, window, cx),
+            body: input("", FieldKind::Area, window, cx),
+            values: input("", FieldKind::Area, window, cx),
+            secrets: input("", FieldKind::Area, window, cx),
+            curl: input("", FieldKind::Area, window, cx),
+            credential_name: input("", FieldKind::Line, window, cx),
+            credential_value: input("", FieldKind::Secret, window, cx),
             response: None,
             response_tab: 0,
             expanded: BTreeSet::from([String::new()]),
@@ -737,7 +668,7 @@ impl Render for ApiClientPanel {
                 );
             }
         }
-        panel=panel.child(saved).child(field("Request name",&self.name,false,self.busy)).child(field("Method",&self.method,false,self.busy)).child(field("Request URL",&self.url,false,self.busy)).child(field("Headers (Name: value)",&self.headers,true,self.busy)).child(field("Body (raw or GraphQL JSON)",&self.body,true,self.busy)).child(field("Variables (name=value)",&self.values,true,self.busy)).child(field("Keychain references (variable=credential name)",&self.secrets,true,self.busy)).child(text("Use {{name}}. Keychain variables work in headers/body only. Ordinary values are plain repository text."))
+        panel=panel.child(saved).child(field("Request name",&self.name,self.busy)).child(field("Method",&self.method,self.busy)).child(field("Request URL",&self.url,self.busy)).child(field("Headers (Name: value)",&self.headers,self.busy)).child(field("Body (raw or GraphQL JSON)",&self.body,self.busy)).child(field("Variables (name=value)",&self.values,self.busy)).child(field("Keychain references (variable=credential name)",&self.secrets,self.busy)).child(text("Use {{name}}. Keychain variables work in headers/body only. Ordinary values are plain repository text."))
         .child(div().flex().flex_wrap().gap_2().child(control("api-send","Send request",self.busy).activate(cx,|this,window,cx|this.send(window,cx))).child(control("api-save","Save request",self.busy).activate(cx,|this,window,cx|this.save(window,cx))));
         if self.busy {
             panel = panel.child(text("Working…").id("api-busy").role(Role::Status));
@@ -749,7 +680,7 @@ impl Render for ApiClientPanel {
             );
         }
         panel = panel
-            .child(field("Curl command", &self.curl, true, self.busy))
+            .child(field("Curl command", &self.curl, self.busy))
             .child(
                 control("api-import", "Import into draft", self.busy)
                     .activate(cx, |this, window, cx| this.import(window, cx)),
@@ -757,13 +688,11 @@ impl Render for ApiClientPanel {
             .child(field(
                 "New credential name",
                 &self.credential_name,
-                false,
                 self.busy,
             ))
             .child(field(
                 "New credential value",
                 &self.credential_value,
-                false,
                 self.busy,
             ))
             .child(

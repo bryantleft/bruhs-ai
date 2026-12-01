@@ -1,6 +1,6 @@
 use super::*;
 use crate::views::web_button::{web_button, ButtonState, WebButtonSize, WebButtonVariant};
-use bruhs_ui::press::on_press_view;
+use bruhs_ui::press::Pressable;
 use bruhs_ui::zoom::px;
 use bruhs_ui::{input::Input, scroll::ScrollableElement};
 
@@ -852,22 +852,6 @@ fn button(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Stateful<
     )
     .aria_label(label.clone())
     .child(label)
-}
-trait Activate {
-    fn activate(
-        self,
-        cx: &Context<'_, WhiteboardLibrary>,
-        f: impl Fn(&mut WhiteboardLibrary, &mut Window, &mut Context<'_, WhiteboardLibrary>) + 'static,
-    ) -> Self;
-}
-impl Activate for Stateful<Div> {
-    fn activate(
-        self,
-        cx: &Context<'_, WhiteboardLibrary>,
-        f: impl Fn(&mut WhiteboardLibrary, &mut Window, &mut Context<'_, WhiteboardLibrary>) + 'static,
-    ) -> Self {
-        on_press_view(self, cx, f)
-    }
 }
 
 fn selected_links(input: &BoardInput) -> Vec<BoardLink> {

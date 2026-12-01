@@ -1598,7 +1598,6 @@ impl Workspace {
         let title = current.map_or(title.as_str(), |meeting| meeting.title.as_str());
         let button_label = format!("Open source meeting: {title}");
         let id = meeting_id.clone();
-        let key_id = id.clone();
         Some(
             div()
                 .flex()
@@ -1622,24 +1621,12 @@ impl Workspace {
                     .min_w_0()
                     .justify_start()
                     .child(div().min_w_0().text_ellipsis().child(button_label))
-                    .on_click(cx.listener(move |this, _event, _window, cx| {
-                        if available {
+                    .when(available, |button| {
+                        on_press_view(button, cx, move |this, _, cx| {
                             this.selected_work_item_id = None;
                             this.open_meeting_detail(id.clone(), cx);
-                        }
-                    }))
-                    .on_key_down(cx.listener(
-                        move |this, event: &KeyDownEvent, window, cx| {
-                            if available
-                                && is_web_button_activation_key(event.keystroke.key.as_str())
-                            {
-                                window.prevent_default();
-                                cx.stop_propagation();
-                                this.selected_work_item_id = None;
-                                this.open_meeting_detail(key_id.clone(), cx);
-                            }
-                        },
-                    )),
+                        })
+                    }),
                 )
                 .when(!available, |element| {
                     element.child(self.task_create_field_label("Source meeting is unavailable."))
