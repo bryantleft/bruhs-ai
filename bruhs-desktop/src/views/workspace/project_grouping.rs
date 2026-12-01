@@ -422,6 +422,7 @@ mod tests {
     async fn project_grouping_controls_match_real_origins_and_preserve_checkout_targets(
         cx: &mut gpui::TestAppContext,
     ) {
+        cx.executor().allow_parking();
         let (ws, cx, _, _) = super::super::tests::thread_menu_workspace(cx);
         let temp = tempfile::tempdir_in(project_picker_ui::project_picker_start_path()).unwrap();
         let mut paths = Vec::new();
@@ -482,7 +483,10 @@ mod tests {
         });
         let click = |cx: &mut gpui::VisualTestContext, selector| {
             cx.run_until_parked();
-            let center = cx.debug_bounds(selector).unwrap().center();
+            let center = cx
+                .debug_bounds(selector)
+                .unwrap_or_else(|| panic!("missing rendered control {selector}"))
+                .center();
             cx.simulate_click(center, gpui::Modifiers::default());
             cx.run_until_parked();
         };
@@ -544,7 +548,7 @@ mod tests {
             .debug_bounds(selector("desktop-sidebar-folder", &key))
             .is_some());
         ws.update_in(cx, |ws, window, cx| {
-            ws.open_project_picker(&OpenProjectPicker, window, cx)
+            ws.open_palette_picker(PalettePickerPage::Project, window, cx)
         });
         click(
             cx,

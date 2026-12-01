@@ -85,6 +85,14 @@ fn close(workspace: Entity<Workspace>, visual: &mut VisualTestContext) {
     visual.cx.update(ChatView::clear_auth_probe_for_test);
 }
 
+fn choose_general_thread(visual: &mut VisualTestContext) {
+    visual.run_until_parked();
+    let general = visual
+        .debug_bounds("desktop-project-none")
+        .expect("general thread choice in the project picker");
+    visual.simulate_click(general.center(), gpui::Modifiers::default());
+}
+
 #[gpui::test]
 fn fresh_thread_actions_auth_process_counts(cx: &mut TestAppContext) {
     for action in ["palette", "dispatch"] {
@@ -104,6 +112,9 @@ fn fresh_thread_actions_auth_process_counts(cx: &mut TestAppContext) {
                     window.dispatch_action(Box::new(NewThread), cx)
                 }
             });
+            if action == "palette" {
+                choose_general_thread(visual);
+            }
             visual.run_until_parked();
             let expected = 1;
             finish(&completed, expected, visual);
@@ -153,6 +164,8 @@ fn provider_changes_keep_prefetched_account_state_and_still_check_fresh(cx: &mut
         workspace.current_model = "gpt-5.4".into();
         workspace.execute_command_action("new-thread", window, cx);
     });
+    choose_general_thread(visual);
+    visual.run_until_parked();
     finish(&completed, 1, visual);
     let chat = workspace.read_with(visual, |workspace, _| {
         workspace.threads.last().unwrap().chat.clone()

@@ -4085,13 +4085,12 @@ fn desktop_status_bar_actions_should_match_web_flow(cx: &mut gpui::TestAppContex
     workspace.read_with(cx, |workspace, _| {
         assert_eq!(workspace.permission_mode, PermissionMode::Default)
     });
-    cx.simulate_keystrokes("escape");
+    click_debug_selector(cx, "model-picker-permissions");
     cx.run_until_parked();
-    assert_no_rendered_bounds(cx, "desktop-model-picker");
     click_debug_selector(
         cx,
         leaked_debug_selector(format!(
-            "desktop-permission-mode-{}",
+            "model-picker-permissions-option-{}",
             PermissionMode::BypassPermissions.as_str()
         )),
     );
@@ -4102,6 +4101,7 @@ fn desktop_status_bar_actions_should_match_web_flow(cx: &mut gpui::TestAppContex
     assert_rendered_bounds(cx, "desktop-composer-status");
     cx.simulate_keystrokes("escape");
     cx.run_until_parked();
+    assert_no_rendered_bounds(cx, "desktop-model-picker");
 
     click_debug_selector(cx, "desktop-model-status");
     cx.run_until_parked();

@@ -3404,14 +3404,20 @@ async fn model_picker_favorites_survive_restart_and_are_shared_with_the_composer
     click_debug_selector(cx, "desktop-model-tab-favorites");
     cx.run_until_parked();
     assert_no_rendered_bounds(cx, "desktop-model-option-gpt-5.5");
-    cx.simulate_input("5.5");
+    // Installed providers can add other results for the same model name.
+    ws.update(cx, |ws, cx| {
+        ws.settings_models_load = None;
+        ws.settings_model_listings.clear();
+        cx.notify();
+    });
+    cx.simulate_input("gpt-5.5");
     cx.run_until_parked();
     assert_no_rendered_bounds(cx, "desktop-model-tab-codex");
     // The accessory is independently operable from the matching option.
     cx.simulate_keystrokes("down right space");
     cx.run_until_parked();
     ws.read_with(cx, |ws, _| {
-        assert!(ws.favorite_models.contains("codex/gpt-5.5"))
+        assert_eq!(ws.favorite_models, ["codex/gpt-5.5".to_owned()].into());
     });
     click_debug_selector(cx, "desktop-model-star-gpt-5.5");
     cx.run_until_parked();
