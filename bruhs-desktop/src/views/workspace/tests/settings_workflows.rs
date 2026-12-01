@@ -1087,24 +1087,15 @@ fn scheduled_webhook_history_refreshes_and_returns_to_its_task(cx: &mut gpui::Te
 }
 
 #[gpui::test]
-fn thread_details_menu_shares_choices_with_the_card_and_restores_defaults(
-    cx: &mut gpui::TestAppContext,
-) {
+fn thread_details_card_customization_persists_and_restores_defaults(cx: &mut gpui::TestAppContext) {
     let (workspace, cx, _, code) = thread_menu_workspace(cx);
     cx.simulate_resize(gpui::size(px(820.), px(720.)));
     cx.run_until_parked();
-    workspace.update_in(cx, |w, window, cx| {
-        w.select_thread_by_id(&code, cx);
-        w.open_settings(&OpenSettings, window, cx);
-        w.settings_search.update(cx, |field, cx| {
-            field.set_value("Thread details", window, cx)
-        });
-        w.refresh_settings_search(cx);
-        assert!(!w.settings_search_results.is_empty());
-        w.open_settings_hit(0, window, cx);
-    });
+    workspace.update_in(cx, |w, _, cx| w.select_thread_by_id(&code, cx));
     cx.run_until_parked();
-    click_debug_selector(cx, "thread-details-settings");
+    click_debug_selector(cx, "desktop-thread-details-toggle");
+    cx.run_until_parked();
+    click_debug_selector(cx, "detail-configure");
     cx.run_until_parked();
     assert_rendered_bounds(cx, "thread-details-option-context");
     click_debug_selector(cx, "thread-details-option-environment");
@@ -1113,15 +1104,10 @@ fn thread_details_menu_shares_choices_with_the_card_and_restores_defaults(
     cx.simulate_keystrokes("escape");
     cx.run_until_parked();
     assert_no_rendered_bounds(cx, "thread-details-menu");
-    assert_rendered_bounds(cx, "reset-thread-details");
-    workspace.update_in(cx, |w, win, cx| {
+    workspace.read_with(cx, |w, cx| {
         let saved = serde_json::to_value(w.snapshot(cx)).unwrap();
         assert_eq!(saved["appearance"]["thread_details"]["environment"], false);
-        w.open_chat_view(&super::super::OpenChatView, win, cx);
     });
-    cx.run_until_parked();
-    click_debug_selector(cx, "desktop-thread-details-toggle");
-    cx.run_until_parked();
     assert_rendered_bounds(cx, "thread-details-card");
     assert_no_rendered_bounds(cx, "detail-environment");
     click_debug_selector(cx, "detail-configure");
@@ -1871,7 +1857,7 @@ async fn appearance_theme_halves_apply_independently_and_survive_restart(
         assert_eq!(ws.appearance.light_theme, ThemeFamily::Grove);
         assert_eq!(ws.appearance.dark_theme, ThemeFamily::Grove);
     });
-    cx.simulate_keystrokes("tab tab");
+    cx.simulate_keystrokes("tab");
     super::keys::press(cx, "enter");
     workspace.read_with(cx, |ws, _| {
         assert_eq!(ws.appearance.light_theme, ThemeFamily::Ocean);
@@ -1923,7 +1909,13 @@ async fn appearance_theme_halves_apply_independently_and_survive_restart(
             ws.settings_section,
             super::super::SettingsSection::Appearance
         );
+        ws.settings_search
+            .update(cx, |input, cx| input.set_value("Font smoothing", w, cx));
+        ws.refresh_settings_search(cx);
+        ws.open_settings_hit(0, w, cx);
     });
+    cx.run_until_parked();
+    assert_rendered_bounds(cx, "settings-font-smoothing");
 }
 
 #[gpui::test]
@@ -1949,6 +1941,8 @@ async fn custom_theme_import_conflicts_export_and_restart(cx: &mut gpui::TestApp
     workspace.update_in(cx, open);
     cx.simulate_resize(gpui::size(px(1440.), px(1100.)));
     click_debug_selector(cx, "settings-scheme-dark");
+    assert_no_rendered_bounds(cx, "settings-add-theme");
+    click_debug_selector(cx, "appearance-manage-themes");
     click_debug_selector(cx, "settings-add-theme");
     click_debug_selector(cx, "theme-choose-files");
     cx.simulate_path_prompt_response(move |opts| {
@@ -1998,6 +1992,7 @@ async fn custom_theme_import_conflicts_export_and_restart(cx: &mut gpui::TestApp
     });
     workspace.update_in(cx, open);
     cx.simulate_resize(gpui::size(px(1440.), px(1100.)));
+    click_debug_selector(cx, "appearance-manage-themes");
     workspace.update(cx, |ws, cx| {
         ws.settings_scroll
             .set_offset(gpui::point(px(0.), px(-420.)));
@@ -2032,6 +2027,7 @@ fn custom_theme_editor_creates_edits_and_validates_colors(cx: &mut gpui::TestApp
         ws.set_settings_section(super::super::SettingsSection::Appearance, cx);
     });
     cx.simulate_resize(gpui::size(px(1440.), px(1100.)));
+    click_debug_selector(cx, "appearance-manage-themes");
     click_debug_selector(cx, "theme-duplicate-Grove");
     cx.simulate_keystrokes("cmd-a");
     cx.simulate_input("Forest");
@@ -2087,6 +2083,8 @@ async fn theme_editor_previews_filters_and_restores_the_saved_palette(
     });
     cx.simulate_resize(gpui::size(px(1040.), px(820.)));
     click_debug_selector(cx, "settings-scheme-dark");
+    assert_no_rendered_bounds(cx, "settings-create-theme");
+    click_debug_selector(cx, "appearance-manage-themes");
     click_debug_selector(cx, "settings-create-theme");
     let panel = rendered_bounds(cx, "theme-editor-panel");
     assert_eq!(panel.right(), px(1024.));
@@ -2229,6 +2227,8 @@ async fn vscode_theme_batch_pairs_files_keeps_valid_imports_and_restores_selecti
     });
     cx.simulate_resize(gpui::size(px(1440.), px(1100.)));
     click_debug_selector(cx, "settings-scheme-dark");
+    assert_no_rendered_bounds(cx, "settings-add-theme");
+    click_debug_selector(cx, "appearance-manage-themes");
     click_debug_selector(cx, "settings-add-theme");
     click_debug_selector(cx, "theme-choose-files");
     cx.simulate_path_prompt_response(move |_| Some(imported.into()));
@@ -2267,6 +2267,7 @@ async fn vscode_theme_batch_pairs_files_keeps_valid_imports_and_restores_selecti
     workspace.read_with(cx, |_, cx| {
         assert_eq!(cx.theme().background, gpui::rgb(0xf0faf7).into());
     });
+    click_debug_selector(cx, "appearance-manage-themes");
     click_debug_selector(cx, "settings-add-theme");
     click_debug_selector(cx, "theme-json-input");
     cx.simulate_input(
@@ -2297,6 +2298,7 @@ fn vscode_batch_installs_new_files_before_resolving_an_existing_theme(
     });
     let original = json!({"version":1,"id":"coast","name":"Coast","appearance":"dark",
         "colors":{"canvas":"#222222"},"collection":{"id":"studio","label":"Studio"}});
+    click_debug_selector(cx, "appearance-manage-themes");
     click_debug_selector(cx, "settings-add-theme");
     click_debug_selector(cx, "theme-json-input");
     cx.simulate_input(&original.to_string());

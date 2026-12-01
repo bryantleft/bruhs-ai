@@ -1,4 +1,4 @@
-//! Device-wide visibility preferences shared by Appearance and the thread details card.
+//! Device-wide visibility preferences for the thread details card.
 pub(super) mod usage;
 use super::*;
 use bruhs_models::num::ToFloatLossy as _;
@@ -101,14 +101,6 @@ impl Preferences {
     fn visible(mut self, item: Item) -> bool {
         *self.setting(item)
     }
-    fn count(self) -> usize {
-        ITEMS.iter().filter(|(i, _, _)| self.visible(*i)).count()
-    }
-}
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum MenuAt {
-    Settings,
-    Card,
 }
 
 pub(super) struct DetailsUi {
@@ -117,11 +109,10 @@ pub(super) struct DetailsUi {
     open_thread: Option<String>,
     pub(super) inline: bool,
     pub(super) hidden_inline: std::collections::BTreeSet<String>,
-    menu: Option<MenuAt>,
+    menu_open: bool,
     context_position: Option<Point<Pixels>>,
     active: usize,
     options: [FocusHandle; ITEMS.len() + 1],
-    trigger: FocusHandle,
     pub(super) card: FocusHandle,
     menu_scroll: ScrollHandle,
 }
@@ -138,18 +129,17 @@ impl DetailsUi {
             open_thread: None,
             inline: false,
             hidden_inline: Default::default(),
-            menu: None,
+            menu_open: false,
             context_position: None,
             active: 0,
             options: std::array::from_fn(|_| cx.focus_handle()),
-            trigger: cx.focus_handle().tab_stop(true),
             card: cx.focus_handle(),
             menu_scroll: ScrollHandle::new(),
         }
     }
     pub(super) fn close(&mut self) {
         self.open_thread = None;
-        self.menu = None;
+        self.menu_open = false;
     }
     pub(super) fn is_open(&self, id: &str) -> bool {
         if self.inline {
@@ -162,7 +152,7 @@ impl DetailsUi {
         id.is_some_and(|id| self.is_open(id))
     }
     pub(super) fn close_menu(&mut self) {
-        self.menu = None;
+        self.menu_open = false;
     }
 }
 
@@ -178,20 +168,17 @@ impl Workspace {
         self.details.options[index].focus(window, cx);
         cx.notify();
     }
-    fn open_detail_menu(&mut self, at: MenuAt, window: &mut Window, cx: &mut Context<'_, Self>) {
+    fn open_detail_menu(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         self.details.context_position = None;
-        self.details.menu = Some(at);
+        self.details.menu_open = true;
         self.focus_detail_option(0, window, cx);
     }
     fn close_detail_menu(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> bool {
-        let Some(at) = self.details.menu.take() else {
+        if !self.details.menu_open {
             return false;
-        };
-        match at {
-            MenuAt::Settings => &self.details.trigger,
-            MenuAt::Card => &self.details.card,
         }
-        .focus(window, cx);
+        self.details.close_menu();
+        self.details.card.focus(window, cx);
         cx.notify();
         true
     }
@@ -346,80 +333,6 @@ impl Workspace {
             menu = menu.child(row);
         }
         menu.into_any_element()
-    }
-
-    pub(super) fn thread_detail_settings_row(&self, cx: &Context<'_, Self>) -> AnyElement {
-        let prefs = self.appearance.thread_details;
-        let open = self.details.menu == Some(MenuAt::Settings);
-        let count = format!("{} of {} on", prefs.count(), ITEMS.len());
-        let trigger = web_button(
-            "thread-details-settings",
-            WebButtonVariant::Outline,
-            WebButtonSize::Small,
-            ButtonState::Enabled,
-        )
-        .track_focus(&self.details.trigger)
-        .debug_selector(|| "thread-details-settings".into())
-        .aria_label(format!("Thread details: {count}"))
-        .aria_expanded(open)
-        .w_full()
-        .justify_between()
-        .child(count)
-        .child(
-            svg()
-                .path(assets::CHEVRON_DOWN_ICON_PATH)
-                .size(px(14.))
-                .text_color(theme::rambutan_400()),
-        );
-        let trigger = on_press_view(trigger, cx, move |this, win, cx| {
-            if open {
-                this.close_detail_menu(win, cx);
-            } else {
-                this.open_detail_menu(MenuAt::Settings, win, cx);
-            }
-        });
-        let controls = div()
-            .flex()
-            .items_center()
-            .gap_2()
-            .when(prefs != Preferences::default(), |el| {
-                let reset = web_button(
-                    "reset-thread-details",
-                    WebButtonVariant::Ghost,
-                    WebButtonSize::IconSmall,
-                    ButtonState::Enabled,
-                )
-                .debug_selector(|| "reset-thread-details".into())
-                .aria_label("Reset thread details to default")
-                .child(
-                    svg()
-                        .path(assets::ROTATE_CCW_ICON_PATH)
-                        .size(px(14.))
-                        .text_color(theme::rambutan_400()),
-                );
-                el.child(on_press_view(reset, cx, |this, _, cx| {
-                    this.appearance.thread_details = Default::default();
-                    this.persist_and_notify(cx);
-                }))
-            })
-            .child(
-                div()
-                    .relative()
-                    .w(px(160.))
-                    .max_w_full()
-                    .child(trigger)
-                    .when(open, |el| {
-                        el.child(div().absolute().top_0().right(px(MENU_WIDTH)).child(
-                            menu_popover(size(px(MENU_WIDTH), px(32.)), self.detail_menu(cx)),
-                        ))
-                    }),
-            );
-        self.settings_row(
-            "desktop-settings-row-thread-details",
-            "Thread details",
-            "Choose what the thread details card shows.",
-            controls.into_any_element(),
-        )
     }
 }
 
@@ -977,7 +890,7 @@ impl Workspace {
             }
             rows.extend(group);
         }
-        let menu_open = self.details.menu == Some(MenuAt::Card) && !self.overlay_open();
+        let menu_open = self.details.menu_open && !self.overlay_open();
         let configure = web_button(
             "detail-configure",
             WebButtonVariant::Ghost,
@@ -996,9 +909,7 @@ impl Workspace {
                 .size(px(14.))
                 .text_color(theme::rambutan_400()),
         );
-        let configure = on_press_view(configure, cx, |this, w, cx| {
-            this.open_detail_menu(MenuAt::Card, w, cx)
-        });
+        let configure = on_press_view(configure, cx, |this, w, cx| this.open_detail_menu(w, cx));
         div()
             .absolute()
             .top(px(52.))
@@ -1019,8 +930,7 @@ impl Workspace {
                         el.border_color(theme::longan_800().opacity(0.9))
                     })
                     .on_mouse_down_out(cx.listener(move |this, event: &MouseDownEvent, _, cx| {
-                        if this.details.inline || this.overlay_open() || this.details.menu.is_some()
-                        {
+                        if this.details.inline || this.overlay_open() || this.details.menu_open {
                             return;
                         }
                         // The update confirmation opens on mouse-up.
@@ -1048,7 +958,7 @@ impl Workspace {
                     .on_mouse_down(
                         MouseButton::Right,
                         cx.listener(|this, event: &MouseDownEvent, w, cx| {
-                            this.open_detail_menu(MenuAt::Card, w, cx);
+                            this.open_detail_menu(w, cx);
                             this.details.context_position = Some(event.position);
                             cx.stop_propagation();
                         }),

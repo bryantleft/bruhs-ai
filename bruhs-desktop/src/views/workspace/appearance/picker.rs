@@ -221,20 +221,6 @@ impl Workspace {
             };
             cards = cards.child(self.theme_card(ThemeChoice::Custom(choice), group, cx));
         }
-        let actions = div()
-            .flex()
-            .flex_wrap()
-            .gap_1()
-            .child(on_press_view(
-                theme_button("settings-create-theme", "Create theme", false),
-                cx,
-                |ws, w, cx| ws.create_theme(None, w, cx),
-            ))
-            .child(on_press_view(
-                theme_button("settings-add-theme", "Add theme", false),
-                cx,
-                |ws, w, cx| ws.open_theme_import(w, cx),
-            ));
         div()
             .flex()
             .flex_col()
@@ -243,8 +229,40 @@ impl Workspace {
                 "desktop-settings-row-themes",
                 "Themes",
                 "",
-                actions.into_any_element(),
+                self.settings_disclosure_button(
+                    "appearance-manage-themes",
+                    "Manage themes",
+                    "Manage themes",
+                    cx,
+                ),
             ))
+            .when(
+                self.show_settings_advanced("appearance-manage-themes"),
+                |el| {
+                    el.child(
+                        self.settings_row(
+                            "desktop-settings-theme-management",
+                            "Create or import a theme",
+                            "",
+                            div()
+                                .flex()
+                                .flex_wrap()
+                                .gap_1()
+                                .child(on_press_view(
+                                    theme_button("settings-create-theme", "Create theme", false),
+                                    cx,
+                                    |ws, w, cx| ws.create_theme(None, w, cx),
+                                ))
+                                .child(on_press_view(
+                                    theme_button("settings-add-theme", "Add theme", false),
+                                    cx,
+                                    |ws, w, cx| ws.open_theme_import(w, cx),
+                                ))
+                                .into_any_element(),
+                        ),
+                    )
+                },
+            )
             .child(cards)
             .into_any_element()
     }
@@ -402,26 +420,30 @@ impl Workspace {
         let card_group = group.clone();
         let selected = choice.clone();
         let selected_title = choice.clone();
-        let actions = [
-            ThemeAction::Duplicate,
-            ThemeAction::Edit,
-            ThemeAction::Export,
-            ThemeAction::Remove,
-        ]
-        .into_iter()
-        .filter(|action| {
-            *action == ThemeAction::Duplicate || matches!(choice, ThemeChoice::Custom(_))
-        })
-        .map(|action| {
-            self.theme_action_button(
-                action,
-                choice.clone(),
-                &key,
-                collection.and_then(ThemeFile::collection_label),
-                cx,
-            )
-        })
-        .collect::<Vec<_>>();
+        let actions = self
+            .show_settings_advanced("appearance-manage-themes")
+            .then(|| {
+                [
+                    ThemeAction::Duplicate,
+                    ThemeAction::Edit,
+                    ThemeAction::Export,
+                    ThemeAction::Remove,
+                ]
+                .into_iter()
+                .filter(|action| {
+                    *action == ThemeAction::Duplicate || matches!(choice, ThemeChoice::Custom(_))
+                })
+                .map(|action| {
+                    self.theme_action_button(
+                        action,
+                        choice.clone(),
+                        &key,
+                        collection.and_then(ThemeFile::collection_label),
+                        cx,
+                    )
+                })
+                .collect::<Vec<_>>()
+            });
         div()
             .id(SharedString::from(format!("theme-card-{key}")))
             .cursor_pointer()
@@ -448,7 +470,9 @@ impl Workspace {
                     .child(on_press_view(title, cx, move |ws, w, cx| {
                         ws.select_theme_card(&selected_title, &group, w, cx)
                     }))
-                    .child(div().flex().flex_shrink_0().children(actions)),
+                    .when_some(actions, |el, actions| {
+                        el.child(div().flex().flex_shrink_0().children(actions))
+                    }),
             )
     }
 }

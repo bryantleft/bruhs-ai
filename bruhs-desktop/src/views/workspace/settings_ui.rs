@@ -106,27 +106,23 @@ pub(super) fn whisper_options() -> Vec<DropdownGroup> {
     }]
 }
 
-/// The two range sliders in the Speakers section.
+/// Range controls in settings.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum SettingsSlider {
     MicrophonePlayback,
-    PanelDuration,
     Contrast,
-    GlassOpacity,
     MaxSpeakers,
     LinkThreshold,
 }
 
 impl SettingsSlider {
-    pub(super) const COUNT: usize = 6;
+    pub(super) const COUNT: usize = 4;
 
     fn index(self) -> usize {
         match self {
-            Self::MicrophonePlayback => 5,
-            Self::PanelDuration => 4,
+            Self::MicrophonePlayback => 3,
             Self::MaxSpeakers => 0,
             Self::Contrast => 2,
-            Self::GlassOpacity => 3,
             Self::LinkThreshold => 1,
         }
     }
@@ -137,8 +133,6 @@ impl SettingsSlider {
             Self::MicrophonePlayback => (0., 100., 1.),
             Self::MaxSpeakers => (2.0, 20.0, 1.0),
             Self::Contrast => (50.0, 200.0, 5.0),
-            Self::PanelDuration => (0.0, 400.0, 25.0),
-            Self::GlassOpacity => (40.0, 100.0, 5.0),
             Self::LinkThreshold => (0.5, 0.95, 0.05),
         }
     }
@@ -148,8 +142,6 @@ impl SettingsSlider {
             Self::MicrophonePlayback => "settings-voice-playback-position",
             Self::MaxSpeakers => "desktop-settings-slider-max-speakers",
             Self::Contrast => "desktop-settings-slider-contrast",
-            Self::PanelDuration => "desktop-settings-slider-panel-duration",
-            Self::GlassOpacity => "desktop-settings-slider-glass-opacity",
             Self::LinkThreshold => "desktop-settings-slider-link-threshold",
         }
     }
@@ -159,8 +151,6 @@ impl SettingsSlider {
             Self::MicrophonePlayback => "Recording playback position",
             Self::MaxSpeakers => "Max speakers",
             Self::Contrast => "Contrast",
-            Self::PanelDuration => "Panel animation duration",
-            Self::GlassOpacity => "Glass opacity",
             Self::LinkThreshold => "Linking threshold",
         }
     }
@@ -367,8 +357,6 @@ impl Workspace {
             SettingsSlider::MicrophonePlayback => self.microphone_test.fraction(),
             SettingsSlider::MaxSpeakers => f64::from(prefs.diarize.max_speakers),
             SettingsSlider::Contrast => f64::from(self.appearance.contrast),
-            SettingsSlider::PanelDuration => f64::from(self.appearance.panel_duration_ms),
-            SettingsSlider::GlassOpacity => f64::from(self.appearance.glass_opacity),
             SettingsSlider::LinkThreshold => {
                 f64::from(prefs.diarize.cross_meeting_linking_threshold)
             }
@@ -387,19 +375,9 @@ impl Workspace {
             return;
         }
         match kind {
-            SettingsSlider::PanelDuration => {
-                self.appearance.panel_duration_ms = value.to_u32_saturating().min(400) as u16;
-                self.persist_and_notify(cx);
-            }
             SettingsSlider::MicrophonePlayback => {
                 self.microphone_test.seek(value);
                 cx.notify();
-            }
-            SettingsSlider::GlassOpacity => {
-                self.appearance.glass_opacity =
-                    u8::try_from(value.to_u32_saturating()).unwrap_or(100);
-                theme::set_glass_opacity(self.appearance.glass_opacity, cx);
-                self.persist_and_notify(cx);
             }
             SettingsSlider::Contrast => {
                 self.appearance.contrast =

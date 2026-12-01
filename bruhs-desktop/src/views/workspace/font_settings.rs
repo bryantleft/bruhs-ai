@@ -114,42 +114,43 @@ impl Workspace {
         )
     }
 
-    pub(super) fn text_layout_rows(&self, cx: &Context<'_, Self>) -> Vec<AnyElement> {
-        vec![
-            self.settings_row(
-                "desktop-settings-row-word-wrap",
+    pub(super) fn word_wrap_row(&self, cx: &Context<'_, Self>) -> AnyElement {
+        self.settings_row(
+            "desktop-settings-row-word-wrap",
+            "Word wrap",
+            "Wrap long lines in code, diffs, and previews.",
+            settings_ui::control_column(self.choice_control(
+                "settings-word-wrap",
                 "Word wrap",
-                "Wrap long lines in code, diffs, and previews.",
-                settings_ui::control_column(self.choice_control(
-                    "settings-word-wrap",
-                    "Word wrap",
-                    match self.fonts.wrap {
-                        None => "default",
-                        Some(true) => "on",
-                        Some(false) => "off",
-                    },
-                    &[("default", "bruhs default"), ("on", "On"), ("off", "Off")],
-                    cx,
-                )),
-            ),
-            self.settings_row(
-                "desktop-settings-row-composer-context",
+                match self.fonts.wrap {
+                    None => "default",
+                    Some(true) => "on",
+                    Some(false) => "off",
+                },
+                &[("default", "bruhs default"), ("on", "On"), ("off", "Off")],
+                cx,
+            )),
+        )
+    }
+
+    pub(super) fn composer_context_row(&self, cx: &Context<'_, Self>) -> AnyElement {
+        self.settings_row(
+            "desktop-settings-row-composer-context",
+            "Composer context",
+            "Keep branch and worktree controls below the composer.",
+            settings_ui::switch(
+                "settings-composer-context",
+                !self.fonts.hide_context_after_start,
+                false,
                 "Composer context",
-                "Keep branch and worktree controls below the composer.",
-                settings_ui::switch(
-                    "settings-composer-context",
-                    !self.fonts.hide_context_after_start,
-                    false,
-                    "Composer context",
-                    cx,
-                    |this, _, cx| {
-                        this.fonts.hide_context_after_start = !this.fonts.hide_context_after_start;
-                        this.fonts.apply(cx);
-                        this.persist_and_notify(cx);
-                    },
-                ),
+                cx,
+                |this, _, cx| {
+                    this.fonts.hide_context_after_start = !this.fonts.hide_context_after_start;
+                    this.fonts.apply(cx);
+                    this.persist_and_notify(cx);
+                },
             ),
-        ]
+        )
     }
     pub(super) fn render_font_rows(&self, cx: &Context<'_, Self>) -> Vec<AnyElement> {
         let fonts = &self.fonts;

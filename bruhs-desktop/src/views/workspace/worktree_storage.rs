@@ -153,6 +153,16 @@ impl Workspace {
         label: &'static str,
         cx: &Context<'_, Self>,
     ) -> AnyElement {
+        self.settings_disclosure_button(id, "Advanced", label, cx)
+    }
+
+    pub(super) fn settings_disclosure_button(
+        &self,
+        id: &'static str,
+        text: &'static str,
+        label: &'static str,
+        cx: &Context<'_, Self>,
+    ) -> AnyElement {
         let expanded = self.settings_advanced.contains(id);
         let button = web_button(
             id,
@@ -161,7 +171,7 @@ impl Workspace {
             ButtonState::Enabled,
         )
         .debug_selector(move || id.to_string())
-        .aria_label(label)
+        .aria_label(self.ui_language().text(label))
         .aria_expanded(expanded)
         .w_full()
         .min_h(px(40.))
@@ -177,7 +187,7 @@ impl Workspace {
                 .size(px(14.))
                 .text_color(theme::rambutan_400()),
         )
-        .child("Advanced");
+        .child(self.ui_language().text(text));
         on_press_view(button, cx, move |this, _, cx| {
             if !this.settings_advanced.remove(id) {
                 this.settings_advanced.insert(id);

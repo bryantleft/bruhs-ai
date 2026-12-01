@@ -127,6 +127,7 @@ async fn community_theme_search_install_update_and_restart(cx: &mut gpui::TestAp
         ws.open_settings(&OpenSettings, w, cx);
         ws.set_settings_section(super::super::super::SettingsSection::Appearance, cx);
     });
+    click_debug_selector(cx, "appearance-manage-themes");
     let open = |cx: &mut gpui::VisualTestContext| {
         click_debug_selector(cx, "settings-add-theme");
         workspace.update(cx, |ws, cx| ws.community_registry_for_test(&origin, cx));
@@ -211,6 +212,9 @@ async fn settings_collection_swatches_actions_and_variant_removal(cx: &mut gpui:
         ws.custom_themes = Arc::new(serde_json::from_value(library).unwrap());
         ws.open_settings(&OpenSettings, w, cx);
         ws.set_settings_section(super::super::super::SettingsSection::Appearance, cx);
+    });
+    click_debug_selector(cx, "appearance-manage-themes");
+    workspace.update(cx, |ws, cx| {
         ws.settings_scroll
             .set_offset(gpui::point(px(0.), px(-420.)));
         cx.notify();

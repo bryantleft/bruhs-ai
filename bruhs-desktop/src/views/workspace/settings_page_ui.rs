@@ -859,11 +859,6 @@ impl Workspace {
             }
             "settings-text-generation-model" => self.choose_title_model(value, cx),
             "diagnostic-metric" | "diagnostic-range" => self.choose_diagnostic(id, value, cx),
-            "settings-effort-display" => {
-                self.appearance.effort_label = value == "label";
-                self.stamp_run_prefs_on_threads(cx);
-                self.persist_and_notify(cx);
-            }
             "settings-tool-visibility" => {
                 if let Some(mode) = crate::views::chat::tool_visibility::Visibility::parse(value) {
                     self.tool_visibility = mode;
@@ -1570,6 +1565,11 @@ impl Workspace {
                             Some("desktop-settings-row-color-scheme") => {
                                 hit.keywords = "system light dark appearance mode".into();
                             }
+                            Some("desktop-settings-theme-management") => {
+                                hit.keywords =
+                                    "manage themes create add import edit duplicate export remove"
+                                        .into();
+                            }
                             Some("desktop-settings-row-themes") => {
                                 let names = theme::ThemeFamily::ALL
                                     .map(|family| family.label())
@@ -1687,6 +1687,17 @@ impl Workspace {
 
     pub(super) fn expand_settings_row(&mut self, id: &str) {
         match id {
+            "desktop-settings-theme-management" => {
+                self.settings_advanced.insert("appearance-manage-themes");
+            }
+            "desktop-settings-font-interface"
+            | "desktop-settings-separate-fonts"
+            | "desktop-settings-font-prompt"
+            | "desktop-settings-font-code"
+            | "desktop-settings-font-terminal"
+            | "desktop-settings-row-font-smoothing" => {
+                self.settings_advanced.insert("appearance-advanced-fonts");
+            }
             "settings-row-provider-health-interval" => {
                 self.settings_advanced.insert("provider-health-advanced");
             }
@@ -2338,7 +2349,41 @@ impl Workspace {
                     },
                 ),
             ),
+            self.settings_row(
+                "desktop-settings-row-chat-width",
+                "Chat width",
+                "",
+                settings_ui::control_column(self.choice_control(
+                    "settings-chat-width",
+                    "Chat width",
+                    self.chat_width.id(),
+                    &[
+                        ("comfortable", "Comfortable"),
+                        ("wide", "Wide"),
+                        ("full", "Full width"),
+                    ],
+                    cx,
+                )),
+            ),
+            self.settings_row(
+                "desktop-settings-row-render-math",
+                "Render math",
+                "Typeset LaTeX in chat.",
+                settings_ui::switch(
+                    "settings-render-math",
+                    self.appearance.render_math,
+                    false,
+                    "Render math",
+                    cx,
+                    |this, _, cx| {
+                        this.appearance.render_math = !this.appearance.render_math;
+                        this.stamp_run_prefs_on_threads(cx);
+                        this.persist_and_notify(cx);
+                    },
+                ),
+            ),
             self.rich_composer_row(cx),
+            self.composer_context_row(cx),
             self.settings_row(
                 "desktop-settings-row-send-shortcut",
                 "Send shortcut",
@@ -2483,23 +2528,6 @@ impl Workspace {
     }
 
     fn render_appearance(&self, width: f32, cx: &Context<'_, Self>) -> AnyElement {
-        let percent_slider = |kind, value: u8| {
-            settings_ui::control_column(
-                div()
-                    .w_full()
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .child(self.render_settings_slider(kind, cx)),
-                    )
-                    .child(div().flex_shrink_0().child(format!("{value}%")))
-                    .into_any_element(),
-            )
-        };
         let step = |increase: bool| {
             let (id, text) = if increase {
                 ("settings-zoom-in", "Zoom in")
@@ -2521,93 +2549,22 @@ impl Workspace {
             .child(if increase { "+" } else { "−" })
             .on_click(cx.listener(move |this, _, window, cx| this.set_zoom(level, window, cx)))
         };
-        let colors = vec![
+        let interface = vec![
             self.settings_row(
                 "desktop-settings-row-contrast",
                 "Contrast",
                 "",
-                percent_slider(
-                    settings_ui::SettingsSlider::Contrast,
-                    self.appearance.contrast,
-                ),
-            ),
-            self.settings_row(
-                "desktop-settings-row-glass-opacity",
-                "Glass opacity",
-                "Opacity of menus, dialogs, and composer.",
-                percent_slider(
-                    settings_ui::SettingsSlider::GlassOpacity,
-                    self.appearance.glass_opacity,
-                ),
-            ),
-        ];
-        let interface = vec![
-            self.settings_row(
-                "desktop-settings-row-panel-animations",
-                "Panel animations",
-                "Duration in ms. 0 disables animation.",
                 settings_ui::control_column(
                     div()
                         .w_full()
                         .flex()
                         .items_center()
                         .gap_2()
-                        .child(div().flex_1().min_w_0().child(self.render_settings_slider(
-                            settings_ui::SettingsSlider::PanelDuration,
-                            cx,
-                        )))
-                        .child(format!("{} ms", self.appearance.panel_duration_ms))
+                        .child(div().flex_1().min_w_0().child(
+                            self.render_settings_slider(settings_ui::SettingsSlider::Contrast, cx),
+                        ))
+                        .child(format!("{}%", self.appearance.contrast))
                         .into_any_element(),
-                ),
-            ),
-            self.settings_row(
-                "desktop-settings-row-chat-width",
-                "Chat width",
-                "",
-                settings_ui::control_column(self.choice_control(
-                    "settings-chat-width",
-                    "Chat width",
-                    self.chat_width.id(),
-                    &[
-                        ("comfortable", "Comfortable"),
-                        ("wide", "Wide"),
-                        ("full", "Full width"),
-                    ],
-                    cx,
-                )),
-            ),
-            self.thread_detail_settings_row(cx),
-            self.settings_row(
-                "desktop-settings-row-effort-display",
-                "Effort display",
-                "",
-                settings_ui::control_column(self.choice_control(
-                    "settings-effort-display",
-                    "Effort display",
-                    if self.appearance.effort_label {
-                        "label"
-                    } else {
-                        "bars"
-                    },
-                    &[("label", "Word (default)"), ("bars", "Bars")],
-                    cx,
-                )),
-            ),
-            self.settings_row(
-                "desktop-settings-row-render-math",
-                "Render math",
-                "Typeset LaTeX in chat.",
-                settings_ui::switch(
-                    "settings-render-math",
-                    self.appearance.render_math,
-                    false,
-                    "Render math",
-                    cx,
-                    |this, _, cx| {
-                        this.appearance.render_math = !this.appearance.render_math;
-                        this.stamp_run_prefs_on_threads(cx);
-                        this.persist_and_notify(cx);
-                    },
                 ),
             ),
             self.settings_row(
@@ -2623,6 +2580,7 @@ impl Workspace {
                     .child(step(true))
                     .into_any_element(),
             ),
+            self.word_wrap_row(cx),
         ];
         div()
             .flex()
@@ -2630,18 +2588,19 @@ impl Workspace {
             .gap(px(24.))
             .child(self.scheme_picker(cx))
             .child(self.theme_library(width, cx))
-            .child(self.settings_card("Contrast & opacity", "", colors))
-            .child(
-                self.settings_card(
-                    "Interface",
-                    "",
-                    interface
-                        .into_iter()
-                        .chain(self.text_layout_rows(cx))
-                        .collect(),
-                ),
-            )
-            .child(self.settings_card("Fonts", "", self.render_font_rows(cx)))
+            .child(self.settings_card("Interface", "", interface))
+            .child(self.settings_card_body({
+                let mut rows = vec![self.settings_disclosure_button(
+                    "appearance-advanced-fonts",
+                    "Advanced fonts",
+                    "Advanced fonts",
+                    cx,
+                )];
+                if self.show_settings_advanced("appearance-advanced-fonts") {
+                    rows.extend(self.render_font_rows(cx));
+                }
+                rows
+            }))
             .into_any_element()
     }
 
@@ -2920,6 +2879,9 @@ impl Workspace {
         }
         if self.appearance.contrast != 100 {
             changed.push("Contrast");
+        }
+        if self.appearance.panel_duration_ms != 0 {
+            changed.push("Panel animations");
         }
         if self.appearance.glass_opacity != 100 {
             changed.push("Glass opacity");
