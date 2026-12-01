@@ -12,7 +12,9 @@ use leptos::prelude::*;
 use wasm_bindgen::JsCast;
 use web_sys::KeyboardEvent;
 
-use crate::components::search_page::{preview, scroll_result_into_view, LocalSearch};
+use crate::components::search_page::{
+    preview, ranked_documents, scroll_result_into_view, LocalSearch,
+};
 use crate::components::terminal_panel::open_terminal_session;
 use crate::components::workspace_focus::WorkspaceFocus;
 use crate::state::{
@@ -432,8 +434,10 @@ pub fn CommandBar() -> impl IntoView {
         {
             return Vec::new();
         }
-        query.with(|query| local_search.index.with(|index| index.search(query, 20)))
+        query.with(|query| ranked_documents(local_search.index, query, 20))
     });
+    let no_records = Memo::new(move |_| records.with(Vec::is_empty));
+    let action_count = Memo::new(move |_| filtered.with(Vec::len));
     let server_items = Memo::new(move |_| {
         if !servers_mode.get() {
             return Vec::new();
@@ -770,12 +774,14 @@ pub fn CommandBar() -> impl IntoView {
         if ev.is_composing() {
             return;
         }
-        let actions = filtered.get();
         let key = ev.key();
 
-        if let Some(next) =
-            move_selected_index(selected_index.get_untracked(), result_count(), &key)
-        {
+        if matches!(key.as_str(), "ArrowDown" | "ArrowUp") {
+            let Some(next) =
+                move_selected_index(selected_index.get_untracked(), result_count(), &key)
+            else {
+                return;
+            };
             ev.prevent_default();
             set_selected_index.set(next);
             scroll_result_into_view(&format!("command-result-{next}"));
@@ -793,11 +799,12 @@ pub fn CommandBar() -> impl IntoView {
                 }
                 return;
             }
-            if let Some(action) = actions.get(selected) {
+            if let Some(action) = filtered.with_untracked(|actions| actions.get(selected).copied())
+            {
                 ev.prevent_default();
                 execute_action(action.action);
-            } else if let Some(hit) =
-                records.with(|hits| hits.get(selected - actions.len()).cloned())
+            } else if let Some(hit) = records
+                .with_untracked(|hits| hits.get(selected - action_count.get_untracked()).cloned())
             {
                 ev.prevent_default();
                 close();
@@ -903,7 +910,7 @@ pub fn CommandBar() -> impl IntoView {
                         }.into_any();
                     }
                     let actions = filtered.get();
-                    if actions.is_empty() && records.with(Vec::is_empty) {
+                    if actions.is_empty() && no_records.get() {
                         return view! {
                             <div class="px-4 py-8 text-center text-label-sm text-rambutan-300">
                                 "nothing found"
@@ -969,12 +976,12 @@ pub fn CommandBar() -> impl IntoView {
                     view! { <div>{rendered}</div> }.into_any()
                 }}
                 {move || {
-                    let offset = filtered.with(Vec::len);
-                    records.get().into_iter().enumerate().map(|(position, hit)| {
+                    let offset = action_count.get();
+                    records.get().into_iter().enumerate().map(|(position, document)| {
                         let idx = offset + position;
-                        let label = format!("{}: {}", hit.document.kind.label(), hit.document.title);
+                        let label = format!("{}: {}", document.kind.label(), document.title);
                         let aria_label = label.clone();
-                        let subtitle = preview(&hit.document.subtitle);
+                        let subtitle = preview(&document.subtitle);
                         view! {
                             <button
                                 type="button"
@@ -989,7 +996,7 @@ pub fn CommandBar() -> impl IntoView {
                                         set_selected_index.set(idx);
                                     }
                                 }
-                                on:click=move |_| { close(); local_search.open.run(hit.clone()); }
+                                on:click=move |_| { close(); local_search.open.run(document.clone()); }
                             >
                                 <span class="block truncate">{label}</span>
                                 <span class="block truncate text-rambutan-400">{subtitle}</span>

@@ -2038,7 +2038,7 @@ pub struct Workspace {
     search_query_input: Entity<InputState>,
     /// Normalized universal-search records, rebuilt only when source data's
     /// fingerprint changes rather than on every keystroke.
-    universal_search_index: RefCell<Option<(u64, bruhs_models::SearchIndex)>>,
+    universal_search_index: RefCell<Option<meetings_ui::CachedUniversalSearch>>,
     /// The Search result Up and Down select and Enter opens (web `selected`).
     search_selected: usize,
     person_rename_input: Entity<InputState>,

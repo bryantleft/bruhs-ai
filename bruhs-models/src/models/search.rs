@@ -4,8 +4,9 @@
 //! source records change. Queries then scan borrowed normalized strings and
 //! clone only the small, ranked result set returned to the renderer.
 
-use std::cmp::Ordering;
+use std::sync::Arc;
 
+use memchr::memmem::Finder;
 use serde::{Deserialize, Serialize};
 
 /// A domain represented in universal search.
@@ -101,7 +102,7 @@ impl From<&crate::MeetingNote> for SearchDocument {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct IndexedDocument {
-    document: SearchDocument,
+    document: Arc<SearchDocument>,
     normalized_title: String,
     normalized_subtitle: String,
     normalized_body: String,
@@ -113,7 +114,7 @@ impl From<SearchDocument> for IndexedDocument {
             normalized_title: normalize(&document.title),
             normalized_subtitle: normalize(&document.subtitle),
             normalized_body: normalize(&document.body),
-            document,
+            document: Arc::new(document),
         }
     }
 }
@@ -128,7 +129,7 @@ pub mod search_copy {
 /// A ranked result returned by [`SearchIndex::search`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SearchHit {
-    pub document: SearchDocument,
+    pub document: Arc<SearchDocument>,
     pub score: u64,
 }
 
@@ -168,13 +169,22 @@ impl SearchIndex {
             return Vec::new();
         }
 
-        let tokens = normalized_query.split_whitespace().collect::<Vec<_>>();
+        let phrase = Finder::new(&normalized_query);
+        // A single term is also the phrase; it only needs one match per record.
+        let tokens = if normalized_query.contains(char::is_whitespace) {
+            normalized_query
+                .split_whitespace()
+                .map(Finder::new)
+                .collect()
+        } else {
+            Vec::new()
+        };
         let mut ranked = self
             .documents
             .iter()
             .enumerate()
             .filter_map(|(index, document)| {
-                score_document(document, &normalized_query, &tokens)
+                score_document(document, &phrase, &tokens)
                     .map(|score| (index, score, document.document.updated_at_ms))
             })
             .collect::<Vec<_>>();
@@ -205,37 +215,71 @@ fn normalize(value: &str) -> String {
     value.to_lowercase()
 }
 
-fn score_document(document: &IndexedDocument, query: &str, tokens: &[&str]) -> Option<u64> {
-    let contains_token = |token: &&str| {
-        document.normalized_title.contains(*token)
-            || document.normalized_subtitle.contains(*token)
-            || document.normalized_body.contains(*token)
-    };
-    if !tokens.iter().all(contains_token) {
-        return None;
-    }
+#[derive(Clone, Copy)]
+enum MatchLocation {
+    TitleStart,
+    Title,
+    Subtitle,
+    Body,
+}
 
-    let mut score: u64 = match document.normalized_title.as_str().cmp(query) {
-        Ordering::Equal => 1_200,
-        _ if document.normalized_title.starts_with(query) => 900,
-        _ if document.normalized_title.contains(query) => 700,
-        _ if document.normalized_subtitle.contains(query) => 500,
-        _ if document.normalized_body.contains(query) => 300,
-        _ => 100,
-    };
-
-    for token in tokens {
-        score = score.saturating_add(if document.normalized_title.starts_with(token) {
-            80
-        } else if document.normalized_title.contains(token) {
-            60
-        } else if document.normalized_subtitle.contains(token) {
-            30
+impl IndexedDocument {
+    fn locate(&self, term: &Finder<'_>) -> Option<MatchLocation> {
+        if let Some(offset) = term.find(self.normalized_title.as_bytes()) {
+            Some(if offset == 0 {
+                MatchLocation::TitleStart
+            } else {
+                MatchLocation::Title
+            })
+        } else if term.find(self.normalized_subtitle.as_bytes()).is_some() {
+            Some(MatchLocation::Subtitle)
+        } else if term.find(self.normalized_body.as_bytes()).is_some() {
+            Some(MatchLocation::Body)
         } else {
-            10
-        });
+            None
+        }
     }
-    Some(score)
+}
+
+impl MatchLocation {
+    fn token_score(self) -> u64 {
+        match self {
+            Self::TitleStart => 80,
+            Self::Title => 60,
+            Self::Subtitle => 30,
+            Self::Body => 10,
+        }
+    }
+
+    fn phrase_score(self, title_len: usize, phrase_len: usize) -> u64 {
+        match self {
+            Self::TitleStart if title_len == phrase_len => 1_200,
+            Self::TitleStart => 900,
+            Self::Title => 700,
+            Self::Subtitle => 500,
+            Self::Body => 300,
+        }
+    }
+}
+
+fn score_document(
+    document: &IndexedDocument,
+    phrase: &Finder<'_>,
+    tokens: &[Finder<'_>],
+) -> Option<u64> {
+    let phrase_score = |location: MatchLocation| {
+        location.phrase_score(document.normalized_title.len(), phrase.needle().len())
+    };
+    if tokens.is_empty() {
+        let location = document.locate(phrase)?;
+        return Some(phrase_score(location) + location.token_score());
+    }
+
+    let mut score = 0_u64;
+    for token in tokens {
+        score = score.saturating_add(document.locate(token)?.token_score());
+    }
+    Some(score.saturating_add(document.locate(phrase).map_or(100, phrase_score)))
 }
 
 #[cfg(test)]
@@ -304,6 +348,26 @@ mod tests {
 
         assert_eq!(hits.len(), 1);
         assert_eq!(hits[0].document.id, "match");
+    }
+
+    #[test]
+    fn search_preserves_phrase_and_token_weights() {
+        let index = SearchIndex::new([
+            document("exact", SearchKind::Task, "Launch plan", "", "", 1),
+            document("subtitle", SearchKind::Task, "Review", "Launch plan", "", 2),
+            document(
+                "split",
+                SearchKind::Task,
+                "Launch",
+                "",
+                "Review the plan",
+                3,
+            ),
+        ]);
+        let ranked = index.search("LAUNCH plan", 10);
+        let scores = ranked.iter().map(|hit| hit.score).collect::<Vec<_>>();
+
+        assert_eq!(scores, [1340, 560, 190]);
     }
 
     #[test]

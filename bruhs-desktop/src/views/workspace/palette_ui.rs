@@ -239,7 +239,7 @@ impl Workspace {
     }
 
     pub(super) fn command_query(&self, cx: &App) -> String {
-        self.command_input.read(cx).value().to_lowercase()
+        self.command_input.read(cx).text().to_lowercase()
     }
 
     pub(super) fn command_action_matches_query(action: &CommandAction, query: &str) -> bool {
@@ -585,26 +585,30 @@ impl Workspace {
     }
 
     pub(super) fn matching_thread_items(&self, query: &str, cx: &App) -> Vec<PaletteItem> {
+        use bruhs_models::workspace_bridge::LowercaseQuery;
+
+        let terms: Vec<_> = query.split_whitespace().map(LowercaseQuery::new).collect();
+        let mut matchers: Vec<_> = terms.iter().map(LowercaseQuery::matcher).collect();
+        let mut matches = |text: &str| matchers.iter_mut().all(|term| term.matches(text));
         let mut threads: Vec<(usize, &DesktopThread)> = self
             .threads
             .iter()
             .enumerate()
             .filter(|(_, thread)| {
-                if query.is_empty() {
+                if terms.is_empty() {
                     return true;
                 }
                 let chat = thread.chat.read(cx);
-                text_matches_query(&chat.thread_title, query)
-                    || text_matches_query(
+                matches(&chat.thread_title)
+                    || matches(
                         self.project_list
                             .title(chat.settings_project_path())
                             .unwrap_or(&thread.project_name),
-                        query,
                     )
                     || chat
                         .messages
                         .iter()
-                        .any(|message| text_matches_query(&message.content, query))
+                        .any(|message| matches(&message.content))
             })
             .collect();
         // Mixed results only show six threads. Rank that prefix before copying

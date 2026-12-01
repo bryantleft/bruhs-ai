@@ -5,10 +5,11 @@
 //! once by the app-owned search context, never per query or route visit.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::sync::Arc;
 
 use bruhs_models::{
-    CaptureKind, CaptureRecord, InboxConversation, KnowledgeDocument, SearchDocument, SearchHit,
-    SearchIndex, SearchKind, SourceClip,
+    CaptureKind, CaptureRecord, InboxConversation, KnowledgeDocument, SearchDocument, SearchIndex,
+    SearchKind, SourceClip,
 };
 use leptos::prelude::*;
 
@@ -495,10 +496,10 @@ pub(super) fn result_icon(kind: SearchKind) -> &'static str {
 
 pub(super) fn preview(body: &str) -> String {
     let body = body.trim();
-    if body.chars().count() <= RESULT_PREVIEW_CHARS {
+    let Some((end, _)) = body.char_indices().nth(RESULT_PREVIEW_CHARS) else {
         return body.to_string();
-    }
-    let mut value = body.chars().take(RESULT_PREVIEW_CHARS).collect::<String>();
+    };
+    let mut value = body[..end].to_string();
     value.push('…');
     value
 }
@@ -509,7 +510,22 @@ pub(super) struct LocalSearch {
     pub index: Memo<SearchIndex>,
     pub transcripts_ready: RwSignal<bool>,
     pub load_history: Callback<()>,
-    pub open: Callback<SearchHit>,
+    pub open: Callback<Arc<SearchDocument>>,
+}
+
+// The order reflects the scores. An unchanged list of records can keep its rows.
+pub(super) fn ranked_documents(
+    index: Memo<SearchIndex>,
+    query: &str,
+    limit: usize,
+) -> Vec<Arc<SearchDocument>> {
+    index.with(|index| {
+        index
+            .search(query, limit)
+            .into_iter()
+            .map(|hit| hit.document)
+            .collect()
+    })
 }
 
 pub(super) fn provide_local_search() {
@@ -592,99 +608,94 @@ pub(super) fn provide_local_search() {
 
     let history = expect_context::<crate::thread_history::ThreadHistory>();
     let active_thread_id = expect_context::<crate::state::ActiveThreadId>().0;
-    let open_hit = Callback::new(move |hit: SearchHit| match hit.document.kind {
-        SearchKind::Thread => {
-            activate_thread(
-                history,
-                active_thread_id,
-                hit.document.id,
-                set_active_thread_id,
-                set_messages,
-                turns,
-                unread_threads,
-            );
-            set_active_view.set(AppView::Chat);
-        }
-        SearchKind::Task => {
-            set_selected_work_item.set(Some(hit.document.id));
-            set_active_view.set(AppView::Tasks);
-            super::record_focus::focus_record("task-detail-title".into());
-        }
-        SearchKind::Project => {
-            set_selected_project.set(Some(hit.document.id));
-            set_active_view.set(AppView::Tasks);
-        }
-        SearchKind::Event => {
-            set_selected_event_id.set(Some(hit.document.id));
-            set_active_view.set(AppView::Calendar);
-            set_event_create_open.set(true);
-        }
-        SearchKind::SchedulingLink => {
-            if let Some(link) = scheduling
-                .get_untracked()
-                .links
-                .into_iter()
-                .find(|link| link.id == hit.document.id)
-            {
-                set_active_view.set(AppView::Booking { slug: link.slug });
+    let open_hit = Callback::new(move |document: Arc<SearchDocument>| {
+        let id = document.id.clone();
+        match document.kind {
+            SearchKind::Thread => {
+                activate_thread(
+                    history,
+                    active_thread_id,
+                    id,
+                    set_active_thread_id,
+                    set_messages,
+                    turns,
+                    unread_threads,
+                );
+                set_active_view.set(AppView::Chat);
             }
-        }
-        SearchKind::Meeting | SearchKind::Transcript => {
-            set_active_view.set(AppView::MeetingDetail {
-                meeting_id: hit.document.id,
-            });
-        }
-        SearchKind::MeetingNote => set_active_view.set(AppView::MeetingNoteDetail {
-            note_id: hit.document.id,
-        }),
-        SearchKind::Person => {
-            selected_person.set(Some(hit.document.id));
-            set_active_view.set(AppView::People);
-        }
-        SearchKind::Document => {
-            let is_legacy_capture = captures
-                .with_untracked(|cs| cs.iter().any(|capture| capture.id == hit.document.id));
-            if is_legacy_capture {
-                set_capture_edit_id.set(Some(hit.document.id));
-                set_capture_open.set(true);
-            } else {
-                set_active_view.set(AppView::DocumentDetail {
-                    document_id: hit.document.id,
-                });
+            SearchKind::Task => {
+                set_selected_work_item.set(Some(id));
+                set_active_view.set(AppView::Tasks);
+                super::record_focus::focus_record("task-detail-title".into());
             }
-        }
-        SearchKind::Conversation => {
-            let is_conversation = conversations.with_untracked(|cs| {
-                cs.iter()
-                    .any(|conversation| conversation.id == hit.document.id)
-            });
-            if is_conversation {
-                set_active_view.set(AppView::ConversationDetail {
-                    conversation_id: hit.document.id,
-                });
-            } else {
-                set_capture_edit_id.set(Some(hit.document.id));
-                set_capture_open.set(true);
+            SearchKind::Project => {
+                set_selected_project.set(Some(id));
+                set_active_view.set(AppView::Tasks);
             }
-        }
-        SearchKind::Clip => set_active_view.set(AppView::ClipDetail {
-            clip_id: hit.document.id,
-        }),
-        SearchKind::Finance => {
-            selected_life.set(Some(SelectedLifeRecord {
-                section: bruhs_models::LifeSection::Finance,
-                id: hit.document.id,
-            }));
-            life_section.set(bruhs_models::LifeSection::Finance);
-            set_active_view.set(AppView::Life);
-        }
-        SearchKind::Health => {
-            selected_life.set(Some(SelectedLifeRecord {
-                section: bruhs_models::LifeSection::Health,
-                id: hit.document.id,
-            }));
-            life_section.set(bruhs_models::LifeSection::Health);
-            set_active_view.set(AppView::Life);
+            SearchKind::Event => {
+                set_selected_event_id.set(Some(id));
+                set_active_view.set(AppView::Calendar);
+                set_event_create_open.set(true);
+            }
+            SearchKind::SchedulingLink => {
+                if let Some(link) = scheduling
+                    .get_untracked()
+                    .links
+                    .into_iter()
+                    .find(|link| link.id == id)
+                {
+                    set_active_view.set(AppView::Booking { slug: link.slug });
+                }
+            }
+            SearchKind::Meeting | SearchKind::Transcript => {
+                set_active_view.set(AppView::MeetingDetail { meeting_id: id });
+            }
+            SearchKind::MeetingNote => {
+                set_active_view.set(AppView::MeetingNoteDetail { note_id: id })
+            }
+            SearchKind::Person => {
+                selected_person.set(Some(id));
+                set_active_view.set(AppView::People);
+            }
+            SearchKind::Document => {
+                let is_legacy_capture =
+                    captures.with_untracked(|cs| cs.iter().any(|capture| capture.id == id));
+                if is_legacy_capture {
+                    set_capture_edit_id.set(Some(id));
+                    set_capture_open.set(true);
+                } else {
+                    set_active_view.set(AppView::DocumentDetail { document_id: id });
+                }
+            }
+            SearchKind::Conversation => {
+                let is_conversation = conversations
+                    .with_untracked(|cs| cs.iter().any(|conversation| conversation.id == id));
+                if is_conversation {
+                    set_active_view.set(AppView::ConversationDetail {
+                        conversation_id: id,
+                    });
+                } else {
+                    set_capture_edit_id.set(Some(id));
+                    set_capture_open.set(true);
+                }
+            }
+            SearchKind::Clip => set_active_view.set(AppView::ClipDetail { clip_id: id }),
+            SearchKind::Finance => {
+                selected_life.set(Some(SelectedLifeRecord {
+                    section: bruhs_models::LifeSection::Finance,
+                    id,
+                }));
+                life_section.set(bruhs_models::LifeSection::Finance);
+                set_active_view.set(AppView::Life);
+            }
+            SearchKind::Health => {
+                selected_life.set(Some(SelectedLifeRecord {
+                    section: bruhs_models::LifeSection::Health,
+                    id,
+                }));
+                life_section.set(bruhs_models::LifeSection::Health);
+                set_active_view.set(AppView::Life);
+            }
         }
     });
     provide_context(LocalSearch {
@@ -706,10 +717,12 @@ pub fn SearchPage() -> impl IntoView {
     load_history.run(());
     let SetActiveView(set_active_view) = expect_context::<SetActiveView>();
     let query = RwSignal::new(String::new());
+    let trimmed_query = Memo::new(move |_| query.with(|query| query.trim().to_owned()));
     let selected = RwSignal::new(0usize);
     let hits = Memo::new(move |_| {
-        query.with(|query| index.with(|index| index.search(query, SEARCH_LIMIT)))
+        trimmed_query.with(|query| ranked_documents(index, query, SEARCH_LIMIT))
     });
+    let has_hits = Memo::new(move |_| !hits.with(Vec::is_empty));
     Effect::new(move |_| {
         let last = hits.with(Vec::len).saturating_sub(1);
         if selected.get_untracked() > last {
@@ -720,21 +733,23 @@ pub fn SearchPage() -> impl IntoView {
         if ev.is_composing() {
             return;
         }
-        let count = hits.with(Vec::len);
-        match ev.key().as_str() {
+        let key = ev.key();
+        match key.as_str() {
             "ArrowDown" | "ArrowUp" => {
                 ev.prevent_default();
                 if let Some(next) = super::command_bar::move_selected_index(
                     selected.get_untracked(),
-                    count,
-                    &ev.key(),
+                    hits.with_untracked(Vec::len),
+                    &key,
                 ) {
                     selected.set(next);
                     scroll_result_into_view(&format!("search-result-{next}"));
                 }
             }
             "Enter" => {
-                if let Some(hit) = hits.with(|hits| hits.get(selected.get_untracked()).cloned()) {
+                if let Some(hit) =
+                    hits.with_untracked(|hits| hits.get(selected.get_untracked()).cloned())
+                {
                     ev.prevent_default();
                     open_hit.run(hit);
                 }
@@ -776,9 +791,9 @@ pub fn SearchPage() -> impl IntoView {
                     aria_label="Search everything".to_string()
                     role="combobox".to_string()
                     aria_controls="search-results".to_string()
-                    aria_expanded=Signal::derive(move || !hits.with(Vec::is_empty))
+                    aria_expanded=Signal::derive(move || has_hits.get())
                     aria_activedescendant=Signal::derive(move || {
-                        (!hits.with(Vec::is_empty)).then(|| format!("search-result-{}", selected.get()))
+                        has_hits.get().then(|| format!("search-result-{}", selected.get()))
                     })
                     on_keydown=on_keydown
                     on_input=Callback::new(move |value| {
@@ -788,33 +803,33 @@ pub fn SearchPage() -> impl IntoView {
                     autofocus=true
                 />
 
-                {move || {
-                    let value = query.get();
-                    if value.trim().is_empty() {
-                        return view! {
-                            <div class="rounded-grape inset-ring inset-ring-longan-800 bg-longan-900/30 px-4 py-3 text-body-sm text-rambutan-500">
-                                {bruhs_models::search_copy::HINT}
-                            </div>
-                        }.into_any();
-                    }
+                <Show when=move || !has_hits.get()>
+                    {move || {
+                        let value = trimmed_query.get();
+                        if value.is_empty() {
+                            view! {
+                                <div class="rounded-grape inset-ring inset-ring-longan-800 bg-longan-900/30 px-4 py-3 text-body-sm text-rambutan-500">
+                                    {bruhs_models::search_copy::HINT}
+                                </div>
+                            }.into_any()
+                        } else {
+                            view! {
+                                <div class="text-body-sm text-rambutan-500">
+                                    {format!("No results for “{value}”.")}
+                                </div>
+                            }.into_any()
+                        }
+                    }}
+                </Show>
 
-                    let current_hits = hits.get();
-                    if current_hits.is_empty() {
-                        return view! {
-                            <div class="text-body-sm text-rambutan-500">
-                                {format!("No results for “{}”.", value.trim())}
-                            </div>
-                        }.into_any();
-                    }
-
-                    view! {
+                <Show when=move || has_hits.get()>
                         <div id="search-results" class="space-y-1" role="listbox" aria-label="Search results">
-                            {current_hits.into_iter().enumerate().map(|(idx, hit)| {
-                                let icon = result_icon(hit.document.kind);
-                                let kind = hit.document.kind.label();
-                                let title = hit.document.title.clone();
-                                let subtitle = hit.document.subtitle.clone();
-                                let body = preview(&hit.document.body);
+                            {move || hits.get().into_iter().enumerate().map(|(idx, document)| {
+                                let icon = result_icon(document.kind);
+                                let kind = document.kind.label();
+                                let title = document.title.clone();
+                                let subtitle = document.subtitle.clone();
+                                let body = preview(&document.body);
                                 let has_subtitle = !subtitle.is_empty();
                                 let has_body = !body.is_empty();
                                 let aria_label = if subtitle.is_empty() {
@@ -836,7 +851,7 @@ pub fn SearchPage() -> impl IntoView {
                                         }
                                         aria-label=aria_label
                                         class="group w-full rounded-grape px-3 py-2.5 text-left inset-ring inset-ring-transparent hover:bg-longan-900/70 hover:inset-ring-longan-700 focus-visible:outline-2 -outline-offset-1 focus-visible:outline-persimmon-400 transition-colors cursor-pointer"
-                                        on:click=move |_| open_hit.run(hit.clone())
+                                        on:click=move |_| open_hit.run(document.clone())
                                     >
                                         <span class="flex items-start gap-3 min-w-0">
                                             <span class="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-seed bg-longan-800/70 text-rambutan-400 inset-ring inset-ring-white/5 group-hover:text-rambutan-200">
@@ -865,8 +880,7 @@ pub fn SearchPage() -> impl IntoView {
                                 "Adding transcript history…"
                             </div>
                         </Show>
-                    }.into_any()
-                }}
+                </Show>
             </div>
         </div>
     }

@@ -146,15 +146,18 @@ fn search_join(parts: impl IntoIterator<Item = String>) -> String {
 
 fn search_preview(value: &str) -> String {
     let value = value.trim();
-    if value.chars().count() <= SEARCH_RESULT_PREVIEW_CHARS {
+    let Some((end, _)) = value.char_indices().nth(SEARCH_RESULT_PREVIEW_CHARS) else {
         return value.to_string();
-    }
-    let mut preview = value
-        .chars()
-        .take(SEARCH_RESULT_PREVIEW_CHARS)
-        .collect::<String>();
+    };
+    let mut preview = value[..end].to_string();
     preview.push('…');
     preview
+}
+
+pub(super) struct CachedUniversalSearch {
+    revision: u64,
+    index: SearchIndex,
+    last_search: Option<(String, Vec<SearchHit>)>,
 }
 
 fn search_result_icon(kind: SearchKind) -> &'static str {
@@ -1909,20 +1912,30 @@ impl Workspace {
             clip.updated_at_ms.hash(&mut revision);
         }
         let source_revision = revision.finish();
-        let needs_rebuild = self
-            .universal_search_index
-            .borrow()
+        let mut cache = self.universal_search_index.borrow_mut();
+        if cache
             .as_ref()
-            .is_none_or(|(cached, _)| *cached != source_revision);
-        if needs_rebuild {
-            let index = self.build_universal_search_index(cx);
-            *self.universal_search_index.borrow_mut() = Some((source_revision, index));
+            .is_some_and(|cached| cached.revision != source_revision)
+        {
+            *cache = None;
         }
-        let cache = self.universal_search_index.borrow();
-        let Some((_, index)) = cache.as_ref() else {
-            return (0, Vec::new());
-        };
-        (index.len(), index.search(query, SEARCH_LIMIT))
+        let cached = cache.get_or_insert_with(|| CachedUniversalSearch {
+            revision: source_revision,
+            index: self.build_universal_search_index(cx),
+            last_search: None,
+        });
+        // Repaints and keyboard navigation reuse the current ranking.
+        let query = query.trim();
+        if let Some((_, hits)) = cached
+            .last_search
+            .as_ref()
+            .filter(|(last, _)| last == query)
+        {
+            return (cached.index.len(), hits.clone());
+        }
+        let hits = cached.index.search(query, SEARCH_LIMIT);
+        cached.last_search = Some((query.to_owned(), hits.clone()));
+        (cached.index.len(), hits)
     }
 
     pub(super) fn open_universal_search_hit(
@@ -1934,31 +1947,28 @@ impl Workspace {
         use super::search_record_detail::SelectedSearchRecord;
 
         self.selected_search_record = None;
+        let id = &hit.document.id;
         match hit.document.kind {
-            SearchKind::Thread => self.select_thread_by_id(&hit.document.id, cx),
+            SearchKind::Thread => self.select_thread_by_id(id, cx),
             SearchKind::Task => {
                 self.active_view = AppView::Tasks;
                 self.selected_project_id = None;
                 self.close_transient_surfaces();
-                self.select_work_item_by_id(&hit.document.id, window, cx);
+                self.select_work_item_by_id(id, window, cx);
             }
             SearchKind::Project => {
-                self.selected_project_id = Some(hit.document.id);
+                self.selected_project_id = Some(id.clone());
                 self.selected_work_item_id = None;
                 self.active_view = AppView::Tasks;
                 self.close_transient_surfaces();
                 self.persist_and_notify(cx);
             }
             SearchKind::Event => {
-                if self
-                    .calendar_events
-                    .iter()
-                    .any(|event| event.id == hit.document.id)
-                {
-                    self.open_event_edit(hit.document.id, window, cx);
+                if self.calendar_events.iter().any(|event| event.id == *id) {
+                    self.open_event_edit(id.clone(), window, cx);
                 } else {
                     self.open_search_record(
-                        SelectedSearchRecord::ExternalEvent(hit.document.id),
+                        SelectedSearchRecord::ExternalEvent(id.clone()),
                         window,
                         cx,
                     );
@@ -1966,48 +1976,48 @@ impl Workspace {
             }
             SearchKind::SchedulingLink => {
                 self.open_search_record(
-                    SelectedSearchRecord::SchedulingLink(hit.document.id),
+                    SelectedSearchRecord::SchedulingLink(id.clone()),
                     window,
                     cx,
                 );
             }
             SearchKind::Meeting | SearchKind::Transcript => {
-                self.open_meeting_detail(hit.document.id, cx);
+                self.open_meeting_detail(id.clone(), cx);
             }
-            SearchKind::MeetingNote => self.open_local_meeting_note(hit.document.id, window, cx),
+            SearchKind::MeetingNote => self.open_local_meeting_note(id.clone(), window, cx),
             SearchKind::Person => {
                 self.activate_sidebar_view(AppView::People, window, cx);
-                self.expanded_person_id = Some(hit.document.id);
+                self.expanded_person_id = Some(id.clone());
                 cx.notify();
             }
             SearchKind::Document => {
                 if self
                     .knowledge_documents
                     .iter()
-                    .any(|document| document.id == hit.document.id)
+                    .any(|document| document.id == *id)
                 {
-                    self.select_knowledge_document(&hit.document.id, window, cx);
+                    self.select_knowledge_document(id, window, cx);
                 } else {
-                    self.open_capture_record(hit.document.id, window, cx);
+                    self.open_capture_record(id.clone(), window, cx);
                 }
             }
             SearchKind::Conversation => {
                 if self
                     .inbox_conversations
                     .iter()
-                    .any(|conversation| conversation.id == hit.document.id)
+                    .any(|conversation| conversation.id == *id)
                 {
-                    self.select_inbox_conversation(&hit.document.id, window, cx);
+                    self.select_inbox_conversation(id, window, cx);
                 } else {
-                    self.open_capture_record(hit.document.id, window, cx);
+                    self.open_capture_record(id.clone(), window, cx);
                 }
             }
-            SearchKind::Clip => self.select_source_clip(&hit.document.id, window, cx),
+            SearchKind::Clip => self.select_source_clip(id, window, cx),
             SearchKind::Finance => {
                 self.open_search_record(
                     SelectedSearchRecord::Life(bruhs_models::SelectedLifeRecord {
                         section: DesktopLifeTab::Finance,
-                        id: hit.document.id,
+                        id: id.clone(),
                     }),
                     window,
                     cx,
@@ -2017,7 +2027,7 @@ impl Workspace {
                 self.open_search_record(
                     SelectedSearchRecord::Life(bruhs_models::SelectedLifeRecord {
                         section: DesktopLifeTab::Health,
-                        id: hit.document.id,
+                        id: id.clone(),
                     }),
                     window,
                     cx,
@@ -2037,21 +2047,18 @@ impl Workspace {
         cx: &mut Context<'_, Self>,
     ) -> bool {
         let key = event.keystroke.key.as_str();
-        if event.keystroke.modifiers != Modifiers::default()
+        if (!matches!(key, "enter" | "escape")
+            && Self::move_command_selected_index(0, 0, key).is_none())
+            || event.keystroke.modifiers != Modifiers::default()
             || !self.search_query_input.focus_handle(cx).is_focused(window)
+            || self.search_query_input.read(cx).is_composing()
         {
             return false;
         }
-        let composing = self.search_query_input.update(cx, |input, cx| {
-            input.marked_text_range(window, cx).is_some()
-        });
-        if composing {
-            return false;
-        }
-        let query = self.search_query_input.read(cx).value().to_string();
+        let query = self.search_query_input.read(cx).text();
         match key {
             "enter" => {
-                let hits = self.universal_search(&query, cx).1;
+                let hits = self.universal_search(query, cx).1;
                 let Some(hit) = hits.get(self.search_selected.min(hits.len().saturating_sub(1)))
                 else {
                     return false;
@@ -2067,7 +2074,7 @@ impl Workspace {
                 true
             }
             _ => {
-                let count = self.universal_search(&query, cx).1.len();
+                let count = self.universal_search(query, cx).1.len();
                 let Some(next) =
                     Self::move_command_selected_index(self.search_selected, count, key)
                 else {
@@ -2082,8 +2089,8 @@ impl Workspace {
 
     pub(super) fn render_search_page(&self, window: &Window, cx: &Context<'_, Self>) -> AnyElement {
         let search_focused = self.search_query_input.focus_handle(cx).is_focused(window);
-        let query = self.search_query_input.read(cx).value().to_string();
-        let (indexed_count, results) = self.universal_search(&query, cx);
+        let query = self.search_query_input.read(cx).text();
+        let (indexed_count, results) = self.universal_search(query, cx);
         let selected = self.search_selected.min(results.len().saturating_sub(1));
         let transcripts_loading = self.meetings_hub.read(cx).search_loading;
 

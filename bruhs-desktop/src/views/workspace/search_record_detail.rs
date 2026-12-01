@@ -314,7 +314,7 @@ mod search_key_tests {
                 .universal_search("quartz", cx)
                 .1
                 .into_iter()
-                .map(|hit| hit.document.title)
+                .map(|hit| hit.document.title.clone())
                 .collect::<Vec<_>>()
         });
         assert_eq!(hits.len(), 2, "{hits:?}");
