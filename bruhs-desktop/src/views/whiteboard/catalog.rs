@@ -25,6 +25,7 @@ pub(crate) enum WhiteboardEvent {
 #[derive(Clone, Copy)]
 enum DialogKind {
     Commands,
+    Files,
     Text,
     Rename,
     Connect,

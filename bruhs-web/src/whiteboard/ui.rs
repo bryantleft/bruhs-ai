@@ -101,7 +101,11 @@ pub(crate) fn Whiteboards(requested: Option<String>) -> impl IntoView {
         <Show when=move||selected.get().is_none()>
             <header class="flex flex-wrap items-center justify-between gap-3 border-b border-longan-800 px-5 py-4"><div><h1 class="text-h3 text-rambutan-100">"Whiteboards"</h1><p class="mt-1 text-body-sm text-rambutan-500">{move||project.get().unwrap_or_else(||"Choose a project folder".into())}</p></div><button class=BUTTON disabled=move||project.get().is_none() on:click=move|_|{if let Some(project)=project.get_untracked(){if let Err(e)=host.create_board(project,"Untitled board".into()){error.set(Some(e.to_string()));}}}>"New board"</button></header>
             <Show when=move||project.get().is_none()><div class="p-6 text-body-sm text-rambutan-400"><p>"Choose a project folder to create and reopen its boards."</p><button class=BUTTON on:click=move|_|{expect_context::<SetProjectPickerOpen>().0.set(true)}>"Choose project"</button></div></Show>
-            <div class="min-h-0 overflow-auto p-4"><For each=move||boards.get() key=|b|b.id.clone() children=move|board|{let id=board.id.clone();view!{<button class="mb-2 flex min-h-[64px] w-full items-center justify-between rounded-grape border border-longan-800 px-4 text-left hover:bg-longan-900" on:click=move|_|host.route(Some(id.clone()))><span class="text-label text-rambutan-200">{board.title}</span><span class="text-label-sm text-rambutan-500">{format!("{} shapes",board.shape_count)}</span></button>}}/></div>
+            <div class="min-h-0 overflow-auto p-4">
+                <Show when=move || loaded.get() && project.with(Option::is_some) && boards.with(Vec::is_empty) && error.with(Option::is_none)>
+                    <p class="px-2 py-4 text-body-sm text-rambutan-400">"No boards in this project. Select New board to start."</p>
+                </Show>
+                <For each=move||boards.get() key=|b|b.id.clone() children=move|board|{let id=board.id.clone();view!{<button class="mb-2 flex min-h-[64px] w-full items-center justify-between rounded-grape border border-longan-800 px-4 text-left hover:bg-longan-900" on:click=move|_|host.route(Some(id.clone()))><span class="text-label text-rambutan-200">{board.title}</span><span class="text-label-sm text-rambutan-500">{format!("{} shapes",board.shape_count)}</span></button>}}/></div>
         </Show>
         <Show when=move||!loaded.get()><p role="status" class="p-4 text-body-sm">"Opening local board…"</p></Show>
         {move||selected.get().map(|id|view!{<Editor id=id/>})}
@@ -728,10 +732,34 @@ if let Some(canvas)=slot{let dpr=web_sys::window().map_or(1.0,|w|w.device_pixel_
         .map(|s| s.borrow().input.editor.document().project_path.clone())
         .unwrap_or_default();
     let project_tooltip = project_caption.clone();
+    let files_open = RwSignal::new(false);
+    let has_selection = Signal::derive(move || {
+        host.changed.track();
+        host.seat(&ui.id.get_value())
+            .is_some_and(|seat| !seat.borrow().input.editor.selection.is_empty())
+    });
     view! {<div class="relative flex min-h-0 flex-1 flex-col" data-whiteboard-editor>
-            <header class="flex flex-wrap items-center gap-2 border-b border-longan-800 px-3 py-2"><button class=BUTTON on:click=move|_|host.route(None)>"Boards"</button><button class=BUTTON on:click=move|_|ui.act(BoardAction::Rename)>{move||{host.changed.track();host.seat(&ui.id.get_value()).map(|s|s.borrow().input.editor.document().title.clone()).unwrap_or_default()}}</button><span role="status" class="min-w-0 flex-1 text-label-sm text-rambutan-500">{move||{host.changed.track();host.seat(&ui.id.get_value()).map_or("Opening…",|s|{let s=s.borrow();if s.error.is_some(){"Save needs attention"}else if s.writing{"Saving…"}else if s.saved==Some(s.input.editor.document().revision){"Saved on this device"}else{"Unsaved changes"}})}}</span><button class=BUTTON on:click=move|_|ui.act(BoardAction::Share)>{move||{host.changed.track();if host.seat(&ui.id.get_value()).is_some_and(|s|s.borrow().input.editor.document().agent_read){"Shared with agents"}else{"Private to you"}}}</button><button class=BUTTON on:click=move|_|ui.commands.set(true)>"Commands ⌘K"</button></header>
+            <header class="flex flex-wrap items-center gap-2 border-b border-longan-800 px-3 py-2"><button class=BUTTON on:click=move|_|host.route(None)>"Boards"</button><button class=BUTTON on:click=move|_|ui.act(BoardAction::Rename)>{move||{host.changed.track();host.seat(&ui.id.get_value()).map(|s|s.borrow().input.editor.document().title.clone()).unwrap_or_default()}}</button><span role="status" class="min-w-0 flex-1 text-label-sm text-rambutan-500">{move||{host.changed.track();host.seat(&ui.id.get_value()).map_or("Opening…",|s|{let s=s.borrow();if s.error.is_some(){"Save needs attention"}else if s.writing{"Saving…"}else if s.saved==Some(s.input.editor.document().revision){"Saved on this device"}else{"Unsaved changes"}})}}</span><button class=BUTTON on:click=move|_|ui.act(BoardAction::Share)>{move||{host.changed.track();if host.seat(&ui.id.get_value()).is_some_and(|s|s.borrow().input.editor.document().agent_read){"Shared with agents"}else{"Private to you"}}}</button><button class=BUTTON aria-haspopup="dialog" on:click=move|_|files_open.set(true)>"File"</button><button class=BUTTON on:click=move|_|ui.commands.set(true)>"Commands ⌘K"</button></header>
             <div class="flex shrink-0 gap-1 overflow-x-auto border-b border-longan-800 p-2" role="toolbar" aria-label="Drawing tools">{BoardTool::ALL.into_iter().map(move|tool|view!{<button class=BUTTON aria-label=format!("{} ({})",tool.label(),tool.key()) aria-pressed=move||{host.changed.track();host.seat(&ui.id.get_value()).is_some_and(|s|s.borrow().input.tool==tool)} on:click=move|_|{if tool==BoardTool::Image{if let Some(input)=ui.image.get(){input.click();}}else{ui.edit(|input|{input.set_tool(tool);Ok(())});}
-    if let Some(canvas)=ui.canvas.get(){let _=canvas.focus();}}>{tool.label()}</button>}).collect_view()}<button class=BUTTON on:click=move|_|ui.act(BoardAction::Fit)>"Fit"</button><button class=BUTTON on:click=move|_|ui.act(BoardAction::Undo)>"Undo"</button><button class=BUTTON on:click=move|_|ui.act(BoardAction::EditText)>"Edit text"</button><button class=BUTTON on:click=move|_|ui.act(BoardAction::Link)>"Link"</button></div>
+    if let Some(canvas)=ui.canvas.get(){let _=canvas.focus();}}>{tool.label()}</button>}).collect_view()}<button class=BUTTON on:click=move|_|ui.act(BoardAction::Fit)>"Fit"</button><button class=BUTTON on:click=move|_|ui.act(BoardAction::Undo)>"Undo"</button><button class=BUTTON aria-label="Reset zoom" on:click=move|_|ui.act(BoardAction::ResetZoom)>
+                {move || { host.changed.track(); host.seat(&ui.id.get_value()).map(|seat| format!("{:.0}%",seat.borrow().input.editor.camera.zoom*100.0)) }}
+            </button></div>
+            <Show when=move || has_selection.get()>
+                <div aria-label="Shape properties" class="flex shrink-0 flex-wrap items-center gap-2 border-b border-longan-800 px-3 py-1.5">
+                    <span class="text-label-sm text-rambutan-400">"Selection"</span>
+                    <button class=BUTTON on:click=move|_|ui.act(BoardAction::EditText)>"Edit text"</button>
+                    <button class=BUTTON on:click=move|_|ui.act(BoardAction::Link)>"Link"</button>
+                </div>
+            </Show>
+            <Dialog open=files_open label="Board files" on_close=Callback::new(move|_|files_open.set(false)) max_width="max-w-xs">
+                <div class="flex flex-col gap-1 p-3">
+                    <h2 class="px-2 py-1 text-label text-rambutan-200">"Board files"</h2>
+                    {BoardAction::FILE_ACTIONS.into_iter().map(|action| view! {
+                        <button class="bruhs-control min-h-control rounded-grape px-2 text-left text-label text-rambutan-200 hover:bg-longan-800"
+                            on:click=move |_| { files_open.set(false); ui.act(action); }>{action.label()}</button>
+                    }).collect_view()}
+                </div>
+            </Dialog>
             {move||{host.changed.track();host.seat(&ui.id.get_value()).and_then(|s|s.borrow().error.clone()).map(|error|view!{<div role="alert" class="flex flex-wrap items-center gap-2 border-b border-lychee-500/30 p-2 text-body-sm text-lychee-300"><span>{error}</span><button class=BUTTON on:click=move|_|ui.act(BoardAction::Save)>"Retry save"</button><button class=BUTTON on:click=move|_|ui.act(BoardAction::SaveCopy)>"Save a copy"</button><button class=BUTTON on:click=move|_|ui.act(BoardAction::ExportJson)>"Export recovery copy"</button></div>})}}
             <div class="relative min-h-0 flex-1 overflow-hidden"><canvas node_ref=ui.canvas tabindex="0" aria-label="Whiteboard canvas. R rectangle, A arrow, T text, F frame, C connect next, Enter edit, Tab next node, arrows move, Command K actions." class="block h-full w-full touch-none outline-none" on:keydown=keydown on:contextmenu=move|event|event.prevent_default() on:pointerdown=move|event:web_sys::PointerEvent|{event.prevent_default();if let Some(canvas)=ui.canvas.get(){let _=canvas.focus();let _=canvas.set_pointer_capture(event.pointer_id());}
     if let Some(point)=position(&event){ui.edit(|input|input.pointer_down(point,event.shift_key(),event.button()==1||event.button()==2));}} on:pointermove=move|event:web_sys::PointerEvent|{if let Some(point)=position(&event){ui.edit(|input|input.pointer_move(point));}} on:pointerup=move|event:web_sys::PointerEvent|{if let Some(point)=position(&event){ui.edit(|input|{input.pointer_up(point,now())?;Ok(())});}

@@ -39,6 +39,16 @@ pub enum BoardAction {
     NewBoard,
 }
 impl BoardAction {
+    pub const FILE_ACTIONS: [Self; 7] = [
+        Self::SaveCopy,
+        Self::Import,
+        Self::ImportMermaid,
+        Self::ExportJson,
+        Self::ExportSvg,
+        Self::ExportPng,
+        Self::ExportMermaid,
+    ];
+
     pub const ALL: [Self; 35] = [
         Self::Undo,
         Self::Redo,

@@ -199,10 +199,13 @@ impl WhiteboardLibrary {
         let kind = dialog.kind;
         let value = dialog.input.value(cx).to_string();
         let link_kind = dialog.link_kind.read(cx).value().to_string();
-        if matches!(kind, DialogKind::Commands) {
+        if matches!(kind, DialogKind::Commands | DialogKind::Files) {
             let query = value.to_lowercase();
             if let Some(action) =
-                BoardCommand::all().find(|a| a.label().to_lowercase().contains(&query))
+                BoardCommand::all().find(|a| {
+                    (!matches!(kind, DialogKind::Files) || matches!(a, BoardCommand::Action(action) if BoardAction::FILE_ACTIONS.contains(action)))
+                        && a.label().to_lowercase().contains(&query)
+                })
             {
                 self.command(action, window, cx);
             }
@@ -251,7 +254,7 @@ impl WhiteboardLibrary {
                     }
                 }
             }
-            DialogKind::Commands => {}
+            DialogKind::Commands | DialogKind::Files => {}
         }
         self.dialog = None;
         if let Some(seat) = self.active() {
@@ -263,6 +266,7 @@ impl WhiteboardLibrary {
         let dialog = self.dialog.as_ref()?;
         let label = match dialog.kind {
             DialogKind::Commands => "Whiteboard commands",
+            DialogKind::Files => "Board files",
             DialogKind::Text => "Shape text",
             DialogKind::Rename => "Board title",
             DialogKind::Connect => "Next node text",
@@ -300,14 +304,17 @@ impl WhiteboardLibrary {
         if matches!(dialog.kind, DialogKind::Link) {
             panel=panel.child("Type: file, thread, task, pr, meeting, person or document. File target: relative/path.rs:10-24.").child(Input::new(&dialog.link_kind).aria_label("Link type"));
         }
-        if matches!(dialog.kind, DialogKind::Commands) {
+        if matches!(dialog.kind, DialogKind::Commands | DialogKind::Files) {
             let query = dialog.input.value(cx).to_lowercase();
             let mut actions = div()
                 .max_h(px(240.0))
                 .overflow_y_scrollbar()
                 .flex()
                 .flex_col();
-            for action in BoardCommand::all().filter(|a| a.label().to_lowercase().contains(&query))
+            for action in BoardCommand::all().filter(|a| {
+                (!matches!(dialog.kind, DialogKind::Files) || matches!(a, BoardCommand::Action(action) if BoardAction::FILE_ACTIONS.contains(action)))
+                    && a.label().to_lowercase().contains(&query)
+            })
             {
                 actions = actions.child(
                     button(
@@ -404,6 +411,11 @@ impl Render for WhiteboardLibrary {
                             .child(self.project.clone()),
                     ),
             )
+            .when(self.active().is_some(), |el| {
+                el.child(button("board-files", "File").activate(cx, |this, w, cx| {
+                    this.show_dialog(DialogKind::Files, "", w, cx)
+                }))
+            })
             .child(
                 button("board-commands", "Commands ⌘K").activate(cx, |this, w, cx| {
                     this.show_dialog(DialogKind::Commands, "", w, cx)
@@ -598,6 +610,8 @@ impl Render for WhiteboardLibrary {
             let input = view.read(cx).input.borrow();
             let tool = input.tool;
             let selection = selection_caption(&input.editor);
+            let selected = !input.editor.selection.is_empty();
+            let zoom = format!("{:.0}%", input.editor.camera.zoom * 100.0);
             let links = selected_links(&input);
             let sources = input
                 .editor
@@ -655,13 +669,12 @@ impl Render for WhiteboardLibrary {
                         .activate(cx, |this, w, cx| this.action(BoardAction::Fit, w, cx)),
                 )
                 .child(
-                    button("board-edit", "Edit text")
-                        .activate(cx, |this, w, cx| this.action(BoardAction::EditText, w, cx)),
+                    button("board-undo", "Undo")
+                        .activate(cx, |this, w, cx| this.action(BoardAction::Undo, w, cx)),
                 )
                 .child(
-                    button("board-connect", "Connect next").activate(cx, |this, w, cx| {
-                        this.action(BoardAction::ConnectNext, w, cx)
-                    }),
+                    button("board-zoom", zoom)
+                        .activate(cx, |this, w, cx| this.action(BoardAction::ResetZoom, w, cx)),
                 )
                 .child(
                     button(
@@ -709,33 +722,65 @@ impl Render for WhiteboardLibrary {
                         })),
                 );
             }
-            body = body
-                .child(toolbar)
-                .when_some(status, |el, (badge, detail)| {
-                    el.child(
-                        div()
-                            .flex()
-                            .flex_wrap()
-                            .items_center()
-                            .gap_1p5()
-                            .p_2()
-                            .text_size(px(12.0))
-                            .child(
-                                div()
-                                    .px(px(6.))
-                                    .py(px(1.5))
-                                    .rounded(px(4.))
-                                    .bg(theme::longan_800())
-                                    .text_xs()
-                                    .text_color(theme::rambutan_200())
-                                    .child(badge),
-                            )
-                            .when_some(detail, |row, d| {
-                                row.child(div().text_color(theme::rambutan_400()).child(d))
-                            }),
-                    )
-                })
-                .child(div().flex_1().min_h_0().child(view));
+            body =
+                body.child(toolbar)
+                    .when(selected, |el| {
+                        el.child(
+                            div()
+                                .flex()
+                                .flex_wrap()
+                                .items_center()
+                                .gap_2()
+                                .px_2()
+                                .py_1()
+                                .child(
+                                    div()
+                                        .text_size(px(12.0))
+                                        .text_color(theme::rambutan_400())
+                                        .child("Selection"),
+                                )
+                                .child(
+                                    button("board-edit", "Edit text")
+                                        .activate(cx, |this, w, cx| {
+                                            this.action(BoardAction::EditText, w, cx)
+                                        }),
+                                )
+                                .child(
+                                    button("board-connect", "Connect next")
+                                        .activate(cx, |this, w, cx| {
+                                            this.action(BoardAction::ConnectNext, w, cx)
+                                        }),
+                                )
+                                .child(button("board-link", "Link").activate(cx, |this, w, cx| {
+                                    this.action(BoardAction::Link, w, cx)
+                                })),
+                        )
+                    })
+                    .when_some(status, |el, (badge, detail)| {
+                        el.child(
+                            div()
+                                .flex()
+                                .flex_wrap()
+                                .items_center()
+                                .gap_1p5()
+                                .p_2()
+                                .text_size(px(12.0))
+                                .child(
+                                    div()
+                                        .px(px(6.))
+                                        .py(px(1.5))
+                                        .rounded(px(4.))
+                                        .bg(theme::longan_800())
+                                        .text_xs()
+                                        .text_color(theme::rambutan_200())
+                                        .child(badge),
+                                )
+                                .when_some(detail, |row, d| {
+                                    row.child(div().text_color(theme::rambutan_400()).child(d))
+                                }),
+                        )
+                    })
+                    .child(div().flex_1().min_h_0().child(view));
             body = body.child(
                 div()
                     .flex()
