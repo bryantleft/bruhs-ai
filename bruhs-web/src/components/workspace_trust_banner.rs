@@ -27,7 +27,7 @@ pub fn WorkspaceTrustBanner(#[prop(into)] project_path: Signal<Option<String>>) 
         };
         spawn_local(async move {
             let result = workspace_trust_status(&path).await;
-            if ticket.with_value(|n| *n) != current {
+            if ticket.try_get_value() != Some(current) {
                 return;
             }
             match result {
