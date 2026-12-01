@@ -2169,61 +2169,7 @@ impl Workspace {
             .gap(px(24.))
             .child(self.settings_card("Notifications", "", self.thread_notification_rows(cx)))
             .child(self.settings_card("Sidebar", "", self.render_settings_sidebar_rows(cx)))
-            .child(self.settings_card(
-                "Confirmations",
-                "",
-                vec![
-                    self.settings_row(
-                        "desktop-settings-row-confirm-unpin",
-                        "Unpin confirmation",
-                        "",
-                        settings_ui::switch(
-                            "settings-confirm-unpin",
-                            self.confirm_thread_unpin,
-                            false,
-                            self.ui_language().text("Unpin confirmation"),
-                            cx,
-                            |this, _, cx| {
-                                this.confirm_thread_unpin = !this.confirm_thread_unpin;
-                                this.persist_and_notify(cx);
-                            },
-                        ),
-                    ),
-                    self.settings_row(
-                        "desktop-settings-row-confirm-archive",
-                        "Archive confirmation",
-                        "",
-                        settings_ui::switch(
-                            "settings-confirm-archive",
-                            self.confirm_thread_archive,
-                            false,
-                            self.ui_language().text("Archive confirmation"),
-                            cx,
-                            |this, _, cx| {
-                                this.confirm_thread_archive = !this.confirm_thread_archive;
-                                this.persist_and_notify(cx);
-                            },
-                        ),
-                    ),
-                    self.settings_row(
-                        "desktop-settings-row-confirm-delete",
-                        "Delete confirmation",
-                        "",
-                        settings_ui::switch(
-                            "settings-confirm-delete",
-                            self.confirm_thread_delete,
-                            false,
-                            self.ui_language().text("Delete confirmation"),
-                            cx,
-                            |this, _, cx| {
-                                this.confirm_thread_delete = !this.confirm_thread_delete;
-                                this.persist_and_notify(cx);
-                            },
-                        ),
-                    ),
-                    self.quit_shortcut_row(cx),
-                ],
-            ))
+            .child(self.settings_card("Keyboard", "", vec![self.quit_shortcut_row(cx)]))
             .child(self.settings_card(
                 "Display",
                 "",
@@ -3031,15 +2977,6 @@ impl Workspace {
         if self.thread_notifications.in_app {
             changed.push("In-app notifications");
         }
-        if self.confirm_thread_archive {
-            changed.push("Archive confirmation");
-        }
-        if self.confirm_thread_unpin {
-            changed.push("Unpin confirmation");
-        }
-        if !self.confirm_thread_delete {
-            changed.push("Delete confirmation");
-        }
         if self.project_list.grouping.mode != Default::default() {
             changed.push("Project grouping");
         }
@@ -3129,9 +3066,6 @@ impl Workspace {
                     this.chat_width = ChatWidth::default();
                     this.stamp_run_prefs_on_threads(cx);
                     this.thread_notifications = Default::default();
-                    this.confirm_thread_archive = false;
-                    this.confirm_thread_unpin = false;
-                    this.confirm_thread_delete = true;
                     this.sidebar_working_section = true;
                     this.project_list.grouping.mode = Default::default();
                     this.editor_id = bruhs_models::logic::editor::DEFAULT_EDITOR_ID.to_string();

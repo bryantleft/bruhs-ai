@@ -1245,7 +1245,7 @@ fn desktop_code_thread_cards_and_settled_fold_should_match_web_sidebar(
     // Pinning clears the settled flag: the card leaves the fold and shows its pin.
     workspace.update_in(cx, |workspace, _window, cx| {
         workspace.select_thread_by_id(&settled_id, cx);
-        workspace.toggle_pin_active(_window, cx);
+        workspace.toggle_pin_active(cx);
         workspace.sidebar_settled_open = false;
         let thread = workspace
             .threads
@@ -3193,7 +3193,6 @@ fn open_thread_menu_by_pointer(cx: &mut gpui::VisualTestContext, thread_id: &str
 fn settings_restores_an_archived_thread_and_draft_after_restart(cx: &mut gpui::TestAppContext) {
     let (workspace, cx, id, _) = thread_menu_workspace(cx);
     workspace.update_in(cx, |workspace, window, cx| {
-        workspace.confirm_thread_archive = true;
         let chat = workspace.active_thread().unwrap().chat.clone();
         chat.update(cx, |chat, cx| {
             chat.set_composer_draft("Unsent thought".into(), window, cx)
@@ -3202,20 +3201,9 @@ fn settings_restores_an_archived_thread_and_draft_after_restart(cx: &mut gpui::T
     open_thread_menu_by_pointer(cx, &id);
     click_debug_selector(cx, "desktop-thread-menu-archive");
     cx.run_until_parked();
-    click_prompt_button(cx, 0);
-    cx.run_until_parked();
-    workspace.update_in(cx, |workspace, _, _| {
-        assert!(workspace.archived_threads.is_empty())
-    });
-    open_thread_menu_by_pointer(cx, &id);
-    click_debug_selector(cx, "desktop-thread-menu-archive");
-    cx.run_until_parked();
-    click_prompt_button(cx, 1);
-    cx.run_until_parked();
     workspace.update_in(cx, |workspace, window, cx| {
         let bytes = serde_json::to_vec(&workspace.snapshot(cx)).unwrap();
         let saved = super::decode_desktop_state(&bytes).unwrap();
-        assert_eq!(saved.confirm_thread_archive, Some(true));
         assert!(saved.threads.iter().all(|thread| thread.id != id));
         assert_eq!(saved.archived_threads.len(), 1);
         workspace.archived_threads = saved

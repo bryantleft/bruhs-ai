@@ -176,10 +176,16 @@ mod tests {
         cx: &mut gpui::TestAppContext,
     ) {
         let (ws, cx, id, _) = thread_menu_workspace(cx);
-        ws.update_in(cx,|ws,window,cx| {
-            ws.confirm_thread_delete=false;
-            ws.desktop_task_links.insert(id.clone(),[("weekly".into(),"Weekly review".into())].into());
-            ws.request_thread_delete(&id,window,cx);
+        ws.update_in(cx, |ws, window, cx| {
+            ws.desktop_task_links.insert(
+                id.clone(),
+                [("weekly".into(), "Weekly review".into())].into(),
+            );
+            ws.request_thread_delete(&id, window, cx);
+        });
+        super::super::tests::click_prompt_button(cx, 1);
+        cx.run_until_parked();
+        ws.update_in(cx,|ws,_,cx| {
             assert!(ws.threads.iter().any(|thread|thread.id==id));
             let panel=ws.reactive_automations.read(cx);
             assert!(matches!(panel.sent_for_test().last(), Some(bruhs_models::reactive::ReactiveCommand::DeleteTaskThread {thread_id,linked_tasks})

@@ -1080,9 +1080,6 @@ struct PersistedWorkspaceState {
     device_preferences: device_settings::DevicePreferences,
     #[serde(skip_serializing_if = "Option::is_none")]
     thread_notifications: Option<thread_notifications::NotificationSettings>,
-    confirm_thread_archive: Option<bool>,
-    confirm_thread_unpin: Option<bool>,
-    confirm_thread_delete: Option<bool>,
     #[serde(default)]
     quit_mode: quit_shortcut::Mode,
     /// Missing means update checks are on (web `bruhs.updateChecks`).
@@ -1686,9 +1683,6 @@ pub struct Workspace {
     simlock_label_input: Entity<InputState>,
     simlock_origin_input: Entity<InputState>,
     thread_notifications: thread_notifications::NotificationSettings,
-    confirm_thread_archive: bool,
-    confirm_thread_unpin: bool,
-    confirm_thread_delete: bool,
     quit_gesture: quit_shortcut::Gesture,
     voice_press: Option<voice_shortcut::Press>,
     title_instructions: String,
@@ -2989,22 +2983,10 @@ impl Workspace {
                 .as_ref()
                 .and_then(|state| state.thread_notifications)
                 .unwrap_or_default(),
-            confirm_thread_archive: persisted
-                .as_ref()
-                .and_then(|state| state.confirm_thread_archive)
-                .unwrap_or(false),
-            confirm_thread_unpin: persisted
-                .as_ref()
-                .and_then(|p| p.confirm_thread_unpin)
-                .unwrap_or(false),
             voice_press: None,
             quit_gesture: quit_shortcut::Gesture::new(
                 persisted.as_ref().map(|p| p.quit_mode).unwrap_or_default(),
             ),
-            confirm_thread_delete: persisted
-                .as_ref()
-                .and_then(|p| p.confirm_thread_delete)
-                .unwrap_or(true),
             labs_sidebar: persisted
                 .as_ref()
                 .map(|s| s.labs_sidebar.clone())

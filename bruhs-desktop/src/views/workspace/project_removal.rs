@@ -385,7 +385,6 @@ mod tests {
         win.simulate_resize(gpui::size(px(1040.), px(820.)));
         let (archived, keep) = ws.update_in(win, |ws, w, cx| {
             ws.cleanup_deleted_worktrees = true;
-            ws.confirm_thread_archive = false;
             let new =
                 |ws: &mut Workspace, p: &str, w: &mut Window, cx: &mut Context<'_, Workspace>| {
                     ws.create_project_thread(
@@ -403,7 +402,7 @@ mod tests {
                 chat.worktree_path = Some(managed.to_str().unwrap().into());
                 chat.project_settings_root = Some(local.clone());
             });
-            ws.request_thread_archive(&archived, w, cx);
+            ws.archive_thread(&archived, cx);
             new(ws, &local, w, cx);
             let keep = new(ws, &review, w, cx);
             ws.project_list.set_title(&local, Some("My editor"));

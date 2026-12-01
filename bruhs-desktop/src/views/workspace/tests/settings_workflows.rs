@@ -170,7 +170,7 @@ fn scheduled_task_link_opens_its_saved_thread_with_an_empty_recent_history(
 }
 
 #[gpui::test]
-fn scheduled_thread_delete_uses_the_preference_and_returns_to_settings_after_success(
+fn scheduled_thread_delete_requires_confirmation_and_returns_to_settings_after_success(
     cx: &mut gpui::TestAppContext,
 ) {
     use bruhs_models::{
@@ -227,15 +227,6 @@ fn scheduled_thread_delete_uses_the_preference_and_returns_to_settings_after_suc
     cx.run_until_parked();
     panel.read_with(cx, |p, _| {
         assert_eq!(p.sent_for_test(), std::slice::from_ref(&expected))
-    });
-    workspace.update_in(cx, |w, _, cx| {
-        w.confirm_thread_delete = false;
-        cx.notify();
-    });
-    click_debug_selector(cx, "task-thread-actions");
-    click_debug_selector(cx, "task-thread-delete");
-    panel.read_with(cx, |p, _| {
-        assert_eq!(p.sent_for_test(), &[expected.clone(), expected])
     });
     panel.update(cx, |p, cx| p.answer_last_for_test(Default::default(), cx));
     cx.run_until_parked();

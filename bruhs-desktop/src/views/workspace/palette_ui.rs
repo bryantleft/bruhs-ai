@@ -435,7 +435,7 @@ impl Workspace {
             "open-in-editor" => {
                 self.open_project_in_editor_action(&OpenProjectInEditor, window, cx);
             }
-            "pin-thread" => self.toggle_pin_active(window, cx),
+            "pin-thread" => self.toggle_pin_active(cx),
             "settle-thread" => self.toggle_settle_active(cx),
             "copy-thread-link" => self.copy_active_thread_link(cx),
             "copy-prompt-link" => self.copy_active_prompt_link(false, window, cx),

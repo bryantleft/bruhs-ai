@@ -76,43 +76,7 @@ impl ArchivedThread {
 }
 
 impl Workspace {
-    pub(super) fn request_thread_archive(
-        &mut self,
-        id: &str,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        let Some(thread) = self.threads.iter().find(|t| t.id == id) else {
-            return;
-        };
-        let chat = thread.chat.read(cx);
-        if chat.is_streaming {
-            return;
-        }
-        if !self.confirm_thread_archive {
-            self.archive_thread(id, cx);
-            return;
-        }
-        let answer = window.prompt(
-            PromptLevel::Info,
-            &bruhs_models::logic::sidebar::thread_archive_question(&chat.thread_title),
-            Some(bruhs_models::logic::sidebar::THREAD_ARCHIVE_DETAIL),
-            &[
-                PromptButton::Cancel("Cancel".into()),
-                PromptButton::Ok("Archive".into()),
-            ],
-            cx,
-        );
-        let id = id.to_owned();
-        cx.spawn(async move |this, cx| {
-            if answer.await == Ok(1) {
-                let _ = this.update(cx, |this, cx| this.archive_thread(&id, cx));
-            }
-        })
-        .detach();
-    }
-
-    fn archive_thread(&mut self, id: &str, cx: &mut Context<'_, Self>) {
+    pub(super) fn archive_thread(&mut self, id: &str, cx: &mut Context<'_, Self>) {
         let Some(index) = self
             .threads
             .iter()
@@ -189,10 +153,6 @@ impl Workspace {
         let Some(index) = self.archived_threads.iter().position(|t| t.id() == id) else {
             return;
         };
-        if !self.confirm_thread_delete {
-            self.delete_archive(id, cx);
-            return;
-        }
         let title = match &self.archived_threads[index] {
             ArchivedThread::Live(t, _) => &t.chat.read(cx).thread_title,
             ArchivedThread::Stored(r) => &r.thread.title,
@@ -353,7 +313,6 @@ mod tests {
         workspace.update_in(cx, |w, window, cx| {
             w.archive_thread(&first, cx);
             w.archive_thread(&second, cx);
-            w.confirm_thread_delete = true;
             w.request_archived_delete(&first, window, cx);
         });
         super::super::tests::click_prompt_button(cx, 0);

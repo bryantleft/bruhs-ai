@@ -1040,10 +1040,6 @@ impl Workspace {
                 let panel = self.reactive_automations.clone();
                 let id = thread_id.clone();
                 let linked = tasks.keys().cloned().collect();
-                if !self.confirm_thread_delete {
-                    panel.update(cx, |panel, cx| panel.delete_task_thread(id, linked, cx));
-                    return;
-                }
                 let mut names = tasks.values();
                 let detail = match (names.next(), names.next()) {
                     (None, _) => "This deletes the thread and its chat history.".into(),

@@ -624,8 +624,8 @@ impl ThreadMenuItem {
 /// click, not from when the menu opened.
 fn thread_menu_action(entry: ThreadMenuEntry) -> ThreadMenuAction {
     match entry {
-        ThreadMenuEntry::Pin { .. } => menu_action(|this, id, window, cx| {
-            this.request_thread_pin(id, window, cx);
+        ThreadMenuEntry::Pin { .. } => menu_action(|this, id, _, cx| {
+            this.toggle_pinned_by_id(id, cx);
         }),
         ThreadMenuEntry::Settle { .. } => menu_action(|this, id, _window, cx| {
             this.toggle_settled_by_id(id, cx);
@@ -656,7 +656,7 @@ fn thread_menu_action(entry: ThreadMenuEntry) -> ThreadMenuAction {
             menu_action(|this, _id, window, cx| this.discard_active_draft(window, cx))
         }
         ThreadMenuEntry::Archive { .. } => {
-            menu_action(|this, id, window, cx| this.request_thread_archive(id, window, cx))
+            menu_action(|this, id, _, cx| this.archive_thread(id, cx))
         }
         ThreadMenuEntry::Delete => {
             menu_action(|this, id, window, cx| this.request_thread_delete(id, window, cx))

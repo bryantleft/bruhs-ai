@@ -1001,10 +1001,6 @@ impl Workspace {
                 return;
             }
         }
-        if !self.confirm_thread_delete {
-            self.delete_thread_by_id(id, cx);
-            return;
-        }
         let answer = window.prompt(
             gpui::PromptLevel::Warning,
             &bruhs_models::logic::sidebar::thread_delete_question(&title),
@@ -1019,43 +1015,6 @@ impl Workspace {
         cx.spawn(async move |this, cx| {
             if answer.await == Ok(1) {
                 let _ = this.update(cx, |this, cx| this.delete_thread_by_id(&id, cx));
-            }
-        })
-        .detach();
-    }
-
-    pub(super) fn request_thread_pin(
-        &mut self,
-        id: &str,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        let Some(thread) = self.threads.iter().find(|t| t.id == id) else {
-            return;
-        };
-        if !thread.pinned || !self.confirm_thread_unpin {
-            self.toggle_pinned_by_id(id, cx);
-            return;
-        }
-        let title = thread.chat.read(cx).thread_title.clone();
-        let answer = window.prompt(
-            gpui::PromptLevel::Info,
-            &format!("Unpin “{title}”?"),
-            None,
-            &[
-                gpui::PromptButton::Cancel("Cancel".into()),
-                gpui::PromptButton::Ok("Unpin".into()),
-            ],
-            cx,
-        );
-        let id = id.to_owned();
-        cx.spawn(async move |this, cx| {
-            if answer.await == Ok(1) {
-                let _ = this.update(cx, |this, cx| {
-                    if this.threads.iter().any(|t| t.id == id && t.pinned) {
-                        this.toggle_pinned_by_id(&id, cx);
-                    }
-                });
             }
         })
         .detach();
@@ -1367,9 +1326,9 @@ impl Workspace {
         cx.notify();
     }
 
-    pub(super) fn toggle_pin_active(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+    pub(super) fn toggle_pin_active(&mut self, cx: &mut Context<'_, Self>) {
         if let Some(id) = self.active_thread_id.clone() {
-            self.request_thread_pin(&id, window, cx);
+            self.toggle_pinned_by_id(&id, cx);
         }
     }
 
@@ -1517,10 +1476,10 @@ impl Workspace {
     pub(super) fn pin_thread(
         &mut self,
         _: &PinThread,
-        window: &mut Window,
+        _window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        self.toggle_pin_active(window, cx);
+        self.toggle_pin_active(cx);
     }
 
     pub(super) fn settle_thread(
