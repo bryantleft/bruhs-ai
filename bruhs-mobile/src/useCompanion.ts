@@ -404,7 +404,7 @@ export function useCompanion() {
     setProblem('');
     void refresh();
   }, [refresh]);
-  const showText = (next: TextPageRequest | null): void => {
+  const showText = useCallback((next: TextPageRequest | null): void => {
     epoch.current++;
     readAbort.current?.abort();
     current.current.textSelection = next;
@@ -412,7 +412,7 @@ export function useCompanion() {
     setTextPage(null);
     setProblem('');
     void refresh();
-  };
+  }, [refresh]);
   const setOffset = (offset: number): void => {
     epoch.current++;
     readAbort.current?.abort();

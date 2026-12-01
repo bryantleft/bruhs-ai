@@ -1,4 +1,4 @@
-import { type ReactNode, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { memo, type ReactNode, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -19,7 +19,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useFonts } from 'expo-font';
 import { useCompanion } from './src/useCompanion';
 import { useLinkedDraftTarget } from './src/useLinkedDraftTarget';
-import { type Pairing, type Task, parsePairing, running } from './src/domain';
+import { type Pairing, type Task, type ThreadSnapshot, parsePairing, running } from './src/domain';
 import { type LinkedPrompt, parseIncomingPromptLink, parsePromptFragment, pullRequestUrl } from './src/promptLink';
 import { ephemeralStorage } from './src/storage';
 import { Button, Field, Notice, PageNotices, PageScroll, StateBadge } from './src/components';
@@ -619,6 +619,55 @@ function WorkList({ model, onChooseConversation }: Readonly<{
   );
 }
 
+const ThreadMessages = memo(function ThreadMessages({
+  messages,
+  showText,
+}: Readonly<{ messages?: ThreadSnapshot['messages']; showText: Companion['showText'] }>) {
+  if (!messages?.length) return null;
+  const encoder = new TextEncoder();
+  return messages.map((message) => (
+    <View key={`${message.index}:${message.reference}`} style={s.transcript}>
+      <Text style={s.label}>
+        {message.role === 'user'
+          ? 'YOU'
+          : message.streaming
+            ? 'AGENT · LIVE'
+            : message.role.toUpperCase()}
+      </Text>
+      <Text selectable style={s.text}>
+        {message.text}
+      </Text>
+      {message.byte_offset || message.full_bytes > encoder.encode(message.text).byteLength ? (
+        <Button
+          quiet
+          onPress={() =>
+            showText({
+              kind: 'message',
+              offset: 0,
+              message: { index: message.index, reference: message.reference },
+            })
+          }
+        >
+          Read full message
+        </Button>
+      ) : null}
+    </View>
+  ));
+});
+
+const TaskMessages = memo(function TaskMessages({
+  messages,
+}: Readonly<{ messages?: Task['messages'] }>) {
+  return messages?.map((message, index) => (
+    <View key={`${index}:${message.at}`} style={s.transcript}>
+      <Text style={s.label}>{message.role === 'user' ? 'YOU' : 'AGENT'}</Text>
+      <Text selectable style={s.text}>
+        {message.text}
+      </Text>
+    </View>
+  ));
+});
+
 function WorkDetail({ model, promptReview }: Readonly<{ model: Companion; promptReview: ReactNode }>) {
   const scroll = useRef<ScrollViewInstance>(null),
     composer = useRef<TextInputInstance>(null),
@@ -866,44 +915,11 @@ function WorkDetail({ model, promptReview }: Readonly<{ model: Companion; prompt
             </Notice>
           ) : null}
           {task?.error ? <Notice error>{task.error}</Notice> : null}
-          {desktop
-            ? thread?.messages.map((message) => (
-                <View key={`${message.index}:${message.reference}`} style={s.transcript}>
-                  <Text style={s.label}>
-                    {message.role === 'user'
-                      ? 'YOU'
-                      : message.streaming
-                        ? 'AGENT · LIVE'
-                        : message.role.toUpperCase()}
-                  </Text>
-                  <Text selectable style={s.text}>
-                    {message.text}
-                  </Text>
-                  {message.byte_offset ||
-                  message.full_bytes > new TextEncoder().encode(message.text).byteLength ? (
-                    <Button
-                      quiet
-                      onPress={() =>
-                        model.showText({
-                          kind: 'message',
-                          offset: 0,
-                          message: { index: message.index, reference: message.reference },
-                        })
-                      }
-                    >
-                      Read full message
-                    </Button>
-                  ) : null}
-                </View>
-              ))
-            : task?.messages.map((message, index) => (
-                <View key={`${index}:${message.at}`} style={s.transcript}>
-                  <Text style={s.label}>{message.role === 'user' ? 'YOU' : 'AGENT'}</Text>
-                  <Text selectable style={s.text}>
-                    {message.text}
-                  </Text>
-                </View>
-              ))}
+          {desktop ? (
+            <ThreadMessages messages={thread?.messages} showText={model.showText} />
+          ) : (
+            <TaskMessages messages={task?.messages} />
+          )}
           {task?.live_output ? (
             <View style={s.transcript}>
               <Text style={s.label}>AGENT · LIVE</Text>
