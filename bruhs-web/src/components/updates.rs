@@ -178,6 +178,36 @@ pub fn SidebarUpdateButton() -> impl IntoView {
 fn UpdateConfirmDialog() -> impl IntoView {
     let updates = Updates::get();
     let report = Memo::new(move |_| updates.report.get());
+    let excluded = RwSignal::new(std::collections::HashSet::new());
+    Effect::new(move |_| {
+        if !updates.confirm_open.get() {
+            excluded.update(|excluded| excluded.clear());
+        }
+    });
+    let selected = Memo::new(move |_| {
+        report.with(|report| {
+            report.as_ref().map_or_else(Vec::new, |report| {
+                excluded.with(|excluded| {
+                    report
+                        .updatable_providers()
+                        .into_iter()
+                        .filter(|provider| !excluded.contains(provider))
+                        .collect()
+                })
+            })
+        })
+    });
+    let action = move || {
+        selected.with(|providers| {
+            bruhs_models::updates::selected_update_label(
+                providers.len(),
+                providers
+                    .first()
+                    .map(|provider| provider_cli_label(*provider)),
+                false,
+            )
+        })
+    };
     view! {
         <Dialog
             open=Signal::derive(move || updates.confirm_open.get())
@@ -189,13 +219,9 @@ fn UpdateConfirmDialog() -> impl IntoView {
                 let providers = report.updatable_providers();
                 let targets = providers.iter().filter_map(|p| report.provider(*p)).collect::<Vec<_>>();
                 let no_targets = targets.is_empty();
-                let action = match targets.len() {
-                    1 => "Update provider".to_string(),
-                    count => format!("Update {count} providers"),
-                };
                 let skipped = report.skipped_providers();
                 let skipped_count = skipped.len();
-                let rows = targets.into_iter().map(update_confirm_provider_row).collect_view();
+                let rows = targets.into_iter().map(|update| update_confirm_provider_row(update, excluded)).collect_view();
                 let app_label = report.app.release.as_ref().map_or_else(
                     || "Bruhs".to_string(),
                     |release| format!("Bruhs v{}", release.current_version),
@@ -237,7 +263,7 @@ fn UpdateConfirmDialog() -> impl IntoView {
                         </div>
                         <ul class="divide-y divide-rambutan-100/10 overflow-hidden rounded-grape border border-rambutan-100/10 bg-longan-900">
                             <li class="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 text-label text-rambutan-100">
-                                <span class="inline-flex items-center gap-2">
+                                <span class="inline-flex items-center gap-2" class:pl-9=!no_targets>
                                     <img src="/bruhs.svg" alt="" width="16" height="16" class="size-4 shrink-0" />
                                     {app_label}
                                 </span>
@@ -270,9 +296,16 @@ fn UpdateConfirmDialog() -> impl IntoView {
                             {(!no_targets).then(|| view! {
                                 <Button
                                     variant=ButtonVariant::Primary
+                                    disabled=Signal::derive(move || selected.with(Vec::is_empty))
                                     on_click=Callback::new(move |_| {
+                                        let providers = selected.get_untracked();
+                                        if providers.is_empty() {
+                                            return;
+                                        }
                                         updates.confirm_open.set(false);
-                                        updates.update_all();
+                                        for provider in providers {
+                                            updates.update(provider);
+                                        }
                                     })
                                 >
                                     {action}
@@ -286,9 +319,13 @@ fn UpdateConfirmDialog() -> impl IntoView {
     }
 }
 
-fn update_confirm_provider_row(update: &ProviderUpdate) -> impl IntoView {
-    const HEADER: &str = "flex items-center gap-2 px-3 py-2.5 text-label text-rambutan-100";
-    let name = provider_cli_label(update.provider);
+fn update_confirm_provider_row(
+    update: &ProviderUpdate,
+    excluded: RwSignal<std::collections::HashSet<AgentProvider>>,
+) -> impl IntoView {
+    const HEADER: &str = "flex items-center gap-2 pl-12 pr-3 py-2.5 text-label text-rambutan-100";
+    let provider = update.provider;
+    let name = provider_cli_label(provider);
     let installed = update.installed.clone().unwrap_or_default();
     let latest = update.latest.clone().unwrap_or_default();
     let disclosure_label = format!("{name} update command, {installed} to {latest}");
@@ -302,7 +339,20 @@ fn update_confirm_provider_row(update: &ProviderUpdate) -> impl IntoView {
         </span>
     };
     view! {
-        <li>
+        <li class="relative">
+            <div class="absolute left-3 top-2 z-10">
+                <crate::ui::Checkbox
+                    label=format!("Include {name} update")
+                    checked=Signal::derive(move || excluded.with(|excluded| !excluded.contains(&provider)))
+                    on_change=Callback::new(move |checked| excluded.update(|excluded| {
+                        if checked {
+                            excluded.remove(&provider);
+                        } else {
+                            excluded.insert(provider);
+                        }
+                    }))
+                />
+            </div>
             {if let Some(command) = update.command_line() {
                 view! {
                     <details class="group">
@@ -314,7 +364,7 @@ fn update_confirm_provider_row(update: &ProviderUpdate) -> impl IntoView {
                             {header}
                             <Icon name="chevron-right" size=12 class="shrink-0 text-rambutan-400 group-open:rotate-90" />
                         </summary>
-                        <code class="block select-text whitespace-pre-wrap py-2 pl-9 pr-3 text-code-sm text-rambutan-200 [overflow-wrap:anywhere]">
+                        <code class="block select-text whitespace-pre-wrap py-2 pl-[4.5rem] pr-3 text-code-sm text-rambutan-200 [overflow-wrap:anywhere]">
                             {command}
                         </code>
                     </details>

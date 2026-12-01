@@ -22,6 +22,8 @@ and [bruhs.ai/changelog](https://bruhs.ai/changelog) shows the same entries.
 
 ### Changed
 
+- Select the updates you want in the Updates dialog. Its main button names the selected updates and shows when Bruhs will restart.
+
 - The Updates dialog groups Bruhs and provider updates in one list, with Bruhs first.
 
 - Usage has live Cost and Tokens views with date and provider filters, token-type breakdowns, and model details on desktop and web.
