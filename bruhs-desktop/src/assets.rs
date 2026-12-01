@@ -138,6 +138,9 @@ impl AssetSource for DesktopAssets {
             "logos/antigravity.svg" => Ok(Some(Cow::Borrowed(include_bytes!(
                 "../../bruhs-web/logos/antigravity.svg"
             )))),
+            "logos/google.svg" => Ok(Some(Cow::Borrowed(include_bytes!(
+                "../../bruhs-web/logos/google.svg"
+            )))),
             "logos/grok.svg" => Ok(Some(Cow::Borrowed(include_bytes!(
                 "../../bruhs-web/logos/grok.svg"
             )))),
@@ -164,6 +167,7 @@ impl AssetSource for DesktopAssets {
                 "antigravity.svg".into(),
                 "antigravity-color.svg".into(),
                 "grok.svg".into(),
+                "google.svg".into(),
                 "opencode.svg".into(),
                 "vercel.svg".into(),
             ]),

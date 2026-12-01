@@ -5,7 +5,8 @@ use crate::views::model_browser::{self, Browser, Favorites, FAVORITES};
 use bruhs_models::delivery::writer_catalog::WriterCatalog;
 use bruhs_models::logic::cli_login::{CliSetup, CliSetupStep, CODEX_SIGNED_OUT_LINE};
 use bruhs_models::runtime_models::{
-    highlighted_id, listed_models, listing_error_line, reanchor_highlight, replace_listing,
+    cursor_effort_groups, highlighted_id, listed_models, listing_error_line, model_variant_label,
+    order_cursor_efforts, reanchor_highlight, replace_listing, third_party_model_maker,
     ModelChoice, RuntimeModels,
 };
 use bruhs_ui::press::on_press_view;
@@ -303,7 +304,11 @@ impl ChatView {
         let mut models = self.available_picker_models();
         if !self.model_picker_open || !query.trim().is_empty() {
             return PickerModels {
-                rows: rank_model_matches(&models, &query, &self.favorite_models),
+                rows: order_cursor_efforts(rank_model_matches(
+                    &models,
+                    &query,
+                    &self.favorite_models,
+                )),
                 older: None,
             };
         }
@@ -311,7 +316,7 @@ impl ChatView {
         models.retain(|m| browser.includes(&m.id, &self.favorite_models));
         if browser.active == FAVORITES {
             return PickerModels {
-                rows: models,
+                rows: order_cursor_efforts(models),
                 older: None,
             };
         }
@@ -337,9 +342,20 @@ impl ChatView {
             rows.extend(older);
         }
         PickerModels {
-            rows,
+            rows: order_cursor_efforts(rows),
             older: expanded,
         }
+    }
+
+    fn visual_picker_row(models: &[ModelChoice], index: usize) -> usize {
+        let groups = cursor_effort_groups(models);
+        if index >= models.len() {
+            return groups.len() + index - models.len();
+        }
+        groups
+            .iter()
+            .position(|group| group.contains(&index))
+            .unwrap_or(index)
     }
 
     pub(super) fn model_picker_matches(&self, cx: &App) -> Vec<ModelChoice> {
@@ -359,7 +375,10 @@ impl ChatView {
         };
         self.model_picker_show_highlight = true;
         self.model_picker_scroll
-            .scroll_to_item(self.model_picker_index);
+            .scroll_to_item(Self::visual_picker_row(
+                &self.model_picker_matches(cx),
+                self.model_picker_index,
+            ));
         self.model_picker_query
             .update(cx, |input, cx| input.focus(window, cx));
         cx.notify();
@@ -503,7 +522,10 @@ impl ChatView {
             )
         };
         self.model_picker_scroll
-            .scroll_to_item(self.model_picker_index);
+            .scroll_to_item(Self::visual_picker_row(
+                &picker.rows,
+                self.model_picker_index,
+            ));
     }
 
     pub(in crate::views) fn replace_picker_favorites(
@@ -599,7 +621,10 @@ impl ChatView {
                     };
                     self.model_picker_show_highlight = true;
                     self.model_picker_scroll
-                        .scroll_to_item(self.model_picker_index);
+                        .scroll_to_item(Self::visual_picker_row(
+                            &picker.rows,
+                            self.model_picker_index,
+                        ));
                     cx.notify();
                 }
                 true
@@ -681,12 +706,83 @@ impl ChatView {
             .or_else(|| custom.as_deref().map(AgentProvider::for_model))
             .or_else(|| browse.then(|| browser.active.parse().ok()).flatten())
             .unwrap_or_else(|| AgentProvider::for_model(&self.model_id));
-        let selected_row = highlighted;
+        let selected_row = Self::visual_picker_row(&matches, highlighted);
         let scroll = self.model_picker_scroll.clone();
         let previous_viewport = scroll.bounds().size;
         let view_id = cx.entity_id();
         let mut rows: Vec<AnyElement> = Vec::new();
-        for (index, model) in matches.iter().enumerate() {
+        for group in cursor_effort_groups(&matches) {
+            let index = group
+                .iter()
+                .copied()
+                .find(|index| self.model_picker_show_highlight && *index == highlighted)
+                .or_else(|| {
+                    group
+                        .iter()
+                        .copied()
+                        .find(|index| matches[*index].id == self.model_id)
+                })
+                .unwrap_or(group[0]);
+            let model = &matches[index];
+            let consolidated = group.len() > 1;
+            let variants = consolidated.then(|| {
+                let mut switches = div().flex().flex_wrap().items_center().gap_1();
+                for member in group {
+                    let choice = &matches[member];
+                    let (name, effort) = model_variant_label(&choice.id, &choice.label);
+                    let effort = effort.unwrap_or_default();
+                    let id = choice.id.clone();
+                    let selected = id == self.model_id;
+                    let highlighted = self.model_picker_show_highlight && member == highlighted;
+                    let button = bruhs_ui::press::focusable_control(
+                        div()
+                            .id(("cursor-effort", element_key(&id)))
+                            .px_1()
+                            .py(px(2.))
+                            .rounded(px(3.))
+                            .text_size(px(MODEL_PICKER_ROW_TEXT_SIZE_PX))
+                            .text_color(theme::rambutan_100())
+                            .bg(if selected || highlighted {
+                                theme::longan_700()
+                            } else {
+                                theme::longan_900()
+                            })
+                            .hover(|el| el.bg(theme::longan_700()))
+                            .child(effort)
+                            .aria_selected(selected)
+                            .on_mouse_move(cx.listener(move |this, _: &MouseMoveEvent, _, cx| {
+                                cx.stop_propagation();
+                                if this.model_picker_index != member
+                                    || !this.model_picker_show_highlight
+                                {
+                                    this.model_picker_index = member;
+                                    this.model_picker_show_highlight = true;
+                                    cx.notify();
+                                }
+                            })),
+                        Role::ListBoxOption,
+                        format!("{name}, {effort}"),
+                        bruhs_ui::press::Interactivity::Enabled,
+                    );
+                    switches =
+                        switches.child(on_press_view(button, cx, move |this, window, cx| {
+                            this.select_model_from_picker(id.clone(), window, cx);
+                        }));
+                }
+                switches
+            });
+            let (label, effort) = model_variant_label(&model.id, &model.label);
+            let label = label.to_owned();
+            let effort = effort.filter(|_| !consolidated);
+            let accessible_label = match effort {
+                Some(effort) => format!("Select model {label}, {effort}"),
+                None => format!("Select model {label}"),
+            };
+            let runtime = provider_label(model.provider);
+            let description = third_party_model_maker(&model.id, &model.label).map_or_else(
+                || runtime.to_owned(),
+                |maker| format!("{} via {runtime}", maker.label()),
+            );
             let is_current = self.model_id == model.id;
             let is_highlighted = self.model_picker_show_highlight && index == highlighted;
             let key = element_key(&model.id);
@@ -717,7 +813,10 @@ impl ChatView {
                     .debug_selector(move || format!("desktop-model-picker-option-{key}"))
                     .group(row_group)
                     .flex_shrink_0()
-                    .h(px(MODEL_PICKER_ROW_HEIGHT_PX))
+                    .when(consolidated, |el| {
+                        el.min_h(px(MODEL_PICKER_ROW_HEIGHT_PX)).py_1()
+                    })
+                    .when(!consolidated, |el| el.h(px(MODEL_PICKER_ROW_HEIGHT_PX)))
                     .px_2()
                     .rounded(px(6.))
                     .flex()
@@ -725,9 +824,13 @@ impl ChatView {
                     .gap_2()
                     .when(is_highlighted, |el| el.bg(theme::longan_800()))
                     .tab_index(0)
-                    .role(Role::ListBoxOption)
-                    .aria_label(format!("Select model {}", model.label))
-                    .aria_description(provider_label(model.provider))
+                    .role(if consolidated {
+                        Role::Group
+                    } else {
+                        Role::ListBoxOption
+                    })
+                    .aria_label(accessible_label)
+                    .aria_description(description)
                     .aria_selected(is_current)
                     .border_1()
                     .border_color(gpui::hsla(0.0, 0.0, 0.0, 0.0))
@@ -746,8 +849,9 @@ impl ChatView {
                             this.select_model_from_picker(model_id.clone(), window, cx);
                         })
                     })
-                    .child(model_browser::picker_provider_mark(
-                        model.provider,
+                    .child(model_browser::picker_model_mark(
+                        &model.id,
+                        &model.label,
                         self.model_accent(&model.id),
                         16.,
                     ))
@@ -764,8 +868,21 @@ impl ChatView {
                                     .truncate()
                                     .text_size(px(MODEL_PICKER_LABEL_TEXT_SIZE_PX))
                                     .text_color(theme::rambutan_100())
-                                    .child(model.label.clone()),
+                                    .child(label),
                             )
+                            .when_some(variants, |el, variants| el.child(variants))
+                            .when_some(effort, |el, effort| {
+                                el.child(
+                                    div()
+                                        .flex_none()
+                                        .rounded(px(3.))
+                                        .px_1()
+                                        .bg(theme::longan_800())
+                                        .text_size(px(MODEL_PICKER_ROW_TEXT_SIZE_PX))
+                                        .text_color(theme::rambutan_300())
+                                        .child(effort),
+                                )
+                            })
                             .when(is_current, |el| {
                                 el.child(
                                     svg()
@@ -821,8 +938,9 @@ impl ChatView {
                             this.select_model_from_picker(id_click.clone(), window, cx);
                         })
                     })
-                    .child(model_browser::picker_provider_mark(
-                        AgentProvider::for_model(id),
+                    .child(model_browser::picker_model_mark(
+                        id,
+                        "",
                         self.model_accent(id),
                         16.,
                     ))
@@ -1260,8 +1378,9 @@ impl ChatView {
             .flex_none()
             .overflow_hidden()
             .debug_selector(|| format!("desktop-chat-provider-logo-{provider}"))
-            .child(model_browser::picker_provider_mark(
-                provider,
+            .child(model_browser::picker_model_mark(
+                &self.model_id,
+                "",
                 self.model_accent(&self.model_id),
                 assets::PROVIDER_LOGO_SIZE_PX,
             ))

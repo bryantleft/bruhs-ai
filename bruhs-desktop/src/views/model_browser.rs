@@ -2,6 +2,7 @@
 use super::workspace::{accent_dot, provider_label};
 use crate::{assets, theme};
 use bruhs_models::agent::AgentProvider;
+use bruhs_models::runtime_models::third_party_model_maker;
 use bruhs_ui::press::{focusable_control, on_press, Interactivity};
 use bruhs_ui::zoom::px;
 use gpui::prelude::*;
@@ -231,6 +232,43 @@ impl Browser {
             .children(buttons)
             .into_any_element()
     }
+}
+
+pub(super) fn picker_model_mark(
+    id: &str,
+    label: &str,
+    accent: Option<u32>,
+    size: f32,
+) -> AnyElement {
+    let provider = AgentProvider::for_model(id);
+    let Some(maker) = third_party_model_maker(id, label) else {
+        return picker_provider_mark(provider, accent, size);
+    };
+    let badge = size * 0.625;
+    div()
+        .relative()
+        .size(px(size))
+        .flex_none()
+        .child(
+            svg()
+                .path(maker.logo_path().trim_start_matches('/'))
+                .size(px(size * 0.8))
+                .text_color(theme::rambutan_300()),
+        )
+        .child(
+            div()
+                .absolute()
+                .bottom_0()
+                .right_0()
+                .size(px(badge))
+                .rounded_full()
+                .bg(theme::longan_950())
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(picker_provider_mark(provider, None, badge - 2.)),
+        )
+        .into_any_element()
 }
 
 pub(super) fn picker_provider_mark(
