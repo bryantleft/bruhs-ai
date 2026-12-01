@@ -11,6 +11,7 @@ and [bruhs.ai/changelog](https://bruhs.ai/changelog) shows the same entries.
 
 ### Fixed
 
+- Desktop New project and New thread dialogs open with project search. Clicking outside closes the dialog.
 - Failed chat turns show one error with Retry and preserve any partial reply.
 - The desktop sidebar gives the Settle quick action space around its icon and label.
 - Opening Thread Details keeps the chat and composer in place.
@@ -18,7 +19,7 @@ and [bruhs.ai/changelog](https://bruhs.ai/changelog) shows the same entries.
 ### Changed
 
 - Usage has live Cost and Tokens views with date and provider filters, token-type breakdowns, and model details on desktop and web.
-- The project picker starts in an editable path field with folder suggestions and keyboard completion. The desktop can also use the system folder chooser.
+- The project folder browser offers an editable path field with folder suggestions and keyboard completion. On desktop, it also offers a system folder chooser.
 - Provider logos in Settings line up with their names.
 - The project folder picker and other modal dialogs open centered in the workspace, including in compact windows.
 - The Usage shortcut in the sidebar uses a gauge icon.

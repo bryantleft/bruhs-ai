@@ -5236,6 +5236,117 @@ fn desktop_palette_picker_back_restores_search_and_focus(cx: &mut gpui::TestAppC
 }
 
 #[gpui::test]
+fn desktop_new_project_and_thread_search_and_dismiss_on_backdrop(cx: &mut gpui::TestAppContext) {
+    let (workspace, cx, _, _) = thread_menu_workspace(cx);
+    cx.simulate_resize(gpui::size(px(640.0), px(480.0)));
+    let projects = tempfile::Builder::new()
+        .prefix("bruhs-picker-fixture")
+        .tempdir_in(home_dir_path().expect("home directory"))
+        .expect("project fixtures");
+    let project_path = |name| {
+        let path = projects.path().join(name);
+        fs::create_dir(&path).unwrap();
+        fs::canonicalize(path)
+            .unwrap()
+            .to_string_lossy()
+            .into_owned()
+    };
+    let design_path = project_path("brand");
+    let api_path = project_path("service");
+    let design_row = leaked_debug_selector(format!(
+        "desktop-project-recent-{}",
+        super::element_key(&design_path)
+    ));
+    let api_row = leaked_debug_selector(format!(
+        "desktop-project-recent-{}",
+        super::element_key(&api_path)
+    ));
+    let threads_before = workspace.update_in(cx, |workspace, window, cx| {
+        workspace.recent_projects = vec![
+            DesktopProjectLocation {
+                name: "Design".into(),
+                path: design_path.clone(),
+            },
+            DesktopProjectLocation {
+                name: "API".into(),
+                path: api_path.clone(),
+            },
+        ];
+        workspace
+            .sidebar_search
+            .update(cx, |input, cx| input.focus(window, cx));
+        cx.notify();
+        workspace.threads.len()
+    });
+    cx.run_until_parked();
+
+    for (command, action, query, shown, hidden) in [
+        (
+            "new project",
+            "desktop-command-action-open-project",
+            "DESIGN",
+            design_row,
+            api_row,
+        ),
+        (
+            "new thread",
+            "desktop-command-action-new-thread",
+            "fixture SERVICE",
+            api_row,
+            design_row,
+        ),
+    ] {
+        cx.simulate_keystrokes("cmd-k");
+        cx.run_until_parked();
+        cx.simulate_input(command);
+        cx.run_until_parked();
+        click_debug_selector(cx, action);
+        cx.run_until_parked();
+        assert_rendered_bounds(cx, "desktop-project-picker-search");
+        assert_rendered_bounds(cx, "desktop-project-local");
+        cx.simulate_input(query);
+        cx.run_until_parked();
+        assert_rendered_bounds(cx, shown);
+        assert_no_rendered_bounds(cx, hidden);
+
+        cx.simulate_input(" missing");
+        cx.run_until_parked();
+        assert_rendered_bounds(cx, "desktop-project-picker-no-matches");
+        assert_no_rendered_bounds(cx, shown);
+        click_debug_selector(cx, "desktop-project-picker-search");
+        cx.run_until_parked();
+        assert_rendered_bounds(cx, "desktop-project-picker-dialog");
+
+        let backdrop = rendered_bounds(cx, "desktop-project-picker-overlay");
+        cx.simulate_click(
+            backdrop.origin + gpui::point(px(8.), px(8.)),
+            gpui::Modifiers::default(),
+        );
+        cx.run_until_parked();
+        assert_no_rendered_bounds(cx, "desktop-project-picker-dialog");
+        assert_no_rendered_bounds(cx, "desktop-command-bar");
+        workspace.update_in(cx, |workspace, window, cx| {
+            assert_eq!(workspace.threads.len(), threads_before);
+            assert!(workspace.sidebar_search.focus_handle(cx).is_focused(window));
+        });
+    }
+
+    click_debug_selector(cx, "desktop-sidebar-new-thread");
+    cx.run_until_parked();
+    cx.simulate_input("bruhs-picker-fixture");
+    cx.run_until_parked();
+    assert_rendered_bounds(cx, design_row);
+    assert_rendered_bounds(cx, api_row);
+    cx.simulate_keystrokes("down");
+    press_key(cx, "enter");
+    assert_no_rendered_bounds(cx, "desktop-project-picker-dialog");
+    workspace.read_with(cx, |workspace, _| {
+        assert_eq!(workspace.threads.len(), threads_before + 1);
+        assert_eq!(workspace.active_thread().unwrap().project_path, api_path);
+    });
+}
+
+#[gpui::test]
 fn desktop_palette_child_dialogs_and_servers_return_to_search(cx: &mut gpui::TestAppContext) {
     let (workspace, cx, _, _) = thread_menu_workspace(cx);
     cx.simulate_resize(gpui::size(px(640.0), px(480.0)));

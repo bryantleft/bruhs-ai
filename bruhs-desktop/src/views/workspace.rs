@@ -1915,6 +1915,7 @@ pub struct Workspace {
     viewport_fields: [Entity<InputState>; 2],
     #[cfg(target_os = "macos")]
     browser_profile_editor: browser_settings::ProfileEditor,
+    project_picker_search: project_picker_ui::ProjectPickerSearch,
     project_picker_path_input: Entity<InputState>,
     project_picker_request_path: Option<String>,
     project_picker_highlight: Option<usize>,
@@ -2373,6 +2374,8 @@ impl Workspace {
                 }
             },
         ));
+        let project_picker_search =
+            project_picker_ui::ProjectPickerSearch::new(window, cx, &mut subscriptions);
         let project_picker_path_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("Enter a project folder path"));
         subscriptions.push(cx.subscribe(
@@ -3362,6 +3365,7 @@ impl Workspace {
                 .unwrap_or_default(),
             settings_project_scope: String::new(),
             discovered_project_marks: RefCell::new(BTreeMap::new()),
+            project_picker_search,
             project_picker_path_input,
             project_picker_request_path: None,
             project_picker_highlight: None,
