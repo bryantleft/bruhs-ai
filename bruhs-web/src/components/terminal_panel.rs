@@ -822,6 +822,28 @@ pub fn TerminalPanel(
                 }>
                     {move || status().map_or("", TerminalStatus::label)}
                 </span>
+                {move || {
+                    let id = active.get()?;
+                    let state = status()?;
+                    let session = sessions.with(|items| items.iter().find(|session| session.id == id).cloned())?;
+                    match state {
+                        TerminalStatus::Failed => Some(view! {
+                            <button type="button" class="bruhs-control min-h-control-sm shrink-0 rounded-grape px-2 hover:bg-longan-800"
+                                on:click=move |_| {
+                                    if let Some(g) = glue() {
+                                        call(&g, "close", &[&JsValue::from_str(&id)]);
+                                        attach_active();
+                                        bump_status_tick();
+                                    }
+                                }>"Reconnect"</button>
+                        }.into_any()),
+                        TerminalStatus::Ended => Some(view! {
+                            <button type="button" class="bruhs-control min-h-control-sm shrink-0 rounded-grape px-2 hover:bg-longan-800"
+                                on:click=move |_| create_for(session.cwd.clone(), session.project_name.clone())>"New shell here"</button>
+                        }.into_any()),
+                        _ => None,
+                    }
+                }}
                 {is_drawer.then(|| view! {
                     <button
                         type="button"
@@ -834,6 +856,14 @@ pub fn TerminalPanel(
                     </button>
                 })}
             </div>
+            {(!is_drawer).then(|| view! {
+                {move || {
+                    let id = active.get()?;
+                    let path = sessions.with(|items| items.iter().find(|session| session.id == id).map(|session| session.cwd.clone().unwrap_or_else(|| "~".into())))?;
+                    let title = path.clone();
+                    Some(view! { <div title=title class="shrink-0 truncate border-b border-longan-800 px-3 py-1 text-label-sm text-rambutan-400">{path}</div> })
+                }}
+            })}
             <div class="relative min-h-0 flex-1">
                 <div
                     node_ref=mount

@@ -686,6 +686,9 @@ impl TerminalPanelView {
         let status = self
             .active_session(cx)
             .map_or(TerminalStatus::Live, |v| v.read(cx).status());
+        let ended = self
+            .active_session(cx)
+            .filter(|view| view.read(cx).status() == TerminalStatus::Ended);
         let status_label = if self.sessions.is_empty() {
             ""
         } else {
@@ -808,6 +811,23 @@ impl TerminalPanelView {
                     })
                     .child(status_label),
             )
+            .when_some(ended, |el, session| {
+                let info = session.read(cx).info.clone();
+                el.child(
+                    crate::views::web_button::web_button(
+                        "terminal-restart-here",
+                        crate::views::web_button::WebButtonVariant::Ghost,
+                        crate::views::web_button::WebButtonSize::Small,
+                        crate::views::web_button::ButtonState::Enabled,
+                    )
+                    .child("New shell here")
+                    .map(|button| {
+                        bruhs_ui::press::on_press_view(button, cx, move |this, window, cx| {
+                            this.open(info.cwd.clone(), info.project_name.clone(), window, cx);
+                        })
+                    }),
+                )
+            })
             .when(self.mode == TerminalPanelMode::Drawer, |el| {
                 el.child(
                     div()
@@ -1038,6 +1058,22 @@ impl Render for TerminalPanelView {
                 }
             }))
             .child(self.render_header(cx))
+            .when(!drawer, |el| {
+                el.children(self.active_session(cx).map(|view| {
+                    let path = view.read(cx).info.cwd.clone().unwrap_or_else(|| "~".into());
+                    div()
+                        .flex_shrink_0()
+                        .min_w_0()
+                        .truncate()
+                        .border_b_1()
+                        .border_color(theme::longan_800())
+                        .px_3()
+                        .py_1()
+                        .text_size(px(12.0))
+                        .text_color(theme::rambutan_400())
+                        .child(path)
+                }))
+            })
             .child(body)
             .when(self.new_menu_open, |el| el.child(self.render_new_menu(cx)))
     }
