@@ -18,6 +18,46 @@ pub(super) struct Targets {
 }
 
 impl Targets {
+    pub(super) fn selected(mut self, toggled: &HashSet<UpdateChoice>) -> Self {
+        if !UpdateChoice::Bruhs.selected(toggled) {
+            self.version = None;
+        }
+        self.providers
+            .retain(|(provider, _)| UpdateChoice::Provider(*provider).selected(toggled));
+        self.registry
+            .retain(|(id, _)| UpdateChoice::Registry(id.clone()).selected(toggled));
+        self.peers
+            .retain(|peer| UpdateChoice::Peer(peer.host, peer.provider).selected(toggled));
+        self
+    }
+
+    pub(super) fn provider_count(&self) -> usize {
+        self.providers.len() + self.registry.len() + self.peers.len()
+    }
+
+    pub(super) fn action_label(&self, registry: &[&registry::Installed]) -> String {
+        let provider = self
+            .providers
+            .first()
+            .map(|(provider, _)| *provider)
+            .or_else(|| self.peers.first().map(|peer| peer.provider));
+        let name = if let Some(provider) = provider {
+            Some(provider_cli_label(provider))
+        } else {
+            self.registry.first().and_then(|(id, _)| {
+                registry
+                    .iter()
+                    .find(|row| row.id() == id)
+                    .map(|row| row.name())
+            })
+        };
+        bruhs_models::updates::selected_update_label(
+            self.provider_count(),
+            name,
+            self.version.is_some(),
+        )
+    }
+
     pub(super) fn machine_count(&self) -> usize {
         self.peers
             .iter()
@@ -389,6 +429,12 @@ impl DesktopUpdates {
     }
 
     pub(super) fn combined_targets(&self, peers: Vec<PeerUpdate>) -> Option<Targets> {
+        let targets = self.available_update_targets(peers)?;
+        (targets.provider_count() > 0 && (targets.version.is_some() || !targets.peers.is_empty()))
+            .then_some(targets)
+    }
+
+    pub(super) fn available_update_targets(&self, peers: Vec<PeerUpdate>) -> Option<Targets> {
         if self.combined.is_some() {
             return None;
         }
@@ -404,9 +450,6 @@ impl DesktopUpdates {
                 .latest_version
                 .clone(),
         });
-        if version.is_none() && peers.is_empty() {
-            return None;
-        }
         let report = self.report.as_ref();
         let providers: Vec<_> = report
             .map(UpdatesReport::updatable_providers)
@@ -419,7 +462,7 @@ impl DesktopUpdates {
             .registry_targets()
             .filter_map(|r| Some((r.id().to_owned(), r.target()?.version.clone())))
             .collect();
-        (!providers.is_empty() || !registry.is_empty() || !peers.is_empty()).then_some(Targets {
+        Some(Targets {
             peers,
             version,
             providers,
@@ -427,22 +470,43 @@ impl DesktopUpdates {
         })
     }
 
-    pub(super) fn start_combined(&mut self, targets: &Targets, cx: &mut Context<'_, Self>) -> bool {
-        if self.combined_targets(targets.peers.clone()).as_ref() != Some(targets) {
+    pub(super) fn start_selected_updates(
+        &mut self,
+        available: &Targets,
+        selected: &Targets,
+        peers: Vec<PeerUpdate>,
+        cx: &mut Context<'_, Self>,
+    ) -> bool {
+        if self.available_update_targets(peers).as_ref() != Some(available)
+            || (selected.version.is_none() && selected.provider_count() == 0)
+        {
             return false;
         }
-        self.combined = Some(CombinedRun::new(targets));
-        if targets.version.is_some()
-            && matches!(self.install, AppInstall::Idle | AppInstall::Failed { .. })
-        {
-            self.stage_app_update(true, cx);
+        if selected.version.is_some() || !selected.peers.is_empty() {
+            self.start_combined(selected, cx);
+        } else {
+            self.start_selected_providers(selected, cx);
         }
+        true
+    }
+
+    fn start_selected_providers(&mut self, targets: &Targets, cx: &mut Context<'_, Self>) {
         for (id, _) in &targets.registry {
             self.update_registry(id, cx);
         }
         for (provider, _) in &targets.providers {
             self.update(*provider, cx);
         }
+    }
+
+    fn start_combined(&mut self, targets: &Targets, cx: &mut Context<'_, Self>) {
+        self.combined = Some(CombinedRun::new(targets));
+        if targets.version.is_some()
+            && matches!(self.install, AppInstall::Idle | AppInstall::Failed { .. })
+        {
+            self.stage_app_update(true, cx);
+        }
+        self.start_selected_providers(targets, cx);
         self.combined_timer = Some(cx.spawn(async move |this, cx| loop {
             cx.background_executor().timer(Duration::from_secs(1)).await;
             if !this
@@ -463,7 +527,6 @@ impl DesktopUpdates {
             }
         }));
         cx.notify();
-        true
     }
 
     fn defer_combined_restart(&mut self, cx: &mut Context<'_, Self>) {
@@ -613,13 +676,17 @@ impl Workspace {
 
 #[cfg(test)]
 mod tests {
-    use super::{AppInstall, CombinedEvent, CombinedRun, Targets, UpdateReceipt, RESTART_SECONDS};
+    use super::{
+        AppInstall, CombinedEvent, CombinedRun, Targets, UpdateChoice, UpdateReceipt,
+        RESTART_SECONDS,
+    };
     use bruhs_core::updates::release::StageProgress;
     use bruhs_models::{
         agent::AgentProvider,
         time::EpochMs,
         updates::{ProviderRun, RunOutcome, RunPhase},
     };
+    use std::collections::HashSet;
 
     fn batch() -> CombinedRun {
         CombinedRun::new(&Targets {
@@ -653,6 +720,39 @@ mod tests {
             message: None,
             output: String::new(),
         }
+    }
+
+    #[test]
+    fn selection_keeps_only_the_updates_named_by_the_action() {
+        let available = Targets {
+            version: Some("0.2.0".into()),
+            peers: Vec::new(),
+            providers: vec![
+                (AgentProvider::Claude, "2.1.332".into()),
+                (AgentProvider::Codex, "0.172.0".into()),
+            ],
+            registry: Vec::new(),
+        };
+        let default = available.clone().selected(&HashSet::new());
+        assert!(default.version.is_none());
+        assert_eq!(default.action_label(&[]), "Update 2 providers");
+        let mut toggled = HashSet::from([UpdateChoice::Provider(AgentProvider::Codex)]);
+        let claude = available.clone().selected(&toggled);
+        assert_eq!(
+            claude.providers,
+            [(AgentProvider::Claude, "2.1.332".into())]
+        );
+        assert_eq!(claude.action_label(&[]), "Update Claude Code");
+        toggled.insert(UpdateChoice::Bruhs);
+        assert_eq!(
+            available.clone().selected(&toggled).action_label(&[]),
+            "Update 2 items and restart",
+        );
+        toggled.insert(UpdateChoice::Provider(AgentProvider::Claude));
+        let app_only = available.selected(&toggled);
+        assert_eq!(app_only.provider_count(), 0);
+        assert_eq!(app_only.version.as_deref(), Some("0.2.0"));
+        assert_eq!(app_only.action_label(&[]), "Update Bruhs and restart");
     }
 
     #[test]

@@ -30,6 +30,21 @@ pub(super) enum UpdateRow<'a> {
     About(&'a str),
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub(super) enum UpdateChoice {
+    Bruhs,
+    Provider(AgentProvider),
+    Registry(String),
+    Peer(uuid::Uuid, AgentProvider),
+}
+
+impl UpdateChoice {
+    fn selected(&self, toggled: &HashSet<Self>) -> bool {
+        // Providers start checked. Restarting Bruhs requires an explicit check.
+        matches!(self, Self::Bruhs) == toggled.contains(self)
+    }
+}
+
 const RESTART_CONFIRM_LABEL: &str = "Restart to update";
 const UPDATE_PROVIDER_LIST_RADIUS_PX: f32 = 8.0;
 
@@ -1024,8 +1039,9 @@ impl Workspace {
         if can_update {
             self.open_overlay(Overlay::UpdateConfirm {
                 from_settings: self.settings_visible(),
-                details_open: false,
+                details_open: true,
                 expanded_commands: HashSet::new(),
+                toggled: HashSet::new(),
             });
             if self
                 .updates
@@ -1194,6 +1210,7 @@ impl Workspace {
         cx: &Context<'_, Self>,
         details_open: bool,
         expanded_commands: &HashSet<AgentProvider>,
+        toggled: &HashSet<UpdateChoice>,
     ) -> AnyElement {
         let updates = self.updates.read(cx);
         let report = updates.report.as_ref();
@@ -1209,18 +1226,26 @@ impl Workspace {
         let registry: Vec<_> = updates.registry_targets().collect();
         let provider_count = providers.len() + registry.len();
         let peers = self.linked_projects.peer_updates();
-        let has_targets = provider_count > 0 || !peers.is_empty();
-        let combined = updates.combined_targets(peers);
+        let available = updates.available_update_targets(peers.clone());
+        let selected = available.clone().map(|targets| targets.selected(toggled));
+        let has_targets = available
+            .as_ref()
+            .is_some_and(|targets| targets.version.is_some() || targets.provider_count() > 0);
+        let can_submit = selected
+            .as_ref()
+            .is_some_and(|targets| targets.version.is_some() || targets.provider_count() > 0);
+        let combined = updates.combined_targets(peers.clone());
         let combined_dialog = combined.is_some();
         let show_details = !combined_dialog || details_open;
-        let restarting = combined.as_ref().is_some_and(|p| p.version.is_some());
-        let remote = combined.as_ref().is_some_and(|p| !p.peers.is_empty());
-        let action: SharedString = match (restarting, remote, provider_count) {
-            (true, _, _) => "Update all and restart".into(),
-            (false, true, _) => "Update providers".into(),
-            (false, false, 1) => "Update provider".into(),
-            (false, false, count) => format!("Update {count} providers").into(),
-        };
+        let restarting = selected.as_ref().is_some_and(|p| p.version.is_some());
+        let app_selectable = available.as_ref().is_some_and(|p| p.version.is_some());
+        let action: SharedString = selected
+            .as_ref()
+            .map_or_else(
+                || "Update".into(),
+                |targets| targets.action_label(&registry),
+            )
+            .into();
         let desktop_update = report.is_some_and(|r| r.app.needs_action())
             || matches!(
                 updates.install,
@@ -1235,7 +1260,8 @@ impl Workspace {
                 confirm_cli_provider_row(
                     provider,
                     expanded_commands.contains(&provider.provider),
-                    index + 1 == provider_count,
+                    index + 1 == provider_count && peers.is_empty(),
+                    toggled,
                     cx,
                 )
             })
@@ -1249,14 +1275,53 @@ impl Workspace {
                     .px(px(12.0))
                     .py(px(9.0))
                     .flex()
-                    .flex_col()
-                    .gap(px(2.0))
-                    .child(confirm_provider_header(
-                        assets::BOT_ICON_PATH,
-                        r.name().to_owned(),
-                        meta(registry_status(r)),
+                    .items_center()
+                    .gap(px(12.0))
+                    .child(confirm_update_checkbox(
+                        format!("registry-{}", r.id()),
+                        r.name(),
+                        UpdateChoice::Registry(r.id().to_owned()),
+                        toggled,
+                        cx,
                     ))
-                    .child(meta(detail).pl(px(24.0)))
+                    .child(
+                        div()
+                            .min_w_0()
+                            .flex_1()
+                            .flex()
+                            .flex_col()
+                            .gap(px(2.0))
+                            .child(confirm_provider_header(
+                                assets::BOT_ICON_PATH,
+                                r.name().to_owned(),
+                                meta(registry_status(r)),
+                            ))
+                            .child(meta(detail).pl(px(24.0))),
+                    )
+            }))
+            .chain(peers.iter().map(|peer| {
+                let name = format!("{} on {}", provider_cli_label(peer.provider), peer.machine);
+                div()
+                    .px(px(12.0))
+                    .py(px(9.0))
+                    .flex()
+                    .items_center()
+                    .gap(px(12.0))
+                    .child(confirm_update_checkbox(
+                        format!("peer-{}-{}", peer.host, peer.provider.as_str()),
+                        &name,
+                        UpdateChoice::Peer(peer.host, peer.provider),
+                        toggled,
+                        cx,
+                    ))
+                    .child(div().min_w_0().flex_1().child(confirm_provider_header(
+                        assets::provider_logo_path(peer.provider),
+                        name,
+                        meta(format!(
+                            "{} → {}",
+                            peer.target.installed, peer.target.latest
+                        )),
+                    )))
             }));
         let compact = bruhs_ui::zoom::css_px(window.viewport_size().width) < 640.0;
         let content = div()
@@ -1310,7 +1375,23 @@ impl Workspace {
                         .child(
                             div()
                                 .debug_selector(|| "desktop-update-confirm-app".into())
-                                .children(self.render_app_update_row(UpdateRow::Confirmation, cx)),
+                                .flex()
+                                .items_start()
+                                .when(app_selectable, |row| {
+                                    row.child(div().pl(px(12.0)).pt(px(9.0)).child(
+                                        confirm_update_checkbox(
+                                            "bruhs",
+                                            "Bruhs",
+                                            UpdateChoice::Bruhs,
+                                            toggled,
+                                            cx,
+                                        ),
+                                    ))
+                                })
+                                .when(!app_selectable && has_targets, |row| row.pl(px(36.0)))
+                                .child(div().min_w_0().flex_1().children(
+                                    self.render_app_update_row(UpdateRow::Confirmation, cx),
+                                )),
                         )
                         .children(
                             rows.map(|row| row.border_t_1().border_color(theme::ring_card())),
@@ -1333,7 +1414,7 @@ impl Workspace {
             });
         let machine_title = combined
             .as_ref()
-            .filter(|_| remote)
+            .filter(|targets| !targets.peers.is_empty())
             .map(|p| match p.machine_count() {
                 1 => "Update 1 machine?".into(),
                 n => format!("Update {n} machines?"),
@@ -1379,7 +1460,7 @@ impl Workspace {
                         "update-confirm-run",
                         WebButtonVariant::Primary,
                         WebButtonSize::Default,
-                        ButtonState::Enabled,
+                        ButtonState::disabled_if(!can_submit),
                     )
                     .h(button_height)
                     .when(compact, |el| el.w_full().justify_center())
@@ -1388,16 +1469,28 @@ impl Workspace {
                     .child(action)
                     .map(|el| {
                         on_press_view(el, cx, move |this, window, cx| {
-                            if let Some(expected) = &combined {
-                                if this.linked_projects.peer_updates()!=expected.peers || !this.updates.update(cx, |updates, cx| updates.start_combined(expected, cx)) {
-                                    this.meetings_hub.update(cx, |hub, cx| hub.show_notice(
-                                        "The available updates changed. Review the updated list.", false, cx));
-                                    cx.notify();
-                                    return;
-                                }
-                                for peer in &expected.peers { this.start_peer_update(peer.clone(),cx); }
-                            } else {
-                                this.updates.update(cx, |updates, cx| updates.update_all(cx));
+                            if !can_submit {
+                                return;
+                            }
+                            let (Some(available), Some(selected)) = (&available, &selected) else {
+                                return;
+                            };
+                            let peers = this.linked_projects.peer_updates();
+                            if !this.updates.update(cx, |updates, cx| {
+                                updates.start_selected_updates(available, selected, peers, cx)
+                            }) {
+                                this.meetings_hub.update(cx, |hub, cx| {
+                                    hub.show_notice(
+                                        "The available updates changed. Review the updated list.",
+                                        false,
+                                        cx,
+                                    )
+                                });
+                                cx.notify();
+                                return;
+                            }
+                            for peer in &selected.peers {
+                                this.start_peer_update(peer.clone(), cx);
                             }
                             this.dismiss_update_confirm(window, cx);
                         })
@@ -2530,10 +2623,38 @@ fn confirm_details_toggle(
     }))
 }
 
+fn confirm_update_checkbox(
+    id: impl std::fmt::Display,
+    name: &str,
+    choice: UpdateChoice,
+    toggled: &HashSet<UpdateChoice>,
+    cx: &Context<'_, Workspace>,
+) -> bruhs_ui::checkbox::Checkbox {
+    let id = format!("desktop-update-select-{id}");
+    let workspace = cx.entity().downgrade();
+    bruhs_ui::checkbox::Checkbox::new(SharedString::from(id.clone()))
+        .debug_selector(id)
+        .aria_label(format!("Include {name} update"))
+        .checked(choice.selected(toggled))
+        .on_click(move |checked, _, cx| {
+            let _ = workspace.update(cx, |workspace, cx| {
+                if let Some(Overlay::UpdateConfirm { toggled, .. }) = &mut workspace.overlay {
+                    if *checked == matches!(choice, UpdateChoice::Bruhs) {
+                        toggled.insert(choice.clone());
+                    } else {
+                        toggled.remove(&choice);
+                    }
+                    cx.notify();
+                }
+            });
+        })
+}
+
 fn confirm_cli_provider_row(
     update: &ProviderUpdate,
     expanded: bool,
     last: bool,
+    toggled: &HashSet<UpdateChoice>,
     cx: &Context<'_, Workspace>,
 ) -> Div {
     let provider = update.provider;
@@ -2555,8 +2676,16 @@ fn confirm_cli_provider_row(
             .child(meta("→"))
             .child(meta(latest).text_color(theme::rambutan_100())),
     );
+    let choice = confirm_update_checkbox(id, name, UpdateChoice::Provider(provider), toggled, cx);
     let Some(command) = update.command_line() else {
-        return div().child(header.px(px(12.0)).py(px(9.0)));
+        return div()
+            .flex()
+            .items_center()
+            .px(px(12.0))
+            .py(px(9.0))
+            .gap(px(12.0))
+            .child(choice)
+            .child(header.min_w_0().flex_1());
     };
     // The header fits inside the list's 1px border at its outer corners.
     let inner_radius = px(UPDATE_PROVIDER_LIST_RADIUS_PX) - gpui::px(1.0);
@@ -2564,10 +2693,11 @@ fn confirm_cli_provider_row(
         div()
             .id(SharedString::from(format!("update-confirm-provider-{id}")))
             .debug_selector(move || format!("desktop-update-confirm-provider-{id}"))
-            .px(px(11.0))
+            .min_w_0()
+            .flex_1()
+            .pl(px(11.0))
+            .pr(px(11.0))
             .py(px(8.0))
-            .when(last && !expanded, |el| el.rounded_b(inner_radius))
-            .hover(|style| style.bg(theme::longan_800()))
             .child(
                 header.child(
                     icon_svg(
@@ -2591,22 +2721,32 @@ fn confirm_cli_provider_row(
     div()
         .flex()
         .flex_col()
-        .child(on_press_view(toggle, cx, move |ws, _, cx| {
-            if let Some(Overlay::UpdateConfirm {
-                expanded_commands, ..
-            }) = &mut ws.overlay
-            {
-                if !expanded_commands.remove(&provider) {
-                    expanded_commands.insert(provider);
-                }
-                cx.notify();
-            }
-        }))
+        .child(
+            div()
+                .id(SharedString::from(format!("update-confirm-header-{id}")))
+                .flex()
+                .items_center()
+                .pl(px(12.0))
+                .when(last && !expanded, |el| el.rounded_b(inner_radius))
+                .hover(|style| style.bg(theme::longan_800()))
+                .child(choice)
+                .child(on_press_view(toggle, cx, move |ws, _, cx| {
+                    if let Some(Overlay::UpdateConfirm {
+                        expanded_commands, ..
+                    }) = &mut ws.overlay
+                    {
+                        if !expanded_commands.remove(&provider) {
+                            expanded_commands.insert(provider);
+                        }
+                        cx.notify();
+                    }
+                })),
+        )
         .when(expanded, |row| {
             row.child(
                 div()
                     .debug_selector(move || format!("desktop-update-confirm-command-{id}"))
-                    .pl(px(36.0))
+                    .pl(px(72.0))
                     .pr(px(12.0))
                     .py(px(8.0))
                     .font_family(

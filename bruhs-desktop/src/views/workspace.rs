@@ -548,6 +548,7 @@ enum Overlay {
         from_settings: bool,
         details_open: bool,
         expanded_commands: HashSet<AgentProvider>,
+        toggled: HashSet<updates_ui::UpdateChoice>,
     },
     ThemeEditor(appearance::ThemeEditor),
     RemoveThemeVariants(appearance::VariantRemoval),
@@ -4775,8 +4776,15 @@ impl Render for Workspace {
                     Overlay::UpdateConfirm {
                         details_open,
                         expanded_commands,
+                        toggled,
                         ..
-                    } => self.render_update_confirm(window, cx, details_open, &expanded_commands),
+                    } => self.render_update_confirm(
+                        window,
+                        cx,
+                        details_open,
+                        &expanded_commands,
+                        &toggled,
+                    ),
                     Overlay::ThemeEditor(editor) => self.render_theme_editor(editor, window, cx),
                     Overlay::RemoveThemeVariants(removal) => {
                         self.render_variant_removal(removal, window, cx)

@@ -8333,11 +8333,12 @@ fn settings_combined_update_requires_confirmation_and_returns_to_settings(
     assert_rendered_bounds(cx, "desktop-update-confirm-run");
     assert_rendered_bounds(cx, "desktop-combined-update-table");
     assert_rendered_bounds(cx, "desktop-settings-row-update-app");
+    assert_rendered_bounds(cx, "desktop-update-confirm-app");
+    assert_rendered_bounds(cx, "desktop-update-select-bruhs");
+    click_debug_selector(cx, "desktop-combined-update-details");
     assert_no_rendered_bounds(cx, "desktop-update-confirm-app");
     click_debug_selector(cx, "desktop-combined-update-details");
     assert_rendered_bounds(cx, "desktop-update-confirm-app");
-    click_debug_selector(cx, "desktop-combined-update-details");
-    assert_no_rendered_bounds(cx, "desktop-update-confirm-app");
     cx.simulate_keystrokes("escape");
     cx.run_until_parked();
     workspace.update_in(cx, |ws, window, cx| {
@@ -8794,6 +8795,7 @@ fn update_confirm_uses_responsive_panel_breakpoints(cx: &mut gpui::TestAppContex
             from_settings: true,
             details_open: false,
             expanded_commands: Default::default(),
+            toggled: Default::default(),
         });
         cx.notify();
     });

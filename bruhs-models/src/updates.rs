@@ -869,6 +869,17 @@ pub enum AppUpdateState {
 /// The GitHub repository releases come from.
 pub const RELEASE_REPO: &str = "bryantleft/bruhs-ai";
 
+/// Label for the exact scope chosen in the update confirmation.
+pub fn selected_update_label(count: usize, single_name: Option<&str>, restart: bool) -> String {
+    match (count, restart) {
+        (0, false) => "Update".into(),
+        (0, true) => "Update Bruhs and restart".into(),
+        (_, true) => format!("Update {} items and restart", count + 1),
+        (1, false) => format!("Update {}", single_name.unwrap_or("1 provider")),
+        (_, false) => format!("Update {count} providers"),
+    }
+}
+
 /// The release assets for `arch` (`arm64`, `x86_64`): the disk image people
 /// download, and the zip an installed app updates itself from. Their names
 /// carry no version, so `releases/latest/download/<name>` always works.
