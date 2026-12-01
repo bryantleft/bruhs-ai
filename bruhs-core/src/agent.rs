@@ -44,9 +44,8 @@ pub(crate) use providers::{
 };
 pub use providers::{claude_uses_api_key, health, writer_catalog, writer_catalog_for_project};
 
-/// The models `provider`'s CLI lists for the signed-in account (Cursor's
-/// `--list-models`), cached for a few minutes. Other runtimes, and a CLI that
-/// cannot list, return no models; the error says why when there is one.
+/// The models `provider`'s CLI reports, cached for a few minutes. Runtimes
+/// that cannot list models return an empty list.
 pub async fn list_runtime_models(
     provider: AgentProvider,
 ) -> bruhs_models::runtime_models::RuntimeModels {

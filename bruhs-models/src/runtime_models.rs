@@ -1,5 +1,4 @@
-//! Models an agent runtime reports for the signed-in account, and the picker
-//! list that merges them into the built-in [`MODEL_CATALOG`].
+//! Models reported by an agent runtime and how they populate the picker.
 //!
 //! The runtime CLI is the source of truth for which models an account can run
 //! (Cursor's `--list-models`), so the pickers list them instead of a copy that
@@ -8,7 +7,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::agent::{custom_model_selection, AgentProvider, ModelInfo, MODEL_CATALOG};
+use crate::agent::{custom_model_selection, AgentProvider, ModelId, ModelInfo, MODEL_CATALOG};
 
 /// Runtimes whose CLI can list the account's models.
 pub const DISCOVERABLE_PROVIDERS: [AgentProvider; 2] =
@@ -68,13 +67,34 @@ pub fn picker_models(discovered: &[ModelChoice]) -> Vec<ModelChoice> {
 /// One runtime's listing, as each surface keeps it.
 pub type Listing = (AgentProvider, RuntimeModels);
 
-/// [`picker_models`] for every runtime's listing.
+/// Native choices come from the CLI. External
+/// models extend their runtime's default entry.
 pub fn listed_models(listings: &[Listing]) -> Vec<ModelChoice> {
-    let discovered: Vec<ModelChoice> = listings
+    let mut models = Vec::new();
+    for provider in [AgentProvider::Codex, AgentProvider::Claude] {
+        if let Some((_, listing)) = listings.iter().find(|(listed, _)| *listed == provider) {
+            models.extend(
+                listing
+                    .models
+                    .iter()
+                    .filter(|model| {
+                        model.provider == provider
+                            && model
+                                .id
+                                .parse::<ModelId>()
+                                .is_ok_and(|id| id.provider() == provider)
+                    })
+                    .cloned(),
+            );
+        }
+    }
+    let external: Vec<_> = listings
         .iter()
+        .filter(|(provider, _)| provider.is_external())
         .flat_map(|(_, listing)| listing.models.iter().cloned())
         .collect();
-    picker_models(&discovered)
+    models.extend(picker_models(&external));
+    models
 }
 
 /// Why `provider` could not list the account's models, as a picker footer line.
@@ -475,6 +495,41 @@ mod tests {
         assert_eq!(models[default + 2], cursor("auto", "Auto"));
         assert_eq!(models[default + 3].provider, AgentProvider::Antigravity);
         assert_eq!(picker_models(&[]).len(), MODEL_CATALOG.len());
+    }
+
+    #[test]
+    fn native_choices_only_appear_when_reported() {
+        let codex = ModelChoice {
+            id: "codex/new-model".into(),
+            label: "New Codex model".into(),
+            provider: AgentProvider::Codex,
+        };
+        let models = listed_models(&[
+            (AgentProvider::Claude, RuntimeModels::default()),
+            (
+                AgentProvider::Codex,
+                RuntimeModels {
+                    models: vec![codex.clone()],
+                    error: None,
+                },
+            ),
+        ]);
+        assert_eq!(models.first(), Some(&codex));
+        assert_eq!(
+            models
+                .iter()
+                .filter(|m| m.provider == AgentProvider::Codex)
+                .count(),
+            1
+        );
+        assert!(models
+            .iter()
+            .filter(|model| model.provider == AgentProvider::Claude)
+            .map(|model| model.id.as_str())
+            .eq(MODEL_CATALOG
+                .iter()
+                .filter(|model| model.provider == AgentProvider::Claude)
+                .map(|model| model.id)));
     }
 
     #[test]

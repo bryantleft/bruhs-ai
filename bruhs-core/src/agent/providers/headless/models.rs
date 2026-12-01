@@ -1,4 +1,4 @@
-//! The models a runtime's CLI lists for the signed-in account, cached briefly
+//! The models a runtime's CLI reports, cached briefly
 //! so opening a picker does not start a process every time.
 
 use std::ffi::OsStr;
@@ -8,13 +8,13 @@ use std::time::{Duration, Instant};
 
 use bruhs_models::runtime_models::{
     cursor_list_error, parse_acp_models, parse_antigravity_models, parse_cursor_models,
-    RuntimeModels,
+    ModelChoice, RuntimeModels,
 };
 use serde_json::{json, Value};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::process::Command;
 
-use super::{executable, AgentProvider};
+use super::{executable, writer_catalog, AgentProvider};
 
 /// `--list-models` asks Cursor's backend; a run that outlives this is stuck.
 const LIST_TIMEOUT: Duration = Duration::from_secs(15);
@@ -29,10 +29,27 @@ static CACHE: Mutex<Vec<(AgentProvider, Instant, RuntimeModels)>> = Mutex::new(V
 /// One listing runs at a time; callers that wait for it reuse its answer.
 static LISTING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
-/// The account's models for `provider`. Runtimes that cannot list models
+/// The CLI's models for `provider`. Runtimes that cannot list models
 /// return an empty list without an error. A failed refresh keeps the models
 /// listed before and adds the error.
 pub(crate) async fn list(provider: AgentProvider) -> RuntimeModels {
+    if !provider.is_external() {
+        let listing = writer_catalog::listed_native_models(provider).await;
+        return RuntimeModels {
+            models: listing
+                .models
+                .into_iter()
+                .map(|model| ModelChoice {
+                    id: model.id,
+                    label: model.label,
+                    provider: model.provider,
+                })
+                .collect(),
+            error: listing
+                .failed
+                .then(|| "Could not read the CLI model list.".to_owned()),
+        };
+    }
     if !matches!(provider, AgentProvider::Cursor | AgentProvider::Antigravity) {
         return RuntimeModels::default();
     }

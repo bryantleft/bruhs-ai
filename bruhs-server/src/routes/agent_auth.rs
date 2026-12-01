@@ -56,9 +56,8 @@ pub async fn get_external_setup(
     ))
 }
 
-/// GET /api/agent/models/{provider}: the models the runtime's CLI lists for
-/// the signed-in account (Cursor), or why it could not list them. Runtimes
-/// that cannot list models answer with an empty list.
+/// GET /api/agent/models/{provider}: the models the runtime's CLI reports.
+/// Runtimes without discovery answer with an empty list.
 pub async fn get_models_for_provider(
     provider: Result<Path<AgentProvider>, PathRejection>,
 ) -> Result<Json<RuntimeModels>, AppError> {
@@ -291,8 +290,8 @@ mod tests {
     #[tokio::test]
     async fn runtimes_that_cannot_list_models_answer_with_none() {
         for provider in [
-            AgentProvider::Claude,
-            AgentProvider::Codex,
+            AgentProvider::Grok,
+            AgentProvider::Acp,
             AgentProvider::OpenCode,
         ] {
             let Json(models) = get_models_for_provider(Ok(Path(provider))).await.unwrap();

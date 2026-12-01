@@ -1,6 +1,6 @@
 //! The host's writer model choices and the capabilities of each installed CLI.
 use super::generation::{model_options, GenerationOptions, OptionKind};
-use crate::agent::{model_info, AgentProvider, ModelId, MODEL_CATALOG};
+use crate::agent::{model_info, AgentProvider, ModelId, SAVED_NATIVE_MODELS};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -66,17 +66,17 @@ impl WriterCliModel {
         Some(result)
     }
 }
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub struct WriterCatalog {
     pub models: Vec<WriterCliModel>,
 }
 
-impl Default for WriterCatalog {
-    fn default() -> Self {
+impl WriterCatalog {
+    /// Option metadata for models saved before discovery was available.
+    pub fn saved_model_metadata() -> Self {
         Self {
-            models: MODEL_CATALOG
+            models: SAVED_NATIVE_MODELS
                 .iter()
-                .filter(|m| !m.provider.is_external())
                 .map(|m| WriterCliModel {
                     id: m.id.to_owned(),
                     label: m.label.to_owned(),

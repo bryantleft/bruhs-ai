@@ -154,8 +154,9 @@ pub(crate) async fn isolated_agent_reply(
         .map_err(SuggestionError::Provider)?;
     let resolved = if let Some(saved) = instructions.generation {
         let catalog = crate::agent::writer_catalog_for_project(project).await;
-        let bundled = bruhs_models::delivery::writer_catalog::WriterCatalog::default();
-        match catalog.model(model).or_else(|| bundled.model(model)) {
+        let compatibility =
+            bruhs_models::delivery::writer_catalog::WriterCatalog::saved_model_metadata();
+        match catalog.model(model).or_else(|| compatibility.model(model)) {
             Some(m) if m.provider == provider => {
                 Some(m.resolve(saved).ok_or(SuggestionError::InvalidRequest)?)
             }

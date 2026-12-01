@@ -8,17 +8,20 @@ use serde_json::Value;
 use std::time::{Duration, Instant};
 use tokio::sync::Mutex;
 
-#[derive(Default)]
-struct Listing {
-    models: Vec<WriterCliModel>,
+#[derive(Clone, Default)]
+pub(super) struct Listing {
+    pub models: Vec<WriterCliModel>,
+    pub failed: bool,
     next: Option<Instant>,
 }
 static CLAUDE: Mutex<Listing> = Mutex::const_new(Listing {
     models: Vec::new(),
+    failed: false,
     next: None,
 });
 static CODEX: Mutex<Listing> = Mutex::const_new(Listing {
     models: Vec::new(),
+    failed: false,
     next: None,
 });
 
@@ -33,38 +36,37 @@ pub async fn writer_catalog_for_project(project: &std::path::Path) -> WriterCata
         return WriterCatalog { models: Vec::new() };
     };
     let (claude, codex) = tokio::join!(
-        listed(AgentProvider::Claude, &CLAUDE, &prefs),
-        listed(AgentProvider::Codex, &CODEX, &prefs)
+        listed_if_enabled(AgentProvider::Claude, &prefs),
+        listed_if_enabled(AgentProvider::Codex, &prefs)
     );
-    let mut bundled = WriterCatalog::default().models;
-    bundled.retain(|m| prefs.enabled(m.provider));
-    if !codex.is_empty() {
-        bundled.retain(|m| m.provider != AgentProvider::Codex);
-    }
     let mut models = codex;
     models.extend(claude);
-    bundled.retain(|m| !models.iter().any(|found| found.id == m.id));
-    for model in &mut bundled {
-        model.is_legacy = claude_has_current_family(&models, &model.id);
-    }
-    models.extend(bundled);
     WriterCatalog { models }
 }
 
-async fn listed(
+async fn listed_if_enabled(
     provider: AgentProvider,
-    state: &Mutex<Listing>,
     prefs: &crate::agent_extensions::availability::ProviderAvailability,
 ) -> Vec<WriterCliModel> {
     if !prefs.enabled(provider) {
         return Vec::new();
     }
+    listed_native_models(provider).await.models
+}
+
+pub(super) async fn listed_native_models(provider: AgentProvider) -> Listing {
+    let state = match provider {
+        AgentProvider::Claude => &CLAUDE,
+        AgentProvider::Codex => &CODEX,
+        _ => return Listing::default(),
+    };
     let mut state = state.lock().await;
     if state.next.is_none_or(|time| time <= Instant::now()) {
         let found = tokio::time::timeout(Duration::from_secs(6), probe(provider))
             .await
             .ok()
             .flatten();
+        state.failed = found.is_none();
         let retry = if let Some(found) = found {
             state.models = found;
             600
@@ -73,7 +75,7 @@ async fn listed(
         };
         state.next = Some(Instant::now() + Duration::from_secs(retry));
     }
-    state.models.clone()
+    state.clone()
 }
 
 async fn probe(provider: AgentProvider) -> Option<Vec<WriterCliModel>> {
@@ -127,20 +129,10 @@ fn claude_family(id: &str) -> Option<&str> {
     matches!(family, "opus" | "sonnet" | "haiku" | "fable").then_some(family)
 }
 
-fn claude_has_current_family(models: &[WriterCliModel], id: &str) -> bool {
-    claude_family(id).is_some_and(|family| {
-        models.iter().any(|model| {
-            model.provider == AgentProvider::Claude
-                && !model.is_legacy
-                && claude_family(&model.id) == Some(family)
-        })
-    })
-}
-
 fn parse(provider: AgentProvider, data: &Value) -> Option<Vec<WriterCliModel>> {
     use OptionKind::*;
     let mut models = Vec::new();
-    let bundled = WriterCatalog::default();
+    let saved = WriterCatalog::saved_model_metadata();
     let rows = data["models"].as_array()?;
     let claude_aliases: Vec<_> = rows
         .iter()
@@ -235,7 +227,7 @@ fn parse(provider: AgentProvider, data: &Value) -> Option<Vec<WriterCliModel>> {
                 });
             }
         } else {
-            if let Some(existing) = bundled.model(&id) {
+            if let Some(existing) = saved.model(&id) {
                 options = existing.options.clone();
             }
             if let Some(supported) = r["supportsEffort"].as_bool() {

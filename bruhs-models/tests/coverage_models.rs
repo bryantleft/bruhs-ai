@@ -315,7 +315,7 @@ fn delivery_generation_and_writer_catalog_full_lifecycle() {
     }
     assert!(model_options("unknown-model").is_empty());
 
-    let catalog = WriterCatalog::default();
+    let catalog = WriterCatalog::saved_model_metadata();
     assert!(!catalog.models.is_empty());
     let first = &catalog.models[0];
     assert!(catalog.model(&first.id).is_some());

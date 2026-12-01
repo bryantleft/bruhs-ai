@@ -221,6 +221,7 @@ impl AgentProvider {
     pub fn default_model(self) -> Option<&'static str> {
         match self {
             Self::Claude => Some(DEFAULT_AGENT_MODEL),
+            Self::Codex => Some("gpt-6.1-sol"),
             Self::Acp => None,
             provider => MODEL_CATALOG
                 .iter()
@@ -309,9 +310,8 @@ pub struct ModelInfo {
     pub provider: AgentProvider,
 }
 
-/// Every model the pickers offer, in display order. The single source for
-/// the web picker, the desktop picker and provider routing.
-pub const MODEL_CATALOG: &[ModelInfo] = &[
+/// Labels and routing for previously saved native model IDs.
+pub(crate) const SAVED_NATIVE_MODELS: &[ModelInfo] = &[
     ModelInfo {
         id: "gpt-6.1-sol",
         label: "GPT-6.1 Sol",
@@ -357,6 +357,10 @@ pub const MODEL_CATALOG: &[ModelInfo] = &[
         label: "Claude Haiku 4.5",
         provider: AgentProvider::Claude,
     },
+];
+
+/// Default choices for external runtimes. Native choices come from the CLI.
+pub const MODEL_CATALOG: &[ModelInfo] = &[
     ModelInfo {
         id: "cursor/default",
         label: "Cursor default",
@@ -384,7 +388,10 @@ pub const DEFAULT_AGENT_MODEL: &str = "claude-sonnet-4-6";
 
 /// The catalog entry for `id`.
 pub fn model_info(id: &str) -> Option<&'static ModelInfo> {
-    MODEL_CATALOG.iter().find(|model| model.id == id)
+    MODEL_CATALOG
+        .iter()
+        .chain(SAVED_NATIVE_MODELS)
+        .find(|model| model.id == id)
 }
 
 /// Bare model aliases the Claude CLI resolves itself (`--model opus`).
@@ -804,15 +811,6 @@ mod tests {
         assert_eq!(
             rows,
             vec![
-                ("gpt-6.1-sol", "GPT-6.1 Sol", "codex"),
-                ("gpt-5.5", "GPT-5.5", "codex"),
-                ("gpt-5.4", "GPT-5.4", "codex"),
-                ("gpt-5.3-codex", "GPT-5.3 Codex", "codex"),
-                ("gpt-6-luna", "GPT-6 Luna", "codex"),
-                ("claude-fable-5", "Claude Fable 5", "claude"),
-                ("claude-opus-4-8", "Claude Opus 4.8", "claude"),
-                ("claude-sonnet-4-6", "Claude Sonnet 4.6", "claude"),
-                ("claude-haiku-4-5", "Claude Haiku 4.5", "claude"),
                 ("cursor/default", "Cursor default", "cursor"),
                 ("antigravity/default", "Antigravity default", "antigravity"),
                 ("grok/default", "Grok default", "grok"),

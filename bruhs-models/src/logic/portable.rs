@@ -224,7 +224,7 @@ impl ImportedThread {
 }
 
 /// The model an imported thread continues on: its own last model when that
-/// belongs to its session's provider, else the first catalog model of that
+/// belongs to its session's provider, else the default model of that
 /// provider (a resumed session must stay on its provider), else the
 /// default model (a transcript import can go anywhere).
 pub fn import_model(candidate: &ImportCandidate) -> String {
@@ -236,12 +236,7 @@ pub fn import_model(candidate: &ImportCandidate) -> String {
         .as_deref()
         .filter(|model| AgentProvider::for_model(model) == provider)
         .map(str::to_string)
-        .or_else(|| {
-            crate::agent::MODEL_CATALOG
-                .iter()
-                .find(|model| model.provider == provider)
-                .map(|model| model.id.to_string())
-        })
+        .or_else(|| provider.default_model().map(str::to_owned))
         .unwrap_or_else(|| crate::agent::DEFAULT_AGENT_MODEL.to_string())
 }
 
