@@ -350,8 +350,13 @@ pub fn load(path: &str) -> Option<&'static [u8]> {
     }
 }
 
-/// Refresh arrows that rotate while the button's request is in progress.
+/// Refresh arrows that dim and rotate while the button's request is in progress.
 pub fn refresh_icon(size: Pixels, color: Hsla, busy: bool, cx: &App) -> AnyElement {
+    let color = if busy {
+        crate::theme::rambutan_600()
+    } else {
+        color
+    };
     let icon = svg()
         .path(REFRESH)
         .size(size)

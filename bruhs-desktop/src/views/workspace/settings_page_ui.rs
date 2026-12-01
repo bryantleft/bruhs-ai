@@ -300,6 +300,11 @@ pub(super) const SETTINGS_PAGE_CLOSE_ICON_PX: f32 = theme::ICON_PX;
 pub(super) const SETTINGS_PAGE_CONTENT_MAX_WIDTH_PX: f32 = 704.0;
 pub(super) const SETTINGS_CODE_FONT_FAMILY: &str = "Monaspace Neon";
 pub(super) const SETTINGS_CLOSE_BUTTON_SIZE_PX: f32 = theme::CONTROL_SM_PX;
+// Align the visible X with the breadcrumb inset. Its stroke has a 5-unit
+// inset on the 24-unit viewBox, and the icon is centered in the close button.
+const SETTINGS_PAGE_HEADER_RIGHT_PADDING_PX: f32 = SETTINGS_PAGE_X_PADDING_PX
+    - (SETTINGS_CLOSE_BUTTON_SIZE_PX - SETTINGS_PAGE_CLOSE_ICON_PX) / 2.0
+    - SETTINGS_PAGE_CLOSE_ICON_PX * 5.0 / 24.0;
 pub(super) const SETTINGS_CONTROL_RADIUS_PX: f32 = 8.0;
 /// Settings body spacing and scroll-spy fold.
 pub(super) const SETTINGS_BODY_X_PADDING_PX: f32 = 24.0;
@@ -3615,7 +3620,7 @@ impl Workspace {
                                         .debug_selector(|| "desktop-settings-header".to_string())
                                         .h(px(SETTINGS_PAGE_HEADER_HEIGHT_PX))
                                         .pl(px(SETTINGS_PAGE_X_PADDING_PX))
-                                        .pr(px(SETTINGS_PAGE_X_PADDING_PX))
+                                        .pr(px(SETTINGS_PAGE_HEADER_RIGHT_PADDING_PX))
                                         .flex_shrink_0()
                                         .border_b_1()
                                         .border_color(
@@ -3870,7 +3875,8 @@ impl Workspace {
 #[cfg(test)]
 mod ui_audit_tests {
     use super::{
-        settings_rows_stack, SettingsSection, Workspace, SETTINGS_TITLE_PROJECT_DROPDOWN_ID,
+        settings_rows_stack, SettingsSection, Workspace, SETTINGS_PAGE_CLOSE_ICON_PX,
+        SETTINGS_PAGE_X_PADDING_PX, SETTINGS_TITLE_PROJECT_DROPDOWN_ID,
     };
     use crate::{app_state::DesktopState, theme};
     use ::core::prelude::v1::test;
@@ -4185,6 +4191,14 @@ mod ui_audit_tests {
         for (width, stacked) in [(913., true), (914., false), (767., false), (768., true)] {
             cx.simulate_resize(size(px(width), px(850.)));
             cx.run_until_parked();
+            let header = cx.debug_bounds("desktop-settings-header").unwrap();
+            let close = cx.debug_bounds("desktop-settings-close").unwrap();
+            let glyph_right = close.center().x + px(SETTINGS_PAGE_CLOSE_ICON_PX * 7.0 / 24.0);
+            let right_inset = header.right() - glyph_right;
+            assert!(
+                (right_inset - px(SETTINGS_PAGE_X_PADDING_PX)).abs() <= px(1.0),
+                "{width}px viewport: close glyph inset is {right_inset:?}"
+            );
             let label = cx
                 .debug_bounds("desktop-settings-row-transcription-provider-label")
                 .unwrap();

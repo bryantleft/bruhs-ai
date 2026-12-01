@@ -574,12 +574,8 @@ const SPINNER_TURN_MS: u64 = 1000;
 
 /// The running pill's loader. Like web's `motion-safe:animate-spin`, it
 /// turns unless the system asks for reduced motion.
-fn update_spinner(cx: &App) -> AnyElement {
-    let loader = icon_svg(
-        assets::LOADER_ICON_PATH,
-        theme::ICON_PX,
-        theme::rambutan_300(),
-    );
+fn update_spinner(color: gpui::Hsla, cx: &App) -> AnyElement {
+    let loader = icon_svg(assets::LOADER_ICON_PATH, theme::ICON_PX, color);
     if crate::motion::reduce_motion(cx) {
         return loader
             .debug_selector(|| "desktop-sidebar-update-spinner-static".into())
@@ -648,7 +644,9 @@ impl Workspace {
             .focus_visible(|el| el.border_color(theme::persimmon_400()))
             .tooltip(move |window, cx| Tooltip::new(label).build(window, cx));
         if checking {
-            return button.child(update_spinner(cx)).into_any_element();
+            return button
+                .child(update_spinner(theme::rambutan_600(), cx))
+                .into_any_element();
         }
         let target = cx.weak_entity();
         let button = button
@@ -724,7 +722,7 @@ impl Workspace {
                         })
                     })
                     .tooltip(move |window, cx| Tooltip::new(tooltip.clone()).build(window, cx))
-                    .child(update_spinner(cx))
+                    .child(update_spinner(theme::rambutan_300(), cx))
                     .child(
                         div()
                             .flex_1()
