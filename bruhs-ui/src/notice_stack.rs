@@ -5,13 +5,11 @@
 
 use crate::banner::BannerTone;
 use crate::icons;
-use crate::press::on_press;
+use crate::press::{focus_ring, on_press};
 use crate::theme;
 use crate::zoom::px;
 use gpui::prelude::*;
-use gpui::{
-    div, relative, svg, AnyElement, App, Hsla, Role, SharedString, StyleRefinement, Window,
-};
+use gpui::{div, relative, svg, AnyElement, App, Hsla, Role, SharedString, Window};
 use std::rc::Rc;
 
 /// Handler invoked when a notice's action or dismiss button is activated.
@@ -20,10 +18,6 @@ pub type NoticeHandler = Rc<dyn Fn(&mut Window, &mut App)>;
 /// Maximum width of a floating notice card.
 pub const NOTICE_MAX_WIDTH_PX: f32 = 360.0;
 const NOTICE_RADIUS_PX: f32 = 10.0;
-
-fn focus_ring(style: StyleRefinement) -> StyleRefinement {
-    style.border_color(theme::persimmon_400())
-}
 
 fn tone_chrome(tone: BannerTone) -> (Hsla, Hsla, &'static str) {
     match tone {

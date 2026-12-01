@@ -3,6 +3,18 @@
 
 use leptos::prelude::*;
 
+pub(super) fn toggle_on_click(
+    checked: Signal<bool>,
+    disabled: Signal<bool>,
+    on_change: Option<Callback<bool>>,
+) -> impl Fn(web_sys::MouseEvent) {
+    move |_| {
+        if let Some(change) = on_change.filter(|_| !disabled.get_untracked()) {
+            change.run(!checked.get_untracked());
+        }
+    }
+}
+
 #[component]
 pub fn Switch(
     #[prop(optional, into)] checked: Signal<bool>,
@@ -16,14 +28,7 @@ pub fn Switch(
     #[prop(optional, into)] class: String,
 ) -> impl IntoView {
     let label_attr = (!label.is_empty()).then_some(label);
-    let toggle = move |_| {
-        if disabled.get_untracked() {
-            return;
-        }
-        if let Some(cb) = on_change {
-            cb.run(!checked.get_untracked());
-        }
-    };
+    let toggle = toggle_on_click(checked, disabled, on_change);
     view! {
         <button
             type="button"

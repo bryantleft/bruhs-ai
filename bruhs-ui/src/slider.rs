@@ -4,13 +4,15 @@
 //! `persimmon-500` fill up to the thumb center, and `rambutan-100` thumb) and
 //! exposes the shared snapping and coordinate math used across desktop views.
 
+use crate::press::focus_ring;
 use crate::theme;
 use crate::zoom::px;
-use bruhs_models::num::{ToFloatLossy, ToIntSaturating};
+pub use bruhs_models::logic::control_value::{format_value, snap};
+use bruhs_models::num::ToFloatLossy;
 use gpui::prelude::*;
 use gpui::{
     canvas, div, relative, rgba, App, Bounds, FocusHandle, KeyDownEvent, MouseButton,
-    MouseDownEvent, Pixels, Role, SharedString, StyleRefinement, Window,
+    MouseDownEvent, Pixels, Role, SharedString, Window,
 };
 use std::cell::Cell;
 use std::rc::Rc;
@@ -26,36 +28,6 @@ pub const SLIDER_THUMB_PX: f32 = 16.0;
 pub type SliderChangeHandler = Rc<dyn Fn(f64, &mut Window, &mut App)>;
 /// Callback invoked on left mouse-down over the slider track with the pointer x position.
 pub type SliderDragStartHandler = Rc<dyn Fn(Pixels, &mut Window, &mut App)>;
-
-/// Snap `v` to the step grid anchored at `min` (or `0.0`) and clamp to `[min, max]`.
-pub fn snap(v: f64, min: Option<f64>, max: Option<f64>, step: f64) -> f64 {
-    let step = if step > 0.0 { step } else { 1.0 };
-    let base = min.unwrap_or(0.0);
-    let mut out = base + ((v - base) / step).round() * step;
-    if let Some(lo) = min {
-        out = out.max(lo);
-    }
-    if let Some(hi) = max {
-        out = out.min(hi);
-    }
-    if step.fract() == 0.0 {
-        out = out.round();
-    }
-    if out == 0.0 {
-        0.0
-    } else {
-        out
-    }
-}
-
-/// Format a snapped slider or stepper value: integer grids print without decimals.
-pub fn format_value(v: f64, step: f64) -> String {
-    if step.fract() == 0.0 {
-        format!("{}", v.round().to_i64_saturating())
-    } else {
-        format!("{v:.2}")
-    }
-}
 
 /// Fractional position (`0.0..=1.0`) of `value` within `[min, max]`.
 pub fn slider_fraction(value: f64, min: f64, max: f64) -> f64 {
@@ -75,10 +47,6 @@ pub fn slider_value_at(x: f32, width: f32, min: f64, max: f64, step: f64) -> f64
     let inner = (width - SLIDER_THUMB_PX).max(1.0);
     let fraction = f64::from(((x - SLIDER_THUMB_PX / 2.0) / inner).clamp(0.0, 1.0));
     snap(min + fraction * (max - min), Some(min), Some(max), step)
-}
-
-fn focus_ring(style: StyleRefinement) -> StyleRefinement {
-    style.border_color(theme::persimmon_400())
 }
 
 /// Accessible single-thumb range slider.

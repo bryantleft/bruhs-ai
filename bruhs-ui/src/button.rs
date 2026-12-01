@@ -3,46 +3,15 @@ use crate::zoom::px;
 use gpui::prelude::*;
 use gpui::*;
 
-const WEB_BUTTON_FONT_FAMILY: &str = "Monaspace Argon";
 const WEB_BUTTON_GAP_PX: f32 = 6.0;
 const WEB_BUTTON_RADIUS_PX: f32 = 8.0;
 const WEB_BUTTON_LINE_HEIGHT: f32 = 1.5;
 const WEB_BUTTON_DISABLED_OPACITY: f32 = 0.6;
-const WEB_BUTTON_DEFAULT_MIN_HEIGHT_PX: f32 = theme::APP_CONTROL_HEIGHT_PX;
-/// shadcn Button `sm`: `px-3`.
-const WEB_BUTTON_DEFAULT_X_PADDING_PX: f32 = 12.0;
-const WEB_BUTTON_DEFAULT_Y_PADDING_PX: f32 = 5.0;
-const WEB_BUTTON_DEFAULT_TEXT_SIZE_PX: f32 = theme::APP_UI_TEXT_SIZE_PX;
-const WEB_BUTTON_SMALL_MIN_HEIGHT_PX: f32 = theme::APP_COMPACT_CONTROL_HEIGHT_PX;
-const WEB_BUTTON_SMALL_X_PADDING_PX: f32 = 8.0;
-const WEB_BUTTON_SMALL_Y_PADDING_PX: f32 = 4.0;
-const WEB_BUTTON_SMALL_TEXT_SIZE_PX: f32 = 12.0;
-const WEB_BUTTON_ICON_DEFAULT_MIN_SIZE_PX: f32 = theme::APP_CONTROL_HEIGHT_PX;
-const WEB_BUTTON_ICON_DEFAULT_PADDING_PX: f32 = 8.0;
-const WEB_BUTTON_ICON_DEFAULT_TEXT_SIZE_PX: f32 = 14.0;
-const WEB_BUTTON_ICON_SMALL_MIN_SIZE_PX: f32 = theme::APP_COMPACT_CONTROL_HEIGHT_PX;
-const WEB_BUTTON_ICON_SMALL_PADDING_PX: f32 = 6.0;
-const WEB_BUTTON_ICON_SMALL_TEXT_SIZE_PX: f32 = 12.0;
 const WEB_BUTTON_OUTLINE_RING_OPACITY: f32 = 0.15;
 
-pub use crate::press::is_activation_key as is_web_button_activation_key;
-
-/// Whether a button takes clicks, focus and hover styling.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ButtonState {
-    Enabled,
-    Disabled,
-}
-
-impl ButtonState {
-    pub fn disabled_if(disabled: bool) -> Self {
-        if disabled {
-            Self::Disabled
-        } else {
-            Self::Enabled
-        }
-    }
-}
+pub use crate::press::{
+    is_activation_key as is_web_button_activation_key, Interactivity as ButtonState,
+};
 
 #[derive(Clone, Copy)]
 pub enum WebButtonSize {
@@ -50,6 +19,18 @@ pub enum WebButtonSize {
     Small,
     IconDefault,
     IconSmall,
+}
+
+impl WebButtonSize {
+    /// Minimum height, horizontal padding, vertical padding, and text size in CSS pixels.
+    fn metrics(self) -> (f32, f32, f32, f32) {
+        match self {
+            Self::Default => (theme::CONTROL_PX, 12.0, 5.0, theme::APP_UI_TEXT_SIZE_PX),
+            Self::Small => (theme::CONTROL_SM_PX, 8.0, 4.0, 12.0),
+            Self::IconDefault => (theme::CONTROL_PX, 8.0, 8.0, 14.0),
+            Self::IconSmall => (theme::CONTROL_SM_PX, 6.0, 6.0, 12.0),
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -67,6 +48,12 @@ pub fn web_button(
     state: ButtonState,
 ) -> Stateful<Div> {
     let disabled = state == ButtonState::Disabled;
+    let (height, padding_x, padding_y, text_size) = size.metrics();
+    let font = if matches!(size, WebButtonSize::Small | WebButtonSize::IconSmall) {
+        theme::FontFace::Small
+    } else {
+        theme::FontFace::Interface
+    };
     div()
         .id(id)
         .role(Role::Button)
@@ -87,36 +74,18 @@ pub fn web_button(
         .items_center()
         .justify_center()
         .gap(px(WEB_BUTTON_GAP_PX))
-        .font_family(crate::theme::FontFace::Interface.with_default(WEB_BUTTON_FONT_FAMILY))
+        .font_family(font)
         .font_weight(FontWeight::MEDIUM)
         .rounded(px(WEB_BUTTON_RADIUS_PX))
         .line_height(relative(WEB_BUTTON_LINE_HEIGHT))
-        .when(matches!(size, WebButtonSize::Default), |el| {
-            el.min_h(px(WEB_BUTTON_DEFAULT_MIN_HEIGHT_PX))
-                .px(px(WEB_BUTTON_DEFAULT_X_PADDING_PX))
-                .py(px(WEB_BUTTON_DEFAULT_Y_PADDING_PX))
-                .text_size(px(WEB_BUTTON_DEFAULT_TEXT_SIZE_PX))
-        })
-        .when(matches!(size, WebButtonSize::Small), |el| {
-            el.min_h(px(WEB_BUTTON_SMALL_MIN_HEIGHT_PX))
-                .px(px(WEB_BUTTON_SMALL_X_PADDING_PX))
-                .py(px(WEB_BUTTON_SMALL_Y_PADDING_PX))
-                .text_size(px(WEB_BUTTON_SMALL_TEXT_SIZE_PX))
-                .font_family(theme::FontFace::Small)
-        })
-        .when(matches!(size, WebButtonSize::IconDefault), |el| {
-            el.min_w(px(WEB_BUTTON_ICON_DEFAULT_MIN_SIZE_PX))
-                .min_h(px(WEB_BUTTON_ICON_DEFAULT_MIN_SIZE_PX))
-                .p(px(WEB_BUTTON_ICON_DEFAULT_PADDING_PX))
-                .text_size(px(WEB_BUTTON_ICON_DEFAULT_TEXT_SIZE_PX))
-        })
-        .when(matches!(size, WebButtonSize::IconSmall), |el| {
-            el.min_w(px(WEB_BUTTON_ICON_SMALL_MIN_SIZE_PX))
-                .min_h(px(WEB_BUTTON_ICON_SMALL_MIN_SIZE_PX))
-                .p(px(WEB_BUTTON_ICON_SMALL_PADDING_PX))
-                .text_size(px(WEB_BUTTON_ICON_SMALL_TEXT_SIZE_PX))
-                .font_family(theme::FontFace::Small)
-        })
+        .min_h(px(height))
+        .when(
+            matches!(size, WebButtonSize::IconDefault | WebButtonSize::IconSmall),
+            |el| el.min_w(px(height)),
+        )
+        .px(px(padding_x))
+        .py(px(padding_y))
+        .text_size(px(text_size))
         .map(|el| match variant {
             WebButtonVariant::Primary => el
                 .border_1()
@@ -160,15 +129,9 @@ mod tests {
     };
 
     use super::{
-        is_web_button_activation_key, WEB_BUTTON_DEFAULT_MIN_HEIGHT_PX,
-        WEB_BUTTON_DEFAULT_TEXT_SIZE_PX, WEB_BUTTON_DEFAULT_X_PADDING_PX,
-        WEB_BUTTON_DEFAULT_Y_PADDING_PX, WEB_BUTTON_DISABLED_OPACITY, WEB_BUTTON_FONT_FAMILY,
-        WEB_BUTTON_GAP_PX, WEB_BUTTON_ICON_DEFAULT_MIN_SIZE_PX, WEB_BUTTON_ICON_DEFAULT_PADDING_PX,
-        WEB_BUTTON_ICON_DEFAULT_TEXT_SIZE_PX, WEB_BUTTON_ICON_SMALL_MIN_SIZE_PX,
-        WEB_BUTTON_ICON_SMALL_PADDING_PX, WEB_BUTTON_ICON_SMALL_TEXT_SIZE_PX,
-        WEB_BUTTON_LINE_HEIGHT, WEB_BUTTON_OUTLINE_RING_OPACITY, WEB_BUTTON_RADIUS_PX,
-        WEB_BUTTON_SMALL_MIN_HEIGHT_PX, WEB_BUTTON_SMALL_TEXT_SIZE_PX,
-        WEB_BUTTON_SMALL_X_PADDING_PX, WEB_BUTTON_SMALL_Y_PADDING_PX,
+        is_web_button_activation_key, WebButtonSize, WEB_BUTTON_DISABLED_OPACITY,
+        WEB_BUTTON_GAP_PX, WEB_BUTTON_LINE_HEIGHT, WEB_BUTTON_OUTLINE_RING_OPACITY,
+        WEB_BUTTON_RADIUS_PX,
     };
 
     #[test]
@@ -232,25 +195,15 @@ mod tests {
 
     #[test]
     fn desktop_web_button_metrics_should_match_web_reference() {
-        assert_eq!(WEB_BUTTON_FONT_FAMILY, "Monaspace Argon");
+        assert_eq!(crate::theme::UI_FONT_FAMILY, "Monaspace Argon");
         assert_eq!(WEB_BUTTON_GAP_PX, 6.0);
         assert_eq!(WEB_BUTTON_RADIUS_PX, 8.0);
         assert_eq!(WEB_BUTTON_LINE_HEIGHT, 1.5);
         assert_eq!(WEB_BUTTON_DISABLED_OPACITY, 0.6);
-        assert_eq!(WEB_BUTTON_DEFAULT_MIN_HEIGHT_PX, 32.0);
-        assert_eq!(WEB_BUTTON_DEFAULT_X_PADDING_PX, 12.0);
-        assert_eq!(WEB_BUTTON_DEFAULT_Y_PADDING_PX, 5.0);
-        assert_eq!(WEB_BUTTON_DEFAULT_TEXT_SIZE_PX, 13.0);
-        assert_eq!(WEB_BUTTON_SMALL_MIN_HEIGHT_PX, 28.0);
-        assert_eq!(WEB_BUTTON_SMALL_X_PADDING_PX, 8.0);
-        assert_eq!(WEB_BUTTON_SMALL_Y_PADDING_PX, 4.0);
-        assert_eq!(WEB_BUTTON_SMALL_TEXT_SIZE_PX, 12.0);
-        assert_eq!(WEB_BUTTON_ICON_DEFAULT_MIN_SIZE_PX, 32.0);
-        assert_eq!(WEB_BUTTON_ICON_DEFAULT_PADDING_PX, 8.0);
-        assert_eq!(WEB_BUTTON_ICON_DEFAULT_TEXT_SIZE_PX, 14.0);
-        assert_eq!(WEB_BUTTON_ICON_SMALL_MIN_SIZE_PX, 28.0);
-        assert_eq!(WEB_BUTTON_ICON_SMALL_PADDING_PX, 6.0);
-        assert_eq!(WEB_BUTTON_ICON_SMALL_TEXT_SIZE_PX, 12.0);
+        assert_eq!(WebButtonSize::Default.metrics(), (32.0, 12.0, 5.0, 13.0));
+        assert_eq!(WebButtonSize::Small.metrics(), (28.0, 8.0, 4.0, 12.0));
+        assert_eq!(WebButtonSize::IconDefault.metrics(), (32.0, 8.0, 8.0, 14.0));
+        assert_eq!(WebButtonSize::IconSmall.metrics(), (28.0, 6.0, 6.0, 12.0));
         assert_eq!(WEB_BUTTON_OUTLINE_RING_OPACITY, 0.15);
     }
 }

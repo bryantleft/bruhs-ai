@@ -2,42 +2,11 @@
 //! ↑/↓ nudging and typed values clamped to the step grid. Replaces native
 //! number spinners in settings rows.
 
-use bruhs_models::num::ToIntSaturating;
+pub use bruhs_models::logic::control_value::{format_value, snap};
 use leptos::prelude::*;
 use wasm_bindgen::JsCast;
 
 use crate::ui::Icon;
-
-/// Snap `v` to the step grid (from `min` when given) and clamp to bounds.
-pub fn snap(v: f64, min: Option<f64>, max: Option<f64>, step: f64) -> f64 {
-    let step = if step > 0.0 { step } else { 1.0 };
-    let base = min.unwrap_or(0.0);
-    let mut out = base + ((v - base) / step).round() * step;
-    if let Some(lo) = min {
-        out = out.max(lo);
-    }
-    if let Some(hi) = max {
-        out = out.min(hi);
-    }
-    // Avoid -0 and float noise for integer grids.
-    if step.fract() == 0.0 {
-        out = out.round();
-    }
-    if out == 0.0 {
-        0.0
-    } else {
-        out
-    }
-}
-
-/// Integer grids print as integers; fractional grids keep two decimals.
-pub fn format_value(v: f64, step: f64) -> String {
-    if step.fract() == 0.0 {
-        format!("{}", v.round().to_i64_saturating())
-    } else {
-        format!("{v:.2}")
-    }
-}
 
 #[component]
 pub fn Stepper(

@@ -273,7 +273,7 @@ pub fn tab_list(
             .bg(theme::longan_900().opacity(0.5))
             .border_1()
             .border_color(gpui::transparent_black())
-            .focus_visible(|el| el.border_color(theme::persimmon_400()))
+            .focus_visible(crate::press::focus_ring)
             .p_1(),
     }
 }
@@ -301,7 +301,7 @@ pub fn tab_trigger(
         .tab_index(0)
         .border_1()
         .cursor_pointer()
-        .focus_visible(|el| el.border_color(theme::persimmon_400()));
+        .focus_visible(crate::press::focus_ring);
     match style {
         TabStyle::Pill => base
             .flex_shrink_0()

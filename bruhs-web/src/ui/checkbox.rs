@@ -5,6 +5,7 @@
 
 use leptos::prelude::*;
 
+use super::switch::toggle_on_click;
 use crate::ui::Icon;
 
 #[component]
@@ -25,14 +26,7 @@ pub fn Checkbox(
     label: String,
 ) -> impl IntoView {
     let label_attr = (!label.is_empty()).then_some(label);
-    let toggle = move |_| {
-        if disabled.get_untracked() {
-            return;
-        }
-        if let Some(cb) = on_change {
-            cb.run(!checked.get_untracked());
-        }
-    };
+    let toggle = toggle_on_click(checked, disabled, on_change);
     view! {
         <button
             type="button"

@@ -11,7 +11,7 @@ use std::rc::Rc;
 
 use crate::theme;
 use gpui::prelude::*;
-use gpui::{App, ClickEvent, Context, Div, KeyDownEvent, Role, Stateful, Window};
+use gpui::{App, ClickEvent, Context, Div, KeyDownEvent, Role, Stateful, StyleRefinement, Window};
 
 /// Enter and Space press a focused button, like a native `<button>`.
 pub fn is_activation_key(key: &str) -> bool {
@@ -57,6 +57,30 @@ pub fn on_press_view<V: 'static>(
     })
 }
 
+/// Attach a view's press handler while building a button.
+pub trait Pressable {
+    fn activate<V: 'static>(
+        self,
+        cx: &Context<'_, V>,
+        handler: impl Fn(&mut V, &mut Window, &mut Context<'_, V>) + 'static,
+    ) -> Self;
+}
+
+impl Pressable for Stateful<Div> {
+    fn activate<V: 'static>(
+        self,
+        cx: &Context<'_, V>,
+        handler: impl Fn(&mut V, &mut Window, &mut Context<'_, V>) + 'static,
+    ) -> Self {
+        on_press_view(self, cx, handler)
+    }
+}
+
+/// The border color for a keyboard-focused control with an existing border.
+pub fn focus_ring(style: StyleRefinement) -> StyleRefinement {
+    style.border_color(theme::persimmon_400())
+}
+
 /// Whether a control takes presses, focus and hover styling.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Interactivity {
@@ -90,7 +114,7 @@ pub fn focusable_control(
         .when(!enabled, |el| el.cursor_not_allowed())
         .border_1()
         .border_color(gpui::transparent_black())
-        .focus_visible(|el| el.border_color(theme::persimmon_400()))
+        .focus_visible(focus_ring)
 }
 
 #[cfg(test)]

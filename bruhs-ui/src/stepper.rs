@@ -5,14 +5,14 @@
 
 use crate::icons;
 use crate::input::{Input, InputState};
-use crate::press::on_press;
+use crate::press::{focus_ring, on_press};
 use crate::slider::snap;
 use crate::theme;
 use crate::zoom::px;
 use gpui::prelude::*;
 use gpui::{
     div, relative, svg, AnyElement, App, Entity, FontWeight, KeyDownEvent, Role, SharedString,
-    StyleRefinement, Window,
+    Window,
 };
 use std::rc::Rc;
 
@@ -30,10 +30,6 @@ const STEPPER_RADIUS_PX: f32 = 8.0;
 /// Callback invoked with the next clamped/snapped value when stepping via
 /// minus/plus buttons or Up/Down keys.
 pub type StepHandler = Rc<dyn Fn(f64, &mut Window, &mut App)>;
-
-fn focus_ring(style: StyleRefinement) -> StyleRefinement {
-    style.border_color(theme::persimmon_400())
-}
 
 fn side_button(
     id: SharedString,

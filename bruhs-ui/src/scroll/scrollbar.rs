@@ -301,6 +301,16 @@ impl Bar {
         let ratio = ((along_point(pointer, self.axis) - start - grab) / travel).clamp(0.0, 1.0);
         -(self.max_offset * ratio)
     }
+
+    fn scroll_to_pointer(&self, handle: &dyn ScrollbarHandle, point: Point<Pixels>, grab: Pixels) {
+        let offset = handle.offset();
+        let current = along_point(offset, self.axis);
+        handle.set_offset(with_axis(
+            offset,
+            self.axis,
+            self.offset_at(point, grab, current),
+        ));
+    }
 }
 
 fn along(size: Size<Pixels>, axis: Axis) -> Pixels {
@@ -501,24 +511,13 @@ impl Element for Scrollbar {
         let recently_scrolled = inner
             .last_scroll
             .is_some_and(|at| at.elapsed() < SCROLLING_LINGER);
-        let shown = match mode {
-            ScrollbarMode::Always => true,
-            ScrollbarMode::Hover => {
-                inner.drag.is_some()
-                    || prepaint
-                        .hitboxes
-                        .iter()
-                        .any(|hitbox| hitbox.is_hovered(window))
-            }
-            ScrollbarMode::Scrolling => {
-                inner.drag.is_some()
-                    || recently_scrolled
-                    || prepaint
-                        .hitboxes
-                        .iter()
-                        .any(|hitbox| hitbox.is_hovered(window))
-            }
-        };
+        let shown = mode == ScrollbarMode::Always
+            || inner.drag.is_some()
+            || (mode == ScrollbarMode::Scrolling && recently_scrolled)
+            || prepaint
+                .hitboxes
+                .iter()
+                .any(|hitbox| hitbox.is_hovered(window));
         if mode == ScrollbarMode::Scrolling && recently_scrolled {
             // Draw again until the linger runs out, then the bar hides.
             window.request_animation_frame();
@@ -576,13 +575,7 @@ impl Element for Scrollbar {
                     // A click on the track centres the thumb there.
                     bar.thumb_len / 2.0
                 };
-                let offset = handle.offset();
-                let current = along_point(offset, bar.axis);
-                handle.set_offset(with_axis(
-                    offset,
-                    bar.axis,
-                    bar.offset_at(event.position, grab, current),
-                ));
+                bar.scroll_to_pointer(handle.as_ref(), event.position, grab);
                 handle.start_drag();
                 state.update(|inner| inner.drag = Some((bar.axis, grab)));
                 window.refresh();
@@ -604,13 +597,7 @@ impl Element for Scrollbar {
                     // The drag owns the pointer: nothing underneath reacts.
                     cx.stop_propagation();
                     if let Some(bar) = bars.iter().find(|bar| bar.axis == axis) {
-                        let offset = handle.offset();
-                        let current = along_point(offset, axis);
-                        handle.set_offset(with_axis(
-                            offset,
-                            axis,
-                            bar.offset_at(event.position, grab, current),
-                        ));
+                        bar.scroll_to_pointer(handle.as_ref(), event.position, grab);
                         window.refresh();
                     }
                     return;
@@ -636,13 +623,7 @@ impl Element for Scrollbar {
             // Apply where the button came up before letting go, so a fast
             // flick ends exactly under the pointer.
             if let Some(bar) = bars.iter().find(|bar| bar.axis == axis) {
-                let offset = handle.offset();
-                let current = along_point(offset, axis);
-                handle.set_offset(with_axis(
-                    offset,
-                    axis,
-                    bar.offset_at(event.position, grab, current),
-                ));
+                bar.scroll_to_pointer(handle.as_ref(), event.position, grab);
             }
             handle.end_drag();
             state.update(|inner| inner.drag = None);

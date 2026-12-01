@@ -6,7 +6,9 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 mod fonts;
 mod palettes;
-pub use fonts::{set_font_families, set_text_layout, show_composer_context, wrap_code, FontFace};
+pub use fonts::{
+    label_text, set_font_families, set_text_layout, show_composer_context, wrap_code, FontFace,
+};
 pub use palettes::{Palette, ThemeFamily};
 
 /// bruhs label/UI face (web: `Monaspace Argon`).
@@ -125,284 +127,137 @@ pub fn set_glass_opacity(percent: u8, cx: &mut App) {
     }
 }
 
-/// longan-950 — Canvas background
-pub fn longan_950() -> Hsla {
-    toned_color(ACTIVE_PALETTE.get().surface[0])
+macro_rules! color_tokens {
+    ($($(#[$doc:meta])* $name:ident = $color:expr;)*) => {
+        $(
+            $(#[$doc])*
+            pub fn $name() -> Hsla {
+                $color
+            }
+        )*
+    };
 }
 
-/// longan-900 — Panel background
-pub fn longan_900() -> Hsla {
-    toned_color(ACTIVE_PALETTE.get().surface[1])
-}
+color_tokens! {
+    /// longan-950 — Canvas background
+    longan_950 = toned_color(ACTIVE_PALETTE.get().surface[0]);
+    /// longan-900 — Panel background
+    longan_900 = toned_color(ACTIVE_PALETTE.get().surface[1]);
+    /// longan-800 — Card background, borders
+    longan_800 = toned_color(ACTIVE_PALETTE.get().surface[2]);
+    /// longan-700 — Floating elevation, hover surfaces
+    longan_700 = toned_color(ACTIVE_PALETTE.get().surface[3]);
+    /// longan-600 — Strong hover surface
+    longan_600 = toned_color(ACTIVE_PALETTE.get().surface[4]);
 
-/// longan-800 — Card background, borders
-pub fn longan_800() -> Hsla {
-    toned_color(ACTIVE_PALETTE.get().surface[2])
-}
+    // rambutan — warm gray (foreground text, surfaces)
+    /// rambutan-100 — Primary text on dark
+    rambutan_100 = toned_color(ACTIVE_PALETTE.get().text[0]);
+    /// rambutan-200 — Strong secondary text
+    rambutan_200 = toned_color(ACTIVE_PALETTE.get().text[1]);
+    /// rambutan-300 — Body text
+    rambutan_300 = toned_color(ACTIVE_PALETTE.get().text[2]);
+    /// rambutan-400 — Muted text. Darkest informative text that stays above
+    /// 4.5:1 on longan-950, longan-900, and longan-800.
+    rambutan_400 = toned_color(ACTIVE_PALETTE.get().text[3]);
+    /// rambutan-500 — Placeholder and subtle text. Also above 4.5:1 on those surfaces.
+    rambutan_500 = toned_color(ACTIVE_PALETTE.get().text[4]);
+    /// rambutan-600 — Separators and non-text tracks. Clears 4.5:1 on the
+    /// canvas only, so it is not for body text.
+    rambutan_600 = toned_color(ACTIVE_PALETTE.get().text[5]);
 
-/// longan-700 — Floating elevation, hover surfaces
-pub fn longan_700() -> Hsla {
-    toned_color(ACTIVE_PALETTE.get().surface[3])
-}
+    // =====================================================================
+    // persimmon — orange (primary actions, focus, attention)
+    // Reserved for primary buttons + focus rings ONLY
+    // =====================================================================
+    /// persimmon-100 — Timegrid event text
+    persimmon_100 = toned_color(ACTIVE_PALETTE.get().accent[0]);
+    /// persimmon-200 — Soft active control text
+    persimmon_200 = toned_color(ACTIVE_PALETTE.get().accent[1]);
+    /// persimmon-300 — Today's timegrid header
+    persimmon_300 = toned_color(ACTIVE_PALETTE.get().accent[2]);
+    /// persimmon-400 — Focus ring, soft accents
+    persimmon_400 = toned_color(ACTIVE_PALETTE.get().accent[3]);
+    /// persimmon-500 — Primary button background
+    persimmon_500 = toned_color(ACTIVE_PALETTE.get().accent[4]);
+    /// persimmon-600 — Active primary button background
+    persimmon_600 = toned_color(ACTIVE_PALETTE.get().accent[5]);
 
-/// longan-600 — Strong hover surface
-pub fn longan_600() -> Hsla {
-    toned_color(ACTIVE_PALETTE.get().surface[4])
-}
+    // pandan — green (success, live indicators)
+    /// pandan-100 — Timegrid event text
+    pandan_100 = palette_color(0xd4f0cd, 0x143713);
+    /// pandan-200 — Today's "Day plan applied." (bruhs `oklch(91.9% .072 138.94)`)
+    pandan_200 = palette_color(0xccf1c3, 0x214c20);
+    /// pandan-300 — Auth command / subtle success foreground
+    pandan_300 = palette_color(0x7fcc6e, 0x245521);
+    /// pandan-400 — Success indicator
+    pandan_400 = palette_color(0x5ab44a, 0x286924);
+    /// pandan-500 — Strong success
+    pandan_500 = palette_color(0x3f9931, 0x287124);
 
-// =====================================================================
-// rambutan — warm gray (foreground text, surfaces)
-// =====================================================================
+    // lychee — red (errors, destructive actions)
+    /// Foreground for saturated destructive controls in either color scheme.
+    lychee_50 = toned_color(0xfef2f2);
+    /// lychee-100 — Timegrid event text
+    lychee_100 = palette_color(0xfde2e1, 0x5c1b1d);
+    /// lychee-200 — Soft error badge text
+    lychee_200 = palette_color(0xfcc6c4, 0x742426);
+    /// lychee-300 — Diff removal / destructive hover foreground
+    lychee_300 = palette_color(0xf8a09c, 0x8f2930);
+    /// lychee-400 — Error indicator
+    lychee_400 = palette_color(0xf06b65, 0xa03138);
+    /// lychee-500 — Strong error
+    lychee_500 = palette_color(0xdf3f37, 0xa92e37);
+    /// lychee-600 — Destructive button surface
+    lychee_600 = palette_color(0xbf2a23, 0x86272c);
+    /// lychee-700 — Outlined danger button ring
+    lychee_700 = rgb(0x9a221c).into();
 
-/// rambutan-100 — Primary text on dark
-pub fn rambutan_100() -> Hsla {
-    toned_color(ACTIVE_PALETTE.get().text[0])
-}
+    // durian — yellow (warnings, attention)
+    /// durian-100 — Strong warning text on dark
+    durian_100 = palette_color(0xfbf0c8, 0x4a2f04);
+    /// durian-200 — Muted warning text
+    durian_200 = palette_color(0xf6dd8c, 0x5c3c04);
+    /// durian-300 — Warning icon/text
+    durian_300 = palette_color(0xf0c450, 0x705009);
+    /// durian-400 — Warning indicator
+    durian_400 = palette_color(0xe9aa1e, 0x7f5707);
+    /// durian-500 — Warning surface
+    durian_500 = palette_color(0xcd8e0d, 0x89600a);
 
-/// rambutan-200 — Strong secondary text
-pub fn rambutan_200() -> Hsla {
-    toned_color(ACTIVE_PALETTE.get().text[1])
-}
+    // blueberry — blue (informational, links)
+    /// blueberry-200 — Selected text on a blueberry tint
+    blueberry_200 = palette_color(0xbfddff, 0x20385d);
+    /// blueberry-300 — Links and booking times (bruhs `oklch(83.6% .098 257.89)`)
+    blueberry_300 = palette_color(0xa1cbff, 0x214d7c);
+    /// blueberry-400 — Informational
+    blueberry_400 = palette_color(0x5b9adf, 0x225b96);
+    /// blueberry-500 — Timegrid event surface
+    blueberry_500 = palette_color(0x3a7fcb, 0x255b9d);
+    /// blueberry-600 — Selection tint (used at low opacity)
+    blueberry_600 = palette_color(0x327de2, 0x254e7e);
 
-/// rambutan-300 — Body text
-pub fn rambutan_300() -> Hsla {
-    toned_color(ACTIVE_PALETTE.get().text[2])
-}
+    // mangosteen / dragonfruit — secondary accents
+    /// mangosteen-400 — Purple accent
+    mangosteen_400 = palette_color(0xa87fcc, 0x724c92);
+    /// mangosteen-500 — Timegrid event surface
+    mangosteen_500 = palette_color(0x8a5fb5, 0x753d9d);
+    /// dragonfruit-400 — Pink accent
+    dragonfruit_400 = palette_color(0xe864a3, 0x993567);
+    /// dragonfruit-500 — Timegrid event surface
+    dragonfruit_500 = palette_color(0xd04388, 0xab2869);
 
-/// rambutan-400 — Muted text. Darkest informative text that stays above
-/// 4.5:1 on longan-950, longan-900, and longan-800.
-pub fn rambutan_400() -> Hsla {
-    toned_color(ACTIVE_PALETTE.get().text[3])
-}
-
-/// rambutan-500 — Placeholder and subtle text. Also above 4.5:1 on those surfaces.
-pub fn rambutan_500() -> Hsla {
-    toned_color(ACTIVE_PALETTE.get().text[4])
-}
-
-/// rambutan-600 — Separators and non-text tracks. Clears 4.5:1 on the
-/// canvas only, so it is not for body text.
-pub fn rambutan_600() -> Hsla {
-    toned_color(ACTIVE_PALETTE.get().text[5])
-}
-
-// =====================================================================
-// persimmon — orange (primary actions, focus, attention)
-// Reserved for primary buttons + focus rings ONLY
-// =====================================================================
-
-/// persimmon-100 — Timegrid event text
-pub fn persimmon_100() -> Hsla {
-    toned_color(ACTIVE_PALETTE.get().accent[0])
-}
-
-/// persimmon-200 — Soft active control text
-pub fn persimmon_200() -> Hsla {
-    toned_color(ACTIVE_PALETTE.get().accent[1])
-}
-
-/// persimmon-300 — Today's timegrid header
-pub fn persimmon_300() -> Hsla {
-    toned_color(ACTIVE_PALETTE.get().accent[2])
-}
-
-/// persimmon-400 — Focus ring, soft accents
-pub fn persimmon_400() -> Hsla {
-    toned_color(ACTIVE_PALETTE.get().accent[3])
-}
-
-/// persimmon-500 — Primary button background
-pub fn persimmon_500() -> Hsla {
-    toned_color(ACTIVE_PALETTE.get().accent[4])
-}
-
-/// persimmon-600 — Active primary button background
-pub fn persimmon_600() -> Hsla {
-    toned_color(ACTIVE_PALETTE.get().accent[5])
-}
-
-// =====================================================================
-// pandan — green (success, live indicators)
-// =====================================================================
-
-/// pandan-100 — Timegrid event text
-pub fn pandan_100() -> Hsla {
-    palette_color(0xd4f0cd, 0x143713)
-}
-
-/// pandan-200 — Today's "Day plan applied." (bruhs `oklch(91.9% .072 138.94)`)
-pub fn pandan_200() -> Hsla {
-    palette_color(0xccf1c3, 0x214c20)
-}
-
-/// pandan-300 — Auth command / subtle success foreground
-pub fn pandan_300() -> Hsla {
-    palette_color(0x7fcc6e, 0x245521)
-}
-
-/// pandan-400 — Success indicator
-pub fn pandan_400() -> Hsla {
-    palette_color(0x5ab44a, 0x286924)
-}
-
-/// pandan-500 — Strong success
-pub fn pandan_500() -> Hsla {
-    palette_color(0x3f9931, 0x287124)
-}
-
-// =====================================================================
-// lychee — red (errors, destructive actions)
-// =====================================================================
-
-/// Foreground for saturated destructive controls in either color scheme.
-pub fn lychee_50() -> Hsla {
-    toned_color(0xfef2f2)
-}
-
-/// lychee-100 — Timegrid event text
-pub fn lychee_100() -> Hsla {
-    palette_color(0xfde2e1, 0x5c1b1d)
-}
-
-/// lychee-200 — Soft error badge text
-pub fn lychee_200() -> Hsla {
-    palette_color(0xfcc6c4, 0x742426)
-}
-
-/// lychee-300 — Diff removal / destructive hover foreground
-pub fn lychee_300() -> Hsla {
-    palette_color(0xf8a09c, 0x8f2930)
-}
-
-/// lychee-400 — Error indicator
-pub fn lychee_400() -> Hsla {
-    palette_color(0xf06b65, 0xa03138)
-}
-
-/// lychee-500 — Strong error
-pub fn lychee_500() -> Hsla {
-    palette_color(0xdf3f37, 0xa92e37)
-}
-
-/// lychee-600 — Destructive button surface
-pub fn lychee_600() -> Hsla {
-    palette_color(0xbf2a23, 0x86272c)
-}
-
-/// lychee-700 — Outlined danger button ring
-pub fn lychee_700() -> Hsla {
-    rgb(0x9a221c).into()
-}
-
-// =====================================================================
-// durian — yellow (warnings, attention)
-// =====================================================================
-
-/// durian-100 — Strong warning text on dark
-pub fn durian_100() -> Hsla {
-    palette_color(0xfbf0c8, 0x4a2f04)
-}
-
-/// durian-200 — Muted warning text
-pub fn durian_200() -> Hsla {
-    palette_color(0xf6dd8c, 0x5c3c04)
-}
-
-/// durian-300 — Warning icon/text
-pub fn durian_300() -> Hsla {
-    palette_color(0xf0c450, 0x705009)
-}
-
-/// durian-400 — Warning indicator
-pub fn durian_400() -> Hsla {
-    palette_color(0xe9aa1e, 0x7f5707)
-}
-
-/// durian-500 — Warning surface
-pub fn durian_500() -> Hsla {
-    palette_color(0xcd8e0d, 0x89600a)
-}
-
-// =====================================================================
-// blueberry — blue (informational, links)
-// =====================================================================
-
-/// blueberry-200 — Selected text on a blueberry tint
-pub fn blueberry_200() -> Hsla {
-    palette_color(0xbfddff, 0x20385d)
-}
-
-/// blueberry-300 — Links and booking times (bruhs `oklch(83.6% .098 257.89)`)
-pub fn blueberry_300() -> Hsla {
-    palette_color(0xa1cbff, 0x214d7c)
-}
-
-/// blueberry-400 — Informational
-pub fn blueberry_400() -> Hsla {
-    palette_color(0x5b9adf, 0x225b96)
-}
-
-/// blueberry-500 — Timegrid event surface
-pub fn blueberry_500() -> Hsla {
-    palette_color(0x3a7fcb, 0x255b9d)
-}
-
-/// blueberry-600 — Selection tint (used at low opacity)
-pub fn blueberry_600() -> Hsla {
-    palette_color(0x327de2, 0x254e7e)
-}
-
-// =====================================================================
-// mangosteen / dragonfruit — secondary accents
-// =====================================================================
-
-/// mangosteen-400 — Purple accent
-pub fn mangosteen_400() -> Hsla {
-    palette_color(0xa87fcc, 0x724c92)
-}
-
-/// mangosteen-500 — Timegrid event surface
-pub fn mangosteen_500() -> Hsla {
-    palette_color(0x8a5fb5, 0x753d9d)
-}
-
-/// dragonfruit-400 — Pink accent
-pub fn dragonfruit_400() -> Hsla {
-    palette_color(0xe864a3, 0x993567)
-}
-
-/// dragonfruit-500 — Timegrid event surface
-pub fn dragonfruit_500() -> Hsla {
-    palette_color(0xd04388, 0xab2869)
-}
-
-// =====================================================================
-// White overlays for inset rings (elevation borders)
-// =====================================================================
-
-/// white at 5% — Input/select surface
-pub fn control_surface() -> Hsla {
-    surface_ring(0.05)
-}
-
-/// white at 5% — Panel ring
-pub fn ring_panel() -> Hsla {
-    surface_ring(0.05)
-}
-
-/// white at 10% — Card ring
-pub fn ring_card() -> Hsla {
-    surface_ring(0.10)
-}
-
-/// white at 15% — Floating ring
-pub fn ring_floating() -> Hsla {
-    surface_ring(0.15)
-}
-
-/// white at 20% — Modal/dialog ring
-pub fn ring_modal() -> Hsla {
-    surface_ring(0.20)
+    // White overlays for inset rings (elevation borders)
+    /// white at 5% — Input/select surface
+    control_surface = surface_ring(0.05);
+    /// white at 5% — Panel ring
+    ring_panel = surface_ring(0.05);
+    /// white at 10% — Card ring
+    ring_card = surface_ring(0.10);
+    /// white at 15% — Floating ring
+    ring_floating = surface_ring(0.15);
+    /// white at 20% — Modal/dialog ring
+    ring_modal = surface_ring(0.20);
 }
 
 // =====================================================================

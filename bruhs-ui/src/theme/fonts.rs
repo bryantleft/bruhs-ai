@@ -1,6 +1,8 @@
 //! Resolve semantic font roles when rendering. An unset selection keeps the bundled face.
 use super::{CODE_FONT_FAMILY, HEADING_FONT_FAMILY, UI_FONT_FAMILY, UI_SMALL_FONT_FAMILY};
-use gpui::SharedString;
+use crate::zoom::px;
+use gpui::prelude::FluentBuilder;
+use gpui::{div, relative, Div, FontWeight, Hsla, ParentElement, SharedString, Styled};
 use std::cell::RefCell;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -59,4 +61,15 @@ pub fn wrap_code() -> bool {
 }
 pub fn show_composer_context() -> bool {
     SHOW_CONTEXT.get()
+}
+
+/// A label using the tracked font at the small text size.
+pub fn label_text(text: impl Into<SharedString>, size: f32, color: Hsla) -> Div {
+    div()
+        .when(size <= 12.0, |el| el.font_family(UI_SMALL_FONT_FAMILY))
+        .text_size(px(size))
+        .font_weight(FontWeight::MEDIUM)
+        .line_height(relative(1.5))
+        .text_color(color)
+        .child(text.into())
 }
