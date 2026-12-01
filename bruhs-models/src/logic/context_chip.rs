@@ -149,6 +149,9 @@ pub fn replace_range(
 
 /// Rebase chips after `old` became `new`. A chip the edit touches is dropped.
 pub fn retarget(chips: &[ContextChip], old: &str, new: &str) -> Vec<ContextChip> {
+    if chips.is_empty() {
+        return Vec::new();
+    }
     if old == new {
         return chips.to_vec();
     }

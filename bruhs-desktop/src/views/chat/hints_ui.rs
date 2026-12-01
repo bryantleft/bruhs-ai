@@ -345,13 +345,10 @@ impl ChatView {
     }
 
     fn slash_command_matches(&self, cx: &App) -> Vec<SlashEntry> {
-        let (value, cursor) = {
-            let input = self.input_state.read(cx);
-            (input.value().to_string(), input.cursor())
-        };
+        let input = self.input_state.read(cx);
         let Some(query) = slash_command_query(
-            &value,
-            cursor,
+            input.text(),
+            input.cursor(),
             self.composer_hints_suppressed_value.as_deref(),
         ) else {
             return Vec::new();
@@ -393,13 +390,10 @@ impl ChatView {
     }
 
     pub(super) fn slash_command_trigger_active(&self, cx: &App) -> bool {
-        let (value, cursor) = {
-            let input = self.input_state.read(cx);
-            (input.value().to_string(), input.cursor())
-        };
+        let input = self.input_state.read(cx);
         slash_command_query(
-            &value,
-            cursor,
+            input.text(),
+            input.cursor(),
             self.composer_hints_suppressed_value.as_deref(),
         )
         .is_some()
@@ -570,8 +564,8 @@ impl ChatView {
     }
 
     pub(super) fn sync_composer_hint_suppression(&mut self, cx: &App) {
-        let value = self.input_state.read(cx).value().to_string();
-        if self.composer_hints_suppressed_value.as_deref() != Some(value.as_str()) {
+        if self.composer_hints_suppressed_value.as_deref() != Some(self.input_state.read(cx).text())
+        {
             self.composer_hints_suppressed_value = None;
         }
     }
@@ -848,18 +842,16 @@ impl ChatView {
     }
 
     pub(crate) fn refresh_mention_hints(&mut self, cx: &mut Context<'_, Self>) {
-        let (value, cursor) = {
-            let input = self.input_state.read(cx);
-            (input.value().to_string(), input.cursor())
-        };
-        if self.composer_hints_suppressed_value.as_deref() == Some(value.as_str()) {
+        let input = self.input_state.read(cx);
+        let (value, cursor) = (input.text(), input.cursor());
+        if self.composer_hints_suppressed_value.as_deref() == Some(value) {
             self.clear_mention_hints();
             self.clear_skill_hints();
             self.clear_pull_hints();
             return;
         }
 
-        if let Some(query) = detect_pull_query(&value, cursor) {
+        if let Some(query) = detect_pull_query(value, cursor) {
             self.clear_mention_hints();
             self.clear_skill_hints();
             self.refresh_pull_hints(query, cx);
@@ -869,16 +861,16 @@ impl ChatView {
 
         let slash_skill_query = self
             .slash_skills
-            .then(|| slash_command_query(&value, cursor, None))
+            .then(|| slash_command_query(value, cursor, None))
             .flatten();
-        if let Some(query) = detect_skill_query(&value, cursor).or(slash_skill_query) {
+        if let Some(query) = detect_skill_query(value, cursor).or(slash_skill_query) {
             self.clear_mention_hints();
             self.refresh_skill_hints(query, cx);
             return;
         }
         self.clear_skill_hints();
 
-        let Some(query) = detect_mention_query(&value, cursor) else {
+        let Some(query) = detect_mention_query(value, cursor) else {
             self.clear_mention_hints();
             return;
         };
@@ -1019,10 +1011,10 @@ impl ChatView {
     }
 
     pub(super) fn retarget_chips(&mut self, cx: &App) {
-        let next = self.input_state.read(cx).value().to_string();
+        let next = self.input_state.read(cx).text();
         if self.chip_guard {
             self.chip_guard = false;
-            self.chip_draft = next;
+            next.clone_into(&mut self.chip_draft);
             return;
         }
         if next == self.chip_draft {
@@ -1031,9 +1023,9 @@ impl ChatView {
         self.context_chips = bruhs_models::logic::context_chip::retarget(
             &self.context_chips,
             &self.chip_draft,
-            &next,
+            next,
         );
-        self.chip_draft = next;
+        next.clone_into(&mut self.chip_draft);
     }
 
     /// Backspace or forward delete removes a whole chip under the caret.

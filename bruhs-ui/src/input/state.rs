@@ -1,5 +1,6 @@
 //! A text field's state: its text, selection, history and how it shows.
 
+use std::borrow::Cow;
 use std::marker::PhantomData;
 use std::ops::Range;
 use std::time::Duration;
@@ -274,6 +275,11 @@ impl<K: FieldKind> EditorState<K> {
         self.core.text.clone().into()
     }
 
+    /// Borrows the current text for consumers that only need to read it.
+    pub fn text(&self) -> &str {
+        &self.core.text
+    }
+
     /// Whether the active input method is composing marked text.
     pub fn is_composing(&self) -> bool {
         self.marked.is_some()
@@ -545,12 +551,15 @@ impl<K: FieldKind> EditorState<K> {
     }
 
     /// A single-line field holds one line: pasted newlines become spaces.
-    fn clean_text(text: &str) -> String {
+    fn clean_text(text: &str) -> Cow<'_, str> {
         if K::MULTI_LINE {
-            text.replace("\r\n", "\n").replace('\r', "\n")
-        } else {
-            text.replace("\r\n", " ").replace(['\n', '\r'], " ")
+            if text.contains('\r') {
+                return Cow::Owned(text.replace("\r\n", "\n").replace('\r', "\n"));
+            }
+        } else if text.contains(['\r', '\n']) {
+            return Cow::Owned(text.replace("\r\n", " ").replace(['\n', '\r'], " "));
         }
+        Cow::Borrowed(text)
     }
 
     pub(super) fn display_map(&self, window: &Window) -> DisplayMap {

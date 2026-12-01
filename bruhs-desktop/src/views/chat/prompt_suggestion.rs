@@ -42,7 +42,7 @@ impl ChatView {
         } else {
             let input = self.input_state.read(cx);
             self.prompt_suggestion
-                .suffix(&input.value(), input.selected_range())
+                .suffix(input.text(), input.selected_range())
                 .map(str::to_string)
         };
         self.input_state
