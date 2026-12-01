@@ -301,6 +301,7 @@ impl UsageWindow {
             return content;
         }
         let snapshot = &data.report;
+        let coverage = report_total(snapshot);
 
         let hourly = data.last_24h_ending_at.is_some();
         let (timeline, period_label) = timeline(snapshot, self.period, data.last_24h_ending_at);
@@ -366,8 +367,18 @@ impl UsageWindow {
                 true,
             )))
             .child(muted(period_label));
-        if cost && total.unpriced_buckets > 0 {
-            summary = summary.child(muted("Some turns lack prices"));
+        if cost && coverage.turns > 0 {
+            summary = summary.child(muted(
+                bruhs_models::logic::usage_dashboard::pricing_coverage(
+                    coverage.turns,
+                    coverage.unpriced_turns,
+                ),
+            ));
+        }
+        if let Some(time) = self.history.loaded_at.and_then(|time| {
+            bruhs_models::logic::usage_dashboard::reading_age(time, chrono::Utc::now().timestamp())
+        }) {
+            summary = summary.child(muted(format!("Latest history load {time}")));
         }
         let providers_summary = provider_summaries(
             &timeline,

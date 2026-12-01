@@ -81,6 +81,7 @@ struct Report<T> {
     data: Option<T>,
     error: Option<String>,
     loading: bool,
+    loaded_at: Option<i64>,
 }
 impl<T> Default for Report<T> {
     fn default() -> Self {
@@ -88,6 +89,7 @@ impl<T> Default for Report<T> {
             data: None,
             error: None,
             loading: false,
+            loaded_at: None,
         }
     }
 }
@@ -97,6 +99,7 @@ impl<T> Report<T> {
         match result {
             Ok(data) => {
                 self.data = Some(data);
+                self.loaded_at = Some(chrono::Utc::now().timestamp());
                 self.error = None;
             }
             Err(error) => self.error = Some(error),
@@ -367,6 +370,9 @@ impl UsageWindow {
                         this.local_history_pending = false;
                         match result {
                             Ok(data) => {
+                                if data.has_source {
+                                    this.history.loaded_at = Some(chrono::Utc::now().timestamp());
+                                }
                                 this.local_history = Some(data);
                                 this.history.error = None;
                             }
@@ -405,6 +411,9 @@ impl UsageWindow {
                 let _ = this.update(cx, |this, cx| {
                     if this.history_revision == revision {
                         this.linked_history_pending = false;
+                        if result.as_ref().is_ok_and(|data| data.has_source) {
+                            this.history.loaded_at = Some(chrono::Utc::now().timestamp());
+                        }
                         this.linked_history = Some(result.unwrap_or_else(|error| HistoryData {
                             last_24h_ending_at: period.last_24h_ending_at,
                             notices: vec![error.to_string()],

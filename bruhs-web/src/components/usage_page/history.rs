@@ -277,6 +277,7 @@ pub(super) fn HistoryDashboard(
     view! {
         <div class="flex flex-col gap-5" data-testid="usage-history-dashboard">
             {move || {
+                let loaded_at = history.loaded_at().and_then(|time| bruhs_models::logic::usage_dashboard::reading_age(time, super::now_unix_secs()));
                 let report = history.report();
                 let days = history.filters.with(|filters| filters.days);
                 let history = &report.report;
@@ -309,9 +310,10 @@ pub(super) fn HistoryDashboard(
                                 <div data-testid="usage-history-total" class="text-[30px] font-semibold tabular-nums text-rambutan-100">{value}</div>
                                 <p class="text-label-sm text-rambutan-400">{activity}</p>
                                 <p class="text-label-sm text-rambutan-400">{period}</p>
-                                {(metric == Metric::Cost && total.unpriced_turns > 0).then(|| view! {
-                                    <p class="text-label-sm text-rambutan-400">"Some turns lack prices"</p>
+                                {(metric == Metric::Cost && total.turns > 0).then(|| view! {
+                                    <p class="text-label-sm text-rambutan-400">{bruhs_models::logic::usage_dashboard::pricing_coverage(total.turns, total.unpriced_turns)}</p>
                                 })}
+                                {loaded_at.map(|time| view! { <p class="text-label-sm text-rambutan-400">{format!("Latest history load {time}")}</p> })}
                             </div>
                             {provider_totals(history, &bins, &provider_list, &total, metric)}
                         </div>

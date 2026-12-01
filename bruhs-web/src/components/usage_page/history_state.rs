@@ -44,6 +44,7 @@ struct Reports {
     linked: Option<Arc<UsageDashboardReport>>,
     local_error: Option<String>,
     linked_error: Option<String>,
+    loaded_at: Option<i64>,
 }
 
 impl Reports {
@@ -79,6 +80,10 @@ pub(super) struct HistoryState {
 }
 
 impl HistoryState {
+    pub(super) fn loaded_at(self) -> Option<i64> {
+        self.reports.with(|reports| reports.loaded_at)
+    }
+
     pub(super) fn install(live: UsageLive, active: Signal<bool>, visible: RwSignal<bool>) -> Self {
         let cached = live.dashboard.get_value();
         let history = Self {
@@ -227,6 +232,7 @@ impl HistoryState {
                     Ok(report) => {
                         *stored = Some(Arc::new(report));
                         *error = None;
+                        reports.loaded_at = Some(now_unix_secs());
                         if !linked {
                             self.seen.set_value(revision);
                         }

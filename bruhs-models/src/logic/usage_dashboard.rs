@@ -188,3 +188,19 @@ pub fn row_cost(row: &UsageTotal) -> String {
 pub fn percentage(share: f64) -> String {
     format!("{:.1}%", share * 100.)
 }
+
+/// Quote coverage alongside cost so partial estimates can be interpreted.
+pub fn pricing_coverage(turns: u64, unpriced: u64) -> String {
+    let priced = turns.saturating_sub(unpriced);
+    format!("{priced} of {turns} turns priced")
+}
+
+pub fn reading_age(observed: i64, now: i64) -> Option<String> {
+    use crate::time::{format_relative_ms, EpochMs, RelativeTimeStyle};
+    if observed <= 0 {
+        return None;
+    }
+    let observed = EpochMs::new(observed.checked_mul(1000)?).ok()?;
+    let now = EpochMs::new(now.checked_mul(1000)?).ok()?;
+    Some(format_relative_ms(observed, now, RelativeTimeStyle::Ago))
+}

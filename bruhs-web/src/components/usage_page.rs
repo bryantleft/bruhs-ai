@@ -691,8 +691,12 @@ pub fn UsagePage() -> impl IntoView {
                         } else {
                             Vec::new()
                         };
+                        let observed_at = accounts.iter().flat_map(|account| &account.windows).chain(&fallback_limits)
+                            .map(|window| window.observed_at).filter(|&time| time > 0).min()
+                            .and_then(|time| bruhs_models::logic::usage_dashboard::reading_age(time, now_secs));
                         view! {
                             <div class="flex flex-col gap-4">
+                                {observed_at.map(|time| view! { <p class="text-label-sm text-rambutan-400">{format!("Oldest quota reading {time}")}</p> })}
                                 // Filters when multiple environments or providers exist
                                 {((envs.len() > 1) || (provs.len() > 1)).then(|| view! {
                                     <div class="flex flex-wrap items-center gap-2">

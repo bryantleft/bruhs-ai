@@ -30,6 +30,24 @@ impl UsageWindow {
             return content;
         };
         let now = chrono::Utc::now().timestamp();
+        if let Some(time) = report
+            .accounts
+            .iter()
+            .flat_map(|account| &account.windows)
+            .chain(
+                self.recorded
+                    .data
+                    .iter()
+                    .flatten()
+                    .filter(|_| report.accounts.is_empty()),
+            )
+            .map(|window| window.observed_at)
+            .filter(|&time| time > 0)
+            .min()
+            .and_then(|time| bruhs_models::logic::usage_dashboard::reading_age(time, now))
+        {
+            content = content.child(muted(format!("Oldest quota reading {time}")));
+        }
         let mut providers = BTreeMap::<(usize, &str), Vec<_>>::new();
         for account in &report.accounts {
             let order = [
