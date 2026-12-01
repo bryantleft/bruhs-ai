@@ -22,6 +22,7 @@ and [bruhs.ai/changelog](https://bruhs.ai/changelog) shows the same entries.
 - Failed chat turns show one error with Retry and preserve any partial reply.
 - The desktop sidebar gives the Settle quick action space around its icon and label.
 - Opening Thread Details keeps the chat and composer in place.
+- Closing the desktop Context or Saved prompts panel returns keyboard focus to the composer.
 - Hover highlights in the Updates dialog follow the provider list's corners.
 - Expanded commands in the Updates dialog have even vertical padding.
 - Provider settings show the full Cursor logo and use consistently sized marks.

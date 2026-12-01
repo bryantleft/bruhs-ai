@@ -1,4 +1,4 @@
-use super::chat_window;
+use super::{chat_window, ChatView};
 use crate::views::chat::{DesktopMentionItem, DesktopPermissionRequest};
 use bruhs_ui::zoom::px;
 use gpui::{
@@ -42,14 +42,26 @@ fn assert_model_picker_clear_of_chrome(cx: &mut VisualTestContext, width: f32) {
     }
 }
 
-fn scroll_options_to_lower_actions(cx: &mut VisualTestContext) {
+fn scroll_composer_options(cx: &mut VisualTestContext, pages: f32) {
     let panel = cx.debug_bounds("desktop-composer-options-panel").unwrap();
     cx.simulate_event(ScrollEvent {
         position: panel.center(),
-        delta: ScrollDelta::Pixels(point(px(0.0), -panel.size.height)),
+        delta: ScrollDelta::Pixels(point(px(0.0), panel.size.height * pages)),
         ..Default::default()
     });
     cx.run_until_parked();
+}
+
+fn add_context_reply(chat: &mut ChatView) {
+    let mut reply = super::super::Message::assistant_streaming(1, None);
+    reply.content = "Local context fixture".into();
+    reply.usage = Some(bruhs_core::UsageInfo {
+        context_tokens: Some(bruhs_models::logic::compact::IDLE_TOKEN_FLOOR),
+        ..Default::default()
+    });
+    reply.state = super::super::TurnState::Finished;
+    reply.completed_at_ms = Some(0);
+    chat.messages.push(reply);
 }
 
 #[gpui::test]
@@ -586,33 +598,14 @@ fn compact_footer_keeps_actions_aligned_and_full_access_visible(cx: &mut TestApp
 fn composer_options_trap_keyboard_focus_and_restore_the_trigger(cx: &mut TestAppContext) {
     let (chat, cx) = chat_window(cx);
     cx.simulate_resize(size(px(640.0), px(480.0)));
-    chat.update(cx, |chat, cx| {
-        chat.messages.push(crate::views::chat::Message {
-            role: crate::views::chat::MessageRole::Assistant,
-            content: "Local context fixture".into(),
-            model: None,
-            thinking: String::new(),
-            usage: Some(bruhs_core::UsageInfo {
-                context_tokens: Some(bruhs_models::logic::compact::IDLE_TOKEN_FLOOR),
-                ..Default::default()
-            }),
-            duration_ms: None,
-            started_at_ms: None,
-            completed_at_ms: Some(0),
-            state: crate::views::chat::TurnState::Finished,
-            files: Vec::new(),
-            checkpoint: None,
-            tool_calls: Vec::new(),
-        });
-        cx.notify();
-    });
     chat.update_in(cx, |chat, window, cx| {
+        add_context_reply(chat);
         chat.input_state.update(cx, |input, cx| {
             input.set_value("Retained local draft", window, cx)
         });
     });
     cx.run_until_parked();
-    let trigger = cx.debug_bounds("desktop-composer-options").unwrap();
+    let trigger = cx.debug_bounds("desktop-composer-context-ring").unwrap();
     cx.simulate_click(trigger.center(), gpui::Modifiers::default());
     cx.run_until_parked();
     let panel = cx.debug_bounds("desktop-composer-options-panel").unwrap();
@@ -664,14 +657,14 @@ fn composer_options_trap_keyboard_focus_and_restore_the_trigger(cx: &mut TestApp
     cx.simulate_keystrokes("space");
     cx.run_until_parked();
     assert!(cx.debug_bounds("desktop-composer-options-panel").is_some());
-    let trigger = cx.debug_bounds("desktop-composer-options").unwrap();
+    let trigger = cx.debug_bounds("desktop-composer-context-ring").unwrap();
     cx.simulate_click(trigger.center(), gpui::Modifiers::default());
     cx.run_until_parked();
     assert!(
         cx.debug_bounds("desktop-composer-options-panel").is_none(),
         "trigger should close its open panel"
     );
-    let trigger = cx.debug_bounds("desktop-composer-options").unwrap();
+    let trigger = cx.debug_bounds("desktop-composer-context-ring").unwrap();
     cx.simulate_click(trigger.center(), gpui::Modifiers::default());
     cx.run_until_parked();
     cx.simulate_click(gpui::point(px(2.0), px(2.0)), gpui::Modifiers::default());
@@ -687,6 +680,7 @@ fn compact_options_preserve_effort_and_saved_prompt_workflows(cx: &mut TestAppCo
     let (chat, cx) = chat_window(cx);
     cx.simulate_resize(size(px(640.0), px(480.0)));
     chat.update_in(cx, |chat, window, cx| {
+        add_context_reply(chat);
         chat.toggle_effort_menu(window, cx);
     });
     cx.run_until_parked();
@@ -706,7 +700,7 @@ fn compact_options_preserve_effort_and_saved_prompt_workflows(cx: &mut TestAppCo
     });
     cx.simulate_keystrokes("escape");
     cx.run_until_parked();
-    let trigger = cx.debug_bounds("desktop-composer-options").unwrap();
+    let trigger = cx.debug_bounds("desktop-composer-context-ring").unwrap();
     cx.simulate_click(trigger.center(), gpui::Modifiers::default());
     chat.update_in(cx, |chat, window, cx| {
         chat.input_state.update(cx, |input, cx| {
@@ -714,7 +708,6 @@ fn compact_options_preserve_effort_and_saved_prompt_workflows(cx: &mut TestAppCo
         });
     });
     cx.run_until_parked();
-    scroll_options_to_lower_actions(cx);
     let stash = cx.debug_bounds("desktop-stash-draft").unwrap();
     let panel = cx.debug_bounds("desktop-composer-options-panel").unwrap();
     assert!(stash.top() >= panel.top() && stash.bottom() <= panel.bottom());
@@ -725,13 +718,7 @@ fn compact_options_preserve_effort_and_saved_prompt_workflows(cx: &mut TestAppCo
         assert!(chat.input_state.read(cx).value().is_empty());
         assert!(!chat.composer_options_open);
     });
-    let trigger = cx.debug_bounds("desktop-composer-options").unwrap();
-    cx.simulate_click(trigger.center(), gpui::Modifiers::default());
-    cx.run_until_parked();
-    scroll_options_to_lower_actions(cx);
-    let saved = cx.debug_bounds("desktop-saved-prompts").unwrap();
-    let panel = cx.debug_bounds("desktop-composer-options-panel").unwrap();
-    assert!(saved.top() >= panel.top() && saved.bottom() <= panel.bottom());
+    let saved = cx.debug_bounds("desktop-stash-trigger").unwrap();
     cx.simulate_click(saved.center(), gpui::Modifiers::default());
     cx.run_until_parked();
     chat.read_with(cx, |chat, _| {
@@ -1002,13 +989,22 @@ fn model_picker_thinking_switch_keeps_keyboard_focus_in_place(cx: &mut TestAppCo
 
 /// The options and saved prompts panels look like the web's
 /// `ComposerPopupSurface`: a titled header with a 32px close button, then
-/// full-width 32px rows. Close returns focus to the options button.
+/// full-width 32px rows. Close returns focus to the footer controls.
 #[gpui::test]
 fn composer_panels_have_the_web_header_and_rows(cx: &mut TestAppContext) {
     let (chat, cx) = chat_window(cx);
-    let trigger = cx.debug_bounds("desktop-composer-options").unwrap();
+    chat.update_in(cx, |chat, window, cx| {
+        add_context_reply(chat);
+        chat.input_state.update(cx, |input, cx| {
+            input.set_value("Saved local draft", window, cx)
+        });
+        chat.stash_current_draft(window, cx);
+    });
+    cx.run_until_parked();
+    let trigger = cx.debug_bounds("desktop-composer-context-ring").unwrap();
     cx.simulate_click(trigger.center(), gpui::Modifiers::default());
     cx.run_until_parked();
+    scroll_composer_options(cx, 1.0);
     let panel = cx.debug_bounds("desktop-composer-options-panel").unwrap();
     let close = cx.debug_bounds("desktop-composer-options-close").unwrap();
     let control = px(crate::theme::CONTROL_PX);
@@ -1035,11 +1031,7 @@ fn composer_panels_have_the_web_header_and_rows(cx: &mut TestAppContext) {
     });
 
     // Saved prompts opens in the same kind of panel.
-    let trigger = cx.debug_bounds("desktop-composer-options").unwrap();
-    cx.simulate_click(trigger.center(), gpui::Modifiers::default());
-    cx.run_until_parked();
-    scroll_options_to_lower_actions(cx);
-    let saved = cx.debug_bounds("desktop-saved-prompts").unwrap();
+    let saved = cx.debug_bounds("desktop-stash-trigger").unwrap();
     cx.simulate_click(saved.center(), gpui::Modifiers::default());
     cx.run_until_parked();
     assert!(cx.debug_bounds("desktop-stash-menu").is_some());
@@ -1052,7 +1044,7 @@ fn composer_panels_have_the_web_header_and_rows(cx: &mut TestAppContext) {
     assert!(cx.debug_bounds("desktop-stash-menu").is_none());
     chat.update_in(cx, |chat, window, _| {
         assert!(!chat.stash_open);
-        assert!(chat.composer_options_trigger_focus.is_focused(window));
+        assert!(chat.stash_trigger_focus.is_focused(window));
     });
 }
 
@@ -1205,16 +1197,16 @@ fn composer_status_pill_context_ring_and_queued_edit_banner_work(cx: &mut TestAp
     });
     cx.run_until_parked();
 
-    // Clicking the Plan status pill opens Composer options.
+    // Clicking the Plan status pill opens the model picker.
     let status = cx
         .debug_bounds("desktop-composer-status")
         .expect("interactive Plan status pill");
     cx.simulate_click(status.center(), gpui::Modifiers::default());
     cx.run_until_parked();
-    assert!(cx.debug_bounds("desktop-composer-options-panel").is_some());
+    assert!(cx.debug_bounds("desktop-model-picker").is_some());
     cx.simulate_keystrokes("escape");
     cx.run_until_parked();
-    assert!(cx.debug_bounds("desktop-composer-options-panel").is_none());
+    assert!(cx.debug_bounds("desktop-model-picker").is_none());
 
     // Footer context ring appears when usage exists and opens Composer options.
     let ring = cx

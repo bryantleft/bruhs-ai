@@ -1703,6 +1703,7 @@ impl ChatView {
                             div()
                                 .id("desktop-stash-trigger")
                                 .debug_selector(|| "desktop-stash-trigger".to_string())
+                                .track_focus(&self.stash_trigger_focus)
                                 .h(px(theme::CONTROL_XS_PX))
                                 .flex_shrink_0()
                                 .px_2()
@@ -1764,6 +1765,7 @@ impl ChatView {
                                         .debug_selector(|| {
                                             "desktop-composer-context-ring".to_string()
                                         })
+                                        .track_focus(&self.composer_options_trigger_focus)
                                         .size(px(theme::CONTROL_XS_PX))
                                         .flex_shrink_0()
                                         .rounded_full()
@@ -1899,7 +1901,11 @@ impl ChatView {
     ) {
         self.composer_options_open = false;
         self.effort_menu_open = false;
-        self.composer_options_trigger_focus.focus(window, cx);
+        if self.latest_context_reading().is_some() {
+            self.composer_options_trigger_focus.focus(window, cx);
+        } else {
+            self.focus_composer(window, cx);
+        }
         cx.notify();
     }
 
@@ -2074,11 +2080,13 @@ impl ChatView {
             .into_any_element()
     }
 
-    /// Close the saved prompts panel and return to the options button, the
-    /// control both panels open from.
     fn close_stash_panel(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         self.stash_open = false;
-        self.composer_options_trigger_focus.focus(window, cx);
+        if self.stash.is_empty() {
+            self.focus_composer(window, cx);
+        } else {
+            self.stash_trigger_focus.focus(window, cx);
+        }
         cx.notify();
     }
 

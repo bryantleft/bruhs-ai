@@ -807,6 +807,7 @@ pub struct ChatView {
     turn_actions_focus: std::cell::RefCell<std::collections::HashMap<(bool, usize), FocusHandle>>,
     composer_options_section_focus: [FocusHandle; 7],
     stash_open: bool,
+    stash_trigger_focus: FocusHandle,
     /// Parked drafts (⌘S), newest first.
     stash: Vec<StashEntry>,
     /// Prompts waiting for this thread's turn to finish.
@@ -1456,6 +1457,7 @@ impl ChatView {
                 cx.focus_handle().tab_stop(false)
             }),
             stash_open: false,
+            stash_trigger_focus: cx.focus_handle().tab_index(0).tab_stop(true),
             stash: Vec::new(),
             prompt_queue: PromptQueue::default(),
             queue_held: false,
