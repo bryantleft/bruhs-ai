@@ -1,5 +1,4 @@
-//! Isolated actual-router fixtures. No process startup/background services,
-//! provider calls, capture requests or personal storage are used.
+//! Isolated actual-router fixtures without provider or capture calls.
 
 mod fixture;
 
@@ -230,7 +229,12 @@ async fn stream(fixture: &Fixture, case: Case) -> Observation {
     let (elapsed_ms, normalized, response_bytes, extra) = if case.changes() {
         let start = Instant::now();
         let task = fixture.extra_task();
-        let frame = reader.next().await;
+        let frame = loop {
+            let frame = reader.next().await;
+            if !combined || frame.event() != Some("usage") {
+                break frame;
+            }
+        };
         let elapsed_ms = start.elapsed().as_secs_f64() * 1_000.0;
         assert_eq!(frame.event(), combined.then_some("tasks"));
         let normalized = fixture.canonical_tasks(frame.value(), None, Some(&task));
@@ -404,7 +408,7 @@ async fn actual_http_action_cost() {
         "schema": 1, "reverse": reverse, "smoke": smoke, "cases": results,
         "runtime": {"flavor": "multi_thread", "workers": 2, "requests": "serial"},
         "normalization": "Full task objects are compared with all seeded model fields and exact membership first. Only verified generated task IDs/start/end timestamps are replaced; unordered task arrays are sorted. Error UUID replacement follows exact message validation. Fingerprints cover normalized complete payloads; raw decoded body/frame byte counts remain separate.",
-        "scope": "Actual production router over private loopback HTTP with in-memory task/account state. Request construction, JSON/SSE semantic validation, normalization, hashing, seed/reset and server startup/shutdown are outside intervals. Minimal body/frame accumulation and boundary detection are inside. Changed SSE interval includes registry registration. No normal browser rendering, personal storage, background loops, provider/capture calls or cold-start claim."
+        "scope": "Actual production router over private loopback HTTP with in-memory task/account state. Request construction, JSON/SSE semantic validation, normalization, hashing, seed/reset and server startup/shutdown are outside intervals. Minimal body/frame accumulation and boundary detection are inside. Changed SSE interval includes registry registration. The combined stream reads usage file metadata. No normal browser rendering, provider/capture calls or cold-start claim."
     })).expect("HTTP measurement JSON")).expect("write HTTP measurements");
     println!("HTTP_ACTION_COST 31 cases; full replies/headers, stream payloads and cleanup passed");
 }
