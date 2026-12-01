@@ -639,6 +639,46 @@ impl Workspace {
         cx: &Context<'_, Self>,
     ) -> AnyElement {
         let (toggle, select) = self.settings_dropdown_handlers(id, cx);
+        let filter = match id {
+            SETTINGS_SUMMARY_MODEL_DROPDOWN_ID | SETTINGS_REVIEW_CLAUDE_DROPDOWN_ID => {
+                Some(Some(AgentProvider::Claude))
+            }
+            SETTINGS_REVIEW_CODEX_DROPDOWN_ID => Some(Some(AgentProvider::Codex)),
+            SETTINGS_ROLE_MODEL_DROPDOWN_ID
+            | SETTINGS_ROLE_PROJECT_MODEL_DROPDOWN_ID
+            | SETTINGS_SUGGESTION_MODEL_DROPDOWN_ID
+            | SETTINGS_MEETING_SUGGESTION_MODEL_DROPDOWN_ID => Some(None),
+            _ => None,
+        };
+        let mut groups = groups;
+        if let Some(only) = filter {
+            if let Some(group) = groups.first_mut() {
+                for model in &self.thread_catalog.models {
+                    if only.is_none_or(|provider| model.provider == provider)
+                        && !group
+                            .options
+                            .iter()
+                            .any(|existing| existing.value.as_ref() == model.id)
+                    {
+                        group
+                            .options
+                            .push(option(model.id.clone(), model.label.clone()));
+                    }
+                }
+                if value.parse::<bruhs_models::agent::ModelId>().is_ok()
+                    && !group
+                        .options
+                        .iter()
+                        .any(|existing| existing.value.as_ref() == value)
+                    && value != INHERIT
+                {
+                    group.options.push(option(
+                        value.to_owned(),
+                        bruhs_models::agent::model_label(value),
+                    ));
+                }
+            }
+        }
         let picker = bruhs_ui::dropdown::Dropdown::new(
             id,
             label,
@@ -648,16 +688,7 @@ impl Workspace {
             toggle,
             select,
         );
-        if !matches!(
-            id,
-            SETTINGS_ROLE_MODEL_DROPDOWN_ID
-                | SETTINGS_ROLE_PROJECT_MODEL_DROPDOWN_ID
-                | SETTINGS_SUMMARY_MODEL_DROPDOWN_ID
-                | SETTINGS_REVIEW_CLAUDE_DROPDOWN_ID
-                | SETTINGS_REVIEW_CODEX_DROPDOWN_ID
-                | SETTINGS_SUGGESTION_MODEL_DROPDOWN_ID
-                | SETTINGS_MEETING_SUGGESTION_MODEL_DROPDOWN_ID
-        ) {
+        if filter.is_none() {
             return picker.into_any_element();
         }
         let custom = match id {

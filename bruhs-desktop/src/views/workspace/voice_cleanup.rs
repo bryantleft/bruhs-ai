@@ -1,6 +1,5 @@
 use super::*;
 use crate::voice_capture::Cleanup;
-use bruhs_models::agent::MODEL_CATALOG;
 use bruhs_ui::{input::TextareaState, text_field::TextField};
 
 pub(super) struct Fields {
@@ -163,10 +162,7 @@ impl Workspace {
             "settings-voice-cleanup-model" => {
                 self.dictation_prefs.cleanup.model = if value == "inherit" {
                     None
-                } else if self.generator_model(value)
-                    || MODEL_CATALOG
-                        .iter()
-                        .any(|m| !m.provider.is_external() && m.id == value)
+                } else if self.generator_model(value) || self.thread_catalog.model(value).is_some()
                 {
                     Some(value.to_owned())
                 } else {

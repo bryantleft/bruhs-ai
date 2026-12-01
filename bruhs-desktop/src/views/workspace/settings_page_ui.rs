@@ -612,7 +612,9 @@ impl Workspace {
         self.diagnostics.poll = None;
         let local_project_settings =
             section == SettingsSection::Projects && !self.linked_projects.viewing_inventory();
-        if local_project_settings || section == SettingsSection::Threads {
+        if local_project_settings
+            || matches!(section, SettingsSection::Threads | SettingsSection::Voice)
+        {
             self.refresh_thread_models(cx);
         }
         if section == SettingsSection::Updates {
@@ -2722,28 +2724,39 @@ impl Workspace {
         cx: &Context<'_, Self>,
         include: impl Fn(AgentProvider) -> bool,
     ) -> Vec<DropdownGroup> {
-        desktop_model_provider_groups_like_web()
-            .into_iter()
-            .filter(|(provider, _)| {
-                include(*provider)
-                    && self
-                        .provider_availability
-                        .as_ref()
-                        .is_ok_and(|prefs| prefs.enabled(*provider))
-            })
-            .map(|(provider, models)| DropdownGroup {
+        let mut groups = Vec::new();
+        for provider in AgentProvider::ALL.into_iter().filter(|provider| {
+            include(*provider)
+                && self
+                    .provider_availability
+                    .as_ref()
+                    .is_ok_and(|prefs| prefs.enabled(*provider))
+        }) {
+            let options = self
+                .thread_catalog
+                .models
+                .iter()
+                .filter(|model| model.provider == provider)
+                .map(|model| (model.id.as_str(), model.label.as_str()))
+                .chain(
+                    MODEL_CATALOG
+                        .iter()
+                        .filter(|model| model.provider == provider)
+                        .map(|model| (model.id, model.label)),
+                )
+                .map(|(id, label)| DropdownOption {
+                    value: id.to_owned().into(),
+                    label: label.to_owned(),
+                    description: Some(id.to_owned()),
+                })
+                .collect();
+            groups.push(DropdownGroup {
                 label: Some(provider_label(provider).into()),
                 mark: Some(provider_mark(provider, cx)),
-                options: models
-                    .into_iter()
-                    .map(|(_, model)| DropdownOption {
-                        value: model.id.into(),
-                        label: model.label.to_string(),
-                        description: Some(model.id.to_string()),
-                    })
-                    .collect(),
-            })
-            .collect()
+                options,
+            });
+        }
+        groups
     }
 
     fn inherited_group(label: String) -> DropdownGroup {

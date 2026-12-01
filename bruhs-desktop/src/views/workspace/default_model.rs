@@ -57,6 +57,11 @@ impl Workspace {
         let catalog = || {
             [requested, self.current_model.as_str()]
                 .into_iter()
+                .chain(
+                    [AgentProvider::Claude, AgentProvider::Codex]
+                        .into_iter()
+                        .filter_map(|provider| -> Option<&'a str> { provider.default_model() }),
+                )
                 .chain(MODEL_CATALOG.iter().map(|m| m.id))
                 .filter(|id| enabled(id))
         };
@@ -204,20 +209,6 @@ impl Workspace {
         });
         let effective = saved.or(automatic);
         let mut groups = self.catalog_model_groups(cx, |_| true);
-        for model in &self.thread_catalog.models {
-            if model_info(&model.id).is_none() && self.model_enabled(&model.id) {
-                if let Some(group) = groups
-                    .iter_mut()
-                    .find(|g| g.label.as_deref() == Some(provider_label(model.provider)))
-                {
-                    group.options.push(DropdownOption {
-                        value: model.id.clone().into(),
-                        label: model.label.clone(),
-                        description: Some(model.id.clone()),
-                    });
-                }
-            }
-        }
         for choice in listed_models(&self.settings_model_listings)
             .into_iter()
             .filter(|m| model_info(&m.id).is_none() && self.model_enabled(&m.id))

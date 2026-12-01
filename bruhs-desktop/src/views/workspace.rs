@@ -45,9 +45,7 @@ use crate::views::{
 };
 use crate::{app_state::DesktopState, assets, theme};
 use bruhs_core::preview::LocalServer;
-use bruhs_models::agent::{
-    model_info, AgentProvider, ModelInfo, DEFAULT_AGENT_MODEL, MODEL_CATALOG,
-};
+use bruhs_models::agent::{model_info, AgentProvider, DEFAULT_AGENT_MODEL, MODEL_CATALOG};
 use bruhs_models::logic::compact::{autocompact_flag, autocompact_tokens, IdleCompact};
 use bruhs_models::logic::pages::{page_from_key, page_key, PageHistory};
 use bruhs_models::logic::run_place::{RememberedWorktree, WorkspaceChoice};
@@ -722,10 +720,15 @@ fn spawn_detached(command: (String, Vec<String>)) {
 }
 
 /// A provider and its catalog models with their catalog indices.
-type ProviderModels = (AgentProvider, Vec<(usize, &'static ModelInfo)>);
+#[cfg(test)]
+type ProviderModels = (
+    AgentProvider,
+    Vec<(usize, &'static bruhs_models::agent::ModelInfo)>,
+);
 
 /// The catalog grouped by provider, providers in wire-name order (Claude,
 /// then Codex), like the web settings dropdown.
+#[cfg(test)]
 fn desktop_model_provider_groups_like_web() -> Vec<ProviderModels> {
     let mut groups: BTreeMap<&'static str, ProviderModels> = BTreeMap::new();
     for (index, model) in MODEL_CATALOG.iter().enumerate() {

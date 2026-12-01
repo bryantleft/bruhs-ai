@@ -75,7 +75,7 @@ fn model_picker_fits_a_short_window_and_reveals_keyboard_selection(cx: &mut Test
     chat.update_in(cx, |chat, window, cx| {
         // Start at the first catalog row so count - 1 presses reaches the
         // last entry regardless of catalog additions or provider ordering.
-        let first = bruhs_models::agent::MODEL_CATALOG[0].id;
+        let first = "codex/fixture-0";
         let provider = AgentProvider::for_model(first);
         let mut catalog = WriterCatalog::default();
         catalog.models.extend((0..16).map(|index| WriterCliModel {
@@ -196,7 +196,7 @@ fn model_picker_discloses_older_models_without_hiding_favorites_or_search_result
     let (chat, cx) = chat_window(cx);
     cx.simulate_resize(size(px(1200.), px(780.)));
     chat.update_in(cx, |chat, window, cx| {
-        let mut catalog = WriterCatalog::default();
+        let mut catalog = WriterCatalog::saved_model_metadata();
         for model in &mut catalog.models {
             model.is_legacy = matches!(model.id.as_str(), "claude-sonnet-4-6" | "claude-haiku-4-5");
         }

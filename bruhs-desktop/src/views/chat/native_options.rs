@@ -1,7 +1,7 @@
 use super::*;
 use bruhs_models::delivery::{
     generation::OptionKind,
-    writer_catalog::{WriterCliModel, WriterOption},
+    writer_catalog::{WriterCatalog, WriterCliModel, WriterOption},
 };
 use bruhs_ui::dropdown::{
     Dropdown, DropdownGroup, DropdownOption, DropdownTriggerVariant, Listbox,
@@ -11,7 +11,11 @@ use std::path::PathBuf;
 
 impl ChatView {
     pub(super) fn native_model(&self) -> Option<&WriterCliModel> {
-        self.model_catalog.model(&self.model_id)
+        static SAVED_MODELS: std::sync::LazyLock<WriterCatalog> =
+            std::sync::LazyLock::new(WriterCatalog::saved_model_metadata);
+        self.model_catalog
+            .model(&self.model_id)
+            .or_else(|| SAVED_MODELS.model(&self.model_id))
     }
     pub(super) fn effort_spec(&self) -> Option<&WriterOption> {
         self.native_model()?

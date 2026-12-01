@@ -1,7 +1,7 @@
 //! Route newly created threads when the selected provider reports an exhausted quota window.
 use super::*;
 use crate::app_state::spawn_tokio;
-use bruhs_models::agent::{model_info, provider_for_model_id, MODEL_CATALOG};
+use bruhs_models::agent::{model_info, provider_for_model_id};
 
 impl Workspace {
     pub(super) fn model_for_new_thread<'a>(&'a self, requested: &'a str) -> &'a str {
@@ -26,27 +26,11 @@ impl Workspace {
             label: "Off".into(),
             description: None,
         }];
-        options.extend(
-            MODEL_CATALOG
-                .iter()
-                .filter(|m| !m.provider.is_external())
-                .map(|m| DropdownOption {
-                    value: m.id.into(),
-                    label: m.label.into(),
-                    description: None,
-                }),
-        );
-        options.extend(
-            self.thread_catalog
-                .models
-                .iter()
-                .filter(|m| model_info(&m.id).is_none())
-                .map(|m| DropdownOption {
-                    value: m.id.clone().into(),
-                    label: m.label.clone(),
-                    description: None,
-                }),
-        );
+        options.extend(self.thread_catalog.models.iter().map(|m| DropdownOption {
+            value: m.id.clone().into(),
+            label: m.label.clone(),
+            description: None,
+        }));
         for instance in self.acp_models.iter().filter(|i| {
             self.provider_availability
                 .as_ref()
@@ -59,6 +43,16 @@ impl Workspace {
             }));
         }
         let model = self.fallback_model.as_deref().unwrap_or("off");
+        if model.parse::<bruhs_models::agent::ModelId>().is_ok()
+            && !options.iter().any(|option| option.value.as_ref() == model)
+        {
+            options.push(DropdownOption {
+                value: model.to_owned().into(),
+                label: bruhs_models::agent::model_label(model),
+                description: None,
+            });
+        }
+
         let (toggle, select) = self.settings_dropdown_handlers("settings-fallback-model", cx);
         let picker = bruhs_ui::dropdown::Dropdown::new(
             "settings-fallback-model",

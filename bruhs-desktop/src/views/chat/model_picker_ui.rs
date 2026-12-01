@@ -67,7 +67,7 @@ pub fn custom_model_match(query: &str, current: &str, listed: &[ModelChoice]) ->
         query
             .split_whitespace()
             .all(|word| hay.contains(&word.to_lowercase()))
-            .then(|| bruhs_models::agent::custom_model_selection(current))
+            .then(|| current.parse().ok())
             .flatten()
     })?;
     (!listed.iter().any(|model| model.id == candidate.as_str())).then(|| candidate.into_inner())
@@ -263,7 +263,6 @@ impl ChatView {
     }
 
     fn available_picker_models(&self) -> Vec<ModelChoice> {
-        let live_models = &self.model_catalog.models;
         let mut rows: Vec<_> = self
             .model_catalog
             .models
@@ -274,54 +273,25 @@ impl ChatView {
                 provider: model.provider,
             })
             .collect();
-        // A native catalog already contains its own bundled fallback when a
-        // probe fails. Keep a thread's current model visible across refreshes.
-        rows.extend(
-            listed_models(&self.runtime_models)
-                .into_iter()
-                .filter(|row| {
-                    let catalog = &self.model_catalog.models;
-                    !catalog.iter().any(|model| model.id == row.id)
-                        && (row.provider.is_external()
-                            || row.id == self.model_id
-                            || !catalog.iter().any(|model| model.provider == row.provider))
-                }),
-        );
+        let external = listed_models(&self.runtime_models)
+            .into_iter()
+            .filter(|row| row.provider.is_external());
+        rows.extend(external);
         rows.retain(|row| self.picker_model_enabled(&row.id));
-        // The bundled undated Claude ID can name the same release as a dated
-        // CLI row. Keep the actual CLI choice and any saved, explicit selection.
-        rows.retain(|row| {
-            if row.provider != AgentProvider::Claude
-                || row.id == self.model_id
-                || self
-                    .favorite_models
-                    .contains(&model_browser::favorite_key(&row.id))
-            {
-                return true;
-            }
-            let id = row.provider.model_id(&row.id);
-            !live_models.iter().any(|reported| {
-                reported.provider == row.provider
-                    && row
-                        .provider
-                        .model_id(&reported.id)
-                        .rsplit_once('-')
-                        .is_some_and(|(base, date)| {
-                            base == id
-                                && date.len() == 8
-                                && date.bytes().all(|b| b.is_ascii_digit())
-                        })
-            })
-        });
         rows
     }
 
-    fn model_browser(&self, models: &[ModelChoice]) -> Browser {
+    fn model_browser<'a>(&'a self, models: &'a [ModelChoice]) -> Browser {
         let custom = self
             .picker_model_enabled(&self.model_id)
             .then_some(self.model_id.as_str());
         Browser::new(
-            models.iter().map(|m| m.id.as_str()).chain(custom),
+            models.iter().map(|m| m.id.as_str()).chain(custom).chain(
+                [AgentProvider::Codex, AgentProvider::Claude]
+                    .into_iter()
+                    .filter(|provider| self.picker_provider_enabled(*provider))
+                    .filter_map(|provider| -> Option<&'a str> { provider.default_model() }),
+            ),
             self.model_browser_tab.as_deref(),
             &self.model_id,
             &self.favorite_models,
@@ -440,7 +410,14 @@ impl ChatView {
         {
             return None;
         }
-        custom_model_match(query.as_ref(), &self.model_id, &models)
+        let current = if !self.messages.is_empty()
+            || self.model_id != bruhs_models::agent::DEFAULT_AGENT_MODEL
+        {
+            self.model_id.as_str()
+        } else {
+            ""
+        };
+        custom_model_match(query.as_ref(), current, &models)
             .filter(|model| self.picker_model_enabled(model))
     }
 
@@ -451,7 +428,10 @@ impl ChatView {
         let Some(RuntimeModelLister(lister)) = runtime_model_lister(cx) else {
             return;
         };
-        for provider in bruhs_models::runtime_models::DISCOVERABLE_PROVIDERS {
+        for provider in [AgentProvider::Codex, AgentProvider::Claude]
+            .into_iter()
+            .chain(bruhs_models::runtime_models::DISCOVERABLE_PROVIDERS)
+        {
             if !self.picker_provider_enabled(provider) {
                 continue;
             }
@@ -699,6 +679,7 @@ impl ChatView {
             .get(highlighted)
             .map(|model| model.provider)
             .or_else(|| custom.as_deref().map(AgentProvider::for_model))
+            .or_else(|| browse.then(|| browser.active.parse().ok()).flatten())
             .unwrap_or_else(|| AgentProvider::for_model(&self.model_id));
         let selected_row = highlighted;
         let scroll = self.model_picker_scroll.clone();
@@ -1072,6 +1053,26 @@ impl ChatView {
                     .children(rows),
             )
             .when_some(
+                self.picker_install_setup(highlighted_provider),
+                |el, setup| {
+                    let label = format!("Install {}", setup.provider.label());
+                    let button = bruhs_ui::press::focusable_control(
+                        div()
+                            .id("desktop-model-picker-install")
+                            .px_3()
+                            .py_2()
+                            .text_color(theme::persimmon_400())
+                            .child(label.clone()),
+                        Role::Button,
+                        label,
+                        bruhs_ui::press::Interactivity::Enabled,
+                    );
+                    el.child(bruhs_ui::press::on_press(button, move |_, cx| {
+                        cx.open_url(setup.install_guide);
+                    }))
+                },
+            )
+            .when_some(
                 self.model_picker_notice(highlighted_provider),
                 |el, notice| {
                     el.child(
@@ -1213,6 +1214,16 @@ impl ChatView {
                 }
             }))
             .into_any_element()
+    }
+
+    fn picker_install_setup(&self, provider: AgentProvider) -> Option<CliSetup> {
+        let status = match provider {
+            AgentProvider::Claude => &self.auth_status,
+            AgentProvider::Codex => self.codex_auth.as_ref()?,
+            _ => return None,
+        };
+        matches!(status, DesktopAuthStatus::SignedOut(account) if account.step() == CliSetupStep::Install)
+            .then(|| CliSetup::for_provider(provider)).flatten()
     }
 
     pub(super) fn model_picker_notice(&self, provider: AgentProvider) -> Option<String> {

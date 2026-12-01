@@ -6617,15 +6617,6 @@ fn desktop_model_settings_options_should_match_web_reference() {
     assert_eq!(
         models,
         vec![
-            ("gpt-6.1-sol", "GPT-6.1 Sol", "codex"),
-            ("gpt-5.5", "GPT-5.5", "codex"),
-            ("gpt-5.4", "GPT-5.4", "codex"),
-            ("gpt-5.3-codex", "GPT-5.3 Codex", "codex"),
-            ("gpt-6-luna", "GPT-6 Luna", "codex"),
-            ("claude-fable-5", "Claude Fable 5", "claude"),
-            ("claude-opus-4-8", "Claude Opus 4.8", "claude"),
-            ("claude-sonnet-4-6", "Claude Sonnet 4.6", "claude"),
-            ("claude-haiku-4-5", "Claude Haiku 4.5", "claude"),
             ("cursor/default", "Cursor default", "cursor"),
             ("antigravity/default", "Antigravity default", "antigravity"),
             ("grok/default", "Grok default", "grok"),
@@ -6650,25 +6641,6 @@ fn desktop_model_settings_options_should_match_web_reference() {
         grouped,
         vec![
             ("antigravity", vec!["antigravity/default"]),
-            (
-                "claude",
-                vec![
-                    "claude-fable-5",
-                    "claude-opus-4-8",
-                    "claude-sonnet-4-6",
-                    "claude-haiku-4-5",
-                ],
-            ),
-            (
-                "codex",
-                vec![
-                    "gpt-6.1-sol",
-                    "gpt-5.5",
-                    "gpt-5.4",
-                    "gpt-5.3-codex",
-                    "gpt-6-luna"
-                ],
-            ),
             ("cursor", vec!["cursor/default"]),
             ("grok", vec!["grok/default"]),
             ("opencode", vec!["opencode/default"]),
