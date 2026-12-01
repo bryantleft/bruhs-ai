@@ -7,6 +7,7 @@
 //! Sizes are the web's Tailwind values in px.
 
 use bruhs_ui::input::{Input, Textarea, TextareaState};
+use bruhs_ui::menu_popover::positioned_popover;
 use bruhs_ui::scroll::ScrollableElement as _;
 use bruhs_ui::tooltip::Tooltip;
 use bruhs_ui::zoom::px;
@@ -169,96 +170,6 @@ pub(super) fn composer_popover_max_height(window: &Window, trigger: Bounds<Pixel
     composer_popover_limits(window, trigger).size.height
 }
 
-// GPUI's Anchored margin only applies after crossing the window edge. The
-// native titlebar and the footer trigger need clearance inside that edge too.
-struct ComposerPopover {
-    content: AnyElement,
-    limits: Bounds<Pixels>,
-    anchor_right: Option<Pixels>,
-}
-
-impl IntoElement for ComposerPopover {
-    type Element = Self;
-
-    fn into_element(self) -> Self::Element {
-        self
-    }
-}
-
-impl Element for ComposerPopover {
-    type RequestLayoutState = LayoutId;
-    type PrepaintState = ();
-
-    fn id(&self) -> Option<ElementId> {
-        None
-    }
-
-    fn source_location(&self) -> Option<&'static std::panic::Location<'static>> {
-        None
-    }
-
-    fn request_layout(
-        &mut self,
-        _: Option<&GlobalElementId>,
-        _: Option<&InspectorElementId>,
-        window: &mut Window,
-        cx: &mut App,
-    ) -> (LayoutId, Self::RequestLayoutState) {
-        let content = self.content.request_layout(window, cx);
-        let style = Style {
-            position: Position::Absolute,
-            display: Display::Flex,
-            ..Default::default()
-        };
-        (window.request_layout(style, [content], cx), content)
-    }
-
-    fn prepaint(
-        &mut self,
-        _: Option<&GlobalElementId>,
-        _: Option<&InspectorElementId>,
-        bounds: Bounds<Pixels>,
-        content: &mut Self::RequestLayoutState,
-        window: &mut Window,
-        cx: &mut App,
-    ) {
-        let content_size = window.layout_bounds(*content).size;
-        let right_limit = self.limits.right() - content_size.width;
-        // Keep an end-aligned picker in the conversation when its trigger is
-        // too far left to fit the full dock between the trigger and sidebar.
-        let leading_edge = bounds.left().min(right_limit).max(self.limits.left());
-        let origin = point(
-            self.anchor_right
-                .map_or(leading_edge, |right| right - content_size.width)
-                .min(right_limit)
-                .max(leading_edge),
-            if self.anchor_right.is_some() {
-                (self.limits.bottom() - content_size.height).max(self.limits.top())
-            } else {
-                (bounds.top() - content_size.height)
-                    .min(self.limits.bottom() - content_size.height)
-                    .max(self.limits.top())
-            },
-        );
-        let offset = origin - bounds.origin;
-        let offset = point(offset.x.round(), offset.y.round());
-        window.with_element_offset(offset, |window| self.content.prepaint(window, cx));
-    }
-
-    fn paint(
-        &mut self,
-        _: Option<&GlobalElementId>,
-        _: Option<&InspectorElementId>,
-        _: Bounds<Pixels>,
-        _: &mut Self::RequestLayoutState,
-        _: &mut Self::PrepaintState,
-        window: &mut Window,
-        cx: &mut App,
-    ) {
-        self.content.paint(window, cx);
-    }
-}
-
 fn composer_popover(
     id: &'static str,
     content: AnyElement,
@@ -276,23 +187,37 @@ fn anchored_composer_popover(
     anchor_right: Option<Pixels>,
 ) -> Deferred {
     let limits = composer_popover_limits(window, trigger);
-    deferred(ComposerPopover {
-        content: div()
-            .id(id)
-            .debug_selector(move || id.to_string())
-            .w_auto()
-            .h_auto()
-            .max_h(limits.size.height)
-            .flex()
-            .flex_col()
-            .overflow_y_scrollbar()
-            .occlude()
-            .child(content)
-            .into_any_element(),
-        limits,
-        anchor_right,
+    let content = div()
+        .id(id)
+        .debug_selector(move || id.to_string())
+        .w_auto()
+        .h_auto()
+        .max_h(limits.size.height)
+        .flex()
+        .flex_col()
+        .overflow_y_scrollbar()
+        .occlude()
+        .child(content)
+        .into_any_element();
+    // Keep the title bar and footer clear, and keep an end-aligned picker
+    // inside the conversation even when its trigger is close to the sidebar.
+    positioned_popover(content, move |bounds, content_size, _| {
+        let right_limit = limits.right() - content_size.width;
+        let leading_edge = bounds.left().min(right_limit).max(limits.left());
+        let bottom_limit = limits.bottom() - content_size.height;
+        let top = if anchor_right.is_some() {
+            bottom_limit
+        } else {
+            (bounds.top() - content_size.height).min(bottom_limit)
+        };
+        point(
+            anchor_right
+                .map_or(leading_edge, |right| right - content_size.width)
+                .min(right_limit)
+                .max(leading_edge),
+            top.max(limits.top()),
+        )
     })
-    .with_priority(1)
 }
 
 /// One row of the composer panels (web `ROW`).

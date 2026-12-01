@@ -10,16 +10,16 @@ use std::{
     rc::Rc,
 };
 
-use crate::{
-    input::{Input, InputState},
-    scroll::Scrollbar,
-};
+use crate::{input::InputState, scroll::Scrollbar};
 use gpui::prelude::*;
 use gpui::*;
 
-use crate::actions::CloseOverlays;
-use crate::button::is_web_button_activation_key;
 use crate::{icons, theme};
+
+mod navigation;
+#[cfg(test)]
+use navigation::navigation_index;
+use navigation::{DropdownKeyboard, ListFocus};
 
 const TRIGGER_HEIGHT_PX: f32 = theme::CONTROL_PX;
 const TRIGGER_RADIUS_PX: f32 = 8.0;
@@ -127,19 +127,13 @@ struct ListNavigation {
     destructive_command: Option<SharedString>,
     option_mark: Option<OptionElement>,
     accessory: Option<OptionElement>,
-    targets: Rc<[OptionFocus]>,
-    scroll: ScrollHandle,
+    focus: ListFocus,
     unavailable: Option<SharedString>,
     tab_stops: bool,
     max_height: Pixels,
 }
 
-type FocusTargets = (
-    FocusHandle,
-    Rc<[OptionFocus]>,
-    ScrollHandle,
-    Rc<Cell<Bounds<Pixels>>>,
-);
+type FocusTargets = (FocusHandle, ListFocus, Rc<Cell<Bounds<Pixels>>>);
 
 fn focus_targets(
     id: &str,
@@ -203,30 +197,13 @@ fn focus_targets(
             .retain(|value, _| current_values.contains(value));
         (
             state.trigger.clone(),
-            targets.into(),
-            state.scroll.clone(),
+            ListFocus {
+                targets: targets.into(),
+                scroll: state.scroll.clone(),
+            },
             state.bounds.clone(),
         )
     })
-}
-
-fn navigation_index(index: usize, count: usize, key: &str) -> Option<usize> {
-    if count == 0 {
-        return None;
-    }
-    let index = index.min(count - 1);
-    match key {
-        "down" | "arrowdown" | "ArrowDown" => Some((index + 1) % count),
-        "up" | "arrowup" | "ArrowUp" => Some(if index == 0 { count - 1 } else { index - 1 }),
-        "home" | "Home" => Some(0),
-        "end" | "End" => Some(count - 1),
-        _ => None,
-    }
-}
-
-fn focus_option(target: &OptionFocus, scroll: &ScrollHandle, window: &mut Window, cx: &mut App) {
-    scroll.scroll_to_item(target.row);
-    target.handle.focus(window, cx);
 }
 
 struct GroupSelection {
@@ -474,7 +451,7 @@ impl RenderOnce for Dropdown {
         }
         let reveal = (self.start_at_selection && self.listbox != Listbox::Closed)
             .then_some(self.value.as_str());
-        let (trigger_focus, targets, scroll, bounds) = focus_targets(
+        let (trigger_focus, list_focus, bounds) = focus_targets(
             self.id.as_ref(),
             &self.groups,
             self.unavailable.as_deref(),
@@ -489,7 +466,8 @@ impl RenderOnce for Dropdown {
             .or_else(|| self.roving_focus.as_ref().map(|(focus, _)| focus.clone()))
             .unwrap_or(trigger_focus);
         let roving = self.roving_focus.is_some();
-        let selected = targets
+        let selected = list_focus
+            .targets
             .iter()
             .position(|target| target.value.as_ref() == self.value)
             .unwrap_or(0);
@@ -504,29 +482,24 @@ impl RenderOnce for Dropdown {
             0
         };
         let open = self.listbox != Listbox::Closed;
-        let submenu = self.trigger_variant == DropdownTriggerVariant::Submenu;
-        let floating = self.listbox == Listbox::Popover || (submenu && open);
         let action_menu = matches!(self.trigger_icon, Some(TriggerIcon::Actions(_)));
-        let initial_option = (!open && (action_menu || roving))
-            .then(|| targets.get(if roving { selected } else { 0 }))
-            .flatten()
-            .cloned();
-        let on_toggle: ToggleHandler = Rc::new(move |window, cx| {
-            (self.on_toggle)(window, cx);
-            if let Some(command) = &initial_option {
-                command.handle.focus(window, cx);
-            }
-        });
+        let has_accessories = self.accessory.is_some();
+        let keyboard = Rc::new(DropdownKeyboard::new(
+            list_focus,
+            trigger_focus.clone(),
+            self.on_toggle.clone(),
+            self.on_select.clone(),
+            navigation::KeyboardOptions {
+                search: self.search.as_ref().map(|(field, _, _)| field.clone()),
+                search_start,
+                selected,
+                open,
+                roving,
+                action_menu,
+                has_accessories,
+            },
+        ));
         let trigger_bounds = bounds.clone();
-        let toggle_outside = on_toggle.clone();
-        let toggle_for_key = on_toggle.clone();
-        let toggle_for_close = on_toggle.clone();
-        let toggle_for_action = on_toggle.clone();
-        let close_focus = trigger_focus.clone();
-        let action_focus = trigger_focus.clone();
-        let selection_focus = trigger_focus.clone();
-        let trigger_targets = targets.clone();
-        let trigger_scroll = scroll.clone();
         let trigger = dropdown_trigger(
             TriggerProps {
                 id: self.id.clone(),
@@ -546,50 +519,9 @@ impl RenderOnce for Dropdown {
         )
         .when_some(self.roving_focus.as_ref(), |el, (_, tab_stop)| {
             el.tab_stop(*tab_stop)
-        })
-        .on_click(move |_, window, cx| on_toggle(window, cx))
-        .on_key_down(move |event: &KeyDownEvent, window, cx| {
-            let key = event.keystroke.key.as_str();
-            if event.keystroke.modifiers.modified() {
-                return;
-            }
-            if is_web_button_activation_key(key) || (roving && key == "right" && !open) {
-                window.prevent_default();
-                cx.stop_propagation();
-                toggle_for_key(window, cx);
-            } else if !roving && navigation_index(selected, trigger_targets.len(), key).is_some() {
-                window.prevent_default();
-                cx.stop_propagation();
-                if !open {
-                    toggle_for_key(window, cx);
-                }
-                let index = match key {
-                    "home" | "Home" => 0,
-                    "end" | "End" => trigger_targets.len() - 1,
-                    _ => selected,
-                };
-                if let Some(target) = trigger_targets.get(index) {
-                    focus_option(target, &trigger_scroll, window, cx);
-                }
-            }
         });
-        let on_select: SelectHandler = Rc::new(move |value, window, cx| {
-            if action_menu {
-                // A command can open a prompt that needs to take keyboard focus.
-                selection_focus.focus(window, cx);
-                (self.on_select)(value, window, cx);
-            } else {
-                (self.on_select)(value, window, cx);
-                selection_focus.focus(window, cx);
-            }
-        });
-        let has_accessories = self.accessory.is_some();
-        let action_search = self.search.as_ref().map(|(field, _, _)| field.clone());
-        let action_rows = targets.clone();
-        let action_select = on_select.clone();
-        let action_toggle = toggle_for_close.clone();
-        let action_trigger = trigger_focus;
-        div()
+
+        let container = div()
             .relative()
             .on_children_prepainted(move |children, _, _| {
                 if let Some(trigger) = children.first() {
@@ -601,278 +533,159 @@ impl RenderOnce for Dropdown {
             .min_w_0()
             .flex()
             .flex_col()
-            .gap_1()
-            .capture_action(move |action: &crate::input::Enter, window, cx| {
-                if action.secondary || action.shift {
-                    return;
-                }
-                if action_trigger.is_focused(window) {
-                    action_toggle(window, cx);
-                } else if open {
-                    let row = action_rows
-                        .iter()
-                        .find(|row| row.handle.is_focused(window))
-                        .or_else(|| {
-                            let field = action_search.as_ref()?;
-                            if field.focus_handle(cx).is_focused(window)
-                                && !field.read(cx).is_composing()
-                            {
-                                action_rows.get(search_start)
-                            } else {
-                                None
-                            }
-                        });
-                    if let Some(row) = row {
-                        action_select(row.value.as_ref(), window, cx);
-                    } else if has_accessories
-                        && !action_search
-                            .as_ref()
-                            .is_some_and(|field| field.focus_handle(cx).is_focused(window))
-                    {
-                        cx.propagate();
-                        return;
-                    }
-                } else {
-                    return;
-                }
-                cx.stop_propagation();
-            })
-            .on_action(move |_: &CloseOverlays, window, cx| {
-                if open {
-                    cx.stop_propagation();
-                    toggle_for_action(window, cx);
-                    action_focus.focus(window, cx);
-                } else {
-                    cx.propagate();
-                }
-            })
-            .on_key_down(move |event: &KeyDownEvent, window, cx| {
-                let modifiers = event.keystroke.modifiers;
-                if !open
-                    || modifiers.control
-                    || modifiers.alt
-                    || modifiers.platform
-                    || modifiers.function
-                {
-                    return;
-                }
-                match event.keystroke.key.as_str() {
-                    "escape" | "left" if event.keystroke.key == "escape" || roving => {
-                        window.prevent_default();
-                        cx.stop_propagation();
-                        toggle_for_close(window, cx);
-                        close_focus.focus(window, cx);
-                    }
-                    "tab" => {
-                        toggle_for_close(window, cx);
-                        close_focus.focus(window, cx);
-                    }
-                    _ => {}
-                }
-            })
-            .child(trigger)
+            .gap_1();
+        keyboard
+            .bind_container(container)
+            .child(keyboard.bind_trigger(trigger))
             .when(open, |el| {
-                let rail_focus = self.sidebar.as_ref().map(|(_, focus)| focus.clone());
-                let search = self.search.map(|(input, name, _)| {
-                    let rows = targets.clone();
-                    let scroll = scroll.clone();
-                    let choose = on_select.clone();
-                    let input_for_key = input.clone();
-                    let initial = rows.get(search_start).cloned();
-                    let step_from_selection = |key| {
-                        navigation_index(search_start, rows.len(), key)
-                            .and_then(|index| rows.get(index))
-                            .cloned()
-                    };
-                    let down = if self.start_at_selection {
-                        step_from_selection("down")
-                    } else {
-                        rows.first().cloned()
-                    };
-                    let up = if self.start_at_selection {
-                        step_from_selection("up")
-                    } else {
-                        rows.last().cloned()
-                    };
-                    let down_key = down.clone();
-                    let up_key = up.clone();
-                    let down_scroll = scroll.clone();
-                    let up_scroll = scroll.clone();
-                    div()
-                        .p_1()
-                        .when(self.accessory.is_some() || self.start_at_selection, |el| {
-                            el.capture_action(move |_: &crate::input::MoveDown, window, cx| {
-                                if let Some(row) = &down {
-                                    focus_option(row, &down_scroll, window, cx);
-                                }
-                                cx.stop_propagation();
-                            })
-                            .capture_action(
-                                move |_: &crate::input::MoveUp, window, cx| {
-                                    if let Some(row) = &up {
-                                        focus_option(row, &up_scroll, window, cx);
-                                    }
-                                    cx.stop_propagation();
-                                },
-                            )
-                        })
-                        .when_some(rail_focus, |el, rail| {
-                            el.capture_action(move |_: &crate::input::MoveLeft, window, cx| {
-                                rail.focus(window, cx);
-                                cx.stop_propagation();
-                            })
-                        })
-                        .capture_key_down(move |event: &KeyDownEvent, window, cx| {
-                            if event.keystroke.modifiers.modified() {
-                                return;
-                            }
-                            let Some(initial) = &initial else {
-                                return;
-                            };
-                            match event.keystroke.key.as_str() {
-                                "down" => {
-                                    if let Some(row) = &down_key {
-                                        focus_option(row, &scroll, window, cx);
-                                    }
-                                }
-                                "up" => {
-                                    if let Some(row) = &up_key {
-                                        focus_option(row, &scroll, window, cx);
-                                    }
-                                }
-                                "enter" if !input_for_key.read(cx).is_composing() => {
-                                    choose(initial.value.as_ref(), window, cx)
-                                }
-                                _ => return,
-                            }
-                            window.prevent_default();
-                            cx.stop_propagation();
-                        })
-                        .child(Input::new(&input).tab_index(-1).aria_label(name))
-                });
-                let empty = targets.is_empty() && search.is_some();
-                let model_options_menu = floating && grouped.is_some();
-                let max_height = if floating {
-                    use bruhs_models::logic::menu::{MENU_GAP_PX, MENU_WINDOW_MARGIN_PX};
-                    use bruhs_models::num::ToFloatLossy;
-                    let trigger = bounds.get();
-                    let room = trigger
-                        .top()
-                        .max(window.viewport_size().height - trigger.bottom());
-                    let inset = crate::zoom::window_px(
-                        (MENU_GAP_PX + MENU_WINDOW_MARGIN_PX).to_f32_lossy(),
-                    );
-                    // The search field and its padding share the popover with the list.
-                    let search_height = if search.is_some() {
-                        px(theme::CONTROL_PX + 8.)
-                    } else {
-                        Pixels::ZERO
-                    };
-                    let available = (room - inset - search_height).max(px(TRIGGER_HEIGHT_PX));
-                    if model_options_menu {
-                        available
-                    } else {
-                        available.min(px(LIST_MAX_HEIGHT_PX))
-                    }
-                } else {
-                    px(LIST_MAX_HEIGHT_PX)
-                };
-                let list = render_dropdown_list(
-                    self.id.as_ref(),
-                    self.label,
-                    &self.value,
-                    grouped.as_ref(),
-                    self.groups,
-                    on_select,
-                    ListNavigation {
-                        action_menu,
-                        destructive_command: self.destructive_command,
-                        option_mark: self.option_mark,
-                        accessory: self.accessory,
-                        targets,
-                        scroll,
-                        unavailable: self.unavailable,
-                        tab_stops: false,
-                        max_height,
-                    },
-                );
-                let list = if let Some(search) = search {
-                    div()
-                        .flex()
-                        .flex_col()
-                        .rounded(px(LIST_RADIUS_PX))
-                        .bg(theme::longan_900())
-                        .child(search)
-                        .when(empty, |el| {
-                            el.child(
-                                div()
-                                    .p_2()
-                                    .text_color(theme::rambutan_400())
-                                    .child(self.empty_label),
-                            )
-                        })
-                        .when(!empty, |el| el.child(list))
-                        .into_any_element()
-                } else {
-                    list
-                };
-                let list = if let Some((sidebar, _)) = self.sidebar {
-                    div()
-                        .flex()
-                        .rounded(px(LIST_RADIUS_PX))
-                        .bg(theme::longan_900())
-                        .child(sidebar)
-                        .child(div().flex_1().min_w_0().child(list))
-                        .into_any_element()
-                } else {
-                    list
-                };
-                if floating {
-                    let size = bounds.get().size;
-                    let min_width = self.end_aligned_min_width.unwrap_or_else(|| {
-                        if roving {
-                            size.width
-                        } else if model_options_menu {
-                            px(224.)
-                        } else {
-                            px(192.)
-                        }
-                    });
-                    let max_width = window.viewport_size().width;
-                    let width = size.width.max(min_width).min(max_width.max(px(1.)));
-                    let left = if self.end_aligned_min_width.is_some() {
-                        size.width - width
-                    } else {
-                        Pixels::ZERO
-                    };
-                    let content = div()
-                        .id(SharedString::from(format!("{}-popover", self.id)))
-                        .occlude()
-                        .when(has_accessories, |el| {
-                            el.rounded(px(LIST_RADIUS_PX))
-                                .overflow_hidden()
-                                .border_1()
-                                .border_color(theme::ring_floating())
-                                .bg(theme::longan_900())
-                        })
-                        .w(width)
-                        .on_mouse_down_out(move |event, window, cx| {
-                            if !bounds.get().contains(&event.position) {
-                                toggle_outside(window, cx);
-                            }
-                        })
-                        .child(list);
-                    let content = content.into_any_element();
-                    let popover = if submenu {
-                        crate::menu_popover::submenu_popover(size, content)
-                    } else {
-                        crate::menu_popover::menu_popover(size, content)
-                    };
-                    el.child(div().absolute().left(left).top_0().child(popover))
-                } else {
-                    el.child(list)
-                }
+                el.child(self.render_panel(grouped.as_ref(), &keyboard, bounds, window))
             })
+    }
+}
+
+impl Dropdown {
+    fn render_panel(
+        self,
+        grouped: Option<&GroupSelection>,
+        keyboard: &Rc<DropdownKeyboard>,
+        bounds: Rc<Cell<Bounds<Pixels>>>,
+        window: &Window,
+    ) -> AnyElement {
+        let submenu = self.trigger_variant == DropdownTriggerVariant::Submenu;
+        let floating = self.listbox == Listbox::Popover || submenu;
+        let roving = self.roving_focus.is_some();
+        let has_accessories = self.accessory.is_some();
+        let action_menu = matches!(self.trigger_icon, Some(TriggerIcon::Actions(_)));
+        let rail_focus = self.sidebar.as_ref().map(|(_, focus)| focus.clone());
+        let search = self.search.map(|(input, name, _)| {
+            keyboard.search_field(input, name, rail_focus, self.start_at_selection)
+        });
+        let empty = keyboard.list.targets.is_empty() && search.is_some();
+        let model_options_menu = floating && grouped.is_some();
+        let max_height = if floating {
+            use bruhs_models::logic::menu::{MENU_GAP_PX, MENU_WINDOW_MARGIN_PX};
+            use bruhs_models::num::ToFloatLossy;
+            let trigger = bounds.get();
+            let room = trigger
+                .top()
+                .max(window.viewport_size().height - trigger.bottom());
+            let inset =
+                crate::zoom::window_px((MENU_GAP_PX + MENU_WINDOW_MARGIN_PX).to_f32_lossy());
+            // The search field and its padding share the popover with the list.
+            let search_height = if search.is_some() {
+                px(theme::CONTROL_PX + 8.)
+            } else {
+                Pixels::ZERO
+            };
+            let available = (room - inset - search_height).max(px(TRIGGER_HEIGHT_PX));
+            if model_options_menu {
+                available
+            } else {
+                available.min(px(LIST_MAX_HEIGHT_PX))
+            }
+        } else {
+            px(LIST_MAX_HEIGHT_PX)
+        };
+        let list = render_dropdown_list(
+            self.id.as_ref(),
+            self.label,
+            &self.value,
+            grouped,
+            self.groups,
+            keyboard.select.clone(),
+            ListNavigation {
+                action_menu,
+                destructive_command: self.destructive_command,
+                option_mark: self.option_mark,
+                accessory: self.accessory,
+                focus: keyboard.list.clone(),
+                unavailable: self.unavailable,
+                tab_stops: false,
+                max_height,
+            },
+        );
+        let list = if let Some(search) = search {
+            div()
+                .flex()
+                .flex_col()
+                .rounded(px(LIST_RADIUS_PX))
+                .bg(theme::longan_900())
+                .child(search)
+                .when(empty, |el| {
+                    el.child(
+                        div()
+                            .p_2()
+                            .text_color(theme::rambutan_400())
+                            .child(self.empty_label),
+                    )
+                })
+                .when(!empty, |el| el.child(list))
+                .into_any_element()
+        } else {
+            list
+        };
+        let list = if let Some((sidebar, _)) = self.sidebar {
+            div()
+                .flex()
+                .rounded(px(LIST_RADIUS_PX))
+                .bg(theme::longan_900())
+                .child(sidebar)
+                .child(div().flex_1().min_w_0().child(list))
+                .into_any_element()
+        } else {
+            list
+        };
+        if floating {
+            let size = bounds.get().size;
+            let min_width = self.end_aligned_min_width.unwrap_or_else(|| {
+                if roving {
+                    size.width
+                } else if model_options_menu {
+                    px(224.)
+                } else {
+                    px(192.)
+                }
+            });
+            let max_width = window.viewport_size().width;
+            let width = size.width.max(min_width).min(max_width.max(px(1.)));
+            let left = if self.end_aligned_min_width.is_some() {
+                size.width - width
+            } else {
+                Pixels::ZERO
+            };
+            let toggle = keyboard.toggle.clone();
+            let content = div()
+                .id(SharedString::from(format!("{}-popover", self.id)))
+                .occlude()
+                .when(has_accessories, |el| {
+                    el.rounded(px(LIST_RADIUS_PX))
+                        .overflow_hidden()
+                        .border_1()
+                        .border_color(theme::ring_floating())
+                        .bg(theme::longan_900())
+                })
+                .w(width)
+                .on_mouse_down_out(move |event, window, cx| {
+                    if !bounds.get().contains(&event.position) {
+                        toggle(window, cx);
+                    }
+                })
+                .child(list);
+            let content = content.into_any_element();
+            let popover = if submenu {
+                crate::menu_popover::submenu_popover(size, content)
+            } else {
+                crate::menu_popover::menu_popover(size, content)
+            };
+            div()
+                .absolute()
+                .left(left)
+                .top_0()
+                .child(popover)
+                .into_any_element()
+        } else {
+            list
+        }
     }
 }
 
@@ -950,7 +763,7 @@ fn dropdown_trigger(props: TriggerProps, focus: &FocusHandle) -> Stateful<Div> {
         })
         .aria_label(aria_label.clone())
         .aria_expanded(open)
-        .focus_visible(|el| el.border_color(theme::persimmon_400()))
+        .focus_visible(crate::press::focus_ring)
         .cursor_pointer()
         .hover(move |el| {
             if action_menu || toolbar || submenu {
@@ -1066,8 +879,7 @@ struct DropdownList {
 
 impl RenderOnce for DropdownList {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let (_, targets, scroll, _) =
-            focus_targets(self.id.as_ref(), &self.groups, None, None, window, cx);
+        let (_, focus, _) = focus_targets(self.id.as_ref(), &self.groups, None, None, window, cx);
         render_dropdown_list(
             self.id.as_ref(),
             self.label,
@@ -1080,8 +892,7 @@ impl RenderOnce for DropdownList {
                 destructive_command: None,
                 option_mark: None,
                 accessory: None,
-                targets,
-                scroll,
+                focus,
                 unavailable: None,
                 tab_stops: true,
                 max_height: px(LIST_MAX_HEIGHT_PX),
@@ -1099,17 +910,6 @@ fn render_dropdown_list(
     on_select: SelectHandler,
     navigation: ListNavigation,
 ) -> AnyElement {
-    let ListNavigation {
-        action_menu,
-        destructive_command,
-        option_mark,
-        accessory,
-        targets,
-        scroll,
-        tab_stops,
-        unavailable,
-        max_height,
-    } = navigation;
     let mut rows: Vec<AnyElement> = Vec::new();
     let mut option_index = 0;
     for group in groups {
@@ -1133,173 +933,29 @@ fn render_dropdown_list(
         for option in group.options {
             let is_current = option.value.as_ref() == value
                 || grouped.is_some_and(|g| g.checked.contains(&option.value));
-            if unavailable.as_deref() == Some(option.value.as_ref()) {
+            if navigation.unavailable.as_deref() == Some(option.value.as_ref()) {
                 let unavailable_selector = format!("{id}-unavailable");
                 rows.push(
-                    div()
-                        .id(ElementId::Name(unavailable_selector.clone().into()))
-                        .debug_selector(move || unavailable_selector)
+                    option_chrome(unavailable_selector)
                         .role(Role::ListBoxOption)
                         .aria_selected(is_current)
                         .aria_label(option.label.clone())
-                        .mx_1()
-                        .px_2()
-                        .py_1p5()
-                        .text_size(px(OPTION_TEXT_SIZE_PX))
-                        .font_family(theme::FontFace::Small)
                         .text_color(theme::rambutan_500())
                         .child(option.label)
                         .into_any_element(),
                 );
                 continue;
             }
-            let action = accessory
-                .as_ref()
-                .and_then(|build| build(option.value.as_ref()));
-            let has_action = action.is_some();
-            let is_default = grouped.is_some_and(|g| g.defaults.contains(&option.value));
-            let is_destructive = destructive_command.as_deref() == Some(option.value.as_ref());
-            let option_value = option.value;
-            let click_value = option_value.clone();
-            let key_value = option_value.clone();
-            let select_for_click = on_select.clone();
-            let select_for_key = on_select.clone();
-            let selector = format!("{id}-option-{option_value}");
-            let check_selector = format!("{selector}-check");
-            let index = option_index;
+            rows.push(option_row(
+                id,
+                option,
+                option_index,
+                is_current,
+                grouped,
+                on_select.clone(),
+                &navigation,
+            ));
             option_index += 1;
-            // a11y-exempt: Configures the focus handle; the row below draws its focus ring.
-            let focus = targets[index]
-                .handle
-                .clone()
-                .tab_index(0)
-                .tab_stop(tab_stops);
-            let key_targets = targets.clone();
-            let key_scroll = scroll.clone();
-            rows.push(
-                div()
-                    .id(ElementId::Name(selector.clone().into()))
-                    .debug_selector(move || selector)
-                    .when(has_action, |el| {
-                        el.group(format!("{id}-row-{option_value}"))
-                    })
-                    .mx_1()
-                    .px_2()
-                    .py_1p5()
-                    .rounded(px(OPTION_RADIUS_PX))
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .text_size(px(OPTION_TEXT_SIZE_PX))
-                    .font_family(theme::FontFace::Small)
-                    .text_color(if is_destructive {
-                        theme::lychee_300()
-                    } else if is_current {
-                        theme::rambutan_100()
-                    } else {
-                        theme::rambutan_300()
-                    })
-                    .tab_index(0)
-                    .tab_stop(tab_stops)
-                    .track_focus(&focus)
-                    .aria_label(option.label.clone())
-                    .when(grouped.is_some(), |row| {
-                        row.role(Role::MenuItemRadio).aria_toggled(if is_current {
-                            gpui::Toggled::True
-                        } else {
-                            gpui::Toggled::False
-                        })
-                    })
-                    .when(action_menu, |row| row.role(Role::MenuItem))
-                    .when(!action_menu && grouped.is_none(), |row| {
-                        row.role(Role::ListBoxOption).aria_selected(is_current)
-                    })
-                    .border_1()
-                    .border_color(gpui::hsla(0.0, 0.0, 0.0, 0.0))
-                    .focus_visible(|el| el.border_color(theme::persimmon_400()))
-                    .cursor_pointer()
-                    .hover(|el| el.bg(theme::longan_800().opacity(HOVER_BG_OPACITY)))
-                    .on_click(move |_ev, window, cx| {
-                        select_for_click(click_value.as_ref(), window, cx)
-                    })
-                    .on_key_down(move |event: &KeyDownEvent, window, cx| {
-                        if event.keystroke.modifiers.modified() {
-                            return;
-                        }
-                        let key = event.keystroke.key.as_str();
-                        if key == "right" && has_action {
-                            window.prevent_default();
-                            cx.stop_propagation();
-                            window.focus_next(cx);
-                        } else if is_web_button_activation_key(key) {
-                            window.prevent_default();
-                            cx.stop_propagation();
-                            select_for_key(key_value.as_ref(), window, cx);
-                        } else if let Some(next) = navigation_index(index, key_targets.len(), key) {
-                            window.prevent_default();
-                            cx.stop_propagation();
-                            focus_option(&key_targets[next], &key_scroll, window, cx);
-                        }
-                    })
-                    .children(
-                        option_mark
-                            .as_ref()
-                            .and_then(|draw| draw(option_value.as_ref())),
-                    )
-                    .child(
-                        div()
-                            .min_w_0()
-                            .flex_1()
-                            .flex()
-                            .flex_col()
-                            .child(
-                                div()
-                                    .flex()
-                                    .items_center()
-                                    .gap_1()
-                                    .child(div().truncate().child(option.label))
-                                    .when(is_default, |row| {
-                                        row.child(
-                                            div()
-                                                .flex_shrink_0()
-                                                .px_1()
-                                                .rounded(px(3.))
-                                                .bg(theme::longan_800())
-                                                .text_size(px(10.))
-                                                .text_color(theme::rambutan_400())
-                                                .child("Default"),
-                                        )
-                                    }),
-                            )
-                            .children(
-                                option
-                                    .description
-                                    .map(|d| div().text_color(theme::rambutan_400()).child(d)),
-                            ),
-                    )
-                    // Web: the chosen row's check sits at the right.
-                    .when(is_current, |el| {
-                        el.child(
-                            svg()
-                                .debug_selector(move || check_selector)
-                                .path(icons::CHECK)
-                                .size(px(theme::ICON_XS_PX))
-                                .flex_shrink_0()
-                                .text_color(theme::rambutan_100()),
-                        )
-                    })
-                    .children(action)
-                    .map(|row| {
-                        if index > 0 && is_destructive {
-                            div()
-                                .child(div().h(px(1.)).my_1().bg(theme::ring_modal()))
-                                .child(row)
-                                .into_any_element()
-                        } else {
-                            row.into_any_element()
-                        }
-                    }),
-            );
         }
     }
 
@@ -1307,29 +963,31 @@ fn render_dropdown_list(
     let list = div()
         .id(ElementId::Name(list_selector.clone().into()))
         .debug_selector(move || list_selector)
-        .role(if grouped.is_some() || action_menu {
+        .role(if grouped.is_some() || navigation.action_menu {
             Role::Menu
         } else {
             Role::ListBox
         })
         .aria_label(aria_label)
         .w_full()
-        .max_h(max_height)
-        .track_scroll(&scroll)
+        .max_h(navigation.max_height)
+        .track_scroll(&navigation.focus.scroll)
         .overflow_y_scroll()
-        .when(accessory.is_none(), |el| {
+        .when(navigation.accessory.is_none(), |el| {
             el.rounded(px(LIST_RADIUS_PX))
                 .border_1()
                 .border_color(theme::ring_floating())
                 .bg(theme::glass_surface(theme::longan_700()))
         })
-        .when(action_menu, |el| el.occlude().bg(theme::longan_800()))
-        .when(accessory.is_some(), |el| {
+        .when(navigation.action_menu, |el| {
+            el.occlude().bg(theme::longan_800())
+        })
+        .when(navigation.accessory.is_some(), |el| {
             el.border_t_1().border_color(theme::longan_700())
         })
         .py_1()
         .children(rows);
-    if action_menu {
+    if navigation.action_menu {
         list.into_any_element()
     } else {
         // Keep the bar outside the tracked content. Its absolute child bounds
@@ -1338,9 +996,147 @@ fn render_dropdown_list(
             .relative()
             .w_full()
             .child(list)
-            .child(Scrollbar::vertical(&scroll).id(SharedString::from(format!("{id}-scrollbar"))))
+            .child(
+                Scrollbar::vertical(&navigation.focus.scroll)
+                    .id(SharedString::from(format!("{id}-scrollbar"))),
+            )
             .into_any_element()
     }
+}
+
+fn option_chrome(selector: String) -> Stateful<Div> {
+    div()
+        .id(ElementId::Name(selector.clone().into()))
+        .debug_selector(move || selector)
+        .mx_1()
+        .px_2()
+        .py_1p5()
+        .text_size(px(OPTION_TEXT_SIZE_PX))
+        .font_family(theme::FontFace::Small)
+}
+
+fn option_row(
+    id: &str,
+    option: DropdownOption,
+    index: usize,
+    is_current: bool,
+    grouped: Option<&GroupSelection>,
+    on_select: SelectHandler,
+    navigation: &ListNavigation,
+) -> AnyElement {
+    let action = navigation
+        .accessory
+        .as_ref()
+        .and_then(|build| build(option.value.as_ref()));
+    let has_action = action.is_some();
+    let is_default = grouped.is_some_and(|g| g.defaults.contains(&option.value));
+    let is_destructive = navigation.destructive_command.as_deref() == Some(option.value.as_ref());
+    let option_value = option.value;
+    let selector = format!("{id}-option-{option_value}");
+    let check_selector = format!("{selector}-check");
+    // a11y-exempt: Configures the focus handle; the row below draws its focus ring.
+    let focus = navigation.focus.targets[index]
+        .handle
+        .clone()
+        .tab_index(0)
+        .tab_stop(navigation.tab_stops);
+    let row = option_chrome(selector)
+        .when(has_action, |el| {
+            el.group(format!("{id}-row-{option_value}"))
+        })
+        .rounded(px(OPTION_RADIUS_PX))
+        .flex()
+        .items_center()
+        .gap_2()
+        .text_color(if is_destructive {
+            theme::lychee_300()
+        } else if is_current {
+            theme::rambutan_100()
+        } else {
+            theme::rambutan_300()
+        })
+        .tab_index(0)
+        .tab_stop(navigation.tab_stops)
+        .track_focus(&focus)
+        .aria_label(option.label.clone())
+        .when(grouped.is_some(), |row| {
+            row.role(Role::MenuItemRadio).aria_toggled(if is_current {
+                gpui::Toggled::True
+            } else {
+                gpui::Toggled::False
+            })
+        })
+        .when(navigation.action_menu, |row| row.role(Role::MenuItem))
+        .when(!navigation.action_menu && grouped.is_none(), |row| {
+            row.role(Role::ListBoxOption).aria_selected(is_current)
+        })
+        .border_1()
+        .border_color(gpui::hsla(0.0, 0.0, 0.0, 0.0))
+        .focus_visible(crate::press::focus_ring)
+        .cursor_pointer()
+        .hover(|el| el.bg(theme::longan_800().opacity(HOVER_BG_OPACITY)));
+    navigation
+        .focus
+        .bind_option(row, index, has_action, on_select)
+        .children(
+            navigation
+                .option_mark
+                .as_ref()
+                .and_then(|draw| draw(option_value.as_ref())),
+        )
+        .child(
+            div()
+                .min_w_0()
+                .flex_1()
+                .flex()
+                .flex_col()
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_1()
+                        .child(div().truncate().child(option.label))
+                        .when(is_default, |row| {
+                            row.child(
+                                div()
+                                    .flex_shrink_0()
+                                    .px_1()
+                                    .rounded(px(3.))
+                                    .bg(theme::longan_800())
+                                    .text_size(px(10.))
+                                    .text_color(theme::rambutan_400())
+                                    .child("Default"),
+                            )
+                        }),
+                )
+                .children(
+                    option
+                        .description
+                        .map(|d| div().text_color(theme::rambutan_400()).child(d)),
+                ),
+        )
+        // Web: the chosen row's check sits at the right.
+        .when(is_current, |el| {
+            el.child(
+                svg()
+                    .debug_selector(move || check_selector)
+                    .path(icons::CHECK)
+                    .size(px(theme::ICON_XS_PX))
+                    .flex_shrink_0()
+                    .text_color(theme::rambutan_100()),
+            )
+        })
+        .children(action)
+        .map(|row| {
+            if index > 0 && is_destructive {
+                div()
+                    .child(div().h(px(1.)).my_1().bg(theme::ring_modal()))
+                    .child(row)
+                    .into_any_element()
+            } else {
+                row.into_any_element()
+            }
+        })
 }
 
 #[cfg(test)]
@@ -1591,8 +1387,10 @@ mod tests {
                     destructive_command: None,
                     option_mark: None,
                     accessory: None,
-                    targets,
-                    scroll: self.scroll.clone(),
+                    focus: super::ListFocus {
+                        targets,
+                        scroll: self.scroll.clone(),
+                    },
                     unavailable: None,
                     tab_stops: false,
                     max_height: gpui::px(55.),
@@ -1737,9 +1535,9 @@ mod tests {
                         })
                         .collect(),
                 }];
-                let (_, targets, _, _) =
+                let (_, focus, _) =
                     super::focus_targets("churn-dropdown", &groups, None, None, window, cx);
-                assert_eq!(targets.len(), 3);
+                assert_eq!(focus.targets.len(), 3);
                 let state = window.use_keyed_state(
                     gpui::SharedString::from("churn-dropdown-focus"),
                     cx,

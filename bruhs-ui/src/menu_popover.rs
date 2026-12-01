@@ -38,22 +38,25 @@ pub fn menu_origin(
 /// this element's own position. Deferred, so the menu paints above the
 /// sidebar and is not clipped by the thread list.
 pub fn menu_popover(trigger_size: Size<Pixels>, content: AnyElement) -> Deferred {
-    deferred(MenuPopover {
-        content,
-        trigger_size,
-        beside: false,
+    positioned_popover(content, move |bounds, menu, viewport| {
+        menu_origin(Bounds::new(bounds.origin, trigger_size), menu, viewport)
     })
-    .with_priority(1)
 }
 
 /// Open a submenu beside its row, with the usual vertical placement in tight windows.
 pub(crate) fn submenu_popover(trigger_size: Size<Pixels>, content: AnyElement) -> Deferred {
-    deferred(MenuPopover {
-        content,
-        trigger_size,
-        beside: true,
+    positioned_popover(content, move |bounds, menu, viewport| {
+        submenu_origin(Bounds::new(bounds.origin, trigger_size), menu, viewport)
     })
-    .with_priority(1)
+}
+
+/// Defer a popover above adjacent content and place it after measuring its child.
+/// `place` receives the anchor bounds, content size, and viewport size in window points.
+pub fn positioned_popover(
+    content: AnyElement,
+    place: impl Fn(Bounds<Pixels>, Size<Pixels>, Size<Pixels>) -> Point<Pixels> + 'static,
+) -> Deferred {
+    deferred(PositionedPopover { content, place }).with_priority(1)
 }
 
 fn submenu_origin(
@@ -78,13 +81,15 @@ fn submenu_origin(
     }
 }
 
-struct MenuPopover {
+struct PositionedPopover<F> {
     content: AnyElement,
-    trigger_size: Size<Pixels>,
-    beside: bool,
+    place: F,
 }
 
-impl IntoElement for MenuPopover {
+impl<F> IntoElement for PositionedPopover<F>
+where
+    F: Fn(Bounds<Pixels>, Size<Pixels>, Size<Pixels>) -> Point<Pixels> + 'static,
+{
     type Element = Self;
 
     fn into_element(self) -> Self::Element {
@@ -92,7 +97,10 @@ impl IntoElement for MenuPopover {
     }
 }
 
-impl Element for MenuPopover {
+impl<F> Element for PositionedPopover<F>
+where
+    F: Fn(Bounds<Pixels>, Size<Pixels>, Size<Pixels>) -> Point<Pixels> + 'static,
+{
     type RequestLayoutState = LayoutId;
     type PrepaintState = ();
 
@@ -129,17 +137,8 @@ impl Element for MenuPopover {
         window: &mut Window,
         cx: &mut App,
     ) {
-        let trigger = Bounds {
-            origin: bounds.origin,
-            size: self.trigger_size,
-        };
         let menu = window.layout_bounds(*content).size;
-        let viewport = window.viewport_size();
-        let origin = if self.beside {
-            submenu_origin(trigger, menu, viewport)
-        } else {
-            menu_origin(trigger, menu, viewport)
-        };
+        let origin = (self.place)(bounds, menu, window.viewport_size());
         let offset = origin - bounds.origin;
         let offset = point(offset.x.round(), offset.y.round());
         window.with_element_offset(offset, |window| self.content.prepaint(window, cx));
