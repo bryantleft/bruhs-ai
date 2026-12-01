@@ -648,7 +648,7 @@ fn AppRow() -> impl IntoView {
             .map(|release| view! {
                 <div class="px-4 pb-3">
                     <p class="text-label-sm text-rambutan-400">
-                        "The Bruhs app downloads the update and asks to restart. "
+                        "Open Settings → Updates in the Bruhs desktop app to install the update. "
                         {release.notes_url().map(|url| view! {
                             <a href=url target="_blank" rel="noreferrer" class="text-blueberry-300 hover:text-blueberry-200">"Release notes"</a>
                         })}

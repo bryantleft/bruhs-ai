@@ -112,7 +112,7 @@ To cut a release:
 3. Run `gh workflow run release-native.yml --ref main -f version=<version>`. Wait for the Windows and Ubuntu jobs and note the workflow run ID.
 4. From a clean checkout of the same commit on the signing Mac, run `scripts/release.sh <version> <run-id>`. The packaging step needs `dpkg-deb` (Homebrew package `dpkg`).
 
-The release script checks the native binaries' commit and version, bundles the web app and license notices, and signs and notarizes the Mac app. It stages the Mac disk image and updater ZIP, Windows portable ZIP, Ubuntu package, and SHA-256 checksums in a draft before publishing the tag. Release notes come from the dated changelog section.
+The release script checks the native binaries' commit and version, bundles the web app and license notices, and signs and notarizes the Mac app. It stages the Mac disk image and updater ZIP, signed Windows installer, Ubuntu package, and SHA-256 checksums in a draft before publishing the tag. Release notes come from the dated changelog section.
 
 - `scripts/bundle-macos.sh <version>` alone builds an ad-hoc-signed
   `dist/Bruhs.app` to try locally; `--sign` adds the Developer ID signature

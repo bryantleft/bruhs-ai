@@ -910,10 +910,10 @@ pub struct ReleaseUpdate {
     /// The release page (notes).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub release_url: Option<String>,
-    /// The update zip for this architecture.
+    /// The update artifact for this operating system and architecture.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub download_url: Option<String>,
-    /// Its SHA-256 from the release's `SHA256SUMS`.
+    /// The artifact's SHA-256 from the release's `SHA256SUMS`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sha256: Option<String>,
 }
@@ -962,7 +962,7 @@ impl AppUpdate {
         )
     }
 
-    /// Whether a packaged update can be downloaded and installed in place.
+    /// A newer packaged release with a downloadable, checksummed artifact.
     pub fn installable_release(&self) -> Option<&ReleaseUpdate> {
         self.release.as_ref().filter(|r| {
             self.state == AppUpdateState::Behind && r.download_url.is_some() && r.sha256.is_some()

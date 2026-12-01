@@ -185,11 +185,15 @@ itself.
   runs the owner's update command detached, so closing a window never stops
   it halfway; updates through the same installer queue. A CLI bruhs cannot
   update gets the command to run yourself.
-- **The app.** Bruhs.app checks the latest GitHub release, downloads the
+- **macOS.** Bruhs.app checks the latest GitHub release, downloads the
   update in the background, and verifies it against the release's
   `SHA256SUMS` and a code requirement pinning the same Apple Developer ID
   team. The sidebar then offers **Restart to update**; the swap checks the
   signature again before it moves the new app in.
+- **Windows and Ubuntu x64.** Use **Download installer** or **Download package**
+  in **Settings → Updates**. Bruhs verifies the file against `SHA256SUMS` and
+  saves it to Downloads. Use **Show installer** or **Show package** to find
+  the file, then quit Bruhs and follow the installation instructions.
 - **A source checkout.** The build records its commit and compares it with
   `origin`'s default branch (`git ls-remote`, read-only). bruhs never pulls;
   Settings shows the command to pull and rebuild.

@@ -7,7 +7,10 @@ mod combined;
 use super::*;
 use crate::app_state::spawn_tokio;
 use bruhs_core::agent_extensions::registry::updates as registry;
-use bruhs_core::updates::{release::StageProgress, BuildInfo, UpdateChecker};
+use bruhs_core::updates::{
+    release::{self, StageProgress, UpdatePackage},
+    BuildInfo, UpdateChecker,
+};
 use bruhs_models::agent::AgentProvider;
 use bruhs_models::time::{format_relative_ms, EpochMs, RelativeTimeStyle};
 use bruhs_models::updates::{
@@ -19,6 +22,7 @@ use bruhs_ui::press::{focusable_control, on_press_view, Interactivity};
 use bruhs_ui::zoom::px;
 use combined::CombinedRun;
 use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
 
 pub(super) enum UpdateRow<'a> {
     Confirmation,
@@ -42,12 +46,21 @@ pub(super) enum AppInstall {
         staged: std::path::PathBuf,
         restart_error: Option<String>,
     },
+    PackageSaved {
+        version: String,
+        path: PathBuf,
+    },
     /// Retried after [`APP_RETRY_AFTER`] (or on the next launch).
     Failed {
         version: String,
         error: String,
         at: std::time::Instant,
     },
+}
+
+enum AppDownloadTarget {
+    Bundle(PathBuf),
+    Package(UpdatePackage, PathBuf),
 }
 
 impl AppInstall {
@@ -82,6 +95,7 @@ pub(super) struct DesktopUpdates {
     pub track: UpdateTrack,
     checker: UpdateChecker,
     pub(super) bundle: Option<std::path::PathBuf>,
+    pub(super) package: Option<UpdatePackage>,
     pub(super) translated: bool,
     /// Online checks (registries, the remote) run only while this is on.
     pub enabled: bool,
@@ -121,6 +135,7 @@ impl DesktopUpdates {
     ) -> Self {
         let mut this = Self {
             bundle: bruhs_core::updates::release::current_app_bundle(),
+            package: UpdatePackage::current(),
             translated: bruhs_core::updates::release::running_under_rosetta(),
             checker: UpdateChecker::new(
                 BuildInfo::new(
@@ -334,6 +349,9 @@ impl DesktopUpdates {
     /// Download and verify a newer release in the background, once per
     /// version. A user-initiated retry bypasses the automatic failure backoff.
     fn stage_app_update(&mut self, retry: bool, cx: &mut Context<'_, Self>) {
+        let Some(app) = self.bundle.clone() else {
+            return;
+        };
         let Some(release) = self
             .report
             .as_ref()
@@ -346,7 +364,7 @@ impl DesktopUpdates {
             return;
         };
         let current = match &self.install {
-            AppInstall::Idle => None,
+            AppInstall::Idle | AppInstall::PackageSaved { .. } => None,
             AppInstall::Failed { at, .. } if retry || at.elapsed() >= APP_RETRY_AFTER => None,
             // Releases share a staging directory. Finish this download before
             // starting a newer release discovered by another poll.
@@ -356,9 +374,46 @@ impl DesktopUpdates {
         if current == Some(&version) {
             return;
         }
-        let Some(app) = self.bundle.clone() else {
+        self.start_app_download(release, version, AppDownloadTarget::Bundle(app), cx);
+    }
+
+    fn download_app_package(&mut self, cx: &mut Context<'_, Self>) {
+        if matches!(self.install, AppInstall::Staging { .. }) {
+            return;
+        }
+        let Some((package, release, version)) = self.package.and_then(|package| {
+            let release = self.report.as_ref()?.app.installable_release()?;
+            Some((package, release.clone(), release.latest_version.clone()?))
+        }) else {
             return;
         };
+        let directory = directories::UserDirs::new()
+            .and_then(|dirs| dirs.download_dir().map(std::path::Path::to_path_buf))
+            .or_else(|| directories::BaseDirs::new().map(|dirs| dirs.home_dir().join("Downloads")));
+        let Some(directory) = directory else {
+            self.install = AppInstall::Failed {
+                version,
+                error: "Bruhs could not find your Downloads folder. Open the release page to download the update.".into(),
+                at: std::time::Instant::now(),
+            };
+            cx.notify();
+            return;
+        };
+        self.start_app_download(
+            release,
+            version,
+            AppDownloadTarget::Package(package, directory),
+            cx,
+        );
+    }
+
+    fn start_app_download(
+        &mut self,
+        release: ReleaseUpdate,
+        version: String,
+        target: AppDownloadTarget,
+        cx: &mut Context<'_, Self>,
+    ) {
         let track = self.track;
         let initial = StageProgress::Downloading(None);
         self.install = AppInstall::Staging {
@@ -368,11 +423,19 @@ impl DesktopUpdates {
         let (sender, mut progress) = tokio::sync::watch::channel(initial);
         cx.notify();
         let runtime = &cx.global::<crate::app_state::DesktopState>().runtime;
+        let is_bundle = matches!(target, AppDownloadTarget::Bundle(_));
         let task = runtime.spawn(async move {
-            bruhs_core::updates::release::stage_update_with_progress(&release, &app, move |state| {
+            let progress = move |state| {
                 sender.send_replace(state);
-            })
-            .await
+            };
+            match target {
+                AppDownloadTarget::Bundle(app) => {
+                    release::stage_update_with_progress(&release, &app, progress).await
+                }
+                AppDownloadTarget::Package(package, directory) => {
+                    release::download_package(&release, package, &directory, progress).await
+                }
+            }
         });
         cx.spawn(async move |this, cx| {
             while progress.changed().await.is_ok() {
@@ -395,11 +458,12 @@ impl DesktopUpdates {
                     return;
                 }
                 this.install = match staged {
-                    Ok(staged) => AppInstall::Ready {
+                    Ok(staged) if is_bundle => AppInstall::Ready {
                         version,
                         staged,
                         restart_error: None,
                     },
+                    Ok(path) => AppInstall::PackageSaved { version, path },
                     Err(error) => {
                         tracing::warn!("app update v{version}: {error}");
                         AppInstall::Failed {
@@ -1344,7 +1408,11 @@ impl Workspace {
         let title: SharedString = if let Some(title) = machine_title {
             title.into()
         } else if combined_dialog {
-            "Update this Mac?".into()
+            if cfg!(target_os = "macos") {
+                "Update this Mac?".into()
+            } else {
+                "Update this computer?".into()
+            }
         } else if !has_targets && desktop_update {
             "Desktop update".into()
         } else {
@@ -1974,14 +2042,70 @@ impl Workspace {
             .filter(|app| app.state == AppUpdateState::Behind)
             .and_then(|app| app.release.as_ref())
             .and_then(ReleaseUpdate::notes_url);
-        let control = match (app.as_ref().map(|app| app.state), &install) {
-            (_, AppInstall::Ready { .. }) if self.updates.read(cx).combined.is_some() => {
+        let package = self.updates.read(cx).package;
+        let installable = app
+            .as_ref()
+            .and_then(|app| app.installable_release())
+            .is_some();
+        let saved_package = package.zip(match (&install, &app) {
+            (AppInstall::PackageSaved { version, path }, Some(app))
+                if app.state == AppUpdateState::Behind
+                    && app
+                        .release
+                        .as_ref()
+                        .and_then(|release| release.latest_version.as_ref())
+                        == Some(version) =>
+            {
+                Some(path)
+            }
+            _ => None,
+        });
+        let control = match (app.as_ref().map(|app| app.state), &install, saved_package) {
+            (_, _, Some((package, path))) => {
+                let path = path.clone();
+                let label = match package {
+                    UpdatePackage::WindowsInstaller => "Show installer",
+                    UpdatePackage::DebianPackage => "Show package",
+                };
+                web_button(
+                    "desktop-settings-show-update-package",
+                    WebButtonVariant::Outline,
+                    WebButtonSize::Small,
+                    ButtonState::Enabled,
+                )
+                .debug_selector(|| "desktop-settings-show-update-package".into())
+                .aria_label(label)
+                .child(label)
+                .map(|el| {
+                    on_press_view(el, cx, move |this, _, cx| {
+                        if path.is_file() {
+                            cx.reveal_path(&path);
+                            return;
+                        }
+                        this.updates.update(cx, |updates, cx| {
+                            let AppInstall::PackageSaved { version, path: saved } = &updates.install else {
+                                return;
+                            };
+                            if saved == &path {
+                                updates.install = AppInstall::Failed {
+                                    version: version.clone(),
+                                    error: "The downloaded file was moved or deleted. Download it again.".into(),
+                                    at: std::time::Instant::now(),
+                                };
+                                cx.notify();
+                            }
+                        });
+                    })
+                })
+                .into_any_element()
+            }
+            (_, AppInstall::Ready { .. }, _) if self.updates.read(cx).combined.is_some() => {
                 meta("Desktop update ready")
                     .id("desktop-combined-release-ready")
                     .role(Role::Status)
                     .into_any_element()
             }
-            (_, AppInstall::Ready { .. }) => web_button(
+            (_, AppInstall::Ready { .. }, _) => web_button(
                 "desktop-settings-restart-update",
                 WebButtonVariant::Primary,
                 WebButtonSize::Small,
@@ -1997,15 +2121,16 @@ impl Workspace {
                 })
             })
             .into_any_element(),
-            (_, AppInstall::Staging { .. }) => meta(install.progress_label().unwrap_or_default())
-                .id("desktop-settings-update-progress")
-                .debug_selector(|| "desktop-settings-update-progress".into())
-                .role(Role::Status)
-                .text_color(theme::rambutan_300())
-                .into_any_element(),
-            (Some(AppUpdateState::Behind), _)
-                if self.updates.read(cx).bundle.is_some()
-                    && app.as_ref().and_then(|a| a.installable_release()).is_some() =>
+            (_, AppInstall::Staging { .. }, _) => {
+                meta(install.progress_label().unwrap_or_default())
+                    .id("desktop-settings-update-progress")
+                    .debug_selector(|| "desktop-settings-update-progress".into())
+                    .role(Role::Status)
+                    .text_color(theme::rambutan_300())
+                    .into_any_element()
+            }
+            (Some(AppUpdateState::Behind), _, _)
+                if self.updates.read(cx).bundle.is_some() && installable =>
             {
                 let label = if matches!(install, AppInstall::Failed { .. }) {
                     "Retry download"
@@ -2027,7 +2152,30 @@ impl Workspace {
                 })
                 .into_any_element()
             }
-            (Some(AppUpdateState::Behind), _) if release_url.is_some() => {
+            (Some(AppUpdateState::Behind), _, _) if package.is_some() && installable => {
+                let label = match (package, &install) {
+                    (_, AppInstall::Failed { .. }) => "Retry download",
+                    (Some(UpdatePackage::WindowsInstaller), _) => "Download installer",
+                    _ => "Download package",
+                };
+                web_button(
+                    "desktop-settings-download-package",
+                    WebButtonVariant::Outline,
+                    WebButtonSize::Small,
+                    ButtonState::Enabled,
+                )
+                .debug_selector(|| "desktop-settings-download-package".into())
+                .aria_label(label)
+                .child(label)
+                .map(|el| {
+                    on_press_view(el, cx, |this, _, cx| {
+                        this.updates
+                            .update(cx, |updates, cx| updates.download_app_package(cx));
+                    })
+                })
+                .into_any_element()
+            }
+            (Some(AppUpdateState::Behind), _, _) if release_url.is_some() => {
                 let url = release_url.clone().unwrap_or_default();
                 web_button(
                     "desktop-settings-release-download",
@@ -2036,8 +2184,7 @@ impl Workspace {
                     ButtonState::Enabled,
                 )
                 .debug_selector(|| "desktop-settings-release-download".to_string())
-                .aria_label("Download update")
-                .child("Download")
+                .child("Open release page")
                 .map(|el| on_press_view(el, cx, move |_, _, cx| cx.open_url(&url)))
                 .into_any_element()
             }
@@ -2062,7 +2209,7 @@ impl Workspace {
                 })
                 .into_any_element()
             }
-            (Some(AppUpdateState::UpToDate), _) => up_to_date_badge(),
+            (Some(AppUpdateState::UpToDate), _, _) => up_to_date_badge(),
             _ => div().into_any_element(),
         };
         // "Release notes" opens this version's entry on bruhs.ai/changelog.
@@ -2150,6 +2297,23 @@ impl Workspace {
             ),
         };
         let mut rows = vec![row];
+        if let Some((package, path)) = saved_package {
+            let instruction = match package {
+                UpdatePackage::WindowsInstaller => "Installer saved to Downloads. Quit Bruhs, then run the installer.".to_owned(),
+                UpdatePackage::DebianPackage => format!(
+                    "Package saved to Downloads. Quit Bruhs, then run sudo apt install ./{} from the download folder.",
+                    path.file_name().unwrap_or_default().to_string_lossy()
+                ),
+            };
+            rows.push(
+                meta(instruction)
+                    .id("desktop-update-package-saved")
+                    .role(Role::Status)
+                    .px(px(16.0))
+                    .pb(px(12.0))
+                    .into_any_element(),
+            );
+        }
         if self.updates.read(cx).translated && self.updates.read(cx).bundle.is_some() {
             let detail = match &install {
                 AppInstall::Ready { .. } => "Restart to switch to the downloaded Apple silicon build.",

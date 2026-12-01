@@ -8411,6 +8411,75 @@ fn desktop_restart_to_update_should_confirm_first(cx: &mut gpui::TestAppContext)
 }
 
 #[gpui::test]
+fn desktop_update_dialog_displays_native_package_download_states(cx: &mut gpui::TestAppContext) {
+    use super::updates_ui::AppInstall;
+    use bruhs_core::updates::release::{StageProgress, UpdatePackage};
+    use bruhs_models::updates::{AppUpdateState, ReleaseUpdate};
+
+    let (workspace, cx, _, _) = thread_menu_workspace(cx);
+    let updates = workspace.read_with(cx, |workspace, _| workspace.updates.clone());
+    let mut report = update_report(("0.167.0", "0.167.0"), AppUpdateState::Behind, vec![]);
+    report.app.command = None;
+    report.app.release = Some(ReleaseUpdate {
+        current_version: "0.3.0".into(),
+        latest_version: Some("0.4.0".into()),
+        release_url: Some("https://example.invalid/releases".into()),
+        download_url: Some("https://example.invalid/package".into()),
+        sha256: Some("0".repeat(64)),
+    });
+    for package in [
+        UpdatePackage::WindowsInstaller,
+        UpdatePackage::DebianPackage,
+    ] {
+        updates.update(cx, |updates, cx| {
+            updates.bundle = None;
+            updates.package = Some(package);
+            updates.install = AppInstall::Idle;
+            updates.set_report_for_test(report.clone(), cx);
+        });
+        cx.run_until_parked();
+        click_debug_selector(cx, "desktop-sidebar-update");
+        cx.run_until_parked();
+        assert_rendered_bounds(cx, "desktop-settings-download-package");
+        assert_no_rendered_bounds(cx, "desktop-settings-release-download");
+
+        updates.update(cx, |updates, cx| {
+            updates.install = AppInstall::Staging {
+                version: "0.4.0".into(),
+                progress: StageProgress::Verifying,
+            };
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert_rendered_bounds(cx, "desktop-settings-update-progress");
+        assert_no_rendered_bounds(cx, "desktop-settings-download-package");
+
+        updates.update(cx, |updates, cx| {
+            updates.install = AppInstall::PackageSaved {
+                version: "0.4.0".into(),
+                path: package.asset_name().into(),
+            };
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert_rendered_bounds(cx, "desktop-settings-show-update-package");
+        assert_no_rendered_bounds(cx, "desktop-settings-restart-update");
+        click_debug_selector(cx, "desktop-update-confirm-cancel");
+        cx.run_until_parked();
+    }
+    updates.update(cx, |updates, cx| {
+        report.app.release.as_mut().unwrap().sha256 = None;
+        updates.install = AppInstall::Idle;
+        updates.set_report_for_test(report, cx);
+    });
+    cx.run_until_parked();
+    click_debug_selector(cx, "desktop-sidebar-update");
+    cx.run_until_parked();
+    assert_rendered_bounds(cx, "desktop-settings-release-download");
+    assert_no_rendered_bounds(cx, "desktop-settings-download-package");
+}
+
+#[gpui::test]
 fn desktop_update_retries_on_demand_and_retains_a_staged_restart(cx: &mut gpui::TestAppContext) {
     use super::updates_ui::AppInstall;
     use bruhs_core::updates::release::StageProgress;

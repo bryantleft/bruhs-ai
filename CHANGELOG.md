@@ -11,6 +11,7 @@ and [bruhs.ai/changelog](https://bruhs.ai/changelog) shows the same entries.
 
 ### Fixed
 
+- Windows and Ubuntu x64 download and verify Bruhs updates inside the app, then show the installer or package and how to install it.
 - Desktop New project and New thread dialogs open with project search. Clicking outside closes the dialog.
 - Failed chat turns show one error with Retry and preserve any partial reply.
 - The desktop sidebar gives the Settle quick action space around its icon and label.

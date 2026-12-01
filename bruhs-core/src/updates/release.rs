@@ -1,7 +1,7 @@
-//! Packaged builds update themselves from GitHub releases: check the latest release, download the update zip in
-//! the background, verify it, then swap the app and relaunch on restart.
+//! Packaged builds check GitHub for updates. macOS stages an app bundle for
+//! restart. Windows and Linux download a verified installer or package.
 //!
-//! Trust: the zip must match the release's `SHA256SUMS`, and the app inside
+//! Downloads must match the release's `SHA256SUMS`. The macOS app bundle
 //! must pass `codesign --verify --deep --strict` against a requirement that
 //! pins an Apple-issued Developer ID certificate with the running app's team
 //! (checked again by the swap script right before the move). A build without
@@ -16,6 +16,7 @@ use bruhs_models::updates::{
     checksum_for, release_asset_names, AppUpdate, AppUpdateState, ReleaseUpdate, RELEASE_CHECKSUMS,
 };
 use sha2::{Digest, Sha256};
+use tokio::io::AsyncWriteExt as _;
 
 use super::BuildInfo;
 
@@ -62,11 +63,40 @@ pub fn release_arch() -> &'static str {
 
 /// The `.app` bundle this process runs from, if any.
 pub fn current_app_bundle() -> Option<PathBuf> {
+    if !cfg!(target_os = "macos") {
+        return None;
+    }
     let exe = std::env::current_exe().ok()?;
     let exe = std::fs::canonicalize(&exe).unwrap_or(exe);
     exe.ancestors()
         .find(|p| p.extension().is_some_and(|e| e == "app"))
         .map(Path::to_path_buf)
+}
+
+/// A release artifact the user installs through the operating system.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UpdatePackage {
+    WindowsInstaller,
+    DebianPackage,
+}
+
+impl UpdatePackage {
+    pub fn current() -> Option<Self> {
+        if cfg!(all(target_os = "windows", target_arch = "x86_64")) {
+            Some(Self::WindowsInstaller)
+        } else if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
+            Some(Self::DebianPackage)
+        } else {
+            None
+        }
+    }
+
+    pub fn asset_name(self) -> &'static str {
+        match self {
+            Self::WindowsInstaller => "Bruhs-Windows-x64-Setup.exe",
+            Self::DebianPackage => "Bruhs-Linux-x64.deb",
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -118,22 +148,24 @@ fn nightly_candidate(json: &serde_json::Value) -> Result<&serde_json::Value, Str
         .ok_or_else(|| "No stable or nightly release has been published yet.".into())
 }
 
-/// What the latest release offers this architecture.
+/// What the latest release offers this platform.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct LatestRelease {
     pub version: String,
     pub html_url: String,
-    pub zip_url: Option<String>,
+    pub asset_url: Option<String>,
     pub checksums_url: Option<String>,
 }
 
 /// Read GitHub's `releases/latest` JSON.
-pub(crate) fn parse_latest(json: &serde_json::Value, arch: &str) -> Result<LatestRelease, String> {
+pub(crate) fn parse_latest(
+    json: &serde_json::Value,
+    asset_name: Option<&str>,
+) -> Result<LatestRelease, String> {
     let tag = json["tag_name"]
         .as_str()
         .ok_or("The latest release has no tag.")?;
     let version = version(tag)?.to_string();
-    let (_, zip_name) = release_asset_names(arch);
     let asset = |name: &str| {
         json["assets"].as_array().and_then(|assets| {
             assets
@@ -146,7 +178,7 @@ pub(crate) fn parse_latest(json: &serde_json::Value, arch: &str) -> Result<Lates
     Ok(LatestRelease {
         version,
         html_url: json["html_url"].as_str().unwrap_or_default().to_string(),
-        zip_url: asset(&zip_name),
+        asset_url: asset_name.and_then(asset),
         checksums_url: asset(RELEASE_CHECKSUMS),
     })
 }
@@ -193,7 +225,12 @@ pub(crate) async fn check(
             return app;
         }
     };
-    match latest(&build.release_repo, release_arch(), track).await {
+    let asset_name = if cfg!(target_os = "macos") {
+        Some(release_asset_names(release_arch()).1)
+    } else {
+        UpdatePackage::current().map(|package| package.asset_name().to_owned())
+    };
+    match latest(&build.release_repo, asset_name.as_deref(), track).await {
         Ok((latest, sha256)) => {
             app.state = if version(&latest.version)
                 .is_ok_and(|v| v.cmp_precedence(&installed_version).is_gt())
@@ -204,7 +241,7 @@ pub(crate) async fn check(
             };
             if app.state == AppUpdateState::Behind
                 && cfg!(target_os = "macos")
-                && (latest.zip_url.is_none() || sha256.is_none())
+                && (latest.asset_url.is_none() || sha256.is_none())
             {
                 app.error = Some(format!(
                     "v{} has no {} update for this Mac yet; download it from the release page.",
@@ -215,12 +252,8 @@ pub(crate) async fn check(
             app.release = Some(ReleaseUpdate {
                 current_version: installed.to_string(),
                 latest_version: Some(latest.version),
-                release_url: Some(latest.html_url),
-                download_url: if cfg!(target_os = "macos") {
-                    latest.zip_url
-                } else {
-                    None
-                },
+                release_url: (!latest.html_url.is_empty()).then_some(latest.html_url),
+                download_url: latest.asset_url,
                 sha256,
             });
         }
@@ -231,7 +264,7 @@ pub(crate) async fn check(
 
 async fn latest(
     repo: &str,
-    arch: &str,
+    asset_name: Option<&str>,
     track: UpdateTrack,
 ) -> Result<(LatestRelease, Option<String>), String> {
     let client = client(API_TIMEOUT)?;
@@ -259,22 +292,22 @@ async fn latest(
         UpdateTrack::Stable => &json,
         UpdateTrack::Nightly => nightly_candidate(&json)?,
     };
-    let latest = parse_latest(candidate, arch)?;
-    let (_, zip_name) = release_asset_names(arch);
-    let sha256 = match &latest.checksums_url {
-        Some(url) => {
-            let sums = client
-                .get(url)
-                .send()
-                .await
-                .and_then(reqwest::Response::error_for_status)
-                .map_err(|error| format!("The release checksums could not be read: {error}"))?
+    let latest = parse_latest(candidate, asset_name)?;
+    let sha256 = match (asset_name, &latest.asset_url, &latest.checksums_url) {
+        (Some(name), Some(_), Some(url)) => match client
+            .get(url)
+            .send()
+            .await
+            .and_then(reqwest::Response::error_for_status)
+        {
+            Ok(response) => response
                 .text()
                 .await
-                .map_err(|error| format!("The release checksums could not be read: {error}"))?;
-            checksum_for(&sums, &zip_name)
-        }
-        None => None,
+                .ok()
+                .and_then(|sums| checksum_for(&sums, name)),
+            Err(_) => None,
+        },
+        _ => None,
     };
     Ok((latest, sha256))
 }
@@ -431,7 +464,7 @@ async fn download_and_verify(
     version: &str,
     team: &str,
     stage: &Path,
-    mut progress: impl FnMut(StageProgress),
+    progress: impl FnMut(StageProgress),
 ) -> Result<PathBuf, String> {
     tokio::fs::create_dir_all(stage).await.map_err(|error| {
         format!(
@@ -440,54 +473,11 @@ async fn download_and_verify(
         )
     })?;
 
-    // Download, hashing as it arrives.
     let zip = stage.join("update.zip");
-    let mut response = client(DOWNLOAD_TIMEOUT)?
-        .get(url)
-        .send()
-        .await
-        .and_then(reqwest::Response::error_for_status)
-        .map_err(|error| {
-            format!(
-                "The update could not be downloaded: {}",
-                error.without_url()
-            )
-        })?;
-    let mut file = tokio::fs::File::create(&zip)
+    let file = tokio::fs::File::create(&zip)
         .await
         .map_err(|error| format!("The update could not be saved: {error}"))?;
-    let total = response.content_length().filter(|total| *total > 0);
-    let mut received = 0_u64;
-    let mut last_percent = total.map(|_| 0);
-    progress(StageProgress::Downloading(last_percent));
-    let mut hasher = Sha256::new();
-    while let Some(chunk) = response
-        .chunk()
-        .await
-        .map_err(|error| format!("The download stopped: {}", error.without_url()))?
-    {
-        hasher.update(&chunk);
-        tokio::io::AsyncWriteExt::write_all(&mut file, &chunk)
-            .await
-            .map_err(|error| format!("The update could not be saved: {error}"))?;
-        received = received.saturating_add(chunk.len() as u64);
-        let percent =
-            total.map(|length| (u128::from(received) * 100 / u128::from(length)).min(100) as u8);
-        if percent != last_percent {
-            progress(StageProgress::Downloading(percent));
-            last_percent = percent;
-        }
-    }
-    progress(StageProgress::Verifying);
-    tokio::io::AsyncWriteExt::flush(&mut file)
-        .await
-        .map_err(|error| format!("The update could not be saved: {error}"))?;
-    let actual = format!("{:x}", hasher.finalize());
-    if !actual.eq_ignore_ascii_case(expected) {
-        return Err(
-            "The download does not match the release's checksum; nothing was installed.".into(),
-        );
-    }
+    download_checked(url, expected, file, progress).await?;
 
     // Unpack and verify.
     let unpacked = stage.join("unpacked");
@@ -526,6 +516,115 @@ async fn download_and_verify(
     }
     let _ = tokio::fs::remove_file(&zip).await;
     Ok(new_app)
+}
+
+/// Save a verified release artifact to the user's download folder.
+pub async fn download_package(
+    release: &ReleaseUpdate,
+    package: UpdatePackage,
+    directory: &Path,
+    progress: impl FnMut(StageProgress),
+) -> Result<PathBuf, String> {
+    let (Some(url), Some(expected), Some(tag)) = (
+        release.download_url.as_deref(),
+        release.sha256.as_deref(),
+        release.latest_version.as_deref(),
+    ) else {
+        return Err("A verified download is unavailable. See the release page.".into());
+    };
+    let version = version(tag)?;
+    tokio::fs::create_dir_all(directory)
+        .await
+        .map_err(|error| format!("The download folder could not be opened: {error}"))?;
+    let partial = tempfile::Builder::new()
+        .prefix(".bruhs-update-")
+        .suffix(".part")
+        .tempfile_in(directory)
+        .map_err(|error| format!("The download could not be saved: {error}"))?;
+    let file = partial
+        .reopen()
+        .map(tokio::fs::File::from_std)
+        .map_err(|error| format!("The download could not be saved: {error}"))?;
+    download_checked(url, expected, file, progress).await?;
+
+    // Preserve Windows' internet-file protections for a download made outside the browser.
+    #[cfg(windows)]
+    if package == UpdatePackage::WindowsInstaller {
+        let mut zone = partial.path().as_os_str().to_owned();
+        zone.push(":Zone.Identifier");
+        tokio::fs::write(PathBuf::from(zone), b"[ZoneTransfer]\r\nZoneId=3\r\n")
+            .await
+            .map_err(|error| format!("The installer could not be marked as a download: {error}"))?;
+    }
+
+    let filename = |prefix: &str| package.asset_name().replacen("Bruhs-", prefix, 1);
+    let mut path = directory.join(filename(&format!("Bruhs-v{version}-")));
+    let mut partial = partial;
+    let mut duplicate = 2_u64;
+    loop {
+        match partial.persist_noclobber(&path) {
+            Ok(_) => return Ok(path),
+            Err(error) if error.error.kind() == std::io::ErrorKind::AlreadyExists => {
+                partial = error.file;
+                path.set_file_name(filename(&format!("Bruhs-v{version}-{duplicate}-")));
+                duplicate += 1;
+            }
+            Err(error) => return Err(format!("The download could not be saved: {}", error.error)),
+        }
+    }
+}
+
+async fn download_checked(
+    url: &str,
+    expected: &str,
+    mut file: tokio::fs::File,
+    mut progress: impl FnMut(StageProgress),
+) -> Result<(), String> {
+    let mut response = client(DOWNLOAD_TIMEOUT)?
+        .get(url)
+        .send()
+        .await
+        .and_then(reqwest::Response::error_for_status)
+        .map_err(|error| {
+            format!(
+                "The update could not be downloaded: {}",
+                error.without_url()
+            )
+        })?;
+    let total = response.content_length().filter(|total| *total > 0);
+    let mut received = 0_u64;
+    let mut last_percent = total.map(|_| 0);
+    progress(StageProgress::Downloading(last_percent));
+    let mut hasher = Sha256::new();
+    while let Some(chunk) = response
+        .chunk()
+        .await
+        .map_err(|error| format!("The download stopped: {}", error.without_url()))?
+    {
+        hasher.update(&chunk);
+        file.write_all(&chunk)
+            .await
+            .map_err(|error| format!("The update could not be saved: {error}"))?;
+        received = received.saturating_add(chunk.len() as u64);
+        let percent =
+            total.map(|length| (u128::from(received) * 100 / u128::from(length)).min(100) as u8);
+        if percent != last_percent {
+            progress(StageProgress::Downloading(percent));
+            last_percent = percent;
+        }
+    }
+    progress(StageProgress::Verifying);
+    file.flush()
+        .await
+        .map_err(|error| format!("The update could not be saved: {error}"))?;
+    let actual = format!("{:x}", hasher.finalize());
+    if !actual.eq_ignore_ascii_case(expected) {
+        return Err(
+            "The download does not match the release's checksum; nothing was installed.".into(),
+        );
+    }
+
+    Ok(())
 }
 
 fn shell_quote(text: &str) -> String {
@@ -609,7 +708,10 @@ mod tests {
         ] {
             let target = target_arch(binary, translated);
             assert_eq!(
-                parse_latest(&release, target).unwrap().zip_url.as_deref(),
+                parse_latest(&release, Some(&release_asset_names(target).1))
+                    .unwrap()
+                    .asset_url
+                    .as_deref(),
                 Some(expected)
             );
         }
@@ -626,12 +728,109 @@ mod tests {
                 {"name": "SHA256SUMS", "browser_download_url": "https://x/sums"}
             ]
         });
-        let latest = parse_latest(&json, "arm64").unwrap();
+        let latest = parse_latest(&json, Some("Bruhs-macOS-arm64.zip")).unwrap();
         assert_eq!(latest.version, "0.2.0");
-        assert_eq!(latest.zip_url.as_deref(), Some("https://x/zip"));
+        assert_eq!(latest.asset_url.as_deref(), Some("https://x/zip"));
         assert_eq!(latest.checksums_url.as_deref(), Some("https://x/sums"));
-        assert_eq!(parse_latest(&json, "x86_64").unwrap().zip_url, None);
-        assert!(parse_latest(&serde_json::json!({"tag_name": "nightly"}), "arm64").is_err());
+        assert_eq!(
+            parse_latest(&json, Some("Bruhs-macOS-x86_64.zip"))
+                .unwrap()
+                .asset_url,
+            None
+        );
+        assert!(parse_latest(&serde_json::json!({"tag_name": "nightly"}), None).is_err());
+    }
+
+    #[test]
+    fn release_assets_are_matched_by_platform() {
+        let json = serde_json::json!({
+            "tag_name": "v0.4.0",
+            "assets": [
+                {"name": "Bruhs-Windows-x64-Setup.exe", "browser_download_url": "https://x/setup"},
+                {"name": "Bruhs-Linux-x64.deb", "browser_download_url": "https://x/deb"}
+            ]
+        });
+        for (package, url) in [
+            (UpdatePackage::WindowsInstaller, "https://x/setup"),
+            (UpdatePackage::DebianPackage, "https://x/deb"),
+        ] {
+            let release = parse_latest(&json, Some(package.asset_name())).unwrap();
+            assert_eq!(release.asset_url.as_deref(), Some(url));
+        }
+        assert!(parse_latest(&json, None).unwrap().asset_url.is_none());
+    }
+
+    async fn package_fixture_url(bytes: &'static [u8]) -> String {
+        use tokio::io::AsyncReadExt as _;
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let mut request = [0; 1024];
+            assert!(stream.read(&mut request).await.unwrap() > 0);
+            let header = format!(
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                bytes.len()
+            );
+            stream.write_all(header.as_bytes()).await.unwrap();
+            stream.write_all(bytes).await.unwrap();
+        });
+        format!("http://{address}/update")
+    }
+
+    #[tokio::test]
+    async fn a_package_is_published_only_after_checksum_verification() {
+        let directory = tempfile::tempdir().unwrap();
+        let package = UpdatePackage::WindowsInstaller;
+        let bytes = b"release artifact";
+        let mut release = ReleaseUpdate {
+            current_version: "0.3.0".into(),
+            latest_version: Some("0.4.0".into()),
+            release_url: None,
+            download_url: Some(package_fixture_url(bytes).await),
+            sha256: Some("0".repeat(64)),
+        };
+        let error = download_package(&release, package, directory.path(), |_| {})
+            .await
+            .unwrap_err();
+        assert!(error.contains("checksum"), "{error}");
+        assert_eq!(std::fs::read_dir(directory.path()).unwrap().count(), 0);
+
+        release.download_url = Some(package_fixture_url(bytes).await);
+        release.sha256 = Some(format!("{:x}", Sha256::digest(bytes)));
+        let mut stages = Vec::new();
+        let path = download_package(&release, package, directory.path(), |step| {
+            stages.push(step)
+        })
+        .await
+        .unwrap();
+        assert_eq!(stages.last(), Some(&StageProgress::Verifying));
+        assert_eq!(
+            path.file_name().unwrap(),
+            "Bruhs-v0.4.0-Windows-x64-Setup.exe"
+        );
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        assert_eq!(std::fs::read_dir(directory.path()).unwrap().count(), 1);
+        release.download_url = Some(package_fixture_url(bytes).await);
+        let duplicate_path = download_package(&release, package, directory.path(), |_| {})
+            .await
+            .unwrap();
+        assert_eq!(
+            duplicate_path.file_name().unwrap(),
+            "Bruhs-v0.4.0-2-Windows-x64-Setup.exe"
+        );
+        assert_eq!(std::fs::read(&duplicate_path).unwrap(), bytes);
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        assert_eq!(std::fs::read_dir(directory.path()).unwrap().count(), 2);
+        #[cfg(windows)]
+        {
+            let mut zone = path.into_os_string();
+            zone.push(":Zone.Identifier");
+            assert!(std::fs::read_to_string(PathBuf::from(zone))
+                .unwrap()
+                .contains("ZoneId=3"));
+        }
     }
 
     #[test]
@@ -652,7 +851,7 @@ mod tests {
         ]);
         let selected = nightly_candidate(&releases).unwrap();
         assert_eq!(
-            parse_latest(selected, "arm64").unwrap().version,
+            parse_latest(selected, None).unwrap().version,
             "1.3.0-nightly.11"
         );
         releases.as_array_mut().unwrap().push(serde_json::json!({
