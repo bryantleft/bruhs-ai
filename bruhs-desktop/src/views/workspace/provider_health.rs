@@ -528,7 +528,7 @@ impl Workspace {
         on_press_view(
             div()
                 .id(SharedString::from(id))
-                .debug_selector(move || selector.clone())
+                .debug_selector(move || selector)
                 .role(Role::Link)
                 .aria_label(format!("{} install guide", setup.provider.label()))
                 .tab_index(0)
