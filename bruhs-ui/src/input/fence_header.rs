@@ -1,7 +1,8 @@
 //! Place a native language picker on the header line of each fenced block.
 //! Position it after text layout so it follows soft wrapping, zoom and scrolling.
 use super::{
-    code_fence::{language, Fence, LANGUAGES},
+    code_fence::Fence,
+    language::{language, mark, LANGUAGES},
     TextareaState,
 };
 use crate::dropdown::{Dropdown, DropdownGroup, DropdownOption, Listbox};
@@ -73,7 +74,7 @@ pub(super) fn header(
         .compact()
         .start_at_selection()
         .selection_label(label.to_owned(), None)
-        .option_mark(crate::language_icons::element)
+        .option_mark(mark)
         .empty_label("No matching languages.");
         if let Some(query) = query {
             menu = menu.search_field(query, "Search languages");
@@ -88,7 +89,7 @@ pub(super) fn header(
             .flex()
             .items_center()
             .gap_1()
-            .child(crate::language_icons::element(value))
+            .child(mark(value))
             .text_color(crate::theme::rambutan_400())
             .child(label.to_owned())
             .into_any_element()

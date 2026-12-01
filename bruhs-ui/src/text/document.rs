@@ -112,12 +112,6 @@ pub struct Document {
     pub pads: Vec<Vec<Range<usize>>>,
 }
 
-impl Document {
-    pub fn segment_count(&self) -> usize {
-        self.segments.len()
-    }
-}
-
 /// A thin space: half a code chip's horizontal padding.
 const CODE_PAD: &str = "\u{2009}";
 

@@ -1,70 +1,8 @@
 //! Fenced Markdown metadata and syntax colors shared by the editor and its language menu.
-use super::markdown::MarkdownEdit;
+use super::{language::language, markdown::MarkdownEdit};
 use crate::theme;
 use bruhs_models::syntax::{self, TokenKind};
 use std::ops::Range;
-
-pub(super) struct Language {
-    pub id: &'static str,
-    pub label: &'static str,
-    pub aliases: &'static str,
-}
-
-const fn entry(id: &'static str, label: &'static str, aliases: &'static str) -> Language {
-    Language { id, label, aliases }
-}
-
-pub(super) const LANGUAGES: &[Language] = &[
-    entry("", "Plain text", "text txt plaintext"),
-    entry("asm", "Assembly", "assembly nasm x86 s"),
-    entry("bash", "Bash", "sh shell zsh"),
-    entry("c", "C", ""),
-    entry("cpp", "C++", "c++ cc cxx"),
-    entry("csharp", "C#", "cs c#"),
-    entry("css", "CSS", ""),
-    entry("dart", "Dart", ""),
-    entry("diff", "Diff", ""),
-    entry("dockerfile", "Dockerfile", "docker"),
-    entry("elixir", "Elixir", "ex exs"),
-    entry("go", "Go", ""),
-    entry("graphql", "GraphQL", "gql"),
-    entry("haskell", "Haskell", "hs"),
-    entry("html", "HTML", ""),
-    entry("java", "Java", ""),
-    entry("javascript", "JavaScript", "js mjs cjs"),
-    entry("json", "JSON", ""),
-    entry("jsx", "JSX", "javascriptreact"),
-    entry("kotlin", "Kotlin", "kt kts"),
-    entry("lua", "Lua", ""),
-    entry("markdown", "Markdown", "md"),
-    entry("php", "PHP", ""),
-    entry("powershell", "PowerShell", "ps1 pwsh"),
-    entry("python", "Python", "py"),
-    entry("r", "R", ""),
-    entry("ruby", "Ruby", "rb"),
-    entry("rust", "Rust", "rs"),
-    entry("scala", "Scala", ""),
-    entry("scss", "SCSS", ""),
-    entry("sql", "SQL", ""),
-    entry("svelte", "Svelte", ""),
-    entry("swift", "Swift", ""),
-    entry("toml", "TOML", ""),
-    entry("tsx", "TSX", "typescriptreact"),
-    entry("typescript", "TypeScript", "ts mts cts"),
-    entry("vue", "Vue", ""),
-    entry("xml", "XML", ""),
-    entry("yaml", "YAML", "yml"),
-    entry("zig", "Zig", ""),
-];
-
-pub(super) fn language(tag: &str) -> Option<&'static Language> {
-    LANGUAGES.iter().find(|l| {
-        l.id.eq_ignore_ascii_case(tag)
-            || l.aliases
-                .split_whitespace()
-                .any(|a| a.eq_ignore_ascii_case(tag))
-    })
-}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Fence {
@@ -356,6 +294,7 @@ pub(super) fn highlight(source: &str, fences: &[Fence]) -> Vec<Token> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::input::language::LANGUAGES;
     use crate::input::markdown::Projection;
     #[test]
     fn language_choices_and_aliases_use_native_grammars() {

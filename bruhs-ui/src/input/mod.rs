@@ -12,6 +12,7 @@ mod code_fence;
 mod core;
 mod element;
 mod fence_header;
+mod language;
 mod list;
 mod list_layout;
 mod markdown;
@@ -35,13 +36,13 @@ pub use state::{
     EditorState, FieldKind, InputContentType, InputEvent, InputState, MultiLine, SingleLine,
     TextareaState,
 };
-pub use view::{Input, Sizable, Size, Textarea};
+pub use view::{EditorField, Input, Sizable, Size, Textarea};
 
 pub(crate) fn highlight_snippet(
     lang_tag: &str,
     code: &str,
 ) -> Vec<(std::ops::Range<usize>, gpui::Hsla)> {
-    let Some(lang) = code_fence::language(lang_tag) else {
+    let Some(lang) = language::language(lang_tag) else {
         return Vec::new();
     };
     if lang.id.is_empty() || code.is_empty() {

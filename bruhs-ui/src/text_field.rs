@@ -5,7 +5,9 @@
 //! with [`Textarea`]. Forms that choose per field hold a [`TextField`], so
 //! their read, write and render helpers take either kind.
 
-use crate::input::{Input, InputEvent, InputState, Textarea, TextareaState};
+use crate::input::{
+    EditorField, EditorState, FieldKind, Input, InputEvent, InputState, Textarea, TextareaState,
+};
 use gpui::{
     App, AppContext as _, Context, Entity, FocusHandle, Focusable, SharedString, Styled,
     Subscription, Window,
@@ -34,16 +36,16 @@ impl TextField {
 
     pub fn value(&self, cx: &App) -> SharedString {
         match self {
-            Self::Line(state) => state.read(cx).value(),
-            Self::Area(state) => state.read(cx).value(),
+            Self::Line(state) => state.text_value(cx),
+            Self::Area(state) => state.text_value(cx),
         }
     }
 
     pub fn set_value(&self, value: impl Into<SharedString>, window: &mut Window, cx: &mut App) {
         let value: SharedString = value.into();
         match self {
-            Self::Line(state) => state.update(cx, |state, cx| state.set_value(value, window, cx)),
-            Self::Area(state) => state.update(cx, |state, cx| state.set_value(value, window, cx)),
+            Self::Line(state) => state.set_text_value(value, window, cx),
+            Self::Area(state) => state.set_text_value(value, window, cx),
         }
     }
 
@@ -66,8 +68,8 @@ impl TextField {
 
     pub fn focus_handle(&self, cx: &App) -> FocusHandle {
         match self {
-            Self::Line(state) => state.focus_handle(cx),
-            Self::Area(state) => state.focus_handle(cx),
+            Self::Line(state) => state.text_focus_handle(cx),
+            Self::Area(state) => state.text_focus_handle(cx),
         }
     }
 
@@ -119,12 +121,8 @@ impl TextField {
     pub fn element(&self, label: impl Into<SharedString>, disabled: bool) -> TextFieldElement {
         let label: SharedString = label.into();
         match self {
-            Self::Line(state) => {
-                TextFieldElement::Line(Input::new(state).aria_label(label).disabled(disabled))
-            }
-            Self::Area(state) => {
-                TextFieldElement::Area(Textarea::new(state).aria_label(label).disabled(disabled))
-            }
+            Self::Line(state) => state.text_element(label, disabled),
+            Self::Area(state) => state.text_element(label, disabled),
         }
     }
 }
@@ -176,31 +174,37 @@ pub trait TextInput {
     fn text_focus_handle(&self, cx: &App) -> FocusHandle;
 }
 
-impl TextInput for Entity<InputState> {
-    fn text_value(&self, cx: &App) -> SharedString {
-        self.read(cx).value()
-    }
-    fn set_text_value(&self, value: SharedString, window: &mut Window, cx: &mut App) {
-        self.update(cx, |state, cx| state.set_value(value, window, cx));
-    }
-    fn text_element(&self, label: SharedString, disabled: bool) -> TextFieldElement {
-        TextFieldElement::Line(Input::new(self).aria_label(label).disabled(disabled))
-    }
-    fn text_focus_handle(&self, cx: &App) -> FocusHandle {
-        self.focus_handle(cx)
+impl From<Input> for TextFieldElement {
+    fn from(field: Input) -> Self {
+        Self::Line(field)
     }
 }
 
-impl TextInput for Entity<TextareaState> {
+impl From<Textarea> for TextFieldElement {
+    fn from(field: Textarea) -> Self {
+        Self::Area(field)
+    }
+}
+
+impl<K: FieldKind> TextInput for Entity<EditorState<K>>
+where
+    TextFieldElement: From<EditorField<K>>,
+{
     fn text_value(&self, cx: &App) -> SharedString {
         self.read(cx).value()
     }
+
     fn set_text_value(&self, value: SharedString, window: &mut Window, cx: &mut App) {
         self.update(cx, |state, cx| state.set_value(value, window, cx));
     }
+
     fn text_element(&self, label: SharedString, disabled: bool) -> TextFieldElement {
-        TextFieldElement::Area(Textarea::new(self).aria_label(label).disabled(disabled))
+        EditorField::new(self)
+            .aria_label(label)
+            .disabled(disabled)
+            .into()
     }
+
     fn text_focus_handle(&self, cx: &App) -> FocusHandle {
         self.focus_handle(cx)
     }

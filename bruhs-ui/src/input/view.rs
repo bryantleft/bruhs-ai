@@ -11,7 +11,7 @@ use bruhs_models::num::ToFloatLossy as _;
 use super::actions::*;
 use super::element::EditorElement;
 use super::markdown::Mark;
-use super::state::{EditorState, FieldKind, InputContentType, InputState, TextareaState};
+use super::state::{EditorState, FieldKind, InputContentType, MultiLine, SingleLine};
 use super::text_layout::EditorText;
 use crate::icons::{Icon, IconName};
 use crate::theme;
@@ -114,6 +114,23 @@ impl Default for Chrome {
             role: None,
             expanded: None,
             content_type: None,
+        }
+    }
+}
+
+impl Chrome {
+    fn editor<K: FieldKind>(
+        &self,
+        state: &Entity<EditorState<K>>,
+        window: &Window,
+        cx: &App,
+    ) -> EditorElement<K> {
+        EditorElement {
+            state: state.clone(),
+            text: text_element(state, self, window, cx),
+            caret_color: theme::persimmon_400(),
+            disabled: self.disabled,
+            readonly: self.readonly,
         }
     }
 }
@@ -514,22 +531,28 @@ fn edit_menu<K: FieldKind>(state: &Entity<EditorState<K>>, cx: &App) -> Option<A
     )
 }
 
-/// A single-line text field drawing an [`InputState`].
-#[derive(IntoElement)]
-pub struct Input {
-    state: Entity<InputState>,
+/// The view of an editor state. Use [Input] or [Textarea] for the field's mode.
+pub struct EditorField<K: FieldKind> {
+    state: Entity<EditorState<K>>,
     chrome: Chrome,
     cleanable: bool,
     mask_toggle: bool,
+    editor_padding: Option<Edges<Pixels>>,
 }
 
-impl Input {
-    pub fn new(state: &Entity<InputState>) -> Self {
+/// A single-line text field.
+pub type Input = EditorField<SingleLine>;
+/// A multi-line text field.
+pub type Textarea = EditorField<MultiLine>;
+
+impl<K: FieldKind> EditorField<K> {
+    pub fn new(state: &Entity<EditorState<K>>) -> Self {
         Self {
             state: state.clone(),
             chrome: Chrome::default(),
             cleanable: false,
             mask_toggle: false,
+            editor_padding: None,
         }
     }
 
@@ -550,6 +573,23 @@ impl Input {
         self
     }
 
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.chrome.disabled = disabled;
+        self
+    }
+
+    pub fn aria_label(mut self, label: impl Into<SharedString>) -> Self {
+        self.chrome.aria_label = Some(label.into());
+        self
+    }
+
+    pub fn tab_index(mut self, index: isize) -> Self {
+        self.chrome.tab_index = index;
+        self
+    }
+}
+
+impl Input {
     /// A clear button while it holds text.
     pub fn cleanable(mut self, cleanable: bool) -> Self {
         self.cleanable = cleanable;
@@ -559,11 +599,6 @@ impl Input {
     /// An eye button that shows a masked field's text.
     pub fn mask_toggle(mut self) -> Self {
         self.mask_toggle = true;
-        self
-    }
-
-    pub fn disabled(mut self, disabled: bool) -> Self {
-        self.chrome.disabled = disabled;
         self
     }
 
@@ -577,11 +612,6 @@ impl Input {
         self
     }
 
-    pub fn aria_label(mut self, label: impl Into<SharedString>) -> Self {
-        self.chrome.aria_label = Some(label.into());
-        self
-    }
-
     pub fn aria_expanded(mut self, expanded: bool) -> Self {
         self.chrome.expanded = Some(expanded);
         self
@@ -592,11 +622,6 @@ impl Input {
         self
     }
 
-    pub fn tab_index(mut self, index: isize) -> Self {
-        self.chrome.tab_index = index;
-        self
-    }
-
     /// What it holds, for platform autofill.
     pub fn content_type(mut self, content_type: InputContentType) -> Self {
         self.chrome.content_type = Some(content_type);
@@ -604,16 +629,34 @@ impl Input {
     }
 }
 
-impl Sizable for Input {
+impl<K: FieldKind> Sizable for EditorField<K> {
     fn with_size(mut self, size: Size) -> Self {
         self.chrome.size = size;
         self
     }
 }
 
-impl Styled for Input {
+impl<K: FieldKind> Styled for EditorField<K> {
     fn style(&mut self) -> &mut StyleRefinement {
         &mut self.chrome.style
+    }
+}
+
+impl<K: FieldKind> IntoElement for EditorField<K>
+where
+    Self: RenderOnce,
+{
+    type Element = gpui::ViewElement<Self>;
+
+    #[track_caller]
+    fn into_element(self) -> Self::Element {
+        gpui::ViewElement::new(self)
+    }
+
+    #[track_caller]
+    #[inline(never)]
+    fn into_any_element(self) -> AnyElement {
+        gpui::Element::into_any(self.into_element())
     }
 }
 
@@ -626,17 +669,10 @@ fn sync_readonly<K: FieldKind>(state: &Entity<EditorState<K>>, readonly: bool, c
 
 impl RenderOnce for Input {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let state = self.state.clone();
+        let state = self.state;
         sync_readonly(&state, self.chrome.readonly, cx);
         let size = self.chrome.size;
-        let text = text_element(&state, &self.chrome, window, cx);
-        let editor = EditorElement {
-            state: state.clone(),
-            text,
-            caret_color: theme::persimmon_400(),
-            disabled: self.chrome.disabled,
-            readonly: self.chrome.readonly,
-        };
+        let editor = self.chrome.editor(&state, window, cx);
         let s = state.read(cx);
         let show_clear = self.cleanable
             && !s.core.text.is_empty()
@@ -695,53 +731,7 @@ impl RenderOnce for Input {
     }
 }
 
-/// A multi-line text field drawing a [`TextareaState`].
-#[derive(IntoElement)]
-pub struct Textarea {
-    state: Entity<TextareaState>,
-    chrome: Chrome,
-    editor_padding: Option<Edges<Pixels>>,
-}
-
 impl Textarea {
-    pub fn new(state: &Entity<TextareaState>) -> Self {
-        Self {
-            state: state.clone(),
-            chrome: Chrome::default(),
-            editor_padding: None,
-        }
-    }
-
-    pub fn appearance(mut self, appearance: bool) -> Self {
-        self.chrome.appearance = appearance;
-        self
-    }
-
-    pub fn bordered(mut self, bordered: bool) -> Self {
-        self.chrome.bordered = bordered;
-        self
-    }
-
-    pub fn focus_bordered(mut self, bordered: bool) -> Self {
-        self.chrome.focus_bordered = bordered;
-        self
-    }
-
-    pub fn disabled(mut self, disabled: bool) -> Self {
-        self.chrome.disabled = disabled;
-        self
-    }
-
-    pub fn aria_label(mut self, label: impl Into<SharedString>) -> Self {
-        self.chrome.aria_label = Some(label.into());
-        self
-    }
-
-    pub fn tab_index(mut self, index: isize) -> Self {
-        self.chrome.tab_index = index;
-        self
-    }
-
     /// The padding inside the scrolled area, in place of the size's: the
     /// text scrolls through it, and the scrollbar keeps clear of the text.
     pub fn editor_padding(mut self, padding: Edges<Pixels>) -> Self {
@@ -750,33 +740,13 @@ impl Textarea {
     }
 }
 
-impl Sizable for Textarea {
-    fn with_size(mut self, size: Size) -> Self {
-        self.chrome.size = size;
-        self
-    }
-}
-
-impl Styled for Textarea {
-    fn style(&mut self) -> &mut StyleRefinement {
-        &mut self.chrome.style
-    }
-}
-
 impl RenderOnce for Textarea {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let state = self.state.clone();
+        let state = self.state;
         sync_readonly(&state, self.chrome.readonly, cx);
         let size = self.chrome.size;
         let fences = state.update(cx, |field, cx| field.prepare_fences(window, cx));
-        let text = text_element(&state, &self.chrome, window, cx);
-        let editor = EditorElement {
-            state: state.clone(),
-            text,
-            caret_color: theme::persimmon_400(),
-            disabled: self.chrome.disabled,
-            readonly: self.chrome.readonly,
-        };
+        let editor = self.chrome.editor(&state, window, cx);
         let s = state.read(cx);
         let line = window.rem_size() * LINE_HEIGHT_REM;
         let padding = self.editor_padding.unwrap_or(Edges {

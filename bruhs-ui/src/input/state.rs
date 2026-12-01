@@ -1007,14 +1007,21 @@ impl<K: FieldKind> EditorState<K> {
         }
     }
 
-    /// The range a deletion covers: the selection, or `extent` from the caret.
-    fn deletion(&self, extent: impl FnOnce(&EditCore, usize) -> usize) -> Range<usize> {
+    /// Delete the selection, or `extent` from the caret.
+    fn delete_toward(
+        &mut self,
+        extent: fn(&EditCore, usize) -> usize,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
         let selection = self.core.selection;
-        if !selection.is_empty() {
-            return selection.range();
-        }
-        let to = extent(&self.core, selection.head);
-        selection.head.min(to)..selection.head.max(to)
+        let range = if selection.is_empty() {
+            let to = extent(&self.core, selection.head);
+            selection.head.min(to)..selection.head.max(to)
+        } else {
+            selection.range()
+        };
+        self.delete_range(range, window, cx);
     }
 
     pub(super) fn backspace(
@@ -1023,13 +1030,11 @@ impl<K: FieldKind> EditorState<K> {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let range = self.deletion(|core, at| core.prev_char(at));
-        self.delete_range(range, window, cx);
+        self.delete_toward(EditCore::prev_char, window, cx);
     }
 
     pub(super) fn delete(&mut self, _: &Delete, window: &mut Window, cx: &mut Context<'_, Self>) {
-        let range = self.deletion(|core, at| core.next_char(at));
-        self.delete_range(range, window, cx);
+        self.delete_toward(EditCore::next_char, window, cx);
     }
 
     pub(super) fn delete_to_beginning_of_line(
@@ -1038,8 +1043,7 @@ impl<K: FieldKind> EditorState<K> {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let range = self.deletion(|core, at| core.line_start(at));
-        self.delete_range(range, window, cx);
+        self.delete_toward(EditCore::line_start, window, cx);
     }
 
     pub(super) fn delete_to_end_of_line(
@@ -1048,8 +1052,7 @@ impl<K: FieldKind> EditorState<K> {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let range = self.deletion(|core, at| core.line_end(at));
-        self.delete_range(range, window, cx);
+        self.delete_toward(EditCore::line_end, window, cx);
     }
 
     pub(super) fn delete_to_previous_word_start(
@@ -1058,8 +1061,7 @@ impl<K: FieldKind> EditorState<K> {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let range = self.deletion(|core, at| core.prev_word(at));
-        self.delete_range(range, window, cx);
+        self.delete_toward(EditCore::prev_word, window, cx);
     }
 
     pub(super) fn delete_to_next_word_end(
@@ -1068,8 +1070,7 @@ impl<K: FieldKind> EditorState<K> {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let range = self.deletion(|core, at| core.next_word(at));
-        self.delete_range(range, window, cx);
+        self.delete_toward(EditCore::next_word, window, cx);
     }
 
     pub(super) fn left(&mut self, _: &MoveLeft, _: &mut Window, cx: &mut Context<'_, Self>) {
@@ -1139,43 +1140,33 @@ impl<K: FieldKind> EditorState<K> {
         Some(drawn.map.to_value(ix))
     }
 
-    pub(super) fn up(&mut self, _: &MoveUp, _: &mut Window, cx: &mut Context<'_, Self>) {
-        // A single-line field has no lines to move between: the key goes on
-        // to what holds the field (a list it filters).
-        if !K::MULTI_LINE {
+    fn move_by_lines(&mut self, lines: i32, select: bool, cx: &mut Context<'_, Self>) {
+        let target = if K::MULTI_LINE {
+            self.vertical(lines)
+        } else if select {
+            Some(if lines < 0 { 0 } else { self.core.text.len() })
+        } else {
+            // An unmodified arrow in a one-line input goes to its parent.
             cx.propagate();
             return;
+        };
+        if let Some(target) = target {
+            let preferred_x = self.preferred_x;
+            self.move_to(target, select, cx);
+            self.preferred_x = preferred_x;
         }
-        if let Some(to) = self.vertical(-1) {
-            let keep = self.preferred_x;
-            self.move_to(to, false, cx);
-            self.preferred_x = keep;
-        }
+    }
+
+    pub(super) fn up(&mut self, _: &MoveUp, _: &mut Window, cx: &mut Context<'_, Self>) {
+        self.move_by_lines(-1, false, cx);
     }
 
     pub(super) fn down(&mut self, _: &MoveDown, _: &mut Window, cx: &mut Context<'_, Self>) {
-        if !K::MULTI_LINE {
-            cx.propagate();
-            return;
-        }
-        if let Some(to) = self.vertical(1) {
-            let keep = self.preferred_x;
-            self.move_to(to, false, cx);
-            self.preferred_x = keep;
-        }
+        self.move_by_lines(1, false, cx);
     }
 
     pub(super) fn select_up(&mut self, _: &SelectUp, _: &mut Window, cx: &mut Context<'_, Self>) {
-        let to = if K::MULTI_LINE {
-            self.vertical(-1)
-        } else {
-            Some(0)
-        };
-        if let Some(to) = to {
-            let keep = self.preferred_x;
-            self.move_to(to, true, cx);
-            self.preferred_x = keep;
-        }
+        self.move_by_lines(-1, true, cx);
     }
 
     pub(super) fn select_down(
@@ -1184,16 +1175,7 @@ impl<K: FieldKind> EditorState<K> {
         _: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let to = if K::MULTI_LINE {
-            self.vertical(1)
-        } else {
-            Some(self.core.text.len())
-        };
-        if let Some(to) = to {
-            let keep = self.preferred_x;
-            self.move_to(to, true, cx);
-            self.preferred_x = keep;
-        }
+        self.move_by_lines(1, true, cx);
     }
 
     pub(super) fn home(&mut self, _: &MoveHome, _: &mut Window, cx: &mut Context<'_, Self>) {
@@ -1444,11 +1426,7 @@ impl<K: FieldKind> EditorState<K> {
                 .find(|n| n.to_f32_lossy() <= count)
                 .unwrap_or(1)
         });
-        if let Some(to) = self.vertical(direction * lines) {
-            let keep = self.preferred_x;
-            self.move_to(to, false, cx);
-            self.preferred_x = keep;
-        }
+        self.move_by_lines(direction * lines, false, cx);
     }
 
     pub(super) fn page_up(&mut self, _: &MovePageUp, _: &mut Window, cx: &mut Context<'_, Self>) {

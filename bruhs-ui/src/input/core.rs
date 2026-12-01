@@ -83,11 +83,7 @@ impl EditCore {
     }
 
     pub fn clamp_offset(&self, offset: usize) -> usize {
-        let mut offset = offset.min(self.text.len());
-        while !self.text.is_char_boundary(offset) {
-            offset -= 1;
-        }
-        offset
+        self.text.floor_char_boundary(offset)
     }
 
     pub fn clamp(&self, selection: Selection) -> Selection {
@@ -106,6 +102,12 @@ impl EditCore {
         &self.text[self.selection.range()]
     }
 
+    fn clamp_range(&self, range: Range<usize>) -> Range<usize> {
+        let start = self.clamp_offset(range.start);
+        let end = self.clamp_offset(range.end);
+        start.min(end)..start.max(end)
+    }
+
     /// Replace `range` with `new`, leaving the caret after it. Returns the
     /// range the new text now covers, or `None` when nothing changed.
     pub fn replace(
@@ -114,8 +116,7 @@ impl EditCore {
         new: &str,
         kind: EditKind,
     ) -> Option<Range<usize>> {
-        let range = self.clamp_offset(range.start)..self.clamp_offset(range.end);
-        let range = range.start.min(range.end)..range.start.max(range.end);
+        let range = self.clamp_range(range);
         if self.text[range.clone()] == *new {
             return None;
         }
@@ -139,21 +140,26 @@ impl EditCore {
             }
         }
         self.redo.clear();
-        self.text.replace_range(range.clone(), new);
-        self.selection = Selection::caret(range.start + new.len());
+        let inserted = self.splice(range, new);
         self.last_edit = Some((now, kind));
-        Some(range.start..range.start + new.len())
+        Some(inserted)
     }
 
     /// [`Self::replace`] without an undo step: an IME composition updating
     /// text it already took a step for.
     pub fn replace_in_place(&mut self, range: Range<usize>, new: &str) -> Range<usize> {
-        let range = self.clamp_offset(range.start)..self.clamp_offset(range.end);
-        let range = range.start.min(range.end)..range.start.max(range.end);
-        self.text.replace_range(range.clone(), new);
-        self.selection = Selection::caret(range.start + new.len());
+        let range = self.clamp_range(range);
+        let inserted = self.splice(range, new);
         self.last_edit = None;
-        range.start..range.start + new.len()
+        inserted
+    }
+
+    fn splice(&mut self, range: Range<usize>, new: &str) -> Range<usize> {
+        let start = range.start;
+        let end = start + new.len();
+        self.text.replace_range(range, new);
+        self.selection = Selection::caret(end);
+        start..end
     }
 
     pub fn undo(&mut self) -> bool {
@@ -270,10 +276,7 @@ fn is_word(c: char) -> bool {
 
 /// Byte offsets to UTF-16 offsets and back, for the platform's text input.
 pub fn to_utf16(text: &str, offset: usize) -> usize {
-    let mut offset = offset.min(text.len());
-    while !text.is_char_boundary(offset) {
-        offset -= 1;
-    }
+    let offset = text.floor_char_boundary(offset);
     text[..offset].encode_utf16().count()
 }
 

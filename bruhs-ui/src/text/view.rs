@@ -373,10 +373,7 @@ fn word_at(segments: &[String], at: TextPosition) -> (TextPosition, TextPosition
     let Some(text) = segments.get(at.segment) else {
         return (at, at);
     };
-    let mut offset = at.offset.min(text.len());
-    while !text.is_char_boundary(offset) {
-        offset -= 1;
-    }
+    let offset = text.floor_char_boundary(at.offset);
     let is_word = |c: char| c.is_alphanumeric() || c == '_';
     let start = text[..offset]
         .char_indices()

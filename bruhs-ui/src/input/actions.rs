@@ -86,6 +86,19 @@ impl Enter {
 pub(super) fn bind_keys(cx: &mut App) {
     let ctx = Some(CONTEXT);
     let mac = cfg!(target_os = "macos");
+    macro_rules! platform_binding {
+        ($action:ident, $mac_prefix:literal, $suffix:literal, $context:expr) => {
+            KeyBinding::new(
+                if mac {
+                    concat!($mac_prefix, "-", $suffix)
+                } else {
+                    concat!("ctrl-", $suffix)
+                },
+                $action,
+                $context,
+            )
+        };
+    }
     let mut bindings = vec![
         KeyBinding::new("backspace", Backspace, ctx),
         KeyBinding::new("shift-backspace", Backspace, ctx),
@@ -141,59 +154,43 @@ pub(super) fn bind_keys(cx: &mut App) {
         bindings.extend([
             KeyBinding::new("cmd-backspace", DeleteToBeginningOfLine, ctx),
             KeyBinding::new("cmd-delete", DeleteToEndOfLine, ctx),
-            KeyBinding::new("alt-backspace", DeleteToPreviousWordStart, ctx),
-            KeyBinding::new("alt-delete", DeleteToNextWordEnd, ctx),
             KeyBinding::new("cmd-left", MoveHome, ctx),
             KeyBinding::new("cmd-right", MoveEnd, ctx),
             KeyBinding::new("ctrl-a", MoveHome, ctx),
             KeyBinding::new("ctrl-e", MoveEnd, ctx),
             KeyBinding::new("cmd-up", MoveToStart, ctx),
             KeyBinding::new("cmd-down", MoveToEnd, ctx),
-            KeyBinding::new("alt-left", MoveToPreviousWord, ctx),
-            KeyBinding::new("alt-right", MoveToNextWord, ctx),
             KeyBinding::new("shift-cmd-left", SelectToStartOfLine, ctx),
             KeyBinding::new("shift-cmd-right", SelectToEndOfLine, ctx),
             KeyBinding::new("ctrl-shift-a", SelectToStartOfLine, ctx),
             KeyBinding::new("ctrl-shift-e", SelectToEndOfLine, ctx),
             KeyBinding::new("cmd-shift-up", SelectToStart, ctx),
             KeyBinding::new("cmd-shift-down", SelectToEnd, ctx),
-            KeyBinding::new("alt-shift-left", SelectToPreviousWordStart, ctx),
-            KeyBinding::new("alt-shift-right", SelectToNextWordEnd, ctx),
-            KeyBinding::new("cmd-a", SelectAll, ctx),
-            KeyBinding::new("cmd-c", Copy, ctx),
-            KeyBinding::new("cmd-x", Cut, ctx),
-            KeyBinding::new("cmd-v", Paste, ctx),
-            KeyBinding::new("cmd-z", Undo, ctx),
-            KeyBinding::new("cmd-shift-z", Redo, ctx),
             KeyBinding::new("ctrl-cmd-space", ShowCharacterPalette, ctx),
         ]);
     } else {
-        bindings.extend([
-            KeyBinding::new("ctrl-backspace", DeleteToPreviousWordStart, ctx),
-            KeyBinding::new("ctrl-delete", DeleteToNextWordEnd, ctx),
-            KeyBinding::new("ctrl-left", MoveToPreviousWord, ctx),
-            KeyBinding::new("ctrl-right", MoveToNextWord, ctx),
-            KeyBinding::new("ctrl-shift-left", SelectToPreviousWordStart, ctx),
-            KeyBinding::new("ctrl-shift-right", SelectToNextWordEnd, ctx),
-            KeyBinding::new("ctrl-a", SelectAll, ctx),
-            KeyBinding::new("ctrl-c", Copy, ctx),
-            KeyBinding::new("ctrl-x", Cut, ctx),
-            KeyBinding::new("ctrl-v", Paste, ctx),
-            KeyBinding::new("ctrl-z", Undo, ctx),
-            KeyBinding::new("ctrl-y", Redo, ctx),
-            KeyBinding::new("ctrl-shift-z", Redo, ctx),
-        ]);
+        bindings.extend([KeyBinding::new("ctrl-y", Redo, ctx)]);
     }
+    bindings.extend([
+        platform_binding!(DeleteToPreviousWordStart, "alt", "backspace", ctx),
+        platform_binding!(DeleteToNextWordEnd, "alt", "delete", ctx),
+        platform_binding!(MoveToPreviousWord, "alt", "left", ctx),
+        platform_binding!(MoveToNextWord, "alt", "right", ctx),
+        platform_binding!(SelectToPreviousWordStart, "alt", "shift-left", ctx),
+        platform_binding!(SelectToNextWordEnd, "alt", "shift-right", ctx),
+        platform_binding!(SelectAll, "cmd", "a", ctx),
+        platform_binding!(Copy, "cmd", "c", ctx),
+        platform_binding!(Cut, "cmd", "x", ctx),
+        platform_binding!(Paste, "cmd", "v", ctx),
+        platform_binding!(Undo, "cmd", "z", ctx),
+        platform_binding!(Redo, "cmd", "shift-z", ctx),
+    ]);
     let rich = Some("RichComposer");
     bindings.extend([
-        KeyBinding::new(if mac { "cmd-b" } else { "ctrl-b" }, ToggleBold, rich),
-        KeyBinding::new(if mac { "cmd-i" } else { "ctrl-i" }, ToggleItalic, rich),
-        KeyBinding::new(
-            if mac { "cmd-shift-s" } else { "ctrl-shift-s" },
-            ToggleStrike,
-            rich,
-        ),
-        KeyBinding::new(if mac { "cmd-e" } else { "ctrl-e" }, ToggleCode, rich),
+        platform_binding!(ToggleBold, "cmd", "b", rich),
+        platform_binding!(ToggleItalic, "cmd", "i", rich),
+        platform_binding!(ToggleStrike, "cmd", "shift-s", rich),
+        platform_binding!(ToggleCode, "cmd", "e", rich),
     ]);
     cx.bind_keys(bindings);
 }
