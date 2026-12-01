@@ -2068,7 +2068,7 @@ impl Workspace {
                     WebButtonSize::Small,
                     ButtonState::Enabled,
                 )
-                .debug_selector(move || guide_selector.clone())
+                .debug_selector(move || guide_selector)
                 .aria_label(format!("{name} install guide"))
                 .child("Install guide")
                 .child(
@@ -2090,7 +2090,7 @@ impl Workspace {
                             WebButtonSize::Small,
                             ButtonState::Enabled,
                         )
-                        .debug_selector(move || install_selector.clone())
+                        .debug_selector(move || install_selector)
                         .aria_label(format!("Install {name}"))
                         .child("Install")
                         .on_click(cx.listener(

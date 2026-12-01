@@ -143,9 +143,7 @@ fn status_chip(status: BruhStatus, next_wake: Option<bruhs_models::EpochMs>) -> 
             .child("Off")
             .into_any_element(),
         BruhStatus::Asleep => {
-            let label = next_wake
-                .map(short_wake_time)
-                .unwrap_or_else(|| "Asleep".to_string());
+            let label = next_wake.map_or_else(|| "Asleep".to_string(), short_wake_time);
             div()
                 .flex_shrink_0()
                 .text_size(px(11.0))
