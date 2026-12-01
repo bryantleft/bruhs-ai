@@ -18,6 +18,7 @@ and [bruhs.ai/changelog](https://bruhs.ai/changelog) shows the same entries.
 - Opening Thread Details keeps the chat and composer in place.
 - Hover highlights in the Updates dialog follow the provider list's corners.
 - Expanded commands in the Updates dialog have even vertical padding.
+- Provider settings show the full Cursor logo and use consistently sized marks.
 
 ### Changed
 

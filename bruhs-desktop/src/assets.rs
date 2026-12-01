@@ -283,7 +283,12 @@ mod tests {
             let path = provider_logo_path(provider);
             assert!(path.starts_with("logos/"));
             let svg = DesktopAssets.load(path).unwrap().expect("embedded mark");
-            assert!(std::str::from_utf8(&svg).unwrap().contains("<svg"));
+            let svg = std::str::from_utf8(&svg).unwrap();
+            assert!(svg.contains("<svg"));
+            assert!(
+                svg.contains("viewBox=\"0 0 24 24\""),
+                "{path} needs a square canvas"
+            );
         }
     }
 
