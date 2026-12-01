@@ -1,4 +1,5 @@
 use super::*;
+use bruhs_models::delivery::writer_catalog::WriterCatalog;
 
 #[cfg(target_os = "macos")]
 #[gpui::test]
@@ -1475,6 +1476,7 @@ fn source_writer_search_reveals_the_model_and_keeps_the_controls_together(
             options: Default::default(),
             model: "claude-haiku-4-5".into(),
         };
+        ws.delivery_preferences.catalog = WriterCatalog::saved_model_metadata();
         ws.set_delivery_preferences_for_test(DeliveryPreferences {
             review_guides_enabled: false,
             review_guide_model: Default::default(),
@@ -1529,6 +1531,7 @@ fn review_guide_preferences_reveal_the_agent_and_its_instructions(cx: &mut gpui:
     workspace.update_in(cx, |ws, w, cx| {
         ws.open_settings(&OpenSettings, w, cx);
         ws.settings_section = super::super::SettingsSection::SourceControl;
+        ws.delivery_preferences.catalog = WriterCatalog::saved_model_metadata();
         ws.set_delivery_preferences_for_test(prefs.clone());
         cx.notify();
     });
@@ -3380,6 +3383,7 @@ async fn model_picker_favorites_survive_restart_and_are_shared_with_the_composer
     let mut restart = cx.clone();
     let (ws, cx) = launch(cx, &path);
     ws.update_in(cx, |ws, w, cx| {
+        ws.thread_catalog = WriterCatalog::saved_model_metadata().into();
         ws.open_settings(&OpenSettings, w, cx);
         ws.set_settings_section(super::super::SettingsSection::Projects, cx);
         ws.select_settings_option(SETTINGS_MODEL_DROPDOWN_ID, "gpt-5.4", w, cx);
@@ -3430,6 +3434,9 @@ async fn model_picker_favorites_survive_restart_and_are_shared_with_the_composer
     let (ws, cx) = launch(&mut restart, &path);
     ws.update_in(cx, |ws, w, cx| {
         ws.new_thread_in_project("Fixture".into(), "/tmp/favorites-project".into(), w, cx);
+        ws.active_thread().unwrap().chat.update(cx, |chat, cx| {
+            chat.replace_model_catalog(WriterCatalog::saved_model_metadata().into(), cx);
+        });
     });
     cx.run_until_parked();
     click_debug_selector(cx, "desktop-model-status");
@@ -3463,6 +3470,7 @@ async fn model_options_stay_with_project_fallback_and_restored_thread(
     let state = dir.path().join("options.json");
     let (ws, cx) = launch(cx, &state);
     ws.update_in(cx, |ws, w, cx| {
+        ws.thread_catalog = WriterCatalog::saved_model_metadata().into();
         ws.open_settings(&OpenSettings, w, cx);
         ws.set_settings_section(super::super::SettingsSection::Projects, cx);
         ws.select_settings_option("settings-project-defaults-scope", "", w, cx);
@@ -3531,6 +3539,7 @@ async fn model_options_stay_with_project_fallback_and_restored_thread(
     quit(&ws, cx);
     let (ws, cx) = launch(&mut relaunch, &state);
     ws.update_in(cx, |ws, w, cx| {
+        ws.thread_catalog = WriterCatalog::saved_model_metadata().into();
         ws.select_thread_by_id(&fallback_thread, cx);
         assert!(ws
             .threads
