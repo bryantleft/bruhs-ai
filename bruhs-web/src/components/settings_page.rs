@@ -224,26 +224,21 @@ fn GeneralSettings() -> impl IntoView {
         .map(|e| DropdownOption::new(e.id, e.label).in_group(e.family.label()))
         .collect();
 
-    let mut providers: Vec<AgentProvider> = Vec::new();
-    for m in MODEL_CATALOG {
-        if !providers.contains(&m.provider) {
-            providers.push(m.provider);
-        }
-    }
-    let built_in_model_options: Vec<DropdownOption> = providers
-        .iter()
-        .flat_map(|&p| {
+    let native_models = expect_context::<SettingsNativeModels>().0;
+    let model_options = Signal::derive(move || {
+        let mut options = native_models
+            .get()
+            .into_iter()
+            .map(|m| model_dropdown_option(m.id, m.label, m.provider))
+            .collect::<Vec<_>>();
+        options.extend(
             MODEL_CATALOG
                 .iter()
-                .filter(move |m| m.provider == p)
-                .map(|m| model_dropdown_option(m.id, m.label, m.provider))
-        })
-        .collect();
-    let model_options = Signal::derive(move || {
-        let mut options = built_in_model_options.clone();
+                .map(|m| model_dropdown_option(m.id, m.label, m.provider)),
+        );
         let current = default_model.get();
         if !options.iter().any(|option| option.value == current)
-            && bruhs_models::agent::custom_model_selection(&current).is_some()
+            && current.parse::<bruhs_models::agent::ModelId>().is_ok()
         {
             let provider = AgentProvider::for_model(&current);
             let label = bruhs_models::agent::model_label(&current);
@@ -724,8 +719,23 @@ fn AboutSettings() -> impl IntoView {
     }
 }
 
+#[derive(Clone, Copy)]
+pub(super) struct SettingsNativeModels(
+    pub Signal<Vec<bruhs_models::delivery::writer_catalog::WriterCliModel>>,
+);
+
 #[component]
 pub fn SettingsPage() -> impl IntoView {
+    let catalog = LocalResource::new(|| crate::api::prompt_writer_models(None));
+    provide_context(SettingsNativeModels(Signal::derive(move || {
+        catalog.with(|result| {
+            result
+                .as_ref()
+                .and_then(|result| result.as_ref().ok())
+                .map(|catalog| catalog.models.clone())
+                .unwrap_or_default()
+        })
+    })));
     let SetActiveView(set_active_view) = expect_context::<SetActiveView>();
     let (current, set_current) = signal(SECTIONS[0].0.to_string());
     let nav_query = RwSignal::new(String::new());

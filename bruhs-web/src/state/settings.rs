@@ -242,8 +242,7 @@ pub struct KeybindingsSignal(pub RwSignal<Vec<Keybinding>>);
 
 pub use bruhs_models::logic::editor::DEFAULT_EDITOR_ID;
 
-/// Models each runtime's CLI listed for the signed-in account (Cursor), and
-/// why a runtime could not list them. The model picker refreshes it on open.
+/// Models reported by the server's CLIs. The picker refreshes them on open.
 #[derive(Copy, Clone)]
 pub struct RuntimeModelsSignal(
     pub  RwSignal<

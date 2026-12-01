@@ -61,7 +61,7 @@ const baselineConsole = new Set();
 const checks = [];
 const check = (condition, label) => { assert.ok(condition, label); passed.push(label); if (process.env.BRUHS_BROWSER_DEBUG) console.log(label); };
 
-async function fixture(context) {
+async function fixture(context, nativeInstalled = true) {
   const state = { turns: [], requests: [], unexpected: [], errors: [] };
   await context.addInitScript(() => {
     if (window.top !== window || localStorage.getItem('provider-fixture-initialized')) return;
@@ -100,7 +100,15 @@ async function fixture(context) {
     }
     if (url.pathname.endsWith('/stream')) return route.continue({ url: `${origin}/__provider-fixture-stream` });
     if (url.pathname === '/api/people/versions') return json({ entries: [], next_after: null });
-    if (/\/auth\//.test(url.pathname)) return json({ authenticated: false, user: null });
+    if (/\/auth\//.test(url.pathname)) return json({ authenticated: false, user: null, cli_missing: !nativeInstalled });
+    if (url.pathname === '/api/delivery/writer-models') return json({ models: nativeInstalled ? [
+      { id: 'codex/fixture-next', label: 'Fixture Codex Next', provider: 'codex', options: [] },
+      { id: 'claude/fixture-next', label: 'Fixture Claude Next', provider: 'claude', options: [] },
+    ] : [] });
+    if (!nativeInstalled && url.pathname.startsWith('/api/agent/models/')) return json({ models: [] });
+    if (url.pathname === '/api/agent/models/codex') return json({ models: [{ id: 'codex/fixture-next', label: 'Fixture Codex Next', provider: 'codex' }] });
+    if (url.pathname === '/api/agent/models/claude') return json({ models: [{ id: 'claude/fixture-next', label: 'Fixture Claude Next', provider: 'claude' }] });
+    if (url.pathname.startsWith('/api/agent/models/')) return json({ models: [] });
     if (/\/(meetings|people|credentials|tasks|threads|skills|models)$/.test(url.pathname)) return json([]);
     if (url.pathname === '/api/reactive') return json({ agents: [], sources: [], subscriptions: [], events: [], runs: [], proposals: [], source_statuses: [] });
     return json({});
@@ -138,9 +146,10 @@ async function choose(page, id, method) {
   if (method === 'keyboard') await search.press('Enter');
   else if (await page.evaluate(() => navigator.maxTouchPoints > 0)) await option.tap();
   else await option.click();
-  await dialog.waitFor({ state: 'hidden' });
-  await page.waitForFunction(id => localStorage.getItem('bruhs.model') === id, id);
+  await page.waitForFunction(id => localStorage.getItem('bruhs.lastComposerModel') === id, id);
   check((await page.locator('[data-model-trigger]').getAttribute('title')).includes(id), `${method}: composer selects ${id}`);
+  await search.press('Escape');
+  await dialog.waitFor({ state: 'hidden' });
 }
 async function send(page, state, prompt, number) {
   await page.locator('#chat-input').fill(prompt);
@@ -157,9 +166,29 @@ async function inViewport(page, locator, label) {
 }
 
 try {
+  {
+    const context = await browser.newContext();
+    try {
+      await fixture(context, false);
+      const page = await context.newPage();
+      await page.goto(`${origin}/#/chat`);
+      await chatReady(page, { width: 1280 });
+      const dialog = await picker(page);
+      for (const provider of ['Codex', 'Claude Code']) {
+        await dialog.getByRole('link', { name: `Install ${provider}`, exact: true }).waitFor();
+      }
+      const rows = await dialog.getByRole('option').allTextContents();
+      check(rows.length === 4, `missing native CLIs show install links and only external defaults: ${rows.join(', ')}`);
+    } finally { await context.close(); }
+  }
   for (const cell of [{ name: 'desktop', width: 1280, height: 900 }, { name: 'compact', width: 640, height: 480 }, { name: 'touch', width: 390, height: 844, hasTouch: true, isMobile: true }]) {
     const context = await browser.newContext({ viewport: { width: cell.width, height: cell.height }, hasTouch: !!cell.hasTouch, isMobile: !!cell.isMobile });
     const state = await fixture(context);
+    await context.addInitScript(() => {
+      if (!localStorage.getItem('bruhs.lastComposerModel')) {
+        localStorage.setItem('bruhs.lastComposerModel', 'claude-sonnet-4-6');
+      }
+    });
     const page = await context.newPage();
     page.on('pageerror', error => state.errors.push(error.message));
     page.on('console', message => {
@@ -173,6 +202,16 @@ try {
       await page.goto(`${origin}/#/chat`);
       await chatReady(page, cell);
       let dialog = await picker(page);
+      for (const label of ['Fixture Codex Next', 'Fixture Claude Next']) {
+        await dialog.getByRole('option', { name: new RegExp(label) }).waitFor();
+        check(true, `${cell.name}: ${label} is listed while signed out`);
+      }
+      for (const label of ['OpenAI Codex', 'Anthropic']) {
+        const group = dialog.getByText(label, { exact: true }).locator('..');
+        check(await group.getByRole('option').count() === 1, `${cell.name}: discovery replaces the bundled ${label} list`);
+      }
+      await dialog.getByRole('option', { name: /Use claude-sonnet-4-6/ }).waitFor();
+      check(true, `${cell.name}: the current model remains selectable after discovery`);
       for (const label of ['Anthropic', 'OpenAI Codex', 'Cursor', 'Antigravity', 'Grok', 'OpenCode']) {
         check(await dialog.getByText(label, { exact: true }).count() === 1, `${cell.name}: ${label} runtime appears once`);
       }
@@ -203,13 +242,19 @@ try {
       check(state.turns[2].model === customModel && !state.turns[2].session_id && state.turns[2].fresh_session === true, `${cell.name}: changing runtimes starts a fresh session without reusing the Cursor session`);
       check(state.turns[2].thread_id === state.turns[0].thread_id, `${cell.name}: runtime switching retains the thread`);
 
+      // The Settings default is stored independently of composer picks.
+      await page.evaluate(id => localStorage.setItem('bruhs.model', id), customModel);
       await page.goto(`${origin}/#/settings`);
+      await page.reload();
       await page.getByRole('heading', { name: 'Settings', exact: true }).waitFor();
       await dismissSidebar(page, cell);
       const defaultModel = page.getByRole('button', { name: 'Default model', exact: true });
       await defaultModel.click();
       let listbox = page.getByRole('listbox');
-      let customOption = listbox.getByRole('option', { name: /fixture-model/ });
+      await listbox.getByRole('option', { name: /Fixture Codex Next/ }).waitFor();
+      await listbox.getByRole('option', { name: /Fixture Claude Next/ }).waitFor();
+      check(true, `${cell.name}: Settings lists models from the installed CLIs`);
+      const customOption = listbox.getByRole('option', { name: /fixture-model/ });
       check(await customOption.count() === 1 && await customOption.getAttribute('aria-selected') === 'true', `${cell.name}: default settings retain the current custom model`);
       await customOption.click();
       await page.getByRole('button', { name: 'New role', exact: true }).click();

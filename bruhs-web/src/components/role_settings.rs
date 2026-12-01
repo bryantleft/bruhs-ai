@@ -10,7 +10,9 @@ use bruhs_models::roles::{
 use leptos::prelude::*;
 
 use crate::components::provider::model_dropdown_option;
-use crate::components::settings_page::{SettingsRow, SettingsRowBody, ROW_CONTROL};
+use crate::components::settings_page::{
+    SettingsNativeModels, SettingsRow, SettingsRowBody, ROW_CONTROL,
+};
 use crate::state::{RolesSignal, TaskModelsSignal, ThreadsSignal};
 use crate::ui::{Dropdown, DropdownOption, Switch};
 
@@ -61,6 +63,31 @@ fn role_model_options(inherit: &str, current: &str, default: &str) -> Vec<Dropdo
     options
 }
 
+fn discovered_options(
+    mut options: Vec<DropdownOption>,
+    native: SettingsNativeModels,
+    only: Option<AgentProvider>,
+    saved: &str,
+) -> Vec<DropdownOption> {
+    for model in native.0.get() {
+        if only.is_none_or(|provider| model.provider == provider)
+            && !options.iter().any(|option| option.value == model.id)
+        {
+            options.push(model_dropdown_option(model.id, model.label, model.provider));
+        }
+    }
+    if saved.parse::<bruhs_models::agent::ModelId>().is_ok()
+        && !options.iter().any(|option| option.value == saved)
+    {
+        options.push(model_dropdown_option(
+            saved,
+            bruhs_models::agent::model_label(saved),
+            AgentProvider::for_model(saved),
+        ));
+    }
+    options
+}
+
 fn effort_options(inherit: &str) -> Vec<DropdownOption> {
     std::iter::once(DropdownOption::new("", inherit))
         .chain(
@@ -104,6 +131,7 @@ fn some(value: String) -> Option<String> {
 /// Roles: pick one to edit, add one, and say what a project changes.
 #[component]
 pub fn RoleSettings() -> impl IntoView {
+    let native = expect_context::<SettingsNativeModels>();
     let RolesSignal(book) = expect_context::<RolesSignal>();
     let default_model = expect_context::<crate::state::DefaultModel>().0;
     let threads = expect_context::<ThreadsSignal>().0;
@@ -220,11 +248,11 @@ pub fn RoleSettings() -> impl IntoView {
                     <div class=FIELD>
                         <span class=FIELD_LABEL>"Model"</span>
                         <Dropdown
-                            options=Signal::derive(move || role_model_options(
+                            options=Signal::derive(move || discovered_options(role_model_options(
                                 "The sender's model",
                                 role.with(|role| role.as_ref().and_then(|role| role.model.as_deref()).unwrap_or_default().to_string()).as_str(),
                                 &default_model.get(),
-                            ))
+                            ), native, None, role.with(|r| r.as_ref().and_then(|r| r.model.clone()).unwrap_or_default()).as_str()))
                             value=Signal::derive(move || role.with(|role| role.as_ref().and_then(|role| role.model.clone()).unwrap_or_default()))
                             on_change=Callback::new(move |value: String| edit(&|role| role.model = some(value.clone())))
                             label="Role model"
@@ -289,11 +317,11 @@ pub fn RoleSettings() -> impl IntoView {
                             <div class=FIELD>
                                 <span class=FIELD_LABEL>"Model in this project"</span>
                                 <Dropdown
-                                    options=Signal::derive(move || role_model_options(
+                                    options=Signal::derive(move || discovered_options(role_model_options(
                                         "Same as the role",
                                         override_now().model.as_deref().unwrap_or_default(),
                                         &default_model.get(),
-                                    ))
+                                    ), native, None, override_now().model.as_deref().unwrap_or_default()))
                                     value=Signal::derive(move || override_now().model.unwrap_or_default())
                                     on_change=Callback::new(move |value: String| change_override(&|entry| entry.model = some(value.clone())))
                                     label="Role model in this project"
@@ -362,6 +390,7 @@ pub fn RoleSettings() -> impl IntoView {
 /// Models for the jobs that are not threads.
 #[component]
 pub fn TaskModelSettings() -> impl IntoView {
+    let native = expect_context::<SettingsNativeModels>();
     let TaskModelsSignal(models) = expect_context::<TaskModelsSignal>();
     view! {
         <SettingsRow title="Suggest next prompt" description=bruhs_models::logic::prompt_suggestion::SUGGESTION_HELP>
@@ -369,7 +398,7 @@ pub fn TaskModelSettings() -> impl IntoView {
                 on_change=Callback::new(move |enabled: bool| models.update(|models| models.prompt_suggestions = enabled)) />
         </SettingsRow>
         <SettingsRow title="Prompt suggestion model" description="Override the automatic suggestion model.">
-            <Dropdown options=suggestion_model_options()
+            <Dropdown options=Signal::derive(move || discovered_options(suggestion_model_options(), native, None, &models.with(|p| p.suggestion_model.clone().unwrap_or_default())))
                 value=Signal::derive(move || models.with(|models| models.suggestion_model.clone().unwrap_or_default()))
                 on_change=Callback::new(move |value: String| models.update(|models| models.suggestion_model = some(value)))
                 label="Prompt suggestion model" class=ROW_CONTROL align_end=true />
@@ -379,7 +408,7 @@ pub fn TaskModelSettings() -> impl IntoView {
             description="Claude model for meeting summaries."
         >
             <Dropdown
-                options=model_options("Default", Some(AgentProvider::Claude))
+                options=Signal::derive(move || discovered_options(model_options("Default", Some(AgentProvider::Claude)), native, Some(AgentProvider::Claude), &models.with(|p| p.summary.clone().unwrap_or_default())))
                 value=Signal::derive(move || models.with(|models| models.summary.clone().unwrap_or_default()))
                 on_change=Callback::new(move |value: String| models.update(|models| models.summary = some(value)))
                 label="Meeting summary model"
@@ -393,7 +422,7 @@ pub fn TaskModelSettings() -> impl IntoView {
             description="Reviews Codex answers on /second-opinion."
         >
             <Dropdown
-                options=model_options("Default", Some(AgentProvider::Claude))
+                options=Signal::derive(move || discovered_options(model_options("Default", Some(AgentProvider::Claude)), native, Some(AgentProvider::Claude), &models.with(|p| p.review_claude.clone().unwrap_or_default())))
                 value=Signal::derive(move || models.with(|models| models.review_claude.clone().unwrap_or_default()))
                 on_change=Callback::new(move |value: String| models.update(|models| models.review_claude = some(value)))
                 label="Second opinion by Claude"
@@ -406,7 +435,7 @@ pub fn TaskModelSettings() -> impl IntoView {
             description="Reviews Claude answers on /second-opinion."
         >
             <Dropdown
-                options=model_options("Your Codex default", Some(AgentProvider::Codex))
+                options=Signal::derive(move || discovered_options(model_options("Your Codex default", Some(AgentProvider::Codex)), native, Some(AgentProvider::Codex), &models.with(|p| p.review_codex.clone().unwrap_or_default())))
                 value=Signal::derive(move || models.with(|models| models.review_codex.clone().unwrap_or_default()))
                 on_change=Callback::new(move |value: String| models.update(|models| models.review_codex = some(value)))
                 label="Second opinion by Codex"
@@ -428,6 +457,7 @@ fn proactivity_options() -> Vec<DropdownOption> {
 /// writes them. Stored as `bruhs.meetingSuggestions`.
 #[component]
 fn MeetingSuggestionSettings() -> impl IntoView {
+    let native = expect_context::<SettingsNativeModels>();
     let prefs = expect_context::<crate::meeting_suggestions::MeetingSuggestions>().prefs;
     view! {
         <SettingsRow title="Meeting suggestions" description=bruhs_models::meeting_suggestions::PROACTIVITY_HELP>
@@ -441,7 +471,7 @@ fn MeetingSuggestionSettings() -> impl IntoView {
                 label="Meeting suggestions" class=ROW_CONTROL align_end=true />
         </SettingsRow>
         <SettingsRow title="Meeting suggestion model" description="Model for live meeting suggestions.">
-            <Dropdown options=suggestion_model_options()
+            <Dropdown options=Signal::derive(move || discovered_options(suggestion_model_options(), native, None, &prefs.with(|p| p.model.clone().unwrap_or_default())))
                 value=Signal::derive(move || prefs.with(|prefs| prefs.model.clone().unwrap_or_default()))
                 on_change=Callback::new(move |value: String| prefs.update(|prefs| prefs.model = some(value)))
                 label="Meeting suggestion model" class=ROW_CONTROL align_end=true />

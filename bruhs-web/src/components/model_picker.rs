@@ -53,7 +53,7 @@ pub fn group_models(models: &[ModelChoice]) -> Vec<(AgentProvider, Vec<ModelChoi
     groups
 }
 
-/// A typed provider/model choice, or the current custom model while searching,
+/// A typed provider/model choice, or the current model while searching,
 /// unless it is already one of the `listed` rows.
 pub fn custom_model_match(query: &str, current: &str, listed: &[ModelChoice]) -> Option<String> {
     let typed = custom_model_selection(query.trim());
@@ -62,7 +62,7 @@ pub fn custom_model_match(query: &str, current: &str, listed: &[ModelChoice]) ->
         query
             .split_whitespace()
             .all(|word| hay.contains(&word.to_lowercase()))
-            .then(|| custom_model_selection(current))
+            .then(|| current.parse().ok())
             .flatten()
     })?;
     (!listed.iter().any(|model| model.id == candidate.as_str())).then(|| candidate.into_inner())
@@ -141,18 +141,36 @@ pub fn ModelPicker(anchor: NodeRef<Button>) -> impl IntoView {
     let menu_ref = NodeRef::<Div>::new();
     let menu_position = RwSignal::new(String::new());
 
+    let threads = expect_context::<crate::state::ThreadsSignal>().0;
+    let has_saved_model = Memo::new(move |_| {
+        last_model.get().is_some()
+            || active_thread.with(|active| {
+                active.as_ref().is_some_and(|id| {
+                    threads.with(|threads| {
+                        threads
+                            .iter()
+                            .any(|thread| thread.id == *id && thread.selected_model().is_some())
+                    })
+                })
+            })
+    });
     let all = Memo::new(move |_| runtime_models.with(|listings| listed_models(listings)));
     let flat = Memo::new(move |_| all.with(|all| filter_models(all, &query.get())));
     let groups = Memo::new(move |_| flat.with(|flat| group_models(flat)));
     let custom = Memo::new(move |_| {
-        all.with(|all| custom_model_match(&query.get(), &current_model.get(), all))
+        let current = if has_saved_model.get() {
+            current_model.get()
+        } else {
+            String::new()
+        };
+        all.with(|all| custom_model_match(&query.get(), &current, all))
     });
     // The current model's row, or the custom row when it is not listed.
     let current_index = move || {
         let cur = current_model.get_untracked();
         all.with_untracked(|all| {
             all.iter().position(|m| m.id == cur).unwrap_or_else(|| {
-                if custom_model_match("", &cur, all).is_some() {
+                if has_saved_model.get_untracked() && custom_model_match("", &cur, all).is_some() {
                     all.len()
                 } else {
                     0
@@ -238,8 +256,11 @@ pub fn ModelPicker(anchor: NodeRef<Button>) -> impl IntoView {
         }
         set_query.set(String::new());
         set_highlight.set(current_index());
-        // Refresh the account's models; the server caches the CLI's answer.
-        for provider in DISCOVERABLE_PROVIDERS {
+        // Refresh the CLI catalogs on the server, regardless of sign-in status.
+        for provider in [AgentProvider::Codex, AgentProvider::Claude]
+            .into_iter()
+            .chain(DISCOVERABLE_PROVIDERS)
+        {
             leptos::task::spawn_local(async move {
                 let route = format!(
                     "/api/agent/models/{}",
@@ -372,6 +393,30 @@ pub fn ModelPicker(anchor: NodeRef<Button>) -> impl IntoView {
             _ => {}
         }
     };
+    let missing_providers = move || {
+        if !query.get().trim().is_empty() {
+            return Vec::new();
+        }
+        [AgentProvider::Codex, AgentProvider::Claude].into_iter().filter_map(|provider| {
+            if all.with(|rows| rows.iter().any(|row| row.provider == provider)) {
+                return None;
+            }
+            let setup = CliSetup::for_provider(provider)?;
+            let missing = auth.for_provider(provider)?.with(|state| {
+                state.status.as_ref().is_some_and(|status| status.cli_missing_for(provider))
+            });
+            Some(if missing {
+                view! { <a href=setup.install_guide target="_blank" rel="noopener noreferrer"
+                           class="block rounded-grape px-3 py-2 text-label-sm text-persimmon-400 hover:bg-white/5">
+                    {format!("Install {}", provider.label())}
+                </a> }.into_any()
+            } else {
+                view! { <p class="px-3 py-2 text-label-sm text-rambutan-400">
+                    {format!("{} models unavailable", provider.label())}
+                </p> }.into_any()
+            })
+        }).collect::<Vec<_>>()
+    };
     let status_line = move || {
         let provider = flat
             .with(|f| f.get(highlight.get()).map(|m| m.provider))
@@ -485,6 +530,7 @@ pub fn ModelPicker(anchor: NodeRef<Button>) -> impl IntoView {
                             }
                         }).collect_view().into_any()
                     }}
+                    {missing_providers}
                     {move || custom.get().map(|id| {
                         let index = flat.with(|models| models.len());
                         let id_choose = id.clone();
