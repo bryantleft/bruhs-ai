@@ -29,9 +29,8 @@ use crate::ui::{
 use bruhs_models::logic::menu::{menu_origin, menu_step, MenuRect};
 use bruhs_models::logic::sidebar::{
     custom_snooze_until, is_thread_delete_key, is_thread_menu_key, snooze_presets,
-    thread_archive_question, thread_delete_question, thread_menu, FoldOpen, SidebarSection,
-    SnoozeUnit, ThreadMenuEntry, ThreadMenuFacts, SNOOZE_CUSTOM_TITLE, THREAD_ARCHIVE_DETAIL,
-    THREAD_DELETE_DETAIL, THREAD_DELETE_LABEL,
+    thread_delete_question, thread_menu, FoldOpen, SidebarSection, SnoozeUnit, ThreadMenuEntry,
+    ThreadMenuFacts, SNOOZE_CUSTOM_TITLE, THREAD_DELETE_DETAIL, THREAD_DELETE_LABEL,
 };
 
 /// An idle thread without unread messages moves to Settled after this interval.
@@ -321,13 +320,6 @@ enum CardStatus {
     Idle,
 }
 
-/// What the sidebar's question dialog asks before acting on a thread.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum ThreadAsk {
-    Delete,
-    Archive,
-}
-
 #[component]
 pub fn Sidebar() -> impl IntoView {
     let threads = expect_context::<crate::state::ThreadsSignal>().0;
@@ -465,14 +457,7 @@ pub fn Sidebar() -> impl IntoView {
             links.forget(&id);
         }
     };
-    // Delete asks first unless Settings turned the question off; Archive
-    // asks only when Settings turned its question on (desktop defaults).
-    // The question names the thread as its card shows it.
-    let confirm_delete = use_context::<crate::state::ConfirmThreadDeleteSignal>()
-        .map_or_else(|| RwSignal::new(true), |signal| signal.0);
-    let confirm_archive = use_context::<crate::state::ConfirmThreadArchiveSignal>()
-        .map_or_else(|| RwSignal::new(false), |signal| signal.0);
-    let pending_ask = RwSignal::new(None::<(ThreadAsk, String, String)>);
+    let pending_delete = RwSignal::new(None::<(String, String)>);
     let archive_now = move |id: String| {
         if turns.is_running(&id) || !catalog.archive(&id) {
             return;
@@ -485,7 +470,7 @@ pub fn Sidebar() -> impl IntoView {
             set_messages.set(vec![]);
         }
     };
-    let ask = move |kind: ThreadAsk, id: String| {
+    let request_delete = move |id: String| {
         let Some(title) = threads.with_untracked(|ts| {
             ts.iter()
                 .find(|thread| thread.id == id)
@@ -493,24 +478,7 @@ pub fn Sidebar() -> impl IntoView {
         }) else {
             return;
         };
-        let asks = match kind {
-            ThreadAsk::Delete => confirm_delete.get_untracked(),
-            ThreadAsk::Archive => confirm_archive.get_untracked(),
-        };
-        if asks {
-            pending_ask.set(Some((kind, id, title)));
-        } else {
-            match kind {
-                ThreadAsk::Delete => delete_thread(id),
-                ThreadAsk::Archive => archive_now(id),
-            }
-        }
-    };
-    let request_delete = move |id: String| ask(ThreadAsk::Delete, id);
-    let request_archive = move |id: String| {
-        if !turns.is_running(&id) {
-            ask(ThreadAsk::Archive, id);
-        }
+        pending_delete.set(Some((id, title)));
     };
 
     let new_thread = move |event: web_sys::MouseEvent| {
@@ -1618,7 +1586,7 @@ pub fn Sidebar() -> impl IntoView {
         ThreadMenuEntry::Rename => start_rename(id),
         ThreadMenuEntry::RegenerateTitle { .. } => regenerate_title(id),
         ThreadMenuEntry::DiscardDraft => discard_draft(),
-        ThreadMenuEntry::Archive { .. } => request_archive(id),
+        ThreadMenuEntry::Archive { .. } => archive_now(id),
         ThreadMenuEntry::Delete => request_delete(id),
         ThreadMenuEntry::Separator => {}
     };
@@ -1713,6 +1681,16 @@ pub fn Sidebar() -> impl IntoView {
                         on:input=move |ev| set_query.set(event_target_value(&ev))
                     />
                 </label>
+                <button
+                    type="button"
+                    aria-label="Group working threads"
+                    aria-pressed=move || working_section.get().to_string()
+                    title="Group working threads"
+                    class="bruhs-control inline-flex size-control shrink-0 items-center justify-center rounded-grape text-rambutan-400 transition-colors hover:bg-longan-800/50 hover:text-rambutan-100 aria-pressed:bg-longan-800/60 aria-pressed:text-rambutan-100"
+                    on:click=move |_| working_section.update(|enabled| *enabled = !*enabled)
+                >
+                    <Icon name="layers" size=16 />
+                </button>
                 <project_filter::ProjectFilter
                     projects=projects scoped=scoped_projects scope=project_scope
                     on_add=Callback::new(move |()| open_project_for_new_thread())
@@ -1927,59 +1905,40 @@ pub fn Sidebar() -> impl IntoView {
                     </div>
                 })
             }}
-            {[ThreadAsk::Delete, ThreadAsk::Archive].map(|kind| {
-                let archive = kind == ThreadAsk::Archive;
-                view! {
-                    <crate::ui::Dialog
-                        open=Signal::derive(move || pending_ask.with(|ask| ask.as_ref().is_some_and(|(k, _, _)| *k == kind)))
-                        on_close=Callback::new(move |_| pending_ask.set(None))
-                        max_width="max-w-sm".to_string()
-                        label=if archive { "Archive thread" } else { THREAD_DELETE_LABEL }.to_string()
-                    >
-                        <div
-                            data-thread-delete-confirm=(!archive).then_some("")
-                            data-thread-archive-confirm=archive.then_some("")
-                            class="space-y-4 p-4"
+            <crate::ui::Dialog
+                open=Signal::derive(move || pending_delete.with(Option::is_some))
+                on_close=Callback::new(move |_| pending_delete.set(None))
+                max_width="max-w-sm"
+                label=THREAD_DELETE_LABEL
+            >
+                <div data-thread-delete-confirm class="space-y-4 p-4">
+                    <h2 class="text-body text-rambutan-100">
+                        {move || pending_delete.with(|pending| pending.as_ref().map(|(_, title)| thread_delete_question(title))).unwrap_or_default()}
+                    </h2>
+                    <p class="text-label-sm text-rambutan-300">{THREAD_DELETE_DETAIL}</p>
+                    <div class="flex justify-end gap-2">
+                        <Button
+                            variant=ButtonVariant::Ghost
+                            size=ButtonSize::Small
+                            on_click=Callback::new(move |_| pending_delete.set(None))
                         >
-                            <h2 class="text-body text-rambutan-100">
-                                {move || pending_ask.get().map(|(_, _, title)| if archive {
-                                    thread_archive_question(&title)
-                                } else {
-                                    thread_delete_question(&title)
-                                }).unwrap_or_default()}
-                            </h2>
-                            // rambutan-300 clears WCAG AA on the modal surface.
-                            <p class="text-label-sm text-rambutan-300">
-                                {if archive { THREAD_ARCHIVE_DETAIL } else { THREAD_DELETE_DETAIL }}
-                            </p>
-                            <div class="flex justify-end gap-2">
-                                <Button
-                                    variant=ButtonVariant::Ghost
-                                    size=ButtonSize::Small
-                                    on_click=Callback::new(move |_| pending_ask.set(None))
-                                >
-                                    "Cancel"
-                                </Button>
-                                <Button
-                                    variant=if archive { ButtonVariant::Primary } else { ButtonVariant::Destructive }
-                                    size=ButtonSize::Small
-                                    on_click=Callback::new(move |_| {
-                                        if let Some((kind, id, _)) = pending_ask.get_untracked() {
-                                            pending_ask.set(None);
-                                            match kind {
-                                                ThreadAsk::Delete => delete_thread(id),
-                                                ThreadAsk::Archive => archive_now(id),
-                                            }
-                                        }
-                                    })
-                                >
-                                    {if archive { "Archive" } else { "Delete" }}
-                                </Button>
-                            </div>
-                        </div>
-                    </crate::ui::Dialog>
-                }
-            })}
+                            "Cancel"
+                        </Button>
+                        <Button
+                            variant=ButtonVariant::Destructive
+                            size=ButtonSize::Small
+                            on_click=Callback::new(move |_| {
+                                if let Some((id, _)) = pending_delete.get_untracked() {
+                                    pending_delete.set(None);
+                                    delete_thread(id);
+                                }
+                            })
+                        >
+                            "Delete"
+                        </Button>
+                    </div>
+                </div>
+            </crate::ui::Dialog>
             <crate::ui::Dialog
                 open=Signal::derive(move || custom_for.get().is_some())
                 on_close=Callback::new(move |_| custom_for.set(None))

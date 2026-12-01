@@ -518,6 +518,10 @@ pub fn ChatPage() -> impl IntoView {
     // Follow new rows while the user is at (or near) the bottom; a manual
     // scroll up parks the view and shows the "Scroll to end" pill.
     let at_bottom = RwSignal::new(true);
+    let diff_prefs = use_context::<crate::state::ChatDiffPrefsSignal>();
+    let default_follow =
+        move || diff_prefs.is_none_or(|prefs| prefs.0.get_untracked().auto_scroll_timeline);
+    let follow_enabled = RwSignal::new(default_follow());
     let response_interaction = StoredValue::new(false);
     provide_context(crate::components::rich_response::ChatInteraction(
         Callback::new(move |()| {
@@ -525,9 +529,6 @@ pub fn ChatPage() -> impl IntoView {
             at_bottom.set(false);
         }),
     ));
-    let chat_diff_prefs = use_context::<crate::state::ChatDiffPrefsSignal>().map(|s| s.0);
-    let auto_scroll_enabled =
-        move || chat_diff_prefs.is_none_or(|p| p.get_untracked().auto_scroll_timeline);
     // Deferred callers may outlive this page (view switch, thread change), so
     // never unwrap the node ref.
     let scroll_to_bottom = move || {
@@ -558,7 +559,9 @@ pub fn ChatPage() -> impl IntoView {
             return;
         };
         let callback = Closure::wrap(Box::new(move || {
-            if at_bottom.try_get_untracked() == Some(true) && auto_scroll_enabled() {
+            if at_bottom.try_get_untracked() == Some(true)
+                && follow_enabled.try_get_untracked() == Some(true)
+            {
                 scroll_to_bottom();
             }
         }) as Box<dyn FnMut()>);
@@ -584,12 +587,13 @@ pub fn ChatPage() -> impl IntoView {
     Effect::new(move |_| {
         settled_turns.track();
         live_turn.track();
-        if at_bottom.get_untracked() && auto_scroll_enabled() {
+        if at_bottom.get_untracked() && follow_enabled.get_untracked() {
             scroll_soon();
         }
     });
     Effect::new(move |_| {
         active_thread_id.track();
+        follow_enabled.set(default_follow());
         response_interaction.set_value(false);
         at_bottom.set(true);
         if !find_cmds.thread_open.get_untracked() {
@@ -2157,7 +2161,7 @@ pub fn ChatPage() -> impl IntoView {
                                                     if follow != following {
                                                         at_bottom.set(follow);
                                                     }
-                                                    if repin {
+                                                    if repin && follow_enabled.get_untracked() {
                                                         scroll_to_bottom();
                                                     }
                                                 }
@@ -2178,12 +2182,13 @@ pub fn ChatPage() -> impl IntoView {
                                                 on_edit_from_here=on_edit_from_here
                                             />
                                         </div>
-                                        {move || (!at_bottom.get()).then(|| view! {
+                                        {move || (!at_bottom.get() || !follow_enabled.get()).then(|| view! {
                                             <div class="pointer-events-none absolute inset-x-0 bottom-3 z-30 flex justify-center">
                                                 <button
                                                     type="button"
                                                     on:click=move |_| {
                                                         response_interaction.set_value(false);
+                                                        follow_enabled.set(true);
                                                         at_bottom.set(true);
                                                         scroll_to_bottom();
                                                     }

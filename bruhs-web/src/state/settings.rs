@@ -76,16 +76,6 @@ pub struct ClaudeEffortSignal(pub RwSignal<Option<String>>);
 #[derive(Copy, Clone)]
 pub struct FollowUpSteerSignal(pub RwSignal<bool>);
 
-/// Ask before a thread is deleted (`bruhs.confirmThreadDelete`, on unless
-/// stored as `false`), as the desktop's Delete confirmation.
-#[derive(Copy, Clone)]
-pub struct ConfirmThreadDeleteSignal(pub RwSignal<bool>);
-
-/// Ask before a thread is archived (`bruhs.confirmThreadArchive`, off
-/// unless stored as `true`), as the desktop's Archive confirmation.
-#[derive(Copy, Clone)]
-pub struct ConfirmThreadArchiveSignal(pub RwSignal<bool>);
-
 fn default_true() -> bool {
     true
 }
@@ -116,6 +106,7 @@ pub struct WebAppearancePrefs {
     pub density: String,
     #[serde(default = "default_code_font_size")]
     pub code_font_size: u8,
+    /// Honor the original thinking-block preference in existing profiles.
     #[serde(default)]
     pub show_thinking_default: bool,
 }
@@ -139,6 +130,7 @@ pub struct WebChatDiffPrefs {
     pub diff_layout: String,
     #[serde(default = "default_true")]
     pub diff_word_wrap: bool,
+    /// Stored default for following new output when opening a conversation.
     #[serde(default = "default_true")]
     pub auto_scroll_timeline: bool,
 }
@@ -416,32 +408,6 @@ pub(super) fn provide() {
     );
     Effect::new(move |_| save_pref("bruhs.compactIdle", compact_idle.get().as_str()));
     provide_context(FollowUpSteerSignal(follow_up_steer));
-    let confirm_thread_delete =
-        RwSignal::new(load_pref("bruhs.confirmThreadDelete").as_deref() != Some("false"));
-    Effect::new(move |_| {
-        save_pref(
-            "bruhs.confirmThreadDelete",
-            if confirm_thread_delete.get() {
-                "true"
-            } else {
-                "false"
-            },
-        );
-    });
-    provide_context(ConfirmThreadDeleteSignal(confirm_thread_delete));
-    let confirm_thread_archive =
-        RwSignal::new(load_pref("bruhs.confirmThreadArchive").as_deref() == Some("true"));
-    Effect::new(move |_| {
-        save_pref(
-            "bruhs.confirmThreadArchive",
-            if confirm_thread_archive.get() {
-                "true"
-            } else {
-                "false"
-            },
-        );
-    });
-    provide_context(ConfirmThreadArchiveSignal(confirm_thread_archive));
     let thread_access = RwSignal::new(
         load_pref("bruhs.threadAccess")
             .map(|value| bruhs_models::thread_link::ThreadAccess::parse(&value))

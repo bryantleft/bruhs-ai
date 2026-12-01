@@ -1,6 +1,5 @@
 //! Settings → Archived threads (desktop `render_archived_threads`): each
-//! archived thread with when it was archived, Restore and Delete. Delete
-//! asks first unless Settings turned the question off.
+//! archived thread with when it was archived, Restore and Delete.
 
 use bruhs_models::logic::sidebar::{
     archived_timing, thread_delete_question, ARCHIVED_DELETE_DETAIL, ARCHIVED_THREADS_EMPTY,
@@ -9,7 +8,7 @@ use bruhs_models::logic::sidebar::{
 use bruhs_models::time::{format_relative_ms, RelativeTimeStyle};
 use leptos::prelude::*;
 
-use crate::state::{now_epoch_ms, ArchivedThreadsSignal, ConfirmThreadDeleteSignal, Thread};
+use crate::state::{now_epoch_ms, ArchivedThreadsSignal, Thread};
 use crate::thread_catalog::ThreadCatalog;
 use crate::ui::{button_class, Button, ButtonSize, ButtonVariant, Dialog};
 
@@ -33,17 +32,7 @@ fn title(thread: &Thread) -> String {
 pub fn ArchivedThreads() -> impl IntoView {
     let ArchivedThreadsSignal(archived) = expect_context::<ArchivedThreadsSignal>();
     let catalog = expect_context::<ThreadCatalog>();
-    let confirm = use_context::<ConfirmThreadDeleteSignal>()
-        .map_or_else(|| RwSignal::new(true), |signal| signal.0);
     let pending = RwSignal::new(None::<(String, String)>);
-    let delete = move |id: String, title: String| {
-        if confirm.get_untracked() {
-            pending.set(Some((id, title)));
-        } else {
-            catalog.forget_archived(&id);
-        }
-    };
-
     view! {
         <div data-archived-threads>
             <Show
@@ -81,7 +70,7 @@ pub fn ArchivedThreads() -> impl IntoView {
                                         type="button"
                                         aria-label=format!("Delete archived thread {delete_name}")
                                         class=button_class(ButtonVariant::Outline, ButtonSize::Small, "shrink-0 cursor-pointer")
-                                        on:click=move |_| delete(delete_id.clone(), delete_name.clone())
+                                        on:click=move |_| pending.set(Some((delete_id.clone(), delete_name.clone())))
                                     >
                                         "Delete"
                                     </button>

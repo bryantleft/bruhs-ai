@@ -1,7 +1,4 @@
-//! Daily-driver Workspace Settings parity sections for `bruhs-web`:
-//! - **Appearance**: live color scheme, interface density, code font size, and thinking visibility.
-//! - **Chat & Diffs**: live follow-up steer/queue mode (`FollowUpSteerSignal`), diff layout, word wrap, and auto-scroll.
-//! - **Diagnostics**: live server reachability probe, client runtime badges, and copyable report.
+//! Appearance, follow-up delivery, and diagnostics.
 
 use leptos::prelude::*;
 use leptos::task::spawn_local;
@@ -9,15 +6,13 @@ use leptos::task::spawn_local;
 use super::{SettingsRow, SettingsRowBody, SettingsSection, ROW_CONTROL};
 use crate::api;
 use crate::state::{
-    apply_appearance_attributes, AppearancePrefsSignal, ChatDiffPrefsSignal, FollowUpSteerSignal,
-    WebAppearancePrefs, WebChatDiffPrefs,
+    apply_appearance_attributes, AppearancePrefsSignal, FollowUpSteerSignal, WebAppearancePrefs,
 };
 use crate::ui::{
     Badge, BadgeTone, Button, ButtonSize, ButtonVariant, CopyButton, Dropdown, DropdownOption,
-    Switch,
 };
 
-/// Appearance settings: color scheme, interface density, code font size, and thinking visibility.
+/// Appearance settings: color scheme, interface density, and code font size.
 #[component]
 pub fn AppearanceSettings() -> impl IntoView {
     let prefs = use_context::<AppearancePrefsSignal>()
@@ -99,105 +94,36 @@ pub fn AppearanceSettings() -> impl IntoView {
                     class=ROW_CONTROL
                 />
             </SettingsRow>
-
-            <SettingsRow
-                title="Expand thinking blocks"
-                description="Show model reasoning steps expanded by default in conversation timelines."
-            >
-                <Switch
-                    checked=Signal::derive(move || prefs.get().show_thinking_default)
-                    on_change=Callback::new(move |val| {
-                        prefs.update(|p| p.show_thinking_default = val);
-                    })
-                    label="Expand thinking blocks"
-                />
-            </SettingsRow>
         </SettingsSection>
     }
 }
 
-/// Chat & Diffs settings: live follow-up delivery mode, diff layout, word wrap, and auto-scroll.
 #[component]
-pub fn ChatAndDiffsSettings() -> impl IntoView {
+pub fn FollowUpSetting() -> impl IntoView {
     let steer = use_context::<FollowUpSteerSignal>().map_or_else(|| RwSignal::new(true), |s| s.0);
-    let prefs = use_context::<ChatDiffPrefsSignal>()
-        .map_or_else(|| RwSignal::new(WebChatDiffPrefs::default()), |s| s.0);
-
     let follow_up_options = vec![
         DropdownOption::new("steer", "Steer current turn"),
         DropdownOption::new("queue", "Queue after turn"),
     ];
-    let diff_layout_options = vec![
-        DropdownOption::new("unified", "Unified"),
-        DropdownOption::new("split", "Side-by-side split"),
-    ];
-
     view! {
-        <SettingsSection
-            id="chat-diffs"
-            title="Chat & Diffs"
-            description="Control how follow-up messages send while an agent is running and how code diffs render."
+        <SettingsRow
+            title="Follow-up while running"
+            description="Choose whether pressing Enter mid-turn steers the active run or queues a follow-up."
         >
-            <SettingsRow
-                title="Follow-up while running"
-                description="Choose whether pressing Enter mid-turn steers the active run or queues a follow-up."
-            >
-                <Dropdown
-                    options=Signal::derive(move || follow_up_options.clone())
-                    value=Signal::derive(move || {
-                        if steer.get() {
-                            "steer".to_string()
-                        } else {
-                            "queue".to_string()
-                        }
-                    })
-                    on_change=Callback::new(move |val: String| steer.set(val == "steer"))
-                    label="Follow-up while running"
-                    class=ROW_CONTROL
-                />
-            </SettingsRow>
-
-            <SettingsRow
-                title="Diff layout"
-                description="Pick unified inline hunks or side-by-side columns when inspecting git changes."
-            >
-                <Dropdown
-                    options=Signal::derive(move || diff_layout_options.clone())
-                    value=Signal::derive(move || prefs.get().diff_layout)
-                    on_change=Callback::new(move |val| {
-                        prefs.update(|p| p.diff_layout = val);
-                    })
-                    label="Diff layout"
-                    class=ROW_CONTROL
-                />
-            </SettingsRow>
-
-            <SettingsRow
-                title="Wrap long diff lines"
-                description="Soft-wrap lines in code diffs instead of scrolling horizontally."
-            >
-                <Switch
-                    checked=Signal::derive(move || prefs.get().diff_word_wrap)
-                    on_change=Callback::new(move |val| {
-                        prefs.update(|p| p.diff_word_wrap = val);
-                    })
-                    label="Wrap long diff lines"
-                />
-            </SettingsRow>
-
-            <SettingsRow
-                title="Auto-scroll active timeline"
-                description="Follow streaming output automatically until you scroll upward."
-            >
-                <Switch
-                    checked=Signal::derive(move || prefs.get().auto_scroll_timeline)
-                    on_change=Callback::new(move |val| {
-                        prefs.update(|p| p.auto_scroll_timeline = val);
-                    })
-                    label="Auto-scroll active timeline"
-                />
-            </SettingsRow>
-        </SettingsSection>
+            <Dropdown
+                options=Signal::derive(move || follow_up_options.clone())
+                value=Signal::derive(move || {
+                    if steer.get() {
+                        "steer".to_string()
+                    } else {
+                        "queue".to_string()
+                    }
+                })
+                on_change=Callback::new(move |val: String| steer.set(val == "steer"))
+                label="Follow-up while running"
+                class=ROW_CONTROL
+            />
+        </SettingsRow>
     }
 }
 
@@ -298,7 +224,7 @@ pub fn DiagnosticsSettings() -> impl IntoView {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use crate::state::{WebAppearancePrefs, WebChatDiffPrefs};
 
     #[test]
     fn appearance_and_chat_diff_defaults_round_trip() {

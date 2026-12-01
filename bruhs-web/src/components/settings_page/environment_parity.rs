@@ -1,7 +1,7 @@
 //! T3 Code environment parity Settings sections for `bruhs-web`:
 //! - **Environments**: Managed cloud relay & offline webhook mailbox + WSL backend controls.
 //! - **Devices**: Durable device access policy + live Simlock remote device pool & active leases.
-//! - **Labs**: Feature flags (guest links, linked environments, Simlock remote hosts) persisted locally.
+//! - **Labs**: Feature flags (guest links and Simlock remote hosts) persisted locally.
 
 use std::collections::HashMap;
 
@@ -32,8 +32,6 @@ fn default_true() -> bool {
 pub struct WebLabsFlags {
     #[serde(default = "default_true")]
     pub guest_links: bool,
-    #[serde(default = "default_true")]
-    pub linked_environments: bool,
     pub simlock_hosts: bool,
 }
 
@@ -41,7 +39,6 @@ impl Default for WebLabsFlags {
     fn default() -> Self {
         Self {
             guest_links: true,
-            linked_environments: true,
             simlock_hosts: false,
         }
     }
@@ -799,16 +796,6 @@ pub fn LabsSettings(labs: RwSignal<WebLabsFlags>) -> impl IntoView {
                 />
             </SettingsRow>
             <SettingsRow
-                title="Linked environments"
-                description="Pair remote bruhs hosts for cross-environment delegation and shared usage pools."
-            >
-                <Switch
-                    checked=Signal::derive(move || labs.get().linked_environments)
-                    on_change=Callback::new(move |val| update(|f, v| f.linked_environments = v, val))
-                    label="Linked environments"
-                />
-            </SettingsRow>
-            <SettingsRow
                 title="Simlock remote hosts"
                 description="Enable remote simulator and emulator lease pools in Devices."
             >
@@ -830,7 +817,6 @@ mod tests {
     fn web_labs_flags_defaults_match_desktop() {
         let flags = WebLabsFlags::default();
         assert!(flags.guest_links);
-        assert!(flags.linked_environments);
         assert!(!flags.simlock_hosts);
         let json = serde_json::to_string(&flags).unwrap();
         let back: WebLabsFlags = serde_json::from_str(&json).unwrap();
