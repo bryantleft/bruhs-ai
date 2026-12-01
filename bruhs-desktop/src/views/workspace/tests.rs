@@ -2716,7 +2716,7 @@ fn desktop_workspace_sidebar_controls_and_cards_should_match_web_flow(
     });
     cx.run_until_parked();
 
-    // Cards select threads; the folder-plus button opens the project picker.
+    // Cards select threads; Add project opens the picker from the filter.
     click_debug_selector(cx, thread_row_debug_selector(&code_id));
     cx.run_until_parked();
     workspace.update_in(cx, |workspace, _window, _cx| {
@@ -2727,8 +2727,18 @@ fn desktop_workspace_sidebar_controls_and_cards_should_match_web_flow(
     });
     click_debug_selector(cx, "desktop-sidebar-new-project");
     cx.run_until_parked();
+    assert_rendered_bounds(cx, "desktop-sidebar-project-filter-menu");
+    click_debug_selector(cx, "desktop-sidebar-project-filter-row-0");
+    cx.run_until_parked();
     workspace.update_in(cx, |workspace, _window, _cx| {
-        assert!(workspace.project_picker_visible());
+        assert!(matches!(
+            workspace.top_layer,
+            Some(super::TopLayer::ProjectPicker {
+                palette_page: Some(super::PalettePickerPage::AddProject),
+                thread: None,
+                ..
+            })
+        ));
     });
     assert_rendered_bounds(cx, "desktop-project-picker-dialog");
     click_debug_selector(cx, "desktop-project-cancel");
@@ -8893,4 +8903,70 @@ fn update_confirm_keeps_details_and_actions_reachable_at_high_zoom(cx: &mut gpui
         }));
     }
     workspace.update_in(cx, |ws, window, cx| ws.set_zoom(1.0, window, cx));
+}
+
+#[gpui::test]
+fn desktop_sidebar_project_filter_searches_extends_and_clears_without_switching_chat(
+    cx: &mut gpui::TestAppContext,
+) {
+    let (workspace, cx, general, alpha) = thread_menu_workspace(cx);
+    let beta = workspace.update_in(cx, |ws, window, cx| {
+        for (name, path) in [("Alpha", "/tmp/alpha"), ("Beta", "/tmp/beta")] {
+            ws.remember_project(
+                DesktopProjectLocation {
+                    name: name.into(),
+                    path: path.into(),
+                },
+                cx,
+            );
+        }
+        let thread = ws.build_project_thread("Beta".into(), "/tmp/beta".into(), window, cx);
+        let id = thread.id.clone();
+        ws.threads.push(thread);
+        cx.notify();
+        id
+    });
+    cx.run_until_parked();
+    click_debug_selector(cx, "desktop-sidebar-new-project");
+    cx.simulate_input("Alpha");
+    keys::press(cx, "enter");
+    assert_no_rendered_bounds(cx, "desktop-sidebar-project-filter-menu");
+    assert_rendered_bounds(cx, thread_row_debug_selector(&alpha));
+    assert_no_rendered_bounds(cx, thread_row_debug_selector(&beta));
+    assert_no_rendered_bounds(cx, thread_row_debug_selector(&general));
+    workspace.read_with(cx, |ws, _| {
+        assert_eq!(ws.active_thread_id.as_deref(), Some(general.as_str()))
+    });
+
+    click_debug_selector(cx, "desktop-sidebar-new-project");
+    cx.simulate_input("Beta");
+    keys::press(cx, "shift-enter");
+    assert_rendered_bounds(cx, "desktop-sidebar-project-filter-menu");
+    assert_rendered_bounds(cx, thread_row_debug_selector(&alpha));
+    assert_rendered_bounds(cx, thread_row_debug_selector(&beta));
+    assert_no_rendered_bounds(cx, thread_row_debug_selector(&general));
+    keys::press(cx, "escape");
+    assert_no_rendered_bounds(cx, "desktop-sidebar-project-filter-menu");
+    assert!(workspace.update_in(cx, |ws, window, _| ws
+        .sidebar_project_filter_focus
+        .is_focused(window)));
+
+    click_debug_selector(cx, "desktop-sidebar-new-project");
+    click_debug_selector(cx, "desktop-sidebar-project-filter-row-1");
+    assert_rendered_bounds(cx, thread_row_debug_selector(&general));
+    workspace.read_with(cx, |ws, cx| {
+        assert!(ws.snapshot(cx).sidebar_project_filter.is_empty())
+    });
+
+    click_debug_selector(cx, "desktop-sidebar-new-project");
+    cx.simulate_input("Alpha");
+    keys::press(cx, "enter");
+    click_debug_selector(cx, "desktop-sidebar-new-thread");
+    workspace.read_with(cx, |ws, cx| {
+        assert_eq!(
+            ws.active_thread().expect("new thread").project_path,
+            "/tmp/alpha"
+        );
+        assert_eq!(ws.snapshot(cx).sidebar_project_filter.len(), 1);
+    });
 }

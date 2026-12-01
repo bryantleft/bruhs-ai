@@ -331,6 +331,7 @@ impl Workspace {
     /// A dialog or the command bar takes over: sidebar menus (and their
     /// backdrops) must not stay above it.
     fn close_sidebar_menus(&mut self) {
+        self.sidebar_project_menu = None;
         self.thread_menu_id = None;
         self.sidebar_apps_open = false;
     }
@@ -436,6 +437,11 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
+        if self.sidebar_project_menu.is_some() {
+            self.dismiss_sidebar_project_filter(true, window, cx);
+            cx.stop_propagation();
+            return;
+        }
         if self.return_to_palette(window, cx) {
             cx.stop_propagation();
             return;

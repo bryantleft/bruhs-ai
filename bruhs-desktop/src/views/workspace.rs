@@ -577,6 +577,7 @@ enum RecordDeleteTarget {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum PalettePickerPage {
     Project,
+    AddProject,
     Thread,
 }
 
@@ -958,6 +959,8 @@ struct PersistedWorkspaceState {
     #[serde(with = "persisted_enum::optional")]
     permission_mode: Option<PermissionMode>,
     sidebar_visible: Option<bool>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    sidebar_project_filter: Vec<String>,
     #[serde(with = "persisted_enum::view_route")]
     active_view: Option<AppView>,
     active_thread_id: Option<String>,
@@ -1652,6 +1655,9 @@ pub struct Workspace {
 
     /// Title search box in the sidebar (web: the `Search` input).
     sidebar_search: Entity<InputState>,
+    sidebar_project_filter: Vec<String>,
+    sidebar_project_menu: Option<sidebar_ui::ProjectFilterMenu>,
+    sidebar_project_filter_focus: FocusHandle,
     sidebar_rename: Option<sidebar_ui::SidebarRename>,
     /// Geometry and keyboard targets for visible sidebar rows.
     sidebar_viewport: RefCell<sidebar_ui::SidebarViewport>,
@@ -2954,6 +2960,11 @@ impl Workspace {
             retired_question_files: BTreeSet::new(),
             unread_thread_ids: HashSet::new(),
             sidebar_search,
+            sidebar_project_filter: persisted
+                .as_ref()
+                .map_or_else(Vec::new, |state| state.sidebar_project_filter.clone()),
+            sidebar_project_menu: None,
+            sidebar_project_filter_focus: cx.focus_handle(),
             sidebar_rename: None,
             sidebar_viewport: RefCell::new(sidebar_ui::SidebarViewport::new(cx)),
             sidebar_drag: None,

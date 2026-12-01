@@ -382,7 +382,9 @@ impl viewport::SidebarViewport {
 
 impl Workspace {
     pub(super) fn sidebar_arrangement_enabled(&self, cx: &App) -> bool {
-        !self.labs_sidebar.enabled && self.sidebar_query(cx).trim().is_empty()
+        !self.labs_sidebar.enabled
+            && self.sidebar_query(cx).trim().is_empty()
+            && self.scoped_sidebar_groups().is_empty()
     }
 
     pub(super) fn sidebar_drag_item(

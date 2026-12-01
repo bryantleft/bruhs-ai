@@ -675,6 +675,7 @@ impl Workspace {
         let query = query.trim().to_lowercase();
         let searching = !query.is_empty();
         let now = bruhs_models::EpochMs::now();
+        let scope = self.scoped_sidebar_groups();
         let matched: Vec<_> = self
             .linked_projects
             .hosts
@@ -701,12 +702,18 @@ impl Workspace {
                     (host_id, host_name.clone(), project, thread)
                 })
             })
-            .filter(|(_, host, project, thread)| {
-                query.is_empty()
-                    || thread.title.to_lowercase().contains(&query)
-                    || host.to_lowercase().contains(&query)
-                    || project.to_lowercase().contains(&query)
-                    || thread.checkout.path.to_lowercase().contains(&query)
+            .filter(|(host_id, host, project, thread)| {
+                (scope.is_empty()
+                    || scope.iter().any(|group| {
+                        group.members.iter().any(|member| {
+                            member.host == Some(*host_id) && member.path == thread.checkout.path
+                        })
+                    }))
+                    && (query.is_empty()
+                        || thread.title.to_lowercase().contains(&query)
+                        || host.to_lowercase().contains(&query)
+                        || project.to_lowercase().contains(&query)
+                        || thread.checkout.path.to_lowercase().contains(&query))
             })
             .collect();
         if matched.is_empty() {

@@ -2,6 +2,7 @@
 //! cards (project, title, then branch and provider), in-flight and recent
 //! threads first, everything older and already seen folded under "Settled".
 
+mod project_filter;
 mod viewport;
 mod window;
 
@@ -340,6 +341,11 @@ pub fn Sidebar() -> impl IntoView {
     let UnreadThreads(unread_threads) = expect_context::<UnreadThreads>();
     let roles = expect_context::<crate::state::RolesSignal>().0;
     let SetProjectPickerOpen(set_project_picker_open) = expect_context::<SetProjectPickerOpen>();
+    let crate::state::ProjectPickerModeSignal(project_picker_mode) = expect_context();
+    let open_project_for_new_thread = move || {
+        project_picker_mode.set(crate::state::ProjectPickerMode::NewThread);
+        set_project_picker_open.set(true);
+    };
     let ActiveView(active_view) = expect_context::<ActiveView>();
     let SetActiveView(set_active_view) = expect_context::<SetActiveView>();
     let SetSidebarOpen(set_sidebar_open) = expect_context::<SetSidebarOpen>();
@@ -349,10 +355,34 @@ pub fn Sidebar() -> impl IntoView {
         }
     };
 
+    let projects = project_filter::catalog(threads);
+    let project_scope = RwSignal::new(project_filter::saved_scope());
+    let scoped_projects = Memo::new(move |_| {
+        project_scope.with(|selected| {
+            projects.with(|projects| {
+                projects
+                    .iter()
+                    .filter(|project| selected.contains(&project.path))
+                    .cloned()
+                    .collect::<Vec<_>>()
+            })
+        })
+    });
     let (query, set_query) = signal(String::new());
     let visible = Memo::new(move |_| {
         let q = query.get();
-        threads.with(|ts| visible_threads(ts, &q))
+        let mut visible = threads.with(|ts| visible_threads(ts, &q));
+        scoped_projects.with(|scope| {
+            if !scope.is_empty() {
+                visible.retain(|thread| {
+                    thread
+                        .project_path
+                        .as_ref()
+                        .is_some_and(|path| scope.iter().any(|project| &project.path == path))
+                });
+            }
+        });
+        visible
     });
 
     let history = expect_context::<crate::thread_history::ThreadHistory>();
@@ -483,11 +513,26 @@ pub fn Sidebar() -> impl IntoView {
         }
     };
 
-    // New thread in the current project; the folder-plus button
-    // and the command bar pick a different project.
-    let new_thread = move || {
+    let new_thread = move |event: web_sys::MouseEvent| {
         dismiss_mobile_navigation();
-        new_thread_in_context();
+        let scoped = scoped_projects.get_untracked();
+        if event.shift_key() {
+            new_thread_in_context();
+        } else if let [project] = scoped.as_slice() {
+            crate::state::create_thread(
+                catalog,
+                set_threads,
+                set_active_thread_id,
+                set_messages,
+                project.name.clone(),
+                Some(project.path.clone()),
+            );
+        } else if projects.with_untracked(Vec::len) > 1 {
+            open_project_for_new_thread();
+            return;
+        } else {
+            new_thread_in_context();
+        }
         if active_view.get_untracked() != AppView::Chat {
             set_active_view.set(AppView::Chat);
         }
@@ -898,6 +943,9 @@ pub fn Sidebar() -> impl IntoView {
     };
     let commit_drop = move |dragged_id: String, onto: SidebarSection, index: usize| {
         dragging.set(None);
+        if scoped_projects.with_untracked(|projects| !projects.is_empty()) {
+            return;
+        }
         let now = clock_i64(js_sys::Date::now());
         let active = active_thread_id.get_untracked();
         let streaming = turns.running_untracked();
@@ -1139,7 +1187,7 @@ pub fn Sidebar() -> impl IntoView {
                     type="button"
                     node_ref=row_button
                     data-thread-id=id
-                    draggable="true"
+                    draggable=move || scoped_projects.with(Vec::is_empty).to_string()
                     data-sidebar-section={
                         let value = drag_id.clone();
                         move || layout.with(|layout| layout.row(&value).map_or("active", |row| window::section_key(row.section)))
@@ -1652,10 +1700,8 @@ pub fn Sidebar() -> impl IntoView {
                 </button>
             </div>
 
-            // One control row: search, then choose project folder and new
-            // thread. Search matches project names too, so it replaces the
-            // old project filter.
-            <div class="flex items-center gap-1 px-2 py-2">
+            // Thread search and project scope can be used together.
+            <div class="relative flex items-center gap-1 px-2 py-2">
                 <label class="flex h-control min-w-0 flex-1 items-center gap-2 rounded-grape px-2 text-rambutan-400 transition-colors focus-within:bg-longan-800/40 hover:bg-longan-800/40">
                     <Icon name="search" size=16 class="shrink-0 text-rambutan-500" />
                     <input
@@ -1667,21 +1713,16 @@ pub fn Sidebar() -> impl IntoView {
                         on:input=move |ev| set_query.set(event_target_value(&ev))
                     />
                 </label>
-                <button
-                    type="button"
-                    aria-label="Choose project folder"
-                    title="Choose project folder"
-                    class="bruhs-control inline-flex size-control shrink-0 items-center justify-center rounded-grape text-rambutan-400 transition-colors hover:bg-longan-800/50 hover:text-rambutan-100"
-                    on:click=move |_| set_project_picker_open.set(true)
-                >
-                    <Icon name="folder-plus" size=16 />
-                </button>
+                <project_filter::ProjectFilter
+                    projects=projects scoped=scoped_projects scope=project_scope
+                    on_add=Callback::new(move |()| open_project_for_new_thread())
+                />
                 <button
                     type="button"
                     aria-label="New thread (⌘⇧O)"
                     title="New thread (⌘⇧O)"
                     class="bruhs-control inline-flex size-control shrink-0 items-center justify-center rounded-grape text-rambutan-400 transition-colors hover:bg-longan-800/50 hover:text-rambutan-100"
-                    on:click=move |_| new_thread()
+                    on:click=new_thread
                 >
                     <Icon name="square-pen" size=16 />
                 </button>

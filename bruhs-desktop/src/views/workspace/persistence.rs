@@ -521,6 +521,7 @@ impl Workspace {
             current_model: self.explicit_model.then(|| self.current_model.clone()),
             permission_mode: Some(self.permission_mode),
             sidebar_visible: Some(self.sidebar_visible),
+            sidebar_project_filter: self.sidebar_project_filter.clone(),
             active_view: Some(self.active_view.clone()),
             // A smoke fixture thread is never written to disk.
             active_thread_id: if self.active_thread_id.is_some()

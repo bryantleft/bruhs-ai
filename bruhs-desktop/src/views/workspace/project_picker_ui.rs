@@ -938,7 +938,10 @@ impl Workspace {
         self.project_picker_parent_path = None;
         self.project_picker_dirs.clear();
         self.project_picker_start_warning = None;
-        let thread = if palette_page == Some(PalettePickerPage::Thread) {
+        let thread = if matches!(
+            palette_page,
+            Some(PalettePickerPage::Thread | PalettePickerPage::AddProject)
+        ) {
             None
         } else {
             self.active_thread().map(|thread| thread.chat.entity_id())
@@ -987,12 +990,12 @@ impl Workspace {
             {
                 choices.push(ProjectPickerChoice::Source(Current));
             }
-            let sources = if new_thread {
-                [General, Local, Clone, Scratch]
-            } else {
-                [Local, Clone, General, Scratch]
+            let sources: &[ProjectPickerSource] = match self.palette_picker_page() {
+                Some(PalettePickerPage::AddProject) => &[Local, Clone],
+                Some(PalettePickerPage::Thread) => &[General, Local, Clone, Scratch],
+                _ => &[Local, Clone, General, Scratch],
             };
-            choices.extend(sources.into_iter().map(ProjectPickerChoice::Source));
+            choices.extend(sources.iter().copied().map(ProjectPickerChoice::Source));
         }
         for group in self.checkout_groups(true) {
             let mut members = group.members;
@@ -1557,6 +1560,7 @@ impl Workspace {
         };
         let title = match self.palette_picker_page() {
             Some(PalettePickerPage::Project) => NEW_PROJECT_LABEL,
+            Some(PalettePickerPage::AddProject) => "Add project",
             Some(PalettePickerPage::Thread) => "New thread",
             None => "Choose project folder",
         };

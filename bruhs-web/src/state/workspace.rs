@@ -145,6 +145,7 @@ pub struct SetRecentProjectsSignal(pub WriteSignal<Vec<ActiveProject>>);
 pub enum ProjectPickerMode {
     #[default]
     Thread,
+    NewThread,
     NewTerminal,
     PromptClone,
 }

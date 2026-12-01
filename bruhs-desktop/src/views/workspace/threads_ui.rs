@@ -1556,15 +1556,22 @@ impl Workspace {
     pub(super) fn sidebar_shelves(&self, cx: &App) -> SidebarShelves<'_> {
         let query = self.sidebar_query(cx);
         let searching = !query.trim().is_empty();
+        let scope = self.scoped_sidebar_groups();
         self.sidebar_buckets(
             |thread| {
-                sidebar_ui::thread_matches(
-                    self.project_list
-                        .title(thread.chat.read(cx).settings_project_path())
-                        .unwrap_or(&thread.project_name),
-                    &thread.chat.read(cx).thread_title,
-                    &query,
-                )
+                let path = thread.chat.read(cx).settings_project_path();
+                (scope.is_empty()
+                    || (!path.is_empty()
+                        && scope
+                            .iter()
+                            .any(|group| group.key == self.project_group_key(path))))
+                    && sidebar_ui::thread_matches(
+                        self.project_list
+                            .title(path)
+                            .unwrap_or(&thread.project_name),
+                        &thread.chat.read(cx).thread_title,
+                        &query,
+                    )
             },
             searching,
             cx,

@@ -1,5 +1,5 @@
 //! The thread sidebar, 1:1 with `bruhs-web/src/components/sidebar.rs`:
-//! brand header, one control row (search, choose project folder, new
+//! brand header, one control row (search, filter projects, new
 //! thread), three-line thread cards (project · title · branch + provider)
 //! with the Settled fold, and the footer view switcher. Sizes are the web's
 //! Tailwind values in px; colours are the same bruhs tokens.
@@ -18,6 +18,8 @@ use std::sync::Arc;
 mod card_hover;
 mod drag;
 mod menu_popover;
+mod project_filter;
+pub(super) use project_filter::ProjectFilterMenu;
 mod viewport;
 pub(super) use drag::SidebarDrag;
 pub(super) use viewport::SidebarViewport;
@@ -482,7 +484,7 @@ pub const SIDEBAR_NO_PROJECT_LABEL: &str = "No project";
 pub const SIDEBAR_EMPTY_LABEL: &str = "No threads yet. Press ⌘⇧O to start one.";
 pub const SIDEBAR_NO_MATCH_LABEL: &str = "No threads match.";
 pub const SIDEBAR_NEW_THREAD_LABEL: &str = "New thread (⌘⇧O)";
-pub const SIDEBAR_NEW_PROJECT_LABEL: &str = "Choose project folder";
+const SIDEBAR_NEW_PROJECT_LABEL: &str = "Filter threads by project";
 
 /// What a card shows at its right edge instead of the age.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -758,7 +760,7 @@ impl Workspace {
                 |el, color| el.text_color(color),
             )
             .child(self.render_sidebar_header(window, cx))
-            .child(self.render_sidebar_controls(cx))
+            .child(self.render_sidebar_controls(window, cx))
             .children(self.render_crew_rail(window, cx))
             .children(self.render_linked_conversations(cx))
             .child(self.render_sidebar_list(
@@ -856,7 +858,11 @@ impl Workspace {
         self.sidebar_icon_button(
             "desktop-sidebar-command-palette",
             label.clone(),
-            bruhs_ui::icons::COMMAND,
+            icon(
+                bruhs_ui::icons::COMMAND,
+                SIDEBAR_ICON_PX,
+                theme::rambutan_400(),
+            ),
             |this, window, cx| this.focus_command_bar(&FocusCommandBar, window, cx),
             cx,
         )
@@ -868,7 +874,7 @@ impl Workspace {
         &self,
         id: &'static str,
         label: impl Into<SharedString>,
-        icon_path: &'static str,
+        mark: impl IntoElement,
         on_activate: impl Fn(&mut Self, &mut Window, &mut Context<'_, Self>) + 'static,
         cx: &Context<'_, Self>,
     ) -> Stateful<Div> {
@@ -894,11 +900,11 @@ impl Workspace {
             .focus_visible(|el| el.border_color(theme::persimmon_400()))
             .cursor_pointer()
             .map(|el| on_press_view(el, cx, on_activate))
-            .child(icon(icon_path, SIDEBAR_ICON_PX, theme::rambutan_400()))
+            .child(mark)
     }
 
-    /// One row: search, then choose project folder and new thread.
-    fn render_sidebar_controls(&self, cx: &Context<'_, Self>) -> Div {
+    /// One row for thread search, project scope, and a new thread.
+    fn render_sidebar_controls(&self, window: &Window, cx: &Context<'_, Self>) -> Div {
         div()
             .px(px(SIDEBAR_CONTROLS_X_PADDING_PX))
             .pb(px(SIDEBAR_CONTROLS_BOTTOM_PADDING_PX))
@@ -940,18 +946,16 @@ impl Workspace {
                         ),
                     ),
             )
-            .child(self.sidebar_icon_button(
-                "desktop-sidebar-new-project",
-                SIDEBAR_NEW_PROJECT_LABEL,
-                assets::FOLDER_PLUS_ICON_PATH,
-                |this, window, cx| this.open_palette_picker(PalettePickerPage::Project, window, cx),
-                cx,
-            ))
+            .child(self.render_sidebar_project_filter(window, cx))
             .child(self.sidebar_icon_button(
                 "desktop-sidebar-new-thread",
                 SIDEBAR_NEW_THREAD_LABEL,
-                assets::SQUARE_PEN_ICON_PATH,
-                |this, window, cx| this.open_palette_picker(PalettePickerPage::Thread, window, cx),
+                icon(
+                    assets::SQUARE_PEN_ICON_PATH,
+                    SIDEBAR_ICON_PX,
+                    theme::rambutan_400(),
+                ),
+                Self::start_sidebar_project_thread,
                 cx,
             ))
     }

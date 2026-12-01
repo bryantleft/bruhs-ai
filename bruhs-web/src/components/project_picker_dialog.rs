@@ -173,7 +173,10 @@ pub fn ProjectPickerDialog() -> impl IntoView {
 
     Effect::new(move |_| {
         if open.get() {
-            target.set_value(active.get_untracked());
+            target.set_value(match picker_mode.get_untracked() {
+                ProjectPickerMode::NewThread => None,
+                _ => active.get_untracked(),
+            });
             path.set("~/".to_owned());
             sources.set(false);
             submitting.set(false);
@@ -298,8 +301,10 @@ pub fn ProjectPickerDialog() -> impl IntoView {
     };
 
     let creates_folder = move || {
-        picker_mode.get() == ProjectPickerMode::Thread
-            && !loading.get()
+        matches!(
+            picker_mode.get(),
+            ProjectPickerMode::Thread | ProjectPickerMode::NewThread
+        ) && !loading.get()
             && !home.with(String::is_empty)
             && !error.with(Option::is_some)
             && path.with(|path| {
@@ -453,7 +458,10 @@ pub fn ProjectPickerDialog() -> impl IntoView {
             }
             "Backspace"
                 if path.with_untracked(String::is_empty)
-                    && picker_mode.get_untracked() == ProjectPickerMode::Thread =>
+                    && matches!(
+                        picker_mode.get_untracked(),
+                        ProjectPickerMode::Thread | ProjectPickerMode::NewThread
+                    ) =>
             {
                 sources.set(true)
             }
@@ -464,7 +472,12 @@ pub fn ProjectPickerDialog() -> impl IntoView {
     };
 
     let row_class = "flex min-h-8 w-full items-center gap-2 rounded-grape px-2 text-left text-label-sm text-rambutan-300 hover:bg-longan-700 hover:text-rambutan-100 focus-visible:outline focus-visible:outline-persimmon-400";
-    let thread_mode = move || picker_mode.get() == ProjectPickerMode::Thread;
+    let thread_mode = move || {
+        matches!(
+            picker_mode.get(),
+            ProjectPickerMode::Thread | ProjectPickerMode::NewThread
+        )
+    };
     view! {
         <Dialog open=open on_close=Callback::new(move |_: ()| close()) max_width="max-w-xl" label="Choose project folder">
             <div class="flex max-h-[min(420px,calc(100dvh-4rem))] min-h-0 flex-col">

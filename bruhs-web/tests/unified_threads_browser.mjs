@@ -79,7 +79,7 @@ async function waitSaved(page, id, project) {
 async function chooseFolder(page) {
   await page.getByRole('button', { name: 'Choose project folder', exact: true }).first().click();
   const dialog = page.getByRole('dialog', { name: 'Choose project folder', exact: true });
-  await dialog.getByRole('button', { name: 'Select this folder', exact: true }).click();
+  await dialog.getByRole('button', { name: /^Add(?:\s|$)/ }).click();
   return dialog;
 }
 
@@ -144,6 +144,8 @@ try {
       if (url.pathname === '/api/people/profiles' && request.method() === 'POST') return json([]);
       if (url.pathname === '/api/agent/git-branches') return json({ branches: ['main'], current: 'main' });
       if (url.pathname === '/api/agent/branch-pull') return json({ signed_in: false, pull: null });
+      if (url.pathname === '/api/agent/prompt-share-repository') return json(null);
+      if (url.pathname === '/api/agent/workspace-trust') return json({ path: request.postDataJSON().path, trusted: true, risks: [] });
       if (url.pathname === '/api/agent/git-status') return json({ branch: 'main', ahead: 0, behind: 0, dirty: [] });
       if (url.pathname === '/api/agent/list-dir') return json({ current: '/fixture/attached', name: 'Attached', parent: '/fixture', dirs: [] });
       if (request.method() !== 'GET') { state.unexpected.push(`${request.method()} ${url.pathname}`); return json({}); }
@@ -159,7 +161,12 @@ try {
     });
     const page = await context.newPage();
     page.setDefaultTimeout(15000);
-    page.on('pageerror', error => state.errors.push(error.message));
+    page.on('pageerror', error => state.errors.push(error.stack ?? error.message));
+    page.on('console', message => {
+      if (message.type() === 'error' && message.text().includes('panicked at')) {
+        state.errors.push(message.text());
+      }
+    });
     try {
       await page.goto(`${origin}/#thread/beta`);
       await page.getByRole('heading', { name: 'Thread beta', exact: true }).waitFor();
@@ -183,15 +190,27 @@ try {
       await page.locator('[data-thread-id="general"]').click();
       await page.waitForURL('**/#thread/general');
       await sidebar(page, true);
-      await page.getByRole('navigation', { name: 'Threads', exact: true }).getByRole('button', { name: 'All threads', exact: true }).click();
-      await page.getByRole('menuitem', { name: 'Alpha', exact: true }).click();
+      const projectFilter = page.getByRole('navigation', { name: 'Threads', exact: true })
+        .getByRole('button', { name: /^Filter threads by project/ });
+      const projectSearch = page.getByRole('combobox', { name: 'Search projects', exact: true });
+      await projectFilter.click();
+      await projectSearch.fill('Alpha');
+      check(await page.getByRole('option', { name: 'Beta', exact: true }).count() === 0, 'Project search hides other choices');
+      await projectSearch.press('Enter');
       await page.waitForFunction(() => document.querySelectorAll('[data-thread-id]').length === 1);
-      check(await page.locator('[data-thread-id="alpha"]').count() === 1, 'Project filter narrows the unified list');
-      await page.getByRole('navigation', { name: 'Threads', exact: true }).getByRole('button', { name: 'Alpha', exact: true }).click();
-      await page.getByRole('menuitem', { name: 'No project', exact: true }).click();
-      check(await page.locator('[data-thread-id="general"]').count() === 1, 'No project filter finds general conversations');
-      await page.getByRole('navigation', { name: 'Threads', exact: true }).getByRole('button', { name: 'No project', exact: true }).click();
-      await page.getByRole('menuitem', { name: 'All threads', exact: true }).click();
+      check(await page.locator('[data-thread-id="alpha"]').count() === 1, 'Project filter scopes the sidebar');
+      check(page.url().endsWith('#thread/general'), 'Changing the scope keeps the open conversation');
+      await projectFilter.click();
+      await projectSearch.fill('Beta');
+      await projectSearch.press('Shift+Enter');
+      await page.waitForFunction(() => document.querySelectorAll('[data-thread-id]').length === 2);
+      check(await projectSearch.isVisible(), 'Shift+Enter adds a project and keeps searching');
+      await projectSearch.press('Escape');
+      check(await projectFilter.evaluate(button => document.activeElement === button), 'Escape restores focus to the project filter');
+      await projectFilter.click();
+      await page.getByRole('option', { name: 'All projects', exact: true }).click();
+      await page.waitForFunction(() => document.querySelectorAll('[data-thread-id]').length === 3);
+      check(await page.locator('[data-thread-id="general"]').count() === 1, 'All projects restores projectless threads');
       const order = await page.locator('[data-thread-id]').evaluateAll(rows => rows.map(row => row.dataset.threadId));
       const destination = order[0] === 'general' ? order.at(-1) : order[0];
       await page.locator('[data-thread-id="general"]').focus();
@@ -204,7 +223,7 @@ try {
       await sidebar(page, true);
       await page.locator('[data-thread-id="general"]').click();
       await sidebar(page, true);
-      await page.getByRole('button', { name: 'New thread (⌘⇧O)', exact: true }).click();
+      await page.getByRole('button', { name: 'New thread (⌘⇧O)', exact: true }).click({ modifiers: ['Shift'] });
       await sidebar(page, false);
       check(await page.getByRole('dialog', { name: 'Choose project folder', exact: true }).count() === 0, 'New thread needs no project picker');
       await page.locator('#chat-input').fill('A projectless follow-up');
@@ -215,7 +234,7 @@ try {
       await sidebar(page, true);
       await page.locator('[data-thread-id="alpha"]').click();
       await sidebar(page, true);
-      await page.getByRole('button', { name: 'New thread (⌘⇧O)', exact: true }).click();
+      await page.getByRole('button', { name: 'New thread (⌘⇧O)', exact: true }).click({ modifiers: ['Shift'] });
       await sidebar(page, false);
       check(await page.getByRole('button', { name: 'Choose project folder', exact: true }).first().textContent().then(text => text.includes('Alpha')), 'New thread inherits its current project');
 
@@ -241,6 +260,7 @@ try {
       await page.getByRole('button', { name: 'Interrupt', exact: true }).waitFor();
       await page.getByRole('button', { name: 'Choose project folder', exact: true }).first().click();
       const busyDialog = page.getByRole('dialog', { name: 'Choose project folder', exact: true });
+      await busyDialog.getByRole('button', { name: 'Back to project sources', exact: true }).click();
       await busyDialog.getByRole('button', { name: 'No project', exact: true }).click();
       await busyDialog.getByText('Wait for this thread to finish before changing its project.', { exact: true }).waitFor();
       check((await record(page, 'threads', 'general')).project_name === 'Attached', 'An active turn cannot be moved to another folder');
@@ -255,12 +275,23 @@ try {
       await page.getByText('Keep the design decision', { exact: true }).waitFor();
       check((await record(page, 'threads', 'general')).project_name === 'Attached', 'Project attachment survives reload');
       await page.getByRole('button', { name: 'Choose project folder', exact: true }).first().click();
-      await page.getByRole('dialog', { name: 'Choose project folder', exact: true }).getByRole('button', { name: 'No project', exact: true }).click();
+      const detachDialog = page.getByRole('dialog', { name: 'Choose project folder', exact: true });
+      await detachDialog.getByRole('button', { name: 'Back to project sources', exact: true }).click();
+      await detachDialog.getByRole('button', { name: 'No project', exact: true }).click();
       await waitSaved(page, 'general', '');
       const detached = await record(page, 'threads', 'general');
       check(!detached.project_path && detached.import_context.includes('Keep the design decision'), 'Removing a folder keeps the conversation');
       check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'No horizontal viewport overflow');
       check(await page.getByRole('heading', { name: 'Thread general', exact: true }).isVisible(), 'The thread title remains visible beside project controls');
+      await sidebar(page, true);
+      await projectFilter.click();
+      await page.getByRole('option', { name: 'Add project', exact: true }).click();
+      const addDialog = page.getByRole('dialog', { name: 'Choose project folder', exact: true });
+      await addDialog.getByRole('button', { name: /^Add(?:\s|$)/ }).click();
+      await page.waitForURL(url => url.hash.startsWith('#thread/') && url.hash !== '#thread/general');
+      const addedThread = decodeURIComponent(new URL(page.url()).hash.slice('#thread/'.length));
+      await waitSaved(page, addedThread, 'Attached');
+      check(!(await record(page, 'threads', 'general')).project_path, 'Adding from the filter starts a new project thread and preserves the old chat');
       check(state.errors.length === 0, 'No browser runtime errors');
       check(state.unexpected.length === 0, 'Only isolated fixture requests');
       await page.screenshot({ path: path.join(output, `${cell.name}.png`) });
