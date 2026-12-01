@@ -88,6 +88,17 @@ pub enum AppView {
 }
 
 impl AppView {
+    /// Top-level destination associated with a detail route.
+    pub fn app_destination(&self) -> Self {
+        match self {
+            Self::ConversationDetail { .. } => Self::Inbox,
+            Self::DocumentDetail { .. } | Self::ClipDetail { .. } => Self::Knowledge,
+            Self::MeetingDetail { .. } | Self::MeetingNoteDetail { .. } => Self::Meetings,
+            Self::Whiteboards { .. } => Self::Whiteboards { board_id: None },
+            view => view.clone(),
+        }
+    }
+
     /// The view's route as the web writes it after `#`, such as
     /// `/inbox/<id>`. The desktop saves it to reopen the view at start.
     /// Chat is `/chat`; the web routes an open thread as `thread/<id>`.

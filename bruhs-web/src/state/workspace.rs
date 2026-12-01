@@ -281,7 +281,15 @@ pub struct GitStatusSignal(pub RwSignal<GitStatus>);
 /// The shell's state: navigation, panels, projects, git, banners and the
 /// one-shot page requests.
 pub(super) fn provide() {
-    let (sidebar_open, set_sidebar_open) = signal(true);
+    // A docked navigation rail shows by default. A narrow overlay opens on demand.
+    #[cfg(target_arch = "wasm32")]
+    let docked = web_sys::window()
+        .and_then(|window| window.inner_width().ok())
+        .and_then(|width| width.as_f64())
+        .is_none_or(|width| width >= 640.0);
+    #[cfg(not(target_arch = "wasm32"))]
+    let docked = true;
+    let (sidebar_open, set_sidebar_open) = signal(docked);
     let (command_bar_open, set_command_bar_open) = signal(false);
     let (active_view, set_active_view) = signal(AppView::Chat);
 

@@ -371,18 +371,20 @@ impl SidebarAppSpec {
             4 => AppView::Meetings,
             5 => AppView::Knowledge,
             6 => AppView::People,
-            7 => AppView::Terminal,
-            8 => AppView::Workbench,
+            7 => AppView::Life,
+            8 => AppView::Whiteboards { board_id: None },
+            9 => AppView::Terminal,
+            10 => AppView::Workbench,
             _ => AppView::Automations,
         }
     }
 
     fn is_automations(self) -> bool {
-        self.slot == 9
+        self.slot == 11
     }
 }
 
-const SIDEBAR_APP_SPECS: [SidebarAppSpec; 10] = [
+const SIDEBAR_APP_SPECS: [SidebarAppSpec; 12] = [
     SidebarAppSpec {
         slot: 0,
         group: SidebarAppGroup::Workspace,
@@ -434,20 +436,34 @@ const SIDEBAR_APP_SPECS: [SidebarAppSpec; 10] = [
     },
     SidebarAppSpec {
         slot: 7,
+        group: SidebarAppGroup::Workspace,
+        label: "Life",
+        icon_path: assets::LAYOUT_DASHBOARD_ICON_PATH,
+        selector: "desktop-sidebar-nav-life",
+    },
+    SidebarAppSpec {
+        slot: 8,
+        group: SidebarAppGroup::Workspace,
+        label: "Whiteboards",
+        icon_path: assets::SQUARE_PEN_ICON_PATH,
+        selector: "desktop-sidebar-nav-whiteboards",
+    },
+    SidebarAppSpec {
+        slot: 9,
         group: SidebarAppGroup::ToolsAndAgents,
         label: "Terminal",
         icon_path: assets::TOOL_TERMINAL_ICON_PATH,
         selector: "desktop-sidebar-nav-terminal",
     },
     SidebarAppSpec {
-        slot: 8,
+        slot: 10,
         group: SidebarAppGroup::ToolsAndAgents,
         label: "Workbench",
         icon_path: assets::WRENCH_ICON_PATH,
         selector: "desktop-sidebar-nav-workbench",
     },
     SidebarAppSpec {
-        slot: 9,
+        slot: 11,
         group: SidebarAppGroup::ToolsAndAgents,
         label: "Agent workflows",
         icon_path: assets::BOT_ICON_PATH,
@@ -2249,7 +2265,9 @@ impl Workspace {
         self.sidebar_apps_open = true;
         let focus_slot = SIDEBAR_APP_SPECS
             .iter()
-            .find(|spec| self.active_view == spec.view() && !self.settings_visible())
+            .find(|spec| {
+                self.active_view.app_destination() == spec.view() && !self.settings_visible()
+            })
             .map_or(0, |spec| spec.slot);
         self.sidebar_apps_items[focus_slot].focus(window, cx);
         cx.notify();
@@ -2298,7 +2316,7 @@ impl Workspace {
         cx: &Context<'_, Self>,
     ) -> AnyElement {
         let view = spec.view();
-        let active = self.active_view == view && !self.settings_visible();
+        let active = self.active_view.app_destination() == view && !self.settings_visible();
         let focus = self.sidebar_apps_items[spec.slot].clone();
         let aria_label: SharedString = if spec.is_automations() {
             crate::views::reactive_automations::unread_label(spec.label, unread).into()
@@ -2308,7 +2326,11 @@ impl Workspace {
         let run =
             move |this: &mut Workspace, window: &mut Window, cx: &mut Context<'_, Workspace>| {
                 this.sidebar_apps_open = false;
-                this.activate_sidebar_view(spec.view(), window, cx);
+                if matches!(spec.view(), AppView::Whiteboards { .. }) {
+                    this.show_whiteboard(false, window, cx);
+                } else {
+                    this.activate_sidebar_view(spec.view(), window, cx);
+                }
             };
         let run_for_key = run;
         div()
@@ -2478,7 +2500,7 @@ impl Workspace {
                 SIDEBAR_APP_SPECS
                     .iter()
                     .copied()
-                    .find(|spec| self.active_view == spec.view())
+                    .find(|spec| self.active_view.app_destination() == spec.view())
             })
             .flatten();
         let trigger_highlighted = self.sidebar_apps_open || active_app.is_some();

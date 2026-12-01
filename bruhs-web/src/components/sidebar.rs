@@ -137,18 +137,20 @@ impl SidebarAppSpec {
             4 => AppView::Meetings,
             5 => AppView::Knowledge,
             6 => AppView::People,
-            7 => AppView::Terminal,
-            8 => AppView::Workbench,
+            7 => AppView::Life,
+            8 => AppView::Whiteboards { board_id: None },
+            9 => AppView::Terminal,
+            10 => AppView::Workbench,
             _ => AppView::Automations,
         }
     }
 
     fn is_automations(self) -> bool {
-        self.slot == 9
+        self.slot == 11
     }
 }
 
-const SIDEBAR_APP_SPECS: [SidebarAppSpec; 10] = [
+const SIDEBAR_APP_SPECS: [SidebarAppSpec; 12] = [
     SidebarAppSpec {
         slot: 0,
         group: SidebarAppGroup::Workspace,
@@ -200,20 +202,34 @@ const SIDEBAR_APP_SPECS: [SidebarAppSpec; 10] = [
     },
     SidebarAppSpec {
         slot: 7,
+        group: SidebarAppGroup::Workspace,
+        label: "Life",
+        icon: "layout-dashboard",
+        test_id: "sidebar-nav-life",
+    },
+    SidebarAppSpec {
+        slot: 8,
+        group: SidebarAppGroup::Workspace,
+        label: "Whiteboards",
+        icon: "square-pen",
+        test_id: "sidebar-nav-whiteboards",
+    },
+    SidebarAppSpec {
+        slot: 9,
         group: SidebarAppGroup::ToolsAndAgents,
         label: "Terminal",
         icon: "terminal",
         test_id: "sidebar-nav-terminal",
     },
     SidebarAppSpec {
-        slot: 8,
+        slot: 10,
         group: SidebarAppGroup::ToolsAndAgents,
         label: "Workbench",
         icon: "wrench",
         test_id: "sidebar-nav-workbench",
     },
     SidebarAppSpec {
-        slot: 9,
+        slot: 11,
         group: SidebarAppGroup::ToolsAndAgents,
         label: "Agent workflows",
         icon: "bot",
@@ -1997,7 +2013,7 @@ pub fn Sidebar() -> impl IntoView {
                     SIDEBAR_APP_SPECS
                         .iter()
                         .copied()
-                        .find(|spec| current == spec.view())
+                        .find(|spec| current.app_destination() == spec.view())
                 });
                 let trigger_highlighted =
                     Signal::derive(move || apps_menu_open.get() || active_app.get().is_some());
@@ -2016,7 +2032,7 @@ pub fn Sidebar() -> impl IntoView {
                     None => "left:0;top:0;opacity:0".to_string(),
                 };
                 let app_row = move |spec: SidebarAppSpec| {
-                    let is_on = Signal::derive(move || active_view.get() == spec.view());
+                    let is_on = Signal::derive(move || active_view.get().app_destination() == spec.view());
                     let aria_label = Signal::derive(move || {
                         if spec.is_automations() {
                             crate::agent_updates::AgentUpdates::nav_label(
@@ -2035,7 +2051,7 @@ pub fn Sidebar() -> impl IntoView {
                             aria-label=move || aria_label.get()
                             aria-current=move || is_on.get().then_some("page")
                             class=move || format!(
-                                "flex h-[30px] w-full items-center justify-between gap-2 rounded-seed px-2 text-left text-label-sm transition-colors cursor-pointer focus-visible:outline-1 focus-visible:outline-persimmon-400 {}",
+                                "bruhs-control flex min-h-[30px] w-full shrink-0 items-center justify-between gap-2 rounded-seed px-2 text-left text-label-sm transition-colors cursor-pointer focus-visible:outline-1 focus-visible:outline-persimmon-400 {}",
                                 if is_on.get() {
                                     "bg-longan-800/75 text-rambutan-100 font-medium"
                                 } else {
@@ -2155,7 +2171,7 @@ pub fn Sidebar() -> impl IntoView {
                                     aria-label="Apps"
                                     data-sidebar-apps-menu
                                     data-testid="sidebar-apps-menu"
-                                    class="fixed z-50 flex w-[232px] flex-col gap-px rounded-lychee bg-longan-700 p-1.5 shadow-lg inset-ring inset-ring-white/15"
+                                    class="fixed z-50 flex max-h-[calc(100dvh-5rem)] w-[232px] flex-col gap-px overflow-y-auto rounded-lychee bg-longan-700 p-1.5 inset-ring inset-ring-white/15 max-sm:!inset-x-2 max-sm:!bottom-2 max-sm:!top-auto max-sm:w-auto max-sm:p-3"
                                     style=apps_menu_style
                                     on:mousedown=|ev: web_sys::MouseEvent| ev.prevent_default()
                                     on:keydown=move |ev: web_sys::KeyboardEvent| {
@@ -2202,6 +2218,7 @@ pub fn Sidebar() -> impl IntoView {
                                         }
                                     }
                                 >
+                                    <div aria-hidden="true" class="px-2 pb-2 text-label text-rambutan-100 sm:hidden">"Apps"</div>
                                     <div class="px-2 pt-1 pb-0.5 text-[10px] font-semibold tracking-wider text-rambutan-500">
                                         "WORKSPACE"
                                     </div>
@@ -2436,6 +2453,8 @@ mod tests {
                 "Meetings",
                 "Knowledge",
                 "People",
+                "Life",
+                "Whiteboards",
             ]
         );
         assert_eq!(tools, ["Terminal", "Workbench", "Agent workflows"]);

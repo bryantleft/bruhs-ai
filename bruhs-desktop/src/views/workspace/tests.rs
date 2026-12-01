@@ -4534,7 +4534,7 @@ fn desktop_sidebar_footer_single_row_dock_and_apps_popover(cx: &mut gpui::TestAp
     let trigger_badge = rendered_bounds(cx, "desktop-sidebar-apps-unread-badge");
     assert_eq!(f32::from(trigger_badge.size.height), 16.0);
 
-    // Opening the Apps popover floats above the footer with all 10 views and the unread badge.
+    // Opening the Apps popover floats above the footer with all app destinations and the unread badge.
     click_debug_selector(cx, "desktop-sidebar-apps-trigger");
     cx.run_until_parked();
     let menu = rendered_bounds(cx, "desktop-sidebar-apps-menu");
@@ -4550,6 +4550,8 @@ fn desktop_sidebar_footer_single_row_dock_and_apps_popover(cx: &mut gpui::TestAp
         "desktop-sidebar-nav-meetings",
         "desktop-sidebar-nav-knowledge",
         "desktop-sidebar-nav-people",
+        "desktop-sidebar-nav-life",
+        "desktop-sidebar-nav-whiteboards",
         "desktop-sidebar-nav-terminal",
         "desktop-sidebar-nav-workbench",
         "desktop-sidebar-nav-agent-workflows",
