@@ -7,18 +7,19 @@ use leptos::prelude::*;
 
 use bruhs_models::agent::{custom_model_selection, provider_for_model_id, AgentProvider};
 use bruhs_models::runtime_models::{
-    highlighted_id, listed_models, listing_error_line, reanchor_highlight, replace_listing,
-    ModelChoice, RuntimeModels, DISCOVERABLE_PROVIDERS,
+    cursor_effort_groups, highlighted_id, listed_models, listing_error_line, model_variant_label,
+    order_cursor_efforts, reanchor_highlight, replace_listing, ModelChoice, RuntimeModels,
+    DISCOVERABLE_PROVIDERS,
 };
 
 use crate::auth::CliAuthSignals;
 use crate::components::composer::PlanToggle;
-use crate::components::provider::{provider_label, provider_logo_src, provider_logo_src_for_model};
+use crate::components::provider::{provider_label, ModelMark};
 use crate::state::{
     ClaudeEffortSignal, ModelSelectOpen, PermissionModeSignal, RuntimeModelsSignal,
     SetModelSelectOpen, SetPermissionModeSignal,
 };
-use crate::ui::{BrandMark, Icon, Kbd};
+use crate::ui::{Icon, Kbd};
 use bruhs_models::logic::cli_login::{AuthStatus, CliSetup, CliSetupStep};
 use bruhs_models::logic::run_place::CLAUDE_EFFORTS;
 use bruhs_models::PermissionMode;
@@ -155,7 +156,8 @@ pub fn ModelPicker(anchor: NodeRef<Button>) -> impl IntoView {
             })
     });
     let all = Memo::new(move |_| runtime_models.with(|listings| listed_models(listings)));
-    let flat = Memo::new(move |_| all.with(|all| filter_models(all, &query.get())));
+    let flat =
+        Memo::new(move |_| all.with(|all| order_cursor_efforts(filter_models(all, &query.get()))));
     let groups = Memo::new(move |_| flat.with(|flat| group_models(flat)));
     let custom = Memo::new(move |_| {
         let current = if has_saved_model.get() {
@@ -168,7 +170,9 @@ pub fn ModelPicker(anchor: NodeRef<Button>) -> impl IntoView {
     // The current model's row, or the custom row when it is not listed.
     let current_index = move || {
         let cur = current_model.get_untracked();
-        all.with_untracked(|all| {
+        let ordered = all.with_untracked(|all| order_cursor_efforts(all.clone()));
+        {
+            let all = &ordered;
             all.iter().position(|m| m.id == cur).unwrap_or_else(|| {
                 if has_saved_model.get_untracked() && custom_model_match("", &cur, all).is_some() {
                     all.len()
@@ -176,7 +180,7 @@ pub fn ModelPicker(anchor: NodeRef<Button>) -> impl IntoView {
                     0
                 }
             })
-        })
+        }
     };
 
     let position_menu = move || {
@@ -483,16 +487,53 @@ pub fn ModelPicker(anchor: NodeRef<Button>) -> impl IntoView {
                         let mut index = 0usize;
                         gs.into_iter().map(|(provider, models)| {
                             let header = provider_label(provider);
-                            let logo = provider_logo_src(provider);
-                            let rows = models.into_iter().map(|m| {
-                                let i = index;
-                                index += 1;
+                            let offset = index;
+                            index += models.len();
+                            let rows = cursor_effort_groups(&models).into_iter().map(|group| {
+                                let m = &models[group[0]];
+                                if group.len() > 1 {
+                                    let (name, _) = model_variant_label(&m.id, &m.label);
+                                    let name = name.to_owned();
+                                    let choices = group.into_iter().map(|member| {
+                                        let variant = &models[member];
+                                        let id = variant.id.clone();
+                                        let selected_id = id.clone();
+                                        let i = offset + member;
+                                        let (_, effort) = model_variant_label(&id, &variant.label);
+                                        let effort = effort.unwrap_or_default();
+                                        view! {
+                                            <button type="button" role="option"
+                                                data-model-index=i title=id.clone() data-model-id=id.clone()
+                                                aria-label=format!("{name}, {effort}")
+                                                aria-selected=move || (highlight.get() == i).to_string()
+                                                class=move || if current_model.get() == selected_id || highlight.get() == i {
+                                                    "rounded bg-white/15 px-2 py-1 text-label-sm text-rambutan-100"
+                                                } else {
+                                                    "rounded bg-white/5 px-2 py-1 text-label-sm text-rambutan-300 hover:bg-white/10"
+                                                }
+                                                on:mouseenter=move |_| set_highlight.set(i)
+                                                on:click=move |_| choose(id.clone())
+                                            >{effort}</button>
+                                        }
+                                    }).collect_view();
+                                    return view! {
+                                        <div data-cursor-effort-group="" class="flex items-start gap-3 rounded-grape px-2 py-2">
+                                            <ModelMark id=m.id.clone() label=m.label.clone() />
+                                            <div class="min-w-0 flex-1">
+                                                <div class="truncate text-label text-rambutan-100">{name}</div>
+                                                <div class="mt-1 flex flex-wrap gap-1">{choices}</div>
+                                            </div>
+                                        </div>
+                                    }.into_any();
+                                }
+                                let i = offset + group[0];
                                 let id_choose = m.id.clone();
                                 let id_selected = m.id.clone();
                                 let is_selected = Signal::derive(move || current_model.get() == id_selected);
                                 let is_hot = Signal::derive(move || highlight.get() == i);
-                                let label = m.label;
-                                let id_text = m.id;
+                                let (label, effort) = model_variant_label(&m.id, &m.label);
+                                let label = label.to_owned();
+                                let id_text = m.id.clone();
                                 view! {
                                     <button
                                         type="button"
@@ -506,9 +547,14 @@ pub fn ModelPicker(anchor: NodeRef<Button>) -> impl IntoView {
                                         on:mouseenter=move |_| set_highlight.set(i)
                                         on:click=move |_| choose(id_choose.clone())
                                     >
-                                        <BrandMark src=logo />
+                                        <ModelMark id=id_text.clone() label=m.label.clone() />
                                         <div class="min-w-0 flex-1">
-                                            <div class="truncate text-label text-rambutan-100">{label}</div>
+                                            <div class="flex min-w-0 items-center gap-1.5">
+                                                <span class="truncate text-label text-rambutan-100">{label}</span>
+                                                {effort.map(|effort| view! {
+                                                    <span class="shrink-0 rounded bg-white/5 px-1 text-label-sm text-rambutan-300">{effort}</span>
+                                                })}
+                                            </div>
                                             <div class="mt-0.5 flex items-center gap-1.5 text-label-sm text-rambutan-400">
                                                 <span class="truncate">{id_text}</span>
                                             </div>
@@ -520,7 +566,7 @@ pub fn ModelPicker(anchor: NodeRef<Button>) -> impl IntoView {
                                             <Icon name="check" size=16 class="shrink-0 text-rambutan-100" />
                                         })}
                                     </button>
-                                }
+                                }.into_any()
                             }).collect_view();
                             view! {
                                 <div>
@@ -535,7 +581,6 @@ pub fn ModelPicker(anchor: NodeRef<Button>) -> impl IntoView {
                         let index = flat.with(|models| models.len());
                         let id_choose = id.clone();
                         let is_selected_id = id.clone();
-                        let logo = provider_logo_src_for_model(&id);
                         view! {
                             <button
                                 type="button"
@@ -546,7 +591,7 @@ pub fn ModelPicker(anchor: NodeRef<Button>) -> impl IntoView {
                                 on:mouseenter=move |_| set_highlight.set(index)
                                 on:click=move |_| choose(id_choose.clone())
                             >
-                                <BrandMark src=logo />
+                                <ModelMark id=id.clone() />
                                 <div class="min-w-0 flex-1">
                                     <div class="truncate text-label text-rambutan-100">"Use "{id}</div>
                                     <div class="mt-0.5 text-label-sm text-rambutan-400">"Use the model configured with this provider."</div>

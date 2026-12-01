@@ -16,7 +16,7 @@ use crate::components::file_attachments::{
 use crate::components::find_bar::reveal_message;
 use crate::components::mention_editor::MentionEditor;
 use crate::components::model_picker::ModelPicker;
-use crate::components::provider::provider_logo_src_for_model;
+use crate::components::provider::ModelMark;
 use crate::state::{
     activate_thread, ActiveThreadId, ActiveView, AppView, ChipRetargetGuard, ClaudeEffortSignal,
     CompactIdleSignal, ComposerChips, FollowUpSteerSignal, ModelSelectOpen, PendingPermissions,
@@ -24,7 +24,7 @@ use crate::state::{
     QueueHolds, SetActiveThreadId, SetActiveView, SetMessagesSignal, SetModelSelectOpen,
     SetProjectPickerOpen, ThreadNotice, ThreadsSignal, Turns, UnreadThreads, UsageInfo,
 };
-use crate::ui::{BrandMark, Icon, Tooltip};
+use crate::ui::{Icon, Tooltip};
 use bruhs_models::agent::Role;
 use bruhs_models::logic::attachments::SEND_WAITS;
 use bruhs_models::logic::commands::COMPOSER_PLACEHOLDER;
@@ -962,7 +962,7 @@ pub fn Composer(
                                     aria-label=move || format!("Change model (⌘⇧M), {}", model_label(&current_model.get()))
                                     aria-haspopup="dialog" aria-expanded=move || model_select_open.get().to_string()
                                     on:click=move |_| set_model_select_open.update(|open| *open = !*open)>
-                                    <BrandMark src=Signal::derive(move || provider_logo_src_for_model(&current_model.get())) />
+                                    {move || view! { <ModelMark id=current_model.get() /> }}
                                     <span class="min-w-0 truncate text-left">{move || {
                                         let label = model_label(&current_model.get());
                                         label.strip_prefix("Claude ").unwrap_or(&label).to_string()

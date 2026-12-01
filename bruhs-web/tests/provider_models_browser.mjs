@@ -108,6 +108,13 @@ async function fixture(context, nativeInstalled = true) {
     if (!nativeInstalled && url.pathname.startsWith('/api/agent/models/')) return json({ models: [] });
     if (url.pathname === '/api/agent/models/codex') return json({ models: [{ id: 'codex/fixture-next', label: 'Fixture Codex Next', provider: 'codex' }] });
     if (url.pathname === '/api/agent/models/claude') return json({ models: [{ id: 'claude/fixture-next', label: 'Fixture Claude Next', provider: 'claude' }] });
+    if (url.pathname === '/api/agent/models/cursor') return json({ models: [
+      { id: 'cursor/claude-sonnet-high', label: 'Claude Sonnet High', provider: 'cursor' },
+      { id: 'cursor/claude-sonnet-low', label: 'Claude Sonnet Low', provider: 'cursor' },
+    ] });
+    if (url.pathname === '/api/agent/models/antigravity') return json({ models: [
+      { id: 'antigravity/gpt-5', label: 'GPT-5', provider: 'antigravity' },
+    ] });
     if (url.pathname.startsWith('/api/agent/models/')) return json({ models: [] });
     if (/\/(meetings|people|credentials|tasks|threads|skills|models)$/.test(url.pathname)) return json([]);
     if (url.pathname === '/api/reactive') return json({ agents: [], sources: [], subscriptions: [], events: [], runs: [], proposals: [], source_statuses: [] });
@@ -137,11 +144,13 @@ async function picker(page) {
   await dialog.waitFor({ state: 'visible' });
   return dialog;
 }
-async function choose(page, id, method) {
+async function choose(page, id, method, listed = false) {
   const dialog = await picker(page);
   const search = dialog.getByRole('textbox', { name: 'Search models', exact: true });
   await search.fill(id);
-  const option = dialog.getByRole('option', { name: `Use ${id}`, exact: false });
+  const option = listed
+    ? dialog.getByRole('option').filter({ hasText: id })
+    : dialog.getByRole('option', { name: `Use ${id}`, exact: false });
   await option.waitFor({ state: 'visible' });
   if (method === 'keyboard') await search.press('Enter');
   else if (await page.evaluate(() => navigator.maxTouchPoints > 0)) await option.tap();
@@ -218,22 +227,43 @@ try {
       for (const label of ['Cursor default', 'Antigravity default', 'Grok default', 'OpenCode default']) {
         check(await dialog.getByRole('option', { name: new RegExp(label) }).count() === 1, `${cell.name}: ${label} is selectable`);
       }
+      const sonnet = dialog.locator('[data-cursor-effort-group]').filter({ hasText: 'Claude Sonnet' });
+      await sonnet.waitFor();
+      check(await sonnet.count() === 1, `${cell.name}: Cursor shows one Sonnet model row`);
+      const high = sonnet.getByRole('option', { name: 'Claude Sonnet, High', exact: true });
+      const low = sonnet.getByRole('option', { name: 'Claude Sonnet, Low', exact: true });
+      check(await high.getAttribute('data-model-id') === 'cursor/claude-sonnet-high' &&
+        await low.getAttribute('data-model-id') === 'cursor/claude-sonnet-low', `${cell.name}: grouped effort controls preserve distinct model IDs`);
+      for (const [host, maker, runtime] of [
+        [sonnet, 'claude', 'cursor'],
+        [dialog.getByRole('option').filter({ hasText: 'antigravity/gpt-5' }), 'openai', 'antigravity'],
+      ]) {
+        const badge = host.locator('[data-model-runtime-badge]');
+        await badge.waitFor();
+        const makerLogo = await badge.locator('..').locator(':scope > .bruhs-provider-logo').getAttribute('style');
+        const runtimeLogo = await badge.locator('.bruhs-provider-logo').getAttribute('style');
+        check(makerLogo.includes(`/logos/${maker}.svg`) && runtimeLogo.includes(`/logos/${runtime}.svg`), `${cell.name}: ${maker} through ${runtime} shows both assets`);
+      }
+      if (cell.hasTouch) await low.tap();
+      else await low.click();
+      await page.waitForFunction(() => localStorage.getItem('bruhs.lastComposerModel') === 'cursor/claude-sonnet-low');
+      check(true, `${cell.name}: the grouped Low control selects its exact ID`);
       await page.waitForFunction(() => [...document.querySelectorAll('[role="dialog"][aria-label="Choose model"] img')].every(image => image.complete && image.naturalWidth > 0));
       check(true, `${cell.name}: all provider glyphs load from the local bundle`);
       await dialog.getByRole('textbox', { name: 'Search models', exact: true }).fill('unknown/model');
       await dialog.getByText(/^No models match\./).waitFor({ state: 'visible' });
       check(await dialog.getByRole('option').count() === 0, `${cell.name}: unknown runtime cannot be selected`);
       await dialog.getByRole('textbox', { name: 'Search models', exact: true }).press('Escape');
-      const firstModel = 'cursor/fixture-model';
-      await choose(page, firstModel, 'keyboard');
+      const firstModel = 'cursor/claude-sonnet-high';
+      await choose(page, firstModel, 'keyboard', true);
       await page.getByRole('button', { name: 'Log in with Claude', exact: true }).waitFor({ state: 'hidden' });
       check(!await page.getByText('Claude is not authenticated.', { exact: true }).isVisible(), `${cell.name}: Cursor does not inherit an unrelated Claude authentication warning`);
       await page.reload();
       await chatReady(page, cell);
-      check((await page.locator('[data-model-trigger]').getAttribute('title')).includes(firstModel), `${cell.name}: custom runtime/model survives reload`);
+      check((await page.locator('[data-model-trigger]').getAttribute('title')).includes(firstModel), `${cell.name}: the exact effort variant survives reload`);
       await send(page, state, 'Provider fixture turn one.', 1);
       await send(page, state, 'Provider fixture turn two.', 2);
-      check(state.turns[0].model === firstModel && state.turns[1].model === firstModel, `${cell.name}: both requests preserve the explicit runtime namespace`);
+      check(state.turns[0].model === firstModel && state.turns[1].model === firstModel, `${cell.name}: both requests use the exact advertised model ID`);
       check(state.turns[1].session_id === 'fixture-cursor-1' && state.turns[1].thread_id === state.turns[0].thread_id, `${cell.name}: the second turn resumes its own runtime session`);
       const customModel = 'opencode/local/fixture-model';
       await choose(page, customModel, 'pointer');
