@@ -25,6 +25,15 @@ pub struct SourceClipsSignal(pub ReadSignal<Vec<SourceClip>>);
 pub struct SetSourceClipsSignal(pub WriteSignal<Vec<SourceClip>>);
 
 #[derive(Copy, Clone)]
+pub struct KnowledgeBrowseState {
+    pub query: RwSignal<String>,
+    pub kind: RwSignal<bruhs_models::models::ui::KnowledgeKindFilter>,
+    pub document_page: RwSignal<usize>,
+    pub source_page: RwSignal<usize>,
+    pub scroll: StoredValue<i32>,
+}
+
+#[derive(Copy, Clone)]
 pub struct AutomationStateSignal(pub DurableMetadata<AutomationState>);
 /// The workflow Agent workflows' history shows; `None` follows the newest.
 /// Kept while the tab is open, like desktop's reviewed workflow.
@@ -51,6 +60,13 @@ pub(super) fn provide() {
     provide_context(CapturesSignal(captures));
     provide_context(SetCapturesSignal(set_captures));
     provide_context(KnowledgeDocumentsSignal(knowledge_documents));
+    provide_context(KnowledgeBrowseState {
+        query: RwSignal::new(String::new()),
+        kind: RwSignal::new(Default::default()),
+        document_page: RwSignal::new(0),
+        source_page: RwSignal::new(0),
+        scroll: StoredValue::new(0),
+    });
     provide_context(SetKnowledgeDocumentsSignal(set_knowledge_documents));
     provide_context(SourceClipsSignal(source_clips));
     provide_context(SetSourceClipsSignal(set_source_clips));

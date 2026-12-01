@@ -8,6 +8,7 @@ use gpui::Toggled;
 
 use super::*;
 use bruhs_ui::press::on_press_view;
+use bruhs_ui::scroll::ScrollableElement;
 
 /// The Linked person dropdown's trigger and options.
 const LINKED_PERSON_DROPDOWN_ID: &str = "desktop-inbox-linked-person";
@@ -427,49 +428,222 @@ impl Workspace {
             .into_iter()
             .map(|card| self.render_inbox_card(&card, cx))
             .collect::<Vec<_>>();
+        let in_detail = matches!(self.active_view, AppView::ConversationDetail { .. });
         let (empty, next_step) =
             inbox_empty_state(&query, self.inbox_filter, self.saved_records_loaded);
 
-        div().debug_selector(|| "desktop-inbox-page".into())
-            .flex_1().h_full().min_w_0().bg(cx.theme().background).flex().flex_col()
+        div()
+            .debug_selector(|| "desktop-inbox-page".into())
+            .flex_1()
+            .h_full()
+            .min_w_0()
+            .bg(cx.theme().background)
+            .flex()
+            .flex_col()
             // Web `PageHeader` with the two actions.
-            .child(crate::views::page_header::page_header("Inbox", Some("Imported conversations and local reply drafts.".into()))
-                .child(div().flex().flex_wrap().items_center().gap_2()
-                .child(web_button("desktop-inbox-email", WebButtonVariant::Outline, WebButtonSize::Small, ButtonState::Enabled)
-                    .debug_selector(|| "desktop-inbox-email".into()).aria_label("Email").child("Email")
-                    .map(|el| on_press_view(el, cx, |this, _, cx| this.open_connected_inbox(cx))))
-                .child(web_button("desktop-import-conversation", WebButtonVariant::Primary, WebButtonSize::Small, ButtonState::Enabled)
-                    .debug_selector(|| "desktop-import-conversation".into())
-                    .aria_label("Import conversation").child("Import conversation")
-                    .track_focus(&self.inbox_import_focus)
-                    .on_click(cx.listener(|this, _, window, cx| this.start_inbox_import(window, cx))))))
+            .child(
+                crate::views::page_header::page_header(
+                    if in_detail { "Conversations" } else { "Inbox" },
+                    None,
+                )
+                .child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .items_center()
+                        .gap_2()
+                        .child(
+                            web_button(
+                                "desktop-inbox-email",
+                                WebButtonVariant::Outline,
+                                WebButtonSize::Small,
+                                ButtonState::Enabled,
+                            )
+                            .debug_selector(|| "desktop-inbox-email".into())
+                            .aria_label("Email")
+                            .child("Email")
+                            .map(|el| {
+                                on_press_view(el, cx, |this, window, cx| {
+                                    this.activate_sidebar_view(AppView::Inbox, window, cx);
+                                    this.open_connected_inbox(cx);
+                                })
+                            }),
+                        )
+                        .child(
+                            web_button(
+                                "desktop-import-conversation",
+                                WebButtonVariant::Primary,
+                                WebButtonSize::Small,
+                                ButtonState::Enabled,
+                            )
+                            .debug_selector(|| "desktop-import-conversation".into())
+                            .aria_label("Import conversation")
+                            .child("Import conversation")
+                            .track_focus(&self.inbox_import_focus)
+                            .on_click(cx.listener(
+                                |this, _, window, cx| this.start_inbox_import(window, cx),
+                            )),
+                        ),
+                ),
+            )
             // Web `max-w-5xl space-y-5 px-4 py-5 sm:px-6`; desktop windows are at least sm.
-            .child(div().flex_1().min_h_0().overflow_y_scrollbar().px_6().py_5().flex().justify_center()
-                .child(div().w_full().max_w(px(1024.0)).flex().flex_col().gap_5()
-                    .child(div().flex().flex_col().gap_3()
-                        .child(Input::new(&self.inbox_search_input).aria_label("Search inbox").role(Role::SearchInput))
-                        .child(div().id("desktop-inbox-filter-group").role(Role::Group).aria_label("Inbox filter").flex().flex_wrap().gap_1()
-                            .children(InboxFilter::ALL.into_iter().map(|value| self.inbox_filter_button(value, cx)))))
-                    .child(div().id("desktop-inbox-conversations").role(Role::Region).aria_label("Conversations")
-                        .flex().flex_col().rounded(px(8.0)).border_1().border_color(theme::longan_800()).overflow_hidden()
-                        .children(cards)
-                        .when(total == 0, |element| element.child(div().py_12().px_4().text_center()
-                            .child(div().id("desktop-inbox-empty").debug_selector(|| "desktop-inbox-empty".into()).role(Role::Status).aria_label(empty).text_size(px(13.0)).text_color(theme::rambutan_300()).child(empty))
-                            .child(div().mt_1().text_size(px(12.0)).text_color(theme::rambutan_500())
-                                .child(next_step)))))
-                    .child(div().id("desktop-inbox-counts").role(Role::Status).aria_label("Inbox counts").flex().flex_wrap().gap_x_5().gap_y_1()
-                        .font_family(theme::UI_SMALL_FONT_FAMILY).font_weight(FontWeight::MEDIUM).text_size(px(12.0)).line_height(relative(1.5)).text_color(theme::rambutan_400())
-                        .child(format!("{} open", counts.open)).child(format!("{} unread", counts.unread))
-                        .child(format!("{} need reply", counts.needs_reply)).child(format!("{} snoozed", counts.snoozed)))
-                    .child(div().font_family(theme::UI_SMALL_FONT_FAMILY).font_weight(FontWeight::MEDIUM).text_size(px(12.0)).line_height(relative(1.5)).text_color(theme::rambutan_400())
-                        .child("Imported messages and replies stay on this device. Choose Email to read and sync connected Gmail."))))
-            .when(total > INBOX_PAGE_SIZE, |element| element.child(
-                div().id("desktop-inbox-pages").role(Role::Navigation).aria_label("Inbox pages")
-                    .flex().items_center().justify_between().px_3().py_2()
-                    .border_t_1().border_color(theme::longan_800())
-                    .child(self.inbox_page_button("desktop-inbox-previous", "Previous", start == 0, (start / INBOX_PAGE_SIZE).saturating_sub(1), cx))
-                    .child(div().id("desktop-inbox-page-status").role(Role::Status).text_size(px(12.0)).text_color(theme::rambutan_400()).child(format!("{} to {} of {}", start + 1, (start + INBOX_PAGE_SIZE).min(total), total)))
-                    .child(self.inbox_page_button("desktop-inbox-next", "Next", start + INBOX_PAGE_SIZE >= total, start / INBOX_PAGE_SIZE + 1, cx))))
+            .child(
+                div()
+                    .id("inbox-library-scroll")
+                    .flex_1()
+                    .min_h_0()
+                    .track_scroll(&self.library_pages.inbox_scroll)
+                    .overflow_y_scroll()
+                    .when(in_detail, |pane| pane.px_3())
+                    .when(!in_detail, |pane| pane.px_6())
+                    .py_4()
+                    .flex()
+                    .justify_center()
+                    .child(
+                        div()
+                            .w_full()
+                            .max_w(px(1024.0))
+                            .flex()
+                            .flex_col()
+                            .gap_5()
+                            .child(
+                                div()
+                                    .flex()
+                                    .flex_col()
+                                    .gap_2()
+                                    .child(
+                                        Input::new(&self.inbox_search_input)
+                                            .aria_label("Search inbox")
+                                            .role(Role::SearchInput),
+                                    )
+                                    .child(
+                                        div()
+                                            .id("desktop-inbox-filter-group")
+                                            .role(Role::Group)
+                                            .aria_label("Inbox filter")
+                                            .flex()
+                                            .flex_wrap()
+                                            .gap_1()
+                                            .children(
+                                                InboxFilter::ALL.into_iter().map(|value| {
+                                                    self.inbox_filter_button(value, cx)
+                                                }),
+                                            ),
+                                    ),
+                            )
+                            .child(
+                                div()
+                                    .id("desktop-inbox-conversations")
+                                    .role(Role::Region)
+                                    .aria_label("Conversations")
+                                    .flex()
+                                    .flex_col()
+                                    .rounded(px(8.0))
+                                    .border_1()
+                                    .border_color(theme::longan_800())
+                                    .overflow_hidden()
+                                    .children(cards)
+                                    .when(total == 0, |element| {
+                                        element.child(
+                                            div()
+                                                .py_12()
+                                                .px_4()
+                                                .text_center()
+                                                .child(
+                                                    div()
+                                                        .id("desktop-inbox-empty")
+                                                        .debug_selector(|| {
+                                                            "desktop-inbox-empty".into()
+                                                        })
+                                                        .role(Role::Status)
+                                                        .aria_label(empty)
+                                                        .text_size(px(13.0))
+                                                        .text_color(theme::rambutan_300())
+                                                        .child(empty),
+                                                )
+                                                .child(
+                                                    div()
+                                                        .mt_1()
+                                                        .text_size(px(12.0))
+                                                        .text_color(theme::rambutan_500())
+                                                        .child(next_step),
+                                                ),
+                                        )
+                                    }),
+                            )
+                            .child(
+                                div()
+                                    .id("desktop-inbox-counts")
+                                    .role(Role::Status)
+                                    .aria_label("Inbox counts")
+                                    .flex()
+                                    .flex_wrap()
+                                    .gap_x_5()
+                                    .gap_y_1()
+                                    .font_family(theme::UI_SMALL_FONT_FAMILY)
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .text_size(px(12.0))
+                                    .line_height(relative(1.5))
+                                    .text_color(theme::rambutan_400())
+                                    .child(format!("{} open", counts.open))
+                                    .child(format!("{} unread", counts.unread))
+                                    .child(format!("{} need reply", counts.needs_reply))
+                                    .child(format!("{} snoozed", counts.snoozed)),
+                            )
+                            .child(
+                                div()
+                                    .font_family(theme::UI_SMALL_FONT_FAMILY)
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .text_size(px(12.0))
+                                    .line_height(relative(1.5))
+                                    .text_color(theme::rambutan_400())
+                                    .child("Imported conversations stay on this device."),
+                            ),
+                    )
+                    .vertical_scrollbar(&self.library_pages.inbox_scroll),
+            )
+            .when(total > INBOX_PAGE_SIZE, |element| {
+                element.child(
+                    div()
+                        .id("desktop-inbox-pages")
+                        .role(Role::Navigation)
+                        .aria_label("Inbox pages")
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .px_3()
+                        .py_2()
+                        .border_t_1()
+                        .border_color(theme::longan_800())
+                        .child(self.inbox_page_button(
+                            "desktop-inbox-previous",
+                            "Previous",
+                            start == 0,
+                            (start / INBOX_PAGE_SIZE).saturating_sub(1),
+                            cx,
+                        ))
+                        .child(
+                            div()
+                                .id("desktop-inbox-page-status")
+                                .role(Role::Status)
+                                .text_size(px(12.0))
+                                .text_color(theme::rambutan_400())
+                                .child(format!(
+                                    "{} to {} of {}",
+                                    start + 1,
+                                    (start + INBOX_PAGE_SIZE).min(total),
+                                    total
+                                )),
+                        )
+                        .child(self.inbox_page_button(
+                            "desktop-inbox-next",
+                            "Next",
+                            start + INBOX_PAGE_SIZE >= total,
+                            start / INBOX_PAGE_SIZE + 1,
+                            cx,
+                        )),
+                )
+            })
     }
 
     fn inbox_filter_button(&self, value: InboxFilter, cx: &Context<'_, Self>) -> AnyElement {
@@ -554,6 +728,7 @@ impl Workspace {
             .clone();
         div()
             .id(("inbox-card", key))
+            .aria_selected(matches!(&self.active_view, AppView::ConversationDetail { conversation_id } if conversation_id == &id))
             .debug_selector(move || format!("desktop-inbox-card-{key}"))
             .role(Role::Button)
             .aria_label(inbox_row_label(conversation))

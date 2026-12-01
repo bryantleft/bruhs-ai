@@ -2,6 +2,7 @@
 //! clips, typed links, citations, backlinks, attachments, and version history.
 
 use bruhs_models::logic::knowledge_library::{self as library, document_copy, source_host};
+use bruhs_models::models::ui::KnowledgeKindFilter;
 use bruhs_models::num::{ToFloatLossy, ToIntSaturating};
 use bruhs_models::{
     backlinks_for, KnowledgeAttachment, KnowledgeCitation, KnowledgeDocument, KnowledgeLink,
@@ -29,8 +30,18 @@ pub fn KnowledgePage(
 ) -> impl IntoView {
     let executor = expect_context::<crate::workflow_executor::WorkflowExecutor>();
     let content = match (document_id, clip_id) {
-        (Some(document_id), _) => view! { <DocumentEditor document_id /> }.into_any(),
-        (_, Some(clip_id)) => view! { <ClipEditor clip_id /> }.into_any(),
+        (Some(document_id), _) => view! {
+            <div class="flex h-full min-h-0">
+                <aside aria-label="Knowledge results" class="hidden h-full w-80 shrink-0 border-r border-longan-800 xl:block"><KnowledgeLibrary /></aside>
+                <div class="min-h-0 min-w-0 flex-1"><DocumentEditor document_id /></div>
+            </div>
+        }.into_any(),
+        (_, Some(clip_id)) => view! {
+            <div class="flex h-full min-h-0">
+                <aside aria-label="Knowledge results" class="hidden h-full w-80 shrink-0 border-r border-longan-800 xl:block"><KnowledgeLibrary /></aside>
+                <div class="min-h-0 min-w-0 flex-1"><ClipEditor clip_id /></div>
+            </div>
+        }.into_any(),
         _ => view! { <KnowledgeLibrary /> }.into_any(),
     };
     view! {
@@ -59,7 +70,15 @@ fn KnowledgeLibrary() -> impl IntoView {
     let KnowledgeCreateClipRequest(create_clip_request) =
         expect_context::<KnowledgeCreateClipRequest>();
 
-    let query = RwSignal::new(String::new());
+    let crate::state::KnowledgeBrowseState {
+        query,
+        kind,
+        document_page,
+        source_page,
+        scroll,
+    } = expect_context::<crate::state::KnowledgeBrowseState>();
+    let scroll_node = NodeRef::<leptos::html::Div>::new();
+    super::record_focus::restore_scroll(scroll_node, scroll);
     let clip_dialog_open = RwSignal::new(false);
     let clip_title = RwSignal::new(String::new());
     let clip_url = RwSignal::new(String::new());
@@ -71,8 +90,6 @@ fn KnowledgeLibrary() -> impl IntoView {
         }
     });
 
-    let document_page = RwSignal::new(0usize);
-    let source_page = RwSignal::new(0usize);
     // Data changes rebuild the lightweight index, not every keystroke. Neither
     // index nor page cards copy document history, links or attachment metadata.
     let document_index =
@@ -133,13 +150,14 @@ fn KnowledgeLibrary() -> impl IntoView {
                     "New document"
                 </crate::ui::Button>
             </crate::ui::PageHeader>
-            <div class="min-h-0 flex-1 overflow-auto">
+            <div node_ref=scroll_node class="min-h-0 flex-1 overflow-auto"
+                on:scroll=move |event| super::record_focus::remember_scroll(&event, scroll)>
             <div class="mx-auto w-full max-w-5xl space-y-6 px-4 py-5 sm:px-6">
 
                 <Input
                     aria_label="Search knowledge"
                     input_type="search".to_string()
-                    placeholder="Search documents, tags, clips, and sources…".to_string()
+                    placeholder="Search records or type #tag…".to_string()
                     value=Signal::derive(move || query.get())
                     on_input=Callback::new(move |value| {
                         query.set(value);
@@ -148,7 +166,13 @@ fn KnowledgeLibrary() -> impl IntoView {
                     })
                 />
 
-                <section aria-labelledby="documents-heading" class="space-y-2">
+                <div role="group" aria-label="Record type" class="flex flex-wrap gap-1">
+                    {KnowledgeKindFilter::ALL.into_iter().map(|filter| view! {
+                        <button type="button" class="bruhs-control min-h-control rounded-grape px-2 text-label text-rambutan-400 hover:bg-longan-800 aria-pressed:bg-blueberry-500/15 aria-pressed:text-blueberry-300"
+                            aria-pressed=move || (kind.get() == filter).to_string() on:click=move |_| kind.set(filter)>{filter.label()}</button>
+                    }).collect_view()}
+                </div>
+                <section aria-labelledby="documents-heading" class="space-y-2" class:hidden=move || kind.get() == KnowledgeKindFilter::Sources>
                     <div class="flex items-baseline justify-between gap-3">
                         <h2 id="documents-heading" class="text-label text-rambutan-200">"Documents"</h2>
                         <span class="text-label-sm tabular-nums text-rambutan-500">{move || matching_documents.with(Vec::len)}</span>
@@ -160,13 +184,13 @@ fn KnowledgeLibrary() -> impl IntoView {
                             view! { <EmptyKnowledge icon="file-text" text /> }.into_any()
                         } else {
                             view! {
-                                <div class="grid gap-2 sm:grid-cols-2">
+                                <div class="divide-y divide-longan-800">
                                     {items.into_iter().map(|document| {
                                         let id = document.id.clone();
                                         let tags = document.tags.iter().map(|tag| format!("#{tag}")).collect::<Vec<_>>().join(" ");
                                         let has_tags = !tags.is_empty();
                                         view! {
-                                            <button type="button" data-knowledge-document-id=document.id class="rounded-grape bg-longan-900/60 p-3 text-left inset-ring inset-ring-longan-800 hover:bg-longan-900 hover:inset-ring-longan-700 cursor-pointer" on:click=move |_| set_active_view.set(AppView::DocumentDetail { document_id: id.clone() })>
+                                            <button type="button" id=format!("knowledge-document-{id}") data-knowledge-document-id=document.id class="w-full rounded-grape px-3 py-2.5 text-left hover:bg-longan-900 cursor-pointer" on:click=move |_| set_active_view.set(AppView::DocumentDetail { document_id: id.clone() })>
                                                 <span class="flex items-start gap-3">
                                                     <span class="flex size-8 shrink-0 items-center justify-center rounded-seed bg-blueberry-500/10 text-blueberry-300"><Icon name="file-text" size=16 /></span>
                                                     <span class="min-w-0 flex-1">
@@ -185,7 +209,7 @@ fn KnowledgeLibrary() -> impl IntoView {
                     <LibraryPagination label="Document pages" noun="documents" page=document_page count=Signal::derive(move || matching_documents.with(Vec::len)) />
                 </section>
 
-                <section aria-labelledby="sources-heading" class="space-y-2">
+                <section aria-labelledby="sources-heading" class="space-y-2" class:hidden=move || kind.get() == KnowledgeKindFilter::Documents>
                     <div class="flex items-baseline justify-between gap-3">
                         <h2 id="sources-heading" class="text-label text-rambutan-200">"Sources"</h2>
                         <span class="text-label-sm tabular-nums text-rambutan-500">{move || matching_sources.with(Vec::len)}</span>
@@ -201,7 +225,7 @@ fn KnowledgeLibrary() -> impl IntoView {
                                     {items.into_iter().map(|clip| {
                                         let id = clip.id.clone();
                                         view! {
-                                            <button type="button" data-source-clip-id=clip.id class="flex w-full items-start gap-3 rounded-grape px-3 py-2.5 text-left hover:bg-longan-900/70 cursor-pointer" on:click=move |_| set_active_view.set(AppView::ClipDetail { clip_id: id.clone() })>
+                                            <button type="button" id=format!("knowledge-clip-{id}") data-source-clip-id=clip.id class="flex w-full items-start gap-3 rounded-grape px-3 py-2.5 text-left hover:bg-longan-900/70 cursor-pointer" on:click=move |_| set_active_view.set(AppView::ClipDetail { clip_id: id.clone() })>
                                                 <span class="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-seed bg-persimmon-500/10 text-persimmon-300"><Icon name="bookmark" size=14 /></span>
                                                 <span class="min-w-0 flex-1">
                                                     <span class="block truncate text-label text-rambutan-100">{clip.title}</span>
@@ -576,7 +600,13 @@ fn DocumentEditor(document_id: String) -> impl IntoView {
         <div class="h-full overflow-auto bg-longan-950 text-rambutan-300">
             <div class="mx-auto w-full max-w-6xl px-4 py-4 sm:px-6">
                 <header class="mb-4 flex flex-wrap items-center justify-between gap-3">
-                    <button type="button" class="rounded-seed px-2 py-1 text-label text-rambutan-400 inset-ring inset-ring-longan-700 hover:text-rambutan-200 cursor-pointer" on:click=move |_| set_active_view.set(AppView::Knowledge)>"← Knowledge"</button>
+                    <button type="button" class="rounded-seed px-2 py-1 text-label text-rambutan-400 inset-ring inset-ring-longan-700 hover:text-rambutan-200 cursor-pointer" on:click={
+                        let row = format!("knowledge-document-{document_id}");
+                        move |_| {
+                            set_active_view.set(AppView::Knowledge);
+                            super::record_focus::focus_record(row.clone());
+                        }
+                    }>"← Knowledge"</button>
                     <div class="flex items-center gap-2">
                         <button type="button" class="rounded-grape px-3 py-2 text-label text-blueberry-300 inset-ring inset-ring-longan-700 hover:bg-blueberry-500/10 cursor-pointer" on:click={
                             let document_id = document_id.clone();
@@ -856,6 +886,7 @@ fn ClipEditor(clip_id: String) -> impl IntoView {
             set_active_view.set(AppView::Knowledge);
         }
     });
+    let return_row = format!("knowledge-clip-{clip_id}");
     let ask_agent = move |_| {
         let Some(clip) =
             clips.with_untracked(|items| items.iter().find(|item| item.id == clip_id).cloned())
@@ -871,7 +902,10 @@ fn ClipEditor(clip_id: String) -> impl IntoView {
                 <button
                     type="button"
                     class="rounded-seed px-2 py-1 text-label text-rambutan-400 inset-ring inset-ring-longan-700 hover:text-rambutan-200 cursor-pointer"
-                    on:click=move |_| set_active_view.set(AppView::Knowledge)
+                    on:click=move |_| {
+                        set_active_view.set(AppView::Knowledge);
+                        super::record_focus::focus_record(return_row.clone());
+                    }
                 >
                     "← Knowledge"
                 </button>

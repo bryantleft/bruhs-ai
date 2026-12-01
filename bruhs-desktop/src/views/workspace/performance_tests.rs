@@ -215,8 +215,8 @@ fn knowledge_pages_reach_documents_and_sources_with_complete_text(cx: &mut TestA
     let last_document = selector("desktop-knowledge-document-", "document-24");
     let last_source = selector("desktop-knowledge-source-", "source-24");
     assert!(cx.debug_bounds(last_document).is_none());
-    // The scroll's items: the search box, the documents, the sources.
-    show_knowledge_footer(&workspace, 1, cx);
+    // The scroll's items: search, record filters, documents, sources.
+    show_knowledge_footer(&workspace, 2, cx);
     let next = cx.debug_bounds("desktop-knowledge-documents-next").unwrap();
     cx.simulate_click(next.center(), gpui::Modifiers::default());
     cx.run_until_parked();
@@ -247,7 +247,7 @@ fn knowledge_pages_reach_documents_and_sources_with_complete_text(cx: &mut TestA
         cx.notify();
     });
     cx.run_until_parked();
-    show_knowledge_footer(&workspace, 2, cx);
+    show_knowledge_footer(&workspace, 3, cx);
     let next = cx.debug_bounds("desktop-knowledge-sources-next").unwrap();
     cx.simulate_click(next.center(), gpui::Modifiers::default());
     cx.run_until_parked();

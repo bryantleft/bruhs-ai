@@ -730,10 +730,34 @@ impl Workspace {
             .detach();
     }
 
+    pub(super) fn with_knowledge_library(
+        &self,
+        detail: Div,
+        split: bool,
+        cx: &Context<'_, Self>,
+    ) -> Div {
+        if !split {
+            return detail;
+        }
+        div()
+            .size_full()
+            .flex()
+            .child(
+                div()
+                    .w(px(320.0))
+                    .flex_shrink_0()
+                    .border_r_1()
+                    .border_color(theme::longan_800())
+                    .child(self.render_knowledge_page(cx)),
+            )
+            .child(div().flex_1().min_h_0().min_w_0().child(detail))
+    }
+
     pub(super) fn render_knowledge_page(&self, cx: &Context<'_, Self>) -> Div {
         if self.clip_create_visible {
             return self.render_source_clip_editor(true, cx);
         }
+        use bruhs_models::models::ui::KnowledgeKindFilter;
         let query = self.knowledge_query(cx);
         let (documents, sources) = self.with_knowledge_index(|documents, sources| {
             let section = |index: &library::Index, page| {
@@ -855,54 +879,103 @@ impl Workspace {
                             .w_full()
                             .max_w(px(LIBRARY_CONTENT_PX))
                             .flex_shrink_0()
-                            .child(
-                                Input::new(&self.knowledge.search_input)
-                                    .aria_label("Search knowledge"),
-                            ),
+                            .child(Input::new(&self.knowledge.search_input).aria_label(
+                                "Search knowledge. Use a number sign to filter by tag.",
+                            )),
                     )
                     .child(
-                        knowledge_section(
-                            "Documents",
-                            document_count,
-                            document_cards,
-                            ("No documents match yet.", assets::FILE_TEXT_ICON_PATH),
-                            // Web `grid sm:grid-cols-2`: the window is never
-                            // narrower than `sm`.
-                            div().grid().grid_cols(2).gap_2(),
-                        )
-                        .w_full()
-                        .max_w(px(LIBRARY_CONTENT_PX))
-                        .flex_shrink_0()
-                        .children(self.render_library_pages(
-                            LibraryPage::Documents,
-                            document_count,
-                            KNOWLEDGE_PAGE_SIZE,
-                            "Documents",
-                            cx,
-                        )),
+                        div()
+                            .id("knowledge-record-type")
+                            .role(Role::Group)
+                            .aria_label("Record type")
+                            .flex()
+                            .gap_1()
+                            .w_full()
+                            .max_w(px(LIBRARY_CONTENT_PX))
+                            .children(KnowledgeKindFilter::ALL.into_iter().map(|kind| {
+                                let selected = self.library_pages.knowledge_kind == kind;
+                                web_button(
+                                    ("knowledge-kind", element_key(kind.label())),
+                                    WebButtonVariant::Ghost,
+                                    WebButtonSize::Small,
+                                    ButtonState::Enabled,
+                                )
+                                .aria_toggled(if selected {
+                                    gpui::Toggled::True
+                                } else {
+                                    gpui::Toggled::False
+                                })
+                                .when(selected, |el| {
+                                    el.bg(theme::blueberry_500().opacity(0.15))
+                                        .text_color(theme::blueberry_300())
+                                })
+                                .child(kind.label())
+                                .map(|el| {
+                                    bruhs_ui::press::on_press_view(el, cx, move |this, _, cx| {
+                                        this.library_pages.knowledge_kind = kind;
+                                        this.library_pages
+                                            .knowledge_scroll
+                                            .set_offset(gpui::Point::default());
+                                        cx.notify();
+                                    })
+                                })
+                            })),
                     )
-                    .child(
-                        knowledge_section(
-                            "Sources",
-                            source_count,
-                            source_cards,
-                            (
-                                "Save a web source to cite it later.",
-                                assets::BOOKMARK_ICON_PATH,
-                            ),
-                            // Web `space-y-1`.
-                            div().flex().flex_col().gap_1(),
-                        )
-                        .w_full()
-                        .max_w(px(LIBRARY_CONTENT_PX))
-                        .flex_shrink_0()
-                        .children(self.render_library_pages(
-                            LibraryPage::Sources,
-                            source_count,
-                            KNOWLEDGE_PAGE_SIZE,
-                            "Sources",
-                            cx,
-                        )),
+                    .when(
+                        self.library_pages.knowledge_kind != KnowledgeKindFilter::Sources,
+                        |col| {
+                            col.child(
+                                knowledge_section(
+                                    "Documents",
+                                    document_count,
+                                    document_cards,
+                                    ("No documents match yet.", assets::FILE_TEXT_ICON_PATH),
+                                    div().flex().flex_col().gap_1(),
+                                )
+                                .w_full()
+                                .max_w(px(LIBRARY_CONTENT_PX))
+                                .flex_shrink_0()
+                                .children(
+                                    self.render_library_pages(
+                                        LibraryPage::Documents,
+                                        document_count,
+                                        KNOWLEDGE_PAGE_SIZE,
+                                        "Documents",
+                                        cx,
+                                    ),
+                                ),
+                            )
+                        },
+                    )
+                    .when(
+                        self.library_pages.knowledge_kind != KnowledgeKindFilter::Documents,
+                        |col| {
+                            col.child(
+                                knowledge_section(
+                                    "Sources",
+                                    source_count,
+                                    source_cards,
+                                    (
+                                        "Save a web source to cite it later.",
+                                        assets::BOOKMARK_ICON_PATH,
+                                    ),
+                                    // Web `space-y-1`.
+                                    div().flex().flex_col().gap_1(),
+                                )
+                                .w_full()
+                                .max_w(px(LIBRARY_CONTENT_PX))
+                                .flex_shrink_0()
+                                .children(
+                                    self.render_library_pages(
+                                        LibraryPage::Sources,
+                                        source_count,
+                                        KNOWLEDGE_PAGE_SIZE,
+                                        "Sources",
+                                        cx,
+                                    ),
+                                ),
+                            )
+                        },
                     )
                     .vertical_scrollbar(&self.library_pages.knowledge_scroll),
             )

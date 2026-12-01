@@ -338,11 +338,14 @@ fn knowledge_library_lays_out_like_web(cx: &mut gpui::TestAppContext) {
     assert_eq!(search.size.width, px(976.0), "web max-w-5xl less sm:px-6");
     let launch = cx.debug_bounds(document_card("launch")).unwrap();
     let notes = cx.debug_bounds(document_card("notes")).unwrap();
-    assert_eq!(launch.top(), notes.top(), "two documents share a row");
-    assert!(launch.right() < notes.left());
-    assert_eq!(launch.size.width, notes.size.width);
-    assert_eq!(launch.left(), search.left());
-    assert_eq!(notes.right(), search.right());
+    assert!(
+        launch.bottom() <= notes.top(),
+        "newest document appears first"
+    );
+    for row in [launch, notes] {
+        assert_eq!(row.left(), search.left());
+        assert_eq!(row.right(), search.right());
+    }
     for (card, id) in [(launch, "launch"), (notes, "notes")] {
         let mark: &'static str = Box::leak(
             format!("desktop-knowledge-document-mark-{}", element_key(id)).into_boxed_str(),

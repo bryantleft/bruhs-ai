@@ -67,6 +67,7 @@ pub struct InboxBrowseState {
     pub filter: RwSignal<bruhs_models::InboxFilter>,
     pub query: RwSignal<String>,
     pub page: RwSignal<usize>,
+    pub scroll: StoredValue<i32>,
 }
 
 #[derive(Copy, Clone)]
@@ -370,6 +371,7 @@ pub(super) fn provide() {
         filter: RwSignal::new(bruhs_models::InboxFilter::Inbox),
         query: RwSignal::new(String::new()),
         page: RwSignal::new(0),
+        scroll: StoredValue::new(0),
     });
 }
 

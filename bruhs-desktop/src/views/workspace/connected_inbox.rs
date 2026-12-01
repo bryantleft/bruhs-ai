@@ -765,13 +765,13 @@ impl ConnectedInbox {
         self.composer.read(cx).pending()
     }
 
-    fn render_rows(&self, cx: &Context<'_, Self>) -> Div {
+    fn render_browse_controls(&self, cx: &Context<'_, Self>) -> Div {
         let has_mailbox = self.mailbox.is_some();
         div()
             .flex()
             .flex_col()
             .gap_3()
-            .child(self.compose_entry(None,cx))
+            .child(self.compose_entry(None, cx))
             .child(
                 div()
                     .flex()
@@ -816,6 +816,11 @@ impl ConnectedInbox {
                         })
                     })),
             )
+    }
+
+    fn render_rows(&self, cx: &Context<'_, Self>) -> Div {
+        let has_mailbox = self.mailbox.is_some();
+        div().flex().flex_col().gap_2()
             .when(self.rows_loading, |el| {
                 el.child(status("Loading cached email…"))
             })
@@ -1165,11 +1170,21 @@ impl ConnectedInbox {
 }
 
 impl Render for ConnectedInbox {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
         if self.compose_visible {
             return div().size_full().child(self.composer.clone());
         }
         let syncing = self.sync_stop.is_some();
+        let split = bruhs_ui::zoom::css_px(window.viewport_size().width) >= 1024.0;
+        let sync_status = if syncing {
+            "Syncing mail…"
+        } else if self.sync_error.is_some() {
+            "Sync needs attention"
+        } else if self.mailbox.is_some() {
+            "Saved mail"
+        } else {
+            "Choose an account"
+        };
         div().debug_selector(|| "desktop-connected-inbox".into()).size_full().min_w_0().flex().flex_col()
             .font_family(theme::UI_FONT_FAMILY).text_size(px(13.0)).text_color(theme::rambutan_200()).bg(theme::longan_950())
             .child(div().px_4().py_3().flex().flex_wrap().items_center().justify_between().gap_3().border_b_1().border_color(theme::longan_800())
@@ -1192,8 +1207,18 @@ impl Render for ConnectedInbox {
                             self.button(("mailbox", element_key(&mailbox.mailbox_id)), format!("{label}: {} threads", mailbox.threads), Action::Mailbox(mailbox.mailbox_id.clone()), !syncing, cx)
                                 .aria_selected(self.mailbox.as_ref() == Some(&mailbox.mailbox_id))
                                 .when(self.mailbox.as_ref() == Some(&mailbox.mailbox_id), |el| el.bg(theme::blueberry_500().opacity(0.15)).text_color(theme::blueberry_400()))
-                        })))
-                    .child(if self.selected_thread.is_some() { self.render_thread(cx) } else { self.render_rows(cx) })
+                        }))
+                        .child(div().self_center().px_2().child(meta(sync_status))))
+                    .when(self.selected_thread.is_none() || split, |el| el.child(self.render_browse_controls(cx)))
+                    .child(if self.selected_thread.is_some() && split {
+                        div().flex().gap_4().min_w_0()
+                            .child(div().w(px(320.0)).flex_shrink_0().child(self.render_rows(cx)))
+                            .child(div().flex_1().min_w_0().border_l_1().border_color(theme::longan_800()).pl_4().child(self.render_thread(cx)))
+                    } else if self.selected_thread.is_some() {
+                        self.render_thread(cx)
+                    } else {
+                        self.render_rows(cx)
+                    })
                     .child(div().border_t_1().border_color(theme::longan_800()).pt_3()
                         .child(meta("Sync reads Gmail or Outlook into this server's private cache. Imported conversations remain on this device."))
                         .child(self.button("desktop-mail-restart", "Restart sync", Action::Sync(true), !syncing && self.snapshot.is_some() && !self.accounts_loading, cx)))))

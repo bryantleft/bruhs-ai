@@ -50,17 +50,30 @@ fn ConnectedInboxRead() -> impl IntoView {
             </Show>
             <div class="min-h-0 min-w-0 flex-1 overflow-y-auto">
                 <div class="mx-auto flex w-full max-w-5xl min-w-0 flex-col gap-4 px-4 py-5 sm:px-6">
-                    <div class="flex min-w-0 flex-wrap gap-1" role="group" aria-label="Saved mail accounts">
-                        {move || state.snapshot.get().map(|snapshot| snapshot.mailboxes.into_iter().map(|mailbox| {
-                            let selected_id = mailbox.mailbox_id.clone();
-                            let id = mailbox.mailbox_id;
-                            let label = if mailbox.account_label.is_empty() { mailbox.provider.name().to_string() } else { mailbox.account_label };
-                            view! { <button type="button" aria-pressed=move || (state.mailbox.get().as_ref() == Some(&selected_id)).to_string() class="bruhs-control inline-flex min-h-[32px] min-w-0 max-w-full items-start gap-2 whitespace-normal rounded-grape px-2.5 py-1.5 text-left text-label-sm text-rambutan-300 hover:bg-longan-800 aria-pressed:bg-blueberry-500/15 aria-pressed:text-blueberry-400 focus-visible:outline-2 focus-visible:outline-persimmon-400 disabled:opacity-60 cursor-pointer" disabled=move || state.syncing.get() on:click=move |_| state.select_mailbox(id.clone())><span class="min-w-0 break-all">{label}</span><span class="shrink-0 whitespace-nowrap">{format!("{} threads", mailbox.threads)}</span></button> }
-                        }).collect_view())}
+                    <div role="group" aria-label="Browse email" class="space-y-2 rounded-grape border border-longan-800 p-2">
+                        <div class="flex min-w-0 flex-wrap gap-1" role="group" aria-label="Saved mail accounts">
+                            {move || state.snapshot.get().map(|snapshot| snapshot.mailboxes.into_iter().map(|mailbox| {
+                                let selected_id = mailbox.mailbox_id.clone();
+                                let id = mailbox.mailbox_id;
+                                let label = if mailbox.account_label.is_empty() { mailbox.provider.name().to_string() } else { mailbox.account_label };
+                                view! { <button type="button" aria-pressed=move || (state.mailbox.get().as_ref() == Some(&selected_id)).to_string() class="bruhs-control inline-flex min-h-[32px] min-w-0 max-w-full items-start gap-2 whitespace-normal rounded-grape px-2.5 py-1.5 text-left text-label-sm text-rambutan-300 hover:bg-longan-800 aria-pressed:bg-blueberry-500/15 aria-pressed:text-blueberry-400 focus-visible:outline-2 focus-visible:outline-persimmon-400 disabled:opacity-60 cursor-pointer" disabled=move || state.syncing.get() on:click=move |_| state.select_mailbox(id.clone())><span class="min-w-0 break-all">{label}</span><span class="shrink-0 whitespace-nowrap">{format!("{} threads", mailbox.threads)}</span></button> }
+                            }).collect_view())}
+                            <span role="status" class="self-center px-2 text-label-sm text-rambutan-400">
+                                {move || if state.syncing.get() { "Syncing mail…" } else if state.sync_error.with(Option::is_some) { "Sync needs attention" } else if state.mailbox.with(Option::is_some) { "Saved mail" } else { "Choose an account" }}
+                            </span>
+                        </div>
+                        <div class=move || if state.selected_thread.with(Option::is_some) { "hidden lg:block" } else { "block" }>
+                            <MailBrowseControls />
+                        </div>
                     </div>
-                    <Show when=move || state.selected_thread.with(Option::is_some) fallback=move || view! { <MailRows /> }>
-                        <ThreadPane />
-                    </Show>
+                    <div class="grid min-h-0 min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)]">
+                        <div class=move || if state.selected_thread.with(Option::is_some) { "hidden min-w-0 lg:block" } else { "min-w-0 lg:col-span-2" }>
+                            <MailRows />
+                        </div>
+                        <Show when=move || state.selected_thread.with(Option::is_some)>
+                            <section aria-label="Reading pane" class="min-w-0 lg:border-l lg:border-longan-800 lg:pl-4"><ThreadPane /></section>
+                        </Show>
+                    </div>
                     <div class="space-y-2 border-t border-longan-800 pt-3">
                         <p class="text-label-sm text-rambutan-400">"Sync reads Gmail or Outlook into this server's private cache. Imported conversations remain on this device."</p>
                         <Button variant=ButtonVariant::Ghost size=ButtonSize::Small disabled=Signal::derive(move || state.syncing.get() || state.accounts_loading.get() || state.snapshot.with(Option::is_none)) on_click=Callback::new(move |_| state.sync(true))>"Restart sync"</Button>
@@ -72,10 +85,10 @@ fn ConnectedInboxRead() -> impl IntoView {
 }
 
 #[component]
-fn MailRows() -> impl IntoView {
+fn MailBrowseControls() -> impl IntoView {
     let state = expect_context::<MailState>();
     view! {
-        <div class="flex min-w-0 flex-col gap-3">
+        <div class="flex min-w-0 flex-col gap-2">
             <super::mail_compose::MailComposeEntry />
             <form role="search" aria-label="Search saved email" class="flex items-center gap-2" on:submit=move |event| { event.prevent_default(); state.search(); }>
                 <div class="min-w-0 flex-1"><Input aria_label="Search email" input_type="search".to_string() placeholder="Search people, subjects, and messages…".to_string() value=Signal::derive(move || state.query.get()) on_input=Callback::new(move |value| state.query.set(value)) /></div>
@@ -86,6 +99,15 @@ fn MailRows() -> impl IntoView {
                     <button type="button" aria-pressed=move || (state.filter.get() == filter).to_string() class="bruhs-control min-h-[32px] rounded-grape px-2.5 py-1.5 text-label-sm text-rambutan-400 hover:bg-longan-800 aria-pressed:bg-blueberry-500/15 aria-pressed:text-blueberry-400 focus-visible:outline-2 focus-visible:outline-persimmon-400 disabled:opacity-60 cursor-pointer" disabled=move || state.mailbox.with(Option::is_none) on:click=move |_| state.select_filter(filter)>{filter.label()}</button>
                 }).collect_view()}
             </div>
+        </div>
+    }
+}
+
+#[component]
+fn MailRows() -> impl IntoView {
+    let state = expect_context::<MailState>();
+    view! {
+        <div class="flex min-w-0 flex-col gap-2">
             <Show when=move || state.rows_loading.get()><p role="status" class="text-label-sm text-rambutan-400">"Loading cached email…"</p></Show>
             <section aria-label="Saved email threads" class="overflow-hidden rounded-grape bg-longan-900/45 inset-ring inset-ring-longan-800">
                 {move || state.rows.get().map(|page| page.rows.into_iter().map(|row| view! { <MailRow row /> }).collect_view())}
@@ -117,7 +139,7 @@ fn MailRow(row: MailThreadRow) -> impl IntoView {
     let id = row.external_id;
     let dom_id = format!("mail-thread-{id}");
     view! {
-        <button type="button" id=dom_id data-mail-row="" class="flex w-full items-start gap-3 border-b border-longan-800/80 px-3 py-3 text-left last:border-b-0 hover:bg-longan-800/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-persimmon-400 cursor-pointer" on:click=move |_| state.open_thread(id.clone())>
+        <button type="button" id=dom_id data-mail-row="" aria-current={let id=id.clone(); move || state.selected_thread.with(|selected| (selected.as_ref() == Some(&id)).then_some("true"))} class="aria-[current=true]:bg-blueberry-500/10 flex w-full items-start gap-3 border-b border-longan-800/80 px-3 py-3 text-left last:border-b-0 hover:bg-longan-800/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-persimmon-400 cursor-pointer" on:click=move |_| state.open_thread(id.clone())>
             <span aria-hidden="true" class=if card.unread { "mt-2 size-2 shrink-0 rounded-full bg-blueberry-400" } else { "mt-2 size-2 shrink-0 rounded-full bg-longan-700" }></span>
             <span class="sr-only">{if card.unread { "Unread email: " } else { "Read email: " }}</span>
             <span class="min-w-0 flex-1">

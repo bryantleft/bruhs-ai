@@ -62,7 +62,7 @@ impl Index {
                     title: source.title.clone(),
                     preview: source.excerpt.chars().take(160).collect(),
                     detail: source_host(&source.source_url),
-                    tags: Vec::new(),
+                    tags: source.tags.clone(),
                 },
                 fields: [
                     source.title.as_str(),
@@ -96,7 +96,15 @@ impl Index {
             .iter()
             .enumerate()
             .filter(|(_, entry)| {
-                query.is_empty() || entry.fields.iter().any(|field| field.contains(&query))
+                if let Some(tag) = query.strip_prefix('#').filter(|tag| !tag.is_empty()) {
+                    entry
+                        .card
+                        .tags
+                        .iter()
+                        .any(|value| value.to_lowercase() == tag)
+                } else {
+                    query.is_empty() || entry.fields.iter().any(|field| field.contains(&query))
+                }
             })
             .map(|(index, _)| index)
             .collect()

@@ -4121,19 +4121,41 @@ impl Workspace {
             }
             AppView::MeetingNoteDetail { note_id } => self.render_local_meeting_note(note_id, cx),
             // Web: the document's metadata column docks from `lg`.
-            AppView::DocumentDetail { document_id } => self.render_document_editor(
-                document_id,
-                Self::narrower_than(window, LG_BREAKPOINT_PX),
+            AppView::DocumentDetail { document_id } => {
+                let compact = Self::narrower_than(window, LG_BREAKPOINT_PX);
+                let split = !Self::narrower_than(window, 1280.0);
+                self.with_knowledge_library(
+                    self.render_document_editor(document_id, compact || split, cx),
+                    split,
+                    cx,
+                )
+            }
+            AppView::ClipDetail { .. } => self.with_knowledge_library(
+                self.render_source_clip_editor(false, cx),
+                !Self::narrower_than(window, 1280.0),
                 cx,
             ),
-            AppView::ClipDetail { .. } => self.render_source_clip_editor(false, cx),
             AppView::ConversationDetail { conversation_id } => {
                 let detail = self.render_conversation_detail(
                     conversation_id,
                     Self::narrower_than(window, SM_BREAKPOINT_PX),
                     cx,
                 );
-                self.with_back_to_people(detail, cx)
+                let detail = self.with_back_to_people(detail, cx);
+                div()
+                    .flex()
+                    .size_full()
+                    .when(!Self::narrower_than(window, LG_BREAKPOINT_PX), |row| {
+                        row.child(
+                            div()
+                                .w(px(320.0))
+                                .flex_shrink_0()
+                                .border_r_1()
+                                .border_color(theme::longan_800())
+                                .child(self.render_inbox_page(cx)),
+                        )
+                    })
+                    .child(div().flex_1().min_w_0().min_h_0().child(detail))
             }
             // Web `sm:grid-cols-2`: two columns of times from `sm`.
             AppView::Booking { slug } => {

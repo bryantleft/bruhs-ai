@@ -37,10 +37,18 @@ fn document_search_includes_full_body_and_casefolds_each_tag() {
     let mut document = KnowledgeDocument::new("Title", body, 1);
     document.tags = vec!["MiXeDTag".into()];
     let index = Index::documents(&[document]);
-    for query in ["  TITLE ", "DEEP CAFÉ 世界", "mixedtag", "MIXEDTAG"] {
+    for query in [
+        "  TITLE ",
+        "DEEP CAFÉ 世界",
+        "mixedtag",
+        "MIXEDTAG",
+        "#MIXEDTAG",
+    ] {
         assert_eq!(index.matching(query), vec![0]);
     }
     assert!(index.matching("Title Preview").is_empty());
+    assert!(index.matching("#title").is_empty());
+    assert!(index.matching("#mixed").is_empty());
     assert_eq!(index.page(&[0], 0)[0].preview, "Preview");
 }
 
@@ -54,7 +62,12 @@ fn source_search_keeps_full_excerpt_and_url_beyond_card_preview() {
     );
     source.tags = vec!["MiXeDTag".into()];
     let index = Index::sources(&[source]);
-    for query in ["EXAMPLE.INVALID/PATH/NEEDLE", "DEEPEXcerpt", "mixedtag"] {
+    for query in [
+        "EXAMPLE.INVALID/PATH/NEEDLE",
+        "DEEPEXcerpt",
+        "mixedtag",
+        "#MIXEDTAG",
+    ] {
         assert_eq!(index.matching(query), vec![0]);
     }
     let card = &index.page(&[0], 0)[0];

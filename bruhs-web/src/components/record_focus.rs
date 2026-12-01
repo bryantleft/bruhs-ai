@@ -15,3 +15,23 @@ pub(super) fn focus_record(id: String) {
         }
     });
 }
+
+/// Keep the same list position when a route remounts its browser pane.
+pub(super) fn restore_scroll(node: NodeRef<leptos::html::Div>, position: StoredValue<i32>) {
+    Effect::new(move |_| {
+        if let Some(node) = node.get() {
+            node.set_scroll_top(position.get_value());
+        }
+    });
+}
+
+pub(super) fn remember_scroll(event: &web_sys::Event, position: StoredValue<i32>) {
+    if let Some(node) = event
+        .target()
+        .and_then(|target| target.dyn_into::<web_sys::HtmlElement>().ok())
+    {
+        if node.client_height() > 0 {
+            position.set_value(node.scroll_top());
+        }
+    }
+}

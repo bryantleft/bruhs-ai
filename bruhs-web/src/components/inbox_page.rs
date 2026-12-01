@@ -22,7 +22,14 @@ pub fn InboxPage(#[prop(optional)] conversation_id: Option<String>) -> impl Into
     let executor = expect_context::<crate::workflow_executor::WorkflowExecutor>();
     let mail = expect_context::<crate::state::MailState>();
     let content = match conversation_id {
-        Some(id) => view! { <ConversationDetail conversation_id=id /> }.into_any(),
+        Some(id) => view! {
+            <div class="flex h-full min-h-0">
+                <aside aria-label="Inbox conversations" class="hidden h-full w-80 shrink-0 border-r border-longan-800 lg:block">
+                    <InboxLibrary selected_id=id.clone() />
+                </aside>
+                <div class="min-w-0 flex-1"><ConversationDetail conversation_id=id /></div>
+            </div>
+        }.into_any(),
         None => view! {
             <div class="h-full min-h-0">
                 <div class="h-full min-h-0" class:hidden=move || mail.visible.get()><InboxLibrary /></div>
@@ -46,7 +53,8 @@ pub fn InboxPage(#[prop(optional)] conversation_id: Option<String>) -> impl Into
 }
 
 #[component]
-fn InboxLibrary() -> impl IntoView {
+fn InboxLibrary(#[prop(optional)] selected_id: Option<String>) -> impl IntoView {
+    let selected_id = StoredValue::new(selected_id);
     let mail = expect_context::<crate::state::MailState>();
     let executor = expect_context::<crate::workflow_executor::WorkflowExecutor>();
     let InboxConversationsSignal(conversations) = expect_context::<InboxConversationsSignal>();
@@ -60,7 +68,10 @@ fn InboxLibrary() -> impl IntoView {
         filter,
         query,
         page,
+        scroll,
     } = expect_context::<InboxBrowseState>();
+    let scroll_node = NodeRef::<leptos::html::Div>::new();
+    super::record_focus::restore_scroll(scroll_node, scroll);
     let import_open = RwSignal::new(false);
     let source = RwSignal::new(InboxSource::Email);
     let sender = RwSignal::new(String::new());
@@ -132,23 +143,24 @@ fn InboxLibrary() -> impl IntoView {
 
     view! {
         <div class="flex h-full flex-col bg-longan-950 text-rambutan-300">
-            <crate::ui::PageHeader title="Inbox" subtitle="Imported conversations and local reply drafts.">
-                <crate::ui::Button variant=crate::ui::ButtonVariant::Outline size=crate::ui::ButtonSize::Small on_click=Callback::new(move |_| mail.open())>
+            <crate::ui::PageHeader title=if selected_id.with_value(Option::is_some) { "Conversations" } else { "Inbox" }>
+                <crate::ui::Button variant=crate::ui::ButtonVariant::Outline size=crate::ui::ButtonSize::Small on_click=Callback::new(move |_| { mail.open(); set_active_view.set(AppView::Inbox); })>
                     "Email"
                 </crate::ui::Button>
                 <crate::ui::Button size=crate::ui::ButtonSize::Small on_click=Callback::new(move |_| import_open.set(true))>
                     "Import conversation"
                 </crate::ui::Button>
             </crate::ui::PageHeader>
-            <div class="min-h-0 flex-1 overflow-auto">
-            <div class="mx-auto w-full max-w-5xl space-y-5 px-4 py-5 sm:px-6">
-
-                <div class="flex flex-col gap-3">
-                    <div class="min-w-0 flex-1"><Input aria_label="Search inbox" input_type="search".to_string() placeholder="Search people, subjects, and messages…".to_string() value=Signal::derive(move || query.get()) on_input=Callback::new(move |value| { query.set(value); page.set(0); }) /></div>
-                    <div class="flex flex-wrap gap-1" role="group" aria-label="Inbox filter">
-                        {InboxFilter::ALL.into_iter().map(|value| view! { <FilterButton value filter page /> }).collect_view()}
-                    </div>
+            <div class="mx-auto flex w-full max-w-5xl shrink-0 flex-wrap items-center gap-2 px-4 py-3 sm:px-6">
+                <div class="min-w-40 flex-1"><Input aria_label="Search inbox" input_type="search".to_string() placeholder="Search people, subjects, and messages…".to_string() value=Signal::derive(move || query.get()) on_input=Callback::new(move |value| { query.set(value); page.set(0); }) /></div>
+                <div class="flex flex-wrap gap-1" role="group" aria-label="Inbox filter">
+                    {InboxFilter::ALL.into_iter().map(|value| view! { <FilterButton value filter page /> }).collect_view()}
                 </div>
+            </div>
+
+            <div node_ref=scroll_node class="min-h-0 flex-1 overflow-auto"
+                on:scroll=move |event| super::record_focus::remember_scroll(&event, scroll)>
+            <div class="mx-auto w-full max-w-5xl space-y-5 px-4 pb-5 sm:px-6">
 
                 <section aria-label="Conversations" class="overflow-hidden rounded-grape bg-longan-900/45 inset-ring inset-ring-longan-800">
                     <Show when=move || !matching.with(Vec::is_empty) fallback=move || {
@@ -159,7 +171,7 @@ fn InboxLibrary() -> impl IntoView {
                         }
                     }>
                         <For each=move || visible.get() key=|card| card.clone()
-                            children=move |card| view! { <InboxRow card /> } />
+                            children=move |card| view! { <InboxRow card selected_id /> } />
                     </Show>
                 </section>
                 <crate::components::task_pagination::TaskPagination
@@ -201,13 +213,14 @@ fn inbox_row_dom_id(conversation_id: &str) -> String {
 }
 
 #[component]
-fn InboxRow(card: InboxCard) -> impl IntoView {
+fn InboxRow(card: InboxCard, selected_id: StoredValue<Option<String>>) -> impl IntoView {
     let set_active_view = expect_context::<SetActiveView>().0;
     let (date, full_date) = inbox_date(card.message_at_ms);
     let id = card.id;
     let row_id = inbox_row_dom_id(&id);
+    let selected = selected_id.with_value(|selected| selected.as_deref() == Some(id.as_str()));
     view! {
-        <button type="button" id=row_id data-inbox-row="" class="group flex w-full items-start gap-3 border-b border-longan-800/80 px-3 py-3 text-left last:border-b-0 hover:bg-longan-800/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-persimmon-400 cursor-pointer" on:click=move |_| {
+        <button aria-current=selected.then_some("true") data-selected=selected.then_some("true") type="button" id=row_id data-inbox-row="" class="group flex w-full items-start gap-3 border-b border-longan-800/80 px-3 py-3 text-left last:border-b-0 data-[selected=true]:bg-blueberry-500/10 hover:bg-longan-800/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-persimmon-400 cursor-pointer" on:click=move |_| {
             set_active_view.set(AppView::ConversationDetail { conversation_id: id.clone() });
             // Opening a conversation lands on Back to Inbox, as on desktop.
             super::record_focus::focus_record(INBOX_BACK_DOM_ID.to_string());

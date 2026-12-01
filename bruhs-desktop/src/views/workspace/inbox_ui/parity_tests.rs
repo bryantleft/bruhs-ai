@@ -168,8 +168,21 @@ fn conversation_page_lays_out_like_web(cx: &mut gpui::TestAppContext) {
 
     let column = cx.debug_bounds("desktop-inbox-message-column").unwrap();
     let reply = cx.debug_bounds("desktop-inbox-reply").unwrap();
-    assert_eq!(column.size.width, px(768.0), "web max-w-3xl");
-    assert_eq!(reply.size.width, column.size.width);
+    let list = cx
+        .debug_bounds("desktop-inbox-page")
+        .expect("Inbox remains visible beside the reading pane");
+    assert!(
+        column.origin.x >= list.right(),
+        "the reading pane is to the right of the list"
+    );
+    assert!(
+        column.size.width <= px(768.0),
+        "the reading pane honors its content width cap"
+    );
+    assert!(
+        reply.size.width <= column.size.width && reply.size.width >= column.size.width - px(40.0),
+        "the reply respects the reading pane gutters",
+    );
     let centered = (column.center().x - reply.center().x).abs();
     assert!(
         centered <= px(1.0),

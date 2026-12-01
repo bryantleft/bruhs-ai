@@ -87,6 +87,26 @@ pub enum AppView {
     },
 }
 
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub enum KnowledgeKindFilter {
+    #[default]
+    All,
+    Documents,
+    Sources,
+}
+
+impl KnowledgeKindFilter {
+    pub const ALL: [Self; 3] = [Self::All, Self::Documents, Self::Sources];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::All => "All",
+            Self::Documents => "Documents",
+            Self::Sources => "Sources",
+        }
+    }
+}
+
 impl AppView {
     /// Top-level destination associated with a detail route.
     pub fn app_destination(&self) -> Self {
