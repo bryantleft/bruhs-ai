@@ -65,6 +65,25 @@ pub struct TranscriptSegment {
 impl TranscriptSegment {
     /// Internal unknown marker, serialized as `null` rather than a probability.
     pub const UNKNOWN_CONFIDENCE: f32 = -1.0;
+
+    pub fn time_label(&self) -> String {
+        let seconds = self.start_ms / 1_000;
+        format!("{}:{:02}", seconds / 60, seconds % 60)
+    }
+
+    /// Summaries can paraphrase. Link only a distinctive, unique verbatim
+    /// excerpt so an inferred decision never points at unrelated evidence.
+    pub fn find_excerpt<'a>(segments: &'a [Self], quote: &str) -> Option<(usize, &'a Self)> {
+        let quote = quote.trim().to_lowercase();
+        if quote.split_whitespace().count() < 4 {
+            return None;
+        }
+        let mut matches = segments.iter().enumerate().filter(|(_, segment)| {
+            !segment.partial && segment.text.to_lowercase().contains(&quote)
+        });
+        let found = matches.next()?;
+        matches.next().is_none().then_some(found)
+    }
 }
 
 mod transcript_confidence {
@@ -284,6 +303,34 @@ pub enum MeetingEvent {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn transcript_excerpt_links_require_one_finished_verbatim_match() {
+        let mut segment = TranscriptSegment {
+            id: "segment-1".into(),
+            meeting_id: "meeting".into(),
+            speaker_id: None,
+            start_ms: 67_000,
+            end_ms: 75_000,
+            text: "Yes, ship the launch brief on Friday.".into(),
+            confidence: 0.9,
+            partial: false,
+            speaker_confidence: None,
+        };
+        let quote = "Ship the launch brief on Friday";
+        assert_eq!(segment.time_label(), "1:07");
+        assert!(TranscriptSegment::find_excerpt(std::slice::from_ref(&segment), quote).is_some());
+        assert!(
+            TranscriptSegment::find_excerpt(&[segment.clone(), segment.clone()], quote).is_none()
+        );
+        assert!(TranscriptSegment::find_excerpt(
+            std::slice::from_ref(&segment),
+            "Send the report on Friday"
+        )
+        .is_none());
+        segment.partial = true;
+        assert!(TranscriptSegment::find_excerpt(&[segment], quote).is_none());
+    }
 
     #[test]
     fn meeting_skip_observations_defaults_false_on_legacy_json() {

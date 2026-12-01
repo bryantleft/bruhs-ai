@@ -38,7 +38,8 @@ pub fn MeetingLive() -> impl IntoView {
     let SetMeetingsSignal(set_meetings) = expect_context::<SetMeetingsSignal>();
     let MeetingSegmentsSignal(meeting_segments) = expect_context::<MeetingSegmentsSignal>();
     let AudioLevelSignal(audio_level) = expect_context::<AudioLevelSignal>();
-    let expanded = RwSignal::new(false);
+    let crate::state::MeetingDockExpanded(expanded) =
+        expect_context::<crate::state::MeetingDockExpanded>();
     let position = RwSignal::new(None::<(f64, f64)>);
     let dragging = StoredValue::new(None::<(i32, f64, f64)>);
     let dock = NodeRef::<leptos::html::Div>::new();
@@ -216,7 +217,7 @@ pub fn MeetingLive() -> impl IntoView {
             when=move || current.get().is_some()
             fallback=|| view! { <></> }
         >
-            <div node_ref=dock data-testid="meeting-dock" role="region" aria-label="Live meeting dock"
+            <div node_ref=dock tabindex="-1" id="meeting-dock-controls" data-testid="meeting-dock" role="region" aria-label="Live meeting dock"
                 class="fixed z-40 flex flex-col justify-end gap-2" style=dock_style>
                 // Suggestions sit outside the transcript preview so new speech
                 // never re-creates their buttons under the pointer or focus.

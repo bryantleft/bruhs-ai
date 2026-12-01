@@ -238,20 +238,19 @@ pub fn RelationshipPanel(person_id: String) -> impl IntoView {
             let rows = suggestions
                 .into_iter()
                 .map(|suggestion| {
-                    let source = suggestion.source_record_id.clone();
-                    let open = move |_| {
-                        if let Some(conversation_id) = source.clone() {
-                            opener.open(&id.get_value(), AppView::ConversationDetail { conversation_id });
-                        }
-                    };
-                    view! {
-                        <button
-                            type="button"
-                            class="bruhs-control block min-h-control-xs w-full truncate text-left text-body-sm text-rambutan-200 hover:text-blueberry-200 cursor-pointer"
-                            on:click=open
-                        >
-                            {suggestion.reason}
-                        </button>
+                    let source = suggestion.source_record_id.filter(|id| {
+                        conversations.with(|records| records.iter().any(|record| &record.id == id))
+                    });
+                    let reason = suggestion.reason;
+                    if let Some(conversation_id) = source {
+                        view! {
+                            <button type="button" class="bruhs-control block min-h-control-xs w-full break-words text-left text-body-sm text-blueberry-300 hover:text-blueberry-200 cursor-pointer"
+                                on:click=move |_| opener.open(&id.get_value(), AppView::ConversationDetail { conversation_id: conversation_id.clone() })>
+                                {reason}
+                            </button>
+                        }.into_any()
+                    } else {
+                        view! { <p class="break-words text-body-sm text-rambutan-200">{reason}</p> }.into_any()
                     }
                 })
                 .collect_view();
@@ -354,6 +353,7 @@ pub fn RelationshipPanel(person_id: String) -> impl IntoView {
 
     view! {
         <section aria-label="Relationship details" class="space-y-3">
+            {suggestions}
             {move || draft_error.get().map(|message| view! {
                 <p role="alert" class="text-body-sm text-lychee-300">{message}</p>
             })}
@@ -384,7 +384,6 @@ pub fn RelationshipPanel(person_id: String) -> impl IntoView {
                 </label>
             </div>
 
-            {suggestions}
 
             <div class="rounded-grape bg-longan-900/60 p-2.5 inset-ring inset-ring-longan-800">
                 {kind_buttons(item_kind, remember)}

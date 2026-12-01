@@ -41,6 +41,8 @@ pub fn MeetingDetailPage(meeting_id: String) -> impl IntoView {
     let note_executor = expect_context::<crate::workflow_executor::WorkflowExecutor>();
 
     let mid = StoredValue::new(meeting_id);
+    let crate::state::MeetingSegmentsSignal(segments) =
+        expect_context::<crate::state::MeetingSegmentsSignal>();
     let transcript_sync = expect_context::<crate::transcript_sync::TranscriptSync>();
     Effect::new(move |_| transcript_sync.refresh(mid.get_value()));
     let transcript_status = Memo::new(move |_| transcript_sync.status(&mid.get_value()));
@@ -109,36 +111,12 @@ pub fn MeetingDetailPage(meeting_id: String) -> impl IntoView {
                         set_active_view.set(AppView::Meetings);
                     } }>"New linked note"</button>
 
-                // ── Transcript ──────────────────────────────────────────────
-                <section>
-                    <div class="text-label-sm text-rambutan-400 mb-2">"Transcript"</div>
-                    <Show when=move || transcript_status.get().loading>
-                        <p role="status" aria-label="Transcript loading" class="text-label-sm text-rambutan-400 mb-2">"Loading transcript… Saved content remains available."</p>
-                    </Show>
-                    {move || transcript_status.get().warning.map(|warning| view! {
-                        <section aria-label="Transcript recovery" class="rounded-grape bg-longan-900 p-3 mb-2 inset-ring inset-ring-longan-800 space-y-2">
-                            <p role="status" class="text-body-sm text-rambutan-300">{warning}</p>
-                            <button type="button" class="bruhs-control rounded-grape bg-longan-800 px-3 py-2 min-h-control-xs text-label-sm cursor-pointer disabled:opacity-40" disabled=move || transcript_status.get().loading on:click=move |_| transcript_sync.refresh(mid.get_value())>"Retry loading transcript"</button>
-                        </section>
-                    })}
-                    <Show when=move || transcript_identity.with(Option::is_some)>
-                        <transcript_view::TranscriptContents
-                            meeting_id=mid.get_value()
-                            speakers=Memo::new(move |_| transcript_identity.with(|identity| {
-                                identity.as_ref().map(|(_, speakers)| speakers.clone()).unwrap_or_default()
-                            }))
-                            empty_label=Signal::derive(move || {
-                                if transcript_status.get().loading {
-                                    "Loading transcript…"
-                                } else if transcript_status.get().warning.is_some() {
-                                    "Transcript is unavailable. Use Retry loading transcript to try again."
-                                } else {
-                                    "No transcript yet. Segments appear after Stop while Whisper processes the audio."
-                                }
-                            })
-                        />
-                    </Show>
-                </section>
+                <nav aria-label="Meeting sections" class="flex flex-wrap gap-2 border-b border-longan-800 pb-2">
+                    <button type="button" class="bruhs-control min-h-control rounded-grape px-2 text-label text-blueberry-300 hover:bg-longan-800"
+                        on:click=move |_| super::record_focus::focus_record("meeting-detail-summary".into())>"Summary"</button>
+                    <button type="button" class="bruhs-control min-h-control rounded-grape px-2 text-label text-blueberry-300 hover:bg-longan-800"
+                        on:click=move |_| super::record_focus::focus_record("meeting-detail-transcript".into())>"Transcript"</button>
+                </nav>
 
                 // ── Summary ────────────────────────────────────────────────
                 {move || action_status.get().message.map(|message| view! {
@@ -160,9 +138,9 @@ pub fn MeetingDetailPage(meeting_id: String) -> impl IntoView {
                         </Show>
                     </section>
                 })}
-                <section>
-                    <div class="flex items-center justify-between mb-2">
-                        <div class="text-label-sm text-rambutan-400">"Summary"</div>
+                <section id="meeting-detail-summary" tabindex="-1" class="rounded-grape border border-longan-800 bg-longan-900/40 p-3">
+                    <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
+                        <h2 class="text-label text-rambutan-100">"Summary"</h2>
                         {move || current.get().map(|m| {
                                 view! {
                                     <div class="flex items-center gap-1">
@@ -223,7 +201,23 @@ pub fn MeetingDetailPage(meeting_id: String) -> impl IntoView {
                                                 <div class="text-label text-rambutan-500 mb-0.5">"Decisions"</div>
                                                 <ul role="list" class="space-y-0.5">
                                                     {s.decisions.into_iter().map(|d| {
-                                                        view! { <li class="text-label text-rambutan-300">{d}</li> }
+                                                        view! {
+                                                            <li class="flex flex-wrap items-baseline gap-2 text-label text-rambutan-300">
+                                                                {d.clone()}
+                                                                {move || segments.with(|all| {
+                                                                    let rows = all.get(&mid.get_value())?;
+                                                                    let (_, source) = TranscriptSegment::find_excerpt(rows, &d)?;
+                                                                    let target = format!("transcript-segment-{}", source.id);
+                                                                    let time = source.time_label();
+                                                                    let label = format!("Go to transcript at {time}");
+                                                                    Some(view! {
+                                                                        <button type="button" class="bruhs-control min-h-control-xs rounded-seed px-2 text-blueberry-300 hover:bg-longan-800"
+                                                                            aria-label=label
+                                                                            on:click=move |_| super::record_focus::focus_record(target.clone())>{time}</button>
+                                                                    })
+                                                                })}
+                                                            </li>
+                                                        }
                                                     }).collect_view()}
                                                 </ul>
                                             </div>
@@ -252,6 +246,37 @@ pub fn MeetingDetailPage(meeting_id: String) -> impl IntoView {
                             }.into_any(),
                         }
                     }}
+                </section>
+
+                // ── Transcript ──────────────────────────────────────────────
+                <section id="meeting-detail-transcript" tabindex="-1">
+                    <h2 class="mb-2 text-label text-rambutan-100">"Transcript"</h2>
+                    <Show when=move || transcript_status.get().loading>
+                        <p role="status" aria-label="Transcript loading" class="text-label-sm text-rambutan-400 mb-2">"Loading transcript… Saved content remains available."</p>
+                    </Show>
+                    {move || transcript_status.get().warning.map(|warning| view! {
+                        <section aria-label="Transcript recovery" class="rounded-grape bg-longan-900 p-3 mb-2 inset-ring inset-ring-longan-800 space-y-2">
+                            <p role="status" class="text-body-sm text-rambutan-300">{warning}</p>
+                            <button type="button" class="bruhs-control rounded-grape bg-longan-800 px-3 py-2 min-h-control-xs text-label-sm cursor-pointer disabled:opacity-40" disabled=move || transcript_status.get().loading on:click=move |_| transcript_sync.refresh(mid.get_value())>"Retry loading transcript"</button>
+                        </section>
+                    })}
+                    <Show when=move || transcript_identity.with(Option::is_some)>
+                        <transcript_view::TranscriptContents
+                            meeting_id=mid.get_value()
+                            speakers=Memo::new(move |_| transcript_identity.with(|identity| {
+                                identity.as_ref().map(|(_, speakers)| speakers.clone()).unwrap_or_default()
+                            }))
+                            empty_label=Signal::derive(move || {
+                                if transcript_status.get().loading {
+                                    "Loading transcript…"
+                                } else if transcript_status.get().warning.is_some() {
+                                    "Transcript is unavailable. Use Retry loading transcript to try again."
+                                } else {
+                                    "No transcript yet. Segments appear after Stop while Whisper processes the audio."
+                                }
+                            })
+                        />
+                    </Show>
                 </section>
 
                 <MeetingTasks meeting_id=mid.get_value() />

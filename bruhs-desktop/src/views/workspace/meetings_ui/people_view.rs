@@ -1985,9 +1985,9 @@ impl Workspace {
                             .debug_selector(|| "desktop-person-opt-out".into()),
                         )
                     })
-                    .child(self.render_person_aliases(&profile, cx))
                     .child(self.render_person_links(&profile, cx))
                     .child(self.render_relationship_panel(&id, window, cx))
+                    .child(self.render_person_aliases(&profile, cx))
                     .child(self.render_observations_by_kind(index, &profile.observations, cx)),
             );
         }
@@ -2428,6 +2428,27 @@ impl Workspace {
             .flex()
             .flex_col()
             .gap_3()
+            .when(!suggestions.is_empty(), |el| {
+                // Web: a blueberry note headed Suggested follow ups.
+                el.child(
+                    div()
+                        .debug_selector(|| "desktop-follow-ups".into())
+                        .rounded(px(8.0))
+                        .border_1()
+                        .border_color(theme::blueberry_500().opacity(0.2))
+                        .bg(theme::blueberry_500().opacity(0.08))
+                        .p(px(9.0))
+                        .flex()
+                        .flex_col()
+                        .gap_1()
+                        .child(label(
+                            copy::FOLLOW_UPS_HEADING.to_uppercase(),
+                            LABEL_SM_PX,
+                            theme::blueberry_300(),
+                        ))
+                        .children(suggestions),
+                )
+            })
             .when_some(draft_error, |el, message| {
                 el.child(
                     div()
@@ -2507,27 +2528,6 @@ impl Workspace {
                             .aria_label("Notes"),
                     ),
             )
-            .when(!suggestions.is_empty(), |el| {
-                // Web: a blueberry note headed Suggested follow ups.
-                el.child(
-                    div()
-                        .debug_selector(|| "desktop-follow-ups".into())
-                        .rounded(px(8.0))
-                        .border_1()
-                        .border_color(theme::blueberry_500().opacity(0.2))
-                        .bg(theme::blueberry_500().opacity(0.08))
-                        .p(px(9.0))
-                        .flex()
-                        .flex_col()
-                        .gap_1()
-                        .child(label(
-                            copy::FOLLOW_UPS_HEADING.to_uppercase(),
-                            LABEL_SM_PX,
-                            theme::blueberry_300(),
-                        ))
-                        .children(suggestions),
-                )
-            })
             .child(
                 // Web: the new item's kind, text and Add on a tinted card.
                 div()

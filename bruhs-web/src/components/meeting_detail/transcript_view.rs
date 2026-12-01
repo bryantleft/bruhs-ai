@@ -70,15 +70,16 @@ fn TranscriptSegmentLine(segment: ArcRwSignal<TranscriptSegment>) -> impl IntoVi
     let partial = segment.clone();
     let text = segment.clone();
     view! {
-        <div data-transcript-segment=id data-testid="meeting-transcript-segment"
+        <div id=format!("transcript-segment-{id}") tabindex="-1" data-transcript-segment=id data-testid="meeting-transcript-segment"
             class=move || partial.with(|segment| {
                 if segment.partial {
-                    "flex items-baseline text-body-sm text-rambutan-200 leading-snug opacity-50"
+                    "flex items-baseline gap-2 text-body-sm text-rambutan-200 leading-snug opacity-50"
                 } else {
-                    "flex items-baseline text-body-sm text-rambutan-200 leading-snug"
+                    "flex items-baseline gap-2 text-body-sm text-rambutan-200 leading-snug"
                 }
             })>
-            <span>{move || text.with(|segment| segment.text.clone())}</span>
+            <time class="w-10 shrink-0 tabular-nums text-label-sm text-rambutan-400">{let segment=segment.clone(); move || segment.with(TranscriptSegment::time_label)}</time>
+            <span class="min-w-0 break-words">{move || text.with(|segment| segment.text.clone())}</span>
             {move || segment.with(|segment| segment.speaker_confidence)
                 .filter(|&confidence| confidence < 0.85)
                 .map(|confidence| view! {

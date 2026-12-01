@@ -52,6 +52,9 @@ pub struct MeetingsSignal(pub ReadSignal<Vec<Meeting>>);
 pub struct SetMeetingsSignal(pub WriteSignal<Vec<Meeting>>);
 
 #[derive(Copy, Clone)]
+pub struct MeetingDockExpanded(pub RwSignal<bool>);
+
+#[derive(Copy, Clone)]
 pub struct LiveMeetingIdSignal(pub ReadSignal<Option<String>>);
 #[derive(Copy, Clone)]
 pub struct SetLiveMeetingIdSignal(pub WriteSignal<Option<String>>);
@@ -100,6 +103,7 @@ pub(super) fn provide() {
     )));
     provide_context(MeetingsSignal(meetings));
     provide_context(SetMeetingsSignal(set_meetings));
+    provide_context(MeetingDockExpanded(RwSignal::new(false)));
     provide_context(LiveMeetingIdSignal(live_meeting_id));
     provide_context(SetLiveMeetingIdSignal(set_live_meeting_id));
     provide_context(PeopleSignal(people));

@@ -115,7 +115,17 @@ pub fn MeetingsPage() -> impl IntoView {
 
     let targets = crate::auto_record::RecordingTargets::from_context();
     let capture = crate::auto_record::CaptureSettings::from_context();
+    let crate::state::LiveMeetingIdSignal(live_id) =
+        expect_context::<crate::state::LiveMeetingIdSignal>();
+    let crate::state::MeetingDockExpanded(dock_expanded) =
+        expect_context::<crate::state::MeetingDockExpanded>();
+    let live = Signal::derive(move || live_id.with(Option::is_some));
     let on_new_meeting = move |_: web_sys::MouseEvent| {
+        if live.get_untracked() {
+            dock_expanded.set(true);
+            super::record_focus::focus_record("meeting-dock-controls".into());
+            return;
+        }
         let now = js_sys::Date::now();
         let body = api::CreateMeetingBody {
             title: format!("Meeting at {}", format_started_at(now)),
@@ -139,8 +149,10 @@ pub fn MeetingsPage() -> impl IntoView {
             <crate::ui::PageHeader
                 title="Meetings"
                 subtitle=Signal::derive(move || {
-                    if capture_status.get().is_running() {
-                        "Capture daemon ready".to_string()
+                    if live.get() {
+                        "Recording in progress".to_string()
+                    } else if capture_status.get().is_running() {
+                        "Ready to record".to_string()
                     } else {
                         "Capture daemon not running".to_string()
                     }
@@ -151,9 +163,9 @@ pub fn MeetingsPage() -> impl IntoView {
                     size=ButtonSize::Small
                     on_click=on_new_meeting_cb
                     class="shrink-0 whitespace-nowrap"
-                    disabled=Signal::derive(move || !capture_status.get().is_running())
+                    disabled=Signal::derive(move || !live.get() && !capture_status.get().is_running())
                 >
-                    "Record"
+                    {move || if live.get() { "Open recording" } else { "Record" }}
                 </Button>
             </crate::ui::PageHeader>
 

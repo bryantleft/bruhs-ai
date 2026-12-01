@@ -171,6 +171,22 @@ impl Workspace {
             }
         })
     }
+    pub(super) fn reveal_transcript_row(
+        &self,
+        row: usize,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if let Some(view) = self.meeting_transcript_view.borrow().as_ref() {
+            view.list.scroll_to(ListOffset {
+                item_ix: row + 1,
+                offset_in_item: px(0.0),
+            });
+            view.header_focus.focus(window, cx);
+            cx.notify();
+        }
+    }
+
     pub(super) fn transcript_editor_is_at(&self, index: usize) -> bool {
         if index < LIVE_ROW_OFFSET {
             self.meeting_transcript_view
@@ -518,7 +534,14 @@ impl Workspace {
             .when(segment.partial, |el| {
                 el.opacity(if detail { 0.5 } else { 0.6 })
             })
-            .child(segment.text.clone());
+            .when(detail, |row| {
+                row.child(
+                    label(segment.time_label(), LABEL_SM_PX, theme::rambutan_400())
+                        .w(px(48.0))
+                        .flex_shrink_0(),
+                )
+            })
+            .child(div().min_w_0().child(segment.text.clone()));
         if detail {
             if let Some(confidence) = segment
                 .speaker_confidence

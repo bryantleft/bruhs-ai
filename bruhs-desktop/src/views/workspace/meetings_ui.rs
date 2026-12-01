@@ -321,7 +321,8 @@ impl Workspace {
             CaptureStatus::Running(running) => Some(running.system_audio_permission),
             CaptureStatus::NotRunning => None,
         };
-        let record_disabled = !running;
+        let live = hub.live_meeting().is_some();
+        let record_disabled = !running && !live;
         div()
             .id("desktop-meetings-page")
             .debug_selector(|| "desktop-meetings-page".to_string())
@@ -337,8 +338,10 @@ impl Workspace {
                 crate::views::page_header::page_header(
                     "Meetings",
                     Some(
-                        if running {
-                            "Capture daemon ready"
+                        if live {
+                            "Recording in progress"
+                        } else if running {
+                            "Ready to record"
                         } else {
                             "Capture daemon not running"
                         }
@@ -352,13 +355,17 @@ impl Workspace {
                         WebButtonSize::Small,
                         ButtonState::disabled_if(record_disabled),
                     )
-                    .aria_label("Record a meeting")
+                    .aria_label(if live { "Open recording" } else { "Record a meeting" })
                     .when(!record_disabled, |el| {
-                        el.on_click(cx.listener(|this, _ev, _window, cx| {
-                            this.meetings_hub.update(cx, |hub, cx| hub.record_now(cx));
+                        el.on_click(cx.listener(move |this, _ev, window, cx| {
+                            if live {
+                                this.open_meeting_dock(window, cx);
+                            } else {
+                                this.meetings_hub.update(cx, |hub, cx| hub.record_now(cx));
+                            }
                         }))
                     })
-                    .child("Record"),
+                    .child(if live { "Open recording" } else { "Record" }),
                 ),
             )
             .child(
@@ -923,13 +930,51 @@ impl Workspace {
                                 .child(
                                     label("Decisions", LABEL_PX, theme::rambutan_500()).mb(px(2.0)),
                                 )
-                                .child(
-                                    div().flex().flex_col().gap(px(2.0)).children(
-                                        s.decisions.iter().map(|d| {
-                                            label(d.clone(), LABEL_PX, theme::rambutan_300())
-                                        }),
-                                    ),
-                                ),
+                                .child(div().flex().flex_col().gap(px(2.0)).children(
+                                    s.decisions.iter().enumerate().map(|(index, decision)| {
+                                        let source =
+                                            hub.segments.get(meeting_id).and_then(|rows| {
+                                                bruhs_models::TranscriptSegment::find_excerpt(
+                                                    rows, decision,
+                                                )
+                                            });
+                                        div()
+                                            .flex()
+                                            .flex_wrap()
+                                            .gap_2()
+                                            .child(label(
+                                                decision.clone(),
+                                                LABEL_PX,
+                                                theme::rambutan_300(),
+                                            ))
+                                            .when_some(source, |row, (position, segment)| {
+                                                let time = segment.time_label();
+                                                row.child(
+                                                    web_button(
+                                                        ("meeting-decision-source", index),
+                                                        WebButtonVariant::Ghost,
+                                                        WebButtonSize::Small,
+                                                        ButtonState::Enabled,
+                                                    )
+                                                    .aria_label(format!(
+                                                        "Go to transcript at {time}"
+                                                    ))
+                                                    .child(time)
+                                                    .map(|el| {
+                                                        bruhs_ui::press::on_press_view(
+                                                            el,
+                                                            cx,
+                                                            move |this, window, cx| {
+                                                                this.reveal_transcript_row(
+                                                                    position, window, cx,
+                                                                );
+                                                            },
+                                                        )
+                                                    }),
+                                                )
+                                            })
+                                    }),
+                                )),
                         );
                     }
                     if !s.topics.is_empty() {

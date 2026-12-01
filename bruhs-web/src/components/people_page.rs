@@ -476,9 +476,9 @@ fn PersonCard(person_id: String, directory: Memo<Directory>, cards: CardState) -
                             "Observation tracking is off. Summaries add no observations about this person, and agents cannot read the saved ones."
                         </p>
                     </Show>
-                    <profile::AliasesPanel person_id=id.get_value() />
                     <profile::LinkedRecords person_id=id.get_value() />
                     <relationship::RelationshipPanel person_id=id.get_value() />
+                    <profile::AliasesPanel person_id=id.get_value() />
                     {move || view! { <ObservationsByKind observations=observations.get() /> }}
                 </div>
             </Show>
