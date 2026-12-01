@@ -101,51 +101,7 @@ impl Workspace {
     }
 
     pub(super) fn labs_rows(&self, cx: &Context<'_, Self>) -> Vec<AnyElement> {
-        let folder = self.settings_row(
-            "labs-sidebar-folders",
-            "Boring sidebar (group by project)",
-            "Group active threads into project folders.",
-            settings_ui::switch(
-                "labs-enable-folders",
-                self.labs_sidebar.enabled,
-                false,
-                "Group sidebar by project",
-                cx,
-                |this, _, cx| {
-                    this.labs_sidebar.enabled = !this.labs_sidebar.enabled;
-                    this.persist_and_notify(cx);
-                },
-            ),
-        );
-        let mut folder = div().child(folder);
-        if self.labs_sidebar.enabled {
-            let nested = self.settings_row(
-                "labs-sidebar-two-lines",
-                "Two-line folder rows",
-                "Show branch, pull request and agent below the thread title.",
-                settings_ui::switch(
-                    "labs-enable-two-lines",
-                    self.labs_sidebar.two_lines,
-                    false,
-                    "Two-line folder rows",
-                    cx,
-                    |this, _, cx| {
-                        this.labs_sidebar.two_lines = !this.labs_sidebar.two_lines;
-                        this.persist_and_notify(cx);
-                    },
-                ),
-            );
-            folder = folder.child(
-                div()
-                    .ml_4()
-                    .mb_2()
-                    .border_l_2()
-                    .border_color(theme::longan_800())
-                    .child(nested),
-            );
-        }
-        let mut rows = vec![folder.into_any_element()];
-        rows.push(self.settings_row(
+        let mut rows = vec![self.settings_row(
             "labs-guest-links",
             "Guest links",
             "Share a thread with a guest who watches it live in a browser and sends messages you approve. Turning it off stops new guest links.",
@@ -161,7 +117,7 @@ impl Workspace {
                     this.persist_and_notify(cx);
                 },
             ),
-        ));
+        )];
         rows.push(self.settings_row(
             "labs-linked-environments",
             "Linked environments",
@@ -242,9 +198,34 @@ mod tests {
         cx: &mut gpui::TestAppContext,
     ) {
         let (workspace, cx, _, _) = super::super::tests::thread_menu_workspace(cx);
+        for (option, folders, details, working) in [
+            ("desktop-sidebar-view-option-list", false, false, false),
+            ("desktop-sidebar-view-option-folders", true, false, false),
+            ("desktop-sidebar-view-option-working", false, false, true),
+            (
+                "desktop-sidebar-view-option-detailed-folders",
+                true,
+                true,
+                true,
+            ),
+        ] {
+            let trigger = cx
+                .debug_bounds("desktop-sidebar-view")
+                .expect("sidebar view picker");
+            cx.simulate_click(trigger.center(), gpui::Modifiers::default());
+            cx.run_until_parked();
+            let choice = cx.debug_bounds(option).expect("view option");
+            cx.simulate_click(choice.center(), gpui::Modifiers::default());
+            cx.run_until_parked();
+            workspace.read_with(cx, |w, cx| {
+                let saved = w.snapshot(cx);
+                assert_eq!(saved.labs_sidebar.enabled, folders);
+                assert_eq!(saved.labs_sidebar.two_lines, details);
+                assert_eq!(saved.sidebar_working_section, Some(working));
+                assert!(!w.sidebar_view_menu_open);
+            });
+        }
         workspace.update_in(cx, |w, window, cx| {
-            w.labs_sidebar.enabled = true;
-            w.labs_sidebar.two_lines = true;
             let t = Workspace::create_thread_with_title(
                 "Alpha".into(),
                 "/other/alpha".into(),

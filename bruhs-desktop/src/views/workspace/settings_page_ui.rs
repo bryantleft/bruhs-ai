@@ -1391,10 +1391,6 @@ impl Workspace {
                 | "desktop-settings-row-in-app-notifications"
                 | "desktop-settings-row-project-grouping"
                 | "desktop-settings-row-project-order"
-                | "desktop-settings-row-working-section"
-                | "desktop-settings-row-confirm-unpin"
-                | "desktop-settings-row-confirm-archive"
-                | "desktop-settings-row-confirm-delete"
                 | "settings-row-quit-shortcut"
                 | "desktop-settings-row-language"
                 | "desktop-settings-row-clock"
@@ -2964,8 +2960,8 @@ impl Workspace {
         if self.project_list.grouping.mode != Default::default() {
             changed.push("Project grouping");
         }
-        if !self.sidebar_working_section {
-            changed.push("Working section");
+        if !self.sidebar_working_section || self.labs_sidebar.enabled {
+            changed.push("Sidebar view");
         }
         if self.editor_id != bruhs_models::logic::editor::DEFAULT_EDITOR_ID {
             changed.push("External editor");
@@ -3051,6 +3047,8 @@ impl Workspace {
                     this.stamp_run_prefs_on_threads(cx);
                     this.thread_notifications = Default::default();
                     this.sidebar_working_section = true;
+                    this.labs_sidebar.enabled = false;
+                    this.labs_sidebar.two_lines = false;
                     this.project_list.grouping.mode = Default::default();
                     this.editor_id = bruhs_models::logic::editor::DEFAULT_EDITOR_ID.to_string();
                     if !this.updates.read(cx).enabled {
@@ -3068,25 +3066,8 @@ impl Workspace {
     }
 
     pub(super) fn render_settings_sidebar_rows(&self, cx: &Context<'_, Self>) -> Vec<AnyElement> {
-        let toggle = settings_ui::switch(
-            "desktop-settings-working-section",
-            self.sidebar_working_section && !self.labs_sidebar.enabled,
-            self.labs_sidebar.enabled,
-            self.ui_language().text("Working section"),
-            cx,
-            |this, _window, cx| {
-                this.sidebar_working_section = !this.sidebar_working_section;
-                this.persist_and_notify(cx);
-            },
-        );
         let mut rows = vec![self.project_grouping_row(cx)];
         rows.extend(self.render_project_order_rows(cx));
-        rows.push(self.settings_row(
-            "desktop-settings-row-working-section",
-            "Working section",
-            if self.labs_sidebar.enabled {"Project folders are enabled in Labs. Working threads appear in their project folder."} else {"Group working threads in the sidebar."},
-            toggle,
-        ));
         rows
     }
 
