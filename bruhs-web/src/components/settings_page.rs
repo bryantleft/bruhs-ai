@@ -109,6 +109,34 @@ pub fn section_matches_query(id: &str, label: &str, query: &str) -> bool {
             .contains(&needle)
 }
 
+/// Match visible setting captions as well as section names.
+fn matching_setting(section_id: &str, query: &str) -> Option<web_sys::Element> {
+    let query = query.trim().to_lowercase();
+    if query.is_empty() {
+        return None;
+    }
+    let section = document().get_element_by_id(section_id)?;
+    let titles = section
+        .query_selector_all("[data-setting-title], h3, label, button[aria-label], input[aria-label], select[aria-label]")
+        .ok()?;
+    (0..titles.length())
+        .filter_map(|index| titles.item(index)?.dyn_into::<web_sys::Element>().ok())
+        .find(|title| {
+            title.get_bounding_client_rect().height() > 0.0
+                && title
+                    .text_content()
+                    .is_some_and(|text| text.trim().to_lowercase().contains(&query))
+                || (title.get_bounding_client_rect().height() > 0.0
+                    && title
+                        .get_attribute("aria-label")
+                        .is_some_and(|label| label.trim().to_lowercase().contains(&query)))
+        })
+}
+
+fn settings_match(section_id: &str, label: &str, query: &str) -> bool {
+    section_matches_query(section_id, label, query) || matching_setting(section_id, query).is_some()
+}
+
 /// Which section owns the viewport: the last one whose top is above the
 /// fold line (`top` values are relative to the scroll container's top).
 pub fn active_section(tops: &[(String, f64)], fold_px: f64) -> Option<String> {
@@ -159,7 +187,7 @@ pub fn SettingsRow(
             if disabled.get() { "opacity-60" } else { "" }
         )>
             <div class="min-w-0 sm:max-w-[60%]">
-                <h3 class="text-label text-rambutan-100">{title}</h3>
+                <h3 data-setting-title="" tabindex="-1" class="text-label text-rambutan-100">{title}</h3>
                 {(!description.is_empty()).then(|| view! {
                     <p class="mt-1 text-label-sm leading-relaxed text-rambutan-500">{description}</p>
                 })}
@@ -714,6 +742,27 @@ pub fn SettingsPage() -> impl IntoView {
             }
         }
     };
+    let reveal_match = move |id: &'static str| {
+        let query = nav_query.get_untracked();
+        if let Some(title) = matching_setting(id, &query) {
+            set_current.set(id.to_string());
+            if let Some(element) = title.dyn_ref::<web_sys::HtmlElement>() {
+                let _ = element.focus();
+            }
+            title.scroll_into_view();
+        } else {
+            jump(id);
+        }
+    };
+    let reveal_first_match = move || {
+        let query = nav_query.get_untracked();
+        if let Some((id, _, _)) = SECTIONS
+            .iter()
+            .find(|(id, _, label)| settings_match(id, label, &query))
+        {
+            reveal_match(id);
+        }
+    };
     // The sidebar's update button opens Settings at Updates.
     let updates = crate::updates::Updates::get();
     Effect::new(move |_| {
@@ -776,7 +825,7 @@ pub fn SettingsPage() -> impl IntoView {
         let visible: Vec<usize> = SECTIONS
             .iter()
             .enumerate()
-            .filter(|(_, (id, _, label))| section_matches_query(id, label, &query))
+            .filter(|(_, (id, _, label))| settings_match(id, label, &query))
             .map(|(i, _)| i)
             .collect();
         let Some(pos) = visible.iter().position(|&i| i == index) else {
@@ -825,6 +874,17 @@ pub fn SettingsPage() -> impl IntoView {
                     <Icon name="x" size=16 />
                 </button>
             </header>
+            <div class="flex flex-col gap-1 border-b border-longan-800/60 px-4 pb-2 md:hidden">
+                <form class="flex gap-2" role="search" on:submit=move |event| { event.prevent_default(); reveal_first_match(); }>
+                    <input type="search" aria-label="Search settings" placeholder="Search settings…"
+                        class="bruhs-control min-h-control min-w-0 flex-1 rounded-grape bg-longan-900 px-2 text-label text-rambutan-100"
+                        prop:value=move || nav_query.get() on:input=move |event| nav_query.set(event_target_value(&event)) />
+                    <button type="submit" class="bruhs-control min-h-control rounded-grape bg-longan-800 px-2 text-label">"Go"</button>
+                </form>
+                <Show when=move || !nav_query.get().trim().is_empty() && !SECTIONS.iter().any(|(id, _, label)| settings_match(id, label, &nav_query.get()))>
+                    <p role="status" class="text-label-sm text-rambutan-400">"No matching settings"</p>
+                </Show>
+            </div>
             <div class="flex items-center gap-2 border-b border-longan-800/60 bg-longan-950 px-4 py-2 md:hidden">
                 <span class="shrink-0 text-[11px] font-medium uppercase tracking-wider text-rambutan-500">
                     "Section"
@@ -867,8 +927,8 @@ pub fn SettingsPage() -> impl IntoView {
                         <input
                             id="settings-nav-filter"
                             type="text"
-                            aria-label="Filter settings sections"
-                            placeholder="Filter settings..."
+                            aria-label="Search settings"
+                            placeholder="Search settings…"
                             class="h-8 w-full rounded-grape bg-longan-900 pl-7 pr-7 text-label-sm text-rambutan-100 placeholder:text-rambutan-500 inset-ring inset-ring-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-persimmon-400"
                             prop:value=move || nav_query.get()
                             on:input=move |ev| nav_query.set(event_target_value(&ev))
@@ -884,9 +944,9 @@ pub fn SettingsPage() -> impl IntoView {
                                     let query = nav_query.get_untracked();
                                     if let Some((id, _, _)) = SECTIONS
                                         .iter()
-                                        .find(|(id, _, label)| section_matches_query(id, label, &query))
+                                        .find(|(id, _, label)| settings_match(id, label, &query))
                                     {
-                                        jump(id);
+                                        reveal_match(id);
                                         ev.prevent_default();
                                     }
                                 }
@@ -909,7 +969,7 @@ pub fn SettingsPage() -> impl IntoView {
                         let mut seen_groups: Vec<&'static str> = Vec::new();
                         let mut rendered = Vec::new();
                         for (index, &(id, icon, label)) in SECTIONS.iter().enumerate() {
-                            if !section_matches_query(id, label, &query) {
+                            if !settings_match(id, label, &query) {
                                 continue;
                             }
                             let group = section_group_name(id);
@@ -944,7 +1004,7 @@ pub fn SettingsPage() -> impl IntoView {
                                                 "text-rambutan-400 hover:bg-longan-800/40 hover:text-rambutan-100"
                                             }
                                         )
-                                        on:click=move |_| jump(id)
+                                        on:click=move |_| reveal_match(id)
                                         on:keydown=move |event| move_section_focus(event, index)
                                     >
                                         <Icon name=icon size=16 class="shrink-0 text-rambutan-500" />
@@ -957,7 +1017,7 @@ pub fn SettingsPage() -> impl IntoView {
                         if rendered.is_empty() {
                             view! {
                                 <p role="status" class="px-2 py-3 text-label-sm text-rambutan-500">
-                                    "No matching sections"
+                                    "No matching settings"
                                 </p>
                             }
                             .into_any()
