@@ -4,35 +4,17 @@
 //! while sharing calendar math, month navigation, and keyboard focus geometry.
 
 use crate::icons;
-use crate::press::on_press;
+use crate::press::{focus_ring, on_press};
 use crate::theme;
+use crate::theme::label_text as label;
 use crate::zoom::px;
 use bruhs_models::time::days_in_month;
 use gpui::prelude::*;
-use gpui::{
-    div, relative, svg, AnyElement, App, Div, FocusHandle, FontWeight, Hsla, Role, SharedString,
-    StyleRefinement, Window,
-};
+use gpui::{div, svg, AnyElement, App, FocusHandle, FontWeight, Role, SharedString, Window};
 use std::rc::Rc;
 
-/// Full English month names indexed `0..12`.
-pub const MONTHS: [&str; 12] = [
-    "January",
-    "February",
-    "March",
-    "April",
-    "May",
-    "June",
-    "July",
-    "August",
-    "September",
-    "October",
-    "November",
-    "December",
-];
-
-/// Two-letter Sunday-first weekday headings.
-pub const WEEKDAYS: [&str; 7] = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
+use bruhs_models::calendar::picker::{self, month_grid};
+pub use bruhs_models::calendar::picker::{first_weekday, step_month, MONTHS, WEEKDAYS};
 
 const CELL_PX: f32 = theme::APP_COMPACT_CONTROL_HEIGHT_PX;
 const GRID_GAP_PX: f32 = 2.0;
@@ -46,63 +28,12 @@ pub type StepMonthHandler = Rc<dyn Fn(i32, &mut Window, &mut App)>;
 /// Callback invoked when the user picks a calendar date `(year, month, day)`.
 pub type PickDateHandler = Rc<dyn Fn((i32, u32, u32), &mut Window, &mut App)>;
 
-/// Days since `1970-01-01` in the proleptic Gregorian calendar (Howard Hinnant).
-fn days_from_civil(year: i32, month: u32, day: u32) -> i64 {
-    let y = i64::from(year) - i64::from(month <= 2);
-    let era = y.div_euclid(400);
-    let yoe = y - era * 400;
-    let m = i64::from(month);
-    let d = i64::from(day);
-    let doy = (153 * (m + if m > 2 { -3 } else { 9 }) + 2) / 5 + d - 1;
-    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    era * 146_097 + doe - 719_468
-}
-
-/// Inverse of [`days_from_civil`]: civil `(year, month, day)` from days since `1970-01-01`.
-fn civil_from_days(days: i64) -> Option<(i32, u32, u32)> {
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z - era * 146_097;
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let y = yoe + era * 400;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let d = doy - (153 * mp + 2) / 5 + 1;
-    let m = mp + if mp < 10 { 3 } else { -9 };
-    let year = i32::try_from(y + i64::from(m <= 2)).ok()?;
-    let month = u32::try_from(m).ok()?;
-    let day = u32::try_from(d).ok()?;
-    Some((year, month, day))
-}
-
-/// Parse `YYYY-MM-DD` into `(year, month, day)`.
+/// Parse a date from a native picker field, accepting surrounding whitespace.
 pub fn parse_iso_date(s: &str) -> Option<(i32, u32, u32)> {
-    let mut parts = s.trim().split('-');
-    let y = parts.next()?.parse::<i32>().ok()?;
-    let m = parts.next()?.parse::<u32>().ok()?;
-    let d = parts.next()?.parse::<u32>().ok()?;
-    ((1..=12).contains(&m) && (1..=31).contains(&d)).then_some((y, m, d))
+    picker::parse_iso_date(s.trim())
 }
 
-/// Parse `YYYY-MM-DDTHH:MM[:SS]` into `(year, month, day, hour, minute)`.
-pub fn parse_iso_datetime(s: &str) -> Option<(i32, u32, u32, u32, u32)> {
-    let (date, time) = s.trim().split_once('T')?;
-    let (y, m, d) = parse_iso_date(date)?;
-    let (h, mi) = time.split_once(':')?;
-    let mi = mi.split(':').next()?;
-    let h = h.parse::<u32>().ok().filter(|h| *h < 24)?;
-    let mi = mi.parse::<u32>().ok().filter(|x| *x < 60)?;
-    Some((y, m, d, h, mi))
-}
-
-/// Weekday (`0 = Sunday ..= 6 = Saturday`) of the 1st of `(year, month)`.
-pub fn first_weekday(year: i32, month: u32) -> u32 {
-    if !(1..=12).contains(&month) {
-        return 0;
-    }
-    // 1970-01-01 was a Thursday (index 4).
-    u32::try_from((days_from_civil(year, month, 1) + 4).rem_euclid(7)).unwrap_or(0)
-}
+pub use picker::parse_trimmed_iso_datetime as parse_iso_datetime;
 
 /// Trigger button label for an ISO date or date-time field, or its placeholder.
 pub fn trigger_label(with_time: bool, value: &str) -> String {
@@ -116,28 +47,6 @@ pub fn trigger_label(with_time: bool, value: &str) -> String {
     } else {
         value.trim().to_string()
     }
-}
-
-/// Month after stepping `delta` (`±1`) from `(year, month)`.
-pub fn step_month(year: i32, month: u32, delta: i32) -> (i32, u32) {
-    let index = year * 12 + (i32::try_from(month).unwrap_or(1) - 1) + delta;
-    (index.div_euclid(12), (index.rem_euclid(12) + 1) as u32)
-}
-
-fn focus_ring(style: StyleRefinement) -> StyleRefinement {
-    style.border_color(theme::persimmon_400())
-}
-
-fn label(text: impl Into<SharedString>, size: f32, color: Hsla) -> Div {
-    div()
-        .when(size <= 12.0, |el| {
-            el.font_family(theme::UI_SMALL_FONT_FAMILY)
-        })
-        .text_size(px(size))
-        .font_weight(FontWeight::MEDIUM)
-        .line_height(relative(1.5))
-        .text_color(color)
-        .child(text.into())
 }
 
 /// Shared month calendar grid with previous/next navigation and selectable days.
@@ -200,27 +109,8 @@ impl RenderOnce for MonthGrid {
             on_pick,
         } = self;
 
-        let lead = first_weekday(year, month) as usize;
         let total = days_in_month(year, month).unwrap_or(30);
-        let slots = if navigation.is_some() {
-            42
-        } else {
-            (lead + total as usize).div_ceil(7) * 7
-        };
-        let first_days = (1..=12)
-            .contains(&month)
-            .then(|| days_from_civil(year, month, 1));
-        let cells: Vec<Option<(i32, u32, u32)>> = (0..slots)
-            .map(|i| {
-                let offset = i64::try_from(i).ok()? - i64::try_from(lead).ok()?;
-                let date = civil_from_days(first_days? + offset)?;
-                if navigation.is_some() {
-                    (1..=9999).contains(&date.0).then_some(date)
-                } else {
-                    (date.1 == month).then_some(date)
-                }
-            })
-            .collect();
+        let cells = month_grid(year, month, navigation.is_some());
 
         let (day_focus, title) = match navigation {
             Some((focus, title)) => (Some(focus), title),

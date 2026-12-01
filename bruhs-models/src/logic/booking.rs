@@ -2,7 +2,7 @@
 //! desktop: which times to offer, how a time reads, and the local event a
 //! booking writes. Moved from the web crate's `booking_page.rs`.
 
-use crate::calendar::zone::wall_clock_ms;
+use crate::calendar::{picker::civil_from_days, zone::wall_clock_ms};
 use crate::{CalendarEvent, EpochMs, EventSource, SchedulingLink, SchedulingPreferences};
 
 const MINUTE_MS: i64 = 60_000;
@@ -156,30 +156,6 @@ pub fn booking_event(
 /// The status after a booking is saved.
 pub fn booking_confirmation(label: &str) -> String {
     format!("Booked for {label}. It is saved on your calendar.")
-}
-
-/// `(year, month 1..=12, day 1..=31)` of `days` since 1970-01-01 (the
-/// proleptic Gregorian calendar).
-fn civil_from_days(days: i64) -> (i64, u32, u32) {
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let day_of_era = z.rem_euclid(146_097);
-    let year_of_era =
-        (day_of_era - day_of_era / 1_460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
-    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
-    let month_from_march = (5 * day_of_year + 2) / 153;
-    let day = day_of_year - (153 * month_from_march + 2) / 5 + 1;
-    let month = if month_from_march < 10 {
-        month_from_march + 3
-    } else {
-        month_from_march - 9
-    };
-    let year = year_of_era + era * 400 + i64::from(month <= 2);
-    (
-        year,
-        u32::try_from(month).unwrap_or(1),
-        u32::try_from(day).unwrap_or(1),
-    )
 }
 
 #[cfg(test)]

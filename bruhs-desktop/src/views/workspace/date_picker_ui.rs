@@ -11,6 +11,8 @@ pub use bruhs_ui::date_picker::{
     parse_iso_date, parse_iso_datetime, step_month, trigger_label, MONTHS,
 };
 use bruhs_ui::input::{Input, InputEvent, InputState};
+use bruhs_ui::press::focus_ring;
+use bruhs_ui::theme::label_text as label;
 use bruhs_ui::tooltip::Tooltip;
 use bruhs_ui::zoom::px;
 use chrono::{Datelike, Local, NaiveDate};
@@ -83,23 +85,6 @@ pub(super) struct DatePickerOpen {
     pub target: DatePickerTarget,
     pub year: i32,
     pub month: u32,
-}
-
-fn focus_ring(style: StyleRefinement) -> StyleRefinement {
-    style.border_color(theme::persimmon_400())
-}
-
-fn label(text: impl Into<SharedString>, size: f32, color: Hsla) -> Div {
-    div()
-        // Web `text-label-sm` is tracked .025em; the wider Argon instance matches it.
-        .when(size <= 12.0, |el| {
-            el.font_family(theme::UI_SMALL_FONT_FAMILY)
-        })
-        .text_size(px(size))
-        .font_weight(FontWeight::MEDIUM)
-        .line_height(relative(1.5))
-        .text_color(color)
-        .child(text.into())
 }
 
 /// The shared month navigator. A supplied focus handle makes the current day

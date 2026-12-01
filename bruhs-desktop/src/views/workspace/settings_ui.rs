@@ -9,11 +9,13 @@ use bruhs_models::num::{ToFloatLossy, ToIntSaturating};
 use bruhs_models::{Calendar, GoogleCalendarSyncState, WhisperModel};
 use bruhs_ui::checkbox::Checkbox;
 use bruhs_ui::input::Input;
+use bruhs_ui::press::focus_ring;
 #[cfg(test)]
 pub use bruhs_ui::slider::slider_fraction;
 use bruhs_ui::slider::Slider;
 pub use bruhs_ui::slider::{format_value, slider_value_at, snap};
 use bruhs_ui::stepper::Stepper;
+use bruhs_ui::theme::label_text;
 use bruhs_ui::zoom::px;
 use gpui::prelude::*;
 use gpui::*;
@@ -162,23 +164,6 @@ impl SettingsSlider {
             Self::LinkThreshold => "Linking threshold",
         }
     }
-}
-
-fn focus_ring(style: StyleRefinement) -> StyleRefinement {
-    style.border_color(theme::persimmon_400())
-}
-
-fn label_text(text: impl Into<SharedString>, size: f32, color: Hsla) -> Div {
-    div()
-        // Web `text-label-sm` is tracked .025em; the wider Argon instance matches it.
-        .when(size <= 12.0, |el| {
-            el.font_family(theme::UI_SMALL_FONT_FAMILY)
-        })
-        .text_size(px(size))
-        .font_weight(FontWeight::MEDIUM)
-        .line_height(relative(1.5))
-        .text_color(color)
-        .child(text.into())
 }
 
 fn code_text(text: impl Into<SharedString>, size: f32, color: Hsla) -> Div {

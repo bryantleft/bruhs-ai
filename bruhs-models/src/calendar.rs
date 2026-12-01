@@ -9,6 +9,7 @@
 use crate::num::{ToFloatLossy, ToIntSaturating};
 use std::{cmp::Reverse, collections::BinaryHeap};
 
+pub mod picker;
 pub mod zone;
 
 /// Default pixels per hour row in the timegrid. Both surfaces start here;
