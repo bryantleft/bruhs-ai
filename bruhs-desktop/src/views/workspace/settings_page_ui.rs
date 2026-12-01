@@ -411,6 +411,7 @@ pub(super) struct SettingsReveal {
 #[derive(IntoElement)]
 struct SettingsRow {
     force_stacked: bool,
+    title_mark: Option<AnyElement>,
     custom_label: Option<AnyElement>,
     reveal: Option<SettingsReveal>,
     selector: SharedString,
@@ -487,9 +488,10 @@ impl RenderOnce for SettingsRow {
                             .font_weight(FontWeight::MEDIUM)
                             .line_height(px(20.0))
                             .theme_foreground("text", theme::rambutan_100(), cx)
-                            .when(self.reset.is_some(), |title| {
+                            .when(self.title_mark.is_some() || self.reset.is_some(), |title| {
                                 title.flex().items_center().gap_1()
                             })
+                            .children(self.title_mark)
                             .child(self.title)
                             .children(self.reset),
                     )
@@ -1350,11 +1352,13 @@ impl Workspace {
         &self,
         selector: &'static str,
         title: &str,
+        title_mark: AnyElement,
         description: SharedString,
         control: AnyElement,
     ) -> AnyElement {
         let mut row = self.searchable_settings_row(selector, title.to_owned().into(), description);
         row.force_stacked = true;
+        row.title_mark = Some(title_mark);
         row.control = Some(control);
         row.into_any_element()
     }
@@ -1430,6 +1434,7 @@ impl Workspace {
             .map(SharedString::from)
             .unwrap_or(description);
         SettingsRow {
+            title_mark: None,
             force_stacked: false,
             reveal: self
                 .settings_search_anchor

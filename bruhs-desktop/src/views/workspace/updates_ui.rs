@@ -31,6 +31,7 @@ pub(super) enum UpdateRow<'a> {
 }
 
 const RESTART_CONFIRM_LABEL: &str = "Restart to update";
+const UPDATE_PROVIDER_LIST_RADIUS_PX: f32 = 8.0;
 
 /// Background download and restart state for a packaged build.
 #[derive(Clone, Debug, PartialEq)]
@@ -1229,7 +1230,15 @@ impl Workspace {
         let skipped_count = skipped.len();
         let rows = providers
             .iter()
-            .map(|p| confirm_cli_provider_row(p, expanded_commands.contains(&p.provider), cx))
+            .enumerate()
+            .map(|(index, provider)| {
+                confirm_cli_provider_row(
+                    provider,
+                    expanded_commands.contains(&provider.provider),
+                    index + 1 == provider_count,
+                    cx,
+                )
+            })
             .chain(registry.iter().map(|r| {
                 let detail = updates
                     .registry_errors
@@ -1287,22 +1296,25 @@ impl Workspace {
                     cx,
                 ))
             })
-            .when(provider_count > 0 && show_details, |el| {
+            .when(show_details, |el| {
                 el.child(
                     div()
                         .debug_selector(|| "desktop-update-confirm-providers".into())
                         .flex()
                         .flex_col()
-                        .rounded(px(8.0))
+                        .rounded(px(UPDATE_PROVIDER_LIST_RADIUS_PX))
                         .overflow_hidden()
                         .bg(theme::longan_900())
                         .border_1()
                         .border_color(theme::ring_card())
-                        .children(rows.enumerate().map(|(index, row)| {
-                            row.when(index > 0, |row| {
-                                row.border_t_1().border_color(theme::ring_card())
-                            })
-                        })),
+                        .child(
+                            div()
+                                .debug_selector(|| "desktop-update-confirm-app".into())
+                                .children(self.render_app_update_row(UpdateRow::Confirmation, cx)),
+                        )
+                        .children(
+                            rows.map(|row| row.border_t_1().border_color(theme::ring_card())),
+                        ),
                 )
             })
             .when(skipped_count > 0, |el| {
@@ -1317,18 +1329,6 @@ impl Workspace {
                                 .into_iter()
                                 .map(|(p, why)| meta(format!("{}, {why}", provider_cli_label(p)))),
                         ),
-                )
-            })
-            .when(show_details, |el| {
-                el.child(
-                    div()
-                        .debug_selector(|| "desktop-update-confirm-app".into())
-                        .when(provider_count > 0 || combined_dialog, |el| {
-                            el.pt(px(10.0))
-                                .border_t_1()
-                                .border_color(theme::ring_card())
-                        })
-                        .children(self.render_app_update_row(UpdateRow::Confirmation, cx)),
                 )
             });
         let machine_title = combined
@@ -2257,6 +2257,11 @@ impl Workspace {
         } else {
             control
         };
+        let brand = || {
+            gpui::img(assets::BRAND_LOGO_PATH)
+                .size(px(theme::ICON_PX))
+                .flex_none()
+        };
         let row = match location {
             UpdateRow::Confirmation
                 if matches!(install, AppInstall::Idle)
@@ -2272,18 +2277,44 @@ impl Workspace {
                         |release| format!("Bruhs v{}", release.current_version),
                     );
                 div()
+                    .px(px(12.0))
+                    .py(px(9.0))
                     .flex()
                     .flex_wrap()
                     .items_center()
                     .justify_between()
                     .gap(px(8.0))
-                    .child(meta(label).text_color(theme::rambutan_300()))
-                    .child(control)
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(8.0))
+                            .text_size(px(SETTINGS_ROW_TITLE_TEXT_SIZE_PX))
+                            .text_color(theme::rambutan_100())
+                            .child(brand())
+                            .child(label),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(4.0))
+                            .child(icon_svg(
+                                assets::CHECK_ICON_PATH,
+                                theme::ICON_XS_PX,
+                                theme::pandan_400(),
+                            ))
+                            .child(meta("Up to date")),
+                    )
                     .into_any_element()
             }
-            UpdateRow::Confirmation => {
-                self.stacked_settings_row("desktop-settings-row-update-app", "bruhs", line, control)
-            }
+            UpdateRow::Confirmation => self.stacked_settings_row(
+                "desktop-settings-row-update-app",
+                "Bruhs",
+                brand().into_any_element(),
+                line,
+                control,
+            ),
             UpdateRow::Settings => {
                 self.settings_row("desktop-settings-row-update-app", "bruhs", line, control)
             }
@@ -2502,6 +2533,7 @@ fn confirm_details_toggle(
 fn confirm_cli_provider_row(
     update: &ProviderUpdate,
     expanded: bool,
+    last: bool,
     cx: &Context<'_, Workspace>,
 ) -> Div {
     let provider = update.provider;
@@ -2526,13 +2558,15 @@ fn confirm_cli_provider_row(
     let Some(command) = update.command_line() else {
         return div().child(header.px(px(12.0)).py(px(9.0)));
     };
+    // The header fits inside the list's 1px border at its outer corners.
+    let inner_radius = px(UPDATE_PROVIDER_LIST_RADIUS_PX) - gpui::px(1.0);
     let toggle = focusable_control(
         div()
             .id(SharedString::from(format!("update-confirm-provider-{id}")))
             .debug_selector(move || format!("desktop-update-confirm-provider-{id}"))
             .px(px(11.0))
             .py(px(8.0))
-            .rounded(px(6.0))
+            .when(last && !expanded, |el| el.rounded_b(inner_radius))
             .hover(|style| style.bg(theme::longan_800()))
             .child(
                 header.child(
@@ -2574,7 +2608,7 @@ fn confirm_cli_provider_row(
                     .debug_selector(move || format!("desktop-update-confirm-command-{id}"))
                     .pl(px(36.0))
                     .pr(px(12.0))
-                    .pb(px(9.0))
+                    .py(px(8.0))
                     .font_family(
                         crate::theme::FontFace::Code.with_default(SETTINGS_CODE_FONT_FAMILY),
                     )

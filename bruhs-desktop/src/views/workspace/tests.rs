@@ -8013,6 +8013,35 @@ fn desktop_update_pills_dialog_and_settings_should_match_web(cx: &mut gpui::Test
         });
         cx.run_until_parked();
     };
+    let assert_hover_corners = |cx: &mut gpui::VisualTestContext, selector, top, bottom| {
+        hover_debug_selector(cx, selector);
+        cx.run_until_parked();
+        let row = rendered_bounds(cx, selector);
+        cx.update(|window, _| {
+            let scale = window.scale_factor();
+            let row = row.scale(scale);
+            let hover = window
+                .painted_quads()
+                .into_iter()
+                .find(|quad| {
+                    quad.bounds.contains(&row.center())
+                        && (quad.bounds.size.height - row.size.height).as_f32().abs() <= 1.0
+                        && quad.background == theme::longan_800().into()
+                })
+                .unwrap_or_else(|| panic!("{selector} should paint a hover background"));
+            let top = gpui::px(top).scale(scale);
+            let bottom = gpui::px(bottom).scale(scale);
+            assert_eq!(
+                hover.corner_radii,
+                gpui::Corners {
+                    top_left: top,
+                    top_right: top,
+                    bottom_left: bottom,
+                    bottom_right: bottom,
+                }
+            );
+        });
+    };
     cx.run_until_parked();
     // The footer check stays available until there is an actionable update.
     assert_rendered_bounds(cx, "desktop-sidebar-check-updates");
@@ -8034,6 +8063,7 @@ fn desktop_update_pills_dialog_and_settings_should_match_web(cx: &mut gpui::Test
     click_debug_selector(cx, "desktop-sidebar-update");
     cx.run_until_parked();
     assert_rendered_bounds(cx, "desktop-update-confirm");
+    assert_hover_corners(cx, "desktop-update-confirm-provider-codex", 0.0, 7.0);
     let label = rendered_bounds(cx, "desktop-settings-row-update-app-label");
     let control = rendered_bounds(cx, "desktop-settings-row-update-app-control");
     assert!(
@@ -8083,9 +8113,14 @@ fn desktop_update_pills_dialog_and_settings_should_match_web(cx: &mut gpui::Test
         if can_update_providers {
             assert_rendered_bounds(cx, "desktop-update-confirm-run");
             let providers = rendered_bounds(cx, "desktop-update-confirm-providers");
-            assert!(providers.bottom() < app.top());
+            assert!(providers.contains(&app.center()));
+            assert!(
+                app.bottom() <= rendered_bounds(cx, "desktop-update-confirm-provider-claude").top()
+            );
             assert_no_rendered_bounds(cx, "desktop-update-confirm-command-codex");
             assert_no_rendered_bounds(cx, "desktop-update-confirm-command-claude");
+            assert_hover_corners(cx, "desktop-update-confirm-provider-claude", 0.0, 0.0);
+            assert_hover_corners(cx, "desktop-update-confirm-provider-codex", 0.0, 7.0);
 
             click_debug_selector(cx, "desktop-update-confirm-provider-claude");
             let claude_command = rendered_bounds(cx, "desktop-update-confirm-command-claude");
@@ -8097,8 +8132,10 @@ fn desktop_update_pills_dialog_and_settings_should_match_web(cx: &mut gpui::Test
 
             click_debug_selector(cx, "desktop-update-confirm-provider-codex");
             let codex_command = rendered_bounds(cx, "desktop-update-confirm-command-codex");
+            assert_hover_corners(cx, "desktop-update-confirm-provider-codex", 0.0, 0.0);
             assert!(
-                codex_command.bottom() < rendered_bounds(cx, "desktop-update-confirm-app").top()
+                codex_command.bottom()
+                    <= rendered_bounds(cx, "desktop-update-confirm-providers").bottom()
             );
             keys::press(cx, "space");
             assert_no_rendered_bounds(cx, "desktop-update-confirm-command-codex");

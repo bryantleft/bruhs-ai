@@ -16,8 +16,12 @@ and [bruhs.ai/changelog](https://bruhs.ai/changelog) shows the same entries.
 - Failed chat turns show one error with Retry and preserve any partial reply.
 - The desktop sidebar gives the Settle quick action space around its icon and label.
 - Opening Thread Details keeps the chat and composer in place.
+- Hover highlights in the Updates dialog follow the provider list's corners.
+- Expanded commands in the Updates dialog have even vertical padding.
 
 ### Changed
+
+- The Updates dialog groups Bruhs and provider updates in one list, with Bruhs first.
 
 - Usage has live Cost and Tokens views with date and provider filters, token-type breakdowns, and model details on desktop and web.
 - The project folder browser offers an editable path field with folder suggestions and keyboard completion. On desktop, it also offers a system folder chooser.

@@ -194,15 +194,18 @@ fn UpdateConfirmDialog() -> impl IntoView {
                     count => format!("Update {count} providers"),
                 };
                 let skipped = report.skipped_providers();
-                let app_behind = report.app.needs_action();
-                let skipped_count = skipped.len() + usize::from(app_behind);
+                let skipped_count = skipped.len();
                 let rows = targets.into_iter().map(update_confirm_provider_row).collect_view();
-                let current_app = (report.app.state == AppUpdateState::UpToDate).then(|| {
-                    report.app.release.as_ref().map_or_else(
-                        || "Bruhs".to_string(),
-                        |release| format!("Bruhs v{}", release.current_version),
-                    )
-                });
+                let app_label = report.app.release.as_ref().map_or_else(
+                    || "Bruhs".to_string(),
+                    |release| format!("Bruhs v{}", release.current_version),
+                );
+                let app_status = match report.app.state {
+                    AppUpdateState::UpToDate => "Up to date",
+                    AppUpdateState::Behind | AppUpdateState::RebuildNeeded => "Update in Settings → Updates",
+                    AppUpdateState::Unknown => "Latest version unknown",
+                    AppUpdateState::Unavailable => "Update check unavailable",
+                };
                 view! {
                     <div class="space-y-3 px-6 pb-4 pt-4" data-testid="update-confirm">
                         <div class="relative flex items-center justify-between gap-2">
@@ -232,11 +235,21 @@ fn UpdateConfirmDialog() -> impl IntoView {
                                 <Icon name="x" size=16 />
                             </button>
                         </div>
-                        {(!no_targets).then(|| view! {
-                            <ul class="divide-y divide-rambutan-100/10 rounded-grape border border-rambutan-100/10 bg-longan-900">
-                                {rows}
-                            </ul>
-                        })}
+                        <ul class="divide-y divide-rambutan-100/10 overflow-hidden rounded-grape border border-rambutan-100/10 bg-longan-900">
+                            <li class="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 text-label text-rambutan-100">
+                                <span class="inline-flex items-center gap-2">
+                                    <img src="/bruhs.svg" alt="" width="16" height="16" class="size-4 shrink-0" />
+                                    {app_label}
+                                </span>
+                                <span class="inline-flex items-center gap-1 text-label-sm text-rambutan-400">
+                                    {(report.app.state == AppUpdateState::UpToDate).then(|| view! {
+                                        <Icon name="check" size=12 class="text-pandan-400" />
+                                    })}
+                                    {app_status}
+                                </span>
+                            </li>
+                            {rows}
+                        </ul>
                         {(skipped_count > 0).then(|| view! {
                             <details class="text-label-sm text-rambutan-400">
                                 <summary tabindex="0" class="bruhs-control min-h-control-sm cursor-pointer select-none">{format!("{skipped_count} skipped")}</summary>
@@ -244,20 +257,8 @@ fn UpdateConfirmDialog() -> impl IntoView {
                                     {skipped.iter().map(|(p, why)| view! {
                                         <li>{format!("{}, {why}", provider_cli_label(*p))}</li>
                                     }).collect_view()}
-                                    {app_behind.then(|| view! {
-                                        <li>"bruhs, needs a manual update (Settings → Updates has the command)"</li>
-                                    })}
                                 </ul>
                             </details>
-                        })}
-                        {current_app.map(|label| view! {
-                            <div class="flex flex-wrap items-center justify-between gap-2 border-t border-rambutan-100/10 pt-2.5 text-label-sm text-rambutan-300">
-                                <span>{label}</span>
-                                <span class="inline-flex items-center gap-1 text-pandan-400">
-                                    <Icon name="check" size=12 />
-                                    "Up to date"
-                                </span>
-                            </div>
                         })}
                         <div class="flex flex-wrap justify-end gap-2 pt-1">
                             <Button
@@ -308,12 +309,12 @@ fn update_confirm_provider_row(update: &ProviderUpdate) -> impl IntoView {
                         <summary
                             tabindex="0"
                             aria-label=disclosure_label
-                            class=format!("{HEADER} bruhs-control cursor-pointer select-none list-none rounded-seed hover:bg-longan-800 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-persimmon-400 [&::-webkit-details-marker]:hidden")
+                            class=format!("{HEADER} bruhs-control cursor-pointer select-none list-none hover:bg-longan-800 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-persimmon-400 [&::-webkit-details-marker]:hidden")
                         >
                             {header}
                             <Icon name="chevron-right" size=12 class="shrink-0 text-rambutan-400 group-open:rotate-90" />
                         </summary>
-                        <code class="block select-text whitespace-pre-wrap pl-9 pr-3 pb-2.5 text-code-sm text-rambutan-200 [overflow-wrap:anywhere]">
+                        <code class="block select-text whitespace-pre-wrap py-2 pl-9 pr-3 text-code-sm text-rambutan-200 [overflow-wrap:anywhere]">
                             {command}
                         </code>
                     </details>
