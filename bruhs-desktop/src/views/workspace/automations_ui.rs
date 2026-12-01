@@ -893,8 +893,6 @@ impl Workspace {
                     .track_scroll(&self.automations_scroll)
                     .px(px(if compact { 16.0 } else { 24.0 }))
                     .py(px(if compact { 16.0 } else { 20.0 }))
-                    .child(self.reactive_automations.clone())
-                    // Web `mx-auto mb-4 max-w-6xl`.
                     .child(page_column().mb_4().child(self.render_mcp_bridge(cx)))
                     .when_some(self.automation_error.clone(), |panel, message| {
                         panel.child(
@@ -926,10 +924,10 @@ impl Workspace {
                                     .flex_col()
                                     .gap_4()
                                     .children(self.render_workflow_reviews(cx))
-                                    .child(self.render_local_suggestions(cx))
                                     .children(self.render_preview_changes(cx))
                                     .child(self.render_background_jobs(cx))
-                                    .child(self.render_audit_timeline()),
+                                    .child(self.render_audit_timeline())
+                                    .child(self.render_local_suggestions(cx)),
                             )
                             .child(
                                 div()
@@ -963,6 +961,8 @@ impl Workspace {
                             ),
                     )
                     .when(!self.settings_visible(), |body| body.child(self.render_mobile(cx).mt_3()))
+                    .child(div().h(px(16.0)))
+                    .child(self.reactive_automations.clone())
                     .vertical_scrollbar(&self.automations_scroll),
             )
     }

@@ -1,7 +1,7 @@
 use bruhs_models::logic::workflow_review as review;
 use bruhs_models::{
-    focus_workflow_operations as focus_operations, AgentAccess, AgentDomain, BackgroundJobStatus,
-    WorkflowOperation, WorkflowPreview, WorkflowStatus, PROTECT_FOCUS_SUGGESTION_ID,
+    focus_workflow_operations as focus_operations, AgentAccess, AgentDomain, WorkflowOperation,
+    WorkflowPreview, WorkflowStatus, PROTECT_FOCUS_SUGGESTION_ID,
 };
 use leptos::prelude::*;
 
@@ -129,7 +129,6 @@ pub fn AutomationsPage() -> impl IntoView {
                 })}
             </Show>
             <div class="flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5">
-                <super::reactive_automations::ReactiveAutomations on_preview=Callback::new(move |(title, operations, run_id): super::reactive_automations::DraftPreview| make_preview(operations, &title, Some(run_id))) />
                 // Outside the fieldset: connecting does not wait on a workflow save.
                 <div class="mx-auto mb-4 max-w-6xl">
                     <super::mcp_connection::McpConnectionPanel />
@@ -140,6 +139,77 @@ pub fn AutomationsPage() -> impl IntoView {
                 <div class="mx-auto grid max-w-6xl gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
                     <fieldset disabled=locked class="m-0 min-w-0 space-y-4 border-0 p-0">
                         <super::mcp_review::WorkflowReviews shown=Signal::derive(move || active_workflow.get()) error=execution_error />
+                        <Show when=move || preview.get().is_some() && automation.with(|state| state.workflows.iter().any(|workflow| Some(&workflow.id) == active_workflow.get().as_ref() && workflow.status == WorkflowStatus::Previewed)) fallback=|| ()>
+                            <section class="rounded-grape bg-longan-900/70 p-4 inset-ring inset-ring-longan-700/50" aria-labelledby="dry-run-title">
+                                <div class="flex items-center justify-between gap-3">
+                                    <div>
+                                        <h2 id="dry-run-title" class="text-h4 text-rambutan-100">{review::PREVIEW_CHANGES}</h2>
+                                        <p class="text-body-sm text-rambutan-500">{review::NOTHING_RUN_YET}</p>
+                                    </div>
+                                    <Button variant=ButtonVariant::Ghost size=ButtonSize::Small on_click=Callback::new(recheck_preview)>{review::RECHECK_GRANTS}</Button>
+                                </div>
+                                {move || automation.with(|state| state.workflows.iter().find(|workflow| Some(&workflow.id) == active_workflow.get().as_ref()).map(|workflow| {
+                                    let operations = workflow.steps.iter().map(|step| step.operation.clone()).collect();
+                                    view! { <super::workflow_payload::WorkflowPayload operations=operations /> }
+                                }))}
+                                <Show when=move || preview.get().is_some_and(|preview| !preview.allowed) fallback=|| ()>
+                                    <p role="alert" class="mt-3 text-body-sm text-durian-300">{move || preview.get().and_then(|preview| review::grant_write_for(&preview.blocked_domains)).unwrap_or_default()}</p>
+                                </Show>
+                                <div class="mt-3 flex flex-wrap gap-2">
+                                    <Button variant=ButtonVariant::Primary size=ButtonSize::Small disabled=Signal::derive(move || !preview.get().is_some_and(|preview| preview.allowed)) on_click=Callback::new(start_job)>
+                                        {review::START_TRANSACTION}
+                                    </Button>
+                                    // A dry run you decide against is declined here, so it
+                                    // never holds up an MCP client's proposal.
+                                    <Button variant=ButtonVariant::Ghost size=ButtonSize::Small on_click=Callback::new(decline_dry_run)>
+                                        {review::DECLINE_PROPOSAL}
+                                    </Button>
+                                </div>
+                            </section>
+                        </Show>
+
+                        <section class="rounded-grape bg-longan-900/70 p-4 inset-ring inset-ring-longan-700/50" aria-labelledby="jobs-title">
+                            <h2 id="jobs-title" class="text-h4 text-rambutan-100">{review::BACKGROUND_JOBS}</h2>
+                            <p class="text-body-sm text-rambutan-500">{review::BACKGROUND_JOBS_NOTE}</p>
+                            <div class="mt-3 space-y-2">
+                                // A record of the newest jobs. Their controls are on the
+                                // workflow on show in Workflow history, as on desktop.
+                                {move || automation.with(|state| {
+                                    let jobs = state.jobs.iter().rev().filter(|job| review::active_job(job.status))
+                                        .chain(state.jobs.iter().rev().filter(|job| !review::active_job(job.status)));
+                                    jobs.take(review::JOBS_SHOWN).map(|job| {
+                                    let status = job.status;
+                                    let next_step = job.next_step;
+                                    let workflow = state.workflows.iter().find(|workflow| workflow.id == job.workflow_id);
+                                    let total = workflow.map_or(0, |workflow| workflow.steps.len());
+                                    let review_id = job.workflow_id.clone();
+                                    let active = review::active_job(status);
+                                    view! {
+                                        <div class="flex flex-wrap items-center justify-between gap-3 rounded-grape bg-longan-950/60 px-3 py-2">
+                                            <div>
+                                                <p class="text-label text-rambutan-200">{workflow.map_or_else(|| "Workflow".to_owned(), |workflow| workflow.title.clone())}</p>
+                                                <p class="text-label-sm text-rambutan-400"><span class="mr-2">{review::job_status(status, next_step)}</span><span>{review::job_progress(next_step, total)}</span></p>
+                                            </div>
+                                            {(!active).then(|| view! { <span class="text-label-sm text-pandan-300">{review::CHECKPOINTED}</span> })}
+                                            <super::workflow_payload::WorkflowReview workflow_id=review_id />
+                                        </div>
+                                    }
+                                    }).collect_view()
+                                })}
+                            </div>
+                        </section>
+
+                        <section class="rounded-grape bg-longan-900/70 p-4 inset-ring inset-ring-longan-700/50" aria-labelledby="audit-title">
+                            <h2 id="audit-title" class="text-h4 text-rambutan-100">{review::AUDIT_TIMELINE}</h2>
+                            <div class="mt-3 space-y-2">
+                                {move || automation.with(|state| state.audit.iter().rev().take(review::AUDIT_SHOWN).cloned().map(|event| view! {
+                                    <div class="border-l border-blueberry-500/30 pl-3">
+                                        <p class="text-label-sm text-blueberry-300">{format!("{:?}", event.kind)}</p>
+                                        <p class="text-body-sm text-rambutan-300">{event.message}</p>
+                                    </div>
+                                }).collect_view())}
+                            </div>
+                        </section>
                         <section class="rounded-grape bg-longan-900/70 p-4 inset-ring inset-ring-longan-700/50" aria-labelledby="suggestions-title">
                             <div class="flex items-center justify-between gap-3">
                                 <div>
@@ -178,73 +248,6 @@ pub fn AutomationsPage() -> impl IntoView {
                             </div>
                         </section>
 
-                        <Show when=move || preview.get().is_some() && automation.with(|state| state.workflows.iter().any(|workflow| Some(&workflow.id) == active_workflow.get().as_ref() && workflow.status == WorkflowStatus::Previewed)) fallback=|| ()>
-                            <section class="rounded-grape bg-longan-900/70 p-4 inset-ring inset-ring-longan-700/50" aria-labelledby="dry-run-title">
-                                <div class="flex items-center justify-between gap-3">
-                                    <div>
-                                        <h2 id="dry-run-title" class="text-h4 text-rambutan-100">{review::PREVIEW_CHANGES}</h2>
-                                        <p class="text-body-sm text-rambutan-500">{review::NOTHING_RUN_YET}</p>
-                                    </div>
-                                    <Button variant=ButtonVariant::Ghost size=ButtonSize::Small on_click=Callback::new(recheck_preview)>{review::RECHECK_GRANTS}</Button>
-                                </div>
-                                {move || automation.with(|state| state.workflows.iter().find(|workflow| Some(&workflow.id) == active_workflow.get().as_ref()).map(|workflow| {
-                                    let operations = workflow.steps.iter().map(|step| step.operation.clone()).collect();
-                                    view! { <super::workflow_payload::WorkflowPayload operations=operations /> }
-                                }))}
-                                <Show when=move || preview.get().is_some_and(|preview| !preview.allowed) fallback=|| ()>
-                                    <p role="alert" class="mt-3 text-body-sm text-durian-300">{move || preview.get().and_then(|preview| review::grant_write_for(&preview.blocked_domains)).unwrap_or_default()}</p>
-                                </Show>
-                                <div class="mt-3 flex flex-wrap gap-2">
-                                    <Button variant=ButtonVariant::Primary size=ButtonSize::Small disabled=Signal::derive(move || !preview.get().is_some_and(|preview| preview.allowed)) on_click=Callback::new(start_job)>
-                                        {review::START_TRANSACTION}
-                                    </Button>
-                                    // A dry run you decide against is declined here, so it
-                                    // never holds up an MCP client's proposal.
-                                    <Button variant=ButtonVariant::Ghost size=ButtonSize::Small on_click=Callback::new(decline_dry_run)>
-                                        {review::DECLINE_PROPOSAL}
-                                    </Button>
-                                </div>
-                            </section>
-                        </Show>
-
-                        <section class="rounded-grape bg-longan-900/70 p-4 inset-ring inset-ring-longan-700/50" aria-labelledby="jobs-title">
-                            <h2 id="jobs-title" class="text-h4 text-rambutan-100">{review::BACKGROUND_JOBS}</h2>
-                            <p class="text-body-sm text-rambutan-500">{review::BACKGROUND_JOBS_NOTE}</p>
-                            <div class="mt-3 space-y-2">
-                                // A record of the newest jobs. Their controls are on the
-                                // workflow on show in Workflow history, as on desktop.
-                                {move || automation.with(|state| state.jobs.iter().rev().take(review::JOBS_SHOWN).map(|job| {
-                                    let status = job.status;
-                                    let next_step = job.next_step;
-                                    let workflow = state.workflows.iter().find(|workflow| workflow.id == job.workflow_id);
-                                    let total = workflow.map_or(0, |workflow| workflow.steps.len());
-                                    let review_id = job.workflow_id.clone();
-                                    let active = matches!(status, BackgroundJobStatus::Running | BackgroundJobStatus::Paused);
-                                    view! {
-                                        <div class="flex flex-wrap items-center justify-between gap-3 rounded-grape bg-longan-950/60 px-3 py-2">
-                                            <div>
-                                                <p class="text-label text-rambutan-200">{review::job_progress(next_step, total)}</p>
-                                                <p class="text-label-sm text-rambutan-500">{format!("{:?}", status)}</p>
-                                            </div>
-                                            {(!active).then(|| view! { <span class="text-label-sm text-pandan-300">{review::CHECKPOINTED}</span> })}
-                                            <super::workflow_payload::WorkflowReview workflow_id=review_id />
-                                        </div>
-                                    }
-                                }).collect_view())}
-                            </div>
-                        </section>
-
-                        <section class="rounded-grape bg-longan-900/70 p-4 inset-ring inset-ring-longan-700/50" aria-labelledby="audit-title">
-                            <h2 id="audit-title" class="text-h4 text-rambutan-100">{review::AUDIT_TIMELINE}</h2>
-                            <div class="mt-3 space-y-2">
-                                {move || automation.with(|state| state.audit.iter().rev().take(review::AUDIT_SHOWN).cloned().map(|event| view! {
-                                    <div class="border-l border-blueberry-500/30 pl-3">
-                                        <p class="text-label-sm text-blueberry-300">{format!("{:?}", event.kind)}</p>
-                                        <p class="text-body-sm text-rambutan-300">{event.message}</p>
-                                    </div>
-                                }).collect_view())}
-                            </div>
-                        </section>
                     </fieldset>
 
                     <aside class="space-y-4">
@@ -291,6 +294,7 @@ pub fn AutomationsPage() -> impl IntoView {
                         <super::workflow_history::WorkflowHistory locked=Signal::derive(locked) error=execution_error />
                     </aside>
                 </div>
+                <super::reactive_automations::ReactiveAutomations on_preview=Callback::new(move |(title, operations, run_id): super::reactive_automations::DraftPreview| make_preview(operations, &title, Some(run_id))) />
             </div>
         </section>
     }

@@ -537,18 +537,23 @@ impl Workspace {
             .jobs
             .iter()
             .rev()
+            .filter(|job| review::active_job(job.status))
+            .chain(
+                self.automation_state
+                    .jobs
+                    .iter()
+                    .rev()
+                    .filter(|job| !review::active_job(job.status)),
+            )
             .take(review::JOBS_SHOWN)
             .map(|job| {
-                let total = self
+                let workflow = self
                     .automation_state
                     .workflows
                     .iter()
-                    .find(|workflow| workflow.id == job.workflow_id)
-                    .map_or(0, |workflow| workflow.steps.len());
-                let active = matches!(
-                    job.status,
-                    BackgroundJobStatus::Running | BackgroundJobStatus::Paused
-                );
+                    .find(|workflow| workflow.id == job.workflow_id);
+                let total = workflow.map_or(0, |workflow| workflow.steps.len());
+                let active = review::active_job(job.status);
                 div()
                     .id(SharedString::from(format!("automation-job-{}", job.id)))
                     .min_w_0()
@@ -565,10 +570,20 @@ impl Workspace {
                         div()
                             .min_w_0()
                             .child(label(
-                                review::job_progress(job.next_step, total),
+                                workflow.map_or_else(
+                                    || "Workflow".to_owned(),
+                                    |workflow| workflow.title.clone(),
+                                ),
                                 theme::rambutan_200(),
                             ))
-                            .child(label_sm(format!("{:?}", job.status), theme::rambutan_500())),
+                            .child(label_sm(
+                                format!(
+                                    "{}  {}",
+                                    review::job_status(job.status, job.next_step),
+                                    review::job_progress(job.next_step, total)
+                                ),
+                                theme::rambutan_400(),
+                            )),
                     )
                     .when(!active, |row| {
                         row.child(label_sm(review::CHECKPOINTED, theme::pandan_300()))

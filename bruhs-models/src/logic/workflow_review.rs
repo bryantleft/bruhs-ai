@@ -129,6 +129,24 @@ pub const fn origin(proposed_by_client: bool) -> &'static str {
 }
 
 /// A job's progress in the jobs card: "1 of 2 steps".
+/// A job is active while it can still run or resume.
+pub fn active_job(status: crate::BackgroundJobStatus) -> bool {
+    use crate::BackgroundJobStatus::*;
+    matches!(status, Queued | Running | Paused)
+}
+
+pub fn job_status(status: crate::BackgroundJobStatus, next_step: usize) -> String {
+    use crate::BackgroundJobStatus::*;
+    match status {
+        Queued => "Queued".into(),
+        Running => "Running".into(),
+        Paused => "Paused".into(),
+        Completed => "Completed".into(),
+        Failed => format!("Step {} failed", next_step.saturating_add(1)),
+        RolledBack => "Rolled back".into(),
+    }
+}
+
 pub fn job_progress(next_step: usize, total: usize) -> String {
     format!("{next_step} of {total} steps")
 }

@@ -39,6 +39,7 @@ summary{cursor:pointer;min-height:32px;padding:6px 0;color:var(--muted)}summary:
 .bar h1{margin-right:4px}
 .bar .project{display:flex;align-items:center;gap:6px;width:auto}.bar .project select{width:auto;max-width:220px;min-height:28px;font-size:13px}
 .notices{padding:0 16px}.notices p{padding-top:8px}
+#attention{padding-top:6px;padding-bottom:6px}#attention button[aria-pressed=true]{background:var(--blueberry-bg);border-color:var(--blueberry-ring);color:var(--blueberry)}
 .notices p:empty{display:none}#link-error{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #pair{max-width:560px;margin:24px auto;padding:16px;display:grid;gap:10px}
 
@@ -112,6 +113,10 @@ a.chip{position:relative;z-index:1;text-decoration:none;border-radius:.25rem;pad
 </header>
 <div class="notices"><p id="error" role="alert" class="error"></p><p id="status" class="muted" role="status" aria-live="polite"></p><p id="wake-error" role="alert" class="error" hidden></p><p id="link-error" class="muted"></p></div>
 <form id="pair" hidden><h2>Pair this device</h2><label>Access token<input id="token" type="password" autocomplete="off" required></label><p class="muted">Create an expiring owner or guest token in Bruhs on the host, then paste it here. Connect through SSH, your private network, or your own HTTPS proxy. There is no hosted relay. The token stays in this tab's session.</p><p class="muted">On a phone, use your browser's Add to Home Screen or Install app action. Reopen and pair if the browser has ended its session. The host must stay awake.</p><button class="primary">Pair this device</button></form>
+<section id="attention" class="notices row" aria-label="Run filters" hidden>
+ <button id="active-runs" type="button" aria-pressed="false">Active</button>
+ <button id="approval-runs" type="button" aria-pressed="false">Approvals</button>
+</section>
 <main id="board" class="board" aria-label="Task board" hidden></main>
 <div id="archive" class="archive" hidden aria-label="Done and archived tasks"></div>
 <footer class="foot" id="foot" hidden><button id="archive-toggle" type="button" class="quiet" aria-expanded="false" aria-controls="archive">Done and archived: 0</button><span class="faint" id="board-hint">Arrow keys move between cards. Press N for a new task.</span><span class="grow"></span><button id="notify" type="button" class="quiet" hidden>Enable notifications</button><button id="refresh" type="button" class="quiet">Refresh</button><button id="disconnect" type="button" class="quiet" hidden>Disconnect</button></footer>
@@ -243,15 +248,27 @@ function cardNode(c,multiProject){
  if(c.status.busy)status.append(element('span',undefined,'busy-mark'));status.append(element('span',c.status.label));
  const right=element('span',undefined,'foot-right');const model=element('span',c.model_label,'model');model.title=c.model;right.append(model,element('time',ago(c.updated_at)));right.lastChild.dateTime=new Date(c.updated_at).toISOString();
  foot.append(status,right);art.append(body,foot);li.append(art);return li}
+let runFilter='';
+for(const [id,kind] of [['active-runs','active'],['approval-runs','approvals']]){
+ $(id).onclick=()=>{runFilter=runFilter===kind?'':kind;renderBoard()};
+}
 function renderBoard(){
- const root=$('board'),show=connected&&(local||token);root.hidden=!show;$('foot').hidden=!(local||token);$('archive-toggle').hidden=!show;if(!show){$('archive').hidden=true;return}
- const cards=visibleCards(),projects=new Set(board.cards.map(c=>c.project_path)),multi=!projectFilter&&projects.size>1;
+ const root=$('board'),show=connected&&(local||token);root.hidden=!show;$('foot').hidden=!(local||token);$('archive-toggle').hidden=!show;if(!show){$('archive').hidden=true;$('attention').hidden=true;return}
+ const shown=visibleCards(),approvalIds=new Set(snapshot.tasks.filter(task=>task.approvals?.length).map(task=>task.id));
+ const attention=shown.filter(card=>!card.archived);
+ $('attention').hidden=false;
+ $('active-runs').textContent='Active '+attention.filter(card=>card.status.busy).length;
+ $('approval-runs').textContent='Approvals '+attention.filter(card=>approvalIds.has(card.id)).length;
+ $('active-runs').setAttribute('aria-pressed',String(runFilter==='active'));
+ $('approval-runs').setAttribute('aria-pressed',String(runFilter==='approvals'));
+ const cards=shown.filter(card=>runFilter==='active'?card.status.busy:runFilter==='approvals'?approvalIds.has(card.id):true),projects=new Set(board.cards.map(c=>c.project_path)),multi=!projectFilter&&projects.size>1;
  const focused=document.activeElement?.dataset?.card,laneScroll={};for(const list of root.querySelectorAll('.cards'))laneScroll[list.dataset.lane]=list.scrollTop;
- const lanes=LANES.map(([key,label])=>{const items=cards.filter(c=>!c.archived&&c.lane===key);const sec=element('section',undefined,'lane');sec.dataset.lane=key;sec.setAttribute('aria-labelledby','lane-'+key);
+ const priority=card=>approvalIds.has(card.id)?0:card.status.busy?1:2;
+ const lanes=LANES.map(([key,label])=>{const items=cards.filter(c=>!c.archived&&c.lane===key).sort((first,second)=>priority(first)-priority(second));const sec=element('section',undefined,'lane');sec.dataset.lane=key;sec.setAttribute('aria-labelledby','lane-'+key);
   const head=element('header',undefined,'lane-head'),h=element('h2',label);h.id='lane-'+key;head.append(element('span',undefined,'dot'),h,element('span',String(items.length),'count'));head.lastChild.setAttribute('aria-label',items.length+' tasks');
   const list=element('ol',undefined,'cards');list.dataset.lane=key;
   if(items.length)for(const c of items)list.append(cardNode(c,multi));
-  else{const li=element('li',undefined,'empty');if(key==='building'&&!cards.some(c=>!c.archived)){li.append(element('p',board.cards.length?'No active tasks in this project.':'No tasks yet. Start one and it moves across the board as it is built, validated, reviewed and ready to merge.'));if(owner())li.append(button('New task',()=>$('new-task').click(),false,'primary'))}else li.textContent='Nothing here';list.append(li)}
+  else{const li=element('li',undefined,'empty');if(key==='building'&&!cards.some(c=>!c.archived)){li.append(element('p',runFilter==='approvals'?'No tasks need approval.':board.cards.length?'No active tasks in this project.':'No tasks yet. Start one and it moves across the board as it is built, validated, reviewed and ready to merge.'));if(owner()&&!runFilter)li.append(button('New task',()=>$('new-task').click(),false,'primary'))}else li.textContent='Nothing here';list.append(li)}
   sec.append(head,list);return sec});
  root.replaceChildren(...lanes);for(const list of root.querySelectorAll('.cards'))list.scrollTop=laneScroll[list.dataset.lane]||0;
  const filed=cards.filter(c=>c.archived||c.lane==='done');$('archive-toggle').textContent=(archiveOpen?'Hide done and archived: ':'Done and archived: ')+filed.length;$('archive-toggle').setAttribute('aria-expanded',String(archiveOpen));$('archive-toggle').disabled=!filed.length&&!archiveOpen;
@@ -387,6 +404,7 @@ function renderDetail(){
  renderVerification(detail,task,card);
  if(task.error)detail.append(element('p',task.error,'error'));
  if(owner())for(const approval of task.approvals){const block=element('div',undefined,'approval');block.append(element('h3','Approval needed: '+approval.tool),element('pre',JSON.stringify(approval.input,null,2)));const r=element('div',undefined,'row');r.append(button('Allow once',()=>command({action:'approval',id:task.id,request_id:approval.id,allow:true}),false,'primary'),button('Deny',()=>command({action:'approval',id:task.id,request_id:approval.id,allow:false})));block.append(r);detail.append(block)}
+ detail.append(element('h3','Run log'));
  const transcript=element('div',undefined,'transcript');transcript.setAttribute('aria-label','Task transcript');transcript.tabIndex=0;for(const message of task.messages){const row=element('div',undefined,'message');row.append(element('strong',message.role==='user'?'You':'Agent'),element('div',message.text));transcript.append(row)}if(task.live_output){const row=element('div',undefined,'message');row.append(element('strong','Agent'),element('div',task.live_output));transcript.append(row)}detail.append(transcript);
  requestAnimationFrame(()=>{transcript.scrollTop=stick?transcript.scrollHeight:keepScroll||0});
  const children=snapshot.tasks.filter(t=>t.parent_id===task.id).sort((a,b)=>b.created_at-a.created_at);
