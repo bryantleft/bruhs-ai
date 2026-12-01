@@ -320,6 +320,11 @@ fn field(
     view! {
         <input
             aria-label=label
+            id=match label {
+                label if label == finance_copy::MERCHANT.label => Some("life-merchant"),
+                label if label == health_copy::WORKOUT_ACTIVITY.label => Some("life-workout-activity"),
+                _ => None,
+            }
             inputmode=inputmode
             class=INPUT_CLASS
             placeholder=placeholder
@@ -439,7 +444,9 @@ pub fn LifePage() -> impl IntoView {
         <section class="flex min-h-0 flex-1 flex-col bg-longan-950 text-rambutan-300" aria-labelledby="life-title">
             <header class="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-longan-800/50 px-4 py-3 sm:px-6">
                 <div>
-                    <h1 id="life-title" tabindex="-1" class="text-h3 text-rambutan-100">"Life context"</h1>
+                    <h1 id="life-title" tabindex="-1" class="text-h3 text-rambutan-100">
+                        {move || if tab.get() == LifeSection::Finance { "Finance" } else { "Health" }}
+                    </h1>
                     <p class="mt-0.5 text-body-sm text-rambutan-500">
                         "Manual first, private by default, useful only with your consent."
                     </p>
@@ -449,7 +456,15 @@ pub fn LifePage() -> impl IntoView {
                         {tab_button(LifeSection::Finance, "Finance")}
                         {tab_button(LifeSection::Health, "Health")}
                     </div>
+                    <crate::ui::Button size=crate::ui::ButtonSize::Small
+                        disabled=Signal::derive(move || !life.editable())
+                        on_click=Callback::new(move |_| super::record_focus::focus_record(
+                            if tab.get_untracked() == LifeSection::Finance { "life-merchant" } else { "life-workout-activity" }.into()
+                        ))>
+                        {move || if tab.get() == LifeSection::Finance { "Add transaction" } else { "Log workout" }}
+                    </crate::ui::Button>
                     <crate::ui::Button
+                        variant=crate::ui::ButtonVariant::Ghost
                         size=crate::ui::ButtonSize::Small
                         disabled=Signal::derive(move || !life.ready())
                         on_click=Callback::new(ask_agent)
@@ -514,8 +529,8 @@ fn finance_tab(page: Page) -> impl IntoView {
         </div>
         {finance_privacy(page)}
         <div class="grid gap-3 lg:grid-cols-2">
-            {accounts(page)}
             {transactions(page)}
+            {accounts(page)}
             {budgets_and_income(page)}
             {holdings(page)}
         </div>

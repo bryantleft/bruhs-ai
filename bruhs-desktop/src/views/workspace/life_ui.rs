@@ -6,6 +6,7 @@ use bruhs_models::{
     health_provider_adapters, life_agent_prompt, FinanceField, HealthField, LifeInsightDomain,
     ProviderStatus,
 };
+use bruhs_ui::scroll::ScrollableElement;
 use bruhs_ui::zoom::px;
 
 /// Which finance card's Add was pressed.
@@ -874,18 +875,6 @@ impl Workspace {
             two_columns,
             vec![
                 // Web `accounts`: Name, Balance and Add over the accounts.
-                life_card("life-accounts", "Accounts")
-                    .child(div().mt_2().child(finance_row(
-                        finance_field(&forms.account_name, finance_copy::ACCOUNT_NAME),
-                        finance_field(&forms.account_balance, finance_copy::ACCOUNT_BALANCE),
-                        add(
-                            "life-add-account",
-                            finance_copy::ADD_ACCOUNT,
-                            FinanceEntryKind::Account,
-                        ),
-                    )))
-                    .child(div().mt_3().flex().flex_col().gap_1().children(accounts))
-                    .into_any_element(),
                 // Web `transactions`: Merchant and Spend amount, Category
                 // under them, then Add spend.
                 life_card("life-transactions", "Transactions")
@@ -918,6 +907,18 @@ impl Workspace {
                             .gap_1()
                             .children(transactions),
                     )
+                    .into_any_element(),
+                life_card("life-accounts", "Accounts")
+                    .child(div().mt_2().child(finance_row(
+                        finance_field(&forms.account_name, finance_copy::ACCOUNT_NAME),
+                        finance_field(&forms.account_balance, finance_copy::ACCOUNT_BALANCE),
+                        add(
+                            "life-add-account",
+                            finance_copy::ADD_ACCOUNT,
+                            FinanceEntryKind::Account,
+                        ),
+                    )))
+                    .child(div().mt_3().flex().flex_col().gap_1().children(accounts))
                     .into_any_element(),
                 // Web `budgets_and_income`: a Budget row and an Income row
                 // over the summary.
@@ -1399,6 +1400,12 @@ impl Workspace {
         let width = bruhs_ui::zoom::css_px(window.viewport_size().width);
         let two_columns = width >= RECORD_GRID_TWO_COLUMNS_PX;
         let finance = self.life_tab == DesktopLifeTab::Finance;
+        let record_detail = self.render_search_record_detail(cx);
+        let notice = self.render_life_notice(cx);
+        let record_grid_index = 2
+            + usize::from(finance)
+            + usize::from(record_detail.is_some())
+            + usize::from(notice.is_some());
         let summary = if finance {
             vec![
                 self.life_summary_card(
@@ -1476,7 +1483,7 @@ impl Workspace {
                                     .font_family(theme::HEADING_FONT_FAMILY)
                                     .text_size(px(18.0))
                                     .text_color(theme::rambutan_100())
-                                    .child("Life context"),
+                                    .child(if finance { "Finance" } else { "Health" }),
                             )
                             .child(
                                 div()
@@ -1528,8 +1535,22 @@ impl Workspace {
                             )
                             .child(
                                 web_button(
-                                    "ask-agent-about-life",
+                                    "life-primary-entry",
                                     WebButtonVariant::Primary,
+                                    WebButtonSize::Small,
+                                    ButtonState::Enabled,
+                                )
+                                .child(if finance { "Add transaction" } else { "Log workout" })
+                                .map(|el| bruhs_ui::press::on_press_view(el, cx, move |this, window, cx| {
+                                    this.library_pages.life_scroll.scroll_to_top_of_item(record_grid_index);
+                                    let field = if finance { &this.life_finance.merchant } else { &this.life_health.workout_activity };
+                                    field.update(cx, |input, cx| input.focus(window, cx));
+                                })),
+                            )
+                            .child(
+                                web_button(
+                                    "ask-agent-about-life",
+                                    WebButtonVariant::Ghost,
                                     WebButtonSize::Small,
                                     ButtonState::Enabled,
                                 )
@@ -1545,13 +1566,15 @@ impl Workspace {
                 div()
                     .flex_1()
                     .min_h_0()
-                    .overflow_y_scrollbar()
+                    .id("desktop-life-scroll")
+                    .overflow_y_scroll()
+                    .track_scroll(&self.library_pages.life_scroll)
                     .p_4()
                     .flex()
                     .flex_col()
                     .gap_3()
-                    .when_some(self.render_search_record_detail(cx), |page, detail| page.child(detail))
-                    .children(self.render_life_notice(cx))
+                    .children(record_detail)
+                    .children(notice)
                     .when(finance, |el| {
                         el.child(
                             div()
@@ -1571,10 +1594,10 @@ impl Workspace {
                             .gap_3()
                             .children(summary),
                     )
-                    .child(self.render_life_privacy(cx))
                     // Web order: the record cards, each with its form, then
                     // CSV import and the finance sources; the health sources
                     // share the health grid.
+                    .child(self.render_life_privacy(cx))
                     .child(if finance {
                         self.render_finance_cards(two_columns, cx)
                     } else {
@@ -1584,7 +1607,8 @@ impl Workspace {
                         page.child(self.render_life_csv_import(cx))
                             .child(self.render_life_providers(width >= SOURCES_THREE_COLUMNS_PX))
                     })
-                    .child(self.render_life_insights(cx)),
+                    .child(self.render_life_insights(cx))
+                    .vertical_scrollbar(&self.library_pages.life_scroll),
             )
     }
 }

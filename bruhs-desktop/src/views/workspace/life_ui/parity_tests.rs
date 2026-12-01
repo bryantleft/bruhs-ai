@@ -192,9 +192,15 @@ fn holdings_card_lists_every_holding_like_web(cx: &mut gpui::TestAppContext) {
         let transactions = bounds(cx, "desktop-life-transactions").unwrap();
         if width >= 1024.0 {
             assert_eq!(accounts.top(), transactions.top(), "two to a row");
-            assert!(accounts.right() <= transactions.left());
+            assert!(
+                transactions.right() <= accounts.left(),
+                "recent activity comes first"
+            );
         } else {
-            assert!(accounts.bottom() <= transactions.top(), "one to a row");
+            assert!(
+                transactions.bottom() <= accounts.top(),
+                "recent activity comes first"
+            );
         }
     }
     workspace.read_with(cx, |workspace, _| {

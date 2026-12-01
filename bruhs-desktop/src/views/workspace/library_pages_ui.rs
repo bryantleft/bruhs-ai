@@ -35,6 +35,7 @@ pub(super) struct LibraryPages {
     pub column_scroll: [ScrollHandle; 4],
     pub knowledge_scroll: ScrollHandle,
     pub inbox_scroll: ScrollHandle,
+    pub life_scroll: ScrollHandle,
     pub hide_completed_tasks: bool,
     pub knowledge_kind: bruhs_models::models::ui::KnowledgeKindFilter,
 }
