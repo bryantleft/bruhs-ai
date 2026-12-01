@@ -4,7 +4,7 @@ use bruhs_models::{
         recent_context, PromptLine, PromptSuggestion, SuggestionKey, SuggestionRequest,
     },
 };
-use leptos::{html, prelude::*, task::spawn_local};
+use leptos::{prelude::*, task::spawn_local};
 
 use crate::state::{ActiveThreadId, CurrentModel, IsStreaming, MessagesSignal, TaskModelsSignal};
 
@@ -17,11 +17,7 @@ pub(super) struct Suggestion {
     pub dismiss: Callback<()>,
 }
 
-pub(super) fn bind(
-    node: NodeRef<html::Textarea>,
-    value: ReadSignal<String>,
-    blocked: Signal<bool>,
-) -> Suggestion {
+pub(super) fn bind(value: ReadSignal<String>, blocked: Signal<bool>) -> Suggestion {
     let state = RwSignal::new(PromptSuggestion::default());
     let selection = RwSignal::new(0..0);
     let focused = RwSignal::new(false);
@@ -163,12 +159,6 @@ pub(super) fn bind(
             })
         })
     });
-    Effect::new(move |_| {
-        value.track();
-        if let Some(node) = node.get() {
-            remember_selection(&node, selection);
-        }
-    });
     Suggestion {
         selection,
         focused,
@@ -183,16 +173,20 @@ pub(super) fn bind(
 
 pub(super) fn remember_selection(
     node: &web_sys::HtmlTextAreaElement,
+    value: &str,
     selection: RwSignal<std::ops::Range<usize>>,
-) {
-    let value = node.value();
-    let start = super::caret::byte_offset(
-        &value,
-        usize::try_from(node.selection_start().ok().flatten().unwrap_or(0)).unwrap_or(0),
-    );
-    let end = super::caret::byte_offset(
-        &value,
-        usize::try_from(node.selection_end().ok().flatten().unwrap_or(0)).unwrap_or(0),
-    );
-    selection.set(start..end);
+) -> usize {
+    let start_unit =
+        usize::try_from(node.selection_start().ok().flatten().unwrap_or(0)).unwrap_or(0);
+    let end_unit = usize::try_from(node.selection_end().ok().flatten().unwrap_or(0)).unwrap_or(0);
+    let start = super::caret::byte_offset(value, start_unit);
+    let end = if start_unit == end_unit {
+        start
+    } else {
+        super::caret::byte_offset(value, end_unit)
+    };
+    if selection.with_untracked(|previous| previous.start != start || previous.end != end) {
+        selection.set(start..end);
+    }
+    start
 }

@@ -7,6 +7,11 @@ type WidthObserver = (web_sys::ResizeObserver, Closure<dyn FnMut()>);
 
 /// Publish the value before measuring, including when a retained draft remounts.
 pub(super) fn bind_value(node: NodeRef<html::Textarea>, value: ReadSignal<String>, grow: bool) {
+    // Let layout size the textarea on supporting browsers, avoiding a forced
+    // layout from reading scrollHeight after every edit.
+    let measure_height = grow
+        && !(cfg!(target_arch = "wasm32")
+            && web_sys::css::supports_with_value("field-sizing", "content").unwrap_or(false));
     Effect::new(move |_| {
         value.track();
         let Some(textarea) = node.get() else {
@@ -21,11 +26,11 @@ pub(super) fn bind_value(node: NodeRef<html::Textarea>, value: ReadSignal<String
                 let _ = textarea.set_selection_end(Some(end));
             }
         });
-        if grow {
+        if measure_height {
             measure(&textarea);
         }
     });
-    if grow {
+    if measure_height {
         observe_width(node);
     }
 }

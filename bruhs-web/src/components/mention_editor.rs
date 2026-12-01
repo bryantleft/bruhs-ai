@@ -367,10 +367,11 @@ pub fn MentionEditor(
             previous_draft.set_value(new);
             return;
         }
-        let old = previous_draft.get_value();
-        if old != new {
-            context_chips.update(|chips| *chips = retarget(chips, &old, &new));
-        }
+        previous_draft.with_value(|old| {
+            if !context_chips.with_untracked(Vec::is_empty) && old != &new {
+                context_chips.update(|chips| *chips = retarget(chips, old, &new));
+            }
+        });
         previous_draft.set_value(new);
     });
     let styled = Memo::new(move |_| {
@@ -382,14 +383,6 @@ pub fn MentionEditor(
             overlay_html_with_chips(&text, caret_byte.get(), &chips)
         }
     });
-    Effect::new(move |_| {
-        value.track();
-        let Some(textarea) = textarea_ref.get() else {
-            return;
-        };
-        remember_caret(&textarea, caret_byte);
-    });
-
     // Popover state
     let (popover_kind, set_popover_kind) = signal::<Option<PopoverKind>>(None);
     let (popover_query, set_popover_query) = signal::<String>(String::new());
@@ -406,7 +399,6 @@ pub fn MentionEditor(
     // the value changes via user input.
     let (suppressed_value, set_suppressed_value) = signal::<Option<String>>(None);
     let suggestion = suggestion::bind(
-        textarea_ref,
         value,
         Signal::derive(move || {
             chrome
@@ -416,6 +408,19 @@ pub fn MentionEditor(
                 || popover_kind.get().is_some()
         }),
     );
+    let sync_selection = move |textarea: &HtmlTextAreaElement, text: &str| {
+        let caret = suggestion::remember_selection(textarea, text, suggestion.selection);
+        if caret_byte.get_untracked() != caret {
+            caret_byte.set(caret);
+        }
+        caret
+    };
+    Effect::new(move |_| {
+        value.track();
+        if let Some(textarea) = textarea_ref.get() {
+            sync_selection(&textarea, &textarea.value());
+        }
+    });
 
     // Fetch files when query / kind changes.
     Effect::new(move |_| {
@@ -598,21 +603,19 @@ pub fn MentionEditor(
     // Recompute popover state from the textarea after every keystroke.
     // If the value hasn't changed since an Escape-dismissal, skip re-opening
     // — the user explicitly closed it and hasn't edited the trigger away yet.
-    let recompute = move || {
-        let Some(ta) = textarea_ref.get() else { return };
-        let val = ta.value();
-        if suppressed_value.get_untracked().as_deref() == Some(val.as_str()) {
+    let recompute = move |text: &str, caret: usize| {
+        if suppressed_value.with_untracked(|value| value.as_deref() == Some(text)) {
             return;
         }
-        let caret = caret::selection_byte_offset(&ta, &val);
-        match detect_trigger_in(members_mode, &val, caret) {
+        match detect_trigger_in(members_mode, text, caret) {
             Some((kind, query)) => {
-                let kind_changed = popover_kind.get_untracked().as_ref() != Some(&kind);
-                if kind_changed {
+                if popover_kind.with_untracked(|current| current.as_ref() != Some(&kind)) {
                     set_popover_kind.set(Some(kind));
                     set_selected_idx.set(0);
                 }
-                set_popover_query.set(query);
+                if popover_query.with_untracked(|current| *current != query) {
+                    set_popover_query.set(query);
+                }
             }
             None => {
                 if popover_kind.get_untracked().is_some() {
@@ -736,12 +739,12 @@ pub fn MentionEditor(
         let Some(ta) = textarea_ref.get_untracked() else {
             return;
         };
-        suggestion::remember_selection(&ta, suggestion.selection);
+        let original = ta.value();
+        sync_selection(&ta, &original);
         let suffix = suggestion.suffix.get_untracked();
         if suffix.is_empty() {
             return;
         }
-        let original = ta.value();
         let expected = format!("{original}{suffix}");
         // Native insertion preserves the browser's undo stack.
         if let Some(document) = web_sys::window().and_then(|window| window.document()) {
@@ -773,15 +776,14 @@ pub fn MentionEditor(
             return;
         };
         let new_val = ta.value();
-        suggestion::remember_selection(&ta, suggestion.selection);
+        let caret = sync_selection(&ta, &new_val);
         // Any edit invalidates an Escape-dismissal: the user typed something
         // new, so the next trigger should open the popover again.
-        if suppressed_value.get_untracked().as_deref() != Some(new_val.as_str()) {
+        if suppressed_value.with_untracked(|old| old.as_ref().is_some_and(|old| *old != new_val)) {
             set_suppressed_value.set(None);
         }
+        recompute(&new_val, caret);
         set_value.set(new_val);
-        remember_caret(&ta, caret_byte);
-        recompute();
     };
 
     let on_keydown = move |ev: KeyboardEvent| {
@@ -803,7 +805,7 @@ pub fn MentionEditor(
                 }
             } else if key == "Tab" && !ev.repeat() {
                 if let Some(ta) = textarea_ref.get_untracked() {
-                    suggestion::remember_selection(&ta, suggestion.selection);
+                    sync_selection(&ta, &ta.value());
                     let suffix = suggestion.suffix.get_untracked();
                     if !suffix.is_empty() {
                         ev.prevent_default();
@@ -962,8 +964,8 @@ pub fn MentionEditor(
         }
     };
 
-    // Slight delay needed for selectionStart to update on key events that
-    // change caret (e.g. ArrowLeft). Recompute on keyup as well.
+    // A caret move (e.g. ArrowLeft) has no input event. Update after the
+    // browser handles the key so the new selection is available.
     let on_keyup = move |ev: KeyboardEvent| {
         if ev.key() == "v" || !(ev.meta_key() || ev.ctrl_key()) || !ev.shift_key() {
             force_inline.set_value(false);
@@ -972,10 +974,10 @@ pub fn MentionEditor(
             .target()
             .and_then(|target| target.dyn_into::<HtmlTextAreaElement>().ok())
         {
-            remember_caret(&ta, caret_byte);
-            suggestion::remember_selection(&ta, suggestion.selection);
+            let text = ta.value();
+            let caret = sync_selection(&ta, &text);
+            recompute(&text, caret);
         }
-        recompute();
     };
 
     let on_click = move |ev: web_sys::MouseEvent| {
@@ -983,10 +985,10 @@ pub fn MentionEditor(
             .target()
             .and_then(|target| target.dyn_into::<HtmlTextAreaElement>().ok())
         {
-            remember_caret(&ta, caret_byte);
-            suggestion::remember_selection(&ta, suggestion.selection);
+            let text = ta.value();
+            let caret = sync_selection(&ta, &text);
+            recompute(&text, caret);
         }
-        recompute();
     };
 
     let on_copy = move |ev: web_sys::ClipboardEvent| {
@@ -1211,6 +1213,7 @@ pub fn MentionEditor(
                 // A room has no prompt suggestions, and the id stays the chat's.
                 aria-describedby=(!members_mode).then_some("prompt-suggestion-help")
                 rows=rows
+                style=(!chrome).then(|| format!("field-sizing:content;min-height:{EDITOR_MIN_HEIGHT_PX}px;max-height:{EDITOR_MAX_HEIGHT_PX}px;overflow-y:auto"))
                 disabled=move || disabled.get()
                 on:input=on_input
                 on:keydown=on_keydown
@@ -1229,7 +1232,7 @@ pub fn MentionEditor(
                     suggestion.composing.set(false);
                     if let Some(report) = on_composition { report.run(false); }
                 }
-                on:select=move |_| { if let Some(ta) = textarea_ref.get_untracked() { suggestion::remember_selection(&ta, suggestion.selection); } }
+                on:select=move |_| { if let Some(ta) = textarea_ref.get_untracked() { sync_selection(&ta, &ta.value()); } }
             />
             {(!members_mode).then(|| view! { <span id="prompt-suggestion-help" class="sr-only">{move || if suggestion.suffix.get().is_empty() { "" } else { "Next prompt suggested. Press Tab to accept or Escape to dismiss." }}</span> })}
             {move || (!suggestion.suffix.get().is_empty()).then(|| view! {
@@ -1438,12 +1441,6 @@ fn chat_input() -> Option<HtmlTextAreaElement> {
         .get_element_by_id("chat-input")?
         .dyn_into::<HtmlTextAreaElement>()
         .ok()
-}
-
-fn remember_caret(textarea: &HtmlTextAreaElement, caret_byte: RwSignal<usize>) {
-    let text = textarea.value();
-    let offset = textarea.selection_start().ok().flatten().unwrap_or(0);
-    caret_byte.set(caret::byte_offset(&text, offset as usize));
 }
 
 fn composer_key_of(key: &str, shift: bool, meta: bool, alt: bool) -> Option<ComposerKey> {

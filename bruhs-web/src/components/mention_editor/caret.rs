@@ -3,6 +3,12 @@ use wasm_bindgen::JsCast;
 /// Browser selection offsets count UTF-16 code units, not UTF-8 bytes.
 /// A position inside a surrogate pair is rounded down to a character boundary.
 pub(super) fn byte_offset(text: &str, utf16_offset: usize) -> usize {
+    if utf16_offset >= text.len() {
+        return text.len();
+    }
+    if text.is_ascii() {
+        return utf16_offset;
+    }
     let mut units = 0;
     for (byte, ch) in text.char_indices() {
         units += ch.len_utf16();
