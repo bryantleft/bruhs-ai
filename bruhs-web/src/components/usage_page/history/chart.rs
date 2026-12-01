@@ -139,14 +139,11 @@ pub(super) fn trend(
     let ceiling = if max > 0. { max } else { 1. };
     let count = buckets.len();
     let day_labels: Vec<String> = buckets.iter().map(|bucket| bucket.label.clone()).collect();
-    let ticks: Vec<_> = [0, count.saturating_sub(1) / 2, count.saturating_sub(1)]
-        .into_iter()
-        .map(|idx| {
-            buckets
-                .get(idx)
-                .map_or_else(String::new, |bucket| bucket.axis.clone())
-        })
-        .collect();
+    let ticks = [0, count.saturating_sub(1) / 2, count.saturating_sub(1)].map(|idx| {
+        buckets
+            .get(idx)
+            .map_or_else(String::new, |bucket| bucket.axis.clone())
+    });
     let units = |value: f64| {
         if metric == Metric::Cost {
             dollars(value)
