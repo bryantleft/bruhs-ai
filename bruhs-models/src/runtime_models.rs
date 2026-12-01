@@ -24,6 +24,251 @@ pub struct ModelChoice {
     pub provider: AgentProvider,
 }
 
+/// Recognizable model makers served through another runtime.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ModelMaker {
+    Anthropic,
+    OpenAi,
+    Google,
+    Xai,
+}
+
+impl ModelMaker {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Anthropic => "Anthropic",
+            Self::OpenAi => "OpenAI",
+            Self::Google => "Google",
+            Self::Xai => "xAI",
+        }
+    }
+
+    pub fn logo_path(self) -> &'static str {
+        match self {
+            Self::Anthropic => "/logos/claude.svg",
+            Self::OpenAi => "/logos/openai.svg",
+            Self::Google => "/logos/google.svg",
+            Self::Xai => "/logos/grok.svg",
+        }
+    }
+}
+
+/// Cursor and Antigravity expose names and IDs in every supported catalog
+/// format. Recognize explicit family names and leave unfamiliar models alone.
+pub fn third_party_model_maker(id: &str, label: &str) -> Option<ModelMaker> {
+    let provider = AgentProvider::for_model(id);
+    if !matches!(provider, AgentProvider::Cursor | AgentProvider::Antigravity) {
+        return None;
+    }
+    let identify = |text: &str| {
+        let family = text
+            .trim()
+            .split(['-', '_', '/', ' ', '.'])
+            .next()?
+            .to_ascii_lowercase();
+        match family.as_str() {
+            "claude" | "anthropic" => Some(ModelMaker::Anthropic),
+            "gpt" | "openai" | "o1" | "o3" | "o4" => Some(ModelMaker::OpenAi),
+            "gemini" | "google" => Some(ModelMaker::Google),
+            "grok" | "xai" => Some(ModelMaker::Xai),
+            _ => None,
+        }
+    };
+    identify(provider.model_id(id))
+        .or_else(|| identify(label))
+        .filter(|maker| !(provider == AgentProvider::Antigravity && *maker == ModelMaker::Google))
+}
+
+/// Display an advertised effort as a badge while keeping the provider's
+/// original model ID for selection. Strip only a recognized suffix in the label.
+pub fn model_variant_label<'a>(id: &str, label: &'a str) -> (&'a str, Option<&'static str>) {
+    let provider = AgentProvider::for_model(id);
+    if !matches!(provider, AgentProvider::Cursor | AgentProvider::Antigravity) {
+        return (label, None);
+    }
+    if let Some((name, effort)) = split_effort(label) {
+        return (name, Some(effort));
+    }
+    (
+        label,
+        split_effort(provider.model_id(id)).map(|(_, effort)| effort),
+    )
+}
+
+fn split_effort(value: &str) -> Option<(&str, &'static str)> {
+    const SEPARATORS: [char; 5] = [' ', '-', '_', '/', '('];
+    let value = value.trim_end_matches([' ', ')']);
+    let normalized = value.to_ascii_lowercase();
+    for (suffix, label) in [
+        ("extra high", "Extra high"),
+        ("extra-high", "Extra high"),
+        ("xhigh", "Extra high"),
+        ("minimal", "Minimal"),
+        ("medium", "Medium"),
+        ("thinking", "Thinking"),
+        ("high", "High"),
+        ("low", "Low"),
+        ("max", "Max"),
+        ("ultra", "Ultra"),
+    ] {
+        if let Some(prefix) = normalized.strip_suffix(suffix) {
+            let name = prefix.trim_end_matches(SEPARATORS);
+            if name.len() < prefix.len()
+                && !name.is_empty()
+                && !name
+                    .rsplit(SEPARATORS)
+                    .next()
+                    .is_some_and(|word| matches!(word, "non" | "no"))
+            {
+                return Some((value[..name.len()].trim_end(), label));
+            }
+        }
+    }
+    None
+}
+
+/// Group recognized Cursor effort variants by exact base ID and display name.
+pub fn cursor_effort_groups(models: &[ModelChoice]) -> Vec<Vec<usize>> {
+    let key = |model: &ModelChoice| {
+        if model.provider != AgentProvider::Cursor {
+            return None;
+        }
+        let (base, effort) = split_effort(&model.id)?;
+        if matches!(effort, "Thinking" | "Max") {
+            return None;
+        }
+        let (label, shown_effort) = model_variant_label(&model.id, &model.label);
+        (shown_effort == Some(effort)).then(|| ((base.to_owned(), label.to_owned()), effort))
+    };
+    let mut candidates = std::collections::BTreeMap::new();
+    for (index, model) in models.iter().enumerate() {
+        if let Some((group, effort)) = key(model) {
+            candidates
+                .entry(group)
+                .or_insert_with(Vec::new)
+                .push((index, effort));
+        }
+    }
+    let mut groups: Vec<_> = (0..models.len()).map(|index| vec![index]).collect();
+    for variants in candidates
+        .into_values()
+        .filter(|variants| variants.len() > 1)
+    {
+        let distinct: std::collections::BTreeSet<_> =
+            variants.iter().map(|(_, effort)| effort).collect();
+        if distinct.len() == variants.len() {
+            let first = variants[0].0;
+            groups[first] = variants.iter().map(|(index, _)| *index).collect();
+            for &(index, _) in &variants[1..] {
+                groups[index].clear();
+            }
+        }
+    }
+    groups
+        .into_iter()
+        .filter(|group| !group.is_empty())
+        .collect()
+}
+
+/// Keep keyboard order aligned with the grouped visual rows.
+pub fn order_cursor_efforts(models: Vec<ModelChoice>) -> Vec<ModelChoice> {
+    let order: Vec<_> = cursor_effort_groups(&models)
+        .into_iter()
+        .flatten()
+        .collect();
+    if order.iter().copied().eq(0..models.len()) {
+        return models;
+    }
+    let mut models: Vec<_> = models.into_iter().map(Some).collect();
+    order
+        .into_iter()
+        .filter_map(|index| models[index].take())
+        .collect()
+}
+
+#[cfg(test)]
+mod presentation_tests {
+    use super::*;
+
+    #[test]
+    fn model_maker_is_distinct_from_the_runtime() {
+        assert_eq!(
+            third_party_model_maker("cursor/claude-sonnet-high", ""),
+            Some(ModelMaker::Anthropic)
+        );
+        assert_eq!(
+            third_party_model_maker("antigravity/another-id", "GPT-5 High"),
+            Some(ModelMaker::OpenAi)
+        );
+        assert_eq!(
+            third_party_model_maker("cursor/gemini-pro", ""),
+            Some(ModelMaker::Google)
+        );
+        for id in [
+            "cursor/auto",
+            "cursor/composer-2",
+            "antigravity/gemini-pro",
+            "codex/gpt-5",
+        ] {
+            assert_eq!(third_party_model_maker(id, ""), None, "{id}");
+        }
+    }
+
+    #[test]
+    fn cursor_groups_only_distinct_efforts_for_the_exact_same_model() {
+        let models = [
+            ("cursor/gpt-5-low", "GPT-5 Low", AgentProvider::Cursor),
+            ("cursor/gpt-5.1-low", "GPT-5.1 Low", AgentProvider::Cursor),
+            ("cursor/gpt-5-high", "GPT-5 High", AgentProvider::Cursor),
+            (
+                "cursor/gpt-5-fast-high",
+                "GPT-5 Fast High",
+                AgentProvider::Cursor,
+            ),
+            (
+                "cursor/gpt-5-medium",
+                "GPT-5 Cursor Variant Medium",
+                AgentProvider::Cursor,
+            ),
+            ("cursor/gpt-5-max", "GPT-5 Max", AgentProvider::Cursor),
+            (
+                "antigravity/gpt-5-high",
+                "GPT-5 High",
+                AgentProvider::Antigravity,
+            ),
+        ]
+        .map(|(id, label, provider)| ModelChoice {
+            id: id.into(),
+            label: label.into(),
+            provider,
+        });
+        assert_eq!(
+            cursor_effort_groups(&models),
+            vec![vec![0, 2], vec![1], vec![3], vec![4], vec![5], vec![6]],
+        );
+    }
+
+    #[test]
+    fn variants_show_advertised_effort_alongside_the_original_selection() {
+        assert_eq!(
+            model_variant_label("cursor/gpt-5-high", "GPT-5"),
+            ("GPT-5", Some("High"))
+        );
+        assert_eq!(
+            model_variant_label("antigravity/claude-xhigh", "Claude (Extra High)"),
+            ("Claude", Some("Extra high"))
+        );
+        assert_eq!(
+            model_variant_label("cursor/claude-non-thinking", "Claude non-thinking"),
+            ("Claude non-thinking", None)
+        );
+        assert_eq!(
+            model_variant_label("cursor/composer-2", "Composer 2"),
+            ("Composer 2", None)
+        );
+    }
+}
+
 impl From<&ModelInfo> for ModelChoice {
     fn from(model: &ModelInfo) -> Self {
         Self {
