@@ -51,10 +51,7 @@ impl FileStamp {
             #[cfg(unix)]
             identity: (metadata.dev(), metadata.ino()),
             #[cfg(unix)]
-            changed: (
-                metadata.ctime().try_into().unwrap_or_default(),
-                metadata.ctime_nsec().try_into().unwrap_or_default(),
-            ),
+            changed: (metadata.ctime(), metadata.ctime_nsec()),
             #[cfg(windows)]
             created: metadata.creation_time(),
         })
@@ -126,6 +123,7 @@ pub fn watch_usage_at(root: PathBuf) -> UsageChanges {
         *source = Arc::downgrade(&shared);
         shared
     });
+    drop(sources);
     let mut version = source.version.clone();
     version.mark_changed();
     UsageChanges {

@@ -92,6 +92,6 @@ mod tests {
             complete("DESK", names.into_iter()),
             Some(Completion::Folder("Desktop"))
         ));
-        assert!(matches!(complete("É", names.into_iter()), None));
+        assert!(complete("É", names.into_iter()).is_none());
     }
 }

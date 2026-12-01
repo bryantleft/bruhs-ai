@@ -647,7 +647,7 @@ fn log_root(cli_root: &Path, source: UsageHistorySource) -> io::Result<PathBuf> 
         UsageHistorySource::Claude => "projects",
         UsageHistorySource::Codex => "sessions",
     }))?;
-    if !logs.starts_with(&cli_root) {
+    if !logs.starts_with(cli_root) {
         return Err(invalid("The CLI log directory resolves outside the chosen CLI data directory. Choose its real parent directory; no logs were imported."));
     }
     Ok(logs)
