@@ -317,6 +317,7 @@ mod preferences;
 pub(crate) use preferences::DiffPreferences;
 
 pub enum DiffPanelEvent {
+    DefaultFoldChanged,
     OpenInEditor { path: String, line: Option<u32> },
 }
 
@@ -551,9 +552,21 @@ impl DiffPanelView {
             .iter()
             .map(|file| file.path.clone())
             .collect();
-        let expand = !paths.is_empty() && paths.iter().all(|path| self.is_collapsed(path));
-        for path in paths {
-            self.fold_file(&path, !expand);
+        if paths.is_empty() {
+            return;
+        }
+        let collapse = !paths.iter().all(|path| self.is_collapsed(path));
+        if self.review_filter == DiffReviewFilter::All {
+            let changed = self.prefs.collapsed != collapse;
+            self.prefs.collapsed = collapse;
+            self.fold_exceptions.clear();
+            if changed {
+                cx.emit(DiffPanelEvent::DefaultFoldChanged);
+            }
+        } else {
+            for path in paths {
+                self.fold_file(&path, collapse);
+            }
         }
         cx.notify();
     }
@@ -992,8 +1005,14 @@ impl DiffPanelView {
     }
 
     fn render_fold_button(&self, label: &'static str, cx: &Context<'_, Self>) -> impl IntoElement {
+        let hint = if self.review_filter == DiffReviewFilter::All {
+            "Remember this fold state for new diffs"
+        } else {
+            "Apply to files in this filter"
+        };
         div()
             .id("desktop-diff-collapse")
+            .tooltip(move |window, cx| Tooltip::new(hint).build(window, cx))
             .debug_selector(|| "desktop-diff-collapse".to_string())
             .h(px(SCOPE_CHIP_HEIGHT_PX))
             .px_2()
@@ -1796,6 +1815,27 @@ mod tests {
     use crate::views::chat::{DesktopToolCall, Message, MessageRole, TurnState};
     use bruhs_models::logic::review::{review_scope_key, DiffReviewFilter};
     use serde_json::json;
+
+    #[gpui::test]
+    fn only_folding_all_files_changes_the_default(cx: &mut gpui::TestAppContext) {
+        use gpui::AppContext as _;
+        let panel = cx.new(super::DiffPanelView::new);
+        panel.update(cx, |panel, cx| {
+            panel.set_diff_text_for_test(
+                "diff --git a/a.rs b/a.rs\n--- a/a.rs\n+++ b/a.rs\n@@ -1 +1 @@\n-a\n+b\n",
+                cx,
+            );
+            panel.set_review_filter(DiffReviewFilter::Code, cx);
+            panel.toggle_reviewed_fold(cx);
+            assert!(panel.is_collapsed("a.rs"));
+            assert!(!panel.prefs.collapsed);
+            panel.set_review_filter(DiffReviewFilter::All, cx);
+            panel.toggle_reviewed_fold(cx);
+            assert!(!panel.is_collapsed("a.rs"));
+            panel.toggle_reviewed_fold(cx);
+            assert!(panel.is_collapsed("new.rs"));
+        });
+    }
 
     #[gpui::test]
     fn unwrapped_diff_lines_remain_horizontally_scrollable(cx: &mut gpui::TestAppContext) {

@@ -821,12 +821,12 @@ impl Workspace {
                     self.persist(cx);
                 }
             }
-            "settings-diff-colors" | "settings-diff-layout" | "settings-diff-file-state" => {
+            "settings-diff-colors" | "settings-diff-layout" => {
                 let mut prefs = self.diff_panel.read(cx).prefs;
-                match id {
-                    "settings-diff-colors" => prefs.blue_orange = value == "blue-orange",
-                    "settings-diff-layout" => prefs.split = value == "split",
-                    _ => prefs.collapsed = value == "collapsed",
+                if id == "settings-diff-colors" {
+                    prefs.blue_orange = value == "blue-orange";
+                } else {
+                    prefs.split = value == "split";
                 }
                 self.diff_panel
                     .update(cx, |panel, cx| panel.set_preferences(prefs, cx));
@@ -2430,22 +2430,6 @@ impl Workspace {
                         this.persist_and_notify(cx);
                     },
                 ),
-            ),
-            self.settings_row(
-                "desktop-settings-row-diff-file-state",
-                "Default diff file state",
-                "",
-                settings_ui::control_column(self.choice_control(
-                    "settings-diff-file-state",
-                    "Default diff file state",
-                    if prefs.collapsed {
-                        "collapsed"
-                    } else {
-                        "expanded"
-                    },
-                    &[("expanded", "Expanded"), ("collapsed", "Collapsed")],
-                    cx,
-                )),
             ),
             self.settings_row(
                 "desktop-settings-row-diff-layout",

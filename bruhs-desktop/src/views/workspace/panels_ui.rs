@@ -1778,6 +1778,7 @@ impl Workspace {
             &diff_panel,
             window,
             |this: &mut Self, _panel, event: &DiffPanelEvent, _window, cx| match event {
+                DiffPanelEvent::DefaultFoldChanged => this.persist(cx),
                 DiffPanelEvent::OpenInEditor { path, line } => {
                     this.open_path_in_editor(path, *line, cx);
                 }
