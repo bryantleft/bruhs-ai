@@ -18,6 +18,7 @@ use bruhs_models::updates::{
     ProviderUpdateState, ReleaseUpdate, UpdatesReport, POLL_INTERVAL_MS,
     PROVIDER_UPDATE_SESSION_NOTE, RUN_POLL_INTERVAL_MS, SUCCESS_VISIBLE_MS,
 };
+use bruhs_ui::dialog::DIALOG_EDGE_GAP_PX;
 use bruhs_ui::press::{focusable_control, on_press_view, Interactivity};
 use bruhs_ui::zoom::px;
 use combined::CombinedRun;
@@ -47,6 +48,8 @@ impl UpdateChoice {
 
 const RESTART_CONFIRM_LABEL: &str = "Restart to update";
 const UPDATE_PROVIDER_LIST_RADIUS_PX: f32 = 8.0;
+const UPDATE_STACKED_BUTTON_HEIGHT_PX: f32 = 36.0;
+const UPDATE_BUTTON_GAP_PX: f32 = 8.0;
 
 /// Background download and restart state for a packaged build.
 #[derive(Clone, Debug, PartialEq)]
@@ -1324,9 +1327,36 @@ impl Workspace {
                     )))
             }));
         let compact = bruhs_ui::zoom::css_px(window.viewport_size().width) < 640.0;
+        let viewport_height = window.viewport_size().height;
+        let normal_button_height = if compact {
+            UPDATE_STACKED_BUTTON_HEIGHT_PX
+        } else {
+            theme::CONTROL_PX
+        };
+        let second_button_height = if compact && has_targets {
+            UPDATE_BUTTON_GAP_PX + normal_button_height
+        } else {
+            0.0
+        };
+        let normal_header_top = 16.0;
+        let header_bottom = 4.0;
+        let normal_footer_padding = 12.0;
+        // Give update details the height of two controls before spending space
+        // on the outer inset. Zoom scales the header and both actions, too.
+        let review_height = px(theme::CONTROL_PX * 3.0
+            + normal_header_top
+            + header_bottom
+            + normal_footer_padding * 2.0
+            + normal_button_height
+            + second_button_height
+            + 2.0);
+        let edge_gap =
+            ((viewport_height - review_height).max(px(0.0)) / 2.0).min(px(DIALOG_EDGE_GAP_PX));
+        let short = viewport_height < review_height;
+        let inline_padding = px(if short { 12.0 } else { 24.0 });
         let content = div()
             .debug_selector(|| "desktop-update-confirm".to_string())
-            .px(px(24.0))
+            .px(inline_padding)
             .py(px(8.0))
             .flex()
             .flex_col()
@@ -1419,11 +1449,11 @@ impl Workspace {
                 1 => "Update 1 machine?".into(),
                 n => format!("Update {n} machines?"),
             });
-        let button_height = if compact {
-            px(36.0)
+        let button_height = px(if short {
+            theme::CONTROL_PX
         } else {
-            px(theme::CONTROL_PX)
-        };
+            normal_button_height
+        });
         let cancel_btn = web_button(
             "update-confirm-cancel",
             WebButtonVariant::Ghost,
@@ -1451,8 +1481,9 @@ impl Workspace {
         });
         let footer = div()
             .flex()
-            .when(compact, |el| el.flex_col().gap(px(8.0)))
-            .when(!compact, |el| el.justify_end().gap(px(8.0)))
+            .gap(px(UPDATE_BUTTON_GAP_PX))
+            .when(compact, |el| el.flex_col())
+            .when(!compact, |el| el.justify_end())
             .child(cancel_btn)
             .when(has_targets, |el| {
                 el.child(
@@ -1515,6 +1546,7 @@ impl Workspace {
         let card =
             bruhs_ui::dialog::dialog_panel("desktop-modal-dialog", title.clone(), Role::Dialog, cx);
         bruhs_ui::dialog::dialog_backdrop("desktop-modal-overlay")
+            .py(edge_gap)
             .on_click(cx.listener(|this, _ev, window, cx| {
                 if this.dismiss_update_confirm(window, cx) {
                     return;
@@ -1525,9 +1557,29 @@ impl Workspace {
             .child(
                 card.debug_selector(|| "desktop-modal-dialog".to_string())
                     .w(px(DESKTOP_DIALOG_LG_WIDTH_PX))
-                    .max_h(dialog_max_height(window))
+                    .max_h(viewport_height - edge_gap * 2.0)
                     .track_focus(&self.modal_start_focus_handle)
                     .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                        let scroll = &this.modal_scroll;
+                        let maximum = scroll.max_offset().y;
+                        let page = scroll.bounds().size.height;
+                        if maximum > px(0.0) && page > px(0.0) {
+                            let mut offset = scroll.offset();
+                            let step = (page - px(8.0)).max(page / 2.0);
+                            let delta = match event.keystroke.key.as_str() {
+                                "pageup" => step,
+                                "pagedown" => -step,
+                                _ => px(0.0),
+                            };
+                            if delta != px(0.0) {
+                                offset.y = (offset.y + delta).clamp(-maximum, px(0.0));
+                                scroll.set_offset(offset);
+                                window.prevent_default();
+                                cx.stop_propagation();
+                                cx.notify();
+                                return;
+                            }
+                        }
                         this.trap_modal_tab_focus(event, window, cx);
                     }))
                     .on_click(cx.listener(|_this, _ev, _window, cx| {
@@ -1536,9 +1588,13 @@ impl Workspace {
                     .child(
                         div()
                             .flex_shrink_0()
-                            .px(px(24.0))
-                            .pt(px(16.0))
-                            .pb(px(4.0))
+                            .px(inline_padding)
+                            .pt(px(if short {
+                                header_bottom
+                            } else {
+                                normal_header_top
+                            }))
+                            .pb(px(header_bottom))
                             .flex()
                             .items_center()
                             .justify_between()
@@ -1605,8 +1661,12 @@ impl Workspace {
                             .id("desktop-modal-footer")
                             .debug_selector(|| "desktop-modal-footer".into())
                             .flex_shrink_0()
-                            .px(px(24.0))
-                            .py(px(12.0))
+                            .px(inline_padding)
+                            .py(px(if short {
+                                header_bottom
+                            } else {
+                                normal_footer_padding
+                            }))
                             .child(footer),
                     )
                     .child(self.render_modal_focus_sentinel()),

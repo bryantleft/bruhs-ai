@@ -8831,3 +8831,66 @@ fn update_confirm_uses_responsive_panel_breakpoints(cx: &mut gpui::TestAppContex
         );
     }
 }
+
+#[gpui::test]
+fn update_confirm_keeps_details_and_actions_reachable_at_high_zoom(cx: &mut gpui::TestAppContext) {
+    use bruhs_models::updates::AppUpdateState;
+    let (workspace, cx, _, _) = thread_menu_workspace(cx);
+    let report = update_report(("0.166.0", "0.167.0"), AppUpdateState::UpToDate, vec![]);
+    workspace.update_in(cx, |ws, window, cx| {
+        ws.updates
+            .update(cx, |updates, cx| updates.set_report_for_test(report, cx));
+        ws.open_settings(&OpenSettings, window, cx);
+        ws.set_settings_section(super::SettingsSection::Updates, cx);
+    });
+
+    cx.simulate_resize(gpui::size(gpui::px(640.0), gpui::px(480.0)));
+    for zoom in [2.5, 3.0] {
+        workspace.update_in(cx, |ws, window, cx| {
+            ws.set_zoom(zoom, window, cx);
+            ws.activate_sidebar_update(true, window, cx);
+        });
+        cx.run_until_parked();
+
+        let dialog = rendered_bounds(cx, "desktop-modal-dialog");
+        let cancel = rendered_bounds(cx, "desktop-update-confirm-cancel");
+        let update = rendered_bounds(cx, "desktop-update-confirm-run");
+        let scroll = workspace.read_with(cx, |ws, _| ws.modal_scroll.clone());
+        let body = scroll.bounds();
+        assert!(dialog.top() >= gpui::px(0.0) && dialog.bottom() <= gpui::px(480.0));
+        for target in [cancel, update] {
+            assert!(
+                target.left() >= dialog.left()
+                    && target.right() <= dialog.right()
+                    && target.top() >= body.bottom()
+                    && target.bottom() <= dialog.bottom(),
+                "zoom {zoom}: action {target:?} must fit below the details in {dialog:?}"
+            );
+        }
+        assert!(
+            body.size.height >= gpui::px(theme::CONTROL_PX * zoom),
+            "zoom {zoom}: update details need room to show at least one control"
+        );
+        assert!(scroll.max_offset().y > gpui::px(0.0));
+        let start = scroll.offset().y;
+        keys::press(cx, "pagedown");
+        assert!(
+            scroll.offset().y < start,
+            "Page Down scrolls update details"
+        );
+        assert_eq!(rendered_bounds(cx, "desktop-update-confirm-run"), update);
+        keys::press(cx, "pageup");
+        assert_eq!(scroll.offset().y, start);
+
+        keys::press(cx, "tab");
+        assert!(workspace.update_in(cx, |ws, window, cx| {
+            ws.modal_start_focus_handle.contains_focused(window, cx)
+        }));
+        keys::press(cx, "escape");
+        assert_no_rendered_bounds(cx, "desktop-update-confirm-run");
+        assert!(workspace.update_in(cx, |ws, window, _| {
+            ws.settings_visible() && ws.modal_focus.update_all.is_focused(window)
+        }));
+    }
+    workspace.update_in(cx, |ws, window, cx| ws.set_zoom(1.0, window, cx));
+}
