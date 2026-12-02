@@ -110,12 +110,12 @@ fn brand_logo_image(size_px: Pixels, scale_factor: f32, cx: &App) -> Option<Arc<
     })
 }
 const SIDEBAR_BRAND_TEXT_PX: f32 = theme::APP_UI_TEXT_SIZE_PX;
-const SIDEBAR_CONTROLS_X_PADDING_PX: f32 = 8.0;
+pub(super) const SIDEBAR_CONTROLS_X_PADDING_PX: f32 = 8.0;
 const SIDEBAR_CONTROLS_BOTTOM_PADDING_PX: f32 = 8.0;
-const SIDEBAR_CONTROLS_GAP_PX: f32 = 4.0;
+pub(super) const SIDEBAR_CONTROLS_GAP_PX: f32 = 4.0;
 const SIDEBAR_SEARCH_HEIGHT_PX: f32 = theme::CONTROL_PX;
 const SIDEBAR_SEARCH_TEXT_PX: f32 = theme::APP_UI_TEXT_SIZE_PX;
-const SIDEBAR_ICON_BUTTON_PX: f32 = theme::CONTROL_PX;
+pub(super) const SIDEBAR_ICON_BUTTON_PX: f32 = theme::CONTROL_PX;
 const SIDEBAR_LABEL_TEXT_PX: f32 = 12.0;
 /// Icons inside controls: buttons, the search field, fold headers, card
 /// actions and the footer.
@@ -125,7 +125,7 @@ const SIDEBAR_SMALL_ICON_PX: f32 = theme::ICON_INLINE_SM_PX;
 const SIDEBAR_RADIUS_GRAPE_PX: f32 = 8.0;
 const SIDEBAR_RADIUS_LYCHEE_PX: f32 = 14.0;
 const SIDEBAR_RADIUS_SEED_PX: f32 = 4.0;
-const SIDEBAR_LIST_X_PADDING_PX: f32 = 8.0;
+const SIDEBAR_LIST_X_PADDING_PX: f32 = SIDEBAR_CONTROLS_X_PADDING_PX;
 const SIDEBAR_LIST_BOTTOM_PADDING_PX: f32 = 8.0;
 const SIDEBAR_LIST_GAP_PX: f32 = 4.0;
 const SIDEBAR_EMPTY_Y_PADDING_PX: f32 = 24.0;
@@ -335,7 +335,9 @@ const THREAD_MENU_ROW_X_PADDING_PX: f32 = 8.0;
 pub(super) const THREAD_MENU_MAX_ITEMS: usize =
     ThreadMenuItem::ALL.len() + super::snooze_options::MAX_OPTIONS;
 const SIDEBAR_SETTLED_TOP_PADDING_PX: f32 = 8.0;
-const SIDEBAR_SETTLED_X_PADDING_PX: f32 = 4.0;
+pub(super) const SIDEBAR_SEARCH_INSET_PX: f32 = 8.0;
+/// Match the search glyph's leading edge inside a 1px focus border.
+pub(super) const SIDEBAR_SECTION_LABEL_INSET_PX: f32 = SIDEBAR_SEARCH_INSET_PX - 1.0;
 const SIDEBAR_FOOTER_PADDING_PX: f32 = 8.0;
 /// Footer Apps popover width: aligns flush inside the 248px sidebar (`248 - 16`).
 const SIDEBAR_APPS_MENU_WIDTH_PX: f32 = 232.0;
@@ -972,7 +974,7 @@ impl Workspace {
                     .h(px(SIDEBAR_SEARCH_HEIGHT_PX))
                     .min_w_0()
                     .flex_1()
-                    .px_2()
+                    .px(px(SIDEBAR_SEARCH_INSET_PX))
                     .rounded(px(SIDEBAR_RADIUS_GRAPE_PX))
                     .flex()
                     .items_center()
@@ -1240,7 +1242,8 @@ impl Workspace {
             .track_focus(focus)
             .debug_selector(move || id.to_string())
             .mt(px(SIDEBAR_SETTLED_TOP_PADDING_PX))
-            .px(px(SIDEBAR_SETTLED_X_PADDING_PX))
+            .pl(px(SIDEBAR_SECTION_LABEL_INSET_PX))
+            .pr(px((SIDEBAR_ICON_BUTTON_PX - SIDEBAR_ICON_PX) / 2.0 - 1.0))
             .py_1()
             .min_h(px(theme::CONTROL_PX))
             .w_full()

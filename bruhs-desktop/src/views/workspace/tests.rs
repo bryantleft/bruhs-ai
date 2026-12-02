@@ -2618,6 +2618,14 @@ fn desktop_workspace_sidebar_controls_and_cards_should_match_web_flow(
     let search = rendered_bounds(cx, "desktop-sidebar-search");
     let new_project = rendered_bounds(cx, "desktop-sidebar-new-project");
     let new_thread = rendered_bounds(cx, "desktop-sidebar-new-thread");
+    assert_eq!(
+        rendered_bounds(cx, "desktop-crew-new").center().x,
+        new_project.center().x
+    );
+    assert_eq!(
+        rendered_bounds(cx, "desktop-crew-new-room").center().x,
+        new_thread.center().x
+    );
     assert_eq!(palette.center().x, new_thread.center().x);
     assert_eq!(palette.size, new_thread.size);
     assert_eq!(

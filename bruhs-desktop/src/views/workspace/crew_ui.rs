@@ -4,6 +4,10 @@
 //! the thread sections, so a bruh or room never mixes into thread sorting,
 //! folds or keyboard rows.
 
+use super::sidebar_ui::{
+    SIDEBAR_CONTROLS_GAP_PX, SIDEBAR_CONTROLS_X_PADDING_PX, SIDEBAR_ICON_BUTTON_PX,
+    SIDEBAR_SECTION_LABEL_INSET_PX,
+};
 use super::*;
 use crate::views::crew_face::bruh_face;
 use crate::views::reactive_automations::local_time;
@@ -20,7 +24,7 @@ const CREW_TITLE: &str = "Crew";
 const NEW_BRUH_LABEL: &str = "New bruh";
 const SERVICE_INSTALL_CMD: &str = "bruhs-server service install";
 /// Web `px-2 pb-2` around the rail, `px-1` inside it.
-const CREW_X_PADDING_PX: f32 = 8.0;
+const CREW_X_PADDING_PX: f32 = SIDEBAR_CONTROLS_X_PADDING_PX;
 const CREW_BOTTOM_PADDING_PX: f32 = 8.0;
 const CREW_INNER_X_PADDING_PX: f32 = 4.0;
 const CREW_GAP_PX: f32 = 4.0;
@@ -233,10 +237,9 @@ impl Workspace {
             .iter()
             .any(|bruh| !matches!(bruh.status, BruhStatus::Paused | BruhStatus::Off));
         let header = div()
-            .px(px(CREW_INNER_X_PADDING_PX))
             .flex()
             .items_center()
-            .gap(px(2.0))
+            .gap(px(SIDEBAR_CONTROLS_GAP_PX))
             .flex_shrink_0()
             .child(on_press_view(
                 div()
@@ -249,6 +252,7 @@ impl Workspace {
                     .min_h(px(theme::CONTROL_PX))
                     .min_w_0()
                     .flex_1()
+                    .pl(px(SIDEBAR_SECTION_LABEL_INSET_PX))
                     .py_1()
                     .flex()
                     .items_center()
@@ -292,7 +296,7 @@ impl Workspace {
                         .role(Role::Button)
                         .aria_label("Stop all")
                         .tooltip(|window, cx| Tooltip::new("Stop all (⌘.)").build(window, cx))
-                        .size(px(theme::CONTROL_SM_PX))
+                        .size(px(SIDEBAR_ICON_BUTTON_PX))
                         .flex()
                         .items_center()
                         .justify_center()
@@ -322,7 +326,7 @@ impl Workspace {
                     .role(Role::Button)
                     .aria_label("Resume all")
                     .tooltip(|window, cx| Tooltip::new("Resume all").build(window, cx))
-                    .size(px(theme::CONTROL_SM_PX))
+                    .size(px(SIDEBAR_ICON_BUTTON_PX))
                     .flex()
                     .items_center()
                     .justify_center()
@@ -360,7 +364,7 @@ impl Workspace {
                     .role(Role::Button)
                     .aria_label(NEW_BRUH_LABEL)
                     .tooltip(move |window, cx| Tooltip::new(new_title).build(window, cx))
-                    .size(px(theme::CONTROL_SM_PX))
+                    .size(px(SIDEBAR_ICON_BUTTON_PX))
                     .flex()
                     .items_center()
                     .justify_center()
@@ -819,7 +823,7 @@ impl Workspace {
             .debug_selector(|| "desktop-crew-new-room".to_string())
             .role(Role::Button)
             .aria_label(NEW_ROOM)
-            .size(px(theme::CONTROL_SM_PX))
+            .size(px(SIDEBAR_ICON_BUTTON_PX))
             .flex()
             .items_center()
             .justify_center()
