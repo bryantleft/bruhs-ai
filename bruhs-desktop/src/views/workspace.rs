@@ -875,6 +875,8 @@ enum SettingsSection {
 /// `RightPanel { open, surface }`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum RightPanelSurface {
+    Terminal,
+    Launcher,
     Tasks,
     Diff,
     Preview,
@@ -1527,7 +1529,11 @@ pub struct Workspace {
     linked_pull: Option<(Option<String>, DesktopBranchPull)>,
     opened_pull_key: Option<String>,
     pull_generation: u64,
+    side_terminal_visible: bool,
+    panel_launcher_visible: bool,
     last_panel_surface: RightPanelSurface,
+    panel_tools: Vec<RightPanelSurface>,
+    panel_tool_menu_open: bool,
     /// Editor id for ⌘O / diff "Open" (`bruhs_models::logic::editor::EDITORS`).
     editor_id: String,
     overlay: Option<Overlay>,
@@ -2638,7 +2644,11 @@ impl Workspace {
             linked_pull: None,
             opened_pull_key: None,
             pull_generation: 0,
-            last_panel_surface: RightPanelSurface::Tasks,
+            side_terminal_visible: false,
+            panel_launcher_visible: false,
+            last_panel_surface: RightPanelSurface::Launcher,
+            panel_tools: Vec::new(),
+            panel_tool_menu_open: false,
             editor_id: persisted
                 .as_ref()
                 .and_then(|state| state.editor_id.clone())
@@ -4340,6 +4350,8 @@ impl Render for Workspace {
         }
         let terminal_mode = if self.active_view == AppView::Terminal {
             TerminalPanelMode::Page
+        } else if self.side_terminal_visible {
+            TerminalPanelMode::Side
         } else {
             TerminalPanelMode::Drawer
         };

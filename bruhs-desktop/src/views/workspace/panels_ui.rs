@@ -32,7 +32,10 @@ pub(super) fn right_panel_after_toggle(
         RightPanelSurface::Preview => (false, false, !preview_visible),
         RightPanelSurface::File => (tasks_visible, diff_visible, preview_visible),
         // Files and Pull have their own flags. Opening either closes these three.
-        RightPanelSurface::Files | RightPanelSurface::Pull => (false, false, false),
+        RightPanelSurface::Terminal
+        | RightPanelSurface::Launcher
+        | RightPanelSurface::Files
+        | RightPanelSurface::Pull => (false, false, false),
     }
 }
 
@@ -92,9 +95,59 @@ pub(super) const WORKSPACE_PANEL_TAB_TEXT_SIZE_PX: f32 = 12.0;
 /// Tab icons, beside the tabs' 12px labels.
 pub(super) const WORKSPACE_PANEL_TAB_ICON_SIZE_PX: f32 = theme::ICON_XS_PX;
 
+const PANEL_TOOLS: [(RightPanelSurface, &str, &str, &str); 7] = [
+    (
+        RightPanelSurface::Terminal,
+        "Terminal",
+        assets::TOOL_TERMINAL_ICON_PATH,
+        "S",
+    ),
+    (
+        RightPanelSurface::Diff,
+        "Diff",
+        assets::FILE_DIFF_ICON_PATH,
+        "D",
+    ),
+    (
+        RightPanelSurface::Tasks,
+        "Tasks",
+        assets::ACTIVITY_ICON_PATH,
+        "T",
+    ),
+    (
+        RightPanelSurface::Preview,
+        "Preview",
+        assets::TOOL_GLOBE_ICON_PATH,
+        "P",
+    ),
+    (
+        RightPanelSurface::Files,
+        "Files",
+        assets::FOLDER_ICON_PATH,
+        "F",
+    ),
+    (
+        RightPanelSurface::Pull,
+        "Pull request",
+        assets::GIT_BRANCH_ICON_PATH,
+        "R",
+    ),
+    (
+        RightPanelSurface::File,
+        "Open file",
+        assets::TOOL_FILE_ICON_PATH,
+        "O",
+    ),
+];
+
 impl Workspace {
     pub(super) fn right_panel_open(&self) -> bool {
-        self.tasks_panel_visible
+        self.panel_launcher_visible || self.has_panel_surface()
+    }
+
+    fn has_panel_surface(&self) -> bool {
+        self.side_terminal_visible
+            || self.tasks_panel_visible
             || self.diff_panel_visible
             || self.preview_panel_visible
             || self.file_surface
@@ -136,6 +189,17 @@ impl Workspace {
     }
 
     pub(super) fn sync_chat_panel_flags(&mut self, cx: &mut Context<'_, Self>) {
+        self.side_terminal_visible &= self.last_panel_surface == RightPanelSurface::Terminal;
+        self.panel_tool_menu_open = false;
+        if self.has_panel_surface() {
+            self.panel_launcher_visible = false;
+            if !self.panel_tools.contains(&self.last_panel_surface)
+                && self.last_panel_surface != RightPanelSurface::Launcher
+            {
+                self.panel_tools.push(self.last_panel_surface);
+            }
+        }
+        let panel_open = self.right_panel_open();
         let tasks = self.tasks_panel_visible;
         let diff = self.diff_panel_visible;
         let chats: Vec<_> = self
@@ -143,18 +207,12 @@ impl Workspace {
             .iter()
             .map(|thread| thread.chat.clone())
             .collect();
-        let preview = self.preview_panel_visible;
-        let file_open = self.file_surface;
+
         for chat in chats {
             chat.update(cx, |chat, cx| {
                 chat.tasks_panel_visible = tasks;
                 chat.diff_panel_visible = diff;
-                chat.right_panel_open = tasks
-                    || diff
-                    || preview
-                    || file_open
-                    || self.files_panel_visible
-                    || self.pull_panel_visible;
+                chat.right_panel_open = panel_open;
                 cx.notify();
             });
         }
@@ -228,39 +286,44 @@ impl Workspace {
     pub(super) fn toggle_panel(
         &mut self,
         _: &TogglePanel,
-        _window: &mut Window,
+        window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
         if self.right_panel_open() {
-            self.tasks_panel_visible = false;
-            self.diff_panel_visible = false;
-            self.preview_panel_visible = false;
-            self.file_surface = false;
-            self.files_panel_visible = false;
-            self.pull_panel_visible = false;
-            self.sync_chat_panel_flags(cx);
-            cx.notify();
+            self.close_panel(&ClosePanel, window, cx);
         } else {
-            match self.last_panel_surface {
-                RightPanelSurface::Diff => self.set_diff_panel_visible(true, cx),
-                RightPanelSurface::Tasks => self.set_tasks_panel_visible(true, cx),
-                RightPanelSurface::Preview => self.set_preview_panel_visible(true, cx),
-                RightPanelSurface::Files => self.set_files_panel_visible(true, cx),
-                RightPanelSurface::Pull => {
-                    if self.displayed_pull().is_some() {
-                        self.show_pull_surface(cx);
-                    } else {
-                        self.set_tasks_panel_visible(true, cx);
-                    }
-                }
-                RightPanelSurface::File => {
-                    if self.open_file.is_some() {
-                        self.show_file_surface(cx);
-                    } else {
-                        self.set_tasks_panel_visible(true, cx);
-                    }
-                }
-            }
+            let surface = if self.panel_surface_available(self.last_panel_surface) {
+                self.last_panel_surface
+            } else {
+                self.remaining_panel_surface()
+            };
+            self.activate_panel_tab(surface, window, cx);
+            self.focus_launcher(window, cx);
+        }
+    }
+
+    fn focus_launcher(&self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if self.panel_launcher_visible {
+            self.area_focus
+                .handle(super::workspace_focus::Area::Panel)
+                .focus(window, cx);
+        }
+    }
+
+    fn remaining_panel_surface(&self) -> RightPanelSurface {
+        self.panel_tools
+            .iter()
+            .rev()
+            .copied()
+            .find(|&tool| self.panel_surface_available(tool))
+            .unwrap_or(RightPanelSurface::Launcher)
+    }
+
+    fn panel_surface_available(&self, tool: RightPanelSurface) -> bool {
+        match tool {
+            RightPanelSurface::File => self.open_file.is_some(),
+            RightPanelSurface::Pull => self.displayed_pull().is_some(),
+            _ => true,
         }
     }
 
@@ -358,6 +421,15 @@ impl Workspace {
             cx.propagate();
             return;
         }
+        self.set_panel_launcher(false, cx);
+    }
+
+    fn set_panel_launcher(&mut self, visible: bool, cx: &mut Context<'_, Self>) {
+        self.side_terminal_visible = false;
+        self.panel_launcher_visible = visible;
+        if visible {
+            self.last_panel_surface = RightPanelSurface::Launcher;
+        }
         self.tasks_panel_visible = false;
         self.diff_panel_visible = false;
         self.preview_panel_visible = false;
@@ -443,44 +515,40 @@ impl Workspace {
         cx: &mut Context<'_, Self>,
     ) {
         if self.active_view == AppView::Terminal {
-            self.sync_terminal_context(cx);
-            self.terminal_panel.update(cx, |panel, cx| {
-                if panel.has_sessions() {
-                    panel.focus_active(window, cx);
-                } else {
-                    panel.open_default(window, cx);
-                }
-            });
+            self.focus_or_start_terminal(window, cx);
             cx.notify();
             return;
         }
         if self.active_view != AppView::Chat {
             self.open_chat_view(&OpenChatView, window, cx);
         }
+        if self.side_terminal_visible {
+            self.set_panel_launcher(false, cx);
+        }
         self.terminal_drawer_open = !self.terminal_drawer_open;
         if self.terminal_drawer_open {
-            self.sync_terminal_context(cx);
-            self.terminal_panel.update(cx, |panel, cx| {
-                if panel.has_sessions() {
-                    panel.focus_active(window, cx);
-                } else {
-                    panel.open_default(window, cx);
-                }
-            });
+            self.focus_or_start_terminal(window, cx);
         }
         cx.notify();
+    }
+
+    fn focus_or_start_terminal(&self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        self.sync_terminal_context(cx);
+        self.terminal_panel
+            .update(cx, |panel, cx| panel.focus_or_start(window, cx));
     }
 
     /// The Terminal view: the same sessions as the drawer, full height.
     pub(super) fn open_terminal_view(
         &mut self,
         _: &OpenTerminalView,
-        _window: &mut Window,
+        window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
         self.active_view = AppView::Terminal;
         self.compact_sidebar_open = false;
         self.close_transient_surfaces();
+        self.focus_or_start_terminal(window, cx);
         self.persist_and_notify(cx);
     }
 
@@ -490,7 +558,7 @@ impl Workspace {
     pub(super) fn open_new_terminal(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         self.close_transient_surfaces();
         if self.active_view == AppView::Chat {
-            self.terminal_drawer_open = true;
+            self.terminal_drawer_open = !self.side_terminal_visible;
         } else {
             self.active_view = AppView::Terminal;
             self.compact_sidebar_open = false;
@@ -514,7 +582,7 @@ impl Workspace {
         };
         self.close_transient_surfaces();
         if self.active_view == AppView::Chat {
-            self.terminal_drawer_open = true;
+            self.terminal_drawer_open = !self.side_terminal_visible;
         } else {
             self.active_view = AppView::Terminal;
             self.compact_sidebar_open = false;
@@ -536,7 +604,7 @@ impl Workspace {
         self.active_project = Some(project.clone());
         self.remember_project(project.clone(), cx);
         if self.active_view == AppView::Chat {
-            self.terminal_drawer_open = true;
+            self.terminal_drawer_open = !self.side_terminal_visible;
         }
         self.sync_terminal_context(cx);
         self.terminal_panel.update(cx, |panel, cx| {
@@ -557,13 +625,8 @@ impl Workspace {
                     .as_ref()
                     .map(|p| (p.name.clone(), p.path.clone()))
             });
-        let recents: Vec<(String, String)> = self
-            .recent_projects
-            .iter()
-            .map(|p| (p.name.clone(), p.path.clone()))
-            .collect();
         self.terminal_panel.update(cx, |panel, cx| {
-            panel.set_context(context, recents, cx);
+            panel.set_context(context, cx);
         });
     }
 
@@ -611,7 +674,9 @@ impl Workspace {
     /// Right panel shell: tab bar (Diff · Tasks · Preview · Files) over the
     /// chosen surface.
     pub(super) fn render_right_panel(&self, cx: &Context<'_, Self>) -> AnyElement {
-        let surface = if self.right_panel_open() {
+        let surface = if self.side_terminal_visible {
+            RightPanelSurface::Terminal
+        } else if self.has_panel_surface() {
             showing_surface(
                 self.file_surface,
                 self.pull_panel_visible,
@@ -623,6 +688,11 @@ impl Workspace {
             self.last_panel_surface
         };
         let body: AnyElement = match surface {
+            RightPanelSurface::Terminal if self.side_terminal_visible => {
+                self.terminal_panel.clone().into_any_element()
+            }
+            RightPanelSurface::Terminal => div().into_any_element(),
+            RightPanelSurface::Launcher => self.render_panel_launcher(cx),
             RightPanelSurface::Diff => self.diff_panel.clone().into_any_element(),
             RightPanelSurface::Tasks => self.tasks_panel.clone().into_any_element(),
             RightPanelSurface::Preview => self.preview_panel.clone().into_any_element(),
@@ -631,7 +701,28 @@ impl Workspace {
             RightPanelSurface::File => self.render_file_viewer(cx),
         };
         div()
+            .id("desktop-right-panel")
             .debug_selector(|| "desktop-right-panel".to_string())
+            .when(
+                self.panel_launcher_visible && !self.panel_tool_menu_open,
+                |el| {
+                    el.on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                        if event.keystroke.modifiers.modified() {
+                            return;
+                        }
+                        if let Some(&(tool, _, _, _)) =
+                            PANEL_TOOLS.iter().find(|(tool, _, _, key)| {
+                                key.eq_ignore_ascii_case(&event.keystroke.key)
+                                    && this.panel_surface_available(*tool)
+                            })
+                        {
+                            window.prevent_default();
+                            cx.stop_propagation();
+                            this.activate_panel_tab(tool, window, cx);
+                        }
+                    }))
+                },
+            )
             .track_focus(self.area_focus.handle(super::workspace_focus::Area::Panel))
             .w_full()
             .h_full()
@@ -650,40 +741,33 @@ impl Workspace {
                     .flex_shrink_0()
                     .border_b_1()
                     .border_color(theme::longan_800().opacity(WORKSPACE_SIDEBAR_BORDER_OPACITY))
-                    .child(self.render_panel_tab(
-                        RightPanelSurface::Diff,
-                        assets::FILE_DIFF_ICON_PATH,
-                        "Diff",
-                        surface,
-                        cx,
-                    ))
-                    .child(self.render_panel_tab(
-                        RightPanelSurface::Tasks,
-                        assets::ACTIVITY_ICON_PATH,
-                        "Tasks",
-                        surface,
-                        cx,
-                    ))
-                    .child(self.render_panel_tab(
-                        RightPanelSurface::Preview,
-                        assets::TOOL_GLOBE_ICON_PATH,
-                        "Preview",
-                        surface,
-                        cx,
-                    ))
-                    .child(self.render_panel_tab(
-                        RightPanelSurface::Files,
-                        assets::FOLDER_ICON_PATH,
-                        "Files",
-                        surface,
-                        cx,
-                    ))
-                    .children(self.render_pull_panel_tab(surface, cx))
-                    .children(self.render_file_panel_tab(surface, cx))
+                    .child(
+                        div()
+                            .id("desktop-panel-tabs")
+                            .min_w_0()
+                            .overflow_x_scroll()
+                            .flex()
+                            .items_center()
+                            .gap_1()
+                            .children(
+                                self.panel_tools
+                                    .iter()
+                                    .copied()
+                                    .chain(
+                                        (!self.panel_tools.contains(&surface)).then_some(surface),
+                                    )
+                                    .filter_map(|tool| {
+                                        let (label, icon) = self.panel_tab_label(tool)?;
+                                        Some(self.render_panel_tab(tool, icon, label, surface, cx))
+                                    }),
+                            ),
+                    )
+                    .children(self.render_add_panel_tool(surface, cx))
                     .child(div().flex_1())
                     .child(
                         div()
                             .id("desktop-panel-close")
+                            .flex_shrink_0()
                             .debug_selector(|| "desktop-panel-close".to_string())
                             .size(px(WORKSPACE_PANEL_TAB_HEIGHT_PX))
                             .rounded(px(WORKSPACE_SIDEBAR_TAB_RADIUS_PX))
@@ -722,16 +806,203 @@ impl Workspace {
             .into_any_element()
     }
 
+    fn panel_tab_label(&self, tool: RightPanelSurface) -> Option<(String, &'static str)> {
+        match tool {
+            RightPanelSurface::File => Some((
+                self.open_file.as_ref()?.label.clone(),
+                assets::TOOL_FILE_ICON_PATH,
+            )),
+            RightPanelSurface::Pull => Some((
+                format!("#{}", self.displayed_pull()?.number),
+                assets::GIT_BRANCH_ICON_PATH,
+            )),
+            _ => PANEL_TOOLS
+                .iter()
+                .find(|(item, _, _, _)| *item == tool)
+                .map(|&(_, label, icon, _)| (label.to_owned(), icon)),
+        }
+    }
+
+    fn render_panel_launcher(&self, cx: &Context<'_, Self>) -> AnyElement {
+        div()
+            .debug_selector(|| "desktop-panel-launcher".into())
+            .size_full()
+            .flex()
+            .items_center()
+            .justify_center()
+            .px_6()
+            .child(
+                div()
+                    .w_full()
+                    .max_w(px(320.))
+                    .flex()
+                    .flex_col()
+                    .gap_1()
+                    .child(
+                        div()
+                            .mb_2()
+                            .text_center()
+                            .text_size(px(14.))
+                            .text_color(theme::rambutan_100())
+                            .child("Open a surface"),
+                    )
+                    .children(
+                        PANEL_TOOLS
+                            .iter()
+                            .filter(|(tool, _, _, _)| self.panel_surface_available(*tool))
+                            .map(|&(tool, label, icon, key)| {
+                                let row = div()
+                                    .id(("panel-launcher", tool as usize))
+                                    .debug_selector(move || {
+                                        format!("desktop-panel-launcher-{label}")
+                                    })
+                                    .role(Role::Button)
+                                    .aria_label(format!("Open {label} ({key})"))
+                                    .tab_index(0)
+                                    .cursor_pointer()
+                                    .h(px(theme::CONTROL_PX))
+                                    .px_2()
+                                    .flex()
+                                    .items_center()
+                                    .gap_2()
+                                    .rounded(px(6.))
+                                    .text_size(px(14.))
+                                    .text_color(theme::rambutan_300())
+                                    .hover(|el| el.bg(theme::longan_800()))
+                                    .focus_visible(|el| {
+                                        el.bg(theme::longan_800()).text_color(theme::rambutan_100())
+                                    })
+                                    .child(
+                                        svg()
+                                            .path(icon)
+                                            .size(px(theme::ICON_PX))
+                                            .flex_shrink_0()
+                                            .text_color(theme::rambutan_200()),
+                                    )
+                                    .child(div().flex_1().child(label))
+                                    .child(bruhs_ui::kbd::kbd(key));
+                                on_press_view(row, cx, move |this, window, cx| {
+                                    this.activate_panel_tab(tool, window, cx)
+                                })
+                            }),
+                    ),
+            )
+            .into_any_element()
+    }
+
+    fn render_add_panel_tool(
+        &self,
+        active: RightPanelSurface,
+        cx: &Context<'_, Self>,
+    ) -> Option<AnyElement> {
+        use bruhs_ui::dropdown::{Dropdown, DropdownGroup, DropdownOption, Listbox};
+        let options: Vec<_> = PANEL_TOOLS
+            .iter()
+            .filter(|(tool, _, _, _)| {
+                self.panel_surface_available(*tool)
+                    && *tool != active
+                    && !self.panel_tools.contains(tool)
+            })
+            .map(|&(_, label, _, _)| DropdownOption {
+                value: label.into(),
+                label: label.to_owned(),
+                description: None,
+            })
+            .collect();
+        if options.is_empty() {
+            return None;
+        }
+        let owner = cx.weak_entity();
+        let select_owner = owner.clone();
+        Some(
+            Dropdown::new(
+                "desktop-panel-add",
+                "Add panel tab",
+                "",
+                vec![DropdownGroup {
+                    label: None,
+                    mark: None,
+                    options,
+                }],
+                if self.panel_tool_menu_open {
+                    Listbox::Popover
+                } else {
+                    Listbox::Closed
+                },
+                Rc::new(move |_, cx| {
+                    let _ = owner.update(cx, |this, cx| {
+                        this.panel_tool_menu_open = !this.panel_tool_menu_open;
+                        cx.notify();
+                    });
+                }),
+                Rc::new(move |value, window, cx| {
+                    if let Some(&(tool, _, _, _)) =
+                        PANEL_TOOLS.iter().find(|(_, label, _, _)| *label == value)
+                    {
+                        let _ = select_owner
+                            .update(cx, |this, cx| this.activate_panel_tab(tool, window, cx));
+                    }
+                }),
+            )
+            .action_menu(
+                assets::PLUS_ICON_PATH,
+                |value| {
+                    let path = PANEL_TOOLS
+                        .iter()
+                        .find(|(_, label, _, _)| *label == value)
+                        .map(|(_, _, path, _)| *path)
+                        .unwrap_or(assets::PLUS_ICON_PATH);
+                    svg()
+                        .path(path)
+                        .text_color(theme::rambutan_200())
+                        .size(px(theme::ICON_XS_PX))
+                        .into_any_element()
+                },
+                None,
+            )
+            .end_aligned_popover(px(160.))
+            .into_any_element(),
+        )
+    }
+
+    fn activate_panel_tab(
+        &mut self,
+        surface: RightPanelSurface,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        match surface {
+            RightPanelSurface::Terminal => {
+                self.set_panel_launcher(false, cx);
+                self.terminal_drawer_open = false;
+                self.side_terminal_visible = true;
+                self.last_panel_surface = RightPanelSurface::Terminal;
+                self.focus_or_start_terminal(window, cx);
+                self.sync_chat_panel_flags(cx);
+                cx.notify();
+            }
+            RightPanelSurface::Launcher => self.set_panel_launcher(true, cx),
+            RightPanelSurface::Diff => self.set_diff_panel_visible(true, cx),
+            RightPanelSurface::Tasks => self.set_tasks_panel_visible(true, cx),
+            RightPanelSurface::Preview => self.set_preview_panel_visible(true, cx),
+            RightPanelSurface::Files => self.set_files_panel_visible(true, cx),
+            RightPanelSurface::Pull => self.show_pull_surface(cx),
+            RightPanelSurface::File => self.show_file_surface(cx),
+        }
+    }
+
     pub(super) fn render_panel_tab(
         &self,
         surface: RightPanelSurface,
         icon_path: &'static str,
-        label: &'static str,
+        label: String,
         showing: RightPanelSurface,
         cx: &Context<'_, Self>,
     ) -> AnyElement {
         let active = surface == showing;
         let selector = match surface {
+            RightPanelSurface::Terminal => "desktop-panel-tab-terminal",
+            RightPanelSurface::Launcher => unreachable!("the launcher has no tab"),
             RightPanelSurface::Diff => "desktop-panel-tab-diff",
             RightPanelSurface::Tasks => "desktop-panel-tab-tasks",
             RightPanelSurface::Preview => "desktop-panel-tab-preview",
@@ -739,8 +1010,53 @@ impl Workspace {
             RightPanelSurface::Pull => "desktop-panel-tab-pull",
             RightPanelSurface::File => "desktop-panel-tab-file",
         };
+        let mark = || {
+            svg()
+                .path(icon_path)
+                .text_color(if active {
+                    theme::rambutan_100()
+                } else {
+                    theme::rambutan_400()
+                })
+                .size(px(WORKSPACE_PANEL_TAB_ICON_SIZE_PX))
+        };
+        let icon = {
+            let close = div()
+                .id(("close-panel-tab", surface as usize))
+                .debug_selector(move || format!("{selector}-close"))
+                .size(px(WORKSPACE_PANEL_TAB_ICON_SIZE_PX))
+                .relative()
+                .tab_index(0)
+                .role(Role::Button)
+                .aria_label(format!("Close {label} tab"))
+                .child(mark().group_hover(selector, |el| el.opacity(0.)))
+                .child(
+                    svg()
+                        .absolute()
+                        .top_0()
+                        .left_0()
+                        .size_full()
+                        .path(assets::CLOSE_ICON_PATH)
+                        .text_color(theme::rambutan_100())
+                        .opacity(0.)
+                        .group_hover(selector, |el| el.opacity(1.)),
+                )
+                .focus_visible(|el| el.bg(theme::longan_700()));
+            on_press_view(close, cx, move |this, window, cx| {
+                this.panel_tools.retain(|tool| *tool != surface);
+                if active {
+                    let next = this.remaining_panel_surface();
+                    this.activate_panel_tab(next, window, cx);
+                    this.focus_launcher(window, cx);
+                } else {
+                    cx.notify();
+                }
+            })
+            .into_any_element()
+        };
         div()
             .id(selector)
+            .group(selector)
             .debug_selector(move || selector.to_string())
             .h(px(WORKSPACE_PANEL_TAB_HEIGHT_PX))
             .px_2()
@@ -764,97 +1080,22 @@ impl Workspace {
             })
             .tab_index(0)
             .role(Role::Tab)
+            .flex_shrink_0()
+            .aria_selected(active)
             .aria_label(format!("{label} panel"))
             .border_1()
             .border_color(gpui::transparent_black())
             .focus_visible(|el| el.border_color(theme::persimmon_400()))
             .cursor_pointer()
             .map(|el| {
-                on_press_view(el, cx, move |this, _window, cx| match surface {
-                    RightPanelSurface::Diff => this.set_diff_panel_visible(true, cx),
-                    RightPanelSurface::Tasks => this.set_tasks_panel_visible(true, cx),
-                    RightPanelSurface::Preview => this.set_preview_panel_visible(true, cx),
-                    RightPanelSurface::Files => this.set_files_panel_visible(true, cx),
-                    RightPanelSurface::Pull => this.show_pull_surface(cx),
-                    RightPanelSurface::File => this.show_file_surface(cx),
+                on_press_view(el, cx, move |this, window, cx| {
+                    this.activate_panel_tab(surface, window, cx)
                 })
             })
-            .child(
-                svg()
-                    .path(icon_path)
-                    .size(px(WORKSPACE_PANEL_TAB_ICON_SIZE_PX))
-                    .text_color(if active {
-                        theme::rambutan_100()
-                    } else {
-                        theme::rambutan_400()
-                    })
-                    .flex_shrink_0(),
-            )
-            .child(label)
+            .max_w(px(144.))
+            .child(icon)
+            .child(div().min_w_0().truncate().child(label))
             .into_any_element()
-    }
-
-    fn render_file_panel_tab(
-        &self,
-        showing: RightPanelSurface,
-        cx: &Context<'_, Self>,
-    ) -> Option<AnyElement> {
-        let file = self.open_file.as_ref()?;
-        let label = file.label.clone();
-        let active = showing == RightPanelSurface::File;
-        let tab_label = label.clone();
-        Some(
-            div()
-                .id("desktop-panel-tab-file")
-                .debug_selector(|| "desktop-panel-tab-file".to_string())
-                .h(px(WORKSPACE_PANEL_TAB_HEIGHT_PX))
-                .max_w(px(144.0))
-                .px_2()
-                .rounded(px(WORKSPACE_SIDEBAR_TAB_RADIUS_PX))
-                .flex()
-                .items_center()
-                .gap_1()
-                .text_size(px(WORKSPACE_PANEL_TAB_TEXT_SIZE_PX))
-                .font_family(theme::UI_SMALL_FONT_FAMILY)
-                .text_color(if active {
-                    theme::rambutan_100()
-                } else {
-                    theme::rambutan_400()
-                })
-                .when(active, |el| el.bg(theme::longan_800()))
-                .when(!active, |el| {
-                    el.hover(|el| {
-                        el.bg(theme::longan_800().opacity(WORKSPACE_THREAD_ROW_HOVER_BG_OPACITY))
-                            .text_color(theme::rambutan_100())
-                    })
-                })
-                .tab_index(0)
-                .role(Role::Tab)
-                .aria_label(format!("{label} panel"))
-                .aria_selected(active)
-                .border_1()
-                .border_color(gpui::transparent_black())
-                .focus_visible(|el| el.border_color(theme::persimmon_400()))
-                .cursor_pointer()
-                .map(|el| {
-                    on_press_view(el, cx, |this, _window, cx| {
-                        this.show_file_surface(cx);
-                    })
-                })
-                .child(
-                    svg()
-                        .path(assets::TOOL_FILE_ICON_PATH)
-                        .size(px(WORKSPACE_PANEL_TAB_ICON_SIZE_PX))
-                        .text_color(if active {
-                            theme::rambutan_100()
-                        } else {
-                            theme::rambutan_400()
-                        })
-                        .flex_shrink_0(),
-                )
-                .child(div().min_w_0().truncate().child(tab_label))
-                .into_any_element(),
-        )
     }
 
     pub(super) fn active_project_path(&self, cx: &App) -> Option<String> {
@@ -1264,63 +1505,6 @@ impl Workspace {
         } else if let Some(root) = self.files_root.clone() {
             self.open_attached_file(path, label, Some(root), false, cx);
         }
-    }
-
-    fn render_pull_panel_tab(
-        &self,
-        showing: RightPanelSurface,
-        cx: &Context<'_, Self>,
-    ) -> Option<AnyElement> {
-        let pull = self.displayed_pull()?;
-        let label = format!("#{}", pull.number);
-        let active = showing == RightPanelSurface::Pull;
-        Some(
-            div()
-                .id("desktop-panel-tab-pull")
-                .debug_selector(|| "desktop-panel-tab-pull".to_string())
-                .h(px(WORKSPACE_PANEL_TAB_HEIGHT_PX))
-                .max_w(px(144.0))
-                .px_2()
-                .rounded(px(WORKSPACE_SIDEBAR_TAB_RADIUS_PX))
-                .flex()
-                .items_center()
-                .gap_1()
-                .text_size(px(WORKSPACE_PANEL_TAB_TEXT_SIZE_PX))
-                .font_family(theme::UI_SMALL_FONT_FAMILY)
-                .text_color(if active {
-                    theme::rambutan_100()
-                } else {
-                    theme::rambutan_400()
-                })
-                .when(active, |el| el.bg(theme::longan_800()))
-                .tab_index(0)
-                .role(Role::Tab)
-                .aria_label(format!("{label} panel"))
-                .aria_selected(active)
-                .border_1()
-                .border_color(gpui::transparent_black())
-                .focus_visible(|el| el.border_color(theme::persimmon_400()))
-                .cursor_pointer()
-                .when(!active, |el| {
-                    el.hover(|el| {
-                        el.bg(theme::longan_800().opacity(WORKSPACE_THREAD_ROW_HOVER_BG_OPACITY))
-                            .text_color(theme::rambutan_100())
-                    })
-                })
-                .map(|el| {
-                    on_press_view(el, cx, |this, _window, cx| {
-                        this.show_pull_surface(cx);
-                    })
-                })
-                .child(
-                    svg()
-                        .path(assets::GIT_BRANCH_ICON_PATH)
-                        .size(px(WORKSPACE_PANEL_TAB_ICON_SIZE_PX))
-                        .flex_shrink_0(),
-                )
-                .child(div().min_w_0().truncate().child(label))
-                .into_any_element(),
-        )
     }
 
     pub(super) fn show_pull_surface(&mut self, cx: &mut Context<'_, Self>) {
@@ -1812,6 +1996,13 @@ impl Workspace {
             &terminal_panel,
             window,
             |this: &mut Self, _panel, event: &TerminalPanelEvent, window, cx| match event {
+                TerminalPanelEvent::MoveDock => {
+                    if this.side_terminal_visible {
+                        this.toggle_terminal(&ToggleTerminal, window, cx);
+                    } else {
+                        this.activate_panel_tab(RightPanelSurface::Terminal, window, cx);
+                    }
+                }
                 TerminalPanelEvent::HideDrawer => {
                     this.terminal_drawer_open = false;
                     cx.notify();

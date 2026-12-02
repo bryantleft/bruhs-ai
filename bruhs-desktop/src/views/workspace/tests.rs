@@ -711,6 +711,12 @@ fn desktop_terminal_drawer_and_view_should_render_like_web(cx: &mut gpui::TestAp
     assert_rendered_bounds(cx, "desktop-terminal-empty");
     assert_rendered_bounds(cx, "desktop-terminal-empty-home");
     assert_rendered_bounds(cx, "desktop-terminal-close-drawer");
+    let new = rendered_bounds(cx, "desktop-terminal-new");
+    let dock = rendered_bounds(cx, "desktop-terminal-move-dock");
+    let close = rendered_bounds(cx, "desktop-terminal-close-drawer");
+    assert_eq!(new.center().y, dock.center().y);
+    assert_eq!(dock.center().y, close.center().y);
+    assert_eq!(dock.left() - new.right(), close.left() - dock.right());
     let drawer = rendered_bounds(cx, "desktop-terminal-drawer");
     assert_eq!(
         drawer.size.height,
@@ -720,6 +726,15 @@ fn desktop_terminal_drawer_and_view_should_render_like_web(cx: &mut gpui::TestAp
     let shift = composer_closed.center().y - composer_open.center().y;
     assert!((shift - drawer.size.height / 2.).abs() <= px(2.));
     assert!(composer_open.bottom() < drawer.top());
+
+    click_debug_selector(cx, "desktop-terminal-move-dock");
+    cx.run_until_parked();
+    assert_rendered_bounds(cx, "desktop-terminal-side");
+    assert_no_rendered_bounds(cx, "desktop-terminal-drawer");
+    click_debug_selector(cx, "desktop-terminal-move-dock");
+    cx.run_until_parked();
+    assert_rendered_bounds(cx, "desktop-terminal-drawer");
+    assert_no_rendered_bounds(cx, "desktop-terminal-side");
 
     // ⌘J again hides it.
     workspace.update_in(cx, |workspace, window, cx| {
@@ -784,15 +799,10 @@ fn desktop_terminal_drawer_and_view_should_render_like_web(cx: &mut gpui::TestAp
         assert!(view.size().cols > 2 && view.size().rows > 1);
     });
 
-    // "+ New" opens the folder menu with Home and "Choose folder…".
-    click_debug_selector(cx, "desktop-terminal-new");
-    cx.run_until_parked();
-    assert_rendered_bounds(cx, "desktop-terminal-new-menu");
-    assert_rendered_bounds(cx, "desktop-terminal-new-home");
+    // The folder button opens the project picker directly.
     assert_rendered_bounds(cx, "desktop-terminal-new-folder");
     click_debug_selector(cx, "desktop-terminal-new-folder");
     cx.run_until_parked();
-    assert_no_rendered_bounds(cx, "desktop-terminal-new-menu");
     workspace.update(cx, |workspace, _| {
         assert!(workspace.project_picker_visible());
         assert!(workspace.project_picker_for_terminal());
@@ -834,12 +844,15 @@ fn desktop_preview_surface_should_render_like_web(cx: &mut gpui::TestAppContext)
     cx.run_until_parked();
     assert_no_rendered_bounds(cx, "desktop-preview-panel");
 
-    // ⌘⇧J opens the right panel on Preview with the empty state.
     workspace.update_in(cx, |workspace, window, cx| {
-        workspace.toggle_preview(&TogglePreview, window, cx);
-        assert!(workspace.preview_panel_visible);
-        assert!(!workspace.diff_panel_visible && !workspace.tasks_panel_visible);
+        workspace.new_thread_in_project("panel-test".into(), "/tmp/panel-test".into(), window, cx);
     });
+    cx.run_until_parked();
+    click_debug_selector(cx, "desktop-chat-panel-toggle");
+    cx.run_until_parked();
+    assert_rendered_bounds(cx, "desktop-panel-launcher");
+    assert_no_rendered_bounds(cx, "desktop-panel-tab-tasks");
+    cx.simulate_keystrokes("p");
     cx.run_until_parked();
     assert_rendered_bounds(cx, "desktop-panel-tab-preview");
     assert_rendered_bounds(cx, "desktop-preview-panel");
@@ -874,22 +887,33 @@ fn desktop_preview_surface_should_render_like_web(cx: &mut gpui::TestAppContext)
     cx.run_until_parked();
     panel.update(cx, |panel, _| assert_eq!(panel.url(), None));
     assert_rendered_bounds(cx, "desktop-preview-empty");
-    click_debug_selector(cx, "desktop-panel-tab-diff");
+    click_debug_selector(cx, "desktop-panel-add");
+    cx.run_until_parked();
+    click_debug_selector(cx, "desktop-panel-add-option-Diff");
     cx.run_until_parked();
     workspace.update(cx, |workspace, _| {
         assert!(workspace.diff_panel_visible && !workspace.preview_panel_visible);
     });
     assert_no_rendered_bounds(cx, "desktop-preview-panel");
 
-    // ⌘⇧J again from Diff switches back; a third press closes the panel.
-    workspace.update_in(cx, |workspace, window, cx| {
-        workspace.toggle_preview(&TogglePreview, window, cx);
-    });
+    // Closing the active tool tab returns to the other open tab.
+    click_debug_selector(cx, "desktop-panel-tab-diff-close");
     cx.run_until_parked();
+    assert_no_rendered_bounds(cx, "desktop-panel-tab-diff");
     assert_rendered_bounds(cx, "desktop-preview-panel");
+    click_debug_selector(cx, "desktop-panel-tab-preview-close");
+    cx.run_until_parked();
+    assert_rendered_bounds(cx, "desktop-panel-launcher");
+    click_debug_selector(cx, "desktop-panel-close");
+    cx.run_until_parked();
+    assert_no_rendered_bounds(cx, "desktop-right-panel");
+    click_debug_selector(cx, "desktop-chat-panel-toggle");
+    cx.run_until_parked();
+    assert_rendered_bounds(cx, "desktop-panel-launcher");
     workspace.update_in(cx, |workspace, window, cx| {
         workspace.toggle_preview(&TogglePreview, window, cx);
-        assert!(!workspace.right_panel_open());
+        assert!(workspace.preview_panel_visible);
+        assert!(!workspace.panel_launcher_visible);
     });
 }
 
@@ -1139,7 +1163,9 @@ fn desktop_diff_panel_renders_files_and_gaps(cx: &mut gpui::TestAppContext) {
     );
 
     // Tabs switch surfaces; × closes the panel; ⌘⌥B brings the last one back.
-    click_debug_selector(cx, "desktop-panel-tab-tasks");
+    click_debug_selector(cx, "desktop-panel-add");
+    cx.run_until_parked();
+    click_debug_selector(cx, "desktop-panel-add-option-Tasks");
     cx.run_until_parked();
     workspace.update_in(cx, |workspace, _window, _cx| {
         assert!(workspace.tasks_panel_visible);

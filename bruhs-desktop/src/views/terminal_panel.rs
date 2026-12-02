@@ -29,16 +29,11 @@ const HEADER_TEXT_SIZE_PX: f32 = 12.0;
 const TAB_HEIGHT_PX: f32 = theme::CONTROL_XS_PX;
 const TAB_MAX_WIDTH_PX: f32 = 160.0;
 const TAB_RADIUS_PX: f32 = 4.0;
-/// Icons beside the 12px header and menu text.
-const ICON_SIZE_PX: f32 = 12.0;
-/// The X in the tab and drawer close buttons.
+/// The X inside a terminal tab.
 const CLOSE_ICON_SIZE_PX: f32 = theme::ICON_PX;
-const MENU_WIDTH_PX: f32 = 280.0;
-const MENU_ROW_HEIGHT_PX: f32 = 28.0;
-const EMPTY_TEXT_SIZE_PX: f32 = 13.0;
+const EMPTY_TEXT_SIZE_PX: f32 = 14.0;
 const EMPTY_HINT_TEXT_SIZE_PX: f32 = 12.0;
-const EMPTY_ROW_WIDTH_PX: f32 = 320.0;
-const RECENT_PROJECTS_IN_MENU: usize = 5;
+const EMPTY_ROW_WIDTH_PX: f32 = 448.0;
 const BORDER_OPACITY: f32 = 0.7;
 const HOVER_BG_OPACITY: f32 = 0.5;
 
@@ -46,6 +41,7 @@ const HOVER_BG_OPACITY: f32 = 0.5;
 pub enum TerminalPanelMode {
     /// Under the chat transcript, fixed height.
     Drawer,
+    Side,
     /// The Terminal view, full height.
     Page,
 }
@@ -54,10 +50,14 @@ pub enum TerminalPanelMode {
 pub enum TerminalPanelEvent {
     /// The drawer's × was clicked.
     HideDrawer,
+    MoveDock,
     /// "Choose folder…": the workspace opens its project picker.
     ChooseFolder,
     /// The header's Cite button: the selected terminal text, for the composer.
-    CiteExcerpt { label: String, excerpt: String },
+    CiteExcerpt {
+        label: String,
+        excerpt: String,
+    },
 }
 
 /// Which session becomes active after closing `closed`: the active one if
@@ -74,29 +74,6 @@ pub fn next_active_after_close(
     ids.get(pos + 1)
         .or_else(|| pos.checked_sub(1).and_then(|p| ids.get(p)))
         .cloned()
-}
-
-/// Folders offered by "+ New" and the empty state, deduplicated by path:
-/// the surrounding context first, then recents.
-pub fn menu_projects(
-    context: Option<&(String, String)>,
-    recents: &[(String, String)],
-) -> Vec<(String, String)> {
-    let mut out: Vec<(String, String)> = Vec::new();
-    if let Some(ctx) = context {
-        out.push(ctx.clone());
-    }
-    for p in recents.iter().take(RECENT_PROJECTS_IN_MENU) {
-        if !out.iter().any(|o| o.1 == p.1) {
-            out.push(p.clone());
-        }
-    }
-    for (name, path) in &mut out {
-        if name.trim().is_empty() {
-            name.clone_from(path);
-        }
-    }
-    out
 }
 
 pub(crate) struct ProjectCommand {
@@ -116,11 +93,11 @@ pub struct TerminalPanelView {
     runtime: Arc<tokio::runtime::Runtime>,
     sessions: Vec<Entity<TerminalView>>,
     active: Option<String>,
-    new_menu_open: bool,
     /// `(name, path)` of the active thread's project, offered first.
     context_project: Option<(String, String)>,
-    recent_projects: Vec<(String, String)>,
     error: Option<String>,
+    missing_folder: Option<String>,
+    pending_launches: usize,
     open_generation: u64,
 }
 
@@ -152,10 +129,10 @@ impl TerminalPanelView {
             runtime,
             sessions: Vec::new(),
             active: None,
-            new_menu_open: false,
             context_project: None,
-            recent_projects: Vec::new(),
             error: None,
+            missing_folder: None,
+            pending_launches: 0,
             open_generation: 0,
             previews: Default::default(),
             pending_stops: Default::default(),
@@ -171,12 +148,10 @@ impl TerminalPanelView {
     pub fn set_context(
         &mut self,
         context_project: Option<(String, String)>,
-        recent_projects: Vec<(String, String)>,
         cx: &mut Context<'_, Self>,
     ) {
-        if self.context_project != context_project || self.recent_projects != recent_projects {
+        if self.context_project != context_project {
             self.context_project = context_project;
-            self.recent_projects = recent_projects;
             cx.notify();
         }
     }
@@ -334,7 +309,9 @@ impl TerminalPanelView {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        self.new_menu_open = false;
+        self.pending_launches += 1;
+        self.error = None;
+        self.missing_folder = None;
         self.open_generation = self.open_generation.wrapping_add(1);
         let generation = self.open_generation;
         let stop_with = action.as_ref().and_then(|a| a.stop_on_settle_for.clone());
@@ -352,6 +329,7 @@ impl TerminalPanelView {
         cx.spawn_in(window, async move |this, cx| {
             let result = created.await;
             let _ = this.update_in(cx, |this, window, cx| {
+                this.pending_launches -= 1;
                 if stop_with.is_some() && this.pending_stops.remove(&generation).is_none() {
                     return;
                 }
@@ -392,6 +370,12 @@ impl TerminalPanelView {
                         }
                     }
                     Err(error) if this.open_generation == generation => {
+                        this.missing_folder = match &error {
+                            bruhs_core::terminal::TerminalError::MissingCwd(path) => {
+                                Some(path.clone())
+                            }
+                            _ => None,
+                        };
                         this.error = Some(error.to_string())
                     }
                     Err(_) => {}
@@ -418,6 +402,23 @@ impl TerminalPanelView {
         self.active = Some(id);
         cx.notify();
         view
+    }
+
+    pub fn focus_or_start(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if self.has_sessions() {
+            self.focus_active(window, cx);
+        } else if self.pending_launches == 0 {
+            self.open_default(window, cx);
+        }
+    }
+
+    fn repeat_location(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if let Some(view) = self.active_session(cx) {
+            let info = &view.read(cx).info;
+            self.open(info.cwd.clone(), info.project_name.clone(), window, cx);
+        } else {
+            self.open_default(window, cx);
+        }
     }
 
     /// Open the default session for the surrounding context (the thread's
@@ -469,11 +470,6 @@ impl TerminalPanelView {
             self.focus_active(window, cx);
             cx.notify();
         }
-    }
-
-    fn toggle_new_menu(&mut self, cx: &mut Context<'_, Self>) {
-        self.new_menu_open = !self.new_menu_open;
-        cx.notify();
     }
 
     fn render_tab(&self, view: &Entity<TerminalView>, cx: &Context<'_, Self>) -> AnyElement {
@@ -556,125 +552,37 @@ impl TerminalPanelView {
             .into_any_element()
     }
 
-    fn render_menu_row(
+    fn header_action(
         &self,
-        selector: String,
-        label: String,
-        hint: String,
+        id: &'static str,
+        label: &'static str,
         icon: &'static str,
-        on_pick: impl Fn(&mut Self, &mut Window, &mut Context<'_, Self>) + 'static,
         cx: &Context<'_, Self>,
+        run: impl Fn(&mut Self, &mut Window, &mut Context<'_, Self>) + 'static,
     ) -> AnyElement {
-        div()
-            .id(ElementId::Name(selector.clone().into()))
-            .debug_selector(move || selector)
-            .h(px(MENU_ROW_HEIGHT_PX))
-            .w_full()
-            .px_2()
-            .rounded(px(TAB_RADIUS_PX))
+        let button = div()
+            .id(id)
+            .debug_selector(move || id.into())
+            .role(Role::Button)
+            .aria_label(label)
+            .tab_index(0)
+            .cursor_pointer()
+            .size(px(TAB_HEIGHT_PX))
+            .flex_shrink_0()
             .flex()
             .items_center()
-            .gap_2()
-            .text_size(px(HEADER_TEXT_SIZE_PX))
-            .font_family(theme::UI_SMALL_FONT_FAMILY)
-            .text_color(theme::rambutan_200())
-            .hover(|el| el.bg(theme::longan_800().opacity(HOVER_BG_OPACITY)))
-            .tab_index(0)
-            .role(Role::MenuItem)
-            .aria_label(format!("{label}. {hint}"))
-            .border_1()
-            .border_color(gpui::hsla(0.0, 0.0, 0.0, 0.0))
-            .focus_visible(|el| el.border_color(theme::persimmon_400()))
-            .cursor_pointer()
-            .on_click(cx.listener(move |this, _ev, window, cx| {
-                cx.stop_propagation();
-                on_pick(this, window, cx);
-            }))
+            .justify_center()
+            .rounded(px(TAB_RADIUS_PX))
+            .hover(|el| el.bg(theme::longan_800()))
+            .focus_visible(|el| el.bg(theme::longan_800()))
+            .tooltip(move |window, cx| bruhs_ui::tooltip::Tooltip::new(label).build(window, cx))
             .child(
                 svg()
                     .path(icon)
-                    .size(px(ICON_SIZE_PX))
-                    .text_color(theme::rambutan_500())
-                    .flex_shrink_0(),
-            )
-            .child(div().truncate().child(label))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .truncate()
-                    .text_right()
-                    .text_color(theme::rambutan_500())
-                    .child(hint),
-            )
-            .into_any_element()
-    }
-
-    fn render_new_menu(&self, cx: &Context<'_, Self>) -> AnyElement {
-        let projects = menu_projects(self.context_project.as_ref(), &self.recent_projects);
-        let mut rows: Vec<AnyElement> = projects
-            .into_iter()
-            .map(|(name, path)| {
-                let key = crate::views::workspace::element_key(&path);
-                let pick_path = path.clone();
-                let pick_name = name.clone();
-                self.render_menu_row(
-                    format!("desktop-terminal-new-project-{key}"),
-                    name,
-                    path,
-                    assets::FOLDER_ICON_PATH,
-                    move |this, window, cx| {
-                        this.open(Some(pick_path.clone()), Some(pick_name.clone()), window, cx)
-                    },
-                    cx,
-                )
-            })
-            .collect();
-        rows.push(self.render_menu_row(
-            "desktop-terminal-new-home".to_string(),
-            "Home".to_string(),
-            "~".to_string(),
-            assets::TOOL_TERMINAL_ICON_PATH,
-            |this, window, cx| this.open(None, None, window, cx),
-            cx,
-        ));
-        rows.push(self.render_menu_row(
-            "desktop-terminal-new-folder".to_string(),
-            "Choose folder…".to_string(),
-            String::new(),
-            assets::TOOL_FOLDER_SEARCH_ICON_PATH,
-            |this, _window, cx| {
-                this.new_menu_open = false;
-                cx.emit(TerminalPanelEvent::ChooseFolder);
-                cx.notify();
-            },
-            cx,
-        ));
-        let anchor_top = match self.mode {
-            TerminalPanelMode::Drawer => None,
-            TerminalPanelMode::Page => Some(px(HEADER_HEIGHT_PX)),
-        };
-        div()
-            .id("terminal-new-menu")
-            .debug_selector(|| "desktop-terminal-new-menu".to_string())
-            .role(Role::Menu)
-            .aria_label("New terminal")
-            .absolute()
-            .right_2()
-            .when_some(anchor_top, |el, top| el.top(top))
-            .when(anchor_top.is_none(), |el| el.bottom(px(HEADER_HEIGHT_PX)))
-            .w(px(MENU_WIDTH_PX))
-            .p_1()
-            .rounded(px(6.0))
-            .bg(theme::longan_900())
-            .border_1()
-            .border_color(theme::ring_floating())
-            .occlude()
-            .flex()
-            .flex_col()
-            .gap_px()
-            .children(rows)
-            .into_any_element()
+                    .size(px(theme::ICON_PX))
+                    .text_color(theme::rambutan_300()),
+            );
+        bruhs_ui::press::on_press_view(button, cx, run).into_any_element()
     }
 
     fn render_header(&self, cx: &Context<'_, Self>) -> AnyElement {
@@ -689,26 +597,18 @@ impl TerminalPanelView {
         let ended = self
             .active_session(cx)
             .filter(|view| view.read(cx).status() == TerminalStatus::Ended);
-        let status_label = if self.sessions.is_empty() {
-            ""
-        } else {
-            status.label()
-        };
         div()
             .h(px(HEADER_HEIGHT_PX))
             .px_2()
             .flex()
             .items_center()
-            .gap_2()
+            .gap_1()
             .flex_shrink_0()
             .text_size(px(HEADER_TEXT_SIZE_PX))
             .font_family(theme::UI_SMALL_FONT_FAMILY)
-            .child(
-                svg()
-                    .path(assets::TOOL_TERMINAL_ICON_PATH)
-                    .size(px(ICON_SIZE_PX))
-                    .text_color(theme::rambutan_400())
-                    .flex_shrink_0(),
+            .when(
+                self.sessions.is_empty() && self.mode == TerminalPanelMode::Drawer,
+                |el| el.child(div().text_color(theme::rambutan_300()).child("Terminal")),
             )
             .child(
                 div()
@@ -720,44 +620,8 @@ impl TerminalPanelView {
                     .flex()
                     .items_center()
                     .gap_1()
-                    .overflow_x_hidden()
+                    .overflow_x_scroll()
                     .children(tabs),
-            )
-            .child(
-                div()
-                    .id("terminal-new")
-                    .debug_selector(|| "desktop-terminal-new".to_string())
-                    .h(px(TAB_HEIGHT_PX))
-                    .px(px(6.0))
-                    .rounded(px(TAB_RADIUS_PX))
-                    .flex()
-                    .items_center()
-                    .gap_1()
-                    .text_color(theme::rambutan_400())
-                    .hover(|el| {
-                        el.bg(theme::longan_800().opacity(HOVER_BG_OPACITY))
-                            .text_color(theme::rambutan_100())
-                    })
-                    .tab_index(0)
-                    .role(Role::Button)
-                    .aria_label("New terminal")
-                    .aria_expanded(self.new_menu_open)
-                    .border_1()
-                    .border_color(gpui::hsla(0.0, 0.0, 0.0, 0.0))
-                    .focus_visible(|el| el.border_color(theme::persimmon_400()))
-                    .cursor_pointer()
-                    .on_click(cx.listener(|this, _ev, _window, cx| {
-                        cx.stop_propagation();
-                        this.toggle_new_menu(cx);
-                    }))
-                    .child(
-                        svg()
-                            .path("icons/plus.svg")
-                            .size(px(ICON_SIZE_PX))
-                            .text_color(theme::rambutan_400())
-                            .flex_shrink_0(),
-                    )
-                    .child("New"),
             )
             .when(!self.sessions.is_empty(), |el| {
                 el.child(
@@ -800,17 +664,19 @@ impl TerminalPanelView {
                         .child("Cite"),
                 )
             })
-            .child(
-                div()
-                    .debug_selector(|| "desktop-terminal-status".to_string())
-                    .flex_shrink_0()
-                    .text_color(if status == TerminalStatus::Live {
-                        theme::pandan_400()
-                    } else {
-                        theme::rambutan_500()
-                    })
-                    .child(status_label),
-            )
+            .when(!self.sessions.is_empty(), |el| {
+                el.child(
+                    div()
+                        .debug_selector(|| "desktop-terminal-status".to_string())
+                        .flex_shrink_0()
+                        .text_color(if status == TerminalStatus::Live {
+                            theme::pandan_400()
+                        } else {
+                            theme::rambutan_500()
+                        })
+                        .child(status.label()),
+                )
+            })
             .when_some(ended, |el, session| {
                 let info = session.read(cx).info.clone();
                 el.child(
@@ -828,193 +694,174 @@ impl TerminalPanelView {
                     }),
                 )
             })
-            .when(self.mode == TerminalPanelMode::Drawer, |el| {
-                el.child(
-                    div()
-                        .id("terminal-hide")
-                        .debug_selector(|| "desktop-terminal-close-drawer".to_string())
-                        .size(px(TAB_HEIGHT_PX))
-                        .rounded(px(TAB_RADIUS_PX))
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .text_color(theme::rambutan_400())
-                        .hover(|el| {
-                            el.bg(theme::longan_800().opacity(HOVER_BG_OPACITY))
-                                .text_color(theme::rambutan_100())
-                        })
-                        .tab_index(0)
-                        .role(Role::Button)
-                        .aria_label("Hide terminal (⌘J)")
-                        .border_1()
-                        .border_color(gpui::hsla(0.0, 0.0, 0.0, 0.0))
-                        .focus_visible(|el| el.border_color(theme::persimmon_400()))
-                        .cursor_pointer()
-                        .on_click(cx.listener(|_this, _ev, _window, cx| {
-                            cx.stop_propagation();
-                            cx.emit(TerminalPanelEvent::HideDrawer);
-                        }))
-                        .child(
-                            svg()
-                                .path(assets::CLOSE_ICON_PATH)
-                                .size(px(CLOSE_ICON_SIZE_PX))
-                                .text_color(theme::rambutan_400()),
-                        ),
-                )
+            .child(self.header_action(
+                "desktop-terminal-new",
+                "New terminal here",
+                assets::PLUS_ICON_PATH,
+                cx,
+                |this, window, cx| this.repeat_location(window, cx),
+            ))
+            .when(!self.sessions.is_empty(), |el| {
+                el.child(self.header_action(
+                    "desktop-terminal-new-folder",
+                    "New terminal in another folder…",
+                    assets::FOLDER_PLUS_ICON_PATH,
+                    cx,
+                    |_, _, cx| cx.emit(TerminalPanelEvent::ChooseFolder),
+                ))
             })
-            .into_any_element()
-    }
-
-    fn render_empty_row(
-        &self,
-        selector: String,
-        label: String,
-        hint: String,
-        on_pick: impl Fn(&mut Self, &mut Window, &mut Context<'_, Self>) + 'static,
-        cx: &Context<'_, Self>,
-    ) -> AnyElement {
-        div()
-            .id(ElementId::Name(selector.clone().into()))
-            .debug_selector(move || selector)
-            .w_full()
-            .px_3()
-            .py(px(6.0))
-            .rounded(px(TAB_RADIUS_PX))
-            .bg(theme::longan_900())
-            .border_1()
-            .border_color(theme::ring_card())
-            .flex()
-            .items_center()
-            .justify_between()
-            .gap_3()
-            .text_size(px(EMPTY_HINT_TEXT_SIZE_PX))
-            .font_family(theme::UI_SMALL_FONT_FAMILY)
-            .text_color(theme::rambutan_200())
-            .hover(|el| el.bg(theme::longan_800().opacity(0.7)))
-            .tab_index(0)
-            .role(Role::Button)
-            .aria_label(format!("Open terminal in {label}"))
-            .focus_visible(|el| el.border_color(theme::persimmon_400()))
-            .cursor_pointer()
-            .on_click(cx.listener(move |this, _ev, window, cx| {
-                cx.stop_propagation();
-                on_pick(this, window, cx);
-            }))
-            .child(div().truncate().child(label))
-            .child(
-                div()
-                    .min_w_0()
-                    .truncate()
-                    .text_color(theme::rambutan_500())
-                    .child(hint),
-            )
+            .when(self.mode != TerminalPanelMode::Page, |el| {
+                let side = self.mode == TerminalPanelMode::Side;
+                el.child(self.header_action(
+                    "desktop-terminal-move-dock",
+                    if side {
+                        "Move terminal to bottom"
+                    } else {
+                        "Move terminal to right panel"
+                    },
+                    if side {
+                        assets::PANEL_BOTTOM_ICON_PATH
+                    } else {
+                        assets::PANEL_RIGHT_ICON_PATH
+                    },
+                    cx,
+                    |_, _, cx| cx.emit(TerminalPanelEvent::MoveDock),
+                ))
+            })
+            .when(self.mode == TerminalPanelMode::Drawer, |el| {
+                el.child(self.header_action(
+                    "desktop-terminal-close-drawer",
+                    "Hide terminal (⌘J)",
+                    assets::CLOSE_ICON_PATH,
+                    cx,
+                    |_, _, cx| cx.emit(TerminalPanelEvent::HideDrawer),
+                ))
+            })
             .into_any_element()
     }
 
     fn render_empty(&self, cx: &Context<'_, Self>) -> AnyElement {
-        let projects = menu_projects(self.context_project.as_ref(), &self.recent_projects);
-        let mut rows: Vec<AnyElement> = projects
-            .into_iter()
-            .map(|(name, path)| {
-                let key = crate::views::workspace::element_key(&path);
-                let pick_path = path.clone();
-                let pick_name = name.clone();
-                self.render_empty_row(
-                    format!("desktop-terminal-empty-project-{key}"),
-                    name,
-                    path,
-                    move |this, window, cx| {
-                        this.open(Some(pick_path.clone()), Some(pick_name.clone()), window, cx)
-                    },
-                    cx,
-                )
+        use crate::views::web_button::{web_button, ButtonState, WebButtonSize, WebButtonVariant};
+        let missing = self.missing_folder.as_deref().map(std::path::Path::new);
+        let busy = self.pending_launches > 0;
+        let heading = if busy {
+            "Starting shell…".to_owned()
+        } else if let Some(path) = missing {
+            path.file_name().map_or_else(
+                || "Folder unavailable".into(),
+                |name| format!("Can’t find {}", name.to_string_lossy()),
+            )
+        } else if self.error.is_some() {
+            "Terminal could not start".into()
+        } else {
+            "Open a terminal".into()
+        };
+        let detail = missing
+            .map(|path| {
+                std::env::home_dir()
+                    .and_then(|home| path.strip_prefix(home).ok())
+                    .map_or_else(
+                        || path.display().to_string(),
+                        |tail| std::path::Path::new("~").join(tail).display().to_string(),
+                    )
             })
-            .collect();
-        rows.push(self.render_empty_row(
-            "desktop-terminal-empty-home".to_string(),
-            "Home".to_string(),
-            "~".to_string(),
-            |this, window, cx| this.open(None, None, window, cx),
-            cx,
-        ));
+            .or_else(|| self.error.clone());
+        let button = |id, label: &'static str, variant| {
+            web_button(id, variant, WebButtonSize::Small, ButtonState::Enabled)
+                .debug_selector(move || String::from(id))
+                .aria_label(label)
+                .child(label)
+        };
         div()
-            .debug_selector(|| "desktop-terminal-empty".to_string())
+            .id("terminal-start")
+            .debug_selector(|| "desktop-terminal-empty".into())
             .flex_1()
             .min_h_0()
-            .flex()
-            .flex_col()
-            .items_center()
-            .justify_center()
-            .gap_4()
-            .p_6()
-            .child(
-                svg()
-                    .path(assets::TOOL_TERMINAL_ICON_PATH)
-                    .size(px(18.0))
-                    .text_color(theme::rambutan_400()),
-            )
+            .overflow_y_scroll()
+            .p_3()
             .child(
                 div()
+                    .w_full()
+                    .max_w(px(EMPTY_ROW_WIDTH_PX))
+                    .mx_auto()
                     .flex()
                     .flex_col()
-                    .items_center()
-                    .gap_1()
+                    .gap_3()
                     .child(
                         div()
-                            .text_size(px(EMPTY_TEXT_SIZE_PX))
-                            .text_color(theme::rambutan_100())
-                            .child("Open a terminal"),
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .when(missing.is_some(), |el| {
+                                el.child(
+                                    div()
+                                        .flex_shrink_0()
+                                        .size(px(32.))
+                                        .flex()
+                                        .items_center()
+                                        .justify_center()
+                                        .bg(theme::longan_800())
+                                        .rounded(px(7.))
+                                        .child(
+                                            svg()
+                                                .path(assets::TOOL_FOLDER_SEARCH_ICON_PATH)
+                                                .size(px(18.))
+                                                .text_color(theme::rambutan_300()),
+                                        ),
+                                )
+                            })
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .flex()
+                                    .flex_col()
+                                    .gap_px()
+                                    .child(
+                                        div()
+                                            .text_color(theme::rambutan_100())
+                                            .font_weight(FontWeight::SEMIBOLD)
+                                            .text_size(px(EMPTY_TEXT_SIZE_PX))
+                                            .child(heading),
+                                    )
+                                    .when_some(detail, |el, text| {
+                                        el.child(
+                                            div()
+                                                .debug_selector(|| "desktop-terminal-error".into())
+                                                .text_size(px(EMPTY_HINT_TEXT_SIZE_PX))
+                                                .text_color(theme::rambutan_400())
+                                                .child(text),
+                                        )
+                                    }),
+                            ),
                     )
-                    .child(
-                        div()
-                            .text_size(px(EMPTY_HINT_TEXT_SIZE_PX))
-                            .font_family(theme::UI_SMALL_FONT_FAMILY)
-                            .text_color(theme::rambutan_500())
-                            .child("A login shell on this machine. Pick where it starts."),
-                    ),
+                    .when(!busy, |el| {
+                        el.child(
+                            div()
+                                .flex()
+                                .flex_wrap()
+                                .gap_1()
+                                .child(bruhs_ui::press::on_press_view(
+                                    button(
+                                        "desktop-terminal-empty-folder",
+                                        "Choose folder…",
+                                        WebButtonVariant::Primary,
+                                    ),
+                                    cx,
+                                    |_, _, cx| cx.emit(TerminalPanelEvent::ChooseFolder),
+                                ))
+                                .child(bruhs_ui::press::on_press_view(
+                                    button(
+                                        "desktop-terminal-empty-home",
+                                        "Open in Home",
+                                        WebButtonVariant::Outline,
+                                    ),
+                                    cx,
+                                    |this, window, cx| this.open(None, None, window, cx),
+                                )),
+                        )
+                    }),
             )
-            .child(
-                div()
-                    .w(px(EMPTY_ROW_WIDTH_PX))
-                    .max_w_full()
-                    .flex()
-                    .flex_col()
-                    .gap_1()
-                    .children(rows)
-                    .child(
-                        div()
-                            .id("terminal-empty-folder")
-                            .debug_selector(|| "desktop-terminal-empty-folder".to_string())
-                            .mt_1()
-                            .text_size(px(EMPTY_HINT_TEXT_SIZE_PX))
-                            .font_family(theme::UI_SMALL_FONT_FAMILY)
-                            .text_color(theme::rambutan_400())
-                            .hover(|el| el.text_color(theme::rambutan_100()))
-                            .tab_index(0)
-                            .role(Role::Button)
-                            .aria_label("Choose a folder for a new terminal")
-                            .border_1()
-                            .border_color(gpui::hsla(0.0, 0.0, 0.0, 0.0))
-                            .focus_visible(|el| el.border_color(theme::persimmon_400()))
-                            .cursor_pointer()
-                            .text_center()
-                            .on_click(cx.listener(|_this, _ev, _window, cx| {
-                                cx.stop_propagation();
-                                cx.emit(TerminalPanelEvent::ChooseFolder);
-                            }))
-                            .child("Choose a folder…"),
-                    ),
-            )
-            .when_some(self.error.clone(), |el, err| {
-                el.child(
-                    div()
-                        .debug_selector(|| "desktop-terminal-error".to_string())
-                        .text_size(px(EMPTY_HINT_TEXT_SIZE_PX))
-                        .font_family(theme::UI_SMALL_FONT_FAMILY)
-                        .text_color(theme::lychee_300())
-                        .child(err),
-                )
-            })
             .into_any_element()
     }
 }
@@ -1026,11 +873,14 @@ impl Render for TerminalPanelView {
             None => self.render_empty(cx),
         };
         let drawer = self.mode == TerminalPanelMode::Drawer;
+        let side = self.mode == TerminalPanelMode::Side;
         div()
             .id("terminal-panel")
             .debug_selector(move || {
                 if drawer {
                     "desktop-terminal-drawer".to_string()
+                } else if side {
+                    "desktop-terminal-side".to_string()
                 } else {
                     "desktop-terminal-page".to_string()
                 }
@@ -1051,12 +901,6 @@ impl Render for TerminalPanelView {
             .bg(theme::longan_950())
             .flex()
             .flex_col()
-            .on_mouse_down_out(cx.listener(|this, _ev, _window, cx| {
-                if this.new_menu_open {
-                    this.new_menu_open = false;
-                    cx.notify();
-                }
-            }))
             .child(self.render_header(cx))
             .when(!drawer, |el| {
                 el.children(self.active_session(cx).map(|view| {
@@ -1074,14 +918,24 @@ impl Render for TerminalPanelView {
                         .child(path)
                 }))
             })
+            .when(self.active_session(cx).is_some(), |el| {
+                el.when_some(self.error.clone(), |el, err| {
+                    el.child(
+                        div()
+                            .px_2()
+                            .text_size(px(12.))
+                            .text_color(theme::lychee_300())
+                            .child(err),
+                    )
+                })
+            })
             .child(body)
-            .when(self.new_menu_open, |el| el.child(self.render_new_menu(cx)))
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{menu_projects, next_active_after_close};
+    use super::next_active_after_close;
 
     fn ids(list: &[&str]) -> Vec<String> {
         list.iter().map(|s| s.to_string()).collect()
@@ -1203,19 +1057,5 @@ mod tests {
         assert_eq!(clamp(10.0), 120.0);
         assert_eq!(clamp(5000.0), 800.0);
         assert_eq!(clamp(f32::NAN), 300.0);
-    }
-
-    #[test]
-    fn menu_projects_dedupes_and_limits_recents() {
-        let ctx = ("proj".to_string(), "/p".to_string());
-        let recents: Vec<(String, String)> = (0..8)
-            .map(|i| (format!("r{i}"), format!("/r{i}")))
-            .chain(std::iter::once(("dup".to_string(), "/p".to_string())))
-            .collect();
-        let out = menu_projects(Some(&ctx), &recents);
-        assert_eq!(out.len(), 6);
-        assert_eq!(out[0].1, "/p");
-        assert!(out.iter().filter(|p| p.1 == "/p").count() == 1);
-        assert!(menu_projects(None, &[]).is_empty());
     }
 }
