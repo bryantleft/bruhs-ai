@@ -82,6 +82,7 @@ impl Workspace {
         self.task_create_error = None;
         self.task_detail_menu_open = None;
         self.inbox_person_menu_open = false;
+        self.detail_actions_open = false;
         self.close_sidebar_menus();
     }
 
@@ -394,6 +395,79 @@ impl Workspace {
         } else {
             Listbox::Closed
         }
+    }
+
+    pub(super) fn detail_actions_menu(
+        &self,
+        id: &'static str,
+        label: &'static str,
+        choices: Vec<(&'static str, &'static str, &'static str)>,
+        on_action: impl Fn(&mut Self, &str, &mut Window, &mut Context<'_, Self>) + 'static,
+        cx: &Context<'_, Self>,
+    ) -> AnyElement {
+        let entity = cx.entity().downgrade();
+        let toggle_entity = entity.clone();
+        let toggle: ToggleHandler = Rc::new(move |_, cx| {
+            let _ = toggle_entity.update(cx, |this, cx| {
+                this.detail_actions_open = !this.detail_actions_open;
+                this.inbox_person_menu_open = false;
+                cx.notify();
+            });
+        });
+        let select: SelectHandler = Rc::new(move |value, window, cx| {
+            let _ = entity.update(cx, |this, cx| {
+                this.detail_actions_open = false;
+                on_action(this, value, window, cx);
+                cx.notify();
+            });
+        });
+        let options = choices
+            .iter()
+            .map(|&(value, label, _)| DropdownOption {
+                value: value.into(),
+                label: label.into(),
+                description: None,
+            })
+            .collect();
+        crate::views::dropdown::Dropdown::new(
+            id,
+            label,
+            "",
+            vec![DropdownGroup {
+                label: None,
+                mark: None,
+                options,
+            }],
+            if self.detail_actions_open {
+                Listbox::Popover
+            } else {
+                Listbox::Closed
+            },
+            toggle,
+            select,
+        )
+        .action_menu(
+            bruhs_ui::icons::ELLIPSIS,
+            move |value| {
+                div()
+                    .children(choices.iter().find(|(id, _, _)| *id == value).map(
+                        |&(_, _, icon)| {
+                            svg()
+                                .path(icon)
+                                .size(px(14.0))
+                                .text_color(if value == "delete" {
+                                    theme::lychee_300()
+                                } else {
+                                    theme::rambutan_400()
+                                })
+                        },
+                    ))
+                    .into_any_element()
+            },
+            Some("delete"),
+        )
+        .end_aligned_popover(px(264.0))
+        .into_any_element()
     }
 
     pub(super) fn set_settings_open_dropdown(&mut self, dropdown: Option<SharedString>) {

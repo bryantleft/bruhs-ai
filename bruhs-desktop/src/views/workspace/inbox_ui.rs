@@ -202,6 +202,7 @@ impl Workspace {
         conversation.mark_read(true);
         let draft = conversation.draft_body().to_string();
         self.inbox_person_menu_open = false;
+        self.detail_actions_open = false;
         self.inbox_reply_input
             .update(cx, |input, cx| input.set_value(draft, window, cx));
         self.active_view = AppView::ConversationDetail {
@@ -284,6 +285,7 @@ impl Workspace {
         let on_toggle: ToggleHandler = Rc::new(move |_window, cx| {
             let _ = toggle_entity.update(cx, |this, cx| {
                 this.inbox_person_menu_open = !this.inbox_person_menu_open;
+                this.detail_actions_open = false;
                 cx.notify();
             });
         });
@@ -1059,161 +1061,185 @@ impl Workspace {
                 div()
                     .flex_shrink_0()
                     .px(px(gutter))
-                    .py(px(10.0))
+                    .pt_2()
+                    .pb_3()
                     .border_b_1()
                     .border_color(theme::longan_800())
-                    // Web `flex-wrap`: the actions move under the title
-                    // when the row cannot hold them.
                     .flex()
-                    .flex_wrap()
-                    .items_center()
+                    .flex_col()
                     .gap_2()
                     .child(
-                        // Web: a quiet "← Inbox".
                         div()
-                            .id("back-to-inbox")
-                            .debug_selector(|| "desktop-inbox-back".to_string())
-                            .role(Role::Button)
-                            .track_focus(&self.inbox_back_focus)
-                            .aria_label("Back to Inbox")
-                            .flex_shrink_0()
-                            .min_h(px(theme::CONTROL_PX))
-                            .px_2()
                             .flex()
+                            .flex_wrap()
                             .items_center()
-                            .rounded(px(4.0))
-                            .border_1()
-                            .border_color(gpui::transparent_black())
-                            .focus_visible(|el| el.border_color(theme::persimmon_400()))
-                            .hover(|el| el.bg(theme::longan_800()))
-                            .font_family(theme::UI_FONT_FAMILY)
-                            .font_weight(FontWeight::MEDIUM)
-                            .text_size(px(theme::APP_UI_TEXT_SIZE_PX))
-                            .text_color(theme::rambutan_400())
-                            .cursor_pointer()
-                            .whitespace_nowrap()
-                            .child("← Inbox")
-                            .on_click(cx.listener(|this, _event, window, cx| {
-                                this.back_to_inbox(window, cx)
-                            })),
-                    )
-                    .child(
-                        div()
-                            .min_w_0()
-                            .flex_1()
+                            .justify_between()
+                            .gap_2()
                             .child(
-                                div()
-                                    .id("desktop-inbox-conversation-title")
-                                    .role(Role::Heading)
-                                    .aria_level(1)
-                                    .aria_label(conversation.subject.clone())
-                                    .debug_selector(|| {
-                                        "desktop-inbox-conversation-title".to_string()
+                                web_button(
+                                    "back-to-inbox",
+                                    WebButtonVariant::Ghost,
+                                    WebButtonSize::Default,
+                                    ButtonState::Enabled,
+                                )
+                                .debug_selector(|| "desktop-inbox-back".to_string())
+                                .track_focus(&self.inbox_back_focus)
+                                .aria_label("Back to Inbox")
+                                .child("← Inbox")
+                                .map(|el| {
+                                    on_press_view(el, cx, |this, window, cx| {
+                                        this.back_to_inbox(window, cx);
                                     })
-                                    .font_family(theme::HEADING_FONT_FAMILY)
-                                    .font_weight(FontWeight::MEDIUM)
-                                    .text_size(px(16.0))
-                                    .text_color(theme::rambutan_100())
-                                    .overflow_hidden()
-                                    .whitespace_nowrap()
-                                    .text_ellipsis()
-                                    .child(conversation.subject.clone()),
+                                }),
                             )
                             .child(
                                 div()
-                                    .debug_selector(|| {
-                                        "desktop-inbox-conversation-subtitle".to_string()
-                                    })
-                                    .font_family(theme::UI_SMALL_FONT_FAMILY)
-                                    .font_weight(FontWeight::MEDIUM)
-                                    .text_size(px(12.0))
-                                    .text_color(theme::rambutan_500())
-                                    .overflow_hidden()
-                                    .whitespace_nowrap()
-                                    .text_ellipsis()
-                                    .child(conversation.source_and_participants()),
+                                    .id("desktop-inbox-actions")
+                                    .debug_selector(|| "desktop-inbox-actions".to_string())
+                                    .role(Role::Group)
+                                    .aria_label("Conversation toolbar")
+                                    .ml_auto()
+                                    .flex()
+                                    .flex_wrap()
+                                    .items_center()
+                                    .gap_1()
+                                    .child(
+                                        web_button(
+                                            "inbox-ask-agent",
+                                            WebButtonVariant::Ghost,
+                                            WebButtonSize::Default,
+                                            ButtonState::Enabled,
+                                        )
+                                        .debug_selector(|| "desktop-inbox-ask-agent".to_string())
+                                        .child("Ask agent")
+                                        .map(|el| {
+                                            on_press_view(el, cx, |this, window, cx| {
+                                                this.ask_agent_about_current_conversation(
+                                                    window, cx,
+                                                );
+                                            })
+                                        }),
+                                    )
+                                    .child(
+                                        web_button(
+                                            "inbox-archive",
+                                            WebButtonVariant::Outline,
+                                            WebButtonSize::Default,
+                                            ButtonState::Enabled,
+                                        )
+                                        .debug_selector(|| "desktop-inbox-archive".to_string())
+                                        .child(svg().path(assets::ARCHIVE_ICON_PATH).size(px(14.0)))
+                                        .child(if archived { "Unarchive" } else { "Archive" })
+                                        .map(|el| {
+                                            on_press_view(el, cx, move |this, _, cx| {
+                                                this.mutate_current_conversation(
+                                                    |conversation| {
+                                                        conversation.set_archived(!archived)
+                                                    },
+                                                    cx,
+                                                );
+                                            })
+                                        }),
+                                    )
+                                    .child(self.detail_actions_menu(
+                                        "desktop-inbox-more-actions",
+                                        "More conversation actions",
+                                        vec![
+                                            (
+                                                "read",
+                                                if unread { "Mark read" } else { "Mark unread" },
+                                                assets::MESSAGE_SQUARE_ICON_PATH,
+                                            ),
+                                            (
+                                                "snooze",
+                                                if snoozed {
+                                                    "Unsnooze"
+                                                } else {
+                                                    "Snooze for 24 hours"
+                                                },
+                                                assets::CALENDAR_ICON_PATH,
+                                            ),
+                                            (
+                                                "importance",
+                                                if important {
+                                                    "Remove importance"
+                                                } else {
+                                                    "Mark important"
+                                                },
+                                                assets::BOOKMARK_ICON_PATH,
+                                            ),
+                                            ("delete", "Delete", IconName::Trash.path()),
+                                        ],
+                                        move |this, command, window, cx| match command {
+                                            "read" => this.mutate_current_conversation(
+                                                |conversation| conversation.mark_read(unread),
+                                                cx,
+                                            ),
+                                            "snooze" => this.mutate_current_conversation(
+                                                |conversation| {
+                                                    conversation.snooze_until((!snoozed).then(
+                                                        || EpochMs::now().as_millis() + 86_400_000,
+                                                    ))
+                                                },
+                                                cx,
+                                            ),
+                                            "importance" => this.mutate_current_conversation(
+                                                |conversation| {
+                                                    conversation.toggle_label("important")
+                                                },
+                                                cx,
+                                            ),
+                                            "delete" => this.request_record_delete(window, cx),
+                                            _ => {}
+                                        },
+                                        cx,
+                                    )),
                             ),
                     )
                     .child(
                         div()
-                            .debug_selector(|| "desktop-inbox-actions".to_string())
+                            .id("desktop-inbox-conversation-title")
+                            .role(Role::Heading)
+                            .aria_level(1)
+                            .aria_label(conversation.subject.clone())
+                            .debug_selector(|| "desktop-inbox-conversation-title".to_string())
+                            .font_family(theme::HEADING_FONT_FAMILY)
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_size(px(20.0))
+                            .line_height(relative(1.35))
+                            .text_color(theme::rambutan_100())
+                            .line_clamp(3)
+                            .tooltip({
+                                let title = conversation.subject.clone();
+                                move |window, cx| {
+                                    bruhs_ui::tooltip::Tooltip::new(title.clone()).build(window, cx)
+                                }
+                            })
+                            .child(conversation.subject.clone()),
+                    )
+                    .child(
+                        div()
+                            .debug_selector(|| "desktop-inbox-conversation-subtitle".to_string())
                             .flex()
                             .flex_wrap()
-                            .gap_1()
+                            .items_center()
+                            .gap_x_3()
+                            .gap_y_1()
+                            .font_family(theme::UI_SMALL_FONT_FAMILY)
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_size(px(12.0))
+                            .text_color(theme::rambutan_400())
                             .child(
-                                inbox_action_button(
-                                    "inbox-read",
-                                    if unread { "Mark read" } else { "Mark unread" },
-                                )
-                                .on_click(cx.listener(
-                                    move |this, _event, _window, cx| {
-                                        this.mutate_current_conversation(
-                                            |conversation| conversation.mark_read(unread),
-                                            cx,
-                                        )
-                                    },
-                                )),
+                                div()
+                                    .min_w_0()
+                                    .child(conversation.source_and_participants()),
                             )
-                            .child(
-                                inbox_action_button(
-                                    "inbox-snooze",
-                                    if snoozed { "Unsnooze" } else { "Tomorrow" },
-                                )
-                                .on_click(cx.listener(
-                                    move |this, _event, _window, cx| {
-                                        this.mutate_current_conversation(
-                                            |conversation| {
-                                                conversation.snooze_until(if snoozed {
-                                                    None
-                                                } else {
-                                                    Some(EpochMs::now().as_millis() + 86_400_000)
-                                                })
-                                            },
-                                            cx,
-                                        )
-                                    },
-                                )),
-                            )
-                            .child(
-                                inbox_action_button(
-                                    "inbox-important",
-                                    if important { "Unstar" } else { "Important" },
-                                )
-                                .on_click(cx.listener(
-                                    |this, _event, _window, cx| {
-                                        this.mutate_current_conversation(
-                                            |conversation| conversation.toggle_label("important"),
-                                            cx,
-                                        )
-                                    },
-                                )),
-                            )
-                            .child(
-                                inbox_action_button(
-                                    "inbox-archive",
-                                    if archived { "Unarchive" } else { "Archive" },
-                                )
-                                .on_click(cx.listener(
-                                    move |this, _event, _window, cx| {
-                                        this.mutate_current_conversation(
-                                            |conversation| conversation.set_archived(!archived),
-                                            cx,
-                                        )
-                                    },
-                                )),
-                            )
-                            .child(
-                                inbox_action_button("inbox-ask-agent", "Ask agent").on_click(
-                                    cx.listener(|this, _event, window, cx| {
-                                        this.ask_agent_about_current_conversation(window, cx)
-                                    }),
-                                ),
-                            )
-                            .child(inbox_action_button("inbox-delete", "Delete").on_click(
-                                cx.listener(|this, _event, window, cx| {
-                                    this.request_record_delete(window, cx)
-                                }),
-                            )),
+                            .when(important, |el| {
+                                el.child(div().text_color(theme::rambutan_200()).child("Important"))
+                            })
+                            .when(snoozed, |el| {
+                                el.child(div().text_color(theme::rambutan_200()).child("Snoozed"))
+                            }),
                     ),
             )
             .child(self.render_linked_person(conversation, narrow, gutter, cx))
@@ -1368,34 +1394,6 @@ pub(super) fn inbox_empty_state(
             "Try another search or choose All.",
         )
     }
-}
-
-/// Web `ActionButton`: an outlined text button in a conversation's header.
-fn inbox_action_button(id: &'static str, label: &'static str) -> Stateful<Div> {
-    div()
-        .id(id)
-        .debug_selector(move || format!("desktop-{id}"))
-        .role(Role::Button)
-        .tab_index(0)
-        .aria_label(label)
-        .flex_shrink_0()
-        .min_h(px(theme::CONTROL_PX))
-        .px_2()
-        .flex()
-        .items_center()
-        .justify_center()
-        .rounded(px(4.0))
-        .border_1()
-        .border_color(theme::longan_700())
-        .focus_visible(|el| el.border_color(theme::persimmon_400()))
-        .hover(|el| el.bg(theme::longan_800()).text_color(theme::rambutan_200()))
-        .font_family(theme::UI_SMALL_FONT_FAMILY)
-        .font_weight(FontWeight::MEDIUM)
-        .text_size(px(12.0))
-        .text_color(theme::rambutan_400())
-        .whitespace_nowrap()
-        .cursor_pointer()
-        .child(label)
 }
 
 /// ⌘↵ in the reply box logs the reply, as on the web. A field that inserted a

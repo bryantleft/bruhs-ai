@@ -2,12 +2,10 @@
 // through headless Chrome and CDP (cdp_harness.mjs). Synthetic imported
 // conversations only; no request reaches a server or leaves the machine.
 //
-//   focus      Triage buttons keep keyboard focus on the same node, whose
-//              label changes in place (Mark read, Important, Tomorrow,
-//              Archive, by Enter and by pointer), and so do Save draft and
-//              Command Enter in the reply box.
+//   focus      Triage commands restore focus to their menu trigger. Archive,
+//              Save draft and Command Enter in the reply box keep focus.
 //   INBOX-09   Delete asks first with the shared wording; Cancel and Escape
-//              keep the conversation and return focus to Delete; Delete
+//              keep the conversation and return focus to its action menu; Delete
 //              removes it, a reload does not bring it back, and the other
 //              conversations are untouched.
 //   INBOX-06   A reply draft saved while IndexedDB refuses writes stays in the
@@ -45,7 +43,7 @@ const chromePort = Number(process.env.BRUHS_QA_CHROME_PORT ?? 9353);
 const sources = [
   'bruhs-web/src/components/inbox_page.rs', 'bruhs-web/src/components/connected_inbox.rs',
   'bruhs-web/src/components/metadata_status.rs', 'bruhs-web/src/task_saves.rs',
-  'bruhs-web/src/storage.rs', 'bruhs-web/src/ui/dialog.rs', 'bruhs-web/src/workflow_executor.rs',
+  'bruhs-web/src/storage.rs', 'bruhs-web/src/ui/dialog.rs', 'bruhs-web/src/ui/menu.rs', 'bruhs-web/src/workflow_executor.rs',
   'bruhs-models/src/models/inbox.rs',
 ];
 const freshness = await assertFreshDist(root, dist, sources);
@@ -73,6 +71,7 @@ const report = {
 
 const BUTTON = text => `[...document.querySelectorAll('button')].find(b => b.textContent.trim() === ${JSON.stringify(text)} && b.offsetParent !== null)`;
 const LABELED = label => `document.querySelector(${JSON.stringify(`[aria-label="${label}"]`)})`;
+const MORE = "document.querySelector('#inbox-more-actions')";
 const ROW = sender => `[...document.querySelectorAll('[data-inbox-row]')].find(row => row.textContent.includes(${JSON.stringify(sender)}))`;
 const text = selector => `(document.querySelector(${JSON.stringify(selector)})?.textContent ?? '').trim().replace(/\\s+/g, ' ')`;
 
@@ -90,6 +89,24 @@ async function openInbox(page) {
   await page.goto(`${server.origin}/#/inbox`);
   const ready = await page.waitFor(`!!${BUTTON('Import conversation')} && !!${LABELED('Search inbox')}`, 60_000);
   return ready && settled(page);
+}
+
+async function openActionMenu(page) {
+  await page.evaluate(`${MORE}.focus()`);
+  await page.press('Enter');
+  assert(await page.waitFor(`document.activeElement?.getAttribute('role') === 'menuitem'`), 'opening the action menu focuses its first command');
+}
+
+async function selectDelete(page, input) {
+  if (input === 'pointer') {
+    assert((await page.click(MORE)).clicked, 'the action menu opens');
+    assert((await page.click(BUTTON('Delete'))).clicked, 'Delete is clickable');
+  } else {
+    await openActionMenu(page);
+    await page.press('ArrowUp');
+    assert((await page.focused()).text === 'Delete', 'ArrowUp wraps to Delete');
+    await page.press('Enter');
+  }
 }
 
 async function importConversation(page, { sender, subject, message }) {
@@ -163,21 +180,38 @@ try {
   await scenario('focus', async (page, evidence, shot) => {
     check(await openInbox(page), 'the Inbox opens');
     const id = await importConversation(page, { sender: 'Ada Example', subject: 'Launch plan', message: 'Can you confirm the launch date?' });
-    // Each press must leave focus on the same button, whose label changes.
-    // Pairs, because Archive also marks read and ends a snooze: each change
-    // by Enter, then its undo by pointer.
+    // Exercise each command with Enter, then its inverse by pointer.
     const steps = [
-      { press: 'Mark unread', then: 'Mark read', input: 'Enter', saved: record => record.unread === true },
-      { press: 'Mark read', then: 'Mark unread', input: 'pointer', saved: record => record.unread === false },
-      { press: 'Important', then: 'Unstar', input: 'Enter', saved: record => record.labels.includes('important') },
-      { press: 'Unstar', then: 'Important', input: 'pointer', saved: record => !record.labels.includes('important') },
-      { press: 'Tomorrow', then: 'Unsnooze', input: 'Enter', saved: record => record.snoozed_until_ms > Date.now() },
-      { press: 'Unsnooze', then: 'Tomorrow', input: 'pointer', saved: record => record.snoozed_until_ms === null },
+      { press: 'Mark unread', then: 'Mark read', row: 0, input: 'Enter', saved: record => record.unread === true },
+      { press: 'Mark read', then: 'Mark unread', row: 0, input: 'pointer', saved: record => record.unread === false },
+      { press: 'Mark important', then: 'Remove importance', row: 2, input: 'Enter', saved: record => record.labels.includes('important') },
+      { press: 'Remove importance', then: 'Mark important', row: 2, input: 'pointer', saved: record => !record.labels.includes('important') },
+      { press: 'Snooze for 24 hours', then: 'Unsnooze', row: 1, input: 'Enter', saved: record => record.snoozed_until_ms > Date.now() },
+      { press: 'Unsnooze', then: 'Snooze for 24 hours', row: 1, input: 'pointer', saved: record => record.snoozed_until_ms === null },
       { press: 'Archive', then: 'Unarchive', input: 'Enter', saved: record => record.archived === true },
       { press: 'Unarchive', then: 'Archive', input: 'pointer', saved: record => record.archived === false },
     ];
     evidence.steps = [];
     for (const step of steps) {
+      if (step.row !== undefined) {
+        await openActionMenu(page);
+        if (step.input === 'Enter') {
+          for (let row = 0; row < step.row; row++) await page.press('ArrowDown');
+          assert((await page.focused()).text === step.press, `keyboard reaches ${step.press}`);
+          await page.press('Enter');
+        } else {
+          assert((await page.click(BUTTON(step.press))).clicked, `${step.press} is clickable`);
+        }
+        const restored = await page.waitFor(`document.activeElement === ${MORE} && !document.querySelector('[role=menu][aria-label="More conversation actions"]')`);
+        const saved = await waitForRecord(page, id, record => record && step.saved(record));
+        await openActionMenu(page);
+        const relabeled = await page.waitFor(`!!${BUTTON(step.then)}`);
+        await page.press('Escape');
+        evidence.steps.push({ ...step, saved: undefined, restored, relabeled });
+        check(restored && relabeled, `${step.press} by ${step.input} restores focus and updates the command to ${step.then}`);
+        check(saved && step.saved(saved), `${step.press} is saved`);
+        continue;
+      }
       const tagged = await page.evaluate(`(() => { window.__probe = null; const el = ${BUTTON(step.press)}; if (!el) return false; window.__probe = el; el.focus(); return document.activeElement === el; })()`);
       if (!tagged) { check(false, `${step.press} is offered`, await page.evaluate(`[...document.querySelectorAll('[data-inbox-detail] header button')].map(b => b.textContent.trim())`)); continue; }
       if (step.input === 'Enter') await page.press('Enter');
@@ -224,7 +258,7 @@ try {
     const requestsBefore = page.refusedApi.length;
 
     // Pointer: Delete asks first, with the shared wording.
-    assert((await page.click(BUTTON('Delete'))).clicked, 'Delete is clickable');
+    await selectDelete(page, 'pointer');
     check(await page.waitFor(`!!document.querySelector('[data-inbox-delete-confirm]')`), 'Delete asks first');
     const dialog = await page.evaluate(`(() => { const d = document.querySelector('[role=dialog]'); return { label: d?.getAttribute('aria-label'), title: document.querySelector('[data-inbox-delete-confirm] h2')?.textContent.trim(), detail: document.querySelector('[data-inbox-delete-confirm] p')?.textContent.trim(), focused: document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.textContent.trim(), buttons: [...document.querySelectorAll('[data-inbox-delete-confirm] button')].map(b => b.getAttribute('aria-label') + '=' + b.textContent.trim()) }; })()`);
     evidence.dialog = dialog;
@@ -232,17 +266,17 @@ try {
     await shot('confirm');
     check((await (await records(page)).get(doomed)) !== undefined, 'nothing is deleted before confirming');
 
-    // Cancel keeps it and returns focus to Delete.
+    // Cancel keeps it and returns focus to the action menu.
     assert((await page.click(LABELED('Cancel deletion'))).clicked, 'Cancel is clickable');
     check(await page.waitFor(`!document.querySelector('[data-inbox-delete-confirm]')`), 'Cancel closes the confirmation');
     await sleep(200);
     let focus = await page.focused();
     evidence.afterCancel = focus;
-    check(focus.text === 'Delete', 'Cancel returns focus to Delete', focus);
+    check(focus.label === 'More conversation actions', 'Cancel returns focus to the action menu', focus);
     check(!!(await page.evaluate(`!!document.querySelector('[data-inbox-detail]')`)) && (await records(page)).has(doomed), 'Cancel keeps the conversation');
 
     // Keyboard: Enter on Delete opens it; Escape keeps the conversation.
-    await page.press('Enter');
+    await selectDelete(page, 'keyboard');
     check(await page.waitFor(`!!document.querySelector('[data-inbox-delete-confirm]')`), 'Enter on Delete asks first');
     focus = await page.focused();
     evidence.openedByEnterFocus = focus;
@@ -258,11 +292,11 @@ try {
     await sleep(200);
     focus = await page.focused();
     evidence.afterEscape = focus;
-    check(focus.text === 'Delete', 'Escape returns focus to Delete', focus);
+    check(focus.label === 'More conversation actions', 'Escape returns focus to the action menu', focus);
     check((await records(page)).has(doomed), 'Escape keeps the conversation');
 
     // Delete removes it, and only it.
-    assert((await page.click(BUTTON('Delete'))).clicked, 'Delete is clickable again');
+    await selectDelete(page, 'pointer');
     await page.waitFor(`!!document.querySelector('[data-inbox-delete-confirm]')`);
     assert((await page.click(LABELED('Confirm deletion'))).clicked, 'Confirm deletion is clickable');
     check(await page.waitFor(`location.hash === '#/inbox' && !!${LABELED('Search inbox')}`), 'Delete returns to the Inbox');
@@ -427,8 +461,7 @@ try {
     await shot('conversation');
 
     // The delete dialog.
-    await page.evaluate(`${BUTTON('Delete')}.focus()`);
-    await page.press('Enter');
+    await selectDelete(page, 'keyboard');
     await page.waitFor(`!!document.querySelector('[data-inbox-delete-confirm]')`);
     evidence.trees.deleteDialog = await saveTree(page, 'delete-dialog', node => node.role === 'dialog');
     await shot('delete-dialog');

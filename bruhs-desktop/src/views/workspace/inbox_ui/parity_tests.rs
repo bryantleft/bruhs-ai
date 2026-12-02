@@ -123,11 +123,7 @@ fn conversation_links_and_unlinks_a_person_like_web(cx: &mut gpui::TestAppContex
     );
 }
 
-/// PM-41: like the web, the title has its source and participants under it,
-/// the actions are outlined buttons (Delete too, which still asks first),
-/// messages sit in a centered column at 88% of its width, and the reply box
-/// is three rows tall in that column with the ⌘↵ hint. ⌘↵ logs the reply
-/// without the newline the text box would add.
+/// The subject, conversation context, and reply align with the reading pane.
 #[gpui::test]
 fn conversation_page_lays_out_like_web(cx: &mut gpui::TestAppContext) {
     let (workspace, cx) = fixture(cx);
@@ -152,19 +148,16 @@ fn conversation_page_lays_out_like_web(cx: &mut gpui::TestAppContext) {
             "Email, Ada Lovelace"
         );
     });
-    for action in [
-        "desktop-inbox-read",
-        "desktop-inbox-snooze",
-        "desktop-inbox-important",
-        "desktop-inbox-archive",
-        "desktop-inbox-ask-agent",
-        "desktop-inbox-delete",
-    ] {
+    for action in ["desktop-inbox-archive", "desktop-inbox-ask-agent"] {
         let bounds = cx
             .debug_bounds(action)
             .unwrap_or_else(|| panic!("{action}"));
         assert!(bounds.size.height >= px(32.0), "{action} is a 32px control");
     }
+    assert!(cx.debug_bounds("desktop-inbox-more-actions").is_some());
+    assert!(cx
+        .debug_bounds("desktop-inbox-more-actions-option-delete")
+        .is_none());
 
     let column = cx.debug_bounds("desktop-inbox-message-column").unwrap();
     let reply = cx.debug_bounds("desktop-inbox-reply").unwrap();
@@ -206,7 +199,8 @@ fn conversation_page_lays_out_like_web(cx: &mut gpui::TestAppContext) {
     let hint = cx.debug_bounds("desktop-inbox-reply-hint").unwrap();
     assert_eq!(hint.origin.x, reply.origin.x);
 
-    click(cx, "desktop-inbox-delete");
+    click(cx, "desktop-inbox-more-actions");
+    click(cx, "desktop-inbox-more-actions-option-delete");
     workspace.read_with(cx, |workspace, _| {
         assert_eq!(workspace.inbox_conversations.len(), 1, "Delete asks first");
     });
@@ -255,34 +249,32 @@ fn command_enter_drops_only_the_newline_it_added() {
     assert_eq!(super::reply_without_submit_newline("", 0), "");
 }
 
-/// With the sidebar docked at 640px the conversation is about 390px wide.
-/// Like the web's `flex-wrap` header, its actions move under the title
-/// instead of squeezing it, and its `sm:` gutter and 192px linked-person
-/// field apply at every desktop width.
+/// The toolbar and a long subject have separate rows on wide and narrow screens.
 #[gpui::test]
-fn a_narrow_conversation_wraps_its_actions_like_web(cx: &mut gpui::TestAppContext) {
+fn conversation_actions_give_a_long_subject_its_own_row(cx: &mut gpui::TestAppContext) {
     let (workspace, cx) = fixture(cx);
     workspace.update_in(cx, |workspace, window, cx| {
-        workspace.inbox_conversations = vec![conversation("launch", "Ada Lovelace")];
+        let mut launch = conversation("launch", "Ada Lovelace");
+        launch.subject = "Launch briefing for Friday including rollout risks and next steps".into();
+        workspace.inbox_conversations = vec![launch];
         workspace.select_inbox_conversation("launch", window, cx);
     });
-    for (width, wrapped) in [(640.0, true), (1280.0, false)] {
+    for width in [640.0, 1280.0] {
         cx.simulate_resize(size(px(width), px(800.0)));
         cx.run_until_parked();
         let title = cx.debug_bounds("desktop-inbox-conversation-title").unwrap();
         let actions = cx.debug_bounds("desktop-inbox-actions").unwrap();
         assert!(
-            title.size.width >= px(60.0),
-            "the title keeps its width at {width}: {title:?}"
+            title.size.width >= px(240.0),
+            "the subject has room at {width}: {title:?}"
         );
         assert!(
             actions.right() <= px(width),
             "the actions stay in the window at {width}"
         );
-        assert_eq!(
-            actions.top() >= title.bottom(),
-            wrapped,
-            "actions under the title at {width}: {title:?} {actions:?}"
+        assert!(
+            actions.bottom() <= title.top(),
+            "the subject starts below the toolbar at {width}: {title:?} {actions:?}"
         );
     }
 }

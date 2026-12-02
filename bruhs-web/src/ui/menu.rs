@@ -2,8 +2,8 @@
 //! ring). A transparent full-screen backdrop closes it on outside click;
 //! Escape closes it too.
 
+use bruhs_models::logic::menu::menu_step;
 use leptos::prelude::*;
-use wasm_bindgen::closure::Closure;
 use wasm_bindgen::JsCast;
 
 #[derive(Clone, Copy, PartialEq, Eq, Default)]
@@ -35,6 +35,7 @@ pub fn Menu(
     /// The trigger control; the caller wires its `on:click` to `open`.
     #[prop(into)]
     trigger: ViewFn,
+    #[prop(optional)] focus_trigger: Option<NodeRef<leptos::html::Button>>,
     children: ChildrenFn,
 ) -> impl IntoView {
     let pos = match (align, side) {
@@ -47,36 +48,32 @@ pub fn Menu(
         "absolute z-50 min-w-[12rem] max-w-[22rem] rounded-grape bg-longan-700 inset-ring inset-ring-white/15 p-1 {pos} {class}"
     );
 
-    // Escape closes while open. The listener is attached only for the
-    // lifetime of an open menu (JS closures are not `Send`, so they cannot
-    // ride along in `on_cleanup`).
-    let esc_listener = StoredValue::new_local(None::<Closure<dyn Fn(web_sys::Event)>>);
-    Effect::new(move |_| {
-        if open.get() {
-            if esc_listener.with_value(|l| l.is_some()) {
-                return;
-            }
-            let closure = Closure::<dyn Fn(web_sys::Event)>::new(move |raw: web_sys::Event| {
-                if let Ok(ev) = raw.dyn_into::<web_sys::KeyboardEvent>() {
-                    if ev.key() == "Escape" {
-                        let _ = open.try_set(false);
-                    }
-                }
-            });
-            if let Some(window) = web_sys::window() {
-                let _ = window
-                    .add_event_listener_with_callback("keydown", closure.as_ref().unchecked_ref());
-            }
-            esc_listener.set_value(Some(closure));
-        } else if let Some(closure) = esc_listener.try_update_value(|l| l.take()).flatten() {
-            if let Some(window) = web_sys::window() {
-                let _ = window.remove_event_listener_with_callback(
-                    "keydown",
-                    closure.as_ref().unchecked_ref(),
-                );
-            }
+    let popup = NodeRef::<leptos::html::Div>::new();
+    let close = move || {
+        open.set(false);
+        if let Some(trigger) = focus_trigger.and_then(|node| node.get_untracked()) {
+            let _ = trigger.focus();
         }
-    });
+    };
+    if focus_trigger.is_some() {
+        Effect::new(move |_| {
+            if open.get() {
+                if let Some(first) = popup
+                    .get()
+                    .and_then(|el| menu_buttons(&el).into_iter().next())
+                {
+                    let _ = first.focus();
+                }
+            }
+        });
+    }
+    let escape =
+        leptos::leptos_dom::helpers::window_event_listener(leptos::ev::keydown, move |event| {
+            if event.key() == "Escape" && open.try_get_untracked().unwrap_or(false) {
+                close();
+            }
+        });
+    on_cleanup(move || escape.remove());
 
     view! {
         <div class="relative inline-flex">
@@ -85,13 +82,127 @@ pub fn Menu(
                 <div
                     class="fixed inset-0 z-40 cursor-default"
                     aria-hidden="true"
-                    on:click=move |_| open.set(false)
+                    on:click=move |_| close()
                 />
-                <div class=popup_class.clone() role="menu" aria-label=label.clone()>
+                <div node_ref=popup class=popup_class.clone() role="menu" aria-label=label.clone()
+                    on:keydown=move |event: web_sys::KeyboardEvent| {
+                        if focus_trigger.is_none() {
+                            return;
+                        }
+                        match event.key().as_str() {
+                            "Escape" => {
+                                event.prevent_default();
+                                event.stop_propagation();
+                                close();
+                            }
+                            "Tab" => close(),
+                            key => {
+                                let Some(popup) = popup.get_untracked() else { return };
+                                let items = menu_buttons(&popup);
+                                let active = document().active_element();
+                                let current = items.iter().position(|item| item.is_same_node(active.as_deref()));
+                                if let Some(next) = menu_step(current, items.len(), key) {
+                                    event.prevent_default();
+                                    event.stop_propagation();
+                                    let _ = items[next].focus();
+                                }
+                            }
+                        }
+                    }>
                     {children()}
                 </div>
             </Show>
         </div>
+    }
+}
+
+fn menu_buttons(menu: &web_sys::HtmlDivElement) -> Vec<web_sys::HtmlElement> {
+    let Ok(items) = menu.query_selector_all("button[role=menuitem]:not([disabled])") else {
+        return Vec::new();
+    };
+    (0..items.length())
+        .filter_map(|index| items.item(index)?.dyn_into().ok())
+        .collect()
+}
+
+pub struct MenuAction {
+    pub label: &'static str,
+    pub icon: &'static str,
+    pub run: Callback<()>,
+    pub disabled: Signal<bool>,
+    pub destructive: bool,
+}
+
+impl MenuAction {
+    pub fn new(
+        label: &'static str,
+        icon: &'static str,
+        run: impl Fn(()) + Send + Sync + 'static,
+    ) -> Self {
+        Self {
+            label,
+            icon,
+            run: Callback::new(run),
+            disabled: Signal::derive(|| false),
+            destructive: false,
+        }
+    }
+}
+
+#[component]
+pub fn ActionMenu(
+    id: &'static str,
+    label: &'static str,
+    actions: Vec<MenuAction>,
+) -> impl IntoView {
+    use super::{button_class, ButtonSize, ButtonVariant, Icon};
+
+    let open = RwSignal::new(false);
+    let trigger = NodeRef::<leptos::html::Button>::new();
+    view! {
+        <Menu open align=MenuAlign::End label focus_trigger=trigger
+            trigger=move || view! {
+                <button
+                    node_ref=trigger id=id type="button"
+                    class=button_class(ButtonVariant::Ghost, ButtonSize::IconDefault, "")
+                    aria-label=label title=label aria-haspopup="menu" aria-expanded=move || open.get().to_string()
+                    on:click=move |_| open.update(|open| *open = !*open)
+                    on:keydown=move |event| {
+                        if event.key() == "ArrowDown" {
+                            event.prevent_default();
+                            open.set(true);
+                        }
+                    }
+                ><Icon name="ellipsis" size=16 /></button>
+            }
+        >
+            {actions.iter().map(|action| {
+                let MenuAction { label, icon, run, disabled, destructive } = *action;
+                view! {
+                    {destructive.then(|| view! { <MenuSeparator /> })}
+                    <button
+                        type="button" role="menuitem" tabindex="-1"
+                        class=format!("bruhs-control flex min-h-control w-full items-center gap-2 rounded-seed px-2 py-1.5 text-left text-label-sm focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-persimmon-400 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer {}", if destructive { "text-lychee-300 hover:bg-lychee-500/10" } else { "text-rambutan-200 hover:bg-longan-800/60 hover:text-rambutan-100" })
+                        disabled=move || disabled.get()
+                        on:click=move |_| {
+                            open.set(false);
+                            if let Some(trigger) = trigger.get_untracked() {
+                                let _ = trigger.focus();
+                            }
+                            run.run(());
+                            // A command can update the record and recreate its toolbar.
+                            request_animation_frame(move || {
+                                if document().active_element().is_none_or(|el| el.tag_name() == "BODY") {
+                                    if let Some(button) = document().get_element_by_id(id).and_then(|el| el.dyn_into::<web_sys::HtmlElement>().ok()) {
+                                        let _ = button.focus();
+                                    }
+                                }
+                            });
+                        }
+                    ><Icon name=icon />{label}</button>
+                }
+            }).collect_view()}
+        </Menu>
     }
 }
 

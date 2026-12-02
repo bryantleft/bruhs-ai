@@ -52,6 +52,11 @@ fn click(cx: &mut gpui::VisualTestContext, selector: &'static str) {
     cx.run_until_parked();
 }
 
+fn open_delete_from_menu(cx: &mut gpui::VisualTestContext) {
+    click(cx, "desktop-inbox-more-actions");
+    click(cx, "desktop-inbox-more-actions-option-delete");
+}
+
 fn reply(workspace: &Entity<Workspace>, cx: &mut gpui::VisualTestContext) -> String {
     workspace.read_with(cx, |workspace, cx| {
         workspace.inbox_reply_input.read(cx).value().to_string()
@@ -286,7 +291,7 @@ async fn deleting_a_conversation_asks_first_and_stays_deleted(cx: &mut gpui::Tes
         })
     };
     // Cancel keeps it.
-    click(cx, "desktop-inbox-delete");
+    open_delete_from_menu(cx);
     assert!(delete_dialog(&workspace, cx));
     assert_rendered_bounds(cx, "desktop-record-delete-confirm");
     click(cx, "desktop-record-delete-cancel");
@@ -296,7 +301,7 @@ async fn deleting_a_conversation_asks_first_and_stays_deleted(cx: &mut gpui::Tes
         assert_eq!(workspace.inbox_conversations, before);
     });
     // Escape keeps it too.
-    click(cx, "desktop-inbox-delete");
+    open_delete_from_menu(cx);
     assert!(delete_dialog(&workspace, cx));
     cx.simulate_keystrokes("escape");
     cx.run_until_parked();
@@ -306,7 +311,7 @@ async fn deleting_a_conversation_asks_first_and_stays_deleted(cx: &mut gpui::Tes
     });
 
     // Delete removes it and returns to the list.
-    click(cx, "desktop-inbox-delete");
+    open_delete_from_menu(cx);
     click(cx, "desktop-record-delete-confirm");
     workspace.read_with(cx, |workspace, _| {
         assert_eq!(workspace.active_view, AppView::Inbox);
@@ -402,19 +407,21 @@ async fn the_inbox_works_from_the_keyboard(cx: &mut gpui::TestAppContext) {
         imported.id.clone()
     });
 
-    // Triage: Enter and Space run each action, and focus stays on it.
-    let read = focus_handle_of(cx, "desktop-inbox-read");
-    let important = focus_handle_of(cx, "desktop-inbox-important");
+    // Enter opens the menu, and selecting a command restores the trigger.
+    let more = focus_handle_of(cx, "desktop-inbox-more-actions");
     let archive = focus_handle_of(cx, "desktop-inbox-archive");
     focus_page(&workspace, cx);
-    tab_to(cx, &read, "Mark unread");
+    tab_to(cx, &more, "More conversation actions");
     let triaged = |workspace: &Entity<Workspace>, cx: &mut gpui::VisualTestContext| {
         workspace.read_with(cx, |workspace, _| workspace.inbox_conversations[0].clone())
     };
     press(cx, "enter");
+    press(cx, "enter");
     assert!(triaged(&workspace, cx).unread, "Mark unread ran");
-    assert!(focused(cx).as_ref() == Some(&read));
-    tab_to(cx, &important, "Important");
+    assert!(focused(cx).as_ref() == Some(&more));
+    press(cx, "enter");
+    press(cx, "down");
+    press(cx, "down");
     press(cx, "space");
     assert!(triaged(&workspace, cx)
         .labels
@@ -468,11 +475,12 @@ async fn the_inbox_works_from_the_keyboard(cx: &mut gpui::TestAppContext) {
         assert_eq!(workspace.active_view, conversation_view(&id));
     });
 
-    // Delete asks first: focus moves into the dialog, Escape closes it and
-    // returns focus to Delete; Tab reaches Delete in the dialog.
-    let delete = focus_handle_of(cx, "desktop-inbox-delete");
+    // Delete asks first. Escape returns focus to the menu trigger.
+    let more = focus_handle_of(cx, "desktop-inbox-more-actions");
     focus_page(&workspace, cx);
-    tab_to(cx, &delete, "Delete");
+    tab_to(cx, &more, "More conversation actions");
+    press(cx, "enter");
+    press(cx, "end");
     press(cx, "enter");
     workspace.read_with(cx, |workspace, _| {
         assert!(matches!(
@@ -485,9 +493,11 @@ async fn the_inbox_works_from_the_keyboard(cx: &mut gpui::TestAppContext) {
     cx.run_until_parked();
     workspace.read_with(cx, |workspace, _| assert!(workspace.overlay.is_none()));
     assert!(
-        focused(cx).as_ref() == Some(&delete),
-        "focus returns to Delete, as the web dialog restores its invoker"
+        focused(cx).as_ref() == Some(&more),
+        "focus returns to the conversation menu trigger"
     );
+    press(cx, "enter");
+    press(cx, "end");
     press(cx, "enter");
     // Opened from the keyboard, the dialog focuses its first control,
     // Cancel, as the web dialog does. Tab stays in the dialog: Delete, the

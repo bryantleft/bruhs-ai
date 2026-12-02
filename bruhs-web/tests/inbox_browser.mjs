@@ -28,6 +28,7 @@ const relevantSources = [
   'bruhs-web/src/storage.rs',
   'bruhs-web/src/ui/dialog.rs',
   'bruhs-web/src/ui/button.rs',
+  'bruhs-web/src/ui/menu.rs',
   'bruhs-web/src/ui/input.rs',
   'bruhs-web/src/ui/textarea.rs',
   'bruhs-web/tailwind.css',
@@ -154,6 +155,12 @@ try {
     const rows = () => page.locator('[data-inbox-row]');
     const filter = name => page.getByRole('group', { name: 'Inbox filter', exact: true }).getByRole('button', { name, exact: true });
     const back = () => page.getByRole('button', { name: 'Back to Inbox', exact: true });
+    const more = () => page.getByRole('button', { name: 'More conversation actions', exact: true });
+    const menuItem = name => page.getByRole('menuitem', { name, exact: true });
+    const chooseAction = async name => {
+      await more().click();
+      await menuItem(name).click();
+    };
     const search = () => page.getByRole('searchbox', { name: 'Search inbox', exact: true });
     async function snapshot(name) {
       const file = `${cell.name}-${name}.png`;
@@ -217,9 +224,11 @@ try {
         const row = toolbar.getBoundingClientRect(), box = input.getBoundingClientRect();
         const filters = toolbar.querySelector('[aria-label="Inbox filter"]').getBoundingClientRect();
         const paddingLeft = Number.parseFloat(style.paddingLeft) || 0, paddingRight = Number.parseFloat(style.paddingRight) || 0;
-        return { toolbar: { x: row.x, width: row.width }, input: { x: box.x, y: box.y, width: box.width, height: box.height }, availableWidth: toolbar.clientWidth - paddingLeft - paddingRight, expectedLeft: row.left + paddingLeft, filtersTop: filters.top, inputBottom: box.bottom };
+        const inline = filters.top < box.bottom - 1 && filters.bottom > box.top + 1;
+        const expectedRight = inline ? filters.left - Number.parseFloat(style.columnGap) : row.left + toolbar.clientWidth - paddingRight;
+        return { input: { left: box.left, right: box.right, width: box.width }, expectedLeft: row.left + paddingLeft, expectedRight, inline };
       });
-      check(evidence.input.width >= evidence.availableWidth - 1 && Math.abs(evidence.input.x - evidence.expectedLeft) <= 1 && evidence.filtersTop >= evidence.inputBottom - 1, `${label} search occupies its available toolbar row`, evidence);
+      check(Math.abs(evidence.input.left - evidence.expectedLeft) <= 1 && Math.abs(evidence.input.right - evidence.expectedRight) <= 1, `${label} search uses the toolbar space available beside or above filters`, evidence);
     }
     async function historyGeometry() {
       const history = page.locator('[data-inbox-history]');
@@ -347,7 +356,11 @@ try {
       state.stage = 'detail layout';
       await historyGeometry();
       await snapshot('long-detail');
-      for (const name of ['Back to Inbox', 'Mark unread', 'Tomorrow', 'Important', 'Archive', 'Ask agent', 'Delete', 'Linked person', 'Save draft', 'Log reply']) await reachable(page.getByRole('button', { name, exact: true }), `Detail ${name}`);
+      for (const name of ['Back to Inbox', 'More conversation actions', 'Archive', 'Ask agent', 'Linked person', 'Save draft', 'Log reply']) await reachable(page.getByRole('button', { name, exact: true }), `Detail ${name}`);
+      await more().click();
+      for (const name of ['Mark unread', 'Snooze for 24 hours', 'Mark important', 'Delete']) await reachable(menuItem(name), `Conversation action ${name}`);
+      await page.keyboard.press('Escape');
+      check(await more().evaluate(el => el === document.activeElement), 'Escape closes the action menu and focuses its trigger');
       const draft = page.getByRole('textbox', { name: 'Reply draft', exact: true });
       const draftEvidence = await reachable(draft, 'Reply draft');
       if (cell.hasTouch) check(draftEvidence.fontSize >= 16, 'touch reply editor uses at least 16px text', { fontSize: draftEvidence.fontSize });
@@ -386,11 +399,11 @@ try {
 
       state.stage = 'read and unread';
       await openOnlyRow();
-      await page.getByRole('button', { name: 'Mark unread', exact: true }).click();
+      await chooseAction('Mark unread');
       await persisted(records => selectedRecord(records)?.unread === true, 'Mark unread persists through the real IndexedDB writer');
-      await page.getByRole('button', { name: 'Mark read', exact: true }).click();
+      await chooseAction('Mark read');
       await persisted(records => selectedRecord(records)?.unread === false, 'Mark read explicitly persists read state');
-      await page.getByRole('button', { name: 'Mark unread', exact: true }).click();
+      await chooseAction('Mark unread');
       await persisted(records => selectedRecord(records)?.unread === true, 'Mark unread can restore unread state after explicitly marking read');
       await returnToList();
       check((await rows().first().innerText()).includes('Unread conversation:'), 'unread row exposes an explicit accessible unread state');
@@ -406,16 +419,16 @@ try {
       state.stage = 'snooze and archive';
       await filter('Inbox').click();
       await openOnlyRow();
-      await page.getByRole('button', { name: 'Tomorrow', exact: true }).click();
-      await page.getByRole('button', { name: 'Unsnooze', exact: true }).waitFor();
-      await persisted(records => selectedRecord(records)?.snoozed_until_ms > Date.now() + 82_800_000, 'Tomorrow persists a future snooze time');
+      await chooseAction('Snooze for 24 hours');
+      await page.getByText('Snoozed', { exact: true }).last().waitFor();
+      await persisted(records => selectedRecord(records)?.snoozed_until_ms > Date.now() + 82_800_000, 'Snooze persists a future time');
       await returnToList();
       await page.getByText('Your inbox is clear.', { exact: true }).waitFor();
       check((await page.getByRole('status', { name: 'Inbox counts', exact: true }).innerText()).includes('1 snoozed'), 'snoozing immediately updates compact counts');
       await filter('Snoozed').click();
       check(await rows().count() === 1, 'snoozed conversation leaves Inbox and appears in Snoozed');
       await openOnlyRow();
-      await page.getByRole('button', { name: 'Unsnooze', exact: true }).click();
+      await chooseAction('Unsnooze');
       await persisted(records => selectedRecord(records)?.snoozed_until_ms === null, 'Unsnooze persists removal of the snooze');
       await returnToList();
       await page.getByText('No snoozed conversations.', { exact: true }).waitFor();
@@ -431,7 +444,7 @@ try {
       await openOnlyRow();
       await page.getByRole('button', { name: 'Unarchive', exact: true }).click();
       await persisted(records => selectedRecord(records)?.archived === false, 'Unarchive persists restoration');
-      await page.getByRole('button', { name: 'Important', exact: true }).click();
+      await chooseAction('Mark important');
       await persisted(records => selectedRecord(records)?.labels.includes('important'), 'Important persists its label');
       await returnToList();
       await page.getByText('No archived conversations.', { exact: true }).waitFor();
@@ -441,8 +454,8 @@ try {
 
       state.stage = 'draft and local reply';
       await openOnlyRow();
-      await page.getByRole('button', { name: 'Unstar', exact: true }).click();
-      await persisted(records => !selectedRecord(records)?.labels.includes('important'), 'Unstar durably removes the importance label');
+      await chooseAction('Remove importance');
+      await persisted(records => !selectedRecord(records)?.labels.includes('important'), 'Remove importance durably removes the label');
       const logReply = page.getByRole('button', { name: 'Log reply', exact: true });
       check(await logReply.isDisabled(), 'empty local reply cannot be logged');
       await draft.fill('  \n ');

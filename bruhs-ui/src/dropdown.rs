@@ -337,7 +337,7 @@ impl Dropdown {
     pub fn action_menu(
         self,
         icon: &'static str,
-        draw: fn(&str) -> AnyElement,
+        draw: impl Fn(&str) -> AnyElement + 'static,
         destructive_command: Option<&str>,
     ) -> Self {
         let mut this = self.option_mark(draw);

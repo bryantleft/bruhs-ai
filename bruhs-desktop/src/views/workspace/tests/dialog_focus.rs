@@ -127,10 +127,12 @@ async fn the_delete_dialog_opens_on_cancel(cx: &mut gpui::TestAppContext) {
         workspace.select_inbox_conversation("lunch", window, cx);
     });
     cx.run_until_parked();
-    let delete = focus_handle_of(cx, "desktop-inbox-delete");
+    let more = focus_handle_of(cx, "desktop-inbox-more-actions");
     let open_by_enter = |cx: &mut gpui::VisualTestContext| {
         focus_page(&workspace, cx);
-        tab_to(cx, &delete, "Delete");
+        tab_to(cx, &more, "More conversation actions");
+        press(cx, "enter");
+        press(cx, "end");
         press(cx, "enter");
         assert!(matches!(
             overlay(&workspace, cx),
@@ -149,7 +151,10 @@ async fn the_delete_dialog_opens_on_cancel(cx: &mut gpui::TestAppContext) {
     workspace.read_with(cx, |workspace, _| {
         assert_eq!(workspace.inbox_conversations.len(), 1, "and keeps it");
     });
-    assert!(focused(cx).as_ref() == Some(&delete), "back on Delete");
+    assert!(
+        focused(cx).as_ref() == Some(&more),
+        "back on the menu trigger"
+    );
 
     // Tab: Cancel, Delete and the close button, then Cancel again.
     open_by_enter(cx);

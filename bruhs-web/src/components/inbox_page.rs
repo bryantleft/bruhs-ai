@@ -14,7 +14,8 @@ use crate::state::{
 };
 use crate::storage;
 use crate::ui::{
-    button_class, ButtonSize, ButtonVariant, Dialog, Dropdown, DropdownOption, Input, Textarea,
+    button_class, ActionMenu, Button, ButtonSize, ButtonVariant, Dialog, Dropdown, DropdownOption,
+    Icon, Input, MenuAction, Textarea,
 };
 
 #[component]
@@ -346,23 +347,51 @@ fn ConversationDetail(conversation_id: String) -> impl IntoView {
                 let unread = conversation.unread;
                 let important = conversation.labels.iter().any(|label| label == "important");
                 let snoozed = conversation.snoozed_until_ms.is_some_and(|at| at > crate::clock::now_ms());
+                let mut delete = MenuAction::new("Delete", "trash", move |_| pending_delete.set(true));
+                delete.destructive = true;
                 view! {
                     <div class="flex h-full min-h-0 flex-col overflow-y-auto bg-longan-950 text-rambutan-300" data-inbox-detail="">
-                        <header class="flex shrink-0 flex-wrap items-center gap-2 border-b border-longan-800 px-3 py-2.5 sm:px-5">
-                            <button type="button" id=INBOX_BACK_DOM_ID aria-label="Back to Inbox" class="bruhs-control min-h-[32px] rounded-seed px-2 py-1.5 text-label text-rambutan-400 hover:bg-longan-800 cursor-pointer" on:click=move |_| {
-                                set_active_view.set(AppView::Inbox);
-                                // Back lands on the row this conversation was opened from.
-                                super::record_focus::focus_record(inbox_row_dom_id(&id.get_value()));
-                            }>"← Inbox"</button>
-                            <crate::components::people_page::BackToPeople />
-                            <div class="min-w-0 flex-1"><h1 class="truncate text-h4 text-rambutan-100">{conversation.subject.clone()}</h1><p class="truncate text-label-sm text-rambutan-500">{conversation.source_and_participants()}</p></div>
-                            <div class="flex flex-wrap gap-1">
-                                <ActionButton label=if unread { "Mark read" } else { "Mark unread" } on_click=Callback::new(move |_| update_conversation(set_conversations, &id.get_value(), |item| item.mark_read(unread))) />
-                                <ActionButton label=if snoozed { "Unsnooze" } else { "Tomorrow" } on_click=Callback::new(move |_| update_conversation(set_conversations, &id.get_value(), |item| item.snooze_until(if snoozed { None } else { Some(crate::clock::now_ms() + 86_400_000) }))) />
-                                <ActionButton label=if important { "Unstar" } else { "Important" } on_click=Callback::new(move |_| update_conversation(set_conversations, &id.get_value(), |item| item.toggle_label("important"))) />
-                                <ActionButton label=if archived { "Unarchive" } else { "Archive" } on_click=Callback::new(move |_| update_conversation(set_conversations, &id.get_value(), |item| item.set_archived(!archived))) />
-                                <ActionButton label="Ask agent" on_click=Callback::new(move |_| { composer_draft.set(inbox_agent_prompt(&conversation_for_agent)); set_active_view.set(AppView::Chat); }) />
-                                <ActionButton label="Delete" on_click=Callback::new(move |_| pending_delete.set(true)) />
+                        <header class="shrink-0 border-b border-longan-800 px-3 pt-2 pb-3 sm:px-5">
+                            <div class="mb-2 flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                                <div class="flex flex-wrap items-center gap-1">
+                                    <button type="button" id=INBOX_BACK_DOM_ID aria-label="Back to Inbox"
+                                        class=button_class(ButtonVariant::Ghost, ButtonSize::Default, "cursor-pointer")
+                                        on:click=move |_| {
+                                            set_active_view.set(AppView::Inbox);
+                                            super::record_focus::focus_record(inbox_row_dom_id(&id.get_value()));
+                                        }>"← Inbox"</button>
+                                    <crate::components::people_page::BackToPeople />
+                                </div>
+                                <div class="ml-auto flex flex-wrap items-center gap-1" role="group" aria-label="Conversation toolbar">
+                                    <Button variant=ButtonVariant::Ghost class="cursor-pointer"
+                                        on_click=Callback::new(move |_| { composer_draft.set(inbox_agent_prompt(&conversation_for_agent)); set_active_view.set(AppView::Chat); })>
+                                        "Ask agent"
+                                    </Button>
+                                    <Button variant=ButtonVariant::Outline class="cursor-pointer"
+                                        on_click=Callback::new(move |_| update_conversation(set_conversations, &id.get_value(), |item| item.set_archived(!archived)))>
+                                        <Icon name="archive" />
+                                        {if archived { "Unarchive" } else { "Archive" }}
+                                    </Button>
+                                    <ActionMenu id="inbox-more-actions" label="More conversation actions" actions=vec![
+                                        MenuAction::new(if unread { "Mark read" } else { "Mark unread" }, "message-square", move |_| {
+                                            update_conversation(set_conversations, &id.get_value(), |item| item.mark_read(unread));
+                                        }),
+                                        MenuAction::new(if snoozed { "Unsnooze" } else { "Snooze for 24 hours" }, "calendar", move |_| {
+                                            update_conversation(set_conversations, &id.get_value(), |item| item.snooze_until(if snoozed { None } else { Some(crate::clock::now_ms() + 86_400_000) }));
+                                        }),
+                                        MenuAction::new(if important { "Remove importance" } else { "Mark important" }, "bookmark", move |_| {
+                                            update_conversation(set_conversations, &id.get_value(), |item| item.toggle_label("important"));
+                                        }),
+                                        delete,
+                                    ] />
+                                </div>
+                            </div>
+                            <h1 class="line-clamp-3 text-h2 leading-snug text-rambutan-100 [overflow-wrap:anywhere]"
+                                title=conversation.subject.clone()>{conversation.subject.clone()}</h1>
+                            <div class="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-label-sm">
+                                <p class="min-w-0 text-rambutan-400 [overflow-wrap:anywhere]">{conversation.source_and_participants()}</p>
+                                {important.then(|| view! { <span class="font-medium text-rambutan-200">"Important"</span> })}
+                                {snoozed.then(|| view! { <span class="font-medium text-rambutan-200">"Snoozed"</span> })}
                             </div>
                         </header>
                         <div class="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-longan-800/70 px-3 py-2 sm:px-5">
@@ -400,11 +429,6 @@ fn ConversationDetail(conversation_id: String) -> impl IntoView {
             </Dialog>
         </Show>
     }
-}
-
-#[component]
-fn ActionButton(label: &'static str, on_click: Callback<web_sys::MouseEvent>) -> impl IntoView {
-    view! { <button type="button" class="bruhs-control min-h-[32px] rounded-seed px-2 py-1.5 text-label-sm text-rambutan-400 inset-ring inset-ring-longan-700 hover:bg-longan-800 hover:text-rambutan-200 cursor-pointer" on:click=move |event| on_click.run(event)>{label}</button> }
 }
 
 fn update_conversation(
