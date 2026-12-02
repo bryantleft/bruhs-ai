@@ -1710,7 +1710,7 @@ pub struct Workspace {
     keybinding_installed: Vec<keybindings_ui::InstalledBinding>,
     /// Thread whose action menu is open.
     thread_menu_id: Option<String>,
-    thread_menu_snooze_only: bool,
+    thread_menu_page: sidebar_ui::ThreadMenuPage,
     /// Focus targets for the thread menu's items (`ThreadMenuItem` slots).
     thread_menu_items: Rc<[FocusHandle]>,
     /// Whether the sidebar footer's Apps view-switcher popover is open.
@@ -3052,7 +3052,7 @@ impl Workspace {
             crew_new_focus: cx.focus_handle().tab_index(0).tab_stop(true),
             crew_scroll: ScrollHandle::new(),
             thread_menu_id: None,
-            thread_menu_snooze_only: false,
+            thread_menu_page: sidebar_ui::ThreadMenuPage::Actions,
             thread_menu_items: (0..sidebar_ui::THREAD_MENU_MAX_ITEMS)
                 .map(|_| cx.focus_handle().tab_index(0).tab_stop(true))
                 .collect(),

@@ -1,4 +1,6 @@
 mod settings_workflows;
+mod thread_branch_picker;
+mod thread_details_scripts;
 mod thread_resource_flow;
 use super::threads_ui::{
     step_thread_index, thread_link, thread_selection_after_delete, THREAD_TITLE_GENERAL,
@@ -3713,6 +3715,10 @@ fn desktop_thread_menu_disables_regeneration_only_while_the_title_is_pending(
 #[gpui::test]
 fn desktop_thread_menu_should_open_under_its_trigger_like_web(cx: &mut gpui::TestAppContext) {
     let (workspace, cx, general_id, code_id) = thread_menu_workspace(cx);
+    workspace.update_in(cx, |workspace, window, cx| {
+        let input = workspace.threads[0].chat.read(cx).input_state.clone();
+        input.update(cx, |input, cx| input.set_value("Unsaved draft", window, cx));
+    });
     for id in [&general_id, &code_id] {
         open_thread_menu_by_pointer(cx, id);
         workspace.update_in(cx, |workspace, _window, _cx| {
@@ -3725,21 +3731,28 @@ fn desktop_thread_menu_should_open_under_its_trigger_like_web(cx: &mut gpui::Tes
             gpui::point(trigger.left(), trigger.bottom() + gpui::px(4.0)),
             "the menu should hang 4 px under its trigger ({trigger:?}), not {menu:?}"
         );
-        // Shelf actions, then snooze times soonest first, then the title.
-        let tops: Vec<_> = [
+        assert_no_rendered_bounds(cx, "desktop-thread-menu-hour");
+        assert_no_rendered_bounds(cx, "desktop-thread-menu-custom");
+        assert_no_rendered_bounds(cx, "desktop-thread-menu-wake");
+        let mut rows = vec![
             "desktop-thread-menu-pin",
             "desktop-thread-menu-settle",
-            "desktop-thread-menu-hour",
-            "desktop-thread-menu-later",
-            "desktop-thread-menu-tomorrow",
-            "desktop-thread-menu-next-week",
-            "desktop-thread-menu-custom",
+            "desktop-thread-menu-snooze",
             "desktop-thread-menu-rename",
             "desktop-thread-menu-regenerate",
-        ]
-        .into_iter()
-        .map(|selector| rendered_bounds(cx, selector).top())
-        .collect();
+        ];
+        if id == &general_id {
+            rows.push("desktop-thread-menu-discard");
+            assert_no_rendered_bounds(cx, "desktop-thread-menu-project-settings");
+        } else {
+            rows.push("desktop-thread-menu-project-settings");
+            assert_no_rendered_bounds(cx, "desktop-thread-menu-discard");
+        }
+        rows.extend(["desktop-thread-menu-archive", "desktop-thread-menu-delete"]);
+        let tops: Vec<_> = rows
+            .into_iter()
+            .map(|selector| rendered_bounds(cx, selector).top())
+            .collect();
         assert!(tops.windows(2).all(|pair| pair[0] < pair[1]), "{tops:?}");
 
         cx.simulate_keystrokes("escape");
@@ -3775,7 +3788,7 @@ fn desktop_sidebar_should_use_the_shared_size_scale(cx: &mut gpui::TestAppContex
     for row in [
         "desktop-thread-menu-pin",
         "desktop-thread-menu-settle",
-        "desktop-thread-menu-hour",
+        "desktop-thread-menu-snooze",
         "desktop-thread-menu-regenerate",
     ] {
         assert_eq!(
@@ -3963,6 +3976,63 @@ fn desktop_thread_menu_should_keep_focus_and_dismiss_like_a_menu(cx: &mut gpui::
     });
 }
 
+#[gpui::test]
+fn desktop_thread_menu_snooze_returns_to_parent_and_applies_to_clicked_thread(
+    cx: &mut gpui::TestAppContext,
+) {
+    let (workspace, cx, active, target) = thread_menu_workspace(cx);
+    open_thread_menu_by_right_click(cx, &target);
+    cx.simulate_keystrokes("down down");
+    let snooze_focus = workspace.update_in(cx, |_, window, cx| window.focused(cx).unwrap());
+
+    for (open, back) in [("right", "left"), ("enter", "escape"), ("enter", "click")] {
+        press_key(cx, open);
+        assert_no_rendered_bounds(cx, "desktop-thread-menu-pin");
+        let tops = [
+            "desktop-thread-menu-back",
+            "desktop-thread-menu-hour",
+            "desktop-thread-menu-later",
+            "desktop-thread-menu-tomorrow",
+            "desktop-thread-menu-next-week",
+            "desktop-thread-menu-custom",
+        ]
+        .map(|selector| rendered_bounds(cx, selector).top());
+        assert!(tops.windows(2).all(|pair| pair[0] < pair[1]), "{tops:?}");
+
+        if back == "click" {
+            click_debug_selector(cx, "desktop-thread-menu-back");
+            cx.run_until_parked();
+        } else {
+            press_key(cx, back);
+        }
+        assert_rendered_bounds(cx, "desktop-thread-menu-snooze");
+        assert_no_rendered_bounds(cx, "desktop-thread-menu-custom");
+        workspace.update_in(cx, |_, window, _| assert!(snooze_focus.is_focused(window)));
+    }
+
+    press_key(cx, "escape");
+    assert_no_rendered_bounds(cx, "desktop-thread-menu");
+    open_thread_menu_by_pointer(cx, &target);
+    click_debug_selector(cx, "desktop-thread-menu-snooze");
+    cx.run_until_parked();
+    click_debug_selector(cx, "desktop-thread-menu-hour");
+    cx.run_until_parked();
+    assert_no_rendered_bounds(cx, "desktop-thread-menu");
+    workspace.update_in(cx, |ws, _, cx| {
+        assert_eq!(ws.active_thread_id.as_deref(), Some(active.as_str()));
+        assert!(ws.threads[0].snoozed_until_ms.is_none());
+        assert!(ws.threads[1].snoozed_until_ms.is_some());
+        ws.sidebar_snoozed_open = true;
+        cx.notify();
+    });
+    cx.run_until_parked();
+    open_thread_menu_by_right_click(cx, &target);
+    let settle = rendered_bounds(cx, "desktop-thread-menu-settle");
+    let wake = rendered_bounds(cx, "desktop-thread-menu-wake");
+    let snooze = rendered_bounds(cx, "desktop-thread-menu-snooze");
+    assert!(settle.top() < wake.top() && wake.top() < snooze.top());
+}
+
 /// "Custom…" opens the web's "Snooze until" dialog. A duration wins and
 /// counts from now, a picked time snoozes until then, and an empty or past
 /// entry keeps the dialog open.
@@ -3982,6 +4052,8 @@ fn desktop_thread_menu_custom_snooze_should_match_web(cx: &mut gpui::TestAppCont
             })
         };
     open_thread_menu_by_pointer(cx, &general_id);
+    click_debug_selector(cx, "desktop-thread-menu-snooze");
+    cx.run_until_parked();
     click_debug_selector(cx, "desktop-thread-menu-custom");
     cx.run_until_parked();
     let dialog = rendered_bounds(cx, "desktop-snooze-custom");
@@ -4032,6 +4104,8 @@ fn desktop_thread_menu_custom_snooze_should_match_web(cx: &mut gpui::TestAppCont
 
     // A past time keeps the dialog open; a future one snoozes until then.
     open_thread_menu_by_pointer(cx, &code_id);
+    click_debug_selector(cx, "desktop-thread-menu-snooze");
+    cx.run_until_parked();
     click_debug_selector(cx, "desktop-thread-menu-custom");
     cx.run_until_parked();
     for (picked, closes) in [("2001-01-01T09:00", false), ("2099-06-15T09:30", true)] {
@@ -8693,6 +8767,8 @@ fn saved_snooze_choices_set_the_selected_threads_wake_time(cx: &mut gpui::TestAp
         assert_eq!(this.snapshot(cx).snooze_options, this.snooze_options);
     });
     open_thread_menu_by_pointer(cx, &id);
+    click_debug_selector(cx, "desktop-thread-menu-snooze");
+    cx.run_until_parked();
     let choice = rendered_bounds(cx, "desktop-thread-snooze-0");
     let before = EpochMs::now().as_millis();
     cx.simulate_click(choice.center(), gpui::Modifiers::none());

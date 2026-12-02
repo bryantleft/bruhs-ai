@@ -522,25 +522,50 @@ impl ThreadMenuEntry {
     }
 }
 
-/// A thread card's menu, the same rows on web and desktop: the shelf
-/// actions, the snooze times, the title and draft actions, then Archive
-/// (where the client has it) and Delete, split by hairlines.
+impl ThreadMenuFacts {
+    pub fn shelf_actions(self) -> Vec<ThreadMenuEntry> {
+        let mut rows = vec![
+            ThreadMenuEntry::Pin {
+                pinned: self.pinned,
+            },
+            ThreadMenuEntry::Settle {
+                settled: self.settled,
+            },
+        ];
+        if self.snoozed {
+            rows.push(ThreadMenuEntry::Wake);
+        }
+        rows
+    }
+
+    pub fn edit_actions(self) -> Vec<ThreadMenuEntry> {
+        let mut rows = vec![
+            ThreadMenuEntry::Rename,
+            ThreadMenuEntry::RegenerateTitle {
+                enabled: !self.title_action_disabled,
+            },
+        ];
+        if self.has_draft {
+            rows.push(ThreadMenuEntry::DiscardDraft);
+        }
+        rows
+    }
+
+    pub fn removal_actions(self) -> impl Iterator<Item = ThreadMenuEntry> {
+        self.archive
+            .map(|enabled| ThreadMenuEntry::Archive { enabled })
+            .into_iter()
+            .chain([ThreadMenuEntry::Delete])
+    }
+}
+
+/// A single-level thread menu with inline snooze presets.
 pub fn thread_menu(
     facts: ThreadMenuFacts,
     now_ms: i64,
     utc_offset_minutes: i32,
 ) -> Vec<ThreadMenuEntry> {
-    let mut rows = vec![
-        ThreadMenuEntry::Pin {
-            pinned: facts.pinned,
-        },
-        ThreadMenuEntry::Settle {
-            settled: facts.settled,
-        },
-    ];
-    if facts.snoozed {
-        rows.push(ThreadMenuEntry::Wake);
-    }
+    let mut rows = facts.shelf_actions();
     if facts.has_project {
         rows.push(ThreadMenuEntry::ProjectSettings);
     }
@@ -550,20 +575,10 @@ pub fn thread_menu(
             .into_iter()
             .map(ThreadMenuEntry::Snooze),
     );
-    rows.push(ThreadMenuEntry::SnoozeCustom);
+    rows.extend([ThreadMenuEntry::SnoozeCustom, ThreadMenuEntry::Separator]);
+    rows.extend(facts.edit_actions());
     rows.push(ThreadMenuEntry::Separator);
-    rows.push(ThreadMenuEntry::Rename);
-    rows.push(ThreadMenuEntry::RegenerateTitle {
-        enabled: !facts.title_action_disabled,
-    });
-    if facts.has_draft {
-        rows.push(ThreadMenuEntry::DiscardDraft);
-    }
-    rows.push(ThreadMenuEntry::Separator);
-    if let Some(enabled) = facts.archive {
-        rows.push(ThreadMenuEntry::Archive { enabled });
-    }
-    rows.push(ThreadMenuEntry::Delete);
+    rows.extend(facts.removal_actions());
     rows
 }
 

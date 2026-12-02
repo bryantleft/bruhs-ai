@@ -41,8 +41,8 @@ use crate::views::sidebar_order::relative_age;
 use crate::{assets, theme};
 use bruhs_models::logic::menu::menu_step;
 use bruhs_models::logic::sidebar::{
-    is_thread_delete_key, is_thread_menu_key, snooze_presets, thread_menu, SnoozeWhen,
-    ThreadMenuEntry, ThreadMenuFacts,
+    is_thread_delete_key, is_thread_menu_key, snooze_presets, SnoozeWhen, ThreadMenuEntry,
+    ThreadMenuFacts,
 };
 use bruhs_models::num::ToIntSaturating;
 use bruhs_models::{AppView, EpochMs};
@@ -520,8 +520,21 @@ fn menu_action(
     Rc::new(action)
 }
 
-/// The thread menu's rows. Each has a fixed focus slot; the menu shows
-/// them in the shared order (`bruhs_models::logic::sidebar::thread_menu`).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum ThreadMenuPage {
+    Actions,
+    Snooze,
+    QuickSnooze,
+}
+
+enum ThreadMenuRow {
+    Action(ThreadMenuEntry),
+    Snooze,
+    Back,
+    Preset(usize, super::snooze_options::Choice),
+}
+
+/// Each action has a stable focus slot across menu pages.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum ThreadMenuItem {
     Pin,
@@ -539,10 +552,12 @@ enum ThreadMenuItem {
     Custom,
     ProjectSettings,
     Rename,
+    Snooze,
+    Back,
 }
 
 impl ThreadMenuItem {
-    const ALL: [Self; 14] = [
+    const ALL: [Self; 16] = [
         Self::Pin,
         Self::Settle,
         Self::Wake,
@@ -557,6 +572,8 @@ impl ThreadMenuItem {
         Self::Delete,
         Self::ProjectSettings,
         Self::Rename,
+        Self::Snooze,
+        Self::Back,
     ];
 
     /// The slot for a shared menu row. Separators have none.
@@ -593,6 +610,30 @@ impl ThreadMenuItem {
             .unwrap_or_default()
     }
 
+    fn icon_path(self) -> Option<&'static str> {
+        use bruhs_ui::icons;
+
+        Some(match self {
+            Self::Pin => icons::PIN,
+            Self::Settle => icons::CHECK,
+            Self::Wake => icons::SUN,
+            Self::Snooze => icons::CLOCK,
+            Self::Back => icons::CHEVRON_LEFT,
+            Self::Rename => icons::PENCIL,
+            Self::ProjectSettings => icons::SETTINGS,
+            Self::Regenerate => icons::REFRESH,
+            Self::Discard => icons::CLOSE,
+            Self::Archive => icons::ARCHIVE,
+            Self::Delete => icons::IconName::Trash.path(),
+            Self::Custom => icons::CALENDAR,
+            Self::InAnHour
+            | Self::LaterToday
+            | Self::Tomorrow
+            | Self::NextWeek
+            | Self::UserSnooze(_) => return None,
+        })
+    }
+
     /// Element id and debug selector.
     fn id(self) -> &'static str {
         match self {
@@ -620,6 +661,8 @@ impl ThreadMenuItem {
             Self::Custom => "desktop-thread-menu-custom",
             Self::ProjectSettings => "desktop-thread-menu-project-settings",
             Self::Rename => "desktop-thread-menu-rename",
+            Self::Snooze => "desktop-thread-menu-snooze",
+            Self::Back => "desktop-thread-menu-back",
         }
     }
 }
@@ -1274,7 +1317,7 @@ impl Workspace {
         // While its menu is open the card keeps its hover look: the backdrop
         // that closes the menu covers the card.
         let menu_open = self.thread_menu_id.as_deref() == Some(thread.id.as_str());
-        let snooze_open = menu_open && self.thread_menu_snooze_only;
+        let snooze_open = menu_open && self.thread_menu_page == ThreadMenuPage::QuickSnooze;
         let status = self.card_status(thread, cx);
         let quick_actions = !folder
             && identity.has_meta
@@ -1795,30 +1838,68 @@ impl Workspace {
     }
 
     fn open_sidebar_snooze(&mut self, id: &str, window: &mut Window, cx: &mut Context<'_, Self>) {
-        let Some(thread) = self.threads.iter().find(|thread| thread.id == id) else {
-            return;
-        };
-        if self.thread_menu_id.as_deref() == Some(id) && self.thread_menu_snooze_only {
+        if self.thread_menu_id.as_deref() == Some(id)
+            && self.thread_menu_page == ThreadMenuPage::QuickSnooze
+        {
             self.close_thread_menu(window, cx);
             return;
         }
-        let first = self
-            .snooze_choices(thread.chat.read(cx).settings_project_path())
-            .map_or(ThreadMenuItem::InAnHour, |choices| {
-                let now = EpochMs::now().as_millis();
-                choices
-                    .iter()
-                    .take(super::snooze_options::MAX_OPTIONS)
-                    .enumerate()
-                    .filter_map(|(index, choice)| choice.until(now).map(|until| (until, index)))
-                    .min()
-                    .map_or(ThreadMenuItem::Custom, |(_, index)| {
-                        ThreadMenuItem::UserSnooze(index)
-                    })
-            });
+        self.show_snooze_menu(id, ThreadMenuPage::QuickSnooze, window, cx);
+    }
+
+    fn snooze_menu_rows(&self, scope: &str, now: i64) -> Vec<ThreadMenuRow> {
+        let mut rows: Vec<_> = if let Some(choices) = self.snooze_choices(scope) {
+            let mut available: Vec<_> = choices
+                .iter()
+                .take(super::snooze_options::MAX_OPTIONS)
+                .enumerate()
+                .filter_map(|(i, choice)| Some((choice.until(now)?, i, choice)))
+                .collect();
+            available.sort_by_key(|(time, index, _)| (*time, *index));
+            available
+                .into_iter()
+                .map(|(_, i, choice)| ThreadMenuRow::Preset(i, choice.clone()))
+                .collect()
+        } else {
+            snooze_presets(now, threads_ui::utc_offset_minutes_east())
+                .into_iter()
+                .map(|preset| ThreadMenuRow::Action(ThreadMenuEntry::Snooze(preset)))
+                .collect()
+        };
+        rows.push(ThreadMenuRow::Action(ThreadMenuEntry::SnoozeCustom));
+        rows
+    }
+
+    fn show_snooze_menu(
+        &mut self,
+        id: &str,
+        page: ThreadMenuPage,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let Some(thread) = self.threads.iter().find(|thread| thread.id == id) else {
+            return;
+        };
+        let rows = self.snooze_menu_rows(
+            thread.chat.read(cx).settings_project_path(),
+            EpochMs::now().as_millis(),
+        );
+        let first = match rows.first() {
+            Some(ThreadMenuRow::Preset(i, _)) => ThreadMenuItem::UserSnooze(*i),
+            Some(ThreadMenuRow::Action(entry)) => {
+                ThreadMenuItem::for_entry(entry).unwrap_or(ThreadMenuItem::Custom)
+            }
+            _ => ThreadMenuItem::Custom,
+        };
         self.thread_menu_id = Some(id.to_owned());
-        self.thread_menu_snooze_only = true;
+        self.thread_menu_page = page;
         self.thread_menu_items[first.slot()].focus(window, cx);
+        cx.notify();
+    }
+
+    fn back_from_snooze(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        self.thread_menu_page = ThreadMenuPage::Actions;
+        self.thread_menu_items[ThreadMenuItem::Snooze.slot()].focus(window, cx);
         cx.notify();
     }
 
@@ -1957,12 +2038,6 @@ impl Workspace {
             .into_any_element()
     }
 
-    /// The card's action menu (web `data-thread-menu`): the floating tone and
-    /// the rows both apps share (`thread_menu`): shelf actions, snooze times,
-    /// title and draft actions, then Archive and a red Delete, split by
-    /// hairlines. Arrow keys, Home and
-    /// End move between items; Tab and Escape close it and return focus to
-    /// its button.
     fn render_thread_menu(&self, thread: &DesktopThread, cx: &Context<'_, Self>) -> AnyElement {
         let id = thread.id.clone();
         let chat = thread.chat.read(cx);
@@ -1977,63 +2052,79 @@ impl Workspace {
             has_project: chat.project_scoped && !chat.settings_project_path().is_empty(),
             archive: Some(!chat.is_streaming),
         };
-        // Focusable items in visual order, for the arrow keys.
-        let mut enabled: Vec<ThreadMenuItem> = Vec::new();
-        let mut rows: Vec<AnyElement> = Vec::new();
-        for entry in thread_menu(facts, now, threads_ui::utc_offset_minutes_east()) {
-            if self.thread_menu_snooze_only
-                && !matches!(
-                    entry,
-                    ThreadMenuEntry::Snooze(_) | ThreadMenuEntry::SnoozeCustom
-                )
-            {
-                continue;
-            }
-            if let Some(choices) = self.snooze_choices(chat.settings_project_path()) {
-                if let ThreadMenuEntry::Snooze(preset) = &entry {
-                    if preset.when == SnoozeWhen::InAnHour {
-                        let mut available: Vec<_> = choices
-                            .iter()
-                            .take(super::snooze_options::MAX_OPTIONS)
-                            .enumerate()
-                            .filter_map(|(i, c)| c.until(now).map(|t| (t, i, c)))
-                            .collect();
-                        available.sort_by_key(|(time, _, _)| *time);
-                        for (_, index, choice) in available {
-                            let item = ThreadMenuItem::UserSnooze(index);
-                            let choice = choice.clone();
-                            enabled.push(item);
-                            rows.push(self.thread_menu_item(
-                                item,
-                                choice.label(),
-                                true,
-                                &id,
-                                cx,
-                                menu_action(move |this, id, _, cx| {
-                                    if let Some(until) = choice.until(EpochMs::now().as_millis()) {
-                                        this.snooze_thread_by_id(id, until, cx);
-                                    }
-                                }),
-                            ));
-                        }
-                    }
-                    continue;
+        use ThreadMenuRow::Action;
+        let entries = match self.thread_menu_page {
+            ThreadMenuPage::Actions => {
+                let mut entries: Vec<_> = facts.shelf_actions().into_iter().map(Action).collect();
+                entries.extend([ThreadMenuRow::Snooze, Action(ThreadMenuEntry::Separator)]);
+                entries.extend(facts.edit_actions().into_iter().map(Action));
+                if facts.has_project {
+                    entries.push(Action(ThreadMenuEntry::ProjectSettings));
                 }
+                entries.push(Action(ThreadMenuEntry::Separator));
+                entries.extend(facts.removal_actions().map(Action));
+                entries
             }
-            let Some(item) = ThreadMenuItem::for_entry(&entry) else {
-                rows.push(thread_menu_separator());
-                continue;
+            page => {
+                let mut entries = Vec::new();
+                if page == ThreadMenuPage::Snooze {
+                    entries.extend([ThreadMenuRow::Back, Action(ThreadMenuEntry::Separator)]);
+                }
+                entries.extend(self.snooze_menu_rows(chat.settings_project_path(), now));
+                entries
+            }
+        };
+        let mut enabled = Vec::new();
+        let mut rows = Vec::new();
+        for entry in entries {
+            let (item, label, on, action): (_, SharedString, _, _) = match entry {
+                Action(entry) => {
+                    let Some(item) = ThreadMenuItem::for_entry(&entry) else {
+                        rows.push(thread_menu_separator());
+                        continue;
+                    };
+                    let label =
+                        if matches!(entry, ThreadMenuEntry::RegenerateTitle { enabled: false }) {
+                            "Regenerating…"
+                        } else {
+                            entry.label()
+                        };
+                    (
+                        item,
+                        label.into(),
+                        entry.enabled(),
+                        thread_menu_action(entry),
+                    )
+                }
+                ThreadMenuRow::Snooze => (
+                    ThreadMenuItem::Snooze,
+                    "Snooze".into(),
+                    true,
+                    menu_action(|this, id, window, cx| {
+                        this.show_snooze_menu(id, ThreadMenuPage::Snooze, window, cx)
+                    }),
+                ),
+                ThreadMenuRow::Back => (
+                    ThreadMenuItem::Back,
+                    "Back".into(),
+                    true,
+                    menu_action(|this, _, window, cx| this.back_from_snooze(window, cx)),
+                ),
+                ThreadMenuRow::Preset(index, choice) => (
+                    ThreadMenuItem::UserSnooze(index),
+                    choice.label().into(),
+                    true,
+                    menu_action(move |this, id, _, cx| {
+                        if let Some(until) = choice.until(EpochMs::now().as_millis()) {
+                            this.snooze_thread_by_id(id, until, cx);
+                        }
+                    }),
+                ),
             };
-            let on = entry.enabled();
             if on {
                 enabled.push(item);
             }
-            let label = if matches!(entry, ThreadMenuEntry::RegenerateTitle { enabled: false }) {
-                "Regenerating…"
-            } else {
-                entry.label()
-            };
-            rows.push(self.thread_menu_item(item, label, on, &id, cx, thread_menu_action(entry)));
+            rows.push(self.thread_menu_item(item, label, on, &id, cx, action));
         }
         div()
             .id("desktop-thread-menu")
@@ -2049,14 +2140,35 @@ impl Workspace {
             .flex()
             .flex_col()
             .role(Role::Menu)
-            .aria_label(if self.thread_menu_snooze_only {
+            .aria_label(if self.thread_menu_page != ThreadMenuPage::Actions {
                 "Snooze thread"
             } else {
                 "Thread actions"
             })
+            .when(self.thread_menu_page == ThreadMenuPage::Snooze, |el| {
+                el.on_action(cx.listener(|this, _: &super::CloseOverlays, window, cx| {
+                    cx.stop_propagation();
+                    this.back_from_snooze(window, cx);
+                }))
+            })
             .on_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {
                 let modifiers = event.keystroke.modifiers;
                 if modifiers.platform || modifiers.control || modifiers.alt || modifiers.function {
+                    return;
+                }
+                if event.keystroke.key == "left" && this.thread_menu_page == ThreadMenuPage::Snooze
+                {
+                    window.prevent_default();
+                    cx.stop_propagation();
+                    this.back_from_snooze(window, cx);
+                    return;
+                }
+                if event.keystroke.key == "right"
+                    && this.thread_menu_items[ThreadMenuItem::Snooze.slot()].is_focused(window)
+                {
+                    window.prevent_default();
+                    cx.stop_propagation();
+                    this.show_snooze_menu(&id, ThreadMenuPage::Snooze, window, cx);
                     return;
                 }
                 // Tab is routed by the workspace keystroke interceptor, which
@@ -2095,6 +2207,10 @@ impl Workspace {
         let thread_id = thread_id.to_string();
         let run =
             move |this: &mut Workspace, window: &mut Window, cx: &mut Context<'_, Workspace>| {
+                if matches!(item, ThreadMenuItem::Snooze | ThreadMenuItem::Back) {
+                    action(this, &thread_id, window, cx);
+                    return;
+                }
                 this.thread_menu_id = None;
                 if matches!(
                     item,
@@ -2107,7 +2223,7 @@ impl Workspace {
                     this.focus_thread_menu_button(&thread_id, window, cx);
                 }
                 action(this, &thread_id, window, cx);
-                if !this.settings_visible()
+                if !this.overlay_open()
                     && !window.has_active_prompt()
                     && (item != ThreadMenuItem::Rename || this.sidebar_rename.is_none())
                 {
@@ -2125,6 +2241,7 @@ impl Workspace {
             .px(px(THREAD_MENU_ROW_X_PADDING_PX))
             .flex()
             .items_center()
+            .gap_2()
             .rounded(px(SIDEBAR_RADIUS_SEED_PX))
             .border_1()
             .border_color(gpui::transparent_black())
@@ -2137,6 +2254,13 @@ impl Workspace {
             })
             .role(Role::MenuItem)
             .aria_label(label.clone())
+            .when(item == ThreadMenuItem::Snooze, |el| {
+                el.aria_expanded(false)
+                    .aria_description("Choose when this thread wakes up")
+            })
+            .when(item == ThreadMenuItem::Back, |el| {
+                el.aria_label("Back to thread actions")
+            })
             .when(!enabled, |el| el.opacity(0.5).cursor_not_allowed())
             .when(enabled, |el| {
                 el.track_focus(&focus)
@@ -2166,7 +2290,28 @@ impl Workspace {
                         }
                     }))
             })
-            .child(label)
+            .child(div().size(px(SIDEBAR_ICON_PX)).flex_none().when_some(
+                item.icon_path(),
+                |slot, path| {
+                    slot.child(icon(
+                        path,
+                        SIDEBAR_ICON_PX,
+                        if danger {
+                            theme::lychee_400()
+                        } else {
+                            theme::rambutan_400()
+                        },
+                    ))
+                },
+            ))
+            .child(div().min_w_0().flex_1().child(label))
+            .when(item == ThreadMenuItem::Snooze, |row| {
+                row.child(icon(
+                    assets::CHEVRON_RIGHT_ICON_PATH,
+                    SIDEBAR_SMALL_ICON_PX,
+                    theme::rambutan_400(),
+                ))
+            })
             .into_any_element()
     }
 
@@ -2184,7 +2329,7 @@ impl Workspace {
         }
         self.sidebar_apps_open = false;
         self.thread_menu_id = Some(id.to_string());
-        self.thread_menu_snooze_only = false;
+        self.thread_menu_page = ThreadMenuPage::Actions;
         self.thread_menu_items[ThreadMenuItem::Pin.slot()].focus(window, cx);
         cx.notify();
     }
