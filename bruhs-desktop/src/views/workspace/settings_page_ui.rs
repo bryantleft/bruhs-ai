@@ -520,6 +520,17 @@ impl RenderOnce for SettingsRow {
 }
 
 impl Workspace {
+    pub(super) fn open_project_settings(
+        &mut self,
+        scope: String,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.open_settings(&OpenSettings, window, cx);
+        self.settings_project_scope = scope;
+        self.set_settings_section(SettingsSection::Projects, cx);
+    }
+
     pub(super) fn open_settings(
         &mut self,
         _: &OpenSettings,

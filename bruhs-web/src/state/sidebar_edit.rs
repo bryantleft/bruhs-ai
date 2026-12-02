@@ -190,24 +190,6 @@ pub fn effect_for(
     ))
 }
 
-/// Global instructions, then the project line so a project prefix wins.
-pub fn instructions_text(
-    global: &str,
-    by_project: &std::collections::BTreeMap<String, String>,
-    project: &str,
-) -> String {
-    let project_text = by_project
-        .get(project)
-        .map(|text| text.trim())
-        .filter(|text| !text.is_empty());
-    match (global.trim().is_empty(), project_text) {
-        (true, None) => String::new(),
-        (false, None) => global.to_string(),
-        (true, Some(project_text)) => project_text.to_string(),
-        (false, Some(project_text)) => format!("{}\n{project_text}", global.trim()),
-    }
-}
-
 /// Title for a new prompt or a regenerate. `prompt` is the first user
 /// message when this surface has it; otherwise the current title is reused.
 /// This build does not call a model.
@@ -304,10 +286,34 @@ mod tests {
     }
 
     #[test]
+    fn title_instructions_isolate_folders_with_a_shared_legacy_name() {
+        let mut rules: super::super::TitleInstructions =
+            serde_json::from_str(r#"{"global":"max 12","by_project":{"bruhs":"prefix: Legacy"}}"#)
+                .unwrap();
+        let mut left = thread("a", 1);
+        left.project_name = "bruhs".into();
+        left.project_path = Some("/a/bruhs".into());
+        let mut right = left.clone();
+        right.project_path = Some("/b/bruhs".into());
+        let scope = super::super::TitleProject::from_thread(&left).unwrap();
+        rules.set_project_text(&scope, "prefix: A".into());
+        assert_eq!(rules.for_thread(&left), "max 12\nprefix: A");
+        assert_eq!(rules.for_thread(&right), "max 12\nprefix: Legacy");
+        rules.set_project_text(&scope, String::new());
+        assert_eq!(rules.for_thread(&left), "max 12");
+        assert_eq!(rules.for_thread(&right), "max 12\nprefix: Legacy");
+    }
+
+    #[test]
     fn title_instructions_prefer_the_project_line() {
-        let mut by_project = std::collections::BTreeMap::new();
-        by_project.insert("bruhs".into(), "prefix: BR".into());
-        let text = instructions_text("max 12", &by_project, "bruhs");
+        let mut instructions = super::super::TitleInstructions::default();
+        instructions.global = "max 12".into();
+        instructions
+            .by_project
+            .insert("bruhs".into(), "prefix: BR".into());
+        let mut thread = thread("id", 1);
+        thread.project_name = "bruhs".into();
+        let text = instructions.for_thread(&thread);
         assert_eq!(titled("Fix the login", None, &text), "BR Fix the l");
         assert_eq!(
             titled(

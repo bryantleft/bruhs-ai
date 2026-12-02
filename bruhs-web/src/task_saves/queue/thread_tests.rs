@@ -9,6 +9,7 @@ fn thread(title: &str) -> Record {
         project_name: String::new(),
         updated_at: bruhs_models::EpochMs::new(1).unwrap(),
         project_path: None,
+        project_settings_root: None,
         session_id: None,
         session_provider: None,
         fresh_session: false,

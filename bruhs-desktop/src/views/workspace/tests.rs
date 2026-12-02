@@ -3182,6 +3182,31 @@ fn open_thread_menu_by_right_click(cx: &mut gpui::VisualTestContext, thread_id: 
     cx.run_until_parked();
 }
 
+#[gpui::test]
+fn thread_menu_opens_settings_for_the_clicked_threads_original_project(
+    cx: &mut gpui::TestAppContext,
+) {
+    let (workspace, cx, general, code) = thread_menu_workspace(cx);
+    open_thread_menu_by_right_click(cx, &general);
+    assert_no_rendered_bounds(cx, "desktop-thread-menu-project-settings");
+    press_key(cx, "escape");
+
+    workspace.update_in(cx, |ws, _, cx| {
+        ws.threads[1].chat.update(cx, |chat, _| {
+            chat.project_settings_root = Some("/tmp/original".into());
+        });
+    });
+    open_thread_menu_by_right_click(cx, &code);
+    click_debug_selector(cx, "desktop-thread-menu-project-settings");
+    workspace.update_in(cx, |ws, window, _| {
+        assert!(ws.settings_visible());
+        assert_eq!(ws.settings_section, super::SettingsSection::Projects);
+        assert_eq!(ws.settings_project_scope, "/tmp/original");
+        assert_eq!(ws.active_thread_id.as_deref(), Some(general.as_str()));
+        assert!(!ws.thread_menu_has_focus(window));
+    });
+}
+
 fn open_thread_menu_by_pointer(cx: &mut gpui::VisualTestContext, thread_id: &str) {
     hover_debug_selector(cx, thread_row_debug_selector(thread_id));
     cx.run_until_parked();

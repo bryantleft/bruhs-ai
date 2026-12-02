@@ -90,7 +90,7 @@ try {
     { name: 'touch', width: 390, height: 844, hasTouch: true, legacyMode: 'code' },
   ]) {
     const context = await browser.newContext({ viewport: { width: cell.width, height: cell.height }, hasTouch: !!cell.hasTouch });
-    const state = { cell: cell.name, checks: [], turns: [], errors: [], unexpected: [] };
+    const state = { cell: cell.name, checks: [], turns: [], errors: [], unexpected: [], iconReads: {} };
     report.push(state);
     const check = (ok, label) => { assert.ok(ok, `${cell.name}: ${label}`); state.checks.push(label); console.log(`${cell.name}: ${label}`); };
     await context.addInitScript(({ origin, legacyMode }) => {
@@ -110,7 +110,7 @@ try {
         const db = open.result;
         const tx = db.transaction(['threads', 'messages'], 'readwrite');
         for (const [id, name, folder] of [['general', '', null], ['alpha', 'Alpha', '/fixture/alpha'], ['beta', 'Beta', '/fixture/beta']]) {
-          tx.objectStore('threads').put({ id, title: `Thread ${id}`, project_name: name, project_path: folder, updated_at: Date.now(), pinned: false, settled: false, session_id: id === 'general' ? 'old-general-session' : null, model: 'claude/claude-sonnet-4-6' });
+          tx.objectStore('threads').put({ id, title: `Thread ${id}`, project_name: name, project_path: id === 'beta' ? '/worktrees/review' : folder, ...(id === 'beta' ? { project_settings_root: folder, worktree_path: '/worktrees/review' } : {}), updated_at: Date.now(), pinned: false, settled: false, session_id: id === 'general' ? 'old-general-session' : null, model: 'claude/claude-sonnet-4-6' });
         }
         tx.objectStore('messages').put({ thread_id: 'general', messages: [
           { id: 'question', role: 'user', content: 'Keep the architecture discussion' },
@@ -146,6 +146,14 @@ try {
       if (url.pathname === '/api/agent/branch-pull') return json({ signed_in: false, pull: null });
       if (url.pathname === '/api/agent/prompt-share-repository') return json(null);
       if (url.pathname === '/api/agent/workspace-trust') return json({ path: request.postDataJSON().path, trusted: true, risks: [] });
+      if (url.pathname === '/api/agent/project-icon') {
+        const folder = request.postDataJSON().path;
+        state.iconReads[folder] = (state.iconReads[folder] ?? 0) + 1;
+        const icon = folder === '/fixture/alpha'
+          ? 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII='
+          : null;
+        return json({ icon });
+      }
       if (url.pathname === '/api/agent/git-status') return json({ branch: 'main', ahead: 0, behind: 0, dirty: [] });
       if (url.pathname === '/api/agent/list-dir') return json({ current: '/fixture/attached', name: 'Attached', parent: '/fixture', dirs: [] });
       if (request.method() !== 'GET') { state.unexpected.push(`${request.method()} ${url.pathname}`); return json({}); }
@@ -193,7 +201,28 @@ try {
       const projectFilter = page.getByRole('navigation', { name: 'Threads', exact: true })
         .getByRole('button', { name: /^Filter threads by project/ });
       const projectSearch = page.getByRole('combobox', { name: 'Search projects', exact: true });
+      const alpha = page.locator('[data-thread-id="alpha"]');
+      const beta = page.locator('[data-thread-id="beta"]');
+      await alpha.locator('img[src^="data:image/png"]').waitFor();
+      await beta.getByText('BE', { exact: true }).waitFor();
+      await alpha.click({ button: 'right' });
+      await page.getByRole('menuitem', { name: 'Project settings', exact: true }).click();
+      const settings = page.getByRole('dialog', { name: 'Project settings', exact: true });
+      await settings.getByText('/fixture/alpha', { exact: true }).waitFor();
+      await settings.getByRole('textbox').fill('prefix: Alpha');
+      await settings.getByRole('button', { name: 'Done', exact: true }).click();
+      check(page.url().endsWith('#thread/general'), 'Editing an inactive folder keeps the current thread');
+      await beta.click({ button: 'right' });
+      await page.getByRole('menuitem', { name: 'Project settings', exact: true }).click();
+      await settings.getByText('/fixture/beta', { exact: true }).waitFor();
+      check(await settings.getByRole('textbox').inputValue() === '', 'Other folders keep their own title settings');
+      await settings.getByRole('textbox').press('Escape');
+      await alpha.click({ button: 'right' });
+      await page.getByRole('menuitem', { name: 'Project settings', exact: true }).click();
+      check(await settings.getByRole('textbox').inputValue() === 'prefix: Alpha', 'Folder settings reopen with the saved override');
+      await settings.getByRole('textbox').press('Escape');
       await projectFilter.click();
+      check(state.iconReads['/fixture/alpha'] === 1 && state.iconReads['/fixture/beta'] === 1, 'Rows, filter and drawer share one icon lookup per folder');
       await projectSearch.fill('Alpha');
       check(await page.getByRole('option', { name: 'Beta', exact: true }).count() === 0, 'Project search hides other choices');
       await projectSearch.press('Enter');

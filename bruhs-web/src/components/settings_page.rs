@@ -418,6 +418,23 @@ fn ThreadMessages() -> impl IntoView {
     }
 }
 
+#[component]
+pub(super) fn ProjectTitleField(project: crate::state::TitleProject) -> impl IntoView {
+    let TitleInstructionsSignal(instructions) = expect_context();
+    let project = StoredValue::new(project);
+    view! {
+        <textarea
+            aria-label="Project thread title instructions"
+            class="min-h-[80px] w-full rounded-grape bg-white/5 px-3 py-1.5 text-body-sm text-rambutan-100 inset-ring inset-ring-white/10"
+            placeholder="prefix: Bug\nmax 48"
+            prop:value=move || project.with_value(|p| instructions.with(|store|
+                store.project_text(p.path.as_deref(), &p.name).to_owned()))
+            on:input=move |ev| project.with_value(|p| instructions.update(|store|
+                store.set_project_text(p, event_target_value(&ev))))
+        />
+    }
+}
+
 /// Thread title instructions. `prefix:` and `max N` apply on this device.
 /// Other lines are kept for the person who wrote them.
 #[component]
@@ -425,16 +442,17 @@ fn TextGeneration() -> impl IntoView {
     let TitleInstructionsSignal(instructions) = expect_context::<TitleInstructionsSignal>();
     let threads = expect_context::<crate::state::ThreadsSignal>().0;
     let (project, set_project) = signal(String::new());
-    let names = Signal::derive(move || {
+    let projects = Memo::new(move |_| {
         threads.with(|rows| {
-            let mut names = rows
+            let mut projects = rows
                 .iter()
-                .filter(|thread| !thread.project_name.is_empty())
-                .map(|thread| thread.project_name.clone())
+                .filter_map(crate::state::TitleProject::from_thread)
                 .collect::<Vec<_>>();
-            names.sort();
-            names.dedup();
-            names
+            projects.sort_by(|left, right| {
+                left.key().cmp(right.key()).then(left.name.cmp(&right.name))
+            });
+            projects.dedup_by(|left, right| left.key() == right.key());
+            projects
         })
     });
     view! {
@@ -460,12 +478,9 @@ fn TextGeneration() -> impl IntoView {
             <Dropdown
                 options=Signal::derive(move || {
                     let mut options = vec![DropdownOption::new("", "Choose a project")];
-                    options.extend(
-                        names
-                            .get()
-                            .into_iter()
-                            .map(|name| DropdownOption::new(name.clone(), name)),
-                    );
+                    projects.with(|list| options.extend(list.iter().map(|project|
+                        DropdownOption::new(project.key(), project.key())
+                    )));
                     options
                 })
                 value=Signal::derive(move || project.get())
@@ -477,25 +492,8 @@ fn TextGeneration() -> impl IntoView {
         </SettingsRow>
         <Show when=move || !project.get().is_empty()>
             <SettingsRowBody>
-                <textarea
-                    aria-label="Project thread title instructions"
-                    class="min-h-[80px] w-full rounded-grape bg-white/5 px-3 py-1.5 text-body-sm text-rambutan-100 inset-ring inset-ring-white/10"
-                    prop:value=move || {
-                        let name = project.get();
-                        instructions.with(|store| store.by_project.get(&name).cloned().unwrap_or_default())
-                    }
-                    on:input=move |ev| {
-                        let value = event_target_value(&ev);
-                        let name = project.get_untracked();
-                        instructions.update(|store| {
-                            if value.trim().is_empty() {
-                                store.by_project.remove(&name);
-                            } else {
-                                store.by_project.insert(name, value);
-                            }
-                        });
-                    }
-                />
+                {move || projects.with(|list| list.iter().find(|item| item.key() == project.get()).cloned())
+                    .map(|project| view! { <ProjectTitleField project=project /> })}
             </SettingsRowBody>
         </Show>
     }

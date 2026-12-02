@@ -1,5 +1,5 @@
 use leptos::prelude::*;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use wasm_bindgen::JsCast;
 
 use crate::state::{ActiveProject, RecentProjectsSignal, Thread};
@@ -33,25 +33,65 @@ impl Row {
     }
 }
 
-fn project_mark(name: &str) -> impl IntoView {
-    let mut words = name
-        .split(|character: char| !character.is_alphanumeric())
-        .filter(|word| !word.is_empty());
-    let first = words.next().unwrap_or_default();
-    let initials = if let Some(second) = words.next() {
-        first
-            .chars()
-            .take(1)
-            .chain(second.chars().take(1))
-            .collect::<String>()
-    } else {
-        first.chars().take(2).collect()
+/// Rows and filter badges share one icon request per project, including misses.
+#[derive(Clone, Copy)]
+pub(super) struct ProjectIcons(StoredValue<HashMap<String, ArcRwSignal<Option<String>>>>);
+
+impl ProjectIcons {
+    pub fn new(projects: Memo<Vec<ActiveProject>>) -> Self {
+        let icons = Self(StoredValue::new(HashMap::new()));
+        Effect::new(move |_| {
+            projects.with(|list| {
+                let paths = list
+                    .iter()
+                    .map(|project| project.path.as_str())
+                    .collect::<HashSet<_>>();
+                icons
+                    .0
+                    .update_value(|icons| icons.retain(|path, _| paths.contains(path.as_str())));
+            });
+        });
+        icons
     }
-    .to_uppercase();
-    view! {
-        <span aria-hidden="true" class="inline-flex size-4 shrink-0 items-center justify-center rounded-grape bg-longan-700 text-[9px] font-semibold text-rambutan-100">
-            {initials}
-        </span>
+
+    fn image(self, path: &str) -> Option<ArcRwSignal<Option<String>>> {
+        if path.is_empty() {
+            return None;
+        }
+        self.0.try_update_value(|cache| {
+            cache
+                .entry(path.to_owned())
+                .or_insert_with_key(|path| {
+                    let icon = ArcRwSignal::new(None);
+                    let result = icon.clone();
+                    let path = path.clone();
+                    leptos::task::spawn_local(async move {
+                        if let Ok(Some(src)) = crate::api::project_icon(path).await {
+                            result.set(Some(src));
+                        }
+                    });
+                    icon
+                })
+                .clone()
+        })
+    }
+
+    pub fn mark(self, path: &str, name: &str) -> impl IntoView + use<> {
+        let initials = bruhs_models::logic::text::project_initials(path, name);
+        let image = self.image(path);
+        view! {
+            <span aria-hidden="true" class="relative inline-flex size-4 shrink-0 items-center justify-center overflow-hidden rounded-grape bg-longan-700 text-[9px] font-semibold text-rambutan-100">
+                {move || image.as_ref().and_then(|image| image.get()).map_or_else(
+                    || initials.clone().into_any(),
+                    |src| {
+                        let image = image.clone();
+                        view! { <img alt="" class="size-full object-contain" src=src on:error=move |_| {
+                            if let Some(image) = &image { image.set(None); }
+                        } /> }.into_any()
+                    }
+                )}
+            </span>
+        }
     }
 }
 
@@ -76,8 +116,8 @@ pub(super) fn catalog(threads: ReadSignal<Vec<Thread>>) -> Memo<Vec<ActiveProjec
             .collect();
         threads.with(|threads| {
             for thread in threads {
-                if let Some(path) = thread.project_path.as_ref().filter(|path| !path.is_empty()) {
-                    if paths.insert(path.clone()) {
+                if let Some(path) = thread.settings_folder() {
+                    if paths.insert(path.to_owned()) {
                         let name = if thread.project_name.is_empty() {
                             path.rsplit(['/', '\\'])
                                 .find(|part| !part.is_empty())
@@ -87,7 +127,7 @@ pub(super) fn catalog(threads: ReadSignal<Vec<Thread>>) -> Memo<Vec<ActiveProjec
                             thread.project_name.clone()
                         };
                         projects.push(ActiveProject {
-                            path: path.clone(),
+                            path: path.to_owned(),
                             name,
                         });
                     }
@@ -101,6 +141,7 @@ pub(super) fn catalog(threads: ReadSignal<Vec<Thread>>) -> Memo<Vec<ActiveProjec
 #[component]
 pub(super) fn ProjectFilter(
     projects: Memo<Vec<ActiveProject>>,
+    icons: ProjectIcons,
     scoped: Memo<Vec<ActiveProject>>,
     scope: RwSignal<Vec<String>>,
     on_add: Callback<()>,
@@ -221,7 +262,7 @@ pub(super) fn ProjectFilter(
                     } else {
                         view! {
                             <span class="flex -space-x-1">
-                                {selected.iter().take(2).map(|project| project_mark(&project.name)).collect_view()}
+                                {selected.iter().take(2).map(|project| icons.mark(&project.path, &project.name)).collect_view()}
                             </span>
                         }.into_any()
                     }
@@ -284,7 +325,7 @@ pub(super) fn ProjectFilter(
                                 };
                                 let label = row.label().to_owned();
                                 let mark = match &row {
-                                    Row::Project { name, .. } => project_mark(name).into_any(),
+                                    Row::Project { name, path } => icons.mark(path, name).into_any(),
                                     _ => view! { <Icon name=row.icon() size=16 class="shrink-0 text-rambutan-400" /> }.into_any(),
                                 };
                                 view! {

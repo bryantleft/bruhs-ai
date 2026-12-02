@@ -783,9 +783,6 @@ pub fn ChatPage() -> impl IntoView {
             CommandKind::Handoff(next_goal) => Some(next_goal),
             _ => None,
         };
-        let handoff_place = handoff
-            .is_some()
-            .then(|| (thread.project_name.clone(), thread.project_path.clone()));
         let prepared = prepare_command(&typed, provider, thread.goal.as_ref(), false);
         apply_goal_to(&thread_id, prepared.write);
         if let Some(notice) = prepared.notice {
@@ -933,13 +930,7 @@ pub fn ChatPage() -> impl IntoView {
         let is_default = thread.is_default_title();
         {
             let tid = thread_id.clone();
-            let instructions = title_instructions.with_untracked(|store| {
-                crate::state::instructions_text(
-                    &store.global,
-                    &store.by_project,
-                    &thread.project_name,
-                )
-            });
+            let instructions = title_instructions.with_untracked(|store| store.for_thread(&thread));
             let title = crate::state::titled(&auto_title(&text), Some(&text), &instructions);
             let model_now = model.clone();
             // Git status is the project on screen's; another thread keeps
@@ -1050,8 +1041,7 @@ pub fn ChatPage() -> impl IntoView {
                         let original = row.clone();
                         row.run_locked = true;
                         if let Some(path) = worktree {
-                            row.worktree_path = Some(path.clone());
-                            row.project_path = Some(path);
+                            row.use_worktree(path);
                         }
                         if let Some(branch) = branch {
                             row.branch = Some(branch);
@@ -1317,7 +1307,7 @@ pub fn ChatPage() -> impl IntoView {
                 .last()
                 .filter(|reply| {
                     reply.id == assistant_id
-                        && handoff_place.is_some()
+                        && handoff.is_some()
                         && completed
                         && reply.error.is_none()
                 })
@@ -1345,18 +1335,24 @@ pub fn ChatPage() -> impl IntoView {
             saves.edit_conversation(thread_id.clone(), settled);
             flush_persist();
 
-            if let (Some((project_name, project_path)), Some(brief)) = (handoff_place, brief) {
+            if let Some(brief) = brief {
                 // Never pull the user away from another thread or over a
                 // draft they started; the brief stays as the last reply.
                 let here = active_thread_id.get_untracked().as_deref() == Some(thread_id.as_str());
                 if here && input_value.get_untracked().trim().is_empty() {
-                    crate::state::create_thread(
+                    let Some(thread) = threads.with_untracked(|rows| {
+                        rows.iter()
+                            .find(|row| row.id == thread_id)
+                            .map(crate::state::Thread::new_in_same_project)
+                    }) else {
+                        return;
+                    };
+                    crate::state::insert_thread(
                         catalog,
                         set_threads,
                         set_active_thread_id,
                         set_messages,
-                        project_name,
-                        project_path,
+                        thread,
                     );
                     set_input_value.set(brief);
                     thread_notice.flash("Handoff ready: review the brief, then send.");

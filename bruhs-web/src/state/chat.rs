@@ -63,6 +63,9 @@ pub struct Thread {
     /// Per-thread working directory for the agent. `None` for general threads.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub project_path: Option<String>,
+    /// Original project folder when the agent's working directory moves to a worktree.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project_settings_root: Option<String>,
     /// Provider session id captured from the stream, sent back as `resume`
     /// so later turns keep the conversation context.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -156,6 +159,7 @@ impl Thread {
             project_name,
             updated_at: now,
             project_path,
+            project_settings_root: None,
             session_id: None,
             session_provider: None,
             fresh_session: false,
@@ -203,6 +207,32 @@ impl Thread {
         self.fresh_session = true;
     }
 
+    pub fn settings_folder(&self) -> Option<&str> {
+        self.project_settings_root
+            .as_deref()
+            .filter(|path| !path.is_empty())
+            .or(self.project_path.as_deref().filter(|path| !path.is_empty()))
+    }
+
+    pub fn use_worktree(&mut self, path: String) {
+        if self.project_settings_root.is_none() {
+            self.project_settings_root = self.project_path.clone();
+        }
+        self.worktree_path = Some(path.clone());
+        self.project_path = Some(path);
+    }
+
+    pub fn new_in_same_project(&self) -> Thread {
+        let mut thread = Thread::new(
+            "New thread".into(),
+            self.project_name.clone(),
+            self.project_path.clone(),
+            now_epoch_ms(),
+        );
+        thread.project_settings_root = self.project_settings_root.clone();
+        thread
+    }
+
     /// Moving a conversation to another folder starts a session carrying its history.
     pub fn set_project(&mut self, name: String, path: Option<String>, context: Option<String>) {
         if self.project_name == name && self.project_path == path {
@@ -210,6 +240,7 @@ impl Thread {
         }
         self.project_name = name;
         self.project_path = path;
+        self.project_settings_root = None;
         self.restart_session();
         self.branch = None;
         self.worktree_path = None;
@@ -826,23 +857,22 @@ pub fn activate_thread(
 pub fn new_thread_in_context() {
     let threads = expect_context::<ThreadsSignal>().0;
     let active = expect_context::<ActiveThreadId>().0;
-    let project = active
+    let thread = active
         .get_untracked()
         .and_then(|id| {
             threads.with_untracked(|rows| {
                 rows.iter()
                     .find(|thread| thread.id == id)
-                    .map(|thread| (thread.project_name.clone(), thread.project_path.clone()))
+                    .map(Thread::new_in_same_project)
             })
         })
-        .unwrap_or_default();
-    create_thread(
+        .unwrap_or_else(|| Thread::new("New thread".into(), String::new(), None, now_epoch_ms()));
+    insert_thread(
         expect_context(),
         expect_context::<SetThreadsSignal>().0,
         expect_context::<SetActiveThreadId>().0,
         expect_context::<SetMessagesSignal>().0,
-        project.0,
-        project.1,
+        thread,
     );
 }
 
@@ -896,6 +926,61 @@ pub struct TitleInstructions {
     pub global: String,
     #[serde(default)]
     pub by_project: BTreeMap<String, String>,
+    #[serde(default)]
+    pub by_folder: BTreeMap<String, String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TitleProject {
+    pub name: String,
+    pub path: Option<String>,
+}
+
+impl TitleProject {
+    pub fn from_thread(thread: &Thread) -> Option<Self> {
+        let path = thread.settings_folder();
+        (path.is_some() || !thread.project_name.is_empty()).then(|| Self {
+            name: thread.project_name.clone(),
+            path: path.map(str::to_owned),
+        })
+    }
+
+    pub fn key(&self) -> &str {
+        self.path.as_deref().unwrap_or(&self.name)
+    }
+}
+
+impl TitleInstructions {
+    pub fn project_text(&self, path: Option<&str>, name: &str) -> &str {
+        path.and_then(|path| self.by_folder.get(path))
+            .or_else(|| self.by_project.get(name))
+            .map(String::as_str)
+            .unwrap_or_default()
+    }
+
+    pub fn set_project_text(&mut self, project: &TitleProject, text: String) {
+        if let Some(path) = &project.path {
+            // An explicit empty override suppresses previously saved name-based rules.
+            if text.is_empty() && !self.by_project.contains_key(&project.name) {
+                self.by_folder.remove(path);
+            } else {
+                self.by_folder.insert(path.clone(), text);
+            }
+        } else if text.trim().is_empty() {
+            self.by_project.remove(&project.name);
+        } else {
+            self.by_project.insert(project.name.clone(), text);
+        }
+    }
+
+    pub fn for_thread(&self, thread: &Thread) -> String {
+        let project = self.project_text(thread.settings_folder(), &thread.project_name);
+        [self.global.trim(), project.trim()]
+            .into_iter()
+            .filter(|line| !line.is_empty())
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
 }
 
 #[derive(Copy, Clone)]
@@ -1213,7 +1298,11 @@ mod tests {
         let id = thread.id.clone();
         thread.session_id = Some("previous-session".into());
         thread.branch = Some("old-branch".into());
-        thread.worktree_path = Some("/old/worktree".into());
+        thread.project_path = Some("/old".into());
+        thread.use_worktree("/old/worktree".into());
+        let saved = serde_json::to_string(&thread).unwrap();
+        let restored: Thread = serde_json::from_str(&saved).unwrap();
+        assert_eq!(restored.settings_folder(), Some("/old"));
         thread.run_locked = true;
         thread.set_project(
             "Project".into(),
@@ -1221,6 +1310,7 @@ mod tests {
             Some("Earlier discussion".into()),
         );
         assert_eq!(thread.id, id);
+        assert_eq!(thread.settings_folder(), Some("/project"));
         assert_eq!(thread.title, "Design discussion");
         assert!(thread.session_id.is_none() && thread.fresh_session);
         assert!(thread.branch.is_none() && thread.worktree_path.is_none() && !thread.run_locked);

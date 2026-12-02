@@ -664,9 +664,7 @@ impl Workspace {
                 "Manage project scripts",
                 cx,
                 move |this, w, cx| {
-                    this.open_settings(&OpenSettings, w, cx);
-                    this.settings_project_scope = scope.clone();
-                    this.set_settings_section(SettingsSection::Projects, cx);
+                    this.open_project_settings(scope.clone(), w, cx);
                 },
             ));
         }

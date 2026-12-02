@@ -93,6 +93,7 @@ pub fn Shell() -> impl IntoView {
     let RightPanelSignal(right_panel) = expect_context::<RightPanelSignal>();
     let BranchPullSignal(branch_pull) = expect_context::<BranchPullSignal>();
     let threads = expect_context::<crate::state::ThreadsSignal>().0;
+    let sidebar_projects = super::sidebar::SidebarProjects::new(threads);
     let set_threads = expect_context::<crate::state::SetThreadsSignal>().0;
     let active_thread_id = expect_context::<crate::state::ActiveThreadId>().0;
     let set_active_thread_id = expect_context::<crate::state::SetActiveThreadId>().0;
@@ -373,11 +374,11 @@ pub fn Shell() -> impl IntoView {
             let mut thread = crate::state::Thread::new(
                 format!("Review PR #{}", checkout.pull.number),
                 checkout.project.name,
-                Some(checkout.placed.path.clone()),
+                Some(checkout.project.path),
                 crate::state::now_epoch_ms(),
             );
             thread.branch = Some(checkout.placed.branch);
-            thread.worktree_path = Some(checkout.placed.path);
+            thread.use_worktree(checkout.placed.path);
             thread.run_locked = true;
             thread.linked_pull = Some(checkout.pull.url());
             let id = crate::state::insert_thread(
@@ -1020,7 +1021,7 @@ pub fn Shell() -> impl IntoView {
                     aria-label="Sidebar navigation"
                     class="fixed inset-y-0 left-0 z-40 sm:contents"
                 >
-                    <Sidebar />
+                    <Sidebar projects=sidebar_projects />
                 </aside>
             </Show>
 

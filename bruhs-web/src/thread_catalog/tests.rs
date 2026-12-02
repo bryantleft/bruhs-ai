@@ -24,6 +24,7 @@ fn thread(id: &str, project: &str) -> Thread {
         project_name: project.into(),
         updated_at: bruhs_models::EpochMs::new(1).unwrap(),
         project_path: None,
+        project_settings_root: None,
         session_id: None,
         session_provider: None,
         fresh_session: false,
@@ -82,6 +83,8 @@ fn snapshot_merge_retains_latest_created_thread_fields() {
     let first = thread("local", "");
     edits.edit(&first.id, Some(&first));
     let mut latest = first.clone();
+    latest.project_path = Some("/project".into());
+    latest.use_worktree("/checkout".into());
     latest.title = "Latest title".into();
     latest.pinned = true;
     latest.session_id = Some("synthetic-session".into());

@@ -449,6 +449,7 @@ pub struct ThreadMenuFacts {
     pub title_action_disabled: bool,
     /// The thread is open and its composer holds a draft.
     pub has_draft: bool,
+    pub has_project: bool,
     /// Whether this client archives threads (desktop), and whether it can
     /// archive this one now. `None` leaves the row out.
     pub archive: Option<bool>,
@@ -469,6 +470,7 @@ pub enum ThreadMenuEntry {
     Snooze(SnoozePreset),
     /// Opens the custom snooze dialog.
     SnoozeCustom,
+    ProjectSettings,
     Rename,
     /// Disabled when the client cannot start another title request.
     RegenerateTitle {
@@ -495,6 +497,7 @@ impl ThreadMenuEntry {
             Self::Wake => "Wake thread",
             Self::Snooze(preset) => preset.label,
             Self::SnoozeCustom => SNOOZE_CUSTOM_LABEL,
+            Self::ProjectSettings => "Project settings",
             Self::Rename => "Rename",
             Self::RegenerateTitle { .. } => "Regenerate title",
             Self::DiscardDraft => "Discard draft",
@@ -537,6 +540,9 @@ pub fn thread_menu(
     ];
     if facts.snoozed {
         rows.push(ThreadMenuEntry::Wake);
+    }
+    if facts.has_project {
+        rows.push(ThreadMenuEntry::ProjectSettings);
     }
     rows.push(ThreadMenuEntry::Separator);
     rows.extend(
@@ -865,6 +871,7 @@ mod tests {
             snoozed: true,
             title_action_disabled: true,
             has_draft: true,
+            has_project: true,
             archive: Some(false),
         };
         assert_eq!(
@@ -873,6 +880,7 @@ mod tests {
                 "Unpin",
                 "Unsettle",
                 "Wake thread",
+                "Project settings",
                 "---",
                 "In 1 hour",
                 "Later today",

@@ -537,11 +537,12 @@ enum ThreadMenuItem {
     Archive,
     Delete,
     Custom,
+    ProjectSettings,
     Rename,
 }
 
 impl ThreadMenuItem {
-    const ALL: [Self; 13] = [
+    const ALL: [Self; 14] = [
         Self::Pin,
         Self::Settle,
         Self::Wake,
@@ -554,6 +555,7 @@ impl ThreadMenuItem {
         Self::Custom,
         Self::Archive,
         Self::Delete,
+        Self::ProjectSettings,
         Self::Rename,
     ];
 
@@ -570,6 +572,7 @@ impl ThreadMenuItem {
                 SnoozeWhen::NextWeek => Self::NextWeek,
             },
             ThreadMenuEntry::SnoozeCustom => Self::Custom,
+            ThreadMenuEntry::ProjectSettings => Self::ProjectSettings,
             ThreadMenuEntry::Rename => Self::Rename,
             ThreadMenuEntry::RegenerateTitle { .. } => Self::Regenerate,
             ThreadMenuEntry::DiscardDraft => Self::Discard,
@@ -615,6 +618,7 @@ impl ThreadMenuItem {
             Self::Regenerate => "desktop-thread-menu-regenerate",
             Self::Discard => "desktop-thread-menu-discard",
             Self::Custom => "desktop-thread-menu-custom",
+            Self::ProjectSettings => "desktop-thread-menu-project-settings",
             Self::Rename => "desktop-thread-menu-rename",
         }
     }
@@ -646,6 +650,12 @@ fn thread_menu_action(entry: ThreadMenuEntry) -> ThreadMenuAction {
         ThreadMenuEntry::SnoozeCustom => {
             menu_action(|this, id, window, cx| this.open_snooze_custom(id, window, cx))
         }
+        ThreadMenuEntry::ProjectSettings => menu_action(|this, id, window, cx| {
+            if let Some(thread) = this.threads.iter().find(|thread| thread.id == id) {
+                let scope = thread.chat.read(cx).settings_project_path().to_owned();
+                this.open_project_settings(scope, window, cx);
+            }
+        }),
         ThreadMenuEntry::Rename => {
             menu_action(|this, id, window, cx| this.start_sidebar_rename(id, window, cx))
         }
@@ -1964,6 +1974,7 @@ impl Workspace {
             title_action_disabled: self.title_requests.contains_key(&id),
             has_draft: self.active_thread_id.as_deref() == Some(id.as_str())
                 && !chat.input_state.read(cx).value().is_empty(),
+            has_project: chat.project_scoped && !chat.settings_project_path().is_empty(),
             archive: Some(!chat.is_streaming),
         };
         // Focusable items in visual order, for the arrow keys.
@@ -2087,13 +2098,17 @@ impl Workspace {
                 this.thread_menu_id = None;
                 if matches!(
                     item,
-                    ThreadMenuItem::Pin | ThreadMenuItem::Archive | ThreadMenuItem::Delete
+                    ThreadMenuItem::Pin
+                        | ThreadMenuItem::Archive
+                        | ThreadMenuItem::Delete
+                        | ThreadMenuItem::ProjectSettings
                 ) {
                     // The prompt saves the current focus for when it closes.
                     this.focus_thread_menu_button(&thread_id, window, cx);
                 }
                 action(this, &thread_id, window, cx);
-                if !window.has_active_prompt()
+                if !this.settings_visible()
+                    && !window.has_active_prompt()
                     && (item != ThreadMenuItem::Rename || this.sidebar_rename.is_none())
                 {
                     this.focus_thread_menu_button(&thread_id, window, cx);

@@ -15,12 +15,11 @@ use crate::components::file_attachments::transfer_has_files;
 use crate::components::provider::{provider_agent_label_for_model, provider_logo_src_for_model};
 use crate::format::relative_time;
 use crate::state::{
-    activate_thread, apply_drag, effect_for, groups_for, instructions_text, new_thread_in_context,
-    set_settled, snooze_until, thread_facts, titled, wake, ActiveView, AppView, CommandBarOpen,
-    ComposerDraft, Drafts, KeybindingsSignal, PendingPermissions, PendingPermissionsSignal,
-    SetActiveView, SetCommandBarOpen, SetProjectPickerOpen, SetSidebarOpen, ShelfClock,
-    SidebarChrome, SidebarUndo, Thread, TitleInstructionsSignal, Turns, UndoEntry, UndoRestore,
-    UnreadThreads,
+    activate_thread, apply_drag, effect_for, groups_for, new_thread_in_context, set_settled,
+    snooze_until, thread_facts, titled, wake, ActiveView, AppView, CommandBarOpen, ComposerDraft,
+    Drafts, KeybindingsSignal, PendingPermissions, PendingPermissionsSignal, SetActiveView,
+    SetCommandBarOpen, SetProjectPickerOpen, SetSidebarOpen, ShelfClock, SidebarChrome,
+    SidebarUndo, Thread, TitleInstructionsSignal, Turns, UndoEntry, UndoRestore, UnreadThreads,
 };
 use crate::ui::{
     BrandMark, Button, ButtonSize, ButtonVariant, DateTimePicker, Dropdown, DropdownOption, Icon,
@@ -320,8 +319,25 @@ enum CardStatus {
     Idle,
 }
 
+/// Keep project icons available when the mobile drawer closes and later remounts.
+#[derive(Clone, Copy)]
+pub(crate) struct SidebarProjects {
+    catalog: Memo<Vec<crate::state::ActiveProject>>,
+    icons: project_filter::ProjectIcons,
+}
+
+impl SidebarProjects {
+    pub(super) fn new(threads: ReadSignal<Vec<Thread>>) -> Self {
+        let catalog = project_filter::catalog(threads);
+        Self {
+            catalog,
+            icons: project_filter::ProjectIcons::new(catalog),
+        }
+    }
+}
+
 #[component]
-pub fn Sidebar() -> impl IntoView {
+pub(super) fn Sidebar(projects: SidebarProjects) -> impl IntoView {
     let threads = expect_context::<crate::state::ThreadsSignal>().0;
     let set_threads = expect_context::<crate::state::SetThreadsSignal>().0;
     let active_thread_id = expect_context::<crate::state::ActiveThreadId>().0;
@@ -347,7 +363,10 @@ pub fn Sidebar() -> impl IntoView {
         }
     };
 
-    let projects = project_filter::catalog(threads);
+    let SidebarProjects {
+        catalog: projects,
+        icons: project_icons,
+    } = projects;
     let project_scope = RwSignal::new(project_filter::saved_scope());
     let scoped_projects = Memo::new(move |_| {
         project_scope.with(|selected| {
@@ -368,9 +387,8 @@ pub fn Sidebar() -> impl IntoView {
             if !scope.is_empty() {
                 visible.retain(|thread| {
                     thread
-                        .project_path
-                        .as_ref()
-                        .is_some_and(|path| scope.iter().any(|project| &project.path == path))
+                        .settings_folder()
+                        .is_some_and(|path| scope.iter().any(|project| project.path == path))
                 });
             }
         });
@@ -527,6 +545,7 @@ pub fn Sidebar() -> impl IntoView {
     // The card whose "…" takes focus back once the list settles.
     let menu_return = RwSignal::new(None::<String>);
     let window_resized = RwSignal::new(0_u32);
+    let project_settings = RwSignal::new(None::<crate::state::TitleProject>);
     let custom_for = RwSignal::new(None::<String>);
     let custom_when = RwSignal::new(String::new());
     let custom_amount = RwSignal::new(String::new());
@@ -1061,16 +1080,12 @@ pub fn Sidebar() -> impl IntoView {
                 }
             }
         };
-        let project = Signal::derive(move || {
-            live.get()
-                .map(|t| {
-                    if t.project_name.is_empty() {
-                        "No project".to_string()
-                    } else {
-                        t.project_name
-                    }
-                })
-                .unwrap_or_default()
+        let project = Memo::new(move |_| {
+            live.with(|thread| {
+                thread
+                    .as_ref()
+                    .and_then(crate::state::TitleProject::from_thread)
+            })
         });
         let time = Signal::derive(move || {
             live.get()
@@ -1257,8 +1272,12 @@ pub fn Sidebar() -> impl IntoView {
                     }
                 >
                     <span class="flex h-5 items-center gap-1.5">
-                        <Icon name="folder" size=12 class="shrink-0 text-rambutan-500" />
-                        <span class="min-w-0 flex-1 truncate text-label-sm text-rambutan-500">{move || project.get()}</span>
+                        {move || project.get().map(|project|
+                            project_icons.mark(project.path.as_deref().unwrap_or_default(), &project.name)
+                        )}
+                        <span class="min-w-0 flex-1 truncate text-label-sm text-rambutan-500">{move || project.get().map_or_else(
+                            || "No project".to_owned(), |project| if project.name.is_empty() { project.path.unwrap_or_default() } else { project.name }
+                        )}</span>
                         // The row's buttons cover this spot on hover, like the time.
                         {move || live.get().is_some_and(|t| t.pinned).then(|| {
                             let class = if menu_shown.get() {
@@ -1526,18 +1545,11 @@ pub fn Sidebar() -> impl IntoView {
         } else {
             None
         };
-        let project = threads
-            .with_untracked(|rows| {
-                rows.iter()
-                    .find(|row| row.id == id)
-                    .map(|row| row.project_name.clone())
-            })
-            .unwrap_or_default();
-        let instructions = title_instructions
-            .with_untracked(|store| instructions_text(&store.global, &store.by_project, &project));
         set_threads.update(|rows| {
             if let Some(thread) = rows.iter_mut().find(|row| row.id == id) {
                 let original = thread.clone();
+                let instructions =
+                    title_instructions.with_untracked(|store| store.for_thread(thread));
                 thread.title = titled(&thread.title, prompt.as_deref(), &instructions);
                 catalog.persist(Some(original), thread.clone());
             }
@@ -1582,6 +1594,14 @@ pub fn Sidebar() -> impl IntoView {
             custom_amount.set(String::new());
             custom_unit.set(SnoozeUnit::Hours);
             custom_for.set(Some(id));
+        }
+        ThreadMenuEntry::ProjectSettings => {
+            let project = threads.with_untracked(|rows| {
+                rows.iter()
+                    .find(|row| row.id == id)
+                    .and_then(crate::state::TitleProject::from_thread)
+            });
+            project_settings.set(project);
         }
         ThreadMenuEntry::Rename => start_rename(id),
         ThreadMenuEntry::RegenerateTitle { .. } => regenerate_title(id),
@@ -1692,7 +1712,7 @@ pub fn Sidebar() -> impl IntoView {
                     <Icon name="layers" size=16 />
                 </button>
                 <project_filter::ProjectFilter
-                    projects=projects scoped=scoped_projects scope=project_scope
+                    projects=projects icons=project_icons scoped=scoped_projects scope=project_scope
                     on_add=Callback::new(move |()| open_project_for_new_thread())
                 />
                 <button
@@ -1796,6 +1816,7 @@ pub fn Sidebar() -> impl IntoView {
                                 settled: thread.settled,
                                 snoozed: thread.snoozed_until_ms.is_some_and(|until| until > now),
                                 title_action_disabled: turns.is_running(&id),
+                                has_project: thread.settings_folder().is_some(),
                                 has_draft: active_thread_id.get().as_deref() == Some(id.as_str())
                                     && !composer_draft.with(String::is_empty),
                                 archive: Some(!turns.is_running(&id)),
@@ -1845,7 +1866,7 @@ pub fn Sidebar() -> impl IntoView {
                         role="menu"
                         aria-label="Thread actions"
                         data-thread-menu
-                        class="fixed z-50 w-52 rounded-grape bg-longan-700 p-1 inset-ring inset-ring-white/15"
+                        class="fixed z-50 max-h-[calc(100dvh-1rem)] w-52 overflow-y-auto rounded-grape bg-longan-700 p-1 inset-ring inset-ring-white/15"
                         style=style
                         // A click keeps focus where it is, so the row runs
                         // before a focus change could close the menu.
@@ -1905,6 +1926,30 @@ pub fn Sidebar() -> impl IntoView {
                     </div>
                 })
             }}
+            <crate::ui::Dialog
+                open=Signal::derive(move || project_settings.with(Option::is_some))
+                on_close=Callback::new(move |_| project_settings.set(None))
+                label="Project settings"
+            >
+                {move || project_settings.get().map(|project| {
+                    let folder = project.key().to_owned();
+                    view! {
+                        <div class="space-y-4 p-4">
+                            <div>
+                                <h2 class="text-h4 text-rambutan-100">"Project settings"</h2>
+                                <p class="break-all text-label-sm text-rambutan-400">{folder}</p>
+                            </div>
+                            <label class="block space-y-1">
+                                <span class="text-body-sm text-rambutan-200">"Thread title instructions"</span>
+                                <super::settings_page::ProjectTitleField project=project />
+                            </label>
+                            <div class="flex justify-end">
+                                <Button size=ButtonSize::Small on_click=Callback::new(move |_| project_settings.set(None))>"Done"</Button>
+                            </div>
+                        </div>
+                    }
+                })}
+            </crate::ui::Dialog>
             <crate::ui::Dialog
                 open=Signal::derive(move || pending_delete.with(Option::is_some))
                 on_close=Callback::new(move |_| pending_delete.set(None))
@@ -2268,6 +2313,7 @@ mod tests {
             .unwrap()
             .updated_at,
             project_path: None,
+            project_settings_root: None,
             session_id: None,
             session_provider: None,
             fresh_session: false,
