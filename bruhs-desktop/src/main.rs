@@ -3,6 +3,7 @@
 mod app_state;
 mod assets;
 mod clock_format;
+mod editors;
 mod helpers;
 #[cfg(unix)]
 mod instance_lock;

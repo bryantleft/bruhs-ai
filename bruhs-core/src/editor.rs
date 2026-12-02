@@ -2,17 +2,18 @@
 //! `bruhs_models::logic::editor` and spawns it detached. Shared by the server
 //! route and the desktop, as is opening the system terminal at a folder.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 // The editor table and argument shapes live in `bruhs-models`; this module
 // keeps the PATH lookup and the spawn.
 use bruhs_models::logic::editor::{editor_args, editor_by_id, EditorDefinition};
 
-fn find_on_path(command: &str) -> bool {
-    let Some(path) = std::env::var_os("PATH") else {
-        return false;
-    };
-    std::env::split_paths(&path).any(|dir| dir.join(command).is_file())
+/// Locate an executable launcher, including platform-specific extensions on Windows.
+pub fn editor_cli(editor: &EditorDefinition) -> Option<PathBuf> {
+    editor
+        .commands
+        .iter()
+        .find_map(|cmd| which::which(cmd).ok())
 }
 
 /// Resolve the first installed CLI for `editor`; on macOS fall back to
@@ -22,8 +23,8 @@ pub fn launch_command(
     path: &str,
     line: Option<u32>,
 ) -> Option<(String, Vec<String>)> {
-    if let Some(cmd) = editor.commands.iter().find(|c| find_on_path(c)) {
-        return Some(editor_args(editor, cmd, path, line));
+    if let Some(cmd) = editor_cli(editor) {
+        return Some(editor_args(editor, &cmd.to_string_lossy(), path, line));
     }
     if cfg!(target_os = "macos") {
         if let Some(app) = editor.mac_app {
@@ -54,6 +55,16 @@ pub fn open_in_editor(
     line: Option<u32>,
 ) -> Result<&'static EditorDefinition, EditorError> {
     let editor = editor_by_id(editor_id).ok_or(EditorError::UnknownEditor)?;
+    open_editor(editor, path, line)?;
+    Ok(editor)
+}
+
+/// Launch a resolved editor, including platform-specific targets supplied by the desktop.
+pub fn open_editor(
+    editor: &EditorDefinition,
+    path: &Path,
+    line: Option<u32>,
+) -> Result<(), EditorError> {
     let path_str = path.to_string_lossy();
     let (cmd, args) = launch_command(editor, &path_str, line).ok_or(EditorError::NotInstalled)?;
     let mut command = std::process::Command::new(cmd);
@@ -63,7 +74,7 @@ pub fn open_in_editor(
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null());
     spawn_reaped(command).map_err(EditorError::Spawn)?;
-    Ok(editor)
+    Ok(())
 }
 
 /// The command that opens the system terminal at `path`: Terminal on macOS,
@@ -117,6 +128,21 @@ fn spawn_reaped(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn discovery_and_launch_skip_non_executable_files() {
+        let editor = EditorDefinition {
+            commands: &["/etc/passwd", "/bin/sh"],
+            ..*editor_by_id("zed").unwrap()
+        };
+        let launcher = editor_cli(&editor).unwrap();
+        assert_eq!(launcher, Path::new("/bin/sh"));
+        assert_eq!(
+            launch_command(&editor, "/project", None),
+            Some(("/bin/sh".to_owned(), vec!["/project".to_owned()]))
+        );
+    }
 
     /// Editor CLIs (`code`, `zed`, `open`) exit quickly after handing off;
     /// without a wait they stayed behind as zombies.

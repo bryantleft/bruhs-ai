@@ -74,6 +74,7 @@ tower = { version = "0.5", features = ["util"] }
 # Fresh empty working directory for the summary CLI.
 tempfile = { workspace = true }
 notify = "8.2.0"
+which = "8"
 
 [target.'cfg(all(target_os = "macos", target_arch = "aarch64"))'.dependencies]
 # sha2 0.10 otherwise uses its software ARM backend. Save/checksum measurements

@@ -375,16 +375,22 @@ impl Workspace {
         line: Option<u32>,
         cx: &mut Context<'_, Self>,
     ) {
-        let full = match self.active_thread().map(|t| t.project_path.as_str()) {
-            Some(root) if !root.is_empty() && !path.starts_with('/') => {
-                format!("{}/{}", root.trim_end_matches('/'), path)
-            }
-            _ => path.to_string(),
+        self.open_path_with_editor(&self.editor_id, path, line, cx);
+    }
+
+    pub(super) fn open_path_with_editor(
+        &self,
+        editor_id: &str,
+        path: &str,
+        line: Option<u32>,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let full = match self.active_thread() {
+            Some(thread) => Path::new(&thread.project_path).join(path),
+            None => Path::new(path).to_owned(),
         };
-        let editor = self.editor_id.clone();
-        let opened = cx.background_spawn(async move {
-            bruhs_core::editor::open_in_editor(&editor, Path::new(&full), line)
-        });
+        let editor = editor_id.to_owned();
+        let opened = cx.background_spawn(async move { crate::editors::open(&editor, &full, line) });
         cx.spawn(async move |this, cx| {
             // Like web, say which editor opened, or why none did.
             let (message, warning) = match opened.await {
