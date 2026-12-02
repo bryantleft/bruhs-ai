@@ -588,7 +588,6 @@ impl Workspace {
         self.license_browser = None;
         self.license_forward = false;
         self.retention_editor = None;
-        self.details.close_menu();
         self.settings_search_open = false;
         self.settings_search_catalog.clear();
         self.settings_search_anchor = None;

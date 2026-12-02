@@ -4299,10 +4299,13 @@ fn desktop_chat_header_tasks_toggle_should_match_web_flow(cx: &mut gpui::TestApp
         assert!(!active_chat.tasks_panel_visible);
     });
 
-    if cx.debug_bounds("detail-tasks").is_none() {
+    if cx.debug_bounds("thread-details-card").is_none() {
         click_debug_selector(cx, "desktop-thread-details-toggle");
         cx.run_until_parked();
     }
+    assert_no_rendered_bounds(cx, "detail-tasks");
+    click_debug_selector(cx, "detail-activity");
+    cx.run_until_parked();
     click_debug_selector(cx, "detail-tasks");
     cx.run_until_parked();
 
@@ -4317,7 +4320,7 @@ fn desktop_chat_header_tasks_toggle_should_match_web_flow(cx: &mut gpui::TestApp
         assert!(active_chat.tasks_panel_visible);
     });
 
-    if cx.debug_bounds("detail-tasks").is_none() {
+    if cx.debug_bounds("thread-details-card").is_none() {
         click_debug_selector(cx, "desktop-thread-details-toggle");
         cx.run_until_parked();
     }

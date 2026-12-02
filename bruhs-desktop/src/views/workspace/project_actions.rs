@@ -41,7 +41,7 @@ impl ActionEditor {
 }
 
 impl Workspace {
-    fn edit_project_action(
+    pub(super) fn edit_project_action(
         &mut self,
         action: Option<ProjectAction>,
         window: &mut Window,

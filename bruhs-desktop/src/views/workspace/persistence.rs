@@ -651,6 +651,8 @@ impl Workspace {
             title_instructions: Some(self.title_instructions.clone()),
             title_instructions_by_project: self.title_instructions_by_project.clone(),
             editor_id: Some(self.editor_id.clone()),
+            thread_folder_opener: self.details.folder_opener.clone(),
+            thread_preferred_scripts: self.details.preferred_scripts.clone(),
             terminal_drawer_height: Some(self.terminal_drawer_height),
             right_panel_width: Some(self.right_panel_width),
             zoom: (!crate::zoom::is_default(self.zoom)).then_some(self.zoom),

@@ -101,6 +101,9 @@ echo '{"type":"turn.completed","usage":{"input_tokens":1,"output_tokens":1}}'
     }
     click_debug_selector(cx, "desktop-thread-details-toggle");
     cx.run_until_parked();
+    assert_no_rendered_bounds(cx, "measure-thread-usage");
+    click_debug_selector(cx, "detail-activity");
+    cx.run_until_parked();
     click_debug_selector(cx, "measure-thread-usage");
     cx.run_until_parked();
     assert_rendered_bounds(cx, "detail-resource-sample");
@@ -179,4 +182,47 @@ echo '{"type":"turn.completed","usage":{"input_tokens":1,"output_tokens":1}}'
     });
     cx.run_until_parked();
     assert_no_rendered_bounds(cx, "detail-resource-sample");
+}
+
+#[gpui::test]
+fn thread_details_promotes_running_tasks_above_collapsed_activity(cx: &mut gpui::TestAppContext) {
+    let (workspace, cx, _, code) = thread_menu_workspace(cx);
+    cx.simulate_resize(gpui::size(px(820.), px(720.)));
+    workspace.update_in(cx, |ws, _, cx| ws.select_thread_by_id(&code, cx));
+    cx.run_until_parked();
+    click_debug_selector(cx, "desktop-thread-details-toggle");
+    cx.run_until_parked();
+    assert_no_rendered_bounds(cx, "detail-tasks");
+    assert_no_rendered_bounds(cx, "measure-thread-usage");
+
+    workspace.update_in(cx, |ws, _, cx| {
+        ws.active_thread().unwrap().chat.update(cx, |chat, cx| {
+            chat.running_tasks_count = 2;
+            cx.notify();
+        });
+    });
+    cx.run_until_parked();
+    assert!(
+        rendered_bounds(cx, "detail-tasks").bottom()
+            <= rendered_bounds(cx, "detail-activity").top()
+    );
+    assert_no_rendered_bounds(cx, "measure-thread-usage");
+
+    click_debug_selector(cx, "detail-activity");
+    cx.run_until_parked();
+    assert_rendered_bounds(cx, "measure-thread-usage");
+    workspace.update_in(cx, |ws, _, cx| {
+        ws.active_thread().unwrap().chat.update(cx, |chat, cx| {
+            chat.running_tasks_count = 0;
+            cx.notify();
+        });
+    });
+    cx.run_until_parked();
+    assert!(
+        rendered_bounds(cx, "detail-tasks").top()
+            >= rendered_bounds(cx, "detail-activity").bottom()
+    );
+    click_debug_selector(cx, "detail-activity");
+    cx.run_until_parked();
+    assert_no_rendered_bounds(cx, "detail-tasks");
 }

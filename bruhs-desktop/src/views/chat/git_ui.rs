@@ -25,7 +25,7 @@ impl ChatView {
 
     /// Re-read branches and status in the background; the chip and menu
     /// update when the answer arrives.
-    pub(super) fn refresh_git_branches(&mut self, cx: &mut Context<'_, Self>) {
+    pub(in crate::views) fn refresh_git_branches(&mut self, cx: &mut Context<'_, Self>) {
         if !self.project_scoped {
             self.clear_git_info();
             return;
@@ -72,7 +72,7 @@ impl ChatView {
     ///
     /// Before the thread has a place, New worktree stores a base branch and
     /// Previous worktree leaves the checkout alone.
-    pub(super) fn checkout_branch(&mut self, branch: &str, cx: &mut Context<'_, Self>) {
+    pub(in crate::views) fn checkout_branch(&mut self, branch: &str, cx: &mut Context<'_, Self>) {
         self.branch_menu_open = false;
         let started = self.thread_has_place();
         if !started && self.run_choice == WorkspaceChoice::NewWorktree {

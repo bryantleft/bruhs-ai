@@ -303,9 +303,7 @@ impl Workspace {
     /// or project picker it was started from.
     pub(super) fn open_overlay(&mut self, overlay: Overlay) {
         self.palette_back = None;
-        if matches!(overlay, Overlay::UpdateConfirm { .. }) {
-            self.details.close_menu();
-        } else {
+        if !matches!(overlay, Overlay::UpdateConfirm { .. }) {
             self.details.close();
         }
         self.cancel_picker_tasks();

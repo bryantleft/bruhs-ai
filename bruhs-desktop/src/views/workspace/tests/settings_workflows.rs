@@ -1088,7 +1088,74 @@ fn scheduled_webhook_history_refreshes_and_returns_to_its_task(cx: &mut gpui::Te
 }
 
 #[gpui::test]
-fn thread_details_card_customization_persists_and_restores_defaults(cx: &mut gpui::TestAppContext) {
+fn thread_details_editor_picker_only_offers_installed_apps(cx: &mut gpui::TestAppContext) {
+    use bruhs_models::logic::editor::{editor_by_id, EditorDefinition, EditorFamily, LaunchStyle};
+
+    // A selection exercises the launch path without opening a real app on the test host.
+    static TEST_EDITOR: EditorDefinition = EditorDefinition {
+        id: "test-editor",
+        label: "Test Editor",
+        commands: &[],
+        base_args: &[],
+        launch_style: LaunchStyle::DirectPath,
+        mac_app: None,
+        family: EditorFamily::Other,
+    };
+
+    let (workspace, cx, _, code) = thread_menu_workspace(cx);
+    cx.simulate_resize(gpui::size(px(820.), px(720.)));
+    workspace.update_in(cx, |ws, _, cx| ws.select_thread_by_id(&code, cx));
+    cx.run_until_parked();
+    click_debug_selector(cx, "desktop-thread-details-toggle");
+    cx.run_until_parked();
+    let set_installed = |cx: &mut gpui::VisualTestContext, editors| {
+        workspace.update_in(cx, |ws, _, cx| {
+            ws.details.installed_editors = editors;
+            cx.notify();
+        });
+        cx.run_until_parked();
+    };
+
+    set_installed(cx, vec![]);
+    assert_rendered_bounds(cx, "thread-details-card");
+    assert_no_rendered_bounds(cx, "detail-open-editor");
+    assert_no_rendered_bounds(cx, "detail-editor-picker");
+
+    let zed = editor_by_id("zed").unwrap();
+    set_installed(cx, vec![zed]);
+    assert_rendered_bounds(cx, "detail-open-editor");
+    assert_no_rendered_bounds(cx, "detail-editor-picker");
+
+    set_installed(cx, vec![editor_by_id("cursor").unwrap(), zed, &TEST_EDITOR]);
+    let primary = rendered_bounds(cx, "detail-open-editor");
+    let picker = rendered_bounds(cx, "detail-editor-picker");
+    assert!(primary.right() <= picker.left() + px(1.));
+    click_debug_selector(cx, "detail-editor-picker");
+    cx.run_until_parked();
+    assert_rendered_bounds(cx, "detail-editor-picker-option-cursor");
+    assert_rendered_bounds(cx, "detail-editor-picker-option-zed");
+    assert_no_rendered_bounds(cx, "detail-editor-picker-option-vscode");
+    press_key(cx, "end");
+    press_key(cx, "escape");
+    assert_no_rendered_bounds(cx, "detail-editor-picker-list");
+    assert_rendered_bounds(cx, "thread-details-card");
+    click_debug_selector(cx, "detail-editor-picker");
+    cx.run_until_parked();
+    click_debug_selector(cx, "detail-editor-picker-option-test-editor");
+    cx.run_until_parked();
+    assert_no_rendered_bounds(cx, "thread-details-card");
+    workspace.read_with(cx, |ws, cx| {
+        assert_eq!(
+            ws.snapshot(cx).thread_folder_opener.as_deref(),
+            Some(TEST_EDITOR.id)
+        );
+    });
+}
+
+#[gpui::test]
+fn thread_details_card_shows_aligned_rows_and_opens_linked_side_chats(
+    cx: &mut gpui::TestAppContext,
+) {
     let (workspace, cx, _, code) = thread_menu_workspace(cx);
     cx.simulate_resize(gpui::size(px(820.), px(720.)));
     cx.run_until_parked();
@@ -1096,33 +1163,17 @@ fn thread_details_card_customization_persists_and_restores_defaults(cx: &mut gpu
     cx.run_until_parked();
     click_debug_selector(cx, "desktop-thread-details-toggle");
     cx.run_until_parked();
-    click_debug_selector(cx, "detail-configure");
-    cx.run_until_parked();
-    assert_rendered_bounds(cx, "thread-details-option-context");
-    click_debug_selector(cx, "thread-details-option-environment");
-    cx.run_until_parked();
-    assert_rendered_bounds(cx, "thread-details-menu");
-    cx.simulate_keystrokes("escape");
-    cx.run_until_parked();
-    assert_no_rendered_bounds(cx, "thread-details-menu");
-    workspace.read_with(cx, |w, cx| {
-        let saved = serde_json::to_value(w.snapshot(cx)).unwrap();
-        assert_eq!(saved["appearance"]["thread_details"]["environment"], false);
-    });
     assert_rendered_bounds(cx, "thread-details-card");
-    assert_no_rendered_bounds(cx, "detail-environment");
-    click_debug_selector(cx, "detail-configure");
-    cx.run_until_parked();
-    click_debug_selector(cx, "thread-details-option-reset");
-    cx.run_until_parked();
-    assert_no_rendered_bounds(cx, "thread-details-menu");
-    assert_rendered_bounds(cx, "detail-environment");
-    let env_row = rendered_bounds(cx, "detail-environment");
-    let measure_row = rendered_bounds(cx, "measure-thread-usage");
-    let side_chat_row = rendered_bounds(cx, "detail-new-side-chat");
-    assert!((f32::from(env_row.origin.x) - f32::from(measure_row.origin.x)).abs() <= 1.0);
-    assert!((f32::from(env_row.origin.x) - f32::from(side_chat_row.origin.x)).abs() <= 1.0);
-    assert!((f32::from(measure_row.size.width) - f32::from(side_chat_row.size.width)).abs() <= 1.0);
+    assert_no_rendered_bounds(cx, "detail-configure");
+    let checkout = rendered_bounds(cx, "detail-environment");
+    let add_script = rendered_bounds(cx, "detail-add-script");
+    let add_chat = rendered_bounds(cx, "detail-new-side-chat");
+    let activity = rendered_bounds(cx, "detail-activity");
+    assert!(checkout.top() < add_script.top());
+    assert!(add_script.top() < add_chat.top());
+    assert!(add_chat.top() < activity.top());
+    assert!(add_chat.left() > checkout.center().x);
+    assert_no_rendered_bounds(cx, "measure-thread-usage");
     workspace.update_in(cx, |w, _, cx| {
         w.active_thread().unwrap().chat.update(cx, |chat, _| {
             chat.import_context = Some("Frozen project context".to_owned())
@@ -1161,9 +1212,7 @@ fn thread_details_card_customization_persists_and_restores_defaults(cx: &mut gpu
 }
 
 #[gpui::test]
-fn thread_details_resizes_preserves_each_threads_inline_choice_and_opens_at_pointer(
-    cx: &mut gpui::TestAppContext,
-) {
+fn thread_details_preserves_each_threads_inline_choice_on_resize(cx: &mut gpui::TestAppContext) {
     use gpui::{size, MouseButton, MouseDownEvent};
     let (workspace, cx, general, code) = thread_menu_workspace(cx);
     cx.simulate_resize(size(px(1720.), px(920.)));
@@ -1176,23 +1225,13 @@ fn thread_details_resizes_preserves_each_threads_inline_choice_and_opens_at_poin
         "card {card:?} should sit beneath the right-aligned header {header:?}"
     );
     assert!(card.left() > composer.right());
-    let position = card.center();
     cx.simulate_event(MouseDownEvent {
-        position,
+        position: card.center(),
         button: MouseButton::Right,
         modifiers: Default::default(),
         click_count: 1,
         first_mouse: false,
     });
-    cx.run_until_parked();
-    let menu = rendered_bounds(cx, "thread-details-menu");
-    assert!(
-        (menu.top() - position.y).abs() <= px(1.)
-            && menu.left() <= position.x + px(1.)
-            && menu.right() >= position.x - px(1.),
-        "menu {menu:?} at {position:?}"
-    );
-    cx.simulate_keystrokes("end space escape");
     cx.run_until_parked();
     assert_no_rendered_bounds(cx, "thread-details-menu");
     assert_rendered_bounds(cx, "thread-details-card");
@@ -1275,6 +1314,8 @@ fn thread_details_measures_the_selected_checkout(cx: &mut gpui::TestAppContext) 
     });
     cx.run_until_parked();
     click_debug_selector(cx, "desktop-thread-details-toggle");
+    cx.run_until_parked();
+    click_debug_selector(cx, "detail-activity");
     cx.run_until_parked();
     click_debug_selector(cx, "measure-thread-usage");
     cx.run_until_parked();

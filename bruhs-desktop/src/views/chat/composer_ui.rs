@@ -3037,7 +3037,7 @@ impl ChatView {
         )
     }
 
-    fn branch_chip_label(&self) -> Option<String> {
+    pub(in crate::views) fn branch_chip_label(&self) -> Option<String> {
         let started = self.thread_has_place();
         if !started
             && self.run_choice == WorkspaceChoice::NewWorktree

@@ -891,7 +891,7 @@ pub struct ChatView {
     plan_return_mode: PermissionMode,
     pub(crate) git_dirty_count: usize,
     pub(crate) git_current_branch: Option<String>,
-    git_branches: Vec<String>,
+    pub(super) git_branches: Vec<String>,
     branch_menu_open: bool,
     /// Worktree this thread runs in after the first send creates or reuses one.
     pub worktree_path: Option<String>,

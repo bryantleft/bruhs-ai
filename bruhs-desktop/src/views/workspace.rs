@@ -1089,6 +1089,10 @@ struct PersistedWorkspaceState {
     title_instructions: Option<String>,
     title_instructions_by_project: BTreeMap<String, String>,
     editor_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    thread_folder_opener: Option<String>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    thread_preferred_scripts: BTreeMap<String, String>,
     /// Height of the ⌘J terminal drawer (web: `bruhs.terminalHeight`).
     terminal_drawer_height: Option<f32>,
     /// Web `bruhs.rightPanelWidth`.
@@ -2836,6 +2840,8 @@ impl Workspace {
             details: {
                 let mut details = thread_details::DetailsUi::new(cx);
                 if let Some(state) = &persisted {
+                    details.folder_opener.clone_from(&state.thread_folder_opener);
+                    details.preferred_scripts.clone_from(&state.thread_preferred_scripts);
                     details
                         .hidden_inline
                         .clone_from(&state.hidden_inline_thread_details);
