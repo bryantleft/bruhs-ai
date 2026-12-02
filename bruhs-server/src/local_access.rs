@@ -204,6 +204,7 @@ fn requires_owner_origin(path: &str, method: &Method) -> bool {
             | "/api/agent/login"
             | "/api/agent/git-checkout"
             | "/api/agent/project-folder"
+            | bruhs_models::PROJECT_ICON_PATH
             | "/api/agent/worktree"
             | "/api/agent/worktree-snapshot"
             | "/api/agent/worktree-restore"

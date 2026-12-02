@@ -1,5 +1,27 @@
 //! Small string helpers.
 
+/// Up to two initials from the checkout folder, independent of its display name.
+pub fn project_initials(path: &str, display_name: &str) -> String {
+    use unicode_segmentation::UnicodeSegmentation;
+
+    let folder = path
+        .rsplit(|ch| ch == '/' || (ch == '\\' && !path.starts_with('/')))
+        .find(|part| !part.is_empty())
+        .unwrap_or(display_name);
+    let mut glyphs = folder.graphemes(true);
+    let is_letter = |glyph: &&str| glyph.chars().any(char::is_alphanumeric);
+    let Some(first) = glyphs.find(is_letter) else {
+        return "PR".to_owned();
+    };
+    let second_letter = glyphs.clone().next().filter(is_letter);
+    let next_word = glyphs.skip_while(is_letter).find(is_letter);
+    let mut initials = first.to_owned();
+    if let Some(second) = next_word.or(second_letter) {
+        initials.push_str(second);
+    }
+    initials.to_uppercase().graphemes(true).take(2).collect()
+}
+
 /// Cut `s` to at most `max` bytes without splitting a UTF-8 sequence.
 /// Moved from bruhs-core `git.rs`.
 pub fn truncate_utf8(s: &mut String, max: usize) {
@@ -58,6 +80,19 @@ pub fn url_component(raw: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn project_badges_follow_the_folder_across_aliases_and_platforms() {
+        use super::project_initials;
+
+        assert_eq!(project_initials("/code/bruhs-ai/", "Renamed"), "BA");
+        assert_eq!(project_initials(r"C:\work\studio", "Renamed"), "ST");
+        assert_eq!(project_initials("/code/.hidden", ""), "HI");
+        assert_eq!(project_initials("/code/e\u{301}tude", ""), "E\u{301}T");
+        assert_eq!(project_initials("/code/x", ""), "X");
+        assert_eq!(project_initials("", "Old Project"), "OP");
+        assert_eq!(project_initials("/", ""), "PR");
+    }
+
     #[test]
     fn rename_rejects_empty_and_unchanged() {
         use super::resolve_rename;

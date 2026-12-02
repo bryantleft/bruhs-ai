@@ -18,6 +18,7 @@ workspace = true
 indexmap = { version = "2", features = ["serde"] }
 # NFC before a backup password reaches the key derivation (`backup::normalize_password`).
 unicode-normalization = "0.1.26"
+unicode-segmentation = "1"
 serde = { workspace = true, features = ["rc"] }
 uuid = { workspace = true, features = ["js", "serde"] }
 serde_json = { workspace = true }

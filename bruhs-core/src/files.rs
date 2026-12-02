@@ -20,7 +20,9 @@ use crate::git::{self, GitError};
 
 mod children_order;
 mod project_folder;
+mod project_icon;
 pub use project_folder::create_project_folder;
+pub use project_icon::project_icon_png;
 
 /// Most entries one search returns.
 pub const MAX_RESULTS: usize = 30;

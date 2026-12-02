@@ -1084,6 +1084,7 @@ dependencies = [
  "hyper",
  "hyper-util",
  "iana-time-zone",
+ "image",
  "keyring",
  "libc",
  "mail-builder",
@@ -1095,6 +1096,7 @@ dependencies = [
  "qrcodegen",
  "rand 0.9.4",
  "reqwest",
+ "resvg",
  "rusqlite",
  "rustix 1.1.6",
  "semver",
@@ -1206,6 +1208,7 @@ dependencies = [
  "sha2 0.10.9",
  "thiserror 2.0.21",
  "unicode-normalization",
+ "unicode-segmentation",
  "uuid",
 ]
 

@@ -2,7 +2,9 @@
 //! `bruhs_core::files`.
 
 use axum::Json;
+use base64::{engine::general_purpose::STANDARD, Engine as _};
 use bruhs_core::files::{self, FileEntry, FileSearchError};
+use bruhs_models::{ProjectIconRequest, ProjectIconResponse};
 use serde::{Deserialize, Serialize};
 
 use crate::error::AppError;
@@ -69,10 +71,44 @@ pub async fn post_children(
     Ok(Json(FilesResponse { files }))
 }
 
+/// Discover and rasterize only conventional project artwork inside this checkout.
+pub async fn post_project_icon(
+    Json(body): Json<ProjectIconRequest>,
+) -> Result<Json<ProjectIconResponse>, AppError> {
+    let root = HomePath::resolve(&body.path).await?;
+    let icon = tokio::task::spawn_blocking(move || {
+        files::project_icon_png(root.as_path())
+            .map(|png| format!("data:image/png;base64,{}", STANDARD.encode(png)))
+    })
+    .await
+    .map_err(AppError::internal)?;
+    Ok(Json(ProjectIconResponse { icon }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::routes::paths::HomePathError;
+
+    #[tokio::test]
+    async fn project_icon_returns_a_png_or_an_empty_result() {
+        let folder = tempfile::tempdir_in(std::env::home_dir().unwrap()).unwrap();
+        let request = || {
+            Json(ProjectIconRequest {
+                path: folder.path().display().to_string(),
+            })
+        };
+        assert!(post_project_icon(request()).await.unwrap().0.icon.is_none());
+        std::fs::write(
+            folder.path().join("logo.svg"),
+            r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/></svg>"#,
+        ).unwrap();
+        let icon = post_project_icon(request()).await.unwrap().0.icon.unwrap();
+        let png = STANDARD
+            .decode(icon.strip_prefix("data:image/png;base64,").unwrap())
+            .unwrap();
+        assert!(png.starts_with(b"\x89PNG\r\n\x1a\n"));
+    }
 
     /// A chat without a project omits `path`; the search runs in the home
     /// directory, never in the server's working directory.

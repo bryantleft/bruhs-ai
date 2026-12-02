@@ -569,6 +569,13 @@ struct PullsResponse {
     error: Option<String>,
 }
 
+pub async fn project_icon(path: String) -> Result<Option<String>, ApiError> {
+    let body = bruhs_models::ProjectIconRequest { path };
+    let response: bruhs_models::ProjectIconResponse =
+        send_json(Method::POST, bruhs_models::PROJECT_ICON_PATH, Some(&body)).await?;
+    Ok(response.icon)
+}
+
 /// One directory of the Files surface. `dir` is relative to `path` and empty
 /// at the project root.
 pub async fn list_children(path: &str, dir: &str) -> Result<Vec<FileEntry>, ApiError> {

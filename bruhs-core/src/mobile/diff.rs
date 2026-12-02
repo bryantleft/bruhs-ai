@@ -452,7 +452,7 @@ fn untracked(dir: &Path, paths: &[u8], budget: usize) -> MobileResult<(Vec<u8>, 
     Ok((result, truncated))
 }
 #[cfg(unix)]
-pub(super) fn confined_file(dir: &Path, raw: &[u8]) -> std::io::Result<std::fs::File> {
+pub(crate) fn confined_file(dir: &Path, raw: &[u8]) -> std::io::Result<std::fs::File> {
     use std::{
         ffi::CString,
         os::{

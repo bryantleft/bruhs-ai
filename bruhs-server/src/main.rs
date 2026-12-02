@@ -909,6 +909,10 @@ fn router_with_capture_daemon(
         .route("/api/import/sessions", get(routes::import::get_sessions))
         .route("/api/import/thread", get(routes::import::get_thread))
         .merge(routes::import::router())
+        .route(
+            bruhs_models::PROJECT_ICON_PATH,
+            post(routes::files::post_project_icon),
+        )
         .route("/api/agent/files", post(routes::files::post_files))
         .route(
             "/api/agent/files/children",
