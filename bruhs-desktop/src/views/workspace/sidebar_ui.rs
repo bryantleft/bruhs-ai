@@ -2049,7 +2049,7 @@ impl Workspace {
         let now = EpochMs::now().as_millis();
         let facts = ThreadMenuFacts {
             pinned: thread.pinned,
-            settled: thread.settled,
+            settled: self.section_for_thread(thread, cx) == SidebarSection::Settled,
             snoozed: thread.snoozed_until_ms.is_some_and(|until| until > now),
             title_action_disabled: self.title_requests.contains_key(&id),
             has_draft: self.active_thread_id.as_deref() == Some(id.as_str())

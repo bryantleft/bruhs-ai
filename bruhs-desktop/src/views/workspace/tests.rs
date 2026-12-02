@@ -1228,10 +1228,12 @@ fn desktop_code_thread_cards_and_settled_fold_should_match_web_sidebar(
             .map(|thread| thread.id.clone())
             .collect();
         let (settled_id, fresh_id) = (ids[0].clone(), ids[1].clone());
+        workspace.idle_settle_days = 1;
         for thread in workspace.threads.iter_mut() {
             if thread.id == settled_id {
                 thread.branch = Some("main".to_string());
-                thread.settled = true;
+                // The idle rule puts this thread in Settled without a manual flag.
+                thread.updated_at_ms = bruhs_models::EpochMs::UNIX_EPOCH;
             } else if thread.id == fresh_id {
                 thread.branch = Some("feature/cards".to_string());
             }

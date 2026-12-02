@@ -1074,7 +1074,11 @@ impl Workspace {
         cx: &mut Context<'_, Self>,
     ) -> Option<bool> {
         let previous = self.shelf_snapshot(id)?;
+        let restoring = self.thread_section(id, cx) == Some(SidebarSection::Settled);
         let thread = self.threads.iter_mut().find(|thread| thread.id == id)?;
+        if restoring && !thread.pinned {
+            set_thread_settled(thread, false);
+        }
         set_thread_pinned(thread, !thread.pinned);
         let pinned = thread.pinned;
         if !pinned {
