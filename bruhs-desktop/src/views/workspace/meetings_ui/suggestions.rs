@@ -304,7 +304,7 @@ impl Workspace {
                     updated_at: EpochMs::now(),
                 });
                 if let Some(view) = self.meeting_transcript_view.borrow().as_ref() {
-                    view.invalidate_footer();
+                    view.invalidate_summary();
                 }
                 Some("Task added.".to_string())
             }

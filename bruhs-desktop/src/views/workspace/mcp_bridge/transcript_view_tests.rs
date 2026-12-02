@@ -1,5 +1,5 @@
 use super::test_fixture::fixture;
-use bruhs_models::{AppView, Meeting, MeetingEvent, Speaker, TranscriptSegment};
+use bruhs_models::{AppView, Meeting, MeetingEvent, MeetingSummary, Speaker, TranscriptSegment};
 use bruhs_ui::zoom::px;
 use gpui::{size, Focusable, ListOffset, TestAppContext};
 
@@ -208,7 +208,7 @@ fn native_transcript_large_history_renders_only_viewport_and_reaches_footer(
     });
     cx.run_until_parked();
     assert!(
-        cx.debug_bounds("desktop-meeting-chat").is_some(),
+        cx.debug_bounds("desktop-meeting-transcript-end").is_some(),
         "footer reachable without rendering preceding history"
     );
     workspace.update_in(cx, |w, _, cx| {
@@ -290,6 +290,24 @@ fn native_transcript_keyboard_reaches_both_ends_without_mounting_history(cx: &mu
     cx.simulate_resize(size(px(1920.0), px(1080.0)));
     workspace.update_in(cx, |w, _, cx| {
         install(w, 10_001, cx);
+        w.meetings_hub.update(cx, |hub, cx| {
+            let mut meeting = hub.meeting("viewport-meeting").unwrap().clone();
+            let rows = hub.segments["viewport-meeting"].clone();
+            meeting.updated_at += 1;
+            meeting.summary = Some(MeetingSummary {
+                tldr: "Summary of the discussion.".into(),
+                decisions: vec![
+                    rows[5_000].text.clone(),
+                    "No source for this decision".into(),
+                ],
+                action_items: Vec::new(),
+                topics: Vec::new(),
+                generated_by: String::new(),
+                generated_at: meeting.updated_at,
+            });
+            hub.install_meeting_test_snapshot(meeting, rows, cx);
+            assert!(hub.meeting("viewport-meeting").unwrap().summary.is_some());
+        });
         w.active_view = AppView::MeetingDetail {
             meeting_id: "viewport-meeting".into(),
         };
@@ -302,10 +320,31 @@ fn native_transcript_keyboard_reaches_both_ends_without_mounting_history(cx: &mu
     });
     cx.simulate_keystrokes("end");
     cx.run_until_parked();
-    assert!(cx.debug_bounds("desktop-meeting-chat").is_some());
+    assert!(cx.debug_bounds("desktop-meeting-transcript-end").is_some());
     cx.simulate_keystrokes("home");
     cx.run_until_parked();
     assert!(cx.debug_bounds("desktop-transcript-row-0").is_some());
+    let summary = cx.debug_bounds("desktop-meeting-summary").unwrap();
+    let transcript = cx
+        .debug_bounds("desktop-meeting-transcript-heading")
+        .unwrap();
+    assert!(summary.bottom() <= transcript.top());
+    workspace.update_in(cx, |w, _, _| {
+        assert!(w.transcript_rendered_rows.replace(0) < 200);
+    });
+    assert!(cx
+        .debug_bounds("desktop-meeting-decision-source-1")
+        .is_none());
+    let source = cx
+        .debug_bounds("desktop-meeting-decision-source-0")
+        .unwrap();
+    cx.simulate_click(source.center(), gpui::Modifiers::default());
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("desktop-transcript-row-5000").is_some());
+    let summary_jump = cx.debug_bounds("desktop-meeting-jump-Summary").unwrap();
+    cx.simulate_click(summary_jump.center(), gpui::Modifiers::default());
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("desktop-meeting-summary").is_some());
     workspace.update_in(cx, |w, _, _| {
         assert!(w.transcript_rendered_rows.get() < 200)
     });

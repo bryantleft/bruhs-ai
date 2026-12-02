@@ -1,17 +1,8 @@
-//! Past-meeting detail view: transcript + summary. Phase 5 wires the
-//! Summary section to render MeetingSummary (TLDR, action items, decisions,
-//! topics) and adds a Re-summarize button.
-//!
-//! Phase 3 Task 6 adds speaker-labeled transcript bubbles with inline rename:
-//! - Segments are grouped into contiguous same-speaker runs.
-//! - Each run gets a SpeakerChip above it (dragonfruit for "me", pandan for
-//!   "them", rambutan/longan for unknown/unassigned).
-//! - Clicking a chip opens an inline text editor; blur/Enter commits via PATCH,
-//!   Escape cancels. Optimistic update reverts on API failure.
+//! Past-meeting recap and speaker-labeled transcript.
 
 use leptos::prelude::*;
 
-use crate::ui::Checkbox;
+use crate::ui::{button_class, ActionMenu, Button, ButtonSize, ButtonVariant, Icon, MenuAction};
 use wasm_bindgen::JsCast;
 use web_sys::{HtmlInputElement, KeyboardEvent};
 
@@ -66,62 +57,134 @@ pub fn MeetingDetailPage(meeting_id: String) -> impl IntoView {
         })
     });
 
-    let on_resummarize = move |_: web_sys::MouseEvent| {
-        let Some(m) = current.get() else { return };
-        let extract = personality.get_untracked().extract_observations;
-        meeting_actions.generate(m.id, extract, false);
+    let generate_summary = move || {
+        meeting_actions.generate(
+            mid.get_value(),
+            personality.get_untracked().extract_observations,
+            false,
+        );
     };
-
-    let on_toggle_skip = move |new_skip: bool| {
-        let Some(m) = current.get() else { return };
-        meeting_actions.set_skip(m.id, new_skip);
+    let open_chat = move |_: web_sys::MouseEvent| {
+        let id = mid.get_value();
+        wasm_bindgen_futures::spawn_local(async move {
+            match api::create_or_get_meeting_chat(&id).await {
+                Ok(thread) => {
+                    set_active_thread_id.set(Some(thread.id.into_inner()));
+                    set_active_view.set(AppView::Chat);
+                }
+                Err(e) => log::warn!("create_or_get_meeting_chat failed: {e}"),
+            }
+        });
     };
-
-    let on_reextract = move |_: web_sys::MouseEvent| {
-        let Some(m) = current.get() else { return };
-        let extract = personality.get_untracked().extract_observations;
-        if !extract || m.skip_observations || m.summary.is_none() {
-            return;
+    let has_summary =
+        Memo::new(move |_| current.with(|m| m.as_ref().is_some_and(|m| m.summary.is_some())));
+    let skip_observations =
+        Memo::new(move |_| current.with(|m| m.as_ref().is_some_and(|m| m.skip_observations)));
+    let menu_actions = move || {
+        let blocked = Signal::derive(move || actions_disabled.get());
+        let mut check_requests =
+            MenuAction::new("Check server requests", "refresh-cw", move |_| {
+                meeting_actions.discover_pending(mid.get_value());
+            });
+        check_requests.disabled = Signal::derive(move || action_status.get().busy);
+        let mut skip = MenuAction::new(
+            if skip_observations.get() {
+                "Allow observation extraction"
+            } else {
+                "Skip observation extraction"
+            },
+            "settings",
+            move |_| meeting_actions.set_skip(mid.get_value(), !skip_observations.get_untracked()),
+        );
+        skip.disabled = blocked;
+        let mut actions = Vec::new();
+        if has_summary.get() {
+            let mut regenerate = MenuAction::new("Re-summarize", "clipboard-list", move |_| {
+                generate_summary()
+            });
+            regenerate.disabled = blocked;
+            actions.push(regenerate);
         }
-        meeting_actions.generate(m.id, extract, true);
+        actions.push(check_requests);
+        actions.push(skip);
+        if has_summary.get()
+            && personality.with(|settings| settings.extract_observations)
+            && !skip_observations.get()
+        {
+            let mut extract =
+                MenuAction::new("Extract observations again", "list-checks", move |_| {
+                    meeting_actions.generate(
+                        mid.get_value(),
+                        personality.get_untracked().extract_observations,
+                        true,
+                    );
+                });
+            extract.disabled = blocked;
+            actions.push(extract);
+        }
+        actions
     };
 
     view! {
         <div class="flex flex-col h-full bg-longan-950 text-rambutan-300 overflow-auto">
-            <div class="max-w-3xl mx-auto w-full px-6 py-4 space-y-6">
-                // Back button + title header
-                <header class="flex items-center gap-3">
-                    <button
-                        type="button"
-                        class="text-label text-rambutan-400 hover:text-rambutan-200 inset-ring inset-ring-longan-700 rounded-seed px-2 py-0.5 cursor-pointer"
-                        on:click=move |_| set_active_view.set(AppView::Meetings)
-                    >
-                        "← Back"
-                    </button>
-                    <crate::components::people_page::BackToPeople />
-                    <h1 class="text-body-lg text-rambutan-100">
+            <div class="max-w-3xl mx-auto w-full px-4 pt-3 pb-8 sm:px-6">
+                <header class="space-y-3 pb-3">
+                    <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                        <div class="flex flex-wrap items-center gap-1">
+                            <button type="button" aria-label="Back to Meetings"
+                                class=button_class(ButtonVariant::Ghost, ButtonSize::Default, "cursor-pointer")
+                                on:click=move |_| set_active_view.set(AppView::Meetings)>
+                                "← Meetings"
+                            </button>
+                            <crate::components::people_page::BackToPeople />
+                        </div>
+                        <Show when=move || current.with(Option::is_some)>
+                            <div class="ml-auto flex flex-wrap items-center gap-1" role="group" aria-label="Meeting toolbar">
+                                <Button variant=ButtonVariant::Ghost class="cursor-pointer"
+                                    disabled=Signal::derive(move || !note_executor.ready.get())
+                                    on_click=Callback::new(move |_| {
+                                        note_executor.note_editor.begin_linked(mid.get_value());
+                                        set_active_view.set(AppView::Meetings);
+                                    })>
+                                    "New linked note"
+                                </Button>
+                                <button type="button" aria-label="Chat with this meeting"
+                                    class=button_class(ButtonVariant::Outline, ButtonSize::Default, "cursor-pointer")
+                                    on:click=open_chat>
+                                    <Icon name="message-square" />
+                                    "Chat"
+                                </button>
+                                {move || view! { <ActionMenu id="meeting-more-actions" label="More meeting actions" actions=menu_actions() /> }}
+                            </div>
+                        </Show>
+                    </div>
+                    <h1 class="text-h2 leading-snug text-rambutan-100 [overflow-wrap:anywhere]">
                         {move || current.get().map_or_else(|| "Meeting".into(), |m| m.title)}
                     </h1>
+                    {move || current.with(|meeting| meeting.as_ref().map(|m| {
+                        let start = super::meetings_page::format_started_at(m.started_at_ms);
+                        let duration = m.ended_at_ms.map(|end| super::meetings_page::format_duration(end - m.started_at_ms));
+                        view! {
+                            <p class="flex flex-wrap items-center gap-x-3 gap-y-1 text-label-sm text-rambutan-400">
+                                <Icon name="calendar" />
+                                <span>{start}</span>
+                                {duration.map(|duration| view! { <span class="tabular-nums">{duration}</span> })}
+                            </p>
+                        }
+                    }))}
                 </header>
 
-                <button type="button" disabled=move || !note_executor.ready.get() || current.with(Option::is_none)
-                    class="bruhs-control min-h-control rounded-grape px-3 py-2 text-label-sm text-persimmon-300 hover:bg-longan-800 disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-persimmon-400"
-                    on:click=move |_| { if let Some(meeting) = current.get_untracked() {
-                        note_executor.note_editor.begin_linked(meeting.id);
-                        set_active_view.set(AppView::Meetings);
-                    } }>"New linked note"</button>
-
-                <nav aria-label="Meeting sections" class="flex flex-wrap gap-2 border-b border-longan-800 pb-2">
-                    <button type="button" class="bruhs-control min-h-control rounded-grape px-2 text-label text-blueberry-300 hover:bg-longan-800"
-                        on:click=move |_| super::record_focus::focus_record("meeting-detail-summary".into())>"Summary"</button>
-                    <button type="button" class="bruhs-control min-h-control rounded-grape px-2 text-label text-blueberry-300 hover:bg-longan-800"
-                        on:click=move |_| super::record_focus::focus_record("meeting-detail-transcript".into())>"Transcript"</button>
+                <nav aria-label="Meeting sections" class="sticky top-0 z-20 mb-4 flex flex-wrap gap-1 border-b border-longan-800 bg-longan-950 py-1.5">
+                    <Button variant=ButtonVariant::Ghost class="cursor-pointer"
+                        on_click=Callback::new(move |_| super::record_focus::focus_record("meeting-detail-summary".into()))>"Summary"</Button>
+                    <Button variant=ButtonVariant::Ghost class="cursor-pointer"
+                        on_click=Callback::new(move |_| super::record_focus::focus_record("meeting-detail-transcript".into()))>"Transcript"</Button>
                 </nav>
 
                 // ── Summary ────────────────────────────────────────────────
                 {move || action_status.get().message.map(|message| view! {
                     <section aria-label=move || if action_status.get().recovery { "Meeting recovery" } else { "Meeting operation status" }
-                        class="rounded-grape bg-longan-900 p-3 inset-ring inset-ring-longan-800 space-y-2">
+                        class="mb-4 space-y-2 rounded-grape bg-longan-900 p-3 inset-ring inset-ring-longan-800">
                         // Native announces recovery as an alert; keep the same semantics here.
                         <p role=move || if action_status.get().recovery { "alert" } else { "status" } class="text-body-sm text-rambutan-300">{message}</p>
                         <Show when=move || action_status.get().recovery>
@@ -138,119 +201,97 @@ pub fn MeetingDetailPage(meeting_id: String) -> impl IntoView {
                         </Show>
                     </section>
                 })}
-                <section id="meeting-detail-summary" tabindex="-1" class="rounded-grape border border-longan-800 bg-longan-900/40 p-3">
-                    <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
-                        <h2 class="text-label text-rambutan-100">"Summary"</h2>
-                        {move || current.get().map(|m| {
-                                view! {
-                                    <div class="flex items-center gap-1">
-                                        <button
-                                            type="button"
-                                            class="bruhs-control min-h-control-xs px-2 text-label-sm text-rambutan-400 hover:text-rambutan-200 cursor-pointer disabled:opacity-40"
-                                            disabled=move || action_status.get().busy
-                                            on:click=move |_| meeting_actions.discover_pending(mid.get_value())
-                                        >
-                                            "Check server requests"
-                                        </button>
-                                        <button
-                                            type="button"
-                                            on:click=on_resummarize
-                                            class="bruhs-control min-h-control-xs px-2 text-label-sm text-rambutan-400 hover:text-rambutan-200 cursor-pointer disabled:opacity-40"
-                                            disabled=move || actions_disabled.get()
-                                        >
-                                            {if m.summary.is_some() { "Re-summarize" } else { "Generate summary" }}
-                                        </button>
-                                    </div>
-                                }
-                        })}
+                <section id="meeting-detail-summary" tabindex="-1"
+                    class="scroll-mt-16 space-y-4 rounded-grape border border-longan-800 bg-longan-900/40 p-4 sm:p-5">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <h2 class="text-h3 text-rambutan-100">"Summary"</h2>
+                        <Show when=move || current.with(Option::is_some) && !has_summary.get()>
+                            <Button class="cursor-pointer"
+                                disabled=Signal::derive(move || actions_disabled.get())
+                                on_click=Callback::new(move |_| generate_summary())>"Generate summary"</Button>
+                        </Show>
                     </div>
                     {move || {
                         let Some(m) = current.get() else { return ().into_any(); };
                         match m.summary {
                             None => view! {
-                                <div class="rounded-grape inset-ring inset-ring-longan-800 bg-longan-900/40 px-3 py-2 text-body-sm text-rambutan-500">
+                                <p class="text-body text-rambutan-400">
                                     {move || if action_status.get().busy { "Working on this meeting…" } else { "Generate a summary from the saved transcript." }}
-                                </div>
+                                </p>
                             }.into_any(),
                             Some(s) => view! {
-                                <div class="space-y-2">
-                                    <div class="rounded-grape inset-ring inset-ring-longan-800 bg-longan-900/30 px-3 py-2 text-body-sm text-rambutan-200">
-                                        {s.tldr}
-                                    </div>
-                                    {if !s.action_items.is_empty() {
-                                        view! {
-                                            <div>
-                                                <div class="text-label text-rambutan-500 mb-0.5">"Action items"</div>
-                                                <ul role="list" class="space-y-0.5">
-                                                    {s.action_items.into_iter().map(|a| {
-                                                        let due = a.due_hint.clone();
-                                                        view! {
-                                                            <li class="text-label text-rambutan-300">
-                                                                {a.text}
-                                                                {due.map(|h| view! { <span class="text-rambutan-500">", " {h}</span> })}
-                                                            </li>
-                                                        }
-                                                    }).collect_view()}
-                                                </ul>
-                                            </div>
-                                        }.into_any()
-                                    } else { ().into_any() }}
-                                    {if !s.decisions.is_empty() {
-                                        view! {
-                                            <div>
-                                                <div class="text-label text-rambutan-500 mb-0.5">"Decisions"</div>
-                                                <ul role="list" class="space-y-0.5">
-                                                    {s.decisions.into_iter().map(|d| {
-                                                        view! {
-                                                            <li class="flex flex-wrap items-baseline gap-2 text-label text-rambutan-300">
-                                                                {d.clone()}
-                                                                {move || segments.with(|all| {
-                                                                    let rows = all.get(&mid.get_value())?;
-                                                                    let (_, source) = TranscriptSegment::find_excerpt(rows, &d)?;
-                                                                    let target = format!("transcript-segment-{}", source.id);
-                                                                    let time = source.time_label();
-                                                                    let label = format!("Go to transcript at {time}");
-                                                                    Some(view! {
-                                                                        <button type="button" class="bruhs-control min-h-control-xs rounded-seed px-2 text-blueberry-300 hover:bg-longan-800"
-                                                                            aria-label=label
-                                                                            on:click=move |_| super::record_focus::focus_record(target.clone())>{time}</button>
-                                                                    })
-                                                                })}
-                                                            </li>
-                                                        }
-                                                    }).collect_view()}
-                                                </ul>
-                                            </div>
-                                        }.into_any()
-                                    } else { ().into_any() }}
-                                    {if !s.topics.is_empty() {
-                                        view! {
-                                            <div>
-                                                <div class="text-label text-rambutan-500 mb-0.5">"Topics"</div>
-                                                {s.topics.into_iter().map(|t| {
+                                <div class="space-y-5">
+                                    <p class="whitespace-pre-wrap text-body-lg leading-relaxed text-rambutan-200 [overflow-wrap:anywhere]">{s.tldr}</p>
+                                    {(!s.decisions.is_empty()).then(|| view! {
+                                        <div>
+                                            <h3 class="mb-1 text-label font-semibold text-rambutan-100">"Decisions"</h3>
+                                            <ul role="list" class="divide-y divide-longan-800">
+                                                {s.decisions.into_iter().map(|decision| {
                                                     view! {
-                                                        <div class="mb-1">
-                                                            <div class="text-label text-rambutan-200">{t.title}</div>
-                                                            <ul role="list" class="ml-2 space-y-0.5">
-                                                                {t.bullets.into_iter().map(|b| {
-                                                                    view! { <li class="text-label-sm text-rambutan-400">{b}</li> }
-                                                                }).collect_view()}
-                                                            </ul>
-                                                        </div>
+                                                        <li class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 py-2">
+                                                            <span class="min-w-0 flex-1 text-body text-rambutan-200 [overflow-wrap:anywhere]">{decision.clone()}</span>
+                                                            {move || segments.with(|all| {
+                                                                let rows = all.get(&mid.get_value())?;
+                                                                let (_, source) = TranscriptSegment::find_excerpt(rows, &decision)?;
+                                                                let target = format!("transcript-segment-{}", source.id);
+                                                                let time = source.time_label();
+                                                                let label = format!("Go to transcript at {time}");
+                                                                Some(view! {
+                                                                    <button type="button"
+                                                                        class="bruhs-control inline-flex min-h-control items-center gap-1.5 rounded-grape bg-blueberry-500/10 px-2 text-label-sm tabular-nums text-blueberry-300 hover:bg-blueberry-500/20 focus-visible:outline-2 focus-visible:outline-blueberry-400 cursor-pointer"
+                                                                        aria-label=label
+                                                                        on:click=move |_| super::record_focus::focus_record(target.clone())>
+                                                                        <Icon name="list-checks" size=12 />
+                                                                        {time}
+                                                                    </button>
+                                                                })
+                                                            })}
+                                                        </li>
                                                     }
                                                 }).collect_view()}
+                                            </ul>
+                                        </div>
+                                    })}
+                                    {(!s.action_items.is_empty()).then(|| view! {
+                                        <div>
+                                            <h3 class="mb-1 text-label font-semibold text-rambutan-100">"Action items"</h3>
+                                            <ul role="list" class="divide-y divide-longan-800">
+                                                {s.action_items.into_iter().map(|item| view! {
+                                                    <li class="space-y-0.5 py-2 text-body text-rambutan-200 [overflow-wrap:anywhere]">
+                                                        <p>{item.text}</p>
+                                                        {item.due_hint.filter(|due| !due.trim().is_empty()).map(|due| view! {
+                                                            <p class="text-label-sm text-rambutan-400">{due}</p>
+                                                        })}
+                                                    </li>
+                                                }).collect_view()}
+                                            </ul>
+                                        </div>
+                                    })}
+                                    {(!s.topics.is_empty()).then(|| view! {
+                                        <div>
+                                            <h3 class="mb-2 text-label font-semibold text-rambutan-100">"Topics"</h3>
+                                            <div class="space-y-3">
+                                                {s.topics.into_iter().map(|topic| view! {
+                                                    <div class="[overflow-wrap:anywhere]">
+                                                        <h4 class="text-label text-rambutan-200">{topic.title}</h4>
+                                                        <ul role="list" class="ml-4 list-disc space-y-0.5 text-body-sm text-rambutan-400">
+                                                            {topic.bullets.into_iter().map(|bullet| view! { <li>{bullet}</li> }).collect_view()}
+                                                        </ul>
+                                                    </div>
+                                                }).collect_view()}
                                             </div>
-                                        }.into_any()
-                                    } else { ().into_any() }}
+                                        </div>
+                                    })}
                                 </div>
                             }.into_any(),
                         }
                     }}
                 </section>
 
-                // ── Transcript ──────────────────────────────────────────────
-                <section id="meeting-detail-transcript" tabindex="-1">
-                    <h2 class="mb-2 text-label text-rambutan-100">"Transcript"</h2>
+                <MeetingTasks meeting_id=mid.get_value() />
+
+                <section id="meeting-detail-transcript" tabindex="-1" class="mt-6 scroll-mt-16">
+                    <h2 class="mb-3 text-h3 text-rambutan-100">"Transcript"</h2>
                     <Show when=move || transcript_status.get().loading>
                         <p role="status" aria-label="Transcript loading" class="text-label-sm text-rambutan-400 mb-2">"Loading transcript… Saved content remains available."</p>
                     </Show>
@@ -279,78 +320,6 @@ pub fn MeetingDetailPage(meeting_id: String) -> impl IntoView {
                     </Show>
                 </section>
 
-                <MeetingTasks meeting_id=mid.get_value() />
-
-                // ── Observation extraction ────────────────────────────────
-                <section>
-                    <div class="text-label-sm text-rambutan-400 mb-2">"Observation extraction"</div>
-                    {move || {
-                        let Some(m) = current.get() else { return ().into_any(); };
-                        let skip = m.skip_observations;
-                        let has_summary = m.summary.is_some();
-                        let reextract_disabled = skip || !has_summary || actions_disabled.get() || !personality.get().extract_observations;
-                        view! {
-                            <div class="space-y-2">
-                                <div class="flex items-center gap-2 cursor-pointer select-none">
-                                    <Checkbox
-                                        id="skip-obs-checkbox".to_string()
-                                        checked=skip
-                                        disabled=Signal::derive(move || actions_disabled.get())
-                                        class="bruhs-control min-h-control-xs min-w-control-xs"
-                                        on_change=Callback::new(on_toggle_skip)
-                                    />
-                                    <label
-                                        for="skip-obs-checkbox"
-                                        class="text-label text-rambutan-400 cursor-pointer"
-                                    >
-                                        "Skip observation extraction for this meeting"
-                                    </label>
-                                </div>
-                                <button
-                                    type="button"
-                                    class="bruhs-control min-h-control-xs text-label-sm text-rambutan-400 hover:text-rambutan-200 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed inset-ring inset-ring-longan-700 rounded-seed px-2 py-0.5"
-                                    disabled=reextract_disabled
-                                    on:click=on_reextract
-                                >
-                                    "Extract observations again"
-                                </button>
-                                <Show when=move || !personality.get().extract_observations>
-                                    <p class="text-label-sm text-rambutan-400">"Enable observation extraction in Settings to extract again."</p>
-                                </Show>
-                            </div>
-                        }.into_any()
-                    }}
-                </section>
-
-                // ── Chat ──────────────────────────────────────────────────
-                <section>
-                    <div class="text-label-sm text-rambutan-400 mb-2">"Chat"</div>
-                    {move || {
-                        let Some(m) = current.get() else { return ().into_any(); };
-                        let mid_val = m.id;
-                        let on_chat_click = move |_: web_sys::MouseEvent| {
-                            let mid_val = mid_val.clone();
-                            wasm_bindgen_futures::spawn_local(async move {
-                                match crate::api::create_or_get_meeting_chat(&mid_val).await {
-                                    Ok(thread) => {
-                                        set_active_thread_id.set(Some(thread.id.into_inner()));
-                                        set_active_view.set(AppView::Chat);
-                                    }
-                                    Err(e) => log::warn!("create_or_get_meeting_chat failed: {e}"),
-                                }
-                            });
-                        };
-                        view! {
-                            <button
-                                type="button"
-                                class="text-label text-rambutan-200 inset-ring inset-ring-longan-700 rounded-seed px-2 py-1 cursor-pointer hover:inset-ring-persimmon-500"
-                                on:click=on_chat_click
-                            >
-                                "Chat with this meeting"
-                            </button>
-                        }.into_any()
-                    }}
-                </section>
             </div>
         </div>
     }

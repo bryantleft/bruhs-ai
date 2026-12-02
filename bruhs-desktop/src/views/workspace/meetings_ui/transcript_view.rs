@@ -7,6 +7,8 @@ use bruhs_ui::scroll::{Scrollbar, ScrollbarMode};
 use bruhs_ui::zoom::px;
 
 pub(super) const LIVE_ROW_OFFSET: usize = bruhs_models::MAX_TRANSCRIPT_SEGMENTS + 1;
+const TRANSCRIPT_HEADING_ROW: usize = 1;
+const FIRST_DETAIL_SEGMENT: usize = TRANSCRIPT_HEADING_ROW + 1;
 
 pub(in crate::views::workspace) struct TranscriptViewport {
     meeting_id: String,
@@ -15,8 +17,9 @@ pub(in crate::views::workspace) struct TranscriptViewport {
     detail: bool,
     pinned: Option<usize>,
     pinned_record: Option<String>,
-    header_focus: FocusHandle,
-    footer_focus: FocusHandle,
+    summary_focus: FocusHandle,
+    transcript_focus: FocusHandle,
+    revealed_segment: Option<String>,
     /// The page zoom the rows were measured at (`bruhs_ui::zoom`).
     zoom: f32,
 }
@@ -38,7 +41,7 @@ impl TranscriptViewport {
         }
         let view = slot.get_or_insert_with(|| {
             let list = ListState::new(
-                segments + if detail { 2 } else { 0 },
+                segments + if detail { FIRST_DETAIL_SEGMENT + 1 } else { 0 },
                 ListAlignment::Top,
                 px(128.0),
             )
@@ -46,11 +49,13 @@ impl TranscriptViewport {
             if !detail {
                 list.set_follow_mode(FollowMode::Tail);
             }
-            let header_focus = cx.focus_handle();
-            let footer_focus = cx.focus_handle();
+            let summary_focus = cx.focus_handle();
+            let transcript_focus = cx.focus_handle();
             if detail {
-                list.splice_focusable(0..1, [Some(header_focus.clone())]);
-                list.splice_focusable(segments + 1..segments + 2, [Some(footer_focus.clone())]);
+                list.splice_focusable(
+                    0..FIRST_DETAIL_SEGMENT,
+                    [Some(summary_focus.clone()), Some(transcript_focus.clone())],
+                );
             }
             Self {
                 meeting_id: meeting_id.into(),
@@ -59,8 +64,9 @@ impl TranscriptViewport {
                 detail,
                 pinned: None,
                 pinned_record: None,
-                header_focus,
-                footer_focus,
+                summary_focus,
+                transcript_focus,
+                revealed_segment: None,
                 zoom: bruhs_ui::zoom::zoom(),
             }
         });
@@ -75,7 +81,7 @@ impl TranscriptViewport {
     }
 
     fn sync_len(&mut self, segments: usize) {
-        let offset = usize::from(self.detail);
+        let offset = self.segment_offset();
         if segments > self.segments {
             self.list.splice(
                 self.segments + offset..self.segments + offset,
@@ -96,7 +102,7 @@ impl TranscriptViewport {
         if self.meeting_id != meeting_id {
             return;
         }
-        let offset = usize::from(self.detail);
+        let offset = self.segment_offset();
         let range = range.map_or(0..self.segments, Clone::clone);
         let start = range.start.min(self.segments) + offset;
         // A changed speaker also changes whether the next row needs a chip.
@@ -108,8 +114,22 @@ impl TranscriptViewport {
 
     pub(in crate::views::workspace) fn invalidate_footer(&self) {
         if self.detail {
-            self.list
-                .remeasure_items(self.segments + 1..self.segments + 2);
+            let footer = self.segments + FIRST_DETAIL_SEGMENT;
+            self.list.remeasure_items(footer..footer + 1);
+        }
+    }
+
+    pub(in crate::views::workspace) fn invalidate_summary(&self) {
+        if self.detail {
+            self.list.remeasure_items(0..FIRST_DETAIL_SEGMENT);
+        }
+    }
+
+    fn segment_offset(&self) -> usize {
+        if self.detail {
+            FIRST_DETAIL_SEGMENT
+        } else {
+            0
         }
     }
 
@@ -127,7 +147,7 @@ impl TranscriptViewport {
             });
             if let Some((row, count)) = located {
                 self.sync_len(count);
-                self.pin(Some(row + usize::from(self.detail)), focus);
+                self.pin(Some(row + self.segment_offset()), focus);
             }
         }
     }
@@ -161,28 +181,53 @@ impl TranscriptViewport {
 impl Workspace {
     pub(in crate::views::workspace) fn transcript_section_focus(
         &self,
-        footer: bool,
+        summary: bool,
     ) -> Option<FocusHandle> {
         self.meeting_transcript_view.borrow().as_ref().map(|view| {
-            if footer {
-                view.footer_focus.clone()
+            if summary {
+                view.summary_focus.clone()
             } else {
-                view.header_focus.clone()
+                view.transcript_focus.clone()
             }
         })
     }
-    pub(super) fn reveal_transcript_row(
+
+    pub(super) fn jump_to_meeting_section(
         &self,
-        row: usize,
+        summary: bool,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        if let Some(view) = self.meeting_transcript_view.borrow().as_ref() {
+        if let Some(view) = self.meeting_transcript_view.borrow_mut().as_mut() {
+            view.revealed_segment = None;
             view.list.scroll_to(ListOffset {
-                item_ix: row + 1,
+                item_ix: if summary { 0 } else { TRANSCRIPT_HEADING_ROW },
                 offset_in_item: px(0.0),
             });
-            view.header_focus.focus(window, cx);
+            let focus = if summary {
+                &view.summary_focus
+            } else {
+                &view.transcript_focus
+            };
+            focus.focus(window, cx);
+            cx.notify();
+        }
+    }
+
+    pub(super) fn reveal_transcript_row(
+        &self,
+        row: usize,
+        segment_id: String,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if let Some(view) = self.meeting_transcript_view.borrow_mut().as_mut() {
+            view.revealed_segment = Some(segment_id);
+            view.list.scroll_to(ListOffset {
+                item_ix: row + FIRST_DETAIL_SEGMENT,
+                offset_in_item: px(0.0),
+            });
+            view.transcript_focus.focus(window, cx);
             cx.notify();
         }
     }
@@ -192,7 +237,7 @@ impl Workspace {
             self.meeting_transcript_view
                 .borrow()
                 .as_ref()
-                .is_some_and(|view| view.pinned == Some(index + 1))
+                .is_some_and(|view| view.pinned == Some(index + FIRST_DETAIL_SEGMENT))
         } else {
             self.live_transcript_view
                 .borrow()
@@ -212,7 +257,7 @@ impl Workspace {
             view.pin(
                 group_index
                     .filter(|index| *index < LIVE_ROW_OFFSET)
-                    .map(|index| index + 1),
+                    .map(|index| index + FIRST_DETAIL_SEGMENT),
                 &focus,
             );
         }
@@ -380,9 +425,12 @@ impl Workspace {
                 if detail && index == 0 {
                     return page_row(this.render_meeting_header(&id, cx));
                 }
-                let segment_index = index - usize::from(detail);
+                if detail && index == TRANSCRIPT_HEADING_ROW {
+                    return page_row(this.render_meeting_transcript_header(&id, cx));
+                }
+                let segment_index = index - if detail { FIRST_DETAIL_SEGMENT } else { 0 };
                 if detail && segment_index == count {
-                    return page_row(this.render_meeting_footer(&id, cx));
+                    return page_row(this.render_transcript_footer(&id, cx));
                 }
                 let row = this.render_transcript_row(&id, segment_index, detail, cx);
                 if detail {
@@ -419,7 +467,7 @@ impl Workspace {
             .focus_visible(|el| el.border_color(theme::persimmon_400()))
             .role(Role::List)
             .aria_label(if detail {
-                "Meeting transcript and summary"
+                "Meeting summary and transcript"
             } else {
                 "Live transcript"
             })
@@ -432,6 +480,20 @@ impl Workspace {
             }))
             .child(rows)
             .child(scrollbar)
+            .into_any_element()
+    }
+
+    fn render_transcript_footer(&self, meeting_id: &str, cx: &Context<'_, Self>) -> AnyElement {
+        let hub = self.meetings_hub.read(cx);
+        div()
+            .debug_selector(|| "desktop-meeting-transcript-end".into())
+            .w_full()
+            .max_w(px(PAGE_MAX_WIDTH_PX))
+            .pt_3()
+            .pb_4()
+            .when(hub.live_meeting_id.as_deref() != Some(meeting_id), |el| {
+                el.child(self.render_local_focus(meeting_id, cx))
+            })
             .into_any_element()
     }
 
@@ -519,13 +581,18 @@ impl Workspace {
             )));
         }
         let selected = !detail && self.live_chunk.as_deref() == Some(segment.id.as_str());
+        let revealed = detail
+            && self
+                .meeting_transcript_view
+                .borrow()
+                .as_ref()
+                .is_some_and(|view| view.revealed_segment.as_deref() == Some(segment.id.as_str()));
         let mut words = div()
             .flex()
             .items_baseline()
-            .pl_3()
             .font_family(crate::theme::FontFace::Interface.with_default(BODY_FONT))
-            .text_size(px(BODY_SM_PX))
-            .line_height(relative(1.375))
+            .text_size(px(if detail { BODY_PX } else { BODY_SM_PX }))
+            .line_height(relative(if detail { 1.6 } else { 1.375 }))
             .text_color(if detail {
                 theme::rambutan_200()
             } else {
@@ -534,10 +601,12 @@ impl Workspace {
             .when(segment.partial, |el| {
                 el.opacity(if detail { 0.5 } else { 0.6 })
             })
+            .when(!detail, |el| el.pl_3())
+            .when(revealed, |el| el.bg(theme::blueberry_500().opacity(0.1)))
             .when(detail, |row| {
-                row.child(
+                row.rounded(px(4.0)).px_2().py_1().child(
                     label(segment.time_label(), LABEL_SM_PX, theme::rambutan_400())
-                        .w(px(48.0))
+                        .w(px(56.0))
                         .flex_shrink_0(),
                 )
             })

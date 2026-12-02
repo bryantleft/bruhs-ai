@@ -13,7 +13,7 @@ use crate::state::{
 use crate::storage;
 use crate::ui::{Button, ButtonSize, ButtonVariant};
 
-fn format_started_at(ms: f64) -> String {
+pub(super) fn format_started_at(ms: f64) -> String {
     let d = js_sys::Date::new(&wasm_bindgen::JsValue::from_f64(ms));
     format!(
         "{:04}-{:02}-{:02} {:02}:{:02}",
@@ -26,7 +26,7 @@ fn format_started_at(ms: f64) -> String {
 }
 
 /// Format a duration in milliseconds as "Xh Ym" or "Ym Zs".
-fn format_duration(ms: f64) -> String {
+pub(super) fn format_duration(ms: f64) -> String {
     let total_secs = (ms / 1000.0).to_u64_saturating();
     let hours = total_secs / 3600;
     let minutes = (total_secs % 3600) / 60;

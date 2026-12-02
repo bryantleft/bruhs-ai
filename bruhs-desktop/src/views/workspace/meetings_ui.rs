@@ -136,6 +136,18 @@ fn body(text: impl Into<SharedString>, size: f32, color: Hsla) -> Div {
         .child(text.into())
 }
 
+fn meeting_heading(title: &'static str, level: usize) -> Stateful<Div> {
+    label(
+        title,
+        if level == 2 { 18.0 } else { LABEL_PX },
+        theme::rambutan_100(),
+    )
+    .id(title)
+    .role(Role::Heading)
+    .aria_level(level)
+    .aria_label(title)
+}
+
 fn search_join(parts: impl IntoIterator<Item = String>) -> String {
     parts
         .into_iter()
@@ -279,14 +291,10 @@ fn observation_kind_label(kind: ObservationKind) -> &'static str {
 }
 
 impl Workspace {
-    fn hub(&self) -> Entity<MeetingsHub> {
-        self.meetings_hub.clone()
-    }
-
     pub(super) fn open_meeting_detail(&mut self, meeting_id: String, cx: &mut Context<'_, Self>) {
         self.library_pages.meeting_tasks = 0;
         if let Some(view) = self.meeting_transcript_view.borrow().as_ref() {
-            view.invalidate_footer();
+            view.invalidate_summary();
         }
         self.meetings_hub.update(cx, |hub, cx| {
             hub.ensure_segments(&meeting_id, cx);
@@ -655,7 +663,11 @@ impl Workspace {
             .text_color(theme::rambutan_300())
             .flex()
             .flex_col()
-            .child(self.render_local_focus(meeting_id, cx))
+            .child(self.render_meeting_toolbar(meeting_id, cx))
+            .when(
+                self.meetings_hub.read(cx).live_meeting_id.as_deref() == Some(meeting_id),
+                |el| el.child(self.render_local_focus(meeting_id, cx)),
+            )
             .child(self.render_transcript_list(meeting_id, true, cx))
             .into_any_element()
     }
@@ -770,350 +782,451 @@ impl Workspace {
             .into_any_element()
     }
 
+    fn render_meeting_toolbar(&self, meeting_id: &str, cx: &Context<'_, Self>) -> AnyElement {
+        let hub = self.meetings_hub.read(cx);
+        let meeting = hub.meeting(meeting_id);
+        let blocked = hub.meeting_action_blocked(meeting_id);
+        let meeting_id = meeting_id.to_owned();
+        div()
+            .flex()
+            .justify_center()
+            .flex_shrink_0()
+            .border_b_1()
+            .border_color(theme::longan_800())
+            .child(
+                div()
+                    .w_full()
+                    .max_w(px(PAGE_MAX_WIDTH_PX))
+                    .px_6()
+                    .py_2()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .justify_between()
+                    .gap_1()
+                    .child(
+                        div()
+                            .flex()
+                            .flex_wrap()
+                            .items_center()
+                            .gap_1()
+                            .child(
+                                web_button(
+                                    "desktop-meeting-back",
+                                    WebButtonVariant::Ghost,
+                                    WebButtonSize::Default,
+                                    ButtonState::Enabled,
+                                )
+                                .debug_selector(|| "desktop-meeting-back".into())
+                                .aria_label("Back to Meetings")
+                                .child("← Meetings")
+                                .map(|el| {
+                                    on_press_view(el, cx, |this, _, cx| this.open_meetings_list(cx))
+                                }),
+                            )
+                            .children([(true, "Summary"), (false, "Transcript")].map(
+                                |(summary, title)| {
+                                    web_button(
+                                        SharedString::from(format!("desktop-meeting-jump-{title}")),
+                                        WebButtonVariant::Ghost,
+                                        WebButtonSize::Default,
+                                        ButtonState::Enabled,
+                                    )
+                                    .debug_selector(move || format!("desktop-meeting-jump-{title}"))
+                                    .child(title)
+                                    .map(|el| {
+                                        on_press_view(el, cx, move |this, window, cx| {
+                                            this.jump_to_meeting_section(summary, window, cx);
+                                        })
+                                    })
+                                },
+                            )),
+                    )
+                    .when_some(meeting, |el, meeting| {
+                        let mut commands = Vec::new();
+                        if !blocked {
+                            if meeting.summary.is_some() {
+                                commands.push((
+                                    "regenerate",
+                                    "Re-summarize",
+                                    assets::CLIPBOARD_LIST_ICON_PATH,
+                                ));
+                            }
+                            commands.push((
+                                "check",
+                                "Check server requests",
+                                assets::REFRESH_ICON_PATH,
+                            ));
+                            commands.push((
+                                "observations",
+                                if meeting.skip_observations {
+                                    "Allow observation extraction"
+                                } else {
+                                    "Skip observation extraction"
+                                },
+                                bruhs_ui::icons::SETTINGS,
+                            ));
+                            if meeting.summary.is_some()
+                                && !meeting.skip_observations
+                                && hub.prefs.personality.extract_observations
+                            {
+                                commands.push((
+                                    "extract",
+                                    "Extract observations again",
+                                    bruhs_ui::icons::LIST_CHECKS,
+                                ));
+                            }
+                        }
+                        let chat_id = meeting_id.clone();
+                        el.child(
+                            div()
+                                .ml_auto()
+                                .flex()
+                                .flex_wrap()
+                                .items_center()
+                                .gap_1()
+                                .child(self.linked_note_button(&meeting_id, cx))
+                                .child(
+                                    web_button(
+                                        "desktop-meeting-chat",
+                                        WebButtonVariant::Outline,
+                                        WebButtonSize::Default,
+                                        ButtonState::Enabled,
+                                    )
+                                    .aria_label("Chat with this meeting")
+                                    .debug_selector(|| "desktop-meeting-chat".into())
+                                    .child(
+                                        svg().path(assets::MESSAGE_SQUARE_ICON_PATH).size(px(14.0)),
+                                    )
+                                    .child("Chat")
+                                    .map(|el| {
+                                        on_press_view(el, cx, move |this, _, cx| {
+                                            this.meetings_hub.update(cx, |hub, cx| {
+                                                hub.open_meeting_chat(chat_id.clone(), cx)
+                                            });
+                                        })
+                                    }),
+                                )
+                                .when(!commands.is_empty(), |el| {
+                                    let skip = meeting.skip_observations;
+                                    el.child(self.detail_actions_menu(
+                                        "desktop-meeting-more-actions",
+                                        "More meeting actions",
+                                        commands,
+                                        move |this, command, _, cx| {
+                                            let id = meeting_id.clone();
+                                            let action = match command {
+                                                "regenerate" => {
+                                                    actions::MeetingButtonAction::Generate
+                                                }
+                                                "check" => {
+                                                    actions::MeetingButtonAction::DiscoverPending
+                                                }
+                                                "extract" => {
+                                                    actions::MeetingButtonAction::Reextract
+                                                }
+                                                "observations" => {
+                                                    this.meetings_hub.update(cx, |hub, cx| {
+                                                        hub.set_skip_observations(id, !skip, cx)
+                                                    });
+                                                    return;
+                                                }
+                                                _ => return,
+                                            };
+                                            this.invoke_meeting_action(id, action, cx);
+                                        },
+                                        cx,
+                                    ))
+                                }),
+                        )
+                    }),
+            )
+            .into_any_element()
+    }
+
     fn render_meeting_header(&self, meeting_id: &str, cx: &Context<'_, Self>) -> AnyElement {
         let hub = self.meetings_hub.read(cx);
         let meeting = hub.meeting(meeting_id);
         let title = meeting.map_or_else(|| "Meeting".to_string(), |m| m.title.clone());
-        let empty = meeting.is_some() && hub.segments.get(meeting_id).is_none_or(Vec::is_empty);
+        let status = hub.meeting_action_status(meeting_id);
+        let blocked = hub.meeting_action_blocked(meeting_id);
 
-        let column = div()
+        div()
             .id("desktop-meeting-header")
-            .when_some(self.transcript_section_focus(false), |el, focus| {
-                el.track_focus(&focus)
-            })
-            .w_full()
-            .max_w(px(PAGE_MAX_WIDTH_PX))
-            .px_6()
-            .pt_4()
-            .pb(px(if empty { 0.0 } else { 8.0 }))
-            .flex()
-            .flex_col()
-            .gap_6()
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_3()
-                    .child(
-                        ring_text_button(
-                            "desktop-meeting-back",
-                            "← Back",
-                            theme::rambutan_400(),
-                            theme::rambutan_200(),
-                        )
-                        .debug_selector(|| "desktop-meeting-back".to_string())
-                        .on_click(cx.listener(|this, _ev, _window, cx| {
-                            this.open_meetings_list(cx);
-                        })),
-                    )
-                    .child(body(title, H4_PX, theme::rambutan_100())),
-            );
-
-        let column = column.when(meeting.is_some(), |el| {
-            el.child(self.linked_note_button(meeting_id, cx))
-        });
-
-        let mut transcript = div().child(
-            label("Transcript", LABEL_SM_PX, theme::rambutan_400()).when(empty, |el| el.mb_2()),
-        );
-        if empty {
-            transcript = transcript.child(self.render_muted_box(
-                "No transcript yet. Segments appear after Stop while Whisper processes the audio.",
-            ));
-        }
-        column.child(transcript).into_any_element()
-    }
-
-    fn render_meeting_footer(&self, meeting_id: &str, cx: &Context<'_, Self>) -> AnyElement {
-        let hub = self.meetings_hub.read(cx);
-        let meeting = hub.meeting(meeting_id);
-        let action_status = hub.meeting_action_status(meeting_id);
-        let resummarize_busy = action_status.as_ref().is_some_and(|status| status.busy);
-        let action_blocked = hub.meeting_action_blocked(meeting_id);
-        let meeting_id_owned = meeting_id.to_string();
-        let mut column = div()
-            .id("desktop-meeting-footer")
             .when_some(self.transcript_section_focus(true), |el, focus| {
                 el.track_focus(&focus)
             })
             .w_full()
             .max_w(px(PAGE_MAX_WIDTH_PX))
             .px_6()
-            .pt_6()
-            .pb_4()
+            .pt_4()
+            .pb_3()
             .flex()
             .flex_col()
-            .gap_6();
-
-        // Summary
-        if let Some(m) = &meeting {
-            let resummarize = Some(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_1()
-                    .child(self.meeting_action_button(
-                        "desktop-meeting-check-server-requests",
-                        "Check server requests",
-                        meeting_id,
-                        actions::MeetingButtonAction::DiscoverPending,
-                        action_blocked,
-                        cx,
-                    ))
-                    .child(self.meeting_action_button(
-                        "desktop-meeting-resummarize",
-                        if m.summary.is_some() {
-                            "Re-summarize"
-                        } else {
-                            "Generate summary"
-                        },
-                        meeting_id,
-                        actions::MeetingButtonAction::Generate,
-                        action_blocked,
-                        cx,
-                    ))
-                    .into_any_element(),
-            );
-            let summary_body: AnyElement = match &m.summary {
-                None => self.render_muted_box(if resummarize_busy {
-                    "Meeting request in progress…"
-                } else {
-                    "Generate a summary from the saved transcript."
-                }),
-                Some(s) => {
-                    let mut el = div().flex().flex_col().gap_2().child(
-                        div()
-                            .rounded(px(8.0))
-                            .border_1()
-                            .border_color(theme::longan_800())
-                            .bg(theme::longan_900().opacity(0.3))
-                            .px_3()
-                            .py_2()
-                            .font_family(crate::theme::FontFace::Interface.with_default(BODY_FONT))
-                            .text_size(px(BODY_SM_PX))
-                            .text_color(theme::rambutan_200())
-                            .child(s.tldr.clone()),
-                    );
-                    if !s.action_items.is_empty() {
-                        el = el.child(
-                            div()
-                                .child(
-                                    label("Action items", LABEL_PX, theme::rambutan_500())
-                                        .mb(px(2.0)),
-                                )
-                                .child(div().flex().flex_col().gap(px(2.0)).children(
-                                    s.action_items.iter().map(|a| {
-                                        let mut row = div()
-                                            .flex()
-                                            .font_family(
-                                                crate::theme::FontFace::Interface
-                                                    .with_default(LABEL_FONT),
-                                            )
-                                            .text_size(px(LABEL_PX))
-                                            .text_color(theme::rambutan_300())
-                                            .child(a.text.clone());
-                                        if let Some(due) = &a.due_hint {
-                                            row = row.child(
-                                                div()
-                                                    .text_color(theme::rambutan_500())
-                                                    .child(format!(", {due}")),
-                                            );
-                                        }
-                                        row
-                                    }),
-                                )),
-                        );
-                    }
-                    if !s.decisions.is_empty() {
-                        el = el.child(
-                            div()
-                                .child(
-                                    label("Decisions", LABEL_PX, theme::rambutan_500()).mb(px(2.0)),
-                                )
-                                .child(div().flex().flex_col().gap(px(2.0)).children(
-                                    s.decisions.iter().enumerate().map(|(index, decision)| {
-                                        let source =
-                                            hub.segments.get(meeting_id).and_then(|rows| {
-                                                bruhs_models::TranscriptSegment::find_excerpt(
-                                                    rows, decision,
-                                                )
-                                            });
-                                        div()
-                                            .flex()
-                                            .flex_wrap()
-                                            .gap_2()
-                                            .child(label(
-                                                decision.clone(),
-                                                LABEL_PX,
-                                                theme::rambutan_300(),
-                                            ))
-                                            .when_some(source, |row, (position, segment)| {
-                                                let time = segment.time_label();
-                                                row.child(
-                                                    web_button(
-                                                        ("meeting-decision-source", index),
-                                                        WebButtonVariant::Ghost,
-                                                        WebButtonSize::Small,
-                                                        ButtonState::Enabled,
-                                                    )
-                                                    .aria_label(format!(
-                                                        "Go to transcript at {time}"
-                                                    ))
-                                                    .child(time)
-                                                    .map(|el| {
-                                                        bruhs_ui::press::on_press_view(
-                                                            el,
-                                                            cx,
-                                                            move |this, window, cx| {
-                                                                this.reveal_transcript_row(
-                                                                    position, window, cx,
-                                                                );
-                                                            },
-                                                        )
-                                                    }),
-                                                )
-                                            })
-                                    }),
-                                )),
-                        );
-                    }
-                    if !s.topics.is_empty() {
-                        el = el.child(
-                            div()
-                                .child(label("Topics", LABEL_PX, theme::rambutan_500()).mb(px(2.0)))
-                                .children(s.topics.iter().map(|t| {
-                                    div()
-                                        .mb_1()
-                                        .child(label(
-                                            t.title.clone(),
-                                            LABEL_PX,
-                                            theme::rambutan_200(),
-                                        ))
-                                        .child(
-                                            div().ml_2().flex().flex_col().gap(px(2.0)).children(
-                                                t.bullets.iter().map(|b| {
-                                                    label(
-                                                        b.clone(),
-                                                        LABEL_SM_PX,
-                                                        theme::rambutan_400(),
-                                                    )
-                                                }),
-                                            ),
-                                        )
-                                })),
-                        );
-                    }
-                    el.into_any_element()
-                }
-            };
-            column = column.child(self.render_section("Summary", resummarize, summary_body));
-            if let Some(status) = &action_status {
-                column = column.child(self.render_meeting_action_status(meeting_id, status, cx));
-            }
-
-            column = column.children(self.render_meeting_tasks(meeting_id, cx));
-
-            // Observation extraction
-            let skip = m.skip_observations;
-            let has_summary = m.summary.is_some();
-            let reextract_disabled = skip
-                || !has_summary
-                || action_blocked
-                || !hub.prefs.personality.extract_observations;
-            let hub_for_skip = self.hub();
-            let mid_skip = meeting_id_owned.clone();
-            let observation = div()
-                .flex()
-                .flex_col()
-                .gap_2()
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap_2()
-                        .child(
-                            Checkbox::new("desktop-meeting-skip-observations")
-                                .checked(skip)
-                                .disabled(action_blocked)
-                                .on_click(move |_checked, _window, cx| {
-                                    let mid = mid_skip.clone();
-                                    hub_for_skip.update(cx, |hub, cx| {
-                                        hub.set_skip_observations(mid, !skip, cx)
-                                    });
-                                }),
-                        )
-                        .child(label(
-                            "Skip observation extraction for this meeting",
-                            LABEL_PX,
-                            theme::rambutan_400(),
-                        )),
-                )
-                .child(self.meeting_action_button(
-                    "desktop-meeting-reextract",
-                    "Extract observations again",
-                    meeting_id,
-                    actions::MeetingButtonAction::Reextract,
-                    reextract_disabled,
-                    cx,
-                ))
-                .into_any_element();
-            column = column.child(self.render_section("Observation extraction", None, observation));
-
-            // Chat
-            let mid_chat = meeting_id_owned;
-            let chat = div()
-                .id("desktop-meeting-chat")
-                .debug_selector(|| "desktop-meeting-chat".to_string())
-                .rounded(px(4.0))
-                .border_1()
-                .border_color(theme::longan_700())
-                .px_2()
-                .py_1()
-                .font_family(crate::theme::FontFace::Interface.with_default(LABEL_FONT))
-                .text_size(px(LABEL_PX))
-                .text_color(theme::rambutan_200())
-                .tab_index(0)
-                .role(Role::Button)
-                .aria_label("Chat with this meeting")
-                .focus_visible(|el| el.border_color(theme::persimmon_400()))
-                .cursor_pointer()
-                .hover(|el| el.border_color(theme::persimmon_500()))
-                .on_click(cx.listener(move |this, _ev, _window, cx| {
-                    let mid = mid_chat.clone();
-                    this.meetings_hub
-                        .update(cx, |hub, cx| hub.open_meeting_chat(mid, cx));
-                }))
-                .child("Chat with this meeting")
-                .into_any_element();
-            column = column.child(self.render_section(
-                "Chat",
-                None,
-                div().flex().child(chat).into_any_element(),
-            ));
-        }
-
-        column.into_any_element()
-    }
-
-    fn render_section(
-        &self,
-        title: &'static str,
-        action: Option<AnyElement>,
-        body_el: AnyElement,
-    ) -> AnyElement {
-        div()
-            .flex()
-            .flex_col()
+            .gap_4()
             .child(
                 div()
                     .flex()
-                    .items_center()
-                    .justify_between()
-                    .mb_2()
-                    .child(label(title, LABEL_SM_PX, theme::rambutan_400()))
-                    .children(action),
+                    .flex_col()
+                    .gap_1()
+                    .child(
+                        div()
+                            .id("desktop-meeting-title")
+                            .role(Role::Heading)
+                            .aria_level(1)
+                            .aria_label(title.clone())
+                            .font_family(theme::HEADING_FONT_FAMILY)
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_size(px(20.0))
+                            .line_height(relative(1.35))
+                            .text_color(theme::rambutan_100())
+                            .child(title),
+                    )
+                    .when_some(meeting, |el, m| {
+                        el.child(
+                            div()
+                                .flex()
+                                .flex_wrap()
+                                .items_center()
+                                .gap_2()
+                                .child(
+                                    svg()
+                                        .path(assets::CALENDAR_ICON_PATH)
+                                        .size(px(14.0))
+                                        .text_color(theme::rambutan_400()),
+                                )
+                                .child(label(
+                                    format_started_at(m.started_at_ms),
+                                    LABEL_SM_PX,
+                                    theme::rambutan_400(),
+                                ))
+                                .children(m.ended_at_ms.map(|end| {
+                                    label(
+                                        format_duration(end - m.started_at_ms),
+                                        LABEL_SM_PX,
+                                        theme::rambutan_400(),
+                                    )
+                                })),
+                        )
+                    }),
             )
-            .child(body_el)
+            .children(
+                status
+                    .as_ref()
+                    .map(|status| self.render_meeting_action_status(meeting_id, status, cx)),
+            )
+            .when_some(meeting, |el, meeting| {
+                let summary = meeting.summary.as_ref();
+                el.child(
+                    div()
+                        .id("desktop-meeting-summary")
+                        .debug_selector(|| "desktop-meeting-summary".into())
+                        .rounded(px(8.0))
+                        .border_1()
+                        .border_color(theme::longan_800())
+                        .bg(theme::longan_900().opacity(0.4))
+                        .p_4()
+                        .flex()
+                        .flex_col()
+                        .gap_4()
+                        .child(
+                            div()
+                                .flex()
+                                .flex_wrap()
+                                .items_center()
+                                .justify_between()
+                                .gap_2()
+                                .child(meeting_heading("Summary", 2))
+                                .when(summary.is_none(), |el| {
+                                    el.child(self.meeting_action_button(
+                                        "desktop-meeting-resummarize",
+                                        "Generate summary",
+                                        meeting_id,
+                                        actions::MeetingButtonAction::Generate,
+                                        blocked,
+                                        cx,
+                                    ))
+                                }),
+                        )
+                        .child(match summary {
+                            Some(summary) => self.render_meeting_recap(meeting_id, summary, cx),
+                            None => body(
+                                if status.as_ref().is_some_and(|status| status.busy) {
+                                    "Working on this meeting…"
+                                } else {
+                                    "Generate a summary from the saved transcript."
+                                },
+                                BODY_PX,
+                                theme::rambutan_400(),
+                            )
+                            .into_any_element(),
+                        }),
+                )
+                .children(self.render_meeting_tasks(meeting_id, cx))
+            })
+            .into_any_element()
+    }
+
+    fn render_meeting_recap(
+        &self,
+        meeting_id: &str,
+        summary: &bruhs_models::MeetingSummary,
+        cx: &Context<'_, Self>,
+    ) -> AnyElement {
+        let hub = self.meetings_hub.read(cx);
+        div()
+            .flex()
+            .flex_col()
+            .gap_4()
+            .child(
+                body(summary.tldr.clone(), H4_PX, theme::rambutan_200()).line_height(relative(1.6)),
+            )
+            .when(!summary.decisions.is_empty(), |el| {
+                el.child(
+                    div().child(meeting_heading("Decisions", 3)).children(
+                        summary
+                            .decisions
+                            .iter()
+                            .enumerate()
+                            .map(|(index, decision)| {
+                                let source = hub.segments.get(meeting_id).and_then(|rows| {
+                                    bruhs_models::TranscriptSegment::find_excerpt(rows, decision)
+                                });
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .gap_3()
+                                    .py_2()
+                                    .when(index > 0, |el| {
+                                        el.border_t_1().border_color(theme::longan_800())
+                                    })
+                                    .child(
+                                        body(decision.clone(), BODY_PX, theme::rambutan_200())
+                                            .min_w_0()
+                                            .flex_1(),
+                                    )
+                                    .when_some(source, |row, (position, segment)| {
+                                        let time = segment.time_label();
+                                        let id = segment.id.clone();
+                                        row.child(
+                                            web_button(
+                                                ("meeting-decision-source", index),
+                                                WebButtonVariant::Ghost,
+                                                WebButtonSize::Small,
+                                                ButtonState::Enabled,
+                                            )
+                                            .debug_selector(move || {
+                                                format!("desktop-meeting-decision-source-{index}")
+                                            })
+                                            .flex_shrink_0()
+                                            .bg(theme::blueberry_500().opacity(0.1))
+                                            .text_color(theme::blueberry_400())
+                                            .aria_label(format!("Go to transcript at {time}"))
+                                            .child(
+                                                svg()
+                                                    .path(bruhs_ui::icons::LIST_CHECKS)
+                                                    .size(px(12.0)),
+                                            )
+                                            .child(time)
+                                            .map(
+                                                |el| {
+                                                    on_press_view(
+                                                        el,
+                                                        cx,
+                                                        move |this, window, cx| {
+                                                            this.reveal_transcript_row(
+                                                                position,
+                                                                id.clone(),
+                                                                window,
+                                                                cx,
+                                                            );
+                                                        },
+                                                    )
+                                                },
+                                            ),
+                                        )
+                                    })
+                            }),
+                    ),
+                )
+            })
+            .when(!summary.action_items.is_empty(), |el| {
+                el.child(
+                    div().child(meeting_heading("Action items", 3)).children(
+                        summary
+                            .action_items
+                            .iter()
+                            .enumerate()
+                            .map(|(index, item)| {
+                                div()
+                                    .py_2()
+                                    .when(index > 0, |el| {
+                                        el.border_t_1().border_color(theme::longan_800())
+                                    })
+                                    .child(body(item.text.clone(), BODY_PX, theme::rambutan_200()))
+                                    .children(
+                                        item.due_hint
+                                            .as_ref()
+                                            .filter(|due| !due.trim().is_empty())
+                                            .map(|due| {
+                                                label(
+                                                    due.clone(),
+                                                    LABEL_SM_PX,
+                                                    theme::rambutan_400(),
+                                                )
+                                            }),
+                                    )
+                            }),
+                    ),
+                )
+            })
+            .when(!summary.topics.is_empty(), |el| {
+                el.child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap_2()
+                        .child(meeting_heading("Topics", 3))
+                        .children(summary.topics.iter().map(|topic| {
+                            div()
+                                .child(label(topic.title.clone(), LABEL_PX, theme::rambutan_200()))
+                                .children(topic.bullets.iter().map(|bullet| {
+                                    body(format!("• {bullet}"), BODY_SM_PX, theme::rambutan_400())
+                                        .pl_2()
+                                }))
+                        })),
+                )
+            })
+            .into_any_element()
+    }
+
+    fn render_meeting_transcript_header(
+        &self,
+        meeting_id: &str,
+        cx: &Context<'_, Self>,
+    ) -> AnyElement {
+        let hub = self.meetings_hub.read(cx);
+        let empty = hub.segments.get(meeting_id).is_none_or(Vec::is_empty);
+        div()
+            .id("desktop-meeting-transcript-heading")
+            .debug_selector(|| "desktop-meeting-transcript-heading".into())
+            .when_some(self.transcript_section_focus(false), |el, focus| {
+                el.track_focus(&focus)
+            })
+            .w_full()
+            .max_w(px(PAGE_MAX_WIDTH_PX))
+            .px_6()
+            .pt_3()
+            .pb_3()
+            .flex()
+            .flex_col()
+            .gap_3()
+            .child(meeting_heading("Transcript", 2))
+            .when(empty, |el| {
+                el.child(
+                    self.render_muted_box("No transcript has been saved for this meeting yet."),
+                )
+            })
             .into_any_element()
     }
 
@@ -2872,6 +2985,7 @@ impl Workspace {
         });
         subscriptions.push(cx.observe(&meetings_hub, |this, _hub, cx| {
             if let Some(view) = this.meeting_transcript_view.borrow().as_ref() {
+                view.invalidate_summary();
                 view.invalidate_footer();
             }
             cx.notify();

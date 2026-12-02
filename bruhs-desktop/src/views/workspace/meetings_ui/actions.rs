@@ -25,7 +25,11 @@ impl Workspace {
         let id = meeting_id.to_string();
         web_button(
             selector,
-            WebButtonVariant::Ghost,
+            if matches!(action, MeetingButtonAction::Generate) {
+                WebButtonVariant::Primary
+            } else {
+                WebButtonVariant::Ghost
+            },
             WebButtonSize::Default,
             ButtonState::disabled_if(disabled),
         )
@@ -41,7 +45,7 @@ impl Workspace {
         .into_any_element()
     }
 
-    fn invoke_meeting_action(
+    pub(super) fn invoke_meeting_action(
         &mut self,
         id: String,
         action: MeetingButtonAction,

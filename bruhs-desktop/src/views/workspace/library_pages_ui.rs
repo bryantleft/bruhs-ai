@@ -87,7 +87,7 @@ impl Workspace {
         self.library_pages.select(target, page);
         if matches!(target, LibraryPage::MeetingTasks) {
             if let Some(view) = self.meeting_transcript_view.borrow().as_ref() {
-                view.invalidate_footer();
+                view.invalidate_summary();
             }
         }
         cx.notify();

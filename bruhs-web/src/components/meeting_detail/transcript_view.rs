@@ -33,7 +33,7 @@ pub(super) fn TranscriptContents(
                 {move || empty_label.get()}
             </div>
         }>
-            <div class="space-y-3">
+            <div class="space-y-4">
                 <For each=move || groups.get() key=|group| group.rows.clone()
                     children=move |group| {
                         let speaker = StoredValue::new(group.speaker_id.as_ref().map(ToString::to_string));
@@ -42,7 +42,7 @@ pub(super) fn TranscriptContents(
                             speaker.with_value(|id| speaker_label(speakers, id.as_deref()))
                         }));
                         view! {
-                            <div class="space-y-1">
+                            <div class="space-y-1.5">
                                 <div class="flex items-center">
                                     // Label receipts update the chip alone; the
                                     // transcript text keeps its DOM and selection.
@@ -52,7 +52,7 @@ pub(super) fn TranscriptContents(
                                             text_class ring_class />
                                     }}
                                 </div>
-                                <div class="space-y-1 pl-3">
+                                <div class="space-y-1">
                                     <For each=move || group.rows.get() key=|row| row.clone()
                                         children=move |segment| view! { <TranscriptSegmentLine segment /> } />
                                 </div>
@@ -73,13 +73,13 @@ fn TranscriptSegmentLine(segment: ArcRwSignal<TranscriptSegment>) -> impl IntoVi
         <div id=format!("transcript-segment-{id}") tabindex="-1" data-transcript-segment=id data-testid="meeting-transcript-segment"
             class=move || partial.with(|segment| {
                 if segment.partial {
-                    "flex items-baseline gap-2 text-body-sm text-rambutan-200 leading-snug opacity-50"
+                    "flex scroll-mt-16 items-baseline gap-2 rounded-seed px-2 py-1 text-body text-rambutan-200 leading-relaxed focus:bg-blueberry-500/10 focus:outline-blueberry-400 opacity-50"
                 } else {
-                    "flex items-baseline gap-2 text-body-sm text-rambutan-200 leading-snug"
+                    "flex scroll-mt-16 items-baseline gap-2 rounded-seed px-2 py-1 text-body text-rambutan-200 leading-relaxed focus:bg-blueberry-500/10 focus:outline-blueberry-400"
                 }
             })>
-            <time class="w-10 shrink-0 tabular-nums text-label-sm text-rambutan-400">{let segment=segment.clone(); move || segment.with(TranscriptSegment::time_label)}</time>
-            <span class="min-w-0 break-words">{move || text.with(|segment| segment.text.clone())}</span>
+            <time class="w-14 shrink-0 tabular-nums text-label-sm text-rambutan-400">{let segment=segment.clone(); move || segment.with(TranscriptSegment::time_label)}</time>
+            <span class="min-w-0 [overflow-wrap:anywhere]">{move || text.with(|segment| segment.text.clone())}</span>
             {move || segment.with(|segment| segment.speaker_confidence)
                 .filter(|&confidence| confidence < 0.85)
                 .map(|confidence| view! {
