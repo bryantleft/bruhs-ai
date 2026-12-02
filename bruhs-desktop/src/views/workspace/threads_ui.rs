@@ -402,6 +402,14 @@ impl Workspace {
                 ChatViewEvent::OpenProjectPicker => {
                     this.open_project_picker(&OpenProjectPicker, window, cx);
                 }
+                ChatViewEvent::OpenHeroProjectDropdown(bounds) => {
+                    if this
+                        .active_thread()
+                        .is_some_and(|thread| thread.chat == *chat)
+                    {
+                        this.open_hero_project_dropdown(*bounds, window, cx);
+                    }
+                }
                 ChatViewEvent::ClearProject => {
                     if this
                         .active_thread()

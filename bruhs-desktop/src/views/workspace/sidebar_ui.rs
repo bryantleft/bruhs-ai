@@ -19,7 +19,9 @@ mod card_hover;
 mod drag;
 mod menu_popover;
 mod project_filter;
-pub(super) use project_filter::ProjectFilterMenu;
+pub(super) use project_filter::{
+    project_dropdown_results, project_dropdown_row, project_dropdown_surface, ProjectFilterMenu,
+};
 mod viewport;
 pub(super) use drag::SidebarDrag;
 pub(super) use viewport::SidebarViewport;

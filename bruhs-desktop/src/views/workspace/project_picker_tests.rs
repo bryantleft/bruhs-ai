@@ -207,13 +207,21 @@ fn project_attachment_preserves_conversation_permissions_and_draft(cx: &mut Test
 
 #[gpui::test]
 fn hero_project_actions_keep_the_current_draft(cx: &mut TestAppContext) {
-    cx.update(|cx| {
-        bruhs_ui::init(cx);
-        theme::apply_bruhs_theme(cx);
-        cx.set_global(DesktopState::new().expect("desktop state"));
-    });
-    let (workspace, cx) = cx.add_window_view(Workspace::new);
+    let (workspace, cx, _, _) = super::tests::thread_menu_workspace(cx);
+    let folder = tempfile::Builder::new()
+        .prefix("hero-project-")
+        .tempdir_in(std::env::home_dir().expect("home directory"))
+        .expect("project directory");
+    let path = folder.path().canonicalize().unwrap();
+    let name = path.file_name().unwrap().to_str().unwrap();
     let id = workspace.update_in(cx, |workspace, window, cx| {
+        workspace.remember_project(
+            super::DesktopProjectLocation {
+                name: name.into(),
+                path: path.to_string_lossy().into_owned(),
+            },
+            cx,
+        );
         workspace.new_thread_in_project("Example".into(), "/fixture/example".into(), window, cx);
         let thread = workspace.active_thread().unwrap();
         thread.chat.update(cx, |chat, cx| {
@@ -228,18 +236,19 @@ fn hero_project_actions_keep_the_current_draft(cx: &mut TestAppContext) {
         .expect("project action");
     cx.simulate_click(project.center(), gpui::Modifiers::default());
     cx.run_until_parked();
-    assert!(cx.debug_bounds("desktop-project-picker-dialog").is_some());
+    assert!(cx.debug_bounds("desktop-hero-project-dropdown").is_some());
     cx.simulate_keystrokes("escape");
     cx.run_until_parked();
+    assert!(cx.debug_bounds("desktop-hero-project-dropdown").is_none());
 
     let without = cx
         .debug_bounds("desktop-chat-hero-no-project")
         .expect("no-project action");
     cx.simulate_click(without.center(), gpui::Modifiers::default());
     cx.run_until_parked();
-    assert!(cx
+    let choose = cx
         .debug_bounds("desktop-chat-hero-choose-project")
-        .is_some());
+        .expect("choose-project action");
     assert!(cx.debug_bounds("desktop-chat-hero-no-project").is_none());
     workspace.read_with(cx, |workspace, cx| {
         let thread = workspace.active_thread().unwrap();
@@ -247,5 +256,23 @@ fn hero_project_actions_keep_the_current_draft(cx: &mut TestAppContext) {
         let chat = thread.chat.read(cx);
         assert!(!chat.project_scoped);
         assert_eq!(chat.input_state.read(cx).value().as_str(), "Keep the draft");
+    });
+
+    cx.simulate_click(choose.center(), gpui::Modifiers::default());
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("desktop-hero-project-dropdown").is_some());
+    cx.simulate_input(name);
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("desktop-hero-project-dropdown").is_none());
+    workspace.read_with(cx, |workspace, cx| {
+        let thread = workspace.active_thread().unwrap();
+        assert_eq!(thread.id, id);
+        assert_eq!(thread.project_path, path.to_string_lossy());
+        assert_eq!(thread.project_name, name);
+        let chat = thread.chat.read(cx);
+        assert!(chat.project_scoped);
+        assert_eq!(chat.input_state.read(cx).value().as_str(), "Keep the draft");
+        assert!(workspace.sidebar_project_filter.is_empty());
     });
 }

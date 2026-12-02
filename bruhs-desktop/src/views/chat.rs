@@ -591,8 +591,8 @@ pub enum ChatViewEvent {
     OpenForkSource,
     /// The header's panel-right button (⌘⌥B).
     TogglePanel,
-    /// The hero heading / context strip project buttons.
     OpenProjectPicker,
+    OpenHeroProjectDropdown(Bounds<Pixels>),
     ClearProject,
     /// Open a fresh terminal with the CLI setup command ready to review.
     OpenCliSetupTerminal(AgentProvider, bool),

@@ -515,6 +515,26 @@ pub(crate) fn composer_hero_heading() -> Stateful<Div> {
         .text_color(theme::rambutan_100())
 }
 
+fn hero_project_dropdown_trigger(button: Stateful<Div>, cx: &Context<'_, ChatView>) -> Div {
+    let bounds = std::rc::Rc::new(std::cell::Cell::new(None));
+    let trigger_bounds = bounds.clone();
+    let button = button.flex().items_center().gap_1().child(icon(
+        assets::CHEVRON_DOWN_ICON_PATH,
+        theme::ICON_XS_PX,
+        theme::rambutan_400(),
+    ));
+    div()
+        .min_w_0()
+        .on_children_prepainted(move |children, _, _| {
+            trigger_bounds.set(children.first().copied());
+        })
+        .child(on_press_view(button, cx, move |_, _, cx| {
+            if let Some(bounds) = bounds.get() {
+                cx.emit(ChatViewEvent::OpenHeroProjectDropdown(bounds));
+            }
+        }))
+}
+
 pub(crate) fn composer_surface(focused: bool) -> Stateful<Div> {
     div()
         .id("composer-surface")
@@ -1013,12 +1033,11 @@ impl ChatView {
             .mb_0()
             .when_some(project.clone(), |row, name| {
                 row.child(div().flex_shrink_0().child(CHAT_HERO_PROJECT_PREFIX))
-                    .child(on_press_view(
+                    .child(hero_project_dropdown_trigger(
                         div()
                             .id("chat-hero-project")
                             .debug_selector(|| "desktop-chat-hero-project".to_string())
                             .min_w_0()
-                            .truncate()
                             .border_b_1()
                             .border_color(theme::rambutan_500().opacity(0.6))
                             .hover(|el| el.border_color(theme::rambutan_300()))
@@ -1027,9 +1046,8 @@ impl ChatView {
                             .aria_label(format!("Change project, {name}"))
                             .focus_visible(|el| el.border_color(theme::persimmon_400()))
                             .cursor_pointer()
-                            .child(name),
+                            .child(div().min_w_0().truncate().child(name)),
                         cx,
-                        |_, _, cx| cx.emit(ChatViewEvent::OpenProjectPicker),
                     ))
                     .child(div().flex_shrink_0().child(CHAT_HERO_PROJECT_SUFFIX))
             })
@@ -1040,6 +1058,33 @@ impl ChatView {
         } else {
             ("Choose a project", "desktop-chat-hero-choose-project")
         };
+        let button = div()
+            .id(selector)
+            .debug_selector(move || selector.into())
+            .role(Role::Button)
+            .aria_label(if clear_project {
+                "Start without a project"
+            } else {
+                label
+            })
+            .tab_index(0)
+            .rounded(px(4.))
+            .border_1()
+            .border_color(gpui::transparent_black())
+            .focus_visible(|el| el.border_color(theme::persimmon_400()))
+            .cursor_pointer()
+            .px_2()
+            .py_1()
+            .text_size(px(13.))
+            .text_color(theme::rambutan_400())
+            .hover(|el| el.text_color(theme::rambutan_100()).underline())
+            .child(label);
+        let action = if clear_project {
+            on_press_view(button, cx, |_, _, cx| cx.emit(ChatViewEvent::ClearProject))
+                .into_any_element()
+        } else {
+            hero_project_dropdown_trigger(button, cx).into_any_element()
+        };
         div()
             .mb(px(CHAT_HERO_BOTTOM_MARGIN_PX))
             .flex()
@@ -1047,37 +1092,7 @@ impl ChatView {
             .items_center()
             .gap_1()
             .child(heading)
-            .child(on_press_view(
-                div()
-                    .id(selector)
-                    .debug_selector(move || selector.into())
-                    .role(Role::Button)
-                    .aria_label(if clear_project {
-                        "Start without a project"
-                    } else {
-                        label
-                    })
-                    .tab_index(0)
-                    .rounded(px(4.))
-                    .border_1()
-                    .border_color(gpui::transparent_black())
-                    .focus_visible(|el| el.border_color(theme::persimmon_400()))
-                    .cursor_pointer()
-                    .px_2()
-                    .py_1()
-                    .text_size(px(13.))
-                    .text_color(theme::rambutan_400())
-                    .hover(|el| el.text_color(theme::rambutan_100()).underline())
-                    .child(label),
-                cx,
-                move |_, _, cx| {
-                    cx.emit(if clear_project {
-                        ChatViewEvent::ClearProject
-                    } else {
-                        ChatViewEvent::OpenProjectPicker
-                    });
-                },
-            ))
+            .child(action)
             .into_any_element()
     }
 

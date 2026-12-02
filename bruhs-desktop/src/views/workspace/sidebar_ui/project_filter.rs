@@ -6,6 +6,58 @@ use std::cell::Cell;
 use super::super::project_grouping::Group;
 use bruhs_models::AppView;
 
+pub(in crate::views::workspace) fn project_dropdown_surface(
+    id: &'static str,
+    window: &Window,
+) -> Stateful<Div> {
+    div()
+        .id(id)
+        .occlude()
+        .w(px(264.0))
+        .max_w((window.viewport_size().width - px(16.0)).max(px(0.0)))
+        .p(px(6.0))
+        .rounded(px(SIDEBAR_RADIUS_GRAPE_PX))
+        .bg(theme::longan_900())
+        .border_1()
+        .border_color(theme::ring_modal())
+}
+
+pub(in crate::views::workspace) fn project_dropdown_results(
+    id: &'static str,
+    window: &Window,
+    scroll: &ScrollHandle,
+) -> Stateful<Div> {
+    div()
+        .id(id)
+        .mt_1()
+        .role(Role::ListBox)
+        .aria_label("Projects")
+        .max_h(px(280.0).min(window.viewport_size().height / 2.0))
+        .overflow_y_scroll()
+        .track_scroll(scroll)
+        .vertical_scrollbar(scroll)
+}
+
+pub(in crate::views::workspace) fn project_dropdown_row(
+    index: usize,
+    name: String,
+    highlighted: bool,
+) -> Stateful<Div> {
+    div()
+        .id(("project-dropdown-row", index))
+        .role(Role::ListBoxOption)
+        .aria_label(name)
+        .flex()
+        .items_center()
+        .gap_2()
+        .h(px(32.0))
+        .px_2()
+        .rounded(px(SIDEBAR_RADIUS_GRAPE_PX))
+        .cursor_pointer()
+        .when(highlighted, |el| el.bg(theme::longan_800()))
+        .hover(|el| el.bg(theme::longan_800()))
+}
+
 pub(in crate::views::workspace) struct ProjectFilterMenu {
     input: Entity<InputState>,
     highlighted: usize,
@@ -296,18 +348,8 @@ impl Workspace {
         let empty = rows.is_empty();
         let highlighted = menu.highlighted;
         let scroll = &menu.scroll;
-        let popup = div()
-            .id("sidebar-project-filter-menu")
+        let popup = project_dropdown_surface("sidebar-project-filter-menu", window)
             .debug_selector(|| "desktop-sidebar-project-filter-menu".into())
-            .occlude()
-            .w(px(264.0))
-            .max_w((window.viewport_size().width - px(16.0)).max(px(0.0)))
-            .px(px(6.0))
-            .py(px(6.0))
-            .rounded(px(SIDEBAR_RADIUS_GRAPE_PX))
-            .bg(theme::longan_900())
-            .border_1()
-            .border_color(theme::ring_modal())
             .capture_key_down(cx.listener(Self::sidebar_project_filter_key))
             .on_mouse_down_out(
                 cx.listener(move |this, event: &MouseDownEvent, window, cx| {
@@ -321,15 +363,7 @@ impl Workspace {
             )
             .child(Input::new(&menu.input).aria_label("Search projects"))
             .child(
-                div()
-                    .id("sidebar-project-filter-results")
-                    .mt_1()
-                    .role(Role::ListBox)
-                    .aria_label("Projects")
-                    .max_h(px(280.0).min(window.viewport_size().height / 2.0))
-                    .overflow_y_scroll()
-                    .track_scroll(scroll)
-                    .vertical_scrollbar(scroll)
+                project_dropdown_results("sidebar-project-filter-results", window, scroll)
                     .when(empty, |el| {
                         el.child(div().px_2().py_2().child("No matching projects"))
                     })
@@ -354,23 +388,11 @@ impl Workspace {
                         } else {
                             assets::FOLDER_ICON_PATH
                         };
-                        div()
-                            .id(("sidebar-project-filter-row", index))
+                        project_dropdown_row(index, name.clone(), index == highlighted)
                             .debug_selector(move || {
                                 format!("desktop-sidebar-project-filter-row-{index}")
                             })
-                            .role(Role::ListBoxOption)
                             .aria_selected(selected)
-                            .aria_label(name.clone())
-                            .flex()
-                            .items_center()
-                            .gap_2()
-                            .h(px(32.0))
-                            .px_2()
-                            .rounded(px(SIDEBAR_RADIUS_GRAPE_PX))
-                            .cursor_pointer()
-                            .when(index == highlighted, |el| el.bg(theme::longan_800()))
-                            .hover(|el| el.bg(theme::longan_800()))
                             .child(mark.map_or_else(
                                 || {
                                     icon(icon_path, SIDEBAR_ICON_PX, theme::rambutan_400())

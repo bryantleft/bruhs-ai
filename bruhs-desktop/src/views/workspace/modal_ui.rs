@@ -41,6 +41,7 @@ impl Workspace {
         self.project_picker_task = None;
         self.project_picker_native_task = None;
         self.project_picker_show_sources = false;
+        self.project_picker_search.hero_anchor = None;
         self.project_picker_loading = false;
         self.project_picker_selecting = false;
         self.import_picker.cancel();

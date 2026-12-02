@@ -25,6 +25,7 @@ pub(super) const MAX_RECENT_PROJECTS: usize = 5;
 const WINDOWS_PATHS: bool = cfg!(windows);
 
 pub(super) struct ProjectPickerSearch {
+    pub(super) hero_anchor: Option<Bounds<Pixels>>,
     input: Entity<InputState>,
     selected: usize,
     scroll: ScrollHandle,
@@ -49,6 +50,7 @@ impl ProjectPickerSearch {
         ));
         Self {
             input,
+            hero_anchor: None,
             selected: 0,
             scroll: ScrollHandle::new(),
         }
@@ -62,6 +64,7 @@ impl ProjectPickerSearch {
 
 #[derive(Clone, Copy)]
 enum ProjectPickerSource {
+    Add,
     Current,
     Local,
     Clone,
@@ -70,8 +73,13 @@ enum ProjectPickerSource {
 }
 
 impl ProjectPickerSource {
-    fn render(self) -> Stateful<Div> {
-        let (id, label, icon) = match self {
+    fn presentation(self) -> (&'static str, &'static str, &'static str) {
+        match self {
+            Self::Add => (
+                "desktop-hero-add-project",
+                "Add project",
+                assets::FOLDER_PLUS_ICON_PATH,
+            ),
             Self::Current => (
                 "desktop-thread-current-project",
                 "Current project",
@@ -97,7 +105,11 @@ impl ProjectPickerSource {
                 "New scratch chat",
                 assets::SQUARE_PEN_ICON_PATH,
             ),
-        };
+        }
+    }
+
+    fn render(self) -> Stateful<Div> {
+        let (id, label, icon) = self.presentation();
         projectless_option(id, label, icon)
     }
 }
@@ -606,7 +618,11 @@ impl Workspace {
         if let Some(next) = Self::move_command_selected_index(selected, choices.len(), key) {
             if let Some(choice) = choices.get(next) {
                 self.project_picker_search.selected = next;
-                let headers = 1 + usize::from(choices[0].section() != choice.section());
+                let headers = if self.project_picker_search.hero_anchor.is_some() {
+                    0
+                } else {
+                    1 + usize::from(choices[0].section() != choice.section())
+                };
                 self.project_picker_search
                     .scroll
                     .scroll_to_item(next + headers);
@@ -895,7 +911,16 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        self.open_project_picker_page(None, window, cx);
+        self.open_project_picker_page(None, None, window, cx);
+    }
+
+    pub(super) fn open_hero_project_dropdown(
+        &mut self,
+        anchor: Bounds<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.open_project_picker_page(None, Some(anchor), window, cx);
     }
 
     pub(super) fn open_palette_picker(
@@ -908,7 +933,7 @@ impl Workspace {
             self.palette_mode = PaletteMode::Commands;
             self.reset_command_input(window, cx);
         }
-        self.open_project_picker_page(Some(page), window, cx);
+        self.open_project_picker_page(Some(page), None, window, cx);
     }
 
     fn palette_picker_page(&self) -> Option<PalettePickerPage> {
@@ -921,6 +946,7 @@ impl Workspace {
     fn open_project_picker_page(
         &mut self,
         palette_page: Option<PalettePickerPage>,
+        hero_anchor: Option<Bounds<Pixels>>,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
@@ -952,6 +978,15 @@ impl Workspace {
             thread,
             palette_page,
         });
+        self.project_picker_search.reset_selection();
+        self.project_picker_search
+            .input
+            .update(cx, |field, cx| field.set_value("", window, cx));
+        self.project_picker_search.hero_anchor = hero_anchor;
+        if hero_anchor.is_some() {
+            self.show_project_picker_sources(window, cx);
+            return;
+        }
         if let Some(folder) = self.project_start_folder(cx) {
             self.set_picker_path(
                 path_picker::directory_input(&folder, WINDOWS_PATHS),
@@ -963,10 +998,6 @@ impl Workspace {
             self.set_picker_path("~/", window, cx);
             self.project_picker_path_changed(cx);
         }
-        self.project_picker_search.reset_selection();
-        self.project_picker_search
-            .input
-            .update(cx, |field, cx| field.set_value("", window, cx));
         if palette_page.is_some() {
             self.show_project_picker_sources(window, cx);
         } else {
@@ -991,6 +1022,9 @@ impl Workspace {
                 choices.push(ProjectPickerChoice::Source(Current));
             }
             let sources: &[ProjectPickerSource] = match self.palette_picker_page() {
+                None if self.project_picker_search.hero_anchor.is_some() => {
+                    &[ProjectPickerSource::Add]
+                }
                 Some(PalettePickerPage::AddProject) => &[Local, Clone],
                 Some(PalettePickerPage::Thread) => &[General, Local, Clone, Scratch],
                 _ => &[Local, Clone, General, Scratch],
@@ -1035,6 +1069,9 @@ impl Workspace {
     ) {
         match choice {
             ProjectPickerChoice::Source(source) => match source {
+                ProjectPickerSource::Add => {
+                    self.open_project_picker(&OpenProjectPicker, window, cx)
+                }
                 ProjectPickerSource::Current => self.new_thread(&NewThread, window, cx),
                 ProjectPickerSource::Local => {
                     self.project_picker_show_sources = false;
@@ -1528,11 +1565,141 @@ impl Workspace {
         .into_any_element()
     }
 
+    fn render_hero_project_dropdown(
+        &self,
+        anchor: Bounds<Pixels>,
+        window: &Window,
+        cx: &Context<'_, Self>,
+    ) -> AnyElement {
+        use sidebar_ui::{
+            project_dropdown_results, project_dropdown_row, project_dropdown_surface,
+        };
+        let choices = self.project_picker_choices(cx);
+        let current = self.active_project_path(cx);
+        let selected =
+            Self::clamp_command_selected_index(self.project_picker_search.selected, choices.len());
+        let list = project_dropdown_results(
+            "hero-project-results",
+            window,
+            &self.project_picker_search.scroll,
+        )
+        .when(choices.is_empty(), |el| {
+            el.child(div().px_2().py_2().child("No matching projects"))
+        })
+        .children(choices.into_iter().enumerate().map(|(index, choice)| {
+            let (label, mark, checked) = match &choice {
+                ProjectPickerChoice::Source(source) => {
+                    let (_, label, icon) = source.presentation();
+                    (
+                        label.to_owned(),
+                        project_picker_icon(icon).into_any_element(),
+                        false,
+                    )
+                }
+                ProjectPickerChoice::Group {
+                    label, expanded, ..
+                } => {
+                    let icon = if *expanded {
+                        assets::CHEVRON_DOWN_ICON_PATH
+                    } else {
+                        assets::CHEVRON_RIGHT_ICON_PATH
+                    };
+                    (
+                        label.clone(),
+                        project_picker_icon(icon).into_any_element(),
+                        false,
+                    )
+                }
+                ProjectPickerChoice::Checkout(project) => {
+                    let label = if project.host.is_some() {
+                        format!("{} · {}", project.name, project.environment)
+                    } else {
+                        project.name.clone()
+                    };
+                    let mark = self
+                        .project_mark(&project.scope(), &project.name, cx)
+                        .render(PROJECT_PICKER_ICON_SIZE_PX);
+                    (
+                        label,
+                        mark,
+                        project.host.is_none() && current.as_deref() == Some(&project.path),
+                    )
+                }
+            };
+            let row = project_dropdown_row(index, label.clone(), index == selected)
+                .aria_selected(checked)
+                .child(mark)
+                .child(div().flex_1().min_w_0().truncate().child(label))
+                .when(checked, |el| {
+                    el.child(project_picker_icon(assets::CHECK_ICON_PATH))
+                });
+            let row = if let ProjectPickerChoice::Checkout(project) = &choice {
+                let path = project.path.clone();
+                row.tooltip(move |window, cx| Tooltip::new(path.clone()).build(window, cx))
+            } else {
+                row
+            };
+            on_press_view(row, cx, move |this, window, cx| {
+                this.choose_project_picker_option(&choice, window, cx)
+            })
+        }));
+        let popup = project_dropdown_surface("desktop-hero-project-dropdown", window)
+            .debug_selector(|| "desktop-hero-project-dropdown".into())
+            .track_focus(&self.modal_start_focus_handle)
+            .capture_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                if matches!(event.keystroke.key.as_str(), "escape" | "tab")
+                    && !this.project_picker_search.input.read(cx).is_composing()
+                {
+                    this.close_overlays(&CloseOverlays, window, cx);
+                    window.prevent_default();
+                    cx.stop_propagation();
+                }
+            }))
+            .child(
+                Input::new(&self.project_picker_search.input)
+                    .aria_label(PROJECT_PICKER_SEARCH_LABEL),
+            )
+            .when_some(self.project_picker_error.clone(), |el, error| {
+                el.child(
+                    div()
+                        .px_2()
+                        .py_1()
+                        .text_color(theme::lychee_400())
+                        .child(error),
+                )
+            })
+            .child(list);
+        div()
+            .absolute()
+            .size_full()
+            .child(
+                div()
+                    .id("hero-project-dropdown-backdrop")
+                    .absolute()
+                    .size_full()
+                    .occlude()
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.close_overlays(&CloseOverlays, window, cx)
+                    })),
+            )
+            .child(
+                anchored()
+                    .attach(anchor, Anchor::BottomLeft)
+                    .offset(point(px(0.), px(4.)))
+                    .snap_to_window_with_margin(px(8.))
+                    .child(popup),
+            )
+            .into_any_element()
+    }
+
     pub(super) fn render_project_picker(
         &self,
         window: &Window,
         cx: &Context<'_, Self>,
     ) -> AnyElement {
+        if let Some(anchor) = self.project_picker_search.hero_anchor {
+            return self.render_hero_project_dropdown(anchor, window, cx);
+        }
         let content = if self.project_picker_show_sources {
             self.render_project_picker_sources(window, cx)
                 .into_any_element()
