@@ -56,8 +56,7 @@ pub fn dialog_card(
 
 /// Native blur mask for a card with the shared dialog radius.
 pub fn dialog_blur(blur: &BlurScrimHandle) -> impl IntoElement {
-    let radius = px(DIALOG_RADIUS_PX);
-    blur.backdrop(radius, radius)
+    blur.backdrop(px(DIALOG_RADIUS_PX))
 }
 
 /// Modal card shell with `role="dialog"` (or `AlertDialog`), modal tone, and `tab_group()`.

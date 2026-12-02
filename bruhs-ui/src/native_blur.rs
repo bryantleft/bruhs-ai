@@ -11,16 +11,9 @@
 //! `bg-longan-950/70`, rgb(23, 20, 18), the least tinted material still
 //! lands at rgb(33, 34, 31). A bare Gaussian adds no colour of its own.
 //!
-//! Two consequences shape the design:
-//!
-//! * Native subviews sit **above** gpui's Metal layer, so a pane covering the
-//!   whole scrim would blur the dialog too. The scrim is therefore four panes
-//!   laid out in the ring *around* the dialog, leaving the dialog crisp.
-//!   For rounded dialogs the panes extend around the curves, using a mask
-//!   to keep the blur off the dialog and its border.
-//! * The scrim is click-to-dismiss, and a plain `NSView` would swallow those
-//!   clicks. The panes are a subclass whose `hitTest:` returns null, so the
-//!   mouse passes through to gpui.
+//! A single click-through view filters the whole window. Its even-odd mask
+//! leaves the dialog and its border clear. Separate filter surfaces have
+//! visible sampling edges, even when their frames meet exactly.
 //!
 //! Callers see [`BlurScrimHandle`]: hide it when no blurred dialog is open, then
 //! hang `BlurScrimHandle::backdrop` inside each dialog. The backdrop is a
@@ -78,93 +71,22 @@ impl Rect {
         )
     }
 
-    fn right(self) -> f32 {
-        self.x + self.width
-    }
-
+    #[cfg(target_os = "macos")]
     fn bottom(self) -> f32 {
         self.y + self.height
     }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct PaneLayout {
-    frame: Rect,
-    sample: Rect,
-    cutout: Option<(Rect, f32)>,
+struct BackdropLayout {
+    viewport: Rect,
+    opening: Rect,
+    radius: f32,
 }
 
-/// The panes that blur `overlay` without touching `dialog` or its border.
-fn panes(overlay: Rect, dialog: Rect, top_radius: f32, bottom_radius: f32) -> [PaneLayout; 4] {
-    let dialog = dialog.inflate(DIALOG_BORDER_PX);
-    let max_radius = dialog.width.min(dialog.height) / 2.0;
-    let top_radius = top_radius.min(max_radius);
-    let bottom_radius = bottom_radius.min(max_radius);
-    let mut panes = ring(overlay, dialog).map(|frame| PaneLayout {
-        frame,
-        sample: frame,
-        cutout: None,
-    });
-    let [top, bottom, left, right] = &mut panes;
-    // Continue the side blur into the corners of a floating card. Leave the
-    // full-width top and bottom strips in place to avoid a seam beside it.
-    if top_radius > 0.0
-        && top_radius == bottom_radius
-        && left.sample.width > 0.0
-        && right.sample.width > 0.0
-        && left.sample.height > 0.0
-    {
-        left.frame.width = (dialog.x + top_radius).min(overlay.right()) - left.frame.x;
-        right.frame.x = (dialog.right() - top_radius).max(overlay.x);
-        right.frame.width = overlay.right() - right.frame.x;
-        left.cutout = Some((dialog, top_radius));
-        right.cutout = left.cutout;
-        return panes;
-    }
-    // A full-width sheet has no side area to sample.
-    if top_radius > 0.0 && top.sample.height > 0.0 {
-        top.frame.height = (dialog.y + top_radius).min(overlay.bottom()) - top.frame.y;
-        top.cutout = Some((dialog, top_radius));
-    }
-    if bottom_radius > 0.0 && bottom.sample.height > 0.0 {
-        bottom.frame.y = (dialog.bottom() - bottom_radius).max(overlay.y);
-        bottom.frame.height = overlay.bottom() - bottom.frame.y;
-        bottom.cutout = Some((dialog, bottom_radius));
-    }
-    // The extended panes cover the entire width at each end of the dialog.
-    // Keep the side panes between them so their filters never overlap.
-    for side in [left, right] {
-        side.frame.y = top.frame.bottom();
-        side.frame.height = (bottom.frame.y - side.frame.y).max(0.0);
-    }
-    panes
-}
-
-/// `overlay` minus `dialog`, as four rectangles: the strips above and below
-/// the dialog run the overlay's full width; the side strips fill what is left
-/// beside it. A dialog reaching past an edge simply shrinks the strips there.
-fn ring(overlay: Rect, dialog: Rect) -> [Rect; 4] {
-    let clamp_y = |v: f32| v.clamp(overlay.y, overlay.bottom());
-    let clamp_x = |v: f32| v.clamp(overlay.x, overlay.right());
-    let top = clamp_y(dialog.y);
-    let bottom = clamp_y(dialog.bottom());
-    let left = clamp_x(dialog.x);
-    let right = clamp_x(dialog.right());
-    [
-        // Above the dialog.
-        Rect::new(overlay.x, overlay.y, overlay.width, top - overlay.y),
-        // Below it.
-        Rect::new(overlay.x, bottom, overlay.width, overlay.bottom() - bottom),
-        // Left of it.
-        Rect::new(overlay.x, top, left - overlay.x, bottom - top),
-        // Right of it.
-        Rect::new(right, top, overlay.right() - right, bottom - top),
-    ]
-}
-
-/// The blur panes for one window, created the first time a dialog opens.
+/// The blur surface for one window, created the first time a dialog opens.
 ///
-/// Cloning shares the panes, so the handle can be stored once on the view and
+/// Cloning shares the surface, so the handle can be stored once on the view and
 /// captured by each frame's probe closure.
 #[derive(Clone, Default)]
 pub struct BlurScrimHandle {
@@ -184,7 +106,7 @@ enum State {
 
 impl BlurScrimHandle {
     /// Blur the window everywhere except `dialog`.
-    fn show(&self, window: &mut Window, dialog: Bounds<Pixels>, top: Pixels, bottom: Pixels) {
+    fn show(&self, window: &mut Window, dialog: Bounds<Pixels>, radius: Pixels) {
         if self.suppressed.get() {
             return;
         }
@@ -209,13 +131,12 @@ impl BlurScrimHandle {
             f32::from(viewport.width),
             f32::from(viewport.height),
         );
-        let layout = panes(
-            overlay,
-            Rect::from_bounds(dialog),
-            f32::from(top),
-            f32::from(bottom),
-        );
-        if let Err(err) = scrim.show(layout, overlay.height) {
+        let layout = BackdropLayout {
+            viewport: overlay,
+            opening: Rect::from_bounds(dialog).inflate(DIALOG_BORDER_PX),
+            radius: f32::from(radius),
+        };
+        if let Err(err) = scrim.show(layout) {
             tracing::warn!("no backdrop blur: {err}");
             *state = State::Unavailable;
         }
@@ -239,10 +160,10 @@ impl BlurScrimHandle {
 
     /// An element that draws nothing and blurs the window behind everything
     /// except itself. Add it as a child of a dialog and it fills that dialog.
-    pub(crate) fn backdrop(&self, top: Pixels, bottom: Pixels) -> impl IntoElement {
+    pub(crate) fn backdrop(&self, radius: Pixels) -> impl IntoElement {
         let handle = self.clone();
         canvas(
-            move |bounds, window, _cx| handle.show(window, bounds, top, bottom),
+            move |bounds, window, _cx| handle.show(window, bounds, radius),
             |_bounds, _, _, _| {},
         )
         .absolute()
@@ -261,7 +182,7 @@ impl BlurScrimHandle {
                 if let Some(dialog) = dialog {
                     let clear = dialog.union(&bounds);
                     if clear != dialog {
-                        handle.show(window, clear, Pixels::ZERO, Pixels::ZERO);
+                        handle.show(window, clear, Pixels::ZERO);
                     }
                 }
             },
@@ -284,7 +205,7 @@ impl BlurScrimHandle {
 
 #[cfg(target_os = "macos")]
 mod platform {
-    use super::{PaneLayout, Rect, BACKDROP_BLUR_RADIUS};
+    use super::{BackdropLayout, Rect, BACKDROP_BLUR_RADIUS};
     use objc2::rc::Retained;
     use objc2::runtime::{AnyClass, AnyObject};
     use objc2::{define_class, msg_send, MainThreadMarker, MainThreadOnly};
@@ -420,15 +341,8 @@ mod platform {
         }
     }
 
-    /// The backdrop filter chain for a pane occupying `frame` of the window.
-    ///
-    /// Core Image hands the pane the backdrop of the whole window, in the
-    /// window's own coordinates, rather than the slice behind the pane — so a
-    /// bare blur drags the dialog's lit surface out across the scrim as a
-    /// glow. `CICrop` cuts the input back to the pane. `CIAffineClamp` then
-    /// stretches the pane's own edge pixels out forever, which is what stops
-    /// the blur from sampling the transparency beyond the crop and darkening
-    /// every edge. Only then does it blur.
+    /// Sample the entire window and clamp at its outer edges before blurring.
+    /// The layer mask excludes the dialog when Core Animation composites it.
     fn backdrop_filters(frame: NSRect) -> Result<Retained<NSArray<AnyObject>>, String> {
         let crop = CiFilter::crop(frame)?;
         let clamp = CiFilter::affine_clamp()?;
@@ -447,48 +361,33 @@ mod platform {
         )
     }
 
-    fn rounded_cutout(frame: Rect, dialog: Rect, radius: f32) -> Retained<CAShapeLayer> {
-        let bounds = NSRect::new(
-            NSPoint::ZERO,
-            NSSize::new(f64::from(frame.width), f64::from(frame.height)),
-        );
-        let opening = appkit_rect(
-            Rect::new(
-                dialog.x - frame.x,
-                dialog.y - frame.y,
-                dialog.width,
-                dialog.height,
-            ),
-            frame.height,
-        );
+    // The backdrop already contains the painted card. Fade out the filter
+    // before its Gaussian kernel can carry card pixels into the dark scrim.
+    const MASK_CLEARANCE: f32 = 2.5 * BACKDROP_BLUR_RADIUS as f32;
+    const MASK_FEATHER: f64 = 3.0;
+
+    fn set_mask_path(mask: &CAShapeLayer, layout: BackdropLayout) {
+        let height = layout.viewport.height;
+        // Extend the fill beyond the viewport so the feather leaves window edges opaque.
+        let outer = appkit_rect(layout.viewport.inflate(MASK_CLEARANCE), height);
+        let opening = appkit_rect(layout.opening.inflate(MASK_CLEARANCE), height);
+        let radius = f64::from(layout.radius + MASK_CLEARANCE);
         let path = CGMutablePath::new();
-        // SAFETY: The null transforms leave both rectangles in pane coordinates.
-        // The new path is complete when it is assigned to the shape layer.
+        // SAFETY: Both subpaths are in the layer's local coordinates.
         unsafe {
-            CGMutablePath::add_rect(Some(&path), std::ptr::null(), bounds);
-            CGMutablePath::add_rounded_rect(
-                Some(&path),
-                std::ptr::null(),
-                opening,
-                f64::from(radius),
-                f64::from(radius),
-            );
+            CGMutablePath::add_rect(Some(&path), std::ptr::null(), outer);
+            CGMutablePath::add_rounded_rect(Some(&path), std::ptr::null(), opening, radius, radius);
         }
-        let mask = CAShapeLayer::new();
-        mask.setFrame(bounds);
-        // SAFETY: QuartzCore provides the global even-odd fill rule.
-        mask.setFillRule(unsafe { kCAFillRuleEvenOdd });
         mask.setPath(Some(&path));
-        mask
     }
 
     /// Run `changes` in a Core Animation transaction and push it out.
     ///
     /// gpui draws with Metal and never commits an AppKit layer tree of its
-    /// own, so a pane's new frame and filters would otherwise sit unapplied
+    /// own, so the new frame and filters would otherwise sit unapplied
     /// until something else — the user moving the mouse, say — happened to
     /// drive a display cycle, and a dialog would open unblurred. Actions are
-    /// off because these panes should appear with the dialog, not fade in.
+    /// disabled so the backdrop appears with the dialog.
     fn transaction<T>(changes: impl FnOnce() -> T) -> T {
         let class = AnyClass::get(c"CATransaction");
         if let Some(class) = class {
@@ -512,90 +411,12 @@ mod platform {
         result
     }
 
-    /// One blur pane parented to the gpui window's content view.
-    struct BlurPane {
+    /// A click-through blur surface parented to the GPUI window's content view.
+    pub(super) struct BlurScrim {
         view: Retained<BlurPaneView>,
         layer: Retained<CALayer>,
-        /// What the pane was last placed at, to skip rebuilding its filters
-        /// on the frames that did not move it. The window's height is part of
-        /// it because that is what the flip to AppKit's coordinates uses: a
-        /// window resized only vertically leaves the gpui rectangle alone and
-        /// still moves the pane.
-        placed: Option<(PaneLayout, f32)>,
-    }
-
-    impl BlurPane {
-        fn new(parent: &NSView, mtm: MainThreadMarker) -> Result<Self, String> {
-            // SAFETY: `-[NSView init]` on a freshly allocated `BlurPaneView`
-            // (an NSView subclass with no extra ivars), on the main thread
-            // as `mtm` proves.
-            let view: Retained<BlurPaneView> = unsafe { msg_send![BlurPaneView::alloc(mtm), init] };
-            view.setWantsLayer(true);
-            // SAFETY: the view is layer-backed as of the line above, so it
-            // has a layer.
-            let layer: Option<Retained<CALayer>> = unsafe { msg_send![&*view, layer] };
-            let layer = layer.ok_or("layer-backed view without a layer")?;
-            // Without this the blur bleeds past the pane's edges.
-            layer.setMasksToBounds(true);
-            view.setHidden(true);
-            parent.addSubview(&view);
-            Ok(Self {
-                view,
-                layer,
-                placed: None,
-            })
-        }
-
-        /// `frame` is in gpui's coordinate space (origin top-left); AppKit's
-        /// content view is bottom-left, so y is flipped against its height.
-        fn show(&mut self, layout: PaneLayout, parent_height: f32) -> Result<(), String> {
-            if self.placed != Some((layout, parent_height)) {
-                self.view.setFrame(appkit_rect(layout.frame, parent_height));
-                let mask = layout
-                    .cutout
-                    .map(|(dialog, radius)| rounded_cutout(layout.frame, dialog, radius));
-                // SAFETY: The mask is a new standalone layer without a superlayer.
-                unsafe { self.layer.setMask(mask.as_deref().map(|mask| &**mask)) };
-                // Core Animation copies the filters as they are assigned, so
-                // a moved pane needs a chain cropped to its sample area.
-                // Extended panes sample only outside the dialog's rectangle.
-                let filters = backdrop_filters(appkit_rect(layout.sample, parent_height))?;
-                // SAFETY: `backgroundFilters` is Core Animation's backdrop
-                // filter — the same thing CSS calls `backdrop-filter` — and
-                // takes an array of CIFilters.
-                unsafe { msg_send![&*self.layer, setBackgroundFilters: &*filters] }
-                self.placed = Some((layout, parent_height));
-            }
-            // Hiding an NSView alone can leave its backdrop filter composited
-            // over Metal content after the dialog closes.
-            // SAFETY: `hidden` is a BOOL property of every CALayer; main thread.
-            unsafe { msg_send![&*self.layer, setHidden: false] }
-            self.view.setHidden(false);
-            Ok(())
-        }
-
-        fn hide(&mut self) {
-            self.view.setHidden(true);
-            // SAFETY: CALayer hidden/backgroundFilters are BOOL/NSArray
-            // properties; clearing the filter removes the compositor effect.
-            unsafe {
-                let _: () = msg_send![&*self.layer, setHidden: true];
-                let _: () = msg_send![&*self.layer, setBackgroundFilters: Option::<&NSArray<AnyObject>>::None];
-            }
-            self.placed = None;
-        }
-    }
-
-    impl Drop for BlurPane {
-        fn drop(&mut self) {
-            self.view.removeFromSuperview();
-        }
-    }
-
-    /// The four panes forming the ring around a modal dialog.
-    pub(super) struct BlurScrim {
-        panes: [BlurPane; 4],
-        shown: bool,
+        mask: Retained<CAShapeLayer>,
+        placed: Option<BackdropLayout>,
     }
 
     impl BlurScrim {
@@ -614,50 +435,111 @@ mod platform {
             let parent: Retained<NSView> =
                 unsafe { Retained::retain(appkit.ns_view.as_ptr().cast()) }
                     .ok_or("null NSView from gpui")?;
-            let panes = [
-                BlurPane::new(&parent, mtm)?,
-                BlurPane::new(&parent, mtm)?,
-                BlurPane::new(&parent, mtm)?,
-                BlurPane::new(&parent, mtm)?,
-            ];
+            // SAFETY: BlurPaneView is an NSView subclass without extra ivars.
+            // The marker restricts its allocation and initialization to the main thread.
+            let view: Retained<BlurPaneView> = unsafe { msg_send![BlurPaneView::alloc(mtm), init] };
+            view.setWantsLayer(true);
+            let layer = view.layer().ok_or("layer-backed view without a layer")?;
+            layer.setMasksToBounds(true);
+            let mask = CAShapeLayer::new();
+            let feather = CiFilter::gaussian_blur(MASK_FEATHER)?;
+            let filters = NSArray::from_retained_slice(&[feather.object]);
+            // SAFETY: The mask is an unparented layer and the filter is a CIFilter.
+            unsafe {
+                mask.setFillRule(kCAFillRuleEvenOdd);
+                mask.setFilters(Some(&filters));
+                layer.setMask(Some(&mask));
+            }
+            view.setHidden(true);
+            parent.addSubview(&view);
             Ok(Self {
-                panes,
-                shown: false,
+                view,
+                layer,
+                mask,
+                placed: None,
             })
         }
 
-        pub(super) fn show(
-            &mut self,
-            ring: [PaneLayout; 4],
-            parent_height: f32,
-        ) -> Result<(), String> {
-            let panes = &mut self.panes;
+        pub(super) fn show(&mut self, layout: BackdropLayout) -> Result<(), String> {
+            if self.placed == Some(layout) {
+                return Ok(());
+            }
             transaction(|| -> Result<(), String> {
-                for (pane, frame) in panes.iter_mut().zip(ring) {
-                    pane.show(frame, parent_height)?;
+                if self
+                    .placed
+                    .is_none_or(|old| old.viewport != layout.viewport)
+                {
+                    let frame = appkit_rect(layout.viewport, layout.viewport.height);
+                    self.view.setFrame(frame);
+                    self.mask.setFrame(frame);
+                    let filters = backdrop_filters(frame)?;
+                    // SAFETY: CALayer.backgroundFilters accepts an array of CIFilters.
+                    unsafe { msg_send![&*self.layer, setBackgroundFilters: &*filters] }
                 }
+                set_mask_path(&self.mask, layout);
+                self.layer.setHidden(false);
+                self.view.setHidden(false);
+                self.placed = Some(layout);
                 Ok(())
-            })?;
-            self.shown = true;
-            Ok(())
+            })
         }
 
         pub(super) fn hide(&mut self) {
-            if self.shown {
+            if self.placed.take().is_some() {
                 transaction(|| {
-                    for pane in &mut self.panes {
-                        pane.hide();
+                    self.view.setHidden(true);
+                    self.layer.setHidden(true);
+                    // SAFETY: Clearing the optional filter array removes the effect from
+                    // the Metal content even before AppKit processes the hidden view.
+                    unsafe {
+                        let _: () = msg_send![&*self.layer, setBackgroundFilters: Option::<&NSArray<AnyObject>>::None];
                     }
                 });
-                self.shown = false;
             }
+        }
+    }
+
+    impl Drop for BlurScrim {
+        fn drop(&mut self) {
+            self.view.removeFromSuperview();
         }
     }
 
     #[cfg(test)]
     mod tests {
-        use super::{backdrop_filters, FilterKind};
+        use super::{
+            backdrop_filters, set_mask_path, BackdropLayout, CAShapeLayer, FilterKind, Rect,
+        };
+        use objc2_core_graphics::CGPath;
         use objc2_foundation::{NSPoint, NSRect, NSSize};
+
+        #[test]
+        fn blur_is_continuous_beside_the_dialog_and_excludes_its_border() {
+            let layout = BackdropLayout {
+                viewport: Rect::new(0.0, 0.0, 1000.0, 800.0),
+                opening: Rect::new(300.0, 100.0, 400.0, 200.0),
+                radius: 14.0,
+            };
+            let mask = CAShapeLayer::new();
+            set_mask_path(&mask, layout);
+            let path = mask.path().expect("dialog mask path");
+            let blurred = |x, y| {
+                // SAFETY: Use the same even-odd rule and untransformed path as the shape layer.
+                unsafe {
+                    CGPath::contains_point(
+                        Some(&path),
+                        std::ptr::null(),
+                        NSPoint::new(x, 800.0 - y),
+                        true,
+                    )
+                }
+            };
+            for y in [99.0, 100.0, 101.0, 299.0, 300.0, 301.0] {
+                assert!(blurred(50.0, y) && blurred(950.0, y));
+                assert!(!blurred(500.0, y));
+            }
+            assert!(blurred(500.0, 80.0) && blurred(500.0, 320.0));
+        }
 
         #[test]
         fn each_filter_sets_only_its_documented_input() {
@@ -678,7 +560,7 @@ mod platform {
 /// Elsewhere the dialogs simply have no backdrop blur.
 #[cfg(not(target_os = "macos"))]
 mod platform {
-    use super::PaneLayout;
+    use super::BackdropLayout;
 
     pub(super) struct BlurScrim;
 
@@ -687,98 +569,10 @@ mod platform {
             Err("backdrop blur is implemented for macOS only".to_string())
         }
 
-        pub(super) fn show(
-            &mut self,
-            _ring: [PaneLayout; 4],
-            _parent_height: f32,
-        ) -> Result<(), String> {
+        pub(super) fn show(&mut self, _layout: BackdropLayout) -> Result<(), String> {
             Ok(())
         }
 
         pub(super) fn hide(&mut self) {}
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{panes, ring, Rect, DIALOG_BORDER_PX};
-
-    #[test]
-    fn the_ring_tiles_the_overlay_around_the_dialog() {
-        let overlay = Rect::new(0.0, 0.0, 1000.0, 800.0);
-        let dialog = Rect::new(300.0, 100.0, 400.0, 200.0);
-        let [top, bottom, left, right] = ring(overlay, dialog);
-        assert_eq!(top, Rect::new(0.0, 0.0, 1000.0, 100.0));
-        assert_eq!(bottom, Rect::new(0.0, 300.0, 1000.0, 500.0));
-        assert_eq!(left, Rect::new(0.0, 100.0, 300.0, 200.0));
-        assert_eq!(right, Rect::new(700.0, 100.0, 300.0, 200.0));
-        // No pane covers the dialog, and together they cover everything else.
-        let covered: f32 = [top, bottom, left, right]
-            .iter()
-            .map(|r| r.width * r.height)
-            .sum();
-        assert_eq!(covered + dialog.width * dialog.height, 1000.0 * 800.0);
-    }
-
-    #[test]
-    fn a_dialog_overflowing_the_overlay_shrinks_the_strips_beside_it() {
-        let overlay = Rect::new(0.0, 0.0, 500.0, 400.0);
-        // Taller than the overlay and hanging off the right edge.
-        let dialog = Rect::new(400.0, -50.0, 300.0, 600.0);
-        let panes = ring(overlay, dialog);
-        for r in panes {
-            assert!(r.width >= 0.0 && r.height >= 0.0, "negative pane {r:?}");
-            assert!(
-                r.x >= overlay.x && r.y >= overlay.y,
-                "pane escapes the overlay: {r:?}"
-            );
-            assert!(
-                r.right() <= overlay.right() && r.bottom() <= overlay.bottom(),
-                "pane escapes the overlay: {r:?}"
-            );
-        }
-        // Only the strip left of the dialog survives.
-        assert_eq!(panes[2], Rect::new(0.0, 0.0, 400.0, 400.0));
-    }
-
-    /// gpui measures the dialog inside its border, so blurring right up to
-    /// what it reports would smear the border away.
-    #[test]
-    fn the_panes_clear_the_dialog_border_too() {
-        let overlay = Rect::new(0.0, 0.0, 1000.0, 800.0);
-        let dialog = Rect::new(300.0, 100.0, 400.0, 200.0);
-        let [top, bottom, left, right] = panes(overlay, dialog, 0.0, 0.0).map(|pane| pane.frame);
-        assert_eq!(top.bottom(), dialog.y - DIALOG_BORDER_PX);
-        assert_eq!(bottom.y, dialog.bottom() + DIALOG_BORDER_PX);
-        assert_eq!(left.right(), dialog.x - DIALOG_BORDER_PX);
-        assert_eq!(right.x, dialog.right() + DIALOG_BORDER_PX);
-    }
-
-    #[test]
-    fn rounded_panes_extend_into_the_corners_and_sample_outside_the_dialog() {
-        let overlay = Rect::new(0.0, 0.0, 1000.0, 800.0);
-        let dialog = Rect::new(300.0, 100.0, 400.0, 200.0);
-        let [top, bottom, left, right] = panes(overlay, dialog, 14.0, 14.0);
-        let outer = dialog.inflate(DIALOG_BORDER_PX);
-        assert_eq!(top.cutout, None);
-        assert_eq!(bottom.cutout, None);
-        assert_eq!(left.cutout, Some((outer, 14.0)));
-        assert_eq!(right.cutout, left.cutout);
-        assert_eq!(left.frame.right(), outer.x + 14.0);
-        assert_eq!(right.frame.x, outer.right() - 14.0);
-        assert_eq!(left.sample.right(), outer.x);
-        assert_eq!(right.sample.x, outer.right());
-    }
-
-    #[test]
-    fn top_rounded_sheet_blurs_its_corners_even_without_side_gaps() {
-        let overlay = Rect::new(0.0, 0.0, 500.0, 400.0);
-        let dialog = Rect::new(1.0, 151.0, 498.0, 248.0);
-        let [top, bottom, left, right] = panes(overlay, dialog, 16.0, 0.0);
-        assert_eq!(top.frame, Rect::new(0.0, 0.0, 500.0, 166.0));
-        assert_eq!(top.cutout, Some((dialog.inflate(DIALOG_BORDER_PX), 16.0)));
-        assert_eq!(bottom.frame.height, 0.0);
-        assert_eq!(left.frame.width, 0.0);
-        assert_eq!(right.frame.width, 0.0);
     }
 }
