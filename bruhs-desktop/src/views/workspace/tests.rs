@@ -4488,9 +4488,7 @@ fn desktop_sidebar_footer_single_row_dock_and_apps_popover(cx: &mut gpui::TestAp
     );
     assert_eq!(trigger.top(), usage.top());
     assert_eq!(trigger.top(), settings.top());
-    if let Some(check) = cx.debug_bounds("desktop-sidebar-check-updates") {
-        assert_eq!(trigger.top(), check.top());
-    }
+    assert_no_rendered_bounds(cx, "desktop-sidebar-check-updates");
     assert!(
         f32::from(footer.size.height) <= 52.0,
         "footer should remain a single compact row, got {}px",
@@ -8015,8 +8013,6 @@ fn desktop_update_pills_dialog_and_settings_should_match_web(cx: &mut gpui::Test
         });
     };
     cx.run_until_parked();
-    // The footer check stays available until there is an actionable update.
-    assert_rendered_bounds(cx, "desktop-sidebar-check-updates");
     assert_no_rendered_bounds(cx, "desktop-sidebar-update");
     seed(
         cx,
@@ -8024,7 +8020,7 @@ fn desktop_update_pills_dialog_and_settings_should_match_web(cx: &mut gpui::Test
     );
     assert_no_rendered_bounds(cx, "desktop-sidebar-update");
 
-    assert_rendered_bounds(cx, "desktop-sidebar-check-updates");
+    assert_no_rendered_bounds(cx, "desktop-sidebar-check-updates");
 
     // Updating Codex requires confirmation.
     seed(
@@ -8241,7 +8237,7 @@ fn desktop_update_pills_dialog_and_settings_should_match_web(cx: &mut gpui::Test
 }
 
 #[gpui::test]
-fn desktop_sidebar_checks_for_updates_with_automatic_checks_off(cx: &mut gpui::TestAppContext) {
+fn desktop_settings_checks_for_updates_with_automatic_checks_off(cx: &mut gpui::TestAppContext) {
     let (workspace, cx, _, _) = thread_menu_workspace(cx);
     let updates = workspace.read_with(cx, |ws, _| ws.updates.clone());
     updates.update(cx, |u, _| {
@@ -8250,21 +8246,16 @@ fn desktop_sidebar_checks_for_updates_with_automatic_checks_off(cx: &mut gpui::T
         u.start_error = Some("Previous check".into());
     });
     cx.run_until_parked();
-    // The footer is one row (cb6d21bf): the check button sits just before
-    // Settings, the same size and on the same line.
-    let button = rendered_bounds(cx, "desktop-sidebar-check-updates");
-    let settings = rendered_bounds(cx, "desktop-sidebar-nav-settings");
-    assert_eq!(button.size, settings.size);
-    assert_eq!(button.top(), settings.top());
-    assert!(button.right() <= settings.left());
-    assert!(settings.left() - button.right() <= px(4.));
-    click_debug_selector(cx, "desktop-sidebar-check-updates");
+    assert_no_rendered_bounds(cx, "desktop-sidebar-check-updates");
+    click_debug_selector(cx, "desktop-sidebar-nav-settings");
+    click_debug_selector(cx, "desktop-settings-nav-updates");
+    click_debug_selector(cx, "desktop-settings-updates-check-now");
     updates.read_with(cx, |u, _| {
         assert!(!u.enabled);
         assert!(u.start_error.is_none());
         assert!(u.checking || u.report.as_ref().is_some_and(|report| report.online));
     });
-    workspace.read_with(cx, |ws, _| assert!(ws.overlay.is_none()));
+    workspace.read_with(cx, |ws, _| assert!(ws.settings_visible()));
 }
 
 #[gpui::test]

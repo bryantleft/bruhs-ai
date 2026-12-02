@@ -740,8 +740,6 @@ impl Workspace {
         cx: &Context<'_, Self>,
     ) -> Div {
         let theme = cx.theme();
-        let update_pill = self.render_sidebar_update_button(cx);
-        let show_check = update_pill.is_none();
         let inner = div()
             .flex_1()
             .min_h_0()
@@ -769,8 +767,8 @@ impl Workspace {
                 cx,
             ))
             .child(self.render_sidebar_undo(cx))
-            .children(update_pill)
-            .child(self.render_sidebar_footer(show_check, cx));
+            .children(self.render_sidebar_update_button(cx))
+            .child(self.render_sidebar_footer(cx));
         div()
             .w_full()
             .h_full()
@@ -2494,10 +2492,8 @@ impl Workspace {
             .into_any_element()
     }
 
-    /// Single-row sidebar footer dock: labeled `Apps` view-switcher popover on
-    /// the left, compact `Usage`, optional update-check, and `Settings` on the
-    /// right.
-    fn render_sidebar_footer(&self, show_check: bool, cx: &Context<'_, Self>) -> AnyElement {
+    /// The Apps switcher sits on the left and Usage and Settings sit on the right.
+    fn render_sidebar_footer(&self, cx: &Context<'_, Self>) -> AnyElement {
         let unread = self.reactive_automations.read(cx).unread_count();
         let active_app = (!self.settings_visible())
             .then(|| {
@@ -2712,7 +2708,6 @@ impl Workspace {
             .gap(px(2.0))
             .flex_shrink_0()
             .child(usage)
-            .when(show_check, |el| el.child(self.sidebar_check_button(cx)))
             .child(settings);
 
         div()

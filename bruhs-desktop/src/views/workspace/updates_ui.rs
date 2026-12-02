@@ -702,57 +702,6 @@ impl Workspace {
         self.set_settings_section(SettingsSection::Updates, cx);
     }
 
-    pub(super) fn sidebar_check_button(&self, cx: &Context<'_, Self>) -> AnyElement {
-        let checking = self.updates.read(cx).checking;
-        let label = self.ui_language().text(if checking {
-            "Checking for updates…"
-        } else {
-            "Check for updates"
-        });
-        let button = div()
-            .id("desktop-sidebar-check-updates")
-            .debug_selector(|| "desktop-sidebar-check-updates".into())
-            .size(px(theme::CONTROL_PX))
-            .flex_shrink_0()
-            .rounded_full()
-            .flex()
-            .items_center()
-            .justify_center()
-            .track_focus(&self.modal_focus.restart_sidebar)
-            .tab_index(0)
-            .role(if checking { Role::Status } else { Role::Button })
-            .aria_label(label)
-            .border_1()
-            .border_color(gpui::transparent_black())
-            .focus_visible(|el| el.border_color(theme::persimmon_400()))
-            .tooltip(move |window, cx| Tooltip::new(label).build(window, cx));
-        if checking {
-            return button
-                .child(update_spinner(theme::rambutan_600(), cx))
-                .into_any_element();
-        }
-        let target = cx.weak_entity();
-        let button = button
-            .on_a11y_action(gpui::AccessibleAction::Click, move |_, _, cx| {
-                let _ = target.update(cx, |ws, cx| {
-                    ws.check_linked_providers(cx);
-                    ws.updates.update(cx, |u, cx| u.check_now(cx));
-                });
-            })
-            .cursor_pointer()
-            .hover(|el| el.bg(theme::longan_800().opacity(0.4)))
-            .child(icon_svg(
-                assets::REFRESH_ICON_PATH,
-                theme::ICON_PX,
-                theme::rambutan_500(),
-            ));
-        on_press_view(button, cx, |this, _, cx| {
-            this.check_linked_providers(cx);
-            this.updates.update(cx, |updates, cx| updates.check_now(cx));
-        })
-        .into_any_element()
-    }
-
     /// Web `SidebarUpdateButton`: the provider pill while runs are active or
     /// just finished, else Update while something is behind.
     pub(super) fn render_sidebar_update_button(
