@@ -1715,7 +1715,6 @@ pub struct Workspace {
     thread_menu_items: Rc<[FocusHandle]>,
     /// Whether the sidebar footer's Apps view-switcher popover is open.
     sidebar_apps_open: bool,
-    sidebar_view_menu_open: bool,
     /// Focus target for the sidebar footer's Apps trigger button.
     sidebar_apps_trigger_focus: FocusHandle,
     /// Focus targets for the Apps popover items (`SidebarAppSpec` slots).
@@ -3057,7 +3056,6 @@ impl Workspace {
                 .map(|_| cx.focus_handle().tab_index(0).tab_stop(true))
                 .collect(),
             sidebar_apps_open: false,
-            sidebar_view_menu_open: false,
             sidebar_apps_trigger_focus: cx.focus_handle().tab_index(0).tab_stop(true),
             sidebar_apps_items: (0..sidebar_ui::SIDEBAR_APPS_ITEM_COUNT)
                 .map(|_| cx.focus_handle().tab_index(0).tab_stop(true))
@@ -4313,7 +4311,6 @@ impl Render for Workspace {
         let apps_menu_focused = self.sidebar_apps_menu_has_focus(window);
         if !sidebar_shown {
             self.sidebar_apps_open = false;
-            self.sidebar_view_menu_open = false;
         }
         if !self.sidebar_apps_open && apps_menu_focused {
             cx.defer_in(window, |this, window, cx| {

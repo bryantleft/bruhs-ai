@@ -917,6 +917,20 @@ impl Workspace {
             }
             id if id.starts_with("settings-font-") => self.select_typeface(id, value, cx),
             "settings-language" => self.set_ui_language(value, window, cx),
+            "settings-sidebar-view" => {
+                match value {
+                    "list" | "working" => {
+                        self.labs_sidebar.enabled = false;
+                        self.sidebar_working_section = value == "working";
+                    }
+                    "folders" | "detailed-folders" => {
+                        self.labs_sidebar.enabled = true;
+                        self.labs_sidebar.two_lines = value == "detailed-folders";
+                    }
+                    _ => return,
+                }
+                self.persist(cx);
+            }
             "settings-clock-format" => {
                 use crate::clock_format::ClockFormat;
                 self.appearance.clock = match value {
@@ -1384,6 +1398,7 @@ impl Workspace {
             selector.as_ref(),
             "desktop-settings-row-thread-notifications"
                 | "desktop-settings-row-in-app-notifications"
+                | "desktop-settings-row-sidebar-view"
                 | "desktop-settings-row-project-grouping"
                 | "desktop-settings-row-project-order"
                 | "settings-row-quit-shortcut"
@@ -3028,7 +3043,30 @@ impl Workspace {
     }
 
     pub(super) fn render_settings_sidebar_rows(&self, cx: &Context<'_, Self>) -> Vec<AnyElement> {
-        let mut rows = vec![self.project_grouping_row(cx)];
+        let selected = match (self.labs_sidebar.enabled, self.labs_sidebar.two_lines) {
+            (true, true) => "detailed-folders",
+            (true, false) => "folders",
+            _ if self.sidebar_working_section => "working",
+            _ => "list",
+        };
+        let view = self.settings_row(
+            "desktop-settings-row-sidebar-view",
+            "Sidebar view",
+            "",
+            settings_ui::control_column(self.choice_control(
+                "settings-sidebar-view",
+                "Sidebar view",
+                selected,
+                &[
+                    ("list", "Active threads"),
+                    ("working", "Working section"),
+                    ("folders", "Project folders"),
+                    ("detailed-folders", "Project folders with details"),
+                ],
+                cx,
+            )),
+        );
+        let mut rows = vec![view, self.project_grouping_row(cx)];
         rows.extend(self.render_project_order_rows(cx));
         rows
     }

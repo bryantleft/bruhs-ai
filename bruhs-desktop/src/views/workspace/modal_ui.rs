@@ -334,7 +334,6 @@ impl Workspace {
         self.sidebar_project_menu = None;
         self.thread_menu_id = None;
         self.sidebar_apps_open = false;
-        self.sidebar_view_menu_open = false;
     }
 
     /// Closes the dialog if `is_open` says it is the one showing.
@@ -565,7 +564,7 @@ impl Workspace {
         let had_overlay = self.overlay_open();
         let thread_menu = self.thread_menu_id.clone();
         let had_apps_menu = self.sidebar_apps_open;
-        let had_menu = thread_menu.is_some() || had_apps_menu || self.sidebar_view_menu_open;
+        let had_menu = thread_menu.is_some() || had_apps_menu;
         self.close_transient_surfaces();
         // A menu returns focus to the button that opened it.
         if let Some(id) = thread_menu {

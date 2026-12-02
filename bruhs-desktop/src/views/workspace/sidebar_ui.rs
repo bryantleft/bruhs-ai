@@ -903,75 +903,6 @@ impl Workspace {
             .child(mark)
     }
 
-    fn render_sidebar_view_picker(&self, cx: &Context<'_, Self>) -> AnyElement {
-        use bruhs_ui::dropdown::{
-            Dropdown, DropdownGroup, DropdownOption, DropdownTriggerVariant, Listbox,
-        };
-        let language = self.ui_language();
-        const LIST: (&str, &str) = ("list", "Active threads");
-        const WORKING: (&str, &str) = ("working", "Working section");
-        const FOLDERS: (&str, &str) = ("folders", "Project folders");
-        const DETAILED_FOLDERS: (&str, &str) = ("detailed-folders", "Project folders with details");
-        let selected = match (self.labs_sidebar.enabled, self.labs_sidebar.two_lines) {
-            (true, true) => DETAILED_FOLDERS,
-            (true, false) => FOLDERS,
-            _ if self.sidebar_working_section => WORKING,
-            _ => LIST,
-        };
-        let entity = cx.entity().downgrade();
-        let toggle_entity = entity.clone();
-        let title = language.text("Sidebar view");
-        Dropdown::new(
-            "desktop-sidebar-view",
-            title,
-            selected.0,
-            vec![DropdownGroup {
-                label: Some(title.into()),
-                mark: None,
-                options: [LIST, WORKING, FOLDERS, DETAILED_FOLDERS]
-                    .into_iter()
-                    .map(|(value, label)| DropdownOption {
-                        value: value.into(),
-                        label: language.text(label).into(),
-                        description: None,
-                    })
-                    .collect(),
-            }],
-            if self.sidebar_view_menu_open {
-                Listbox::Popover
-            } else {
-                Listbox::Closed
-            },
-            Rc::new(move |_, cx| {
-                let _ = toggle_entity.update(cx, |ws, cx| {
-                    ws.sidebar_view_menu_open = !ws.sidebar_view_menu_open;
-                    cx.notify();
-                });
-            }),
-            Rc::new(move |value, _, cx| {
-                let _ = entity.update(cx, |ws, cx| {
-                    match value {
-                        "list" | "working" => {
-                            ws.labs_sidebar.enabled = false;
-                            ws.sidebar_working_section = value == "working";
-                        }
-                        "folders" | "detailed-folders" => {
-                            ws.labs_sidebar.enabled = true;
-                            ws.labs_sidebar.two_lines = value == "detailed-folders";
-                        }
-                        _ => return,
-                    }
-                    ws.sidebar_view_menu_open = false;
-                    ws.persist_and_notify(cx);
-                });
-            }),
-        )
-        .selection_label(format!("{title} · {}", language.text(selected.1)), None)
-        .trigger_variant(DropdownTriggerVariant::Toolbar)
-        .icon_trigger(bruhs_ui::icons::PANEL_LEFT)
-        .into_any_element()
-    }
-
     /// One row for thread search, project scope, and a new thread.
     fn render_sidebar_controls(&self, window: &Window, cx: &Context<'_, Self>) -> Div {
         div()
@@ -1015,7 +946,6 @@ impl Workspace {
                         ),
                     ),
             )
-            .child(self.render_sidebar_view_picker(cx))
             .child(self.render_sidebar_project_filter(window, cx))
             .child(self.sidebar_icon_button(
                 "desktop-sidebar-new-thread",

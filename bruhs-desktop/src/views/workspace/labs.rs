@@ -198,20 +198,25 @@ mod tests {
         cx: &mut gpui::TestAppContext,
     ) {
         let (workspace, cx, _, _) = super::super::tests::thread_menu_workspace(cx);
+        assert!(cx.debug_bounds("desktop-sidebar-view").is_none());
+        workspace.update_in(cx, |w, window, cx| {
+            w.open_settings(&super::super::OpenSettings, window, cx);
+        });
+        cx.run_until_parked();
         for (option, folders, details, working) in [
-            ("desktop-sidebar-view-option-list", false, false, false),
-            ("desktop-sidebar-view-option-folders", true, false, false),
-            ("desktop-sidebar-view-option-working", false, false, true),
+            ("settings-sidebar-view-option-list", false, false, false),
+            ("settings-sidebar-view-option-folders", true, false, false),
+            ("settings-sidebar-view-option-working", false, false, true),
             (
-                "desktop-sidebar-view-option-detailed-folders",
+                "settings-sidebar-view-option-detailed-folders",
                 true,
                 true,
                 true,
             ),
         ] {
             let trigger = cx
-                .debug_bounds("desktop-sidebar-view")
-                .expect("sidebar view picker");
+                .debug_bounds("settings-sidebar-view")
+                .expect("Sidebar view in General settings");
             cx.simulate_click(trigger.center(), gpui::Modifiers::default());
             cx.run_until_parked();
             let choice = cx.debug_bounds(option).expect("view option");
@@ -222,9 +227,11 @@ mod tests {
                 assert_eq!(saved.labs_sidebar.enabled, folders);
                 assert_eq!(saved.labs_sidebar.two_lines, details);
                 assert_eq!(saved.sidebar_working_section, Some(working));
-                assert!(!w.sidebar_view_menu_open);
+                assert_eq!(w.settings_open_dropdown(), None);
             });
         }
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
         workspace.update_in(cx, |w, window, cx| {
             let t = Workspace::create_thread_with_title(
                 "Alpha".into(),
