@@ -323,6 +323,7 @@ impl Workspace {
             .child(
                 div()
                     .id("sidebar-project-filter-results")
+                    .mt_1()
                     .role(Role::ListBox)
                     .aria_label("Projects")
                     .max_h(px(280.0).min(window.viewport_size().height / 2.0))
