@@ -32,7 +32,7 @@ impl Workspace {
                 cx,
             )
         });
-        let prompt = language.text("Search settings");
+        let prompt = language.text("Search");
         self.settings_search
             .update(cx, |input, cx| input.set_placeholder(prompt, window, cx));
         self.settings_search_catalog.clear();

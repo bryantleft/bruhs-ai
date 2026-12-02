@@ -2187,7 +2187,7 @@ impl Workspace {
         let search_placeholder = appearance
             .language
             .effective(system_language)
-            .text("Search settings");
+            .text("Search");
         let settings_search =
             cx.new(|cx| InputState::new(window, cx).placeholder(search_placeholder));
         subscriptions.push(cx.subscribe_in(

@@ -822,7 +822,7 @@ pub fn SettingsPage() -> impl IntoView {
             </header>
             <div class="flex flex-col gap-1 border-b border-longan-800/60 px-4 pb-2 md:hidden">
                 <form class="flex gap-2" role="search" on:submit=move |event| { event.prevent_default(); reveal_first_match(); }>
-                    <input type="search" aria-label="Search settings" placeholder="Search settings…"
+                    <input type="search" aria-label="Search settings" placeholder="Search"
                         class="bruhs-control min-h-control min-w-0 flex-1 rounded-grape bg-longan-900 px-2 text-label text-rambutan-100"
                         prop:value=move || nav_query.get() on:input=move |event| nav_query.set(event_target_value(&event)) />
                     <button type="submit" class="bruhs-control min-h-control rounded-grape bg-longan-800 px-2 text-label">"Go"</button>
@@ -874,7 +874,7 @@ pub fn SettingsPage() -> impl IntoView {
                             id="settings-nav-filter"
                             type="text"
                             aria-label="Search settings"
-                            placeholder="Search settings…"
+                            placeholder="Search"
                             class="h-8 w-full rounded-grape bg-longan-900 pl-7 pr-7 text-label-sm text-rambutan-100 placeholder:text-rambutan-500 inset-ring inset-ring-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-persimmon-400"
                             prop:value=move || nav_query.get()
                             on:input=move |ev| nav_query.set(event_target_value(&ev))
