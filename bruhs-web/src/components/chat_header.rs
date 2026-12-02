@@ -652,7 +652,7 @@ fn ThreadDetailsPopover(
                                 panel.update(|p| p.toggle_surface(PanelSurface::Tasks));
                             }
                         >
-                            <Icon name="activity" size=14 class="shrink-0 text-rambutan-400" />
+                            <Icon name="list-checks" size=14 class="shrink-0 text-rambutan-400" />
                             <span class="min-w-0 flex-1 truncate">"Tasks"</span>
                             {move || (running.get() > 0).then(|| view! {
                                 <span class="rounded-seed bg-pandan-400/20 px-1.5 py-0.5 text-[11px] tabular-nums text-pandan-300">
