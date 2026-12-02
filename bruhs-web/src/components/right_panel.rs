@@ -105,9 +105,11 @@ pub fn RightPanel() -> impl IntoView {
                 role="separator"
                 aria-orientation="vertical"
                 aria-label="Resize panel"
-                class="absolute inset-y-0 left-0 z-10 hidden w-1 cursor-col-resize transition-colors hover:bg-persimmon-400/40 md:block"
+                class="group absolute inset-y-0 left-0 z-10 hidden w-1 touch-none cursor-col-resize select-none [@media(any-pointer:coarse)]:w-2 md:block"
                 on:pointerdown=start_drag
-            ></div>
+            >
+                <span aria-hidden="true" class="pointer-events-none absolute inset-y-0 left-0 w-px -translate-x-1/2 transition-colors duration-150 group-hover:bg-longan-700 group-active:bg-persimmon-400/60"></span>
+            </div>
 
             // Tab bar
             <div class="flex h-11 shrink-0 items-center gap-1 pl-2 pr-3">

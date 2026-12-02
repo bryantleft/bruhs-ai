@@ -1,6 +1,4 @@
-//! The web's panel divider: a 4px strip just inside the trailing panel's
-//! leading edge, transparent until hovered or dragged, then persimmon at 40%
-//! (`hover:bg-persimmon-400/40`).
+//! A one-point divider inside the wider resize target.
 //!
 //! [`crate::resizable`] owns the handle's hit area, cursor and drag; this only
 //! paints inside it. Pass it to a panel group's `with_handle_appearance`.
@@ -14,19 +12,17 @@ use crate::theme;
 
 /// The strip's thickness across the divider, in window points like the rest
 /// of the window chrome.
-pub const HANDLE_STRIP_PX: f32 = 4.0;
-const HANDLE_ACTIVE_OPACITY: f32 = 0.4;
+pub const HANDLE_STRIP_PX: f32 = 1.0;
+const HANDLE_ACTIVE_OPACITY: f32 = 0.6;
 
 /// The bruhs divider appearance for `h_resizable` / `v_resizable` groups.
 pub fn handle_appearance() -> ResizeHandleRenderer {
     Rc::new(|handle, _window, _cx| {
-        let color = if handle.state() == ResizeHandleState::Idle {
-            gpui::transparent_black()
-        } else {
-            theme::persimmon_400().opacity(HANDLE_ACTIVE_OPACITY)
+        let color = match handle.state() {
+            ResizeHandleState::Idle => gpui::transparent_black(),
+            ResizeHandleState::Hovered => theme::longan_700(),
+            ResizeHandleState::Dragging => theme::persimmon_400().opacity(HANDLE_ACTIVE_OPACITY),
         };
-        // Wider than the handle's one-point content box, so it must not
-        // shrink; it overhangs into the trailing panel.
         let strip = div().flex_none().bg(color);
         Some(
             match handle.axis() {
