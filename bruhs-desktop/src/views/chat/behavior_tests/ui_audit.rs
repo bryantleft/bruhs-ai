@@ -298,10 +298,6 @@ fn listed_cursor_models_become_picker_rows(cx: &mut TestAppContext) {
             },
             cx,
         );
-        assert_eq!(
-            chat.model_picker_notice(AgentProvider::Cursor).as_deref(),
-            Some("Cursor models unavailable: Run `cursor-agent update`.")
-        );
     });
     cx.run_until_parked();
     let option = Box::leak(
@@ -312,6 +308,9 @@ fn listed_cursor_models_become_picker_rows(cx: &mut TestAppContext) {
         .into_boxed_str(),
     );
     assert!(cx.debug_bounds(option).is_some());
+    assert!(cx
+        .debug_bounds("desktop-model-picker-provider-notice")
+        .is_none());
 }
 
 #[gpui::test]

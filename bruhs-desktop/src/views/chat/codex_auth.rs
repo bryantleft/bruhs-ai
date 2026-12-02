@@ -352,13 +352,19 @@ mod tests {
 
         chat.update(visual, |chat, cx| chat.set_model("gpt-5.5", cx));
         wait_for(visual, &chat, |chat| chat.codex_auth.is_some());
-        chat.read_with(visual, |chat, _| {
-            assert_eq!(
-                chat.model_picker_notice(AgentProvider::Codex).as_deref(),
-                Some("Codex CLI not found")
-            );
-        });
         visual.update(|window, _| window.refresh());
+        visual.run_until_parked();
+        chat.update_in(visual, |chat, window, cx| {
+            chat.open_model_picker(window, cx)
+        });
+        visual.run_until_parked();
+        assert!(visual.debug_bounds("desktop-model-picker").is_some());
+        assert!(visual
+            .debug_bounds("desktop-model-picker-provider-notice")
+            .is_none());
+        chat.update_in(visual, |chat, window, cx| {
+            chat.close_model_picker(window, cx)
+        });
         visual.run_until_parked();
         let panel = visual.debug_bounds("desktop-auth-banner").unwrap();
         let copy = visual.debug_bounds("desktop-cli-copy-codex").unwrap();
@@ -385,10 +391,6 @@ mod tests {
         );
         chat.read_with(visual, |chat, _| {
             assert!(!chat.codex_auth.as_ref().unwrap().is_authenticated());
-            assert_eq!(
-                chat.model_picker_notice(AgentProvider::Codex).as_deref(),
-                Some(bruhs_models::logic::cli_login::CODEX_SIGNED_OUT_LINE)
-            );
         });
         visual.update(|window, _| window.refresh());
         visual.run_until_parked();
@@ -411,9 +413,6 @@ mod tests {
             chat.codex_auth
                 .as_ref()
                 .is_some_and(DesktopAuthStatus::is_authenticated)
-        });
-        chat.read_with(visual, |chat, _| {
-            assert_eq!(chat.model_picker_notice(AgentProvider::Codex), None);
         });
         visual.update(|window, _| window.refresh());
         visual.run_until_parked();

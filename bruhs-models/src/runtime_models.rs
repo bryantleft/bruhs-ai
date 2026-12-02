@@ -342,6 +342,23 @@ pub fn listed_models(listings: &[Listing]) -> Vec<ModelChoice> {
     models
 }
 
+/// Keep a selectable built-in model when its live catalog is empty so the
+/// composer can show setup for the selected provider.
+pub fn add_builtin_picker_defaults(models: &mut Vec<ModelChoice>) {
+    for provider in [AgentProvider::Codex, AgentProvider::Claude] {
+        if models.iter().any(|model| model.provider == provider) {
+            continue;
+        }
+        if let Some(id) = provider.default_model() {
+            models.push(ModelChoice {
+                id: id.to_owned(),
+                label: crate::agent::model_label(id),
+                provider,
+            });
+        }
+    }
+}
+
 /// Why `provider` could not list the account's models, as a picker footer line.
 /// Models kept from an earlier listing are still offered, so the line says so.
 pub fn listing_error_line(listings: &[Listing], provider: AgentProvider) -> Option<String> {
@@ -668,6 +685,24 @@ mod tests {
             label: label.to_string(),
             provider: AgentProvider::Cursor,
         }
+    }
+
+    #[test]
+    fn built_in_picker_defaults_fill_only_empty_catalogs() {
+        let codex = ModelChoice {
+            id: "codex/fixture".into(),
+            label: "Fixture".into(),
+            provider: AgentProvider::Codex,
+        };
+        let mut models = vec![codex.clone()];
+        add_builtin_picker_defaults(&mut models);
+        add_builtin_picker_defaults(&mut models);
+        assert_eq!(models.len(), 2);
+        assert_eq!(models[0], codex);
+        assert_eq!(
+            Some(models[1].id.as_str()),
+            AgentProvider::Claude.default_model()
+        );
     }
 
     #[test]

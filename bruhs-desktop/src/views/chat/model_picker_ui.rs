@@ -3,11 +3,10 @@
 use super::*;
 use crate::views::model_browser::{self, Browser, Favorites, FAVORITES};
 use bruhs_models::delivery::writer_catalog::WriterCatalog;
-use bruhs_models::logic::cli_login::{CliSetup, CliSetupStep, CODEX_SIGNED_OUT_LINE};
 use bruhs_models::runtime_models::{
-    cursor_effort_groups, highlighted_id, listed_models, listing_error_line, model_variant_label,
-    order_cursor_efforts, reanchor_highlight, replace_listing, third_party_model_maker,
-    ModelChoice, RuntimeModels,
+    add_builtin_picker_defaults, cursor_effort_groups, highlighted_id, listed_models,
+    model_variant_label, order_cursor_efforts, reanchor_highlight, replace_listing,
+    third_party_model_maker, ModelChoice, RuntimeModels,
 };
 use bruhs_ui::press::on_press_view;
 use bruhs_ui::zoom::px;
@@ -278,6 +277,7 @@ impl ChatView {
             .into_iter()
             .filter(|row| row.provider.is_external());
         rows.extend(external);
+        add_builtin_picker_defaults(&mut rows);
         rows.retain(|row| self.picker_model_enabled(&row.id));
         rows
     }
@@ -700,12 +700,6 @@ impl ChatView {
         let count = model_count + usize::from(older.is_some());
         let highlighted = self.model_picker_index.min(count.saturating_sub(1));
         let search_focused = self.model_picker_query.focus_handle(cx).is_focused(window);
-        let highlighted_provider = matches
-            .get(highlighted)
-            .map(|model| model.provider)
-            .or_else(|| custom.as_deref().map(AgentProvider::for_model))
-            .or_else(|| browse.then(|| browser.active.parse().ok()).flatten())
-            .unwrap_or_else(|| AgentProvider::for_model(&self.model_id));
         let selected_row = Self::visual_picker_row(&matches, highlighted);
         let scroll = self.model_picker_scroll.clone();
         let previous_viewport = scroll.bounds().size;
@@ -1169,46 +1163,6 @@ impl ChatView {
                     .px_3()
                     .py_2()
                     .children(rows),
-            )
-            .when_some(
-                self.picker_install_setup(highlighted_provider),
-                |el, setup| {
-                    let label = format!("Install {}", setup.provider.label());
-                    let button = bruhs_ui::press::focusable_control(
-                        div()
-                            .id("desktop-model-picker-install")
-                            .px_3()
-                            .py_2()
-                            .text_color(theme::persimmon_400())
-                            .child(label.clone()),
-                        Role::Button,
-                        label,
-                        bruhs_ui::press::Interactivity::Enabled,
-                    );
-                    el.child(bruhs_ui::press::on_press(button, move |_, cx| {
-                        cx.open_url(setup.install_guide);
-                    }))
-                },
-            )
-            .when_some(
-                self.model_picker_notice(highlighted_provider),
-                |el, notice| {
-                    el.child(
-                        div()
-                            .id("desktop-model-picker-provider-notice")
-                            .debug_selector(|| "desktop-model-picker-provider-notice".into())
-                            .role(Role::Status)
-                            .flex_shrink_0()
-                            .px_2()
-                            .py_1()
-                            .border_t_1()
-                            .border_color(theme::ring_card())
-                            .text_size(px(MODEL_PICKER_ROW_TEXT_SIZE_PX))
-                            .text_color(theme::rambutan_400())
-                            .line_clamp(2)
-                            .child(notice),
-                    )
-                },
             );
         div()
             .id("desktop-model-picker")
@@ -1332,35 +1286,6 @@ impl ChatView {
                 }
             }))
             .into_any_element()
-    }
-
-    fn picker_install_setup(&self, provider: AgentProvider) -> Option<CliSetup> {
-        let status = match provider {
-            AgentProvider::Claude => &self.auth_status,
-            AgentProvider::Codex => self.codex_auth.as_ref()?,
-            _ => return None,
-        };
-        matches!(status, DesktopAuthStatus::SignedOut(account) if account.step() == CliSetupStep::Install)
-            .then(|| CliSetup::for_provider(provider)).flatten()
-    }
-
-    pub(super) fn model_picker_notice(&self, provider: AgentProvider) -> Option<String> {
-        listing_error_line(&self.runtime_models, provider).or_else(|| {
-            let setup = CliSetup::for_provider(provider)?;
-            let status = match provider {
-                AgentProvider::Claude => &self.auth_status,
-                AgentProvider::Codex => self.codex_auth.as_ref()?,
-                _ => return None,
-            };
-            let DesktopAuthStatus::SignedOut(signed_out) = status else {
-                return None;
-            };
-            Some(match signed_out.step() {
-                step @ (CliSetupStep::Install | CliSetupStep::CheckFailed) => step.title(setup),
-                _ if provider == AgentProvider::Codex => CODEX_SIGNED_OUT_LINE.into(),
-                _ => "Sign in to Claude Code to use these models.".into(),
-            })
-        })
     }
 
     pub(super) fn provider_mark(&self, _cx: &App) -> AnyElement {

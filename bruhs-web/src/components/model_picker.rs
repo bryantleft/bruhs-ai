@@ -1,18 +1,16 @@
 //! Model picker popover anchored to the composer's model chip:
-//! a search field, provider-grouped rows, ↑/↓ + Enter, and a one-line
-//! auth status for the provider under the cursor.
+//! a search field, provider-grouped rows, and ↑/↓ + Enter.
 
 use leptos::html::{Button, Div, Input};
 use leptos::prelude::*;
 
 use bruhs_models::agent::{custom_model_selection, provider_for_model_id, AgentProvider};
 use bruhs_models::runtime_models::{
-    cursor_effort_groups, highlighted_id, listed_models, listing_error_line, model_variant_label,
-    order_cursor_efforts, reanchor_highlight, replace_listing, ModelChoice, RuntimeModels,
-    DISCOVERABLE_PROVIDERS,
+    add_builtin_picker_defaults, cursor_effort_groups, highlighted_id, listed_models,
+    model_variant_label, order_cursor_efforts, reanchor_highlight, replace_listing, ModelChoice,
+    RuntimeModels, DISCOVERABLE_PROVIDERS,
 };
 
-use crate::auth::CliAuthSignals;
 use crate::components::composer::PlanToggle;
 use crate::components::provider::{provider_label, ModelMark};
 use crate::state::{
@@ -20,7 +18,6 @@ use crate::state::{
     SetModelSelectOpen, SetPermissionModeSignal,
 };
 use crate::ui::{Icon, Kbd};
-use bruhs_models::logic::cli_login::{AuthStatus, CliSetup, CliSetupStep};
 use bruhs_models::logic::run_place::CLAUDE_EFFORTS;
 use bruhs_models::PermissionMode;
 
@@ -69,52 +66,6 @@ pub fn custom_model_match(query: &str, current: &str, listed: &[ModelChoice]) ->
     (!listed.iter().any(|model| model.id == candidate.as_str())).then(|| candidate.into_inner())
 }
 
-/// Short auth line for a provider.
-pub fn auth_line(provider: AgentProvider, status: &AuthStatus) -> String {
-    if !status.authenticated {
-        if let Some(setup) = CliSetup::for_provider(provider) {
-            let step = CliSetupStep::after_check(
-                status.cli_missing_for(provider),
-                status.error.as_deref(),
-                false,
-            );
-            if matches!(step, CliSetupStep::Install | CliSetupStep::CheckFailed) {
-                return step.title(setup);
-            }
-        }
-    }
-    match provider {
-        AgentProvider::Codex => {
-            use bruhs_models::logic::cli_login::{CODEX_SIGNED_IN_LINE, CODEX_SIGNED_OUT_LINE};
-            if status.authenticated {
-                CODEX_SIGNED_IN_LINE.to_string()
-            } else {
-                CODEX_SIGNED_OUT_LINE.to_string()
-            }
-        }
-        AgentProvider::Claude => {
-            if status.authenticated {
-                match &status.user {
-                    Some(u) => format!("Claude Code signed in as {u}"),
-                    None => "Claude Code signed in".to_string(),
-                }
-            } else {
-                "Claude Code not signed in. Run `claude auth login`".to_string()
-            }
-        }
-        AgentProvider::Cursor => "Uses `cursor-agent login`. App tools are unavailable.".into(),
-        AgentProvider::Antigravity => {
-            "Requires Full access and Antigravity CLI sign-in. App tools are unavailable.".into()
-        }
-        AgentProvider::Grok => "Uses Grok CLI login. App tools are unavailable.".into(),
-        AgentProvider::OpenCode => "Configure providers and models in OpenCode.".into(),
-        AgentProvider::Acp => {
-            "Configure ACP agents in Workbench → Providers; sign in with the agent's own CLI."
-                .into()
-        }
-    }
-}
-
 #[component]
 pub fn ModelPicker(anchor: NodeRef<Button>) -> impl IntoView {
     let ModelSelectOpen(open) = expect_context::<ModelSelectOpen>();
@@ -128,7 +79,6 @@ pub fn ModelPicker(anchor: NodeRef<Button>) -> impl IntoView {
     let crate::state::SetThreadsSignal(set_threads) =
         expect_context::<crate::state::SetThreadsSignal>();
     let catalog = expect_context::<crate::thread_catalog::ThreadCatalog>();
-    let auth = expect_context::<CliAuthSignals>();
     let RuntimeModelsSignal(runtime_models) = expect_context::<RuntimeModelsSignal>();
     let ClaudeEffortSignal(effort) = expect_context::<ClaudeEffortSignal>();
     let PermissionModeSignal(access) = expect_context::<PermissionModeSignal>();
@@ -155,7 +105,11 @@ pub fn ModelPicker(anchor: NodeRef<Button>) -> impl IntoView {
                 })
             })
     });
-    let all = Memo::new(move |_| runtime_models.with(|listings| listed_models(listings)));
+    let all = Memo::new(move |_| {
+        let mut models = runtime_models.with(|listings| listed_models(listings));
+        add_builtin_picker_defaults(&mut models);
+        models
+    });
     let flat =
         Memo::new(move |_| all.with(|all| order_cursor_efforts(filter_models(all, &query.get()))));
     let groups = Memo::new(move |_| flat.with(|flat| group_models(flat)));
@@ -220,10 +174,9 @@ pub fn ModelPicker(anchor: NodeRef<Button>) -> impl IntoView {
     };
     Effect::new(move |_| {
         if open.get() && menu_ref.get().is_some() {
-            // Filtering and provider guidance change the popup's height.
+            // Filtering changes the popup's height.
             flat.track();
             custom.track();
-            highlight.track();
             request_animation_frame(position_menu);
         }
     });
@@ -397,54 +350,6 @@ pub fn ModelPicker(anchor: NodeRef<Button>) -> impl IntoView {
             _ => {}
         }
     };
-    let missing_providers = move || {
-        if !query.get().trim().is_empty() {
-            return Vec::new();
-        }
-        [AgentProvider::Codex, AgentProvider::Claude].into_iter().filter_map(|provider| {
-            if all.with(|rows| rows.iter().any(|row| row.provider == provider)) {
-                return None;
-            }
-            let setup = CliSetup::for_provider(provider)?;
-            let missing = auth.for_provider(provider)?.with(|state| {
-                state.status.as_ref().is_some_and(|status| status.cli_missing_for(provider))
-            });
-            Some(if missing {
-                view! { <a href=setup.install_guide target="_blank" rel="noopener noreferrer"
-                           class="block rounded-grape px-3 py-2 text-label-sm text-persimmon-400 hover:bg-white/5">
-                    {format!("Install {}", provider.label())}
-                </a> }.into_any()
-            } else {
-                view! { <p class="px-3 py-2 text-label-sm text-rambutan-400">
-                    {format!("{} models unavailable", provider.label())}
-                </p> }.into_any()
-            })
-        }).collect::<Vec<_>>()
-    };
-    let status_line = move || {
-        let provider = flat
-            .with(|f| f.get(highlight.get()).map(|m| m.provider))
-            .or_else(|| custom.get().map(|id| provider_for_model_id(&id)))
-            .unwrap_or_else(|| provider_for_model_id(&current_model.get()));
-        runtime_models
-            .with(|listings| listing_error_line(listings, provider))
-            .unwrap_or_else(|| match auth.for_provider(provider) {
-                Some(auth) => auth.with(|auth| {
-                    auth.status.as_ref().map_or_else(
-                        || {
-                            if provider.is_external() {
-                                auth_line(provider, &AuthStatus::default())
-                            } else {
-                                format!("Checking {} setup…", provider.label())
-                            }
-                        },
-                        |status| auth_line(provider, status),
-                    )
-                }),
-                None => auth_line(provider, &AuthStatus::default()),
-            })
-    };
-
     view! {
         {move || open.get().then(|| view! {
             <div class="fixed inset-0 z-40" aria-hidden="true" on:click=move |_| dismiss()></div>
@@ -576,7 +481,6 @@ pub fn ModelPicker(anchor: NodeRef<Button>) -> impl IntoView {
                             }
                         }).collect_view().into_any()
                     }}
-                    {missing_providers}
                     {move || custom.get().map(|id| {
                         let index = flat.with(|models| models.len());
                         let id_choose = id.clone();
@@ -693,9 +597,7 @@ pub fn ModelPicker(anchor: NodeRef<Button>) -> impl IntoView {
                         </div>
                     </div>
                 </div>
-                <div class="shrink-0 border-t border-white/10 px-3 py-2 text-label-sm text-rambutan-400" role="status">
-                    {status_line}
-                </div>
+
             </div>
         })}
     }
@@ -748,21 +650,6 @@ mod tests {
     }
 
     #[test]
-    fn auth_lines_name_the_fix() {
-        let signed_out = AuthStatus::default();
-        assert!(auth_line(AgentProvider::Codex, &signed_out).contains("codex login"));
-        assert!(auth_line(AgentProvider::Claude, &signed_out).contains("claude auth login"));
-        let signed_in = AuthStatus {
-            authenticated: true,
-            ..signed_out
-        };
-        assert_eq!(
-            auth_line(AgentProvider::Codex, &signed_in),
-            "Codex CLI signed in"
-        );
-    }
-
-    #[test]
     fn custom_model_search_accepts_explicit_providers_and_retains_the_current_choice() {
         let all = catalog();
         assert_eq!(
@@ -799,19 +686,5 @@ mod tests {
         let cursor = filter_models(&all, "cursor");
         let ids: Vec<&str> = cursor.iter().map(|model| model.id.as_str()).collect();
         assert_eq!(ids, ["cursor/default", "cursor/gpt-5"]);
-        assert_eq!(listing_error_line(&listings, AgentProvider::Cursor), None);
-    }
-
-    #[test]
-    fn external_provider_auth_lines_do_not_claim_a_verified_login() {
-        for provider in AgentProvider::ALL
-            .iter()
-            .copied()
-            .filter(|provider| provider.is_external())
-        {
-            let line = auth_line(provider, &AuthStatus::default());
-            assert!(!line.contains("signed in"));
-            assert!(!line.is_empty());
-        }
     }
 }
