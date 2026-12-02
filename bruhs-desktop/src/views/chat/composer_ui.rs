@@ -518,11 +518,6 @@ pub(crate) fn composer_hero_heading() -> Stateful<Div> {
 fn hero_project_dropdown_trigger(button: Stateful<Div>, cx: &Context<'_, ChatView>) -> Div {
     let bounds = std::rc::Rc::new(std::cell::Cell::new(None));
     let trigger_bounds = bounds.clone();
-    let button = button.flex().items_center().gap_1().child(icon(
-        assets::CHEVRON_DOWN_ICON_PATH,
-        theme::ICON_XS_PX,
-        theme::rambutan_400(),
-    ));
     div()
         .min_w_0()
         .on_children_prepainted(move |children, _, _| {
