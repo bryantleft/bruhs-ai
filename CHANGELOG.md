@@ -9,6 +9,28 @@ and [bruhs.ai/changelog](https://bruhs.ai/changelog) shows the same entries.
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-02
+
+### Added
+
+- Install Cursor and Antigravity from provider setup. Bruhs locates freshly installed CLIs when you sign in.
+- Choose from installed editors when opening a project or file, and remember your choice.
+
+### Changed
+
+- Desktop Settings puts alerts in Notifications, desktop updates in About, and model API connections under Providers → Advanced. Manage quota sources from Usage → Limits.
+- Providers uses a list and detail pane for setup, sign-in, and updates. Desktop and provider update checks run automatically.
+- Appearance brings color scheme and themes together, with a single flow to create or import a theme. Keyboard Shortcuts has searchable commands and distinct keycaps.
+- Voice groups microphone selection and a live test meter, dictation shortcuts, and transcription. Projects houses new-project preferences, and Threads groups its defaults in one section.
+- The workspace switcher exposes more tools, and Thread Details groups checkout, Git, and activity. Project search is available from chat headings and the sidebar.
+- Meetings lead with the recap and link decisions to source transcripts.
+
+### Fixed
+
+- The Windows installer and app use Bruhs icons, and the desktop app launches without opening a console.
+- Native dialog blur reaches the card edge, and Advanced hover backgrounds follow the card corners.
+- Thread actions use the effective settlement state, and permanent deletion always asks for confirmation.
+
 ## [0.5.0] - 2026-11-30
 
 ### Added
@@ -597,7 +619,8 @@ signed Mac app and a web app that both run on your machine.
   when you choose Restart to update.
 - Editable keyboard shortcuts for every action, and a command bar (⌘K).
 
-[Unreleased]: https://github.com/bryantleft/bruhs-ai/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/bryantleft/bruhs-ai/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/bryantleft/bruhs-ai/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/bryantleft/bruhs-ai/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/bryantleft/bruhs-ai/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/bryantleft/bruhs-ai/compare/v0.2.0...v0.3.0
