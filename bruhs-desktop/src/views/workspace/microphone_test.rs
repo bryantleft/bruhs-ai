@@ -138,7 +138,7 @@ impl Workspace {
         cx.notify();
     }
 
-    pub(super) fn microphone_test_row(&self, cx: &Context<'_, Self>) -> AnyElement {
+    pub(super) fn microphone_test_control(&self, cx: &Context<'_, Self>) -> AnyElement {
         let state = &self.microphone_test;
         let button = |id: &'static str, label: &'static str, disabled| {
             web_button(
@@ -226,15 +226,34 @@ impl Workspace {
                 },
             ));
         }
+        if state.clip.is_none() {
+            let peak = if state.capture.is_some() {
+                state.meter.peak_percent.load(Ordering::Relaxed).min(100)
+            } else {
+                0
+            };
+            let meter = div()
+                .flex()
+                .flex_1()
+                .min_w(px(80.))
+                .gap(px(2.))
+                .children((0..32).map(|index| {
+                    div()
+                        .flex_1()
+                        .h(px(8.))
+                        .rounded(px(2.))
+                        .bg(if index * 100 < peak * 32 {
+                            theme::persimmon_400()
+                        } else {
+                            theme::longan_700()
+                        })
+                }));
+            actions = actions.gap_3().child(meter);
+        }
         panel = panel.child(actions);
         if let Some(e) = &state.error {
             panel = panel.child(div().text_xs().child(e.clone()));
         }
-        self.settings_row(
-            "desktop-settings-row-voice-test-mic",
-            "Test microphone",
-            "Record up to ten seconds and play it back on this device.",
-            settings_ui::control_column(panel.into_any_element()),
-        )
+        panel.into_any_element()
     }
 }

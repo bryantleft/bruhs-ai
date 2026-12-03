@@ -146,27 +146,6 @@ impl DictationPreferences {
         order
     }
 
-    pub fn remember_microphones(&mut self, connected: &[String]) -> bool {
-        let mut order = self.ordered_microphones();
-        let mut insert = order
-            .iter()
-            .position(Option::is_none)
-            .unwrap_or(order.len())
-            + 1;
-        for name in connected {
-            let item = Some(name.clone());
-            if !order.contains(&item) {
-                order.insert(insert, item);
-                insert += 1;
-            }
-        }
-        if order == self.ordered_microphones() {
-            return false;
-        }
-        self.set_microphone_order(order);
-        true
-    }
-
     pub fn set_microphone_order(&mut self, order: Vec<Option<String>>) {
         self.microphone = order.first().cloned().flatten();
         self.microphone_order = order;
@@ -571,17 +550,11 @@ mod tests {
         let usb = Some("USB".to_owned());
         let headset = Some("Headset".to_owned());
         assert_eq!(prefs.ordered_microphones(), [usb.clone(), None]);
-        assert!(prefs.remember_microphones(&["Headset".into(), "USB".into()]));
-        assert_eq!(
-            prefs.ordered_microphones(),
-            [usb.clone(), None, headset.clone()]
-        );
         prefs.set_microphone_order(vec![usb, headset, None]);
         let order = prefs.ordered_microphones();
         assert_eq!(preferred_input(&order, |id| id == "Headset", true), Some(1));
         assert_eq!(preferred_input(&order, |_| false, true), Some(2));
         assert_eq!(preferred_input(&order, |_| false, false), None);
-        assert!(!prefs.remember_microphones(&["Headset".into()]));
         let restored: DictationPreferences =
             serde_json::from_slice(&serde_json::to_vec(&prefs).unwrap()).unwrap();
         assert_eq!(restored.ordered_microphones(), order);

@@ -3357,6 +3357,9 @@ fn settings_records_a_dictation_shortcut_and_applies_the_voice_model_to_chats(
             "ctrl-alt-v"
         },
     );
+    cx.run_until_parked();
+    click_debug_selector(cx, "keybinding-edit-save");
+    cx.run_until_parked();
     workspace.update_in(cx, |workspace, _, cx| {
         let rule = workspace
             .snapshot(cx)

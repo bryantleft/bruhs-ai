@@ -3722,6 +3722,31 @@ fn t3_parity_settings_browser_labs_access_environments_and_devices_persist_acros
 }
 
 #[gpui::test]
+fn voice_picker_persists_a_preference_and_search_reveals_cleanup(cx: &mut gpui::TestAppContext) {
+    let (workspace, cx, _, _) = thread_menu_workspace(cx);
+    workspace.update_in(cx, |ws, w, cx| {
+        ws.open_settings(&OpenSettings, w, cx);
+        ws.set_settings_section(super::super::SettingsSection::Voice, cx);
+        ws.select_settings_option("settings-voice-microphone", "device:USB", w, cx);
+        assert_eq!(
+            ws.snapshot(cx)
+                .dictation_prefs
+                .unwrap()
+                .ordered_microphones(),
+            [Some("USB".into()), None]
+        );
+        ws.select_settings_option("settings-voice-microphone", "default", w, cx);
+        assert_eq!(ws.dictation_prefs.ordered_microphones(), [None]);
+        ws.settings_search
+            .update(cx, |f, cx| f.set_value("Remove filler words", w, cx));
+        ws.refresh_settings_search(cx);
+        assert!(!ws.settings_search_results.is_empty());
+        ws.open_settings_hit(0, w, cx);
+        assert!(ws.settings_advanced.contains("voice-cleanup"));
+    });
+}
+
+#[gpui::test]
 fn t3_parity_batch2_voice_env_shared_favorites_builtin_presets_and_offline_webhooks(
     cx: &mut gpui::TestAppContext,
 ) {

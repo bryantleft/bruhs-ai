@@ -644,6 +644,9 @@ impl Workspace {
         } else {
             Some(id.clone())
         };
+        if open.is_some() && id == "settings-voice-microphone" {
+            self.refresh_voice_devices(cx);
+        }
         if open.is_some() && id.starts_with("settings-font-") {
             self.load_font_names(cx);
         }
@@ -885,6 +888,7 @@ impl Workspace {
                 self.stamp_run_prefs_on_threads(cx);
                 self.persist(cx);
             }
+            "settings-voice-microphone" => self.choose_voice_microphone(value, cx),
             "settings-voice-model" => {
                 if let Some(model) = settings_ui::whisper_model_for_key(value) {
                     self.dictation_prefs.model = model;
@@ -1299,6 +1303,13 @@ impl Workspace {
                 self.settings_search_inventory.replace(Some(Vec::new()));
                 drop(self.render_settings_section(section, SETTINGS_PAGE_CONTENT_MAX_WIDTH_PX, cx));
                 let mut entries = self.settings_search_inventory.take().unwrap_or_default();
+                if section == SettingsSection::Voice {
+                    if let Some(hit) = entries.iter_mut().find(|hit| {
+                        hit.selector.as_deref() == Some("desktop-settings-row-voice-mic")
+                    }) {
+                        hit.keywords = "test microphone input device playback".into();
+                    }
+                }
                 if section == SettingsSection::Appearance {
                     for hit in &mut entries {
                         match hit.selector.as_deref() {
@@ -1418,6 +1429,29 @@ impl Workspace {
 
     pub(super) fn expand_settings_row(&mut self, id: &str) {
         match id {
+            "voice-row-local-models"
+            | "voice-row-streaming"
+            | "desktop-settings-row-voice-silence"
+            | "desktop-settings-row-voice-hardware"
+            | "desktop-settings-row-voice-unload"
+            | "desktop-settings-row-voice-test-model"
+            | "settings-row-voice-environment" => {
+                self.settings_advanced.insert("voice-transcription-options");
+            }
+            "settings-voice-shared-dictionary"
+            | "settings-voice-project-dictionary"
+            | "settings-voice-project-device"
+            | "settings-voice-dictionary" => {
+                self.settings_advanced.insert("voice-dictionaries");
+            }
+            "desktop-settings-row-voice-fillers"
+            | "voice-row-clean-transcripts"
+            | "voice-row-cleanup-style"
+            | "voice-row-cleanup-prompt"
+            | "voice-row-cleanup-model"
+            | "voice-row-correction-cue" => {
+                self.settings_advanced.insert("voice-cleanup");
+            }
             "desktop-settings-font-interface"
             | "desktop-settings-separate-fonts"
             | "desktop-settings-font-prompt"

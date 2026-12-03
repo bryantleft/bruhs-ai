@@ -13,12 +13,6 @@ impl Workspace {
             let devices = devices.await;
             let _ = this.update(cx, |this, cx| {
                 if this.voice_device_generation == generation {
-                    if let Ok(names) = &devices {
-                        if this.dictation_prefs.remember_microphones(names) {
-                            this.stamp_run_prefs_on_threads(cx);
-                            this.persist_and_notify(cx);
-                        }
-                    }
                     this.voice_devices = Some(devices);
                     cx.notify();
                 }
@@ -161,6 +155,7 @@ impl Workspace {
             toggle,
             select,
         )
+        .leading_icon(crate::assets::TOOL_GLOBE_ICON_PATH)
         .selection_label(label, unavailable)
         .into_any_element();
         if unavailable.is_some() {
@@ -178,15 +173,27 @@ impl Workspace {
     pub(super) fn render_voice_settings(&self, cx: &Context<'_, Self>) -> AnyElement {
         let model_id = "settings-voice-model";
         let (toggle, select) = self.settings_dropdown_handlers(model_id, cx);
-        let model = settings_ui::control_column(dropdown(
-            model_id,
-            "Transcription model",
-            self.dictation_prefs.model.key(),
-            settings_ui::whisper_options(),
-            self.settings_listbox(model_id),
-            toggle,
-            select,
-        ));
+        let model_label = self.dictation_prefs.model.descriptor().label;
+        let model = settings_ui::control_column(
+            bruhs_ui::dropdown::Dropdown::new(
+                model_id,
+                "Transcription model",
+                self.dictation_prefs.model.key(),
+                settings_ui::whisper_options(),
+                self.settings_listbox(model_id),
+                toggle,
+                select,
+            )
+            .leading_icon(crate::assets::BRAIN_ICON_PATH)
+            .selection_label(
+                model_label
+                    .split_once(',')
+                    .map_or(model_label, |(name, _)| name)
+                    .to_owned(),
+                None,
+            )
+            .into_any_element(),
+        );
         let destination = self.dictation_prefs.destination;
         let model_test = web_button(
             "voice-test-model",
@@ -203,11 +210,17 @@ impl Workspace {
             .keybindings
             .iter()
             .position(|rule| rule.command == "voice.dictate");
-        let mut input = self.microphone_rows(cx);
+        let microphone = self.microphone_rows(cx);
+        let mut input = Vec::new();
+        let mut advanced = Vec::new();
         let mut transcription = vec![self.settings_row(
             "settings-row-voice-destination",
             "Transcribe with",
-            "Whisper runs locally; cloud providers receive audio on stop.",
+            match destination {
+                Destination::Cloud(_) => "Audio is sent to this provider when recording stops.",
+                Destination::Compatible => "Audio is sent to your server when recording stops.",
+                _ => "",
+            },
             settings_ui::control_column(self.choice_control(
                 "settings-voice-destination",
                 "Transcribe with",
@@ -243,39 +256,41 @@ impl Workspace {
                 .unwrap_or("local");
             let env_id = "settings-voice-environment";
             let (toggle, select) = self.settings_dropdown_handlers(env_id, cx);
-            transcription.push(
-                self.settings_row(
-                    "settings-row-voice-environment",
-                    "Transcription environment",
-                    "Choose which machine runs speech transcription for composer dictation.",
-                    settings_ui::control_column(
-                        bruhs_ui::dropdown::Dropdown::new(
-                            env_id,
-                            "Transcription environment",
-                            current_env,
-                            vec![DropdownGroup {
-                                label: None,
-                                mark: None,
-                                options: env_options,
-                            }],
-                            self.settings_listbox(env_id),
-                            toggle,
-                            select,
-                        )
-                        .into_any_element(),
+            if env_options.len() > 1 || current_env != "local" {
+                advanced.push(
+                    self.settings_row(
+                        "settings-row-voice-environment",
+                        "Transcription environment",
+                        "Choose which machine runs speech transcription for composer dictation.",
+                        settings_ui::control_column(
+                            bruhs_ui::dropdown::Dropdown::new(
+                                env_id,
+                                "Transcription environment",
+                                current_env,
+                                vec![DropdownGroup {
+                                    label: None,
+                                    mark: None,
+                                    options: env_options,
+                                }],
+                                self.settings_listbox(env_id),
+                                toggle,
+                                select,
+                            )
+                            .into_any_element(),
+                        ),
                     ),
-                ),
-            );
+                );
+            }
         }
         transcription.extend(self.voice_cloud_rows(cx));
         if destination == Destination::Local {
             transcription.push(self.settings_row(
                 "desktop-settings-row-voice-model",
-                "Transcription model",
+                "Model",
                 "Downloaded on first use.",
                 model,
             ));
-            transcription.extend(self.voice_model_rows(cx));
+            advanced.extend(self.voice_model_rows(cx));
         } else if destination == Destination::Compatible {
             transcription.push(
                 self.settings_row(
@@ -293,11 +308,11 @@ impl Workspace {
         if destination != Destination::Off {
             transcription.push(self.settings_row(
                 "desktop-settings-row-voice-language",
-                "Transcription language",
+                "Language",
                 "",
                 self.voice_language_control(cx),
             ));
-            transcription.push(self.settings_row(
+            advanced.push(self.settings_row(
                 "desktop-settings-row-voice-silence",
                 "Silence filtering",
                 if matches!(
@@ -329,7 +344,7 @@ impl Workspace {
         let mut cleanup = vec![self.settings_row(
             "desktop-settings-row-voice-fillers",
             "Remove filler words",
-            "Strip spoken hesitations during cleanup.",
+            "",
             settings_ui::switch(
                 "settings-voice-fillers",
                 self.dictation_prefs.remove_filler_words,
@@ -346,65 +361,90 @@ impl Workspace {
         )];
         cleanup.extend(self.cleanup_rows(cx));
         let mode = self.dictation_prefs.shortcut_mode;
+        if let Some(index) = shortcut {
+            let key = &self.keybindings[index].key;
+            let button = web_button(
+                "voice-edit-shortcut",
+                WebButtonVariant::Ghost,
+                WebButtonSize::Small,
+                ButtonState::Enabled,
+            );
+            let button = if key.is_empty() {
+                button
+                    .aria_label("Set dictation shortcut")
+                    .child(
+                        gpui::svg()
+                            .path(crate::assets::KEYBOARD_ICON_PATH)
+                            .size(px(14.))
+                            .text_color(crate::theme::rambutan_300()),
+                    )
+                    .child("Set shortcut")
+            } else {
+                keybindings_ui::shortcut_caps(button, key, "Change dictation shortcut")
+            };
+            input.push(
+                self.settings_row(
+                    "desktop-settings-row-voice-shortcut",
+                    "Dictation shortcut",
+                    "",
+                    on_press_view(button, cx, move |this, window, cx| {
+                        this.set_settings_section(SettingsSection::Keyboard, cx);
+                        this.keybinding_filter
+                            .update(cx, |field, cx| field.set_value("voice.dictate", window, cx));
+                        let Some(index) = this
+                            .settings_keybindings()
+                            .iter()
+                            .position(|r| r.command == "voice.dictate")
+                        else {
+                            return;
+                        };
+                        if this.linked_keybindings.editable() {
+                            this.select_keybinding(index, window, cx);
+                            this.keybinding_recording =
+                                Some(keybindings_ui::BindingEditor::Existing);
+                            this.keybinding_record_focus.focus(window, cx);
+                        }
+                    })
+                    .into_any_element(),
+                ),
+            );
+        }
         input.push(self.settings_row(
             "desktop-settings-row-dictation-shortcut-mode",
-            "Dictation shortcut mode",
+            "Shortcut behavior",
             mode.hint(),
             settings_ui::control_column(self.choice_control(
                 "settings-voice-shortcut-mode",
                 "Dictation shortcut mode",
                 mode.label(),
-                &[("Auto", "Auto"), ("Hold", "Hold"), ("Toggle", "Toggle")],
+                &[
+                    ("Auto", "Auto"),
+                    ("Hold", "Hold to talk"),
+                    ("Toggle", "Press to toggle"),
+                ],
                 cx,
             )),
         ));
-        if let Some(index) = shortcut {
-            let key = &self.keybindings[index].key;
-            input.push(
-                self.settings_row(
-                    "desktop-settings-row-voice-shortcut",
-                    "Dictation shortcut",
-                    "Start or stop recording in chat.",
-                    web_button(
-                        "voice-edit-shortcut",
-                        WebButtonVariant::Outline,
-                        WebButtonSize::Small,
-                        ButtonState::Enabled,
-                    )
-                    .child(if key.is_empty() {
-                        "Set shortcut".into()
-                    } else {
-                        key.clone()
-                    })
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        this.set_settings_section(SettingsSection::Keyboard, cx);
-                        this.keybinding_filter
-                            .update(cx, |field, cx| field.set_value("voice.dictate", window, cx));
-                        this.select_keybinding(index, window, cx);
-                    }))
-                    .into_any_element(),
-                ),
-            );
-        }
         if destination == Destination::Local {
-            transcription.push(self.settings_row("voice-row-streaming","Streaming transcription","Show provisional words in the composer as you speak. Stopping transcribes the complete recording.",
+            advanced.push(self.settings_row("voice-row-streaming","Streaming transcription","Show provisional words in the composer as you speak. Stopping transcribes the complete recording.",
                 settings_ui::switch("voice-streaming",self.dictation_prefs.streaming,false,"Streaming transcription",cx,|this,_,cx|{
                     this.dictation_prefs.streaming = !this.dictation_prefs.streaming;this.stamp_run_prefs_on_threads(cx);this.persist_and_notify(cx);
                 })));
-            transcription.extend(self.voice_runtime_rows(cx));
+            advanced.extend(self.voice_runtime_rows(cx));
         }
-        input.push(self.microphone_test_row(cx));
-        transcription.push(
-            self.settings_row(
-                "desktop-settings-row-voice-test-model",
-                "Test model",
-                "Transcribe a two-second sample without inserting it in a chat.",
-                on_press_view(model_test, cx, |this, _, cx| this.test_voice_model(cx))
-                    .into_any_element(),
-            ),
-        );
+        if destination != Destination::Off {
+            advanced.push(
+                self.settings_row(
+                    "desktop-settings-row-voice-test-model",
+                    "Test model",
+                    "Transcribe a two-second sample without inserting it in a chat.",
+                    on_press_view(model_test, cx, |this, _, cx| this.test_voice_model(cx))
+                        .into_any_element(),
+                ),
+            );
+        }
         if let Some(result) = &self.voice_test_result {
-            transcription.push(
+            advanced.push(
                 div()
                     .p_3()
                     .id("voice-test-result")
@@ -413,18 +453,49 @@ impl Workspace {
                     .into_any_element(),
             );
         }
+        for (id, title, rows) in [
+            (
+                "voice-transcription-options",
+                "Transcription options",
+                advanced,
+            ),
+            (
+                "voice-dictionaries",
+                "Custom dictionary",
+                self.voice_dictionary_rows(cx),
+            ),
+            ("voice-cleanup", "Transcript cleanup", cleanup),
+        ] {
+            if id == "voice-transcription-options" && destination == Destination::Off {
+                continue;
+            }
+            transcription.push(
+                self.settings_disclosure_button(id, title, title, cx)
+                    .into_any_element(),
+            );
+            if self.settings_advanced.contains(id) {
+                if id == "voice-dictionaries"
+                    && matches!(destination, Destination::Cloud(provider) if provider.accepts_vocabulary())
+                {
+                    transcription.push(
+                        div()
+                            .px_4()
+                            .py_2()
+                            .text_sm()
+                            .child("Preferred terms are shared with your transcription provider.")
+                            .into_any_element(),
+                    );
+                }
+                transcription.extend(rows);
+            }
+        }
         div()
             .flex()
             .flex_col()
-            .gap_5()
-            .child(self.settings_card("Input", "", input))
+            .gap_4()
+            .child(self.settings_card("Microphone", "", microphone))
+            .child(self.settings_card("Dictation", "", input))
             .child(self.settings_card("Transcription", "", transcription))
-            .child(self.settings_card("Dictionary", match destination {
-                Destination::Cloud(provider) if provider.accepts_vocabulary() =>
-                    "Preferred terms from the active dictionaries are sent to the transcription provider. Aliases are applied to the returned text.",
-                _ => "",
-            }, self.voice_dictionary_rows(cx)))
-            .child(self.settings_card("Cleanup", "", cleanup))
             .into_any_element()
     }
 }
