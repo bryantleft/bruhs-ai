@@ -268,6 +268,26 @@ pub fn setup_terminal_command(provider: AgentProvider, sign_in: bool) -> Option<
     {
         return Some(r#""$HOME/.grok/bin/agent" login"#.into());
     }
+    if sign_in && matches!(provider, AgentProvider::Cursor | AgentProvider::Antigravity) {
+        if let Ok(program) = executable(provider) {
+            if super::default_install_binary(provider).as_ref() == Some(&program) {
+                let args = if provider == AgentProvider::Cursor {
+                    " login"
+                } else {
+                    ""
+                };
+                if cfg!(windows) {
+                    let local = std::env::var_os("LOCALAPPDATA")?;
+                    let relative = program.strip_prefix(local).ok()?.to_str()?;
+                    return Some(format!(
+                        r#"powershell.exe -NoProfile -Command "& (Join-Path ([Environment]::GetEnvironmentVariable('LOCALAPPDATA')) '{relative}'){args}""#
+                    ));
+                }
+                let binary = program.file_name()?.to_str()?;
+                return Some(format!(r#""$HOME/.local/bin/{binary}"{args}"#));
+            }
+        }
+    }
     let step = if sign_in {
         CliSetupStep::TerminalSetup
     } else {

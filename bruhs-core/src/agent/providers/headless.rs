@@ -294,6 +294,14 @@ pub(super) fn executable(provider: AgentProvider) -> io::Result<PathBuf> {
     if let Some(path) = std::env::var_os(override_var).filter(|path| !path.is_empty()) {
         return Ok(path.into());
     }
+    if matches!(provider, AgentProvider::Cursor | AgentProvider::Antigravity) {
+        if let Some(program) = which::which(fallback)
+            .ok()
+            .or_else(|| default_install_binary(provider))
+        {
+            return Ok(program);
+        }
+    }
     if provider == AgentProvider::Grok {
         if let Some(path) = std::env::var_os("GROK_CLI_PATH").filter(|path| !path.is_empty()) {
             return Ok(path.into());
@@ -306,6 +314,36 @@ pub(super) fn executable(provider: AgentProvider) -> io::Result<PathBuf> {
         }
     }
     Ok(fallback.into())
+}
+
+// A running Bruhs process still has its original PATH after an installer exits.
+fn default_install_binary(provider: AgentProvider) -> Option<PathBuf> {
+    if cfg!(windows) {
+        let local = std::env::var_os("LOCALAPPDATA").map(PathBuf::from)?;
+        let candidates = match provider {
+            AgentProvider::Cursor => &[
+                "cursor-agent/cursor-agent.exe",
+                "cursor-agent/cursor-agent.cmd",
+            ][..],
+            AgentProvider::Antigravity => &["agy/bin/agy.exe"][..],
+            _ => return None,
+        };
+        candidates
+            .iter()
+            .map(|path| local.join(path))
+            .find(|path| path.is_file())
+    } else {
+        let name = match provider {
+            AgentProvider::Cursor => "cursor-agent",
+            AgentProvider::Antigravity => "agy",
+            _ => return None,
+        };
+        let path = directories::BaseDirs::new()?
+            .home_dir()
+            .join(".local/bin")
+            .join(name);
+        path.is_file().then_some(path)
+    }
 }
 
 fn read_object(path: &Path) -> io::Result<Value> {
