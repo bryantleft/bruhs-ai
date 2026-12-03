@@ -3741,6 +3741,10 @@ fn usage_metric_keybindings_can_be_remapped(cx: &mut gpui::TestAppContext) {
     workspace.update_in(cx, |ws, window, cx| ws.open_usage_dashboard(window, cx));
     cx.run_until_parked();
     assert_rendered_bounds(cx, "usage-mode-Limits");
+    click_debug_selector(cx, "usage-sources");
+    cx.run_until_parked();
+    press_key(cx, "escape");
+    assert_rendered_bounds(cx, "usage-mode-Limits");
     press_key(cx, "c");
     assert_rendered_bounds(cx, "usage-mode-Cost");
     let day = if cfg!(target_os = "macos") {
@@ -8151,6 +8155,56 @@ fn update_run(
 /// Web `SidebarUpdateButton`, `UpdateConfirmDialog` and Settings → Updates.
 /// The tests never confirm an update or click Check now: those run real
 /// installers and checks.
+fn assert_hover_corners(
+    cx: &mut gpui::VisualTestContext,
+    selector: &'static str,
+    top: f32,
+    bottom: f32,
+) {
+    hover_debug_selector(cx, selector);
+    cx.run_until_parked();
+    let row = rendered_bounds(cx, selector);
+    cx.update(|window, _| {
+        let scale = window.scale_factor();
+        let row = row.scale(scale);
+        let hover = window
+            .painted_quads()
+            .into_iter()
+            .find(|quad| {
+                quad.bounds.contains(&row.center())
+                    && (quad.bounds.size.height - row.size.height).as_f32().abs() <= 1.0
+                    && quad.background == theme::longan_800().into()
+            })
+            .unwrap_or_else(|| panic!("{selector} should paint a hover background"));
+        let top = gpui::px(top).scale(scale);
+        let bottom = gpui::px(bottom).scale(scale);
+        assert_eq!(
+            hover.corner_radii,
+            gpui::Corners {
+                top_left: top,
+                top_right: top,
+                bottom_left: bottom,
+                bottom_right: bottom,
+            }
+        );
+    });
+}
+
+#[gpui::test]
+fn advanced_hover_follows_the_provider_card(cx: &mut gpui::TestAppContext) {
+    let (workspace, cx, _, _) = thread_menu_workspace(cx);
+    cx.simulate_resize(gpui::size(gpui::px(1280.), gpui::px(860.)));
+    workspace.update_in(cx, |ws, w, cx| {
+        ws.open_settings(&OpenSettings, w, cx);
+        ws.set_settings_section(super::SettingsSection::Updates, cx);
+    });
+    cx.run_until_parked();
+    assert_hover_corners(cx, "provider-health-advanced", 0., 13.);
+    click_debug_selector(cx, "provider-health-advanced");
+    cx.run_until_parked();
+    assert_hover_corners(cx, "provider-health-advanced", 0., 0.);
+}
+
 #[gpui::test]
 fn desktop_update_pills_dialog_and_settings_should_match_web(cx: &mut gpui::TestAppContext) {
     use bruhs_models::updates::{AppUpdateState, RunOutcome, RunPhase};
@@ -8180,35 +8234,7 @@ fn desktop_update_pills_dialog_and_settings_should_match_web(cx: &mut gpui::Test
         });
         cx.run_until_parked();
     };
-    let assert_hover_corners = |cx: &mut gpui::VisualTestContext, selector, top, bottom| {
-        hover_debug_selector(cx, selector);
-        cx.run_until_parked();
-        let row = rendered_bounds(cx, selector);
-        cx.update(|window, _| {
-            let scale = window.scale_factor();
-            let row = row.scale(scale);
-            let hover = window
-                .painted_quads()
-                .into_iter()
-                .find(|quad| {
-                    quad.bounds.contains(&row.center())
-                        && (quad.bounds.size.height - row.size.height).as_f32().abs() <= 1.0
-                        && quad.background == theme::longan_800().into()
-                })
-                .unwrap_or_else(|| panic!("{selector} should paint a hover background"));
-            let top = gpui::px(top).scale(scale);
-            let bottom = gpui::px(bottom).scale(scale);
-            assert_eq!(
-                hover.corner_radii,
-                gpui::Corners {
-                    top_left: top,
-                    top_right: top,
-                    bottom_left: bottom,
-                    bottom_right: bottom,
-                }
-            );
-        });
-    };
+
     cx.run_until_parked();
     assert_no_rendered_bounds(cx, "desktop-sidebar-update");
     seed(
@@ -8340,12 +8366,15 @@ fn desktop_update_pills_dialog_and_settings_should_match_web(cx: &mut gpui::Test
         workspace.set_settings_section(super::SettingsSection::Updates, cx);
     });
     cx.run_until_parked();
-    assert_rendered_bounds(cx, "desktop-settings-row-update-checks");
-    assert_rendered_bounds(cx, "desktop-settings-row-update-claude");
+    click_debug_selector(cx, "provider-select-codex");
+    cx.run_until_parked();
+    assert_no_rendered_bounds(cx, "desktop-settings-row-update-checks");
+    assert_no_rendered_bounds(cx, "desktop-settings-row-update-claude");
+    assert_no_rendered_bounds(cx, "desktop-settings-row-update-codex");
     assert_rendered_bounds(cx, "desktop-settings-update-codex");
     assert_rendered_bounds(cx, "desktop-settings-copy-codex");
     assert_no_rendered_bounds(cx, "desktop-settings-update-claude");
-    assert_rendered_bounds(cx, "desktop-settings-update-command");
+    assert_no_rendered_bounds(cx, "desktop-settings-update-command");
     assert_no_rendered_bounds(cx, "desktop-settings-update-compat");
 
     // A known-broken Codex warns on its card.
@@ -8420,39 +8449,12 @@ fn desktop_update_pills_dialog_and_settings_should_match_web(cx: &mut gpui::Test
     cx.run_until_parked();
     workspace.update_in(cx, |workspace, _window, _cx| {
         assert!(workspace.settings_visible());
-        assert_eq!(workspace.settings_section, super::SettingsSection::Updates);
+        assert_eq!(workspace.settings_section, super::SettingsSection::About);
     });
-    assert_rendered_bounds(cx, "desktop-settings-update-failure-codex");
+    assert_rendered_bounds(cx, "desktop-settings-update-command");
 
-    // Turning online checks off is saved.
-    click_debug_selector(cx, "desktop-settings-update-checks");
-    cx.run_until_parked();
-    workspace.update_in(cx, |workspace, _window, cx| {
-        assert!(!workspace.updates.read(cx).enabled);
-        assert_eq!(workspace.snapshot(cx).update_checks, Some(false));
-    });
-}
-
-#[gpui::test]
-fn desktop_settings_checks_for_updates_with_automatic_checks_off(cx: &mut gpui::TestAppContext) {
-    let (workspace, cx, _, _) = thread_menu_workspace(cx);
-    let updates = workspace.read_with(cx, |ws, _| ws.updates.clone());
-    updates.update(cx, |u, _| {
-        u.enabled = false;
-        u.provider_checks = false;
-        u.start_error = Some("Previous check".into());
-    });
-    cx.run_until_parked();
-    assert_no_rendered_bounds(cx, "desktop-sidebar-check-updates");
-    click_debug_selector(cx, "desktop-sidebar-nav-settings");
-    click_debug_selector(cx, "desktop-settings-nav-updates");
-    click_debug_selector(cx, "desktop-settings-updates-check-now");
-    updates.read_with(cx, |u, _| {
-        assert!(!u.enabled);
-        assert!(u.start_error.is_none());
-        assert!(u.checking || u.report.as_ref().is_some_and(|report| report.online));
-    });
-    workspace.read_with(cx, |ws, _| assert!(ws.settings_visible()));
+    assert_no_rendered_bounds(cx, "desktop-settings-row-updates-status");
+    assert_no_rendered_bounds(cx, "desktop-settings-updates-check-now");
 }
 
 #[gpui::test]
@@ -8476,7 +8478,7 @@ fn settings_combined_update_requires_confirmation_and_returns_to_settings(
             );
         });
         ws.open_settings(&OpenSettings, window, cx);
-        ws.set_settings_section(super::SettingsSection::Updates, cx);
+        ws.set_settings_section(super::SettingsSection::About, cx);
     });
     cx.run_until_parked();
     click_debug_selector(cx, "desktop-settings-updates-update-all");
@@ -8587,7 +8589,7 @@ fn desktop_restart_to_update_should_confirm_first(cx: &mut gpui::TestAppContext)
     assert_rendered_bounds(cx, "desktop-sidebar-update");
     workspace.update_in(cx, |workspace, window, cx| {
         workspace.open_settings(&OpenSettings, window, cx);
-        workspace.set_settings_section(super::SettingsSection::Updates, cx);
+        workspace.set_settings_section(super::SettingsSection::About, cx);
     });
     cx.run_until_parked();
     assert_rendered_bounds(cx, "desktop-settings-restart-update");
@@ -9029,7 +9031,7 @@ fn update_confirm_keeps_details_and_actions_reachable_at_high_zoom(cx: &mut gpui
         ws.updates
             .update(cx, |updates, cx| updates.set_report_for_test(report, cx));
         ws.open_settings(&OpenSettings, window, cx);
-        ws.set_settings_section(super::SettingsSection::Updates, cx);
+        ws.set_settings_section(super::SettingsSection::About, cx);
     });
 
     cx.simulate_resize(gpui::size(gpui::px(640.0), gpui::px(480.0)));

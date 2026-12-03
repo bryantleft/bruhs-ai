@@ -169,10 +169,6 @@ impl Workspace {
                 .iter()
                 .any(|h| h.credential == *id && h.problem.is_none() && h.data.provider_updates)
         });
-        let updates = self.updates.read(cx);
-        if !updates.provider_checks || !updates.enabled {
-            return;
-        }
         let ids: Vec<_> = links
             .hosts
             .iter()
@@ -192,22 +188,6 @@ impl Workspace {
             if !self.linked_projects.updates.checking.contains(&id) {
                 self.check_peer_providers(id, cx);
             }
-        }
-    }
-
-    pub(in crate::views::workspace) fn check_linked_providers(
-        &mut self,
-        cx: &mut Context<'_, Self>,
-    ) {
-        let ids: Vec<_> = self
-            .linked_projects
-            .hosts
-            .iter()
-            .filter(|h| h.data.provider_updates)
-            .map(|h| h.credential)
-            .collect();
-        for id in ids {
-            self.check_peer_providers(id, cx);
         }
     }
 

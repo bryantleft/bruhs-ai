@@ -252,7 +252,7 @@ impl Workspace {
                         |ws, _, cx| ws.save_generator(cx),
                     ));
                 f.previous.as_ref().map_or_else(
-                    || "Add a text generator".into(),
+                    || "Connect model API".into(),
                     |g| format!("Edit {}", g.label),
                 )
             }

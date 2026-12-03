@@ -57,7 +57,7 @@ impl TaskPickerState {
             return None;
         }
         if catalog.models.is_empty() {
-            return Some("Enable Claude or Codex for this project in Providers & updates.");
+            return Some("Enable Claude or Codex for this project in Providers.");
         }
         if !catalog.models.iter().any(|row| row.provider == provider) {
             return Some(

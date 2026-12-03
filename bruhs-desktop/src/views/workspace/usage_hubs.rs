@@ -1,4 +1,4 @@
-//! Device-owned usage sources in Providers & updates.
+//! Device and hub account usage in the Usage dashboard.
 use super::provider_editor::editor_button;
 use super::*;
 use bruhs_core::{
@@ -72,7 +72,9 @@ type LinkedUsageReport = (String, Option<Result<Vec<AccountUsage>, String>>);
 
 pub(super) struct UsageHubs {
     dashboard: Option<Entity<crate::views::usage::UsageWindow>>,
-    dashboard_subscriptions: Option<[Subscription; 2]>,
+    dashboard_subscriptions: Option<[Subscription; 3]>,
+    managing_sources: bool,
+    pub(super) source_dropdown: Option<SharedString>,
     dashboard_watch: Option<Task<()>>,
     dashboard_trigger: Option<FocusHandle>,
     pub(super) dashboard_footer_focus: FocusHandle,
@@ -101,6 +103,8 @@ impl UsageHubs {
         Self {
             dashboard: None,
             dashboard_subscriptions: None,
+            managing_sources: false,
+            source_dropdown: None,
             dashboard_watch: None,
             dashboard_trigger: None,
             dashboard_footer_focus: cx.focus_handle().tab_stop(true),
@@ -162,6 +166,7 @@ impl UsageHubs {
     }
     pub(super) fn close(&mut self) {
         self.dialog = None;
+        self.source_dropdown = None;
         self.trigger = None;
     }
 }
@@ -171,15 +176,17 @@ impl Workspace {
         shortcut: crate::views::usage::UsageShortcut,
         cx: &mut Context<'_, Self>,
     ) -> bool {
-        self.usage_hubs.dashboard.as_ref().is_some_and(|dashboard| {
-            dashboard.update(cx, |dashboard, cx| dashboard.apply_shortcut(shortcut, cx))
-        })
+        !self.usage_hubs.managing_sources
+            && self.usage_hubs.dashboard.as_ref().is_some_and(|dashboard| {
+                dashboard.update(cx, |dashboard, cx| dashboard.apply_shortcut(shortcut, cx))
+            })
     }
 
     pub(super) fn open_usage_dashboard(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         if matches!(self.overlay, Some(Overlay::Usage { .. })) {
             return;
         }
+        self.usage_hubs.managing_sources = false;
         let from_settings = self.settings_visible();
         self.usage_hubs.dashboard_trigger = window.focused(cx);
         self.usage_hubs.dashboard_settings_scroll = self.modal_scroll.offset();
@@ -201,7 +208,18 @@ impl Workspace {
                     window.on_next_frame(|window, _| window.refresh());
                 }
             });
-            self.usage_hubs.dashboard_subscriptions = Some([close, redraw]);
+            let sources = cx.subscribe_in(
+                &dashboard,
+                window,
+                |this, _, _: &crate::views::usage::ManageSources, w, cx| {
+                    this.usage_hubs.managing_sources = true;
+                    this.load_usage_hubs(cx);
+                    let focus = this.usage_hubs.add.clone();
+                    cx.defer_in(w, move |_, w, cx| focus.focus(w, cx));
+                    cx.notify();
+                },
+            );
+            self.usage_hubs.dashboard_subscriptions = Some([close, redraw, sources]);
             self.usage_hubs.dashboard = Some(dashboard);
         }
         let root = directory().ok();
@@ -317,10 +335,27 @@ impl Workspace {
         if self.top_layer.is_some() || !matches!(self.overlay, Some(Overlay::Usage { .. })) {
             return false;
         }
+        if self.usage_hubs.dialog.is_some() {
+            self.dismiss_hub(window, cx);
+            return true;
+        }
+        if self.usage_hubs.managing_sources {
+            self.return_to_usage(window, cx);
+            return true;
+        }
         if let Some(dashboard) = &self.usage_hubs.dashboard {
             dashboard.update(cx, |view, cx| view.escape(window, cx));
         }
         true
+    }
+
+    fn return_to_usage(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        self.usage_hubs.managing_sources = false;
+        if let Some(dashboard) = &self.usage_hubs.dashboard {
+            dashboard.update(cx, |view, cx| view.reopen(cx));
+        }
+        self.focus_modal_dialog(window, cx);
+        cx.notify();
     }
 
     pub(super) fn render_usage_overlay(
@@ -349,18 +384,31 @@ impl Workspace {
                     this.trap_modal_tab_focus(event, window, cx)
                 }))
                 .on_click(|_, _, cx| cx.stop_propagation())
-                .children(self.usage_hubs.dashboard.clone())
+                .when(self.usage_hubs.managing_sources, |panel| {
+                    panel.child(
+                        div()
+                            .id("usage-sources-panel")
+                            .size_full()
+                            .overflow_y_scroll()
+                            .p_4()
+                            .child(self.usage_hubs_card(cx)),
+                    )
+                })
+                .when(!self.usage_hubs.managing_sources, |panel| {
+                    panel.children(self.usage_hubs.dashboard.clone())
+                })
                 .child(self.render_modal_focus_sentinel()),
             )
+            .children(self.render_hub_dialog(window, cx))
             .into_any_element()
     }
 
-    pub(super) fn load_usage_hubs(&mut self, cx: &mut Context<'_, Self>) {
+    fn load_usage_hubs(&mut self, cx: &mut Context<'_, Self>) {
         if self.usage_hubs.busy || self.usage_hubs.loading || self.usage_hubs.pending != 0 {
             return;
         }
         if cfg!(test) {
-            // Settings tests use an empty usage catalog without probing this device or its hubs.
+            // Tests use an empty usage catalog without probing this device or its hubs.
             self.usage_hubs.loaded = true;
             return;
         }
@@ -514,7 +562,7 @@ impl Workspace {
             form.source = value.strip_prefix("source:").map(str::to_owned);
         }
     }
-    pub(super) fn dismiss_hub(&mut self, w: &mut Window, cx: &mut Context<'_, Self>) {
+    fn dismiss_hub(&mut self, w: &mut Window, cx: &mut Context<'_, Self>) {
         if self.usage_hubs.busy {
             return;
         }
@@ -722,7 +770,7 @@ impl Workspace {
                 ws.usage_hubs.busy = false;
                 match result {
                     Ok(rows) => {
-                        let displayed = ws.usage_hubs.dialog.is_some() && ws.settings_visible();
+                        let displayed = ws.usage_hubs.dialog.is_some() && ws.usage_dashboard_open();
                         ws.usage_hubs.close();
                         ws.usage_hubs.error = None;
                         if displayed {
@@ -852,7 +900,7 @@ impl Workspace {
         row.into_any_element()
     }
 
-    pub(super) fn usage_hubs_card(&self, cx: &Context<'_, Self>) -> AnyElement {
+    fn usage_hubs_card(&self, cx: &Context<'_, Self>) -> AnyElement {
         let state = &self.usage_hubs;
         let mut rows = Vec::new();
         let revision = self.linked_projects.usage_revision();
@@ -869,7 +917,7 @@ impl Workspace {
                     .text_sm()
                     .text_color(theme::rambutan_400())
                     .child(if state.error.is_some() {
-                        "Usage providers unavailable."
+                        "Account usage unavailable."
                     } else if state.loading || state.pending != 0 || !state.loaded {
                         "Checking account usage…"
                     } else {
@@ -1005,11 +1053,11 @@ impl Workspace {
             .gap_2()
             .child(editor_button(
                 "usage-hub-view",
-                "View usage",
+                "Back to usage",
                 WebButtonVariant::Ghost,
                 false,
                 cx,
-                Self::open_usage_dashboard,
+                Self::return_to_usage,
             ))
             .child(editor_button(
                 "usage-hub-refresh",
@@ -1022,13 +1070,13 @@ impl Workspace {
             .child(on_press_view(add, cx, |ws, w, cx| ws.open_hub(None, w, cx)));
         let header = self.settings_row(
             "settings-row-usage-providers",
-            "Usage providers",
+            "Usage sources",
             "",
             actions.into_any_element(),
         );
         self.settings_card_with_heading(header, rows)
     }
-    pub(super) fn render_hub_dialog(
+    fn render_hub_dialog(
         &self,
         w: &Window,
         cx: &Context<'_, Self>,

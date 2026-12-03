@@ -12,7 +12,7 @@ use bruhs_core::updates::{
     BuildInfo, UpdateChecker,
 };
 use bruhs_models::agent::AgentProvider;
-use bruhs_models::time::{format_relative_ms, EpochMs, RelativeTimeStyle};
+use bruhs_models::time::EpochMs;
 use bruhs_models::updates::{
     provider_cli_label, running_label, sidebar_label, AppUpdateState, ProviderRun, ProviderUpdate,
     ProviderUpdateState, ReleaseUpdate, UpdatesReport, POLL_INTERVAL_MS,
@@ -27,7 +27,6 @@ use std::path::PathBuf;
 
 pub(super) enum UpdateRow<'a> {
     Confirmation,
-    Settings,
     About(&'a str),
 }
 
@@ -116,9 +115,6 @@ pub(super) struct DesktopUpdates {
     pub(super) bundle: Option<std::path::PathBuf>,
     pub(super) package: Option<UpdatePackage>,
     pub(super) translated: bool,
-    /// Online checks (registries, the remote) run only while this is on.
-    pub enabled: bool,
-    pub provider_checks: bool,
     pub report: Option<UpdatesReport>,
     registry: Vec<registry::Installed>,
     registry_notice: Option<String>,
@@ -127,7 +123,6 @@ pub(super) struct DesktopUpdates {
     pub(super) registry_revision: u64,
     pub checking: bool,
     /// Why the last check failed.
-    pub error: Option<String>,
     /// Why the last update did not start; kept until the next start or
     /// Check now (web `start_error`).
     pub start_error: Option<String>,
@@ -146,12 +141,7 @@ pub(super) struct DesktopUpdates {
 }
 
 impl DesktopUpdates {
-    pub(super) fn new(
-        enabled: bool,
-        provider_checks: bool,
-        track: UpdateTrack,
-        cx: &mut Context<'_, Self>,
-    ) -> Self {
+    pub(super) fn new(track: UpdateTrack, cx: &mut Context<'_, Self>) -> Self {
         let mut this = Self {
             bundle: bruhs_core::updates::release::current_app_bundle(),
             package: UpdatePackage::current(),
@@ -164,8 +154,6 @@ impl DesktopUpdates {
                 )
                 .with_release(env!("BRUHS_RELEASE_VERSION")),
             ),
-            enabled,
-            provider_checks,
             track,
             report: None,
             checking: false,
@@ -174,7 +162,6 @@ impl DesktopUpdates {
             registry_errors: HashMap::new(),
             registry_busy: HashSet::new(),
             registry_revision: 0,
-            error: None,
             start_error: None,
             dismissed: HashSet::new(),
             install: AppInstall::Idle,
@@ -244,12 +231,6 @@ impl DesktopUpdates {
         cx.notify();
     }
 
-    pub(super) fn set_enabled(&mut self, on: bool, cx: &mut Context<'_, Self>) {
-        self.enabled = on;
-        self.check(false, cx);
-        cx.notify();
-    }
-
     pub(super) fn check(&mut self, force: bool, cx: &mut Context<'_, Self>) {
         self.run_check(force, false, cx);
     }
@@ -266,26 +247,19 @@ impl DesktopUpdates {
         self.checking = true;
         cx.notify();
         let checker = self.checker.clone();
-        let enabled = self.enabled;
-        let online = manual || enabled;
-        let providers = self.provider_checks;
         let track = self.track;
         let revision = self.registry_revision;
         let task = spawn_tokio(cx, async move {
             tokio::join!(
-                checker.report_on_track(force, online, providers, track),
-                registry::check(online && providers, manual)
+                checker.report_on_track(force, true, true, track),
+                registry::check(true, manual)
             )
         });
         cx.spawn(async move |this, cx| {
             let (report, registry) = task.await;
             let _ = this.update(cx, |this, cx| {
                 this.checking = false;
-                this.error = None;
-                if track == this.track
-                    && enabled == this.enabled
-                    && providers == this.provider_checks
-                {
+                if track == this.track {
                     if this.registry_revision == revision {
                         match registry {
                             Ok(checked) => {
@@ -690,15 +664,14 @@ fn meta(text: impl Into<SharedString>) -> Div {
 }
 
 impl Workspace {
-    pub(super) fn toggle_update_checks(&mut self, cx: &mut Context<'_, Self>) {
-        let on = !self.updates.read(cx).enabled;
-        self.updates
-            .update(cx, |updates, cx| updates.set_enabled(on, cx));
-        self.persist_and_notify(cx);
-    }
-
-    fn open_updates_settings(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+    fn open_provider_updates(
+        &mut self,
+        provider: AgentProvider,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
         self.open_settings(&OpenSettings, window, cx);
+        self.selected_provider_id = provider.as_str().to_owned();
         self.set_settings_section(SettingsSection::Updates, cx);
     }
 
@@ -735,6 +708,7 @@ impl Workspace {
     ) -> Option<AnyElement> {
         Some(match updates.sidebar_runs(EpochMs::now()) {
             SidebarRuns::Active(active) => {
+                let provider = active.first()?.provider;
                 let tooltip: SharedString = active
                     .iter()
                     .map(|r| format!("{}: {}", provider_cli_label(r.provider), r.phase_line()))
@@ -749,8 +723,8 @@ impl Workspace {
                     .cursor_pointer()
                     .focus_visible(|el| el.border_color(theme::persimmon_400()))
                     .map(|el| {
-                        on_press_view(el, cx, |this, window, cx| {
-                            this.open_updates_settings(window, cx);
+                        on_press_view(el, cx, move |this, window, cx| {
+                            this.open_provider_updates(provider, window, cx);
                         })
                     })
                     .tooltip(move |window, cx| Tooltip::new(tooltip.clone()).build(window, cx))
@@ -765,6 +739,7 @@ impl Workspace {
                     .into_any_element()
             }
             SidebarRuns::Finished(run) => {
+                let provider = run.provider;
                 let failed = run.needs_attention();
                 let id = run.id;
                 let tooltip: SharedString = if failed {
@@ -789,8 +764,8 @@ impl Workspace {
                         .border_color(gpui::transparent_black())
                         .focus_visible(|el| el.border_color(theme::persimmon_400()))
                         .map(|el| {
-                            on_press_view(el, cx, |this, window, cx| {
-                                this.open_updates_settings(window, cx);
+                            on_press_view(el, cx, move |this, window, cx| {
+                                this.open_provider_updates(provider, window, cx);
                             })
                         })
                         .flex_1()
@@ -1008,7 +983,8 @@ impl Workspace {
             }
             cx.notify();
         } else {
-            self.open_updates_settings(window, cx);
+            self.open_settings(&OpenSettings, window, cx);
+            self.set_settings_section(SettingsSection::About, cx);
         }
     }
 
@@ -1669,127 +1645,65 @@ impl Workspace {
 
     pub(super) fn render_settings_updates_rows(&self, cx: &Context<'_, Self>) -> Vec<AnyElement> {
         let updates = self.updates.read(cx);
-        let toggle = settings_ui::switch(
-            "desktop-settings-update-checks",
-            updates.enabled,
-            false,
-            "Check for updates",
-            cx,
-            |this, _window, cx| this.toggle_update_checks(cx),
-        );
-        let mut rows = vec![self.settings_row(
-            "desktop-settings-row-update-checks",
-            "Check for updates",
-            "Check for desktop and provider updates automatically.",
-            toggle,
-        )];
-        let status: SharedString = if let Some(error) = &updates.start_error {
-            error.clone().into()
-        } else if updates.checking {
-            "Checking…".into()
-        } else if let Some(error) = &updates.error {
-            error.clone().into()
-        } else {
-            match &updates.report {
-                Some(report) if !report.online => {
-                    "Update checks are off: installed versions only.".into()
-                }
-                Some(report) => format!(
-                    "Last checked {}.",
-                    format_relative_ms(report.checked_at, EpochMs::now(), RelativeTimeStyle::Ago)
-                )
-                .into(),
-                None => "Not checked yet.".into(),
-            }
-        };
         let updatable = self.linked_projects.peer_updates().len()
             + updates.registry_targets().count()
             + updates
                 .report
                 .as_ref()
                 .map_or(0, |r| r.updatable_providers().len());
-        let check_now = web_button(
-            "desktop-settings-updates-check-now",
-            WebButtonVariant::Outline,
-            WebButtonSize::Small,
-            ButtonState::disabled_if(updates.checking),
-        )
-        .debug_selector(|| "desktop-settings-updates-check-now".to_string())
-        .aria_label("Check now")
-        .gap(px(6.0))
-        .child(icon_svg(
-            assets::REFRESH_ICON_PATH,
-            12.0,
-            theme::rambutan_200(),
-        ))
-        .child("Check now")
-        .on_click(cx.listener(|this, _, _, cx| {
-            this.check_linked_providers(cx);
-            this.updates.update(cx, |updates, cx| {
-                updates.check_now(cx);
-            });
-        }));
         let includes_desktop = updates
             .combined_targets(self.linked_projects.peer_updates())
             .is_some();
-        let status_controls = div()
-            .flex()
-            .items_center()
-            .gap(px(8.0))
-            .when(updatable > 0, |el| {
-                el.child(
-                    web_button(
-                        "desktop-settings-updates-update-all",
-                        WebButtonVariant::Primary,
-                        WebButtonSize::Small,
-                        ButtonState::disabled_if(updates.combined.is_some()),
-                    )
-                    .debug_selector(|| "desktop-settings-updates-update-all".to_string())
-                    .track_focus(&self.modal_focus.update_all)
-                    .aria_label(if includes_desktop {
-                        "Review provider and desktop updates"
-                    } else {
-                        "Update providers"
-                    })
-                    .child(if includes_desktop || updatable > 1 {
-                        "Update all"
-                    } else {
-                        "Update"
-                    })
-                    .map(|el| {
-                        on_press_view(el, cx, |this, window, cx| {
-                            if this.updates.read(cx).combined.is_some() {
-                                return;
-                            }
-                            if this
-                                .updates
-                                .read(cx)
-                                .combined_targets(this.linked_projects.peer_updates())
-                                .is_some()
-                            {
-                                this.activate_sidebar_update(true, window, cx);
-                            } else {
-                                this.updates
-                                    .update(cx, |updates, cx| updates.update_all(cx));
-                            }
-                        })
-                    }),
-                )
-            })
-            .child(check_now)
-            .into_any_element();
-        rows.push(self.settings_row_opts(
-            "desktop-settings-row-updates-status",
-            "Status",
-            "",
-            Some(status),
-            false,
-            status_controls,
-        ));
-        rows.extend(self.linked_provider_rows(cx));
-        for provider in [AgentProvider::Claude, AgentProvider::Codex] {
-            rows.extend(self.render_provider_update_row(provider, cx));
+        let mut rows = Vec::new();
+        if let Some(error) = updates.start_error.as_ref() {
+            rows.push(
+                meta(error.clone())
+                    .id("desktop-settings-update-error")
+                    .role(Role::Status)
+                    .into_any_element(),
+            );
         }
+        if includes_desktop || updatable > 1 {
+            let action = web_button(
+                "desktop-settings-updates-update-all",
+                WebButtonVariant::Primary,
+                WebButtonSize::Small,
+                ButtonState::disabled_if(updates.combined.is_some()),
+            )
+            .debug_selector(|| "desktop-settings-updates-update-all".to_string())
+            .track_focus(&self.modal_focus.update_all)
+            .aria_label(if includes_desktop {
+                "Review provider and desktop updates"
+            } else {
+                "Update providers"
+            })
+            .child("Update all")
+            .map(|el| {
+                on_press_view(el, cx, |this, window, cx| {
+                    if this.updates.read(cx).combined.is_some() {
+                        return;
+                    }
+                    if this
+                        .updates
+                        .read(cx)
+                        .combined_targets(this.linked_projects.peer_updates())
+                        .is_some()
+                    {
+                        this.activate_sidebar_update(true, window, cx);
+                    } else {
+                        this.updates
+                            .update(cx, |updates, cx| updates.update_all(cx));
+                    }
+                })
+            });
+            rows.push(self.settings_row(
+                "desktop-settings-batch-update",
+                "Available updates",
+                "",
+                action.into_any_element(),
+            ));
+        }
+        rows.extend(self.linked_provider_rows(cx));
         if let Some(notice) = &updates.registry_notice {
             rows.push(meta(notice.clone()).into_any_element());
         }
@@ -1839,11 +1753,11 @@ impl Workspace {
                 control,
             ));
         }
-        rows.extend(self.render_app_update_row(UpdateRow::Settings, cx));
+
         rows
     }
 
-    fn render_provider_update_row(
+    pub(super) fn provider_update_details(
         &self,
         provider: AgentProvider,
         cx: &Context<'_, Self>,
@@ -1857,41 +1771,28 @@ impl Workspace {
             .report
             .as_ref()
             .and_then(|report| report.run(provider).cloned());
-        let line: SharedString = match &entry {
-            Some(entry) => entry.status_line().into(),
-            None if updates.checking => "Checking…".into(),
-            None => "Not checked yet.".into(),
-        };
-        let path = entry
-            .as_ref()
-            .and_then(|entry| entry.binary_path.clone())
-            .map(SharedString::from);
-        let running = run.as_ref().is_some_and(ProviderRun::is_active);
-        let control = entry.clone().map_or_else(
-            || div().into_any_element(),
-            |entry| self.provider_update_control(entry, running, cx),
-        );
-        let (row, failure) = match provider {
-            AgentProvider::Claude => (
-                "desktop-settings-row-update-claude",
-                "desktop-settings-update-failure-claude",
-            ),
-            AgentProvider::Codex => (
-                "desktop-settings-row-update-codex",
-                "desktop-settings-update-failure-codex",
-            ),
+        let failure = match provider {
+            AgentProvider::Claude => "desktop-settings-update-failure-claude",
+            AgentProvider::Codex => "desktop-settings-update-failure-codex",
             _ => return Vec::new(),
         };
-        // One block, so the card's dividers fall between providers rather
-        // than between a provider and its warning, hint or progress line.
-        let mut rows = vec![self.settings_row_opts(
-            row,
-            provider_cli_label(provider),
-            line,
-            path,
-            false,
-            control,
-        )];
+        let mut rows = Vec::new();
+        let running = run.as_ref().is_some_and(ProviderRun::is_active);
+        if let Some(entry) = entry
+            .as_ref()
+            .filter(|entry| entry.is_outdated() && !running)
+        {
+            rows.push(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .gap_2()
+                    .child(meta(entry.status_line()))
+                    .child(self.provider_update_control(entry.clone(), cx))
+                    .into_any_element(),
+            );
+        }
         let body = || {
             div()
                 .px(px(16.0))
@@ -1996,21 +1897,11 @@ impl Workspace {
             ),
             _ => {}
         }
-        vec![div().flex().flex_col().children(rows).into_any_element()]
+        rows
     }
 
-    fn provider_update_control(
-        &self,
-        entry: ProviderUpdate,
-        running: bool,
-        cx: &Context<'_, Self>,
-    ) -> AnyElement {
+    fn provider_update_control(&self, entry: ProviderUpdate, cx: &Context<'_, Self>) -> AnyElement {
         let provider = entry.provider;
-        if running {
-            return meta("Updating…")
-                .text_color(theme::rambutan_300())
-                .into_any_element();
-        }
         match (entry.state, entry.command_line()) {
             (ProviderUpdateState::Outdated, Some(command)) => {
                 let (id, copy_id) = match provider {
@@ -2055,62 +1946,6 @@ impl Workspace {
                     .into_any_element()
             }
             (ProviderUpdateState::Outdated, None) => meta("Update by hand").into_any_element(),
-            (ProviderUpdateState::UpToDate, _) => up_to_date_badge(),
-            (ProviderUpdateState::NotInstalled, _) => {
-                let Some(setup) = bruhs_models::logic::cli_login::CliSetup::for_provider(provider)
-                else {
-                    return div().into_any_element();
-                };
-                let id = provider.as_str();
-                let name = provider.label();
-                let can_install =
-                    bruhs_core::agent::health::setup_terminal_command(provider, false).is_some();
-                let guide_id = format!("desktop-settings-guide-{id}");
-                let guide_selector = guide_id.clone();
-                let guide = web_button(
-                    SharedString::from(guide_id),
-                    if can_install {
-                        WebButtonVariant::Ghost
-                    } else {
-                        WebButtonVariant::Outline
-                    },
-                    WebButtonSize::Small,
-                    ButtonState::Enabled,
-                )
-                .debug_selector(move || guide_selector)
-                .aria_label(format!("{name} install guide"))
-                .child("Install guide")
-                .child(
-                    svg()
-                        .path(bruhs_ui::icons::EXTERNAL_LINK)
-                        .size(px(theme::ICON_XS_PX)),
-                )
-                .on_click(cx.listener(move |_, _, _, cx| {
-                    cx.open_url(setup.install_guide);
-                }));
-                let mut controls = div().flex().items_center().gap(px(8.0));
-                if can_install {
-                    let install_id = format!("desktop-settings-install-{id}");
-                    let install_selector = install_id.clone();
-                    controls = controls.child(
-                        web_button(
-                            SharedString::from(install_id),
-                            WebButtonVariant::Outline,
-                            WebButtonSize::Small,
-                            ButtonState::Enabled,
-                        )
-                        .debug_selector(move || install_selector)
-                        .aria_label(format!("Install {name}"))
-                        .child("Install")
-                        .on_click(cx.listener(
-                            move |this, _, window, cx| {
-                                this.open_cli_setup_terminal(provider, false, window, cx);
-                            },
-                        )),
-                    );
-                }
-                controls.child(guide).into_any_element()
-            }
             _ => div().into_any_element(),
         }
     }
@@ -2417,17 +2252,52 @@ impl Workspace {
                 line,
                 control,
             ),
-            UpdateRow::Settings => {
-                self.settings_row("desktop-settings-row-update-app", "bruhs", line, control)
+            UpdateRow::About(version) => {
+                let description = match app.as_ref() {
+                    Some(app) if app.release.is_none() => match app.state {
+                        AppUpdateState::UpToDate => format!("Version {version}").into(),
+                        AppUpdateState::Behind => "Update available".into(),
+                        AppUpdateState::RebuildNeeded => "Rebuild to update".into(),
+                        AppUpdateState::Unknown | AppUpdateState::Unavailable => {
+                            "Unable to check for updates".into()
+                        }
+                    },
+                    Some(app) if app.state == AppUpdateState::UpToDate => app
+                        .release
+                        .as_ref()
+                        .map(|r| format!("Version {}", r.current_version))
+                        .unwrap_or_default()
+                        .into(),
+                    _ => line,
+                };
+                let repo_link = web_button(
+                    "desktop-settings-github-repo",
+                    WebButtonVariant::Ghost,
+                    WebButtonSize::Small,
+                    ButtonState::Enabled,
+                )
+                .px_0()
+                .aria_label("Open Bruhs repository on GitHub")
+                .child(icon_svg(
+                    bruhs_ui::icons::GITHUB,
+                    14.,
+                    theme::rambutan_400(),
+                ))
+                .child("GitHub");
+                self.settings_row_with_label_action(
+                    "desktop-settings-about-version",
+                    "Bruhs Desktop",
+                    description,
+                    on_press_view(repo_link, cx, |_, _, cx| {
+                        cx.open_url(&format!(
+                            "https://github.com/{}",
+                            bruhs_models::updates::RELEASE_REPO
+                        ));
+                    })
+                    .into_any_element(),
+                    control,
+                )
             }
-            UpdateRow::About(version) => self.settings_row_opts(
-                "desktop-settings-about-version",
-                format!("Version  {version}"),
-                line,
-                None,
-                false,
-                control,
-            ),
         };
         let mut rows = vec![row];
         if let Some((package, path)) = saved_package {

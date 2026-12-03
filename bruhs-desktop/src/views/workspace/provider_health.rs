@@ -46,9 +46,6 @@ impl Workspace {
         field
     }
     pub(super) fn check_provider_health(&mut self, cx: &mut Context<'_, Self>) {
-        if self.settings_visible() && self.settings_section == SettingsSection::Updates {
-            self.load_usage_hubs(cx);
-        }
         if self.health_check.is_some() || self.provider_change_pending {
             return;
         }
@@ -206,7 +203,7 @@ impl Workspace {
             }
         }));
     }
-    pub(super) fn provider_health_card(&self, cx: &Context<'_, Self>) -> AnyElement {
+    pub(super) fn provider_health_card(&self, width: f32, cx: &Context<'_, Self>) -> AnyElement {
         use bruhs_core::agent::health::{ProviderHealth, Status};
         let checking = self.health_check.is_some() || self.provider_change_pending;
         let refresh = web_button(
@@ -219,36 +216,29 @@ impl Workspace {
         .when(checking, |el| el.aria_description("Refresh in progress"))
         .child(refresh_icon(px(14.), theme::rambutan_400(), checking, cx))
         .child("Refresh");
-        let mut rows = vec![
-            self.defaults_scope_row(cx),
-            self.settings_row(
-                "settings-row-provider-health",
-                "Provider status",
-                "Versions, models, and sign-in status.",
-                div()
-                    .flex()
-                    .flex_wrap()
-                    .gap_2()
-                    .child(on_press_view(refresh, cx, |this, _, cx| {
-                        this.check_provider_health(cx)
-                    }))
-                    .child(on_press_view(
-                        web_button(
-                            "acp-add-provider",
-                            WebButtonVariant::Outline,
-                            WebButtonSize::Small,
-                            ButtonState::disabled_if(self.provider_change_pending),
-                        )
-                        .track_focus(&self.provider_add_focus)
-                        .aria_label("Add provider")
-                        .debug_selector(|| "acp-add-provider".into())
-                        .child("Add provider"),
-                        cx,
-                        |this, w, cx| this.open_provider_editor(None, w, cx),
-                    ))
-                    .into_any_element(),
-            ),
-        ];
+        let toolbar = div()
+            .flex()
+            .flex_wrap()
+            .gap_2()
+            .child(on_press_view(refresh, cx, |this, _, cx| {
+                this.check_provider_health(cx)
+            }))
+            .child(on_press_view(
+                web_button(
+                    "acp-add-provider",
+                    WebButtonVariant::Outline,
+                    WebButtonSize::Small,
+                    ButtonState::disabled_if(self.provider_change_pending),
+                )
+                .track_focus(&self.provider_add_focus)
+                .aria_label("Add provider")
+                .debug_selector(|| "acp-add-provider".into())
+                .child("Add provider"),
+                cx,
+                |this, w, cx| this.open_provider_editor(None, w, cx),
+            ))
+            .into_any_element();
+        let mut rows = Vec::new();
         if let Some(error) = self
             .provider_change_error
             .as_ref()
@@ -265,8 +255,7 @@ impl Workspace {
             );
         }
         let providers = self.health_result.as_deref().unwrap_or_default();
-        let status_label = |provider, name: &str, row: Option<&ProviderHealth>, guide| {
-            let version = row.and_then(|row| row.version.as_ref());
+        let status_label = |provider, name: &str, row: Option<&ProviderHealth>| {
             let status = if self
                 .provider_availability
                 .as_ref()
@@ -276,29 +265,19 @@ impl Workspace {
             } else {
                 row.map(|row| row.status)
             };
-            let status_text = status.map_or(
-                if checking {
-                    "Checking…"
-                } else {
-                    "Not checked"
-                },
-                Status::label,
-            );
+            let status_text = match status {
+                Some(Status::Ready | Status::Configured) => {
+                    (!row.is_some_and(ProviderHealth::is_ready)).then_some("Needs setup")
+                }
+                Some(status) => Some(status.label()),
+                None if checking => Some("Checking…"),
+                None => Some("Not checked"),
+            };
             let color = match status {
                 Some(Status::Failed | Status::NotInstalled) => theme::lychee_400(),
                 Some(Status::TimedOut | Status::SignedOut) => theme::durian_400(),
                 _ => theme::rambutan_400(),
             };
-            let mut details = status_text.to_owned();
-            if let Some(count) = row
-                .filter(|_| status != Some(Status::Disabled))
-                .and_then(|row| row.model_count)
-            {
-                details.push_str(&format!(
-                    ", {count} {}",
-                    if count == 1 { "model" } else { "models" }
-                ));
-            }
             let id = row.map_or(provider.as_str(), |r| r.id.as_str());
             let name_selector = format!("provider-health-name-{id}");
             let name_indent = px(assets::PROVIDER_LOGO_SIZE_PX + 12.0);
@@ -310,60 +289,112 @@ impl Workspace {
                 .flex_col()
                 .gap_1()
                 .child(
-                    div()
-                        .flex()
-                        .flex_wrap()
-                        .items_center()
-                        .gap_2()
-                        .child(
-                            div()
-                                .debug_selector(move || name_selector)
-                                .relative()
-                                .font_weight(FontWeight::MEDIUM)
-                                .text_sm()
-                                .child(name.to_owned())
-                                .child(
-                                    // Anchor the mark to the name even when the version wraps.
-                                    div()
-                                        .absolute()
-                                        .left(-name_indent)
-                                        .top_0()
-                                        .bottom_0()
-                                        .flex()
-                                        .items_center()
-                                        .child(provider_identity_mark(
-                                            provider,
-                                            row.and_then(|r| r.accent_color),
-                                            cx,
-                                        )),
-                                ),
-                        )
-                        .when_some(version, |el, version| {
-                            el.child(
+                    div().flex().flex_wrap().items_center().gap_2().child(
+                        div()
+                            .debug_selector(move || name_selector)
+                            .max_w_full()
+                            .relative()
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_sm()
+                            .child(div().max_w_full().truncate().child(name.to_owned()))
+                            .child(
+                                // Anchor the mark to the name even when the version wraps.
                                 div()
-                                    .text_xs()
-                                    .text_color(theme::rambutan_500())
-                                    .child(format!("v{version}")),
-                            )
-                        }),
+                                    .absolute()
+                                    .left(-name_indent)
+                                    .top_0()
+                                    .bottom_0()
+                                    .flex()
+                                    .items_center()
+                                    .child(provider_identity_mark(
+                                        provider,
+                                        row.and_then(|r| r.accent_color),
+                                        cx,
+                                    )),
+                            ),
+                    ),
                 )
+                .when_some(status_text, |el, text| {
+                    el.child(
+                        div()
+                            .id(SharedString::from(format!("provider-health-status-{id}")))
+                            .role(Role::Status)
+                            .text_xs()
+                            .text_color(color)
+                            .min_w_0()
+                            .truncate()
+                            .child(text),
+                    )
+                })
+                .into_any_element()
+        };
+        let detail_heading = |name: &str, row: Option<&ProviderHealth>| {
+            let mut metadata = Vec::new();
+            if let Some(version) = row.and_then(|r| r.version.as_ref()) {
+                metadata.push(format!("Version {version}"));
+            }
+            if let Some(count) = row
+                .filter(|r| r.status != Status::Disabled)
+                .and_then(|r| r.model_count)
+            {
+                metadata.push(format!(
+                    "{count} {}",
+                    if count == 1 { "model" } else { "models" }
+                ));
+            }
+            div()
+                .flex()
+                .flex_col()
+                .gap_1()
                 .child(
                     div()
-                        .flex()
-                        .flex_wrap()
-                        .items_center()
-                        .gap_x_2()
-                        .child(
-                            div()
-                                .id(SharedString::from(format!("provider-health-status-{id}")))
-                                .role(Role::Status)
-                                .text_xs()
-                                .text_color(color)
-                                .child(details),
-                        )
-                        .children(guide),
+                        .text_lg()
+                        .font_weight(FontWeight::MEDIUM)
+                        .child(name.to_owned()),
                 )
-                .into_any_element()
+                .when(!metadata.is_empty(), |el| {
+                    el.child(
+                        div()
+                            .text_sm()
+                            .text_color(theme::rambutan_400())
+                            .child(metadata.join(" · ")),
+                    )
+                })
+        };
+        let selected = if providers
+            .iter()
+            .any(|row| row.id == self.selected_provider_id)
+            || AgentProvider::ALL
+                .iter()
+                .any(|p| p.as_str() == self.selected_provider_id && *p != AgentProvider::Acp)
+        {
+            self.selected_provider_id.as_str()
+        } else {
+            "claude"
+        };
+        let mut list = div().flex().flex_col().gap_1().p_2();
+        let mut detail = div().min_w_0().flex_1().p_4().flex().flex_col().gap_3();
+        let choice = |id: &str, name: &str, label: AnyElement| {
+            let value = id.to_owned();
+            let selector = format!("provider-select-{id}");
+            let button = web_button(
+                SharedString::from(selector.clone()),
+                WebButtonVariant::Ghost,
+                WebButtonSize::Small,
+                ButtonState::Enabled,
+            )
+            .w_full()
+            .justify_start()
+            .px_2()
+            .py_2()
+            .debug_selector(move || selector)
+            .aria_label(format!("Show {name} settings"))
+            .when(selected == id, |el| el.bg(theme::longan_700()))
+            .child(label);
+            on_press_view(button, cx, move |ws, _, cx| {
+                ws.selected_provider_id = value.clone();
+                cx.notify();
+            })
         };
         for (provider, selector) in [
             (AgentProvider::Claude, "settings-health-claude"),
@@ -377,11 +408,24 @@ impl Workspace {
             let prefs = self.provider_availability.as_ref().ok();
             let enabled = prefs.is_some_and(|prefs| prefs.enabled(provider));
             let visible_row = row.filter(|r| !enabled || r.status != Status::Disabled);
+            let nav_label = status_label(provider, provider.label(), visible_row);
+            list = list.child(choice(provider.as_str(), provider.label(), nav_label));
+            if selected != provider.as_str() && self.settings_search_inventory.borrow().is_none() {
+                continue;
+            }
             let guide = visible_row
                 .filter(|row| enabled && row.status == Status::NotInstalled)
                 .and_then(|_| CliSetup::for_provider(provider))
                 .map(|setup| self.provider_install_guide(setup, cx));
-            let label = status_label(provider, provider.label(), visible_row, guide);
+            detail = detail.child(detail_heading(provider.label(), visible_row));
+            let label = div()
+                .flex()
+                .flex_col()
+                .items_start()
+                .gap_1()
+                .child("Enabled")
+                .children(guide)
+                .into_any_element();
             let notice = enabled
                 .then(|| self.provider_sign_in_notice.get(&provider))
                 .flatten();
@@ -434,70 +478,88 @@ impl Workspace {
                     )
                 },
             );
-            rows.push(self.settings_status_row(selector, provider.label(), content));
-        }
-        let custom = providers
-            .iter()
-            .filter(|row| row.provider == AgentProvider::Acp)
-            .map(|row| {
-                let label = status_label(row.provider, &row.name, Some(row), None);
-                let Some(id) = row.id.strip_prefix("acp/") else {
-                    return label;
-                };
-                let id = id.to_owned();
-                let target = id.clone();
-                let edit = web_button(
-                    SharedString::from(format!("acp-edit-{id}")),
-                    WebButtonVariant::Ghost,
-                    WebButtonSize::Small,
-                    ButtonState::disabled_if(self.provider_change_pending),
-                )
-                .aria_label(format!("Edit {}", row.name))
-                .child("Edit");
-                let label = div()
+            let details = self.provider_update_details(provider, cx);
+            let content = if details.is_empty() {
+                content
+            } else {
+                div()
                     .flex()
-                    .min_w_0()
-                    .items_center()
+                    .flex_col()
                     .gap_2()
-                    .child(div().min_w_0().flex_1().child(label))
-                    .child(on_press_view(edit, cx, move |this, w, cx| {
-                        this.open_provider_editor(Some(&target), w, cx)
-                    }))
-                    .into_any_element();
-                let enabled = row.status != Status::Disabled;
-                self.provider_switch(
-                    label,
-                    &row.id,
-                    &row.name,
-                    enabled,
-                    row.environment_enabled,
-                    checking,
-                    cx,
-                    move |this, _, cx| {
-                        let id = id.clone();
-                        this.change_provider(
-                            move || bruhs_core::agent_extensions::set_acp_enabled(&id, !enabled),
-                            cx,
-                        );
-                    },
-                )
-            })
-            .collect::<Vec<_>>();
-        if !custom.is_empty() {
-            rows.push(
-                self.settings_status_row(
-                    "settings-health-acp",
-                    "ACP agents",
-                    div()
-                        .w_full()
-                        .flex()
-                        .flex_col()
-                        .gap_4()
-                        .children(custom)
-                        .into_any_element(),
-                ),
-            );
+                    .child(content)
+                    .children(details)
+                    .into_any_element()
+            };
+            detail = detail.child(self.settings_status_row(selector, provider.label(), content));
         }
+        for row in providers
+            .iter()
+            .filter(|r| r.provider == AgentProvider::Acp)
+        {
+            list = list.child(choice(
+                &row.id,
+                &row.name,
+                status_label(row.provider, &row.name, Some(row)),
+            ));
+            if selected != row.id {
+                continue;
+            }
+            let Some(id) = row.id.strip_prefix("acp/") else {
+                continue;
+            };
+            detail = detail.child(detail_heading(&row.name, Some(row)));
+            let label = div().child("Enabled").into_any_element();
+            let id = id.to_owned();
+            let target = id.clone();
+            let edit = web_button(
+                SharedString::from(format!("acp-edit-{id}")),
+                WebButtonVariant::Ghost,
+                WebButtonSize::Small,
+                ButtonState::disabled_if(self.provider_change_pending),
+            )
+            .aria_label(format!("Edit {}", row.name))
+            .child("Edit");
+            let label = div()
+                .flex()
+                .min_w_0()
+                .items_center()
+                .gap_2()
+                .child(div().min_w_0().flex_1().child(label))
+                .child(on_press_view(edit, cx, move |this, w, cx| {
+                    this.open_provider_editor(Some(&target), w, cx)
+                }))
+                .into_any_element();
+            let enabled = row.status != Status::Disabled;
+            detail = detail.child(self.provider_switch(
+                label,
+                &row.id,
+                &row.name,
+                enabled,
+                row.environment_enabled,
+                checking,
+                cx,
+                move |this, _, cx| {
+                    let id = id.clone();
+                    this.change_provider(
+                        move || bruhs_core::agent_extensions::set_acp_enabled(&id, !enabled),
+                        cx,
+                    );
+                },
+            ));
+        }
+        let wide = width >= 600.;
+        rows.push(
+            div()
+                .flex()
+                .when(!wide, |el| el.flex_col())
+                .child(
+                    list.when(wide, |el| el.w(px(220.)).flex_none().border_r_1())
+                        .when(!wide, |el| el.border_b_1())
+                        .border_color(theme::longan_800()),
+                )
+                .child(detail)
+                .into_any_element(),
+        );
         rows.push(self.settings_advanced_button(
             "provider-health-advanced",
             "Advanced provider settings",
@@ -516,8 +578,18 @@ impl Workspace {
                     ),
                 ),
             );
+            rows.extend(self.model_api_rows(cx));
         }
-        self.settings_card("Providers", "", rows)
+        let heading = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .justify_between()
+            .gap_2()
+            .child(self.defaults_scope_control(cx))
+            .child(toolbar)
+            .into_any_element();
+        self.settings_card_with_heading(heading, rows)
     }
 }
 

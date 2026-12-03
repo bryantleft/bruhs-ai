@@ -9,7 +9,6 @@ use std::collections::BTreeSet;
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub(super) struct MaintenancePreferences {
-    pub provider_checks: bool,
     pub(super) continue_threads: bool,
     keep_awake: bool,
     fetch_seconds: u32,
@@ -20,7 +19,6 @@ pub(super) struct MaintenancePreferences {
 impl Default for MaintenancePreferences {
     fn default() -> Self {
         Self {
-            provider_checks: true,
             continue_threads: true,
             keep_awake: false,
             fetch_seconds: 0,
@@ -364,34 +362,6 @@ impl Workspace {
                 },
             ),
         );
-        let providers = self.environment_maintenance_row(
-            "desktop-settings-row-provider-checks",
-            "Provider update checks",
-            "Check for new provider CLI versions.",
-            if self.maintenance.prefs.provider_checks {
-                "On"
-            } else {
-                "Off"
-            },
-            settings_ui::switch(
-                "settings-provider-checks",
-                self.maintenance.prefs.provider_checks,
-                false,
-                "Provider update checks",
-                cx,
-                |this, _, cx| {
-                    this.maintenance.prefs.provider_checks =
-                        !this.maintenance.prefs.provider_checks;
-                    let enabled = this.maintenance.prefs.provider_checks;
-                    this.updates.update(cx, |updates, cx| {
-                        updates.provider_checks = enabled;
-                        updates.check(false, cx);
-                        cx.notify();
-                    });
-                    this.persist_and_notify(cx);
-                },
-            ),
-        );
         let git_description = self
             .maintenance
             .git_status
@@ -421,7 +391,7 @@ impl Workspace {
             .flex()
             .flex_col()
             .gap(px(24.))
-            .child(self.settings_card("Updates", "", vec![self.defaults_scope_row(cx), providers, self.restart_setting(cx)]))
+            .child(self.settings_card("Updates", "", vec![self.defaults_scope_row(cx), self.restart_setting(cx)]))
             .child(self.settings_card("Background activity", "", self.background_rows(cx).into_iter().chain([awake,git]).collect()))
             .child(
                 self.settings_card(

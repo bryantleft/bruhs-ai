@@ -3913,6 +3913,25 @@ fn settings_providers_card_offers_inline_install_and_sign_in_actions(
 
     assert!(visual.debug_bounds("provider-install-claude").is_none());
     assert!(visual.debug_bounds("provider-sign-in-claude").is_none());
+    for (select, install, guide) in [
+        (
+            "provider-select-cursor",
+            "provider-install-cursor",
+            "provider-guide-cursor",
+        ),
+        (
+            "provider-select-antigravity",
+            "provider-install-antigravity",
+            "provider-guide-antigravity",
+        ),
+    ] {
+        click_debug_selector(visual, select);
+        visual.run_until_parked();
+        assert!(visual.debug_bounds(install).is_some());
+        assert!(visual.debug_bounds(guide).is_some());
+    }
+    click_debug_selector(visual, "provider-select-codex");
+    visual.run_until_parked();
     let install_codex = visual
         .debug_bounds("provider-install-codex")
         .expect("Install button for missing Codex");
@@ -3920,14 +3939,8 @@ fn settings_providers_card_offers_inline_install_and_sign_in_actions(
         .debug_bounds("provider-guide-codex")
         .expect("Install guide for missing Codex");
     assert!(guide_codex.right() < install_codex.left());
-    for (install, guide) in [
-        ("provider-install-cursor", "provider-guide-cursor"),
-        ("provider-install-antigravity", "provider-guide-antigravity"),
-    ] {
-        assert!(visual.debug_bounds(install).is_some());
-        assert!(visual.debug_bounds(guide).is_some());
-    }
-    assert!(visual.debug_bounds("provider-sign-in-opencode").is_some());
+    assert!(visual.debug_bounds("provider-sign-in-cursor").is_none());
+    assert!(visual.debug_bounds("provider-sign-in-opencode").is_none());
 
     // Clicking Install from Settings closes Settings and opens the prefilled terminal drawer.
     visual.simulate_click(install_codex.center(), gpui::Modifiers::default());

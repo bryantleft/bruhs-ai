@@ -1083,8 +1083,6 @@ struct PersistedWorkspaceState {
     device_preferences: device_settings::DevicePreferences,
     #[serde(skip_serializing_if = "Option::is_none")]
     thread_notifications: Option<thread_notifications::NotificationSettings>,
-    /// Missing means update checks are on (web `bruhs.updateChecks`).
-    update_checks: Option<bool>,
     #[serde(default)]
     update_track: Option<updates_ui::UpdateTrack>,
     title_instructions: Option<String>,
@@ -1801,6 +1799,7 @@ pub struct Workspace {
         Result<bruhs_core::agent_extensions::availability::ProviderAvailability, String>,
     usage_hubs: usage_hubs::UsageHubs,
     provider_editor: Option<provider_editor::ProviderEditor>,
+    selected_provider_id: String,
     provider_add_focus: FocusHandle,
     provider_change_pending: bool,
     provider_override_source: String,
@@ -2853,17 +2852,8 @@ impl Workspace {
             backup_settings: cx
                 .new(|cx| backup_settings::BackupSettings::new(meetings_client(), window, cx)),
             updates: {
-                let enabled = persisted
-                    .as_ref()
-                    .and_then(|state| state.update_checks)
-                    .unwrap_or(true);
                 let updates = cx.new(|cx| {
                     updates_ui::DesktopUpdates::new(
-                        enabled,
-                        persisted
-                            .as_ref()
-                            .and_then(|s| s.maintenance.as_ref())
-                            .is_none_or(|m| m.provider_checks),
                         persisted
                             .as_ref()
                             .and_then(|s| s.update_track)
@@ -3238,6 +3228,7 @@ impl Workspace {
             provider_sign_in_notice: std::collections::HashMap::new(),
             usage_hubs: usage_hubs::UsageHubs::new(cx),
             provider_editor: None,
+            selected_provider_id: "claude".into(),
             provider_add_focus: cx.focus_handle(),
             provider_change_pending: false,
             provider_override_source: String::new(),

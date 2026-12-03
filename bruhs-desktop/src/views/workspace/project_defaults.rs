@@ -326,17 +326,6 @@ impl Workspace {
     }
 
     pub(super) fn defaults_scope_row(&self, cx: &Context<'_, Self>) -> AnyElement {
-        let mut options = self.settings_project_options(cx);
-        options.insert(
-            0,
-            DropdownOption {
-                value: "".into(),
-                label: "This environment".into(),
-                description: None,
-            },
-        );
-        let id = "settings-project-defaults-scope";
-        let (toggle, select) = self.settings_dropdown_handlers(id, cx);
         let (title, description) = if self.settings_section == SettingsSection::ScheduledTasks {
             ("Project", "Filter tasks by environment or project.")
         } else {
@@ -349,20 +338,35 @@ impl Workspace {
             "desktop-settings-row-defaults-scope",
             title,
             description,
-            settings_ui::control_column(dropdown(
-                id,
-                "Settings scope",
-                &self.settings_project_scope,
-                vec![DropdownGroup {
-                    label: None,
-                    mark: None,
-                    options,
-                }],
-                self.settings_listbox(id),
-                toggle,
-                select,
-            )),
+            self.defaults_scope_control(cx),
         )
+    }
+
+    pub(super) fn defaults_scope_control(&self, cx: &Context<'_, Self>) -> AnyElement {
+        let mut options = self.settings_project_options(cx);
+        options.insert(
+            0,
+            DropdownOption {
+                value: "".into(),
+                label: "This environment".into(),
+                description: None,
+            },
+        );
+        let id = "settings-project-defaults-scope";
+        let (toggle, select) = self.settings_dropdown_handlers(id, cx);
+        settings_ui::control_column(dropdown(
+            id,
+            "Settings scope",
+            &self.settings_project_scope,
+            vec![DropdownGroup {
+                label: None,
+                mark: None,
+                options,
+            }],
+            self.settings_listbox(id),
+            toggle,
+            select,
+        ))
     }
 
     pub(super) fn select_project_default(

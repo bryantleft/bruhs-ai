@@ -645,7 +645,6 @@ impl Workspace {
             device_preferences: self.device_preferences.clone(),
             archived_threads: self.archived_threads.iter().map(|thread| thread.snapshot(cx)).collect(),
             thread_notifications: (self.thread_notifications != Default::default()).then_some(self.thread_notifications),
-            update_checks: Some(self.updates.read(cx).enabled),
             update_track: Some(self.updates.read(cx).track),
             title_instructions: Some(self.title_instructions.clone()),
             title_instructions_by_project: self.title_instructions_by_project.clone(),

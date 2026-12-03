@@ -159,6 +159,8 @@ pub(super) struct UsageWindow {
     usage_focus: FocusHandle,
 }
 
+pub(super) struct ManageSources;
+impl EventEmitter<ManageSources> for UsageWindow {}
 pub(super) struct CloseUsage;
 impl EventEmitter<CloseUsage> for UsageWindow {}
 
@@ -908,6 +910,19 @@ impl UsageWindow {
                 )
             })
             .child(views)
+            .when(limits, |el| {
+                el.child(
+                    Self::button(
+                        "usage-sources",
+                        "Sources",
+                        WebButtonVariant::Ghost,
+                        self.credit.pending,
+                        cx,
+                        |_, _, cx| cx.emit(ManageSources),
+                    )
+                    .debug_selector(|| "usage-sources".into()),
+                )
+            })
             .child(on_press_view(
                 web_button(
                     "usage-refresh",

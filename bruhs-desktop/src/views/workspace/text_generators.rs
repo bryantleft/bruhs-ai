@@ -547,36 +547,19 @@ impl Workspace {
             on_press_view(button, cx, action).into_any_element()
         }
     }
-    pub(super) fn generators_card(&self, cx: &Context<'_, Self>) -> AnyElement {
-        let hosts = self.linked_projects.host_summaries();
-        let scope_note = if hosts.is_empty() {
-            "Connect a model API on this computer for titles, commits, and voice cleanup."
-                .to_owned()
-        } else {
-            let connected = hosts.iter().filter(|(_, _, ok)| *ok).count();
-            format!(
-                "This computer ({connected} linked environment{} connected). Connect a model API for titles, commits, and voice cleanup.",
-                if connected == 1 { "" } else { "s" }
-            )
-        };
+    pub(super) fn model_api_rows(&self, cx: &Context<'_, Self>) -> Vec<AnyElement> {
         let mut rows = vec![self.settings_row(
             "settings-row-text-generators",
             "Model API connections",
-            scope_note,
-            self.gen_button("generator-add", "Add generator", false, cx, |ws, w, cx| {
-                ws.edit_generator(None, w, cx)
-            }),
+            "Use a model API on this computer for titles, commits, and voice cleanup.",
+            self.gen_button(
+                "generator-add",
+                "Connect model API",
+                false,
+                cx,
+                |ws, w, cx| ws.edit_generator(None, w, cx),
+            ),
         )];
-        if self.generators.loaded && self.generators.rows.is_empty() {
-            rows.push(
-                div()
-                    .px_4()
-                    .py_3()
-                    .text_color(theme::rambutan_400())
-                    .child("No text generators yet")
-                    .into_any_element(),
-            );
-        }
         for g in &self.generators.rows {
             let row = g.clone();
             let action = SharedString::from(format!("generator-actions-{}", g.id));
@@ -630,7 +613,7 @@ impl Workspace {
                 );
             }
         }
-        self.settings_card("Text generators", "", rows)
+        rows
     }
     fn test_generator(
         &mut self,

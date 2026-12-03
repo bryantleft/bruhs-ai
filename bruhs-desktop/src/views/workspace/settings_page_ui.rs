@@ -92,6 +92,7 @@ impl SettingsSection {
     pub(super) fn from_id(id: &str) -> Option<Self> {
         match id {
             "general" | "beta" => return Some(Self::Notifications),
+            "providers" => return Some(Self::Updates),
             "recording" | "transcription" | "speakers" | "people" => return Some(Self::Meetings),
             _ => {}
         }
@@ -106,7 +107,7 @@ impl SettingsSection {
             Self::Apps => assets::TOOL_GLOBE_ICON_PATH,
             Self::Backup => assets::ARCHIVE_ICON_PATH,
             Self::Notifications => bruhs_ui::icons::BELL,
-            Self::Updates => assets::DOWNLOAD_ICON_PATH,
+            Self::Updates => assets::BOT_ICON_PATH,
             Self::Appearance => bruhs_ui::icons::PALETTE,
             Self::Projects => assets::FOLDER_ICON_PATH,
             Self::SourceControl => assets::GIT_BRANCH_ICON_PATH,
@@ -135,7 +136,7 @@ impl SettingsSection {
             Self::Apps => bruhs_models::apps::APPS_TITLE,
             Self::Backup => bruhs_models::backup::BACKUP_TITLE,
             Self::Notifications => "Notifications",
-            Self::Updates => "Providers & updates",
+            Self::Updates => "Providers",
             Self::Appearance => "Appearance",
             Self::Projects => "Projects",
             Self::SourceControl => "Source control",
@@ -351,6 +352,7 @@ pub(super) struct SettingsReveal {
 struct SettingsRow {
     force_stacked: bool,
     title_mark: Option<AnyElement>,
+    label_action: Option<AnyElement>,
     custom_label: Option<AnyElement>,
     reveal: Option<SettingsReveal>,
     selector: SharedString,
@@ -437,6 +439,7 @@ impl RenderOnce for SettingsRow {
                     .when(!self.description.is_empty(), |el| {
                         el.child(meta(self.description))
                     })
+                    .children(self.label_action.map(|action| div().flex().child(action)))
                     .when_some(self.live_description, |el, live| el.child(meta(live)))
                     .into_any_element()
             }))
@@ -549,7 +552,6 @@ impl Workspace {
                 .update(cx, |panel, _| panel.cancel_schedule_delete());
         }
         if section_changed {
-            self.usage_hubs.close();
             self.settings_advanced.clear();
             self.theme_navigation = Default::default();
         }
@@ -1111,6 +1113,20 @@ impl Workspace {
         row.into_any_element()
     }
 
+    pub(super) fn settings_row_with_label_action(
+        &self,
+        selector: &'static str,
+        title: &'static str,
+        description: SharedString,
+        action: AnyElement,
+        control: AnyElement,
+    ) -> AnyElement {
+        let mut row = self.searchable_settings_row(selector, title.into(), description);
+        row.label_action = Some(action);
+        row.control = Some(control);
+        row.into_any_element()
+    }
+
     pub(super) fn stacked_settings_row(
         &self,
         selector: &'static str,
@@ -1180,6 +1196,7 @@ impl Workspace {
             .unwrap_or(description);
         SettingsRow {
             title_mark: None,
+            label_action: None,
             force_stacked: false,
             reveal: self
                 .settings_search_anchor
@@ -1323,14 +1340,6 @@ impl Workspace {
                         }
                     }
                 }
-                if section == SettingsSection::Updates {
-                    if let Some(hit) = entries
-                        .iter_mut()
-                        .find(|hit| hit.selector.as_deref() == Some("settings-row-usage-providers"))
-                    {
-                        hit.keywords = "CLIProxyAPI CLI Proxy hub quota subscription limits management key usage sources add remove".into();
-                    }
-                }
                 if section == SettingsSection::Maintenance {
                     if let Some(hit) = entries.iter_mut().find(|hit| {
                         hit.selector.as_deref() == Some("desktop-settings-row-continue-threads")
@@ -1460,7 +1469,11 @@ impl Workspace {
             | "desktop-settings-row-font-smoothing" => {
                 self.settings_advanced.insert("appearance-advanced-fonts");
             }
-            "settings-row-provider-health-interval" => {
+            id if matches!(
+                id,
+                "settings-row-provider-health-interval" | "settings-row-text-generators"
+            ) || id.starts_with("generator-row-") =>
+            {
                 self.settings_advanced.insert("provider-health-advanced");
             }
             "desktop-settings-row-pr-templates" | "settings-row-writer-model" => {
@@ -1479,6 +1492,9 @@ impl Workspace {
     }
 
     pub(super) fn reveal_settings_row(&mut self, selector: SharedString, cx: &Context<'_, Self>) {
+        if let Some(id) = selector.strip_prefix("settings-health-") {
+            self.selected_provider_id = id.to_owned();
+        }
         self.settings_search_anchor = Some(SettingsReveal {
             selector,
             pending: Rc::new(std::cell::Cell::new(true)),
@@ -2399,9 +2415,6 @@ impl Workspace {
         if !crate::zoom::is_default(self.zoom) {
             changed.push("Interface size");
         }
-        if !self.updates.read(cx).enabled {
-            changed.push("Check for updates");
-        }
         if self.access_preferences != Default::default() {
             changed.push("Sharing & access");
         }
@@ -2473,10 +2486,6 @@ impl Workspace {
                     this.chat_width = ChatWidth::default();
                     this.stamp_run_prefs_on_threads(cx);
                     this.thread_notifications = Default::default();
-                    if !this.updates.read(cx).enabled {
-                        this.updates
-                            .update(cx, |updates, cx| updates.set_enabled(true, cx));
-                    }
                     this.access_preferences = Default::default();
                     this.device_preferences.policy = Default::default();
                     this.environment_sharing = Default::default();
@@ -2560,28 +2569,23 @@ impl Workspace {
                 .report
                 .as_ref()
                 .is_some_and(|r| r.app.release.is_some());
-        let mut app = self.render_app_update_row(updates_ui::UpdateRow::About(&version), cx);
-        app.extend([
-            self.settings_row(
+        let mut updates = self.render_app_update_row(updates_ui::UpdateRow::About(&version), cx);
+        updates.extend(self.render_settings_updates_rows(cx));
+        if packaged {
+            updates.push(self.settings_row(
                 "settings-update-track",
                 "Update track",
-                if packaged {
-                    ""
-                } else {
-                    "Follows this Git checkout."
-                },
-                if packaged {
-                    settings_ui::control_column(self.choice_control(
-                        "settings-update-track",
-                        "Update track",
-                        self.updates.read(cx).track.key(),
-                        &[("stable", "Stable"), ("nightly", "Nightly")],
-                        cx,
-                    ))
-                } else {
-                    muted("Source checkout")
-                },
-            ),
+                "",
+                settings_ui::control_column(self.choice_control(
+                    "settings-update-track",
+                    "Update track",
+                    self.updates.read(cx).track.key(),
+                    &[("stable", "Stable"), ("nightly", "Nightly")],
+                    cx,
+                )),
+            ));
+        }
+        let app = vec![
             self.launcher_row(cx),
             self.settings_row(
                 "settings-about-mobile",
@@ -2609,7 +2613,7 @@ impl Workspace {
                 )
                 .into_any_element(),
             ),
-        ]);
+        ];
         let legal = vec![
             self.settings_row(
                 "settings-about-privacy",
@@ -2659,6 +2663,7 @@ impl Workspace {
             .flex()
             .flex_col()
             .gap(px(24.))
+            .child(self.settings_card("Updates", "", updates))
             .child(self.settings_card("App", "", app))
             .child(self.settings_card("Legal", "", legal))
             .child(self.settings_card("bruhs", "", more))
@@ -2694,21 +2699,8 @@ impl Workspace {
             }
             SettingsSection::Updates => {
                 return container
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .gap(px(24.))
-                            .child(self.settings_card(
-                                "Updates",
-                                "",
-                                self.render_settings_updates_rows(cx),
-                            ))
-                            .child(self.provider_health_card(cx))
-                            .child(self.usage_hubs_card(cx))
-                            .child(self.generators_card(cx)),
-                    )
-                    .into_any_element()
+                    .child(self.provider_health_card(width, cx))
+                    .into_any_element();
             }
             SettingsSection::Archived => self.render_archived_threads(cx),
             SettingsSection::Projects => {
@@ -3174,7 +3166,6 @@ impl Workspace {
             })
             .children(self.render_generator_dialog(window, cx))
             .children(self.render_provider_editor(window, cx))
-            .children(self.render_hub_dialog(window, cx))
             .into_any_element()
     }
 

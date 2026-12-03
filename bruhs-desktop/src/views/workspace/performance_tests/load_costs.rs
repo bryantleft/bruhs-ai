@@ -66,7 +66,6 @@ fn saved_state(
         title_instructions: Some("Keep exact saved title instructions. café 👩🏽‍💻".into()),
         calendar_anchor: Some("2026-05-12".into()),
         selected_work_item_id: Some("task-0".into()),
-        update_checks: Some(false),
         ..Default::default()
     };
     for (index, rule) in state

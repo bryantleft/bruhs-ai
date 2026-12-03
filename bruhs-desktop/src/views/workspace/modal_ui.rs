@@ -384,6 +384,7 @@ impl Workspace {
     pub(super) fn settings_open_dropdown(&self) -> Option<&str> {
         match &self.overlay {
             Some(Overlay::Settings { open_dropdown }) => open_dropdown.as_deref(),
+            Some(Overlay::Usage { .. }) => self.usage_hubs.source_dropdown.as_deref(),
             _ => None,
         }
     }
@@ -473,6 +474,8 @@ impl Workspace {
         self.settings_dropdown_trigger = None;
         if let Some(Overlay::Settings { open_dropdown }) = &mut self.overlay {
             *open_dropdown = dropdown;
+        } else if matches!(self.overlay, Some(Overlay::Usage { .. })) {
+            self.usage_hubs.source_dropdown = dropdown;
         }
     }
 
@@ -545,11 +548,6 @@ impl Workspace {
                 browser.update(cx, |panel, cx| panel.escape_search(window, cx))
             })
         {
-            cx.stop_propagation();
-            return;
-        }
-        if self.settings_visible() && self.usage_hubs.bounds().is_some() {
-            self.dismiss_hub(window, cx);
             cx.stop_propagation();
             return;
         }

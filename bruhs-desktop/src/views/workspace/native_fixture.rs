@@ -45,7 +45,6 @@ pub(crate) fn saved_bytes(
 ) -> Result<Vec<u8>, serde_json::Error> {
     let mut state = PersistedWorkspaceState {
         current_model: Some(DEFAULT_AGENT_MODEL.into()),
-        update_checks: Some(false),
         calendar_anchor: Some("2026-05-12".into()),
         permission_mode: Some(PermissionMode::Default),
         ..Default::default()
