@@ -30,7 +30,6 @@ impl Workspace {
             .debug_selector(|| "desktop-workspace-navigation".to_string())
             .role(Role::Navigation)
             .aria_label("Workspace")
-            .window_control_area(WindowControlArea::Drag)
             .relative()
             .h(px(44.0))
             .flex_shrink_0()
@@ -55,6 +54,16 @@ impl Workspace {
                     .bg(theme::longan_800().opacity(0.5)),
             )
             .child(self.render_collapsed_sidebar_strip(cx))
+            // Windows maps caption hitboxes to native window dragging, including
+            // any buttons inside them. Give only the unused space that role.
+            .when(chat_header.is_none(), |el| {
+                el.child(
+                    div()
+                        .flex_1()
+                        .h_full()
+                        .window_control_area(WindowControlArea::Drag),
+                )
+            })
             .children(chat_header)
     }
 }

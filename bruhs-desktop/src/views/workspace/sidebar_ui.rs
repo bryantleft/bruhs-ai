@@ -892,22 +892,31 @@ impl Workspace {
             .items_center()
             .gap(px(SIDEBAR_HEADER_GAP_PX))
             .flex_shrink_0()
-            .window_control_area(WindowControlArea::Drag)
             .child(
                 div()
-                    .size(logo_size)
-                    .flex_shrink_0()
-                    .debug_selector(|| "desktop-sidebar-brand-logo".into())
-                    .child(BrandLogo(logo_size)),
+                    .flex_1()
+                    .h_full()
+                    .flex()
+                    .items_center()
+                    .gap(px(SIDEBAR_HEADER_GAP_PX))
+                    .debug_selector(|| "desktop-sidebar-drag-area".into())
+                    .window_control_area(WindowControlArea::Drag)
+                    .child(
+                        div()
+                            .size(logo_size)
+                            .flex_shrink_0()
+                            .debug_selector(|| "desktop-sidebar-brand-logo".into())
+                            .child(BrandLogo(logo_size)),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(SIDEBAR_BRAND_TEXT_PX))
+                            .line_height(px(SIDEBAR_BRAND_TEXT_PX))
+                            .text_color(theme::rambutan_100())
+                            .child(SIDEBAR_BRAND_LABEL),
+                    ),
             )
-            .child(
-                div()
-                    .text_size(px(SIDEBAR_BRAND_TEXT_PX))
-                    .line_height(px(SIDEBAR_BRAND_TEXT_PX))
-                    .text_color(theme::rambutan_100())
-                    .child(SIDEBAR_BRAND_LABEL),
-            )
-            .child(self.render_command_palette_button(cx).ml_auto())
+            .child(self.render_command_palette_button(cx))
             .into_any_element()
     }
 

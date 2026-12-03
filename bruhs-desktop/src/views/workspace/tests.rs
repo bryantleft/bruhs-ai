@@ -2561,6 +2561,7 @@ fn desktop_workspace_sidebar_controls_and_cards_should_match_web_flow(
     let brand = rendered_bounds(cx, "desktop-sidebar-header");
     let navigation = rendered_bounds(cx, "desktop-workspace-navigation");
     let palette = rendered_bounds(cx, "desktop-sidebar-command-palette");
+    assert!(rendered_bounds(cx, "desktop-sidebar-drag-area").right() <= palette.left());
     assert_eq!(brand.top(), navigation.top());
     assert_eq!(brand.center().y, navigation.center().y);
     assert_eq!(palette.center().y, brand.center().y);
@@ -4393,6 +4394,10 @@ fn desktop_chat_header_tasks_toggle_should_match_web_flow(cx: &mut gpui::TestApp
     assert_rendered_bounds(cx, "desktop-thread-details-toggle");
     assert_rendered_bounds(cx, "desktop-chat-terminal-toggle");
     assert_rendered_bounds(cx, "desktop-chat-panel-toggle");
+    let drag = rendered_bounds(cx, "desktop-chat-drag-area");
+    assert!(drag.size.width > gpui::px(0.0));
+    assert!(rendered_bounds(cx, "desktop-chat-header-rename-button").right() <= drag.left());
+    assert!(drag.right() <= rendered_bounds(cx, "desktop-thread-details-toggle").left());
     workspace.update_in(cx, |workspace, _window, cx| {
         assert!(!workspace.tasks_panel_visible);
         let active_chat = workspace

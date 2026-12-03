@@ -685,6 +685,7 @@ impl ChatView {
                 div()
                     .min_w_0()
                     .flex_1()
+                    .when(self.header_in_workspace_bar, |el| el.h_full())
                     .flex()
                     .items_center()
                     .gap_2()
@@ -782,8 +783,11 @@ impl ChatView {
                                 )
                             })
                             .child(self.render_rename_button(cx))
-                            // Keeps the title, its tag and the pen at the left.
-                            .child(div().flex_1()),
+                            .child(div().flex_1().when(self.header_in_workspace_bar, |el| {
+                                el.h_full()
+                                    .debug_selector(|| "desktop-chat-drag-area".into())
+                                    .window_control_area(WindowControlArea::Drag)
+                            })),
                     }),
             )
             .child(
