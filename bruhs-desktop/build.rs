@@ -2,7 +2,11 @@ include!("../bruhs-core/build_info.rs");
 
 fn main() {
     emit_build_info();
-    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
+    let target_os = std::env::var("CARGO_CFG_TARGET_OS");
+    if target_os.as_deref() == Ok("windows") {
+        embed_windows_icon();
+    }
+    if target_os.as_deref() == Ok("macos") {
         embed_macos_info_plist();
         println!("cargo:rerun-if-changed=src/snapshot_text.m");
         println!("cargo:rerun-if-changed=src/snapshot_shortcut.m");
@@ -19,6 +23,20 @@ fn main() {
         println!("cargo:rustc-link-lib=framework=Vision");
         println!("cargo:rustc-link-lib=framework=Foundation");
     }
+}
+
+fn embed_windows_icon() {
+    let resource_dir = "../packaging/windows";
+    let rc = format!("{resource_dir}/bruhs.rc");
+    println!("cargo:rerun-if-changed={rc}");
+    println!("cargo:rerun-if-changed={resource_dir}/AppIcon.ico");
+    embed_resource::compile_for(
+        rc,
+        ["bruhs-desktop"],
+        embed_resource::ParamsIncludeDirs([resource_dir]),
+    )
+    .manifest_required()
+    .expect("embed the Bruhs Windows icon");
 }
 
 fn embed_macos_info_plist() {

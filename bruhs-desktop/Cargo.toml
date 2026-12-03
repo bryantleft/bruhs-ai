@@ -106,6 +106,7 @@ raw-window-handle = "0.6"
 
 [build-dependencies]
 cc = "1"
+embed-resource = "3.0.9"
 
 [dev-dependencies]
 bruhs-core = { workspace = true, features = ["test-support"] }

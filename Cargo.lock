@@ -1144,6 +1144,7 @@ dependencies = [
  "csscolorparser",
  "cssparser 0.36.0",
  "directories",
+ "embed-resource",
  "futures-util",
  "gdkx11",
  "gpui",

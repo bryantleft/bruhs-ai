@@ -14,6 +14,7 @@ ShowInstDetails show
 !define MUI_ABORTWARNING
 !define MUI_ICON "AppIcon.ico"
 !define MUI_UNICON "AppIcon.ico"
+!define MUI_WELCOMEFINISHPAGE_BITMAP "Wizard.bmp"
 !define MUI_FINISHPAGE_RUN "$INSTDIR\bruhs-desktop.exe"
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH
@@ -35,11 +36,11 @@ Section "Bruhs"
   !cd "${PAYLOAD}"
   File /r "*"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
-  CreateShortcut "$SMPROGRAMS\Bruhs.lnk" "$INSTDIR\bruhs-desktop.exe"
+  CreateShortcut "$SMPROGRAMS\Bruhs.lnk" "$INSTDIR\bruhs-desktop.exe" "" "$INSTDIR\bruhs-desktop.exe" 0
   WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayName" "Bruhs"
   WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayVersion" "${VERSION}"
   WriteRegStr HKCU "${UNINSTALL_KEY}" "Publisher" "Bruhs"
-  WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayIcon" '"$INSTDIR\bruhs-desktop.exe"'
+  WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayIcon" '"$INSTDIR\bruhs-desktop.exe",0'
   WriteRegStr HKCU "${UNINSTALL_KEY}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKCU "${UNINSTALL_KEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
   WriteRegStr HKCU "${UNINSTALL_KEY}" "QuietUninstallString" '"$INSTDIR\Uninstall.exe" /S'
