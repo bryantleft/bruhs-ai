@@ -33,13 +33,16 @@ scripts/sign-windows.sh "$installer"
 deb="$work/deb"
 mkdir -p "$deb/DEBIAN" "$deb/usr/share/applications" "$deb/usr/share/icons/hicolor/scalable/apps" "$deb/usr/bin"
 ln -s /opt/bruhs/bruhs-desktop "$deb/usr/bin/bruhs"
-cp bruhs-site/public/logo.svg "$deb/usr/share/icons/hicolor/scalable/apps/bruhs.svg"
+icons="$deb/usr/share/icons/hicolor"
+cp packaging/macos/AppIcon.svg "$icons/scalable/apps/bruhs.svg"
+bash packaging/render-icon-frames.sh "$icons"
 cat >"$deb/usr/share/applications/bruhs.desktop" <<DESKTOP
 [Desktop Entry]
 Type=Application
 Name=Bruhs
 Exec=/opt/bruhs/bruhs-desktop
 Icon=bruhs
+StartupWMClass=bruhs
 Categories=Development;
 Terminal=false
 DESKTOP

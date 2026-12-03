@@ -27,6 +27,7 @@ version=${1:-}
 native_run=${2:?pass the successful release-native.yml run ID for this commit and version}
 command -v dpkg-deb >/dev/null || { echo "Install dpkg to assemble the Linux package" >&2; exit 1; }
 command -v makensis >/dev/null || { echo "Install NSIS to assemble the Windows installer" >&2; exit 1; }
+command -v rsvg-convert >/dev/null || { echo "Install librsvg to render the Linux launcher icons" >&2; exit 1; }
 tag="v$version"
 release_flags=(--latest)
 if [[ $version == *-nightly.* ]]; then

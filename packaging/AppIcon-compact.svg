@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">
+  <!-- Keep the upper-left lighting of the halftone mark at taskbar sizes. -->
+  <defs>
+    <radialGradient id="face" cx="34%" cy="29%" r="78%">
+      <stop offset="0" stop-color="#fada5e"/>
+      <stop offset=".6" stop-color="#efcf58"/>
+      <stop offset="1" stop-color="#af9545"/>
+    </radialGradient>
+  </defs>
+  <rect width="16" height="16" rx="3.5" fill="#141210"/>
+  <circle cx="8" cy="8" r="6.75" fill="url(#face)"/>
+  <g fill="#302720">
+    <rect x="4" y="6" width="3" height="1.25" rx=".625"/>
+    <rect x="9" y="6" width="3" height="1.25" rx=".625"/>
+  </g>
+  <rect x="5.5" y="9.5" width="5.5" height="1.5" rx=".75" fill="#fc4141"/>
+</svg>

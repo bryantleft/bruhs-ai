@@ -53,6 +53,8 @@ fn create_window(
     let handle = cx
         .open_window(
             WindowOptions {
+                #[cfg(target_os = "linux")]
+                app_id: Some("bruhs".into()),
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
                 titlebar: None,
                 kind: WindowKind::PopUp,

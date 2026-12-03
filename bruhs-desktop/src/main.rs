@@ -382,6 +382,8 @@ fn main() {
             cx.bind_keys(bindings);
 
             let window_options = WindowOptions {
+                #[cfg(target_os = "linux")]
+                app_id: Some("bruhs".into()),
                 titlebar: Some(TitleBar::title_bar_options()),
                 window_min_size: Some(size(px(640.0), px(480.0))),
                 // Same-size comparisons with the web (debug builds only).
