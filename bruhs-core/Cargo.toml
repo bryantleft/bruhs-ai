@@ -53,7 +53,7 @@ toml = "0.8"
 # `serde`: keychain items travel inside sealed sets and backups.
 zeroize = { workspace = true, features = ["serde"] }
 mail-parser = { version = "=0.11.9", features = ["full_encoding"] }
-mail-builder = { version = "=0.4.4", default-features = false }
+mail-builder = { version = "=2.0.1", default-features = false }
 cssparser = "0.36"
 image = { version = "=0.25.10", default-features = false, features = ["png", "ico"] }
 resvg = { version = "0.46", default-features = false }
