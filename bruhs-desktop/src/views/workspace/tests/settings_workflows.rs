@@ -1171,7 +1171,7 @@ fn thread_details_card_shows_aligned_rows_and_opens_linked_side_chats(
     assert!(checkout.top() < add_script.top());
     assert!(add_script.top() < add_chat.top());
     assert!(add_chat.top() < activity.top());
-    assert!(add_chat.left() > checkout.center().x);
+    assert_no_rendered_bounds(cx, "Side chats");
     assert_no_rendered_bounds(cx, "measure-thread-usage");
     workspace.update_in(cx, |w, _, cx| {
         w.active_thread().unwrap().chat.update(cx, |chat, _| {
@@ -1202,6 +1202,9 @@ fn thread_details_card_shows_aligned_rows_and_opens_linked_side_chats(
     cx.run_until_parked();
     click_debug_selector(cx, "detail-parent");
     cx.run_until_parked();
+    click_debug_selector(cx, "desktop-thread-details-toggle");
+    cx.run_until_parked();
+    assert_rendered_bounds(cx, "Side chats");
     workspace.update_in(cx, |w, _, cx| {
         assert_eq!(w.active_thread_id.as_ref(), Some(&code));
         w.delete_thread_by_id(&code, cx);
