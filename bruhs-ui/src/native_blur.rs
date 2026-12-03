@@ -361,17 +361,11 @@ mod platform {
         )
     }
 
-    // The backdrop already contains the painted card. Fade out the filter
-    // before its Gaussian kernel can carry card pixels into the dark scrim.
-    const MASK_CLEARANCE: f32 = 2.5 * BACKDROP_BLUR_RADIUS as f32;
-    const MASK_FEATHER: f64 = 3.0;
-
     fn set_mask_path(mask: &CAShapeLayer, layout: BackdropLayout) {
         let height = layout.viewport.height;
-        // Extend the fill beyond the viewport so the feather leaves window edges opaque.
-        let outer = appkit_rect(layout.viewport.inflate(MASK_CLEARANCE), height);
-        let opening = appkit_rect(layout.opening.inflate(MASK_CLEARANCE), height);
-        let radius = f64::from(layout.radius + MASK_CLEARANCE);
+        let outer = appkit_rect(layout.viewport, height);
+        let opening = appkit_rect(layout.opening, height);
+        let radius = f64::from(layout.radius);
         let path = CGMutablePath::new();
         // SAFETY: Both subpaths are in the layer's local coordinates.
         unsafe {
@@ -442,12 +436,9 @@ mod platform {
             let layer = view.layer().ok_or("layer-backed view without a layer")?;
             layer.setMasksToBounds(true);
             let mask = CAShapeLayer::new();
-            let feather = CiFilter::gaussian_blur(MASK_FEATHER)?;
-            let filters = NSArray::from_retained_slice(&[feather.object]);
-            // SAFETY: The mask is an unparented layer and the filter is a CIFilter.
+            // SAFETY: The shape layer is an unparented mask.
             unsafe {
                 mask.setFillRule(kCAFillRuleEvenOdd);
-                mask.setFilters(Some(&filters));
                 layer.setMask(Some(&mask));
             }
             view.setHidden(true);
@@ -534,11 +525,13 @@ mod platform {
                     )
                 }
             };
-            for y in [99.0, 100.0, 101.0, 299.0, 300.0, 301.0] {
-                assert!(blurred(50.0, y) && blurred(950.0, y));
+            for y in [101.0, 150.0, 299.0] {
+                assert!(blurred(299.5, y) && blurred(700.5, y));
                 assert!(!blurred(500.0, y));
             }
-            assert!(blurred(500.0, 80.0) && blurred(500.0, 320.0));
+            assert!(blurred(500.0, 99.5) && blurred(500.0, 300.5));
+            assert!(blurred(301.0, 101.0)); // Outside the rounded corner.
+            assert!(!blurred(300.5, 200.0) && !blurred(699.5, 200.0));
         }
 
         #[test]
