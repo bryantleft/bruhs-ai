@@ -29,7 +29,6 @@ impl Mode {
 #[serde(default)]
 pub(super) struct Preferences {
     pub mode: Mode,
-    remembered: Mode,
     overrides: BTreeMap<String, Mode>,
 }
 
@@ -48,19 +47,6 @@ impl Preferences {
 
     fn effective(&self, path: &str) -> Mode {
         self.overrides.get(path).copied().unwrap_or(self.mode)
-    }
-
-    fn toggle(&mut self) {
-        if self.mode == Mode::Separate {
-            self.mode = if self.remembered == Mode::RepositoryPath {
-                Mode::RepositoryPath
-            } else {
-                Mode::Repository
-            };
-        } else {
-            self.remembered = self.mode;
-            self.mode = Mode::Separate;
-        }
     }
 }
 
@@ -268,54 +254,6 @@ impl Workspace {
         groups
     }
 
-    pub(super) fn project_grouping_row(&self, cx: &Context<'_, Self>) -> AnyElement {
-        let mode = self.project_list.grouping.mode;
-        let label = self.ui_language().text("Project grouping");
-        let toggle = settings_ui::switch(
-            "settings-project-grouping",
-            mode != Mode::Separate,
-            false,
-            label,
-            cx,
-            |this, _, cx| {
-                this.project_list.grouping.toggle();
-                this.persist_and_notify(cx);
-            },
-        );
-        let reset = (mode != Mode::default()).then(|| {
-            let label = self.ui_language().text("Reset project grouping");
-            let button = web_button(
-                "reset-project-grouping",
-                WebButtonVariant::Ghost,
-                WebButtonSize::IconSmall,
-                ButtonState::Enabled,
-            )
-            .debug_selector(|| "reset-project-grouping".into())
-            .aria_label(label)
-            .tooltip(move |w, cx| Tooltip::new(label).build(w, cx))
-            .child(
-                svg()
-                    .path(assets::ROTATE_CCW_ICON_PATH)
-                    .size(bruhs_ui::zoom::px(14.))
-                    .text_color(theme::rambutan_400()),
-            );
-            on_press_view(button, cx, |this, _, cx| {
-                this.project_list.grouping.mode = Mode::default();
-                this.persist_and_notify(cx);
-            })
-            .into_any_element()
-        });
-        self.settings_row_with_reset(
-            "desktop-settings-row-project-grouping",
-            "Project grouping",
-            "Combine checkouts of the same repository.",
-            None,
-            false,
-            Some(toggle),
-            reset,
-        )
-    }
-
     pub(super) fn project_grouping_override_row(&self, cx: &Context<'_, Self>) -> AnyElement {
         let id = "settings-project-grouping-override";
         let scope = &self.settings_project_scope;
@@ -458,7 +396,6 @@ mod tests {
                 );
             }
             ws.open_settings(&OpenSettings, window, cx);
-            ws.reveal_settings_row("desktop-settings-row-project-grouping".into(), cx);
         });
         cx.condition(&ws, |ws, _| {
             paths
@@ -490,9 +427,8 @@ mod tests {
             cx.simulate_click(center, gpui::Modifiers::default());
             cx.run_until_parked();
         };
-        click(cx, "settings-project-grouping");
         ws.update_in(cx, |ws, window, cx| {
-            assert_eq!(ws.snapshot(cx).project_list.grouping.mode, Mode::Separate);
+            ws.project_list.grouping.mode = Mode::Separate;
             assert_ne!(
                 ws.project_group_key(&paths[0]),
                 ws.project_group_key(&paths[1])
@@ -530,11 +466,10 @@ mod tests {
                     cx,
                 );
             }
-            ws.set_settings_section(SettingsSection::General, cx);
-            ws.reveal_settings_row("desktop-settings-row-project-grouping".into(), cx);
+            ws.set_settings_section(SettingsSection::Notifications, cx);
         });
-        click(cx, "reset-project-grouping");
         ws.update_in(cx, |ws, _, cx| {
+            ws.project_list.grouping.mode = Mode::default();
             assert!(ws.project_list.grouping.is_default());
             ws.labs_sidebar.enabled = true;
             ws.close_transient_surfaces();

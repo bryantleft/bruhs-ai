@@ -7,7 +7,6 @@ use std::{cell::Cell, rc::Rc};
 pub(super) struct Panel {
     position: Option<Point<Pixels>>,
     size: Option<Size<Pixels>>,
-    pub(super) minimized: bool,
     pub(super) inspector: inspector::Inspector,
     pub(super) capture: crate::views::theme_regions::Capture,
     pub(super) scroll: ScrollHandle,
@@ -80,7 +79,7 @@ pub(super) fn render(
     let viewport = w.viewport_size();
     let width = panel
         .size
-        .map_or(px(416.), |s| s.width)
+        .map_or(px(496.), |s| s.width)
         .min((viewport.width - px(32.)).max(px(1.)));
     let position = panel.position(width, viewport);
     let height = position
@@ -123,45 +122,13 @@ pub(super) fn render(
                 .text_color(theme::rambutan_300()),
         )
     };
-    let minimized = panel.minimized;
-    let collapse = on_press_view(
-        icon_button(
-            "theme-minimize",
-            if minimized {
-                "Expand the theme editor"
-            } else {
-                "Minimize the theme editor"
-            },
-            if minimized {
-                assets::CHEVRON_RIGHT_ICON_PATH
-            } else {
-                assets::CHEVRON_DOWN_ICON_PATH
-            },
-        ),
-        cx,
-        {
-            let state = state.clone();
-            move |ws, _, cx| {
-                if let Some(Overlay::ThemeEditor(ThemeEditor {
-                    draft: Some(draft), ..
-                })) = &mut ws.overlay
-                {
-                    draft.picker = None;
-                }
-                state.update(cx, |panel, cx| {
-                    panel.minimized = !panel.minimized;
-                    cx.notify()
-                })
-            }
-        },
-    );
-    let (status, inspect) = inspector::header(panel, draft.advanced, cx);
+    let status = inspector::status(panel, draft.advanced);
     let header = div()
         .flex()
         .items_center()
-        .gap_1()
-        .px_2()
-        .py_1()
+        .gap_2()
+        .px_4()
+        .py_2()
         .border_b_1()
         .border_color(theme::ring_modal())
         .child(
@@ -171,8 +138,8 @@ pub(super) fn render(
                 .flex_1()
                 .cursor(gpui::CursorStyle::OpenHand)
                 .py_1()
-                .text_sm()
-                .font_weight(FontWeight::MEDIUM)
+                .text_size(px(17.))
+                .font_weight(FontWeight::SEMIBOLD)
                 .flex()
                 .items_center()
                 .gap_2()
@@ -188,8 +155,6 @@ pub(super) fn render(
                 )
                 .on_mouse_down(MouseButton::Left, start(false)),
         )
-        .child(inspect)
-        .child(collapse)
         .child(on_press_view(
             icon_button(
                 "close-theme-editor",
@@ -207,7 +172,6 @@ pub(super) fn render(
         .role(Role::Dialog)
         .aria_label(title)
         .occlude()
-        .absolute()
         .w(width)
         .max_h(height)
         .rounded(px(12.))
@@ -221,53 +185,46 @@ pub(super) fn render(
         .flex()
         .flex_col()
         .overflow_hidden()
-        .when_some(position, |el, p| el.left(p.x).top(p.y))
-        .when(position.is_none(), |el| el.right(px(16.)).bottom(px(16.)))
+        .when_some(position, |el, p| el.absolute().left(p.x).top(p.y))
         .child(header);
-    if !minimized {
-        frame = frame
-            .when_some(panel.size, |el, s| el.h(s.height.min(height)))
-            .when(panel.size.is_none(), |el| {
-                el.max_h(
-                    px(672.)
-                        .min((viewport.height - px(96.)).max(px(180.)))
-                        .min(height),
-                )
-            })
-            .child(
-                div()
-                    .id("theme-edit-scroll")
-                    .debug_selector(|| "theme-edit-scroll".into())
-                    .track_scroll(&panel.scroll)
-                    .min_h_0()
-                    .flex_shrink(1.)
-                    .overflow_y_scroll()
-                    .child(content),
+    frame = frame
+        .when_some(panel.size, |el, s| el.h(s.height.min(height)))
+        .when(panel.size.is_none(), |el| {
+            el.max_h(
+                px(672.)
+                    .min((viewport.height - px(96.)).max(px(180.)))
+                    .min(height),
             )
-            .child(
-                footer
-                    .flex_shrink_0()
-                    .px_3()
-                    .py_2()
-                    .pr(px(24.))
-                    .border_t_1()
-                    .border_color(theme::ring_modal()),
-            )
-            .child(
-                div()
-                    .id("theme-resize-handle")
-                    .debug_selector(|| "theme-resize-handle".into())
-                    .absolute()
-                    .bottom_0()
-                    .right_0()
-                    .size(px(17.))
-                    .cursor(gpui::CursorStyle::ResizeUpLeftDownRight)
-                    .text_xs()
-                    .text_color(theme::rambutan_400())
-                    .child("◢")
-                    .on_mouse_down(MouseButton::Left, start(true)),
-            );
-    }
+        })
+        .child(
+            div()
+                .id("theme-edit-scroll")
+                .debug_selector(|| "theme-edit-scroll".into())
+                .track_scroll(&panel.scroll)
+                .min_h_0()
+                .flex_shrink(1.)
+                .overflow_y_scroll()
+                .child(content),
+        )
+        .child(
+            footer
+                .flex_shrink_0()
+                .px_4()
+                .py_3()
+                .border_t_1()
+                .border_color(theme::ring_modal()),
+        )
+        .child(
+            div()
+                .id("theme-resize-handle")
+                .debug_selector(|| "theme-resize-handle".into())
+                .absolute()
+                .bottom_0()
+                .right_0()
+                .size(px(17.))
+                .cursor(gpui::CursorStyle::ResizeUpLeftDownRight)
+                .on_mouse_down(MouseButton::Left, start(true)),
+        );
     if panel.gesture.is_some() {
         let moving = state.clone();
         let ending = state.clone();
@@ -299,12 +256,15 @@ pub(super) fn render(
     div()
         .absolute()
         .inset_0()
+        .flex()
+        .items_center()
+        .justify_center()
         .on_children_prepainted(move |children, _, _| {
             if let Some(frame) = children.last() {
                 bounds.set(*frame);
             }
         })
-        .children(inspector::layer(draft, w, cx))
+        .children(inspector::layer(draft, cx))
         .child(frame)
         .into_any_element()
 }

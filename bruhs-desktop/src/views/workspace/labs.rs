@@ -203,36 +203,14 @@ mod tests {
             w.open_settings(&super::super::OpenSettings, window, cx);
         });
         cx.run_until_parked();
-        for (option, folders, details, working) in [
-            ("settings-sidebar-view-option-list", false, false, false),
-            ("settings-sidebar-view-option-folders", true, false, false),
-            ("settings-sidebar-view-option-working", false, false, true),
-            (
-                "settings-sidebar-view-option-detailed-folders",
-                true,
-                true,
-                true,
-            ),
-        ] {
-            let trigger = cx
-                .debug_bounds("settings-sidebar-view")
-                .expect("Sidebar view in General settings");
-            cx.simulate_click(trigger.center(), gpui::Modifiers::default());
-            cx.run_until_parked();
-            let choice = cx.debug_bounds(option).expect("view option");
-            cx.simulate_click(choice.center(), gpui::Modifiers::default());
-            cx.run_until_parked();
-            workspace.read_with(cx, |w, cx| {
-                let saved = w.snapshot(cx);
-                assert_eq!(saved.labs_sidebar.enabled, folders);
-                assert_eq!(saved.labs_sidebar.two_lines, details);
-                assert_eq!(saved.sidebar_working_section, Some(working));
-                assert_eq!(w.settings_open_dropdown(), None);
-            });
-        }
+        assert!(cx
+            .debug_bounds("desktop-settings-row-sidebar-view")
+            .is_none());
         cx.simulate_keystrokes("escape");
         cx.run_until_parked();
         workspace.update_in(cx, |w, window, cx| {
+            w.labs_sidebar.enabled = true;
+            w.labs_sidebar.two_lines = true;
             let t = Workspace::create_thread_with_title(
                 "Alpha".into(),
                 "/other/alpha".into(),

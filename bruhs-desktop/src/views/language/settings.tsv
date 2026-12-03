@@ -7,8 +7,7 @@ No settings found	Keine Einstellungen gefunden	No se encontraron ajustes	Aucun r
 General	Allgemein	General	Général	一般	일반	Geral	Основные	通用
 Appearance	Darstellung	Apariencia	Apparence	外観	모양	Aparência	Оформление	外观
 Chat	Chat	Chat	Discussion	チャット	채팅	Chat	Чат	聊天
-Diffs	Diffs	Diferencias	Différences	差分	변경 사항	Diferenças	Изменения	差异
-Keybindings	Tastenkürzel	Atajos de teclado	Raccourcis clavier	キーバインド	단축키	Atalhos de teclado	Сочетания клавиш	快捷键
+Keyboard Shortcuts	Tastenkürzel	Atajos de teclado	Raccourcis clavier	キーバインド	단축키	Atalhos de teclado	Сочетания клавиш	快捷键
 Voice	Spracheingabe	Voz	Voix	音声	음성	Voz	Голос	语音
 SnapShots	SnapShots	SnapShots	SnapShots	SnapShots	SnapShots	SnapShots	SnapShots	SnapShots
 Agents	Agenten	Agentes	Agents	エージェント	에이전트	Agentes	Агенты	智能体
@@ -75,11 +74,7 @@ Delete confirmation	Löschen bestätigen	Confirmar al eliminar	Confirmer la supp
 Ask before removing a thread from Pinned.	Vor dem Lösen einer angehefteten Unterhaltung nachfragen.	Pedir confirmación antes de desfijar una conversación.	Demander confirmation avant de désépingler un fil.	スレッドのピン留めを解除する前に確認します。	스레드 고정을 해제하기 전에 확인합니다.	Pedir confirmação antes de desafixar uma conversa.	Запрашивать подтверждение перед откреплением обсуждения.	取消会话置顶前询问。
 Ask before moving a thread to Archived threads.	Vor dem Archivieren einer Unterhaltung nachfragen.	Pedir confirmación antes de archivar una conversación.	Demander confirmation avant d’archiver un fil.	スレッドをアーカイブする前に確認します。	스레드를 보관하기 전에 확인합니다.	Pedir confirmação antes de arquivar uma conversa.	Запрашивать подтверждение перед архивацией обсуждения.	归档会话前询问。
 Ask before deleting a thread and its chat history.	Vor dem Löschen einer Unterhaltung und ihres Verlaufs nachfragen.	Pedir confirmación antes de eliminar una conversación y su historial.	Demander confirmation avant de supprimer un fil et son historique.	スレッドとその履歴を削除する前に確認します。	스레드와 채팅 기록을 삭제하기 전에 확인합니다.	Pedir confirmação antes de excluir uma conversa e seu histórico.	Запрашивать подтверждение перед удалением обсуждения и его истории.	删除会话及聊天记录前询问。
-Quit shortcut	Tastenkürzel zum Beenden	Atajo para salir	Raccourci pour quitter	終了ショートカット	종료 단축키	Atalho para sair	Сочетание для выхода	退出快捷键
 Choose how the keyboard shortcut closes bruhs.	Lege fest, wie das Tastenkürzel bruhs beendet.	Elige cómo se cierra bruhs con el atajo de teclado.	Choisissez comment le raccourci clavier quitte bruhs.	ショートカットで bruhs を終了する方法を選びます。	단축키로 bruhs를 종료하는 방식을 선택합니다.	Escolha como o atalho de teclado fecha o bruhs.	Выберите, как сочетание клавиш закрывает bruhs.	选择快捷键关闭 bruhs 的方式。
-Quit immediately	Sofort beenden	Salir de inmediato	Quitter immédiatement	すぐに終了	즉시 종료	Sair imediatamente	Выход сразу	立即退出
-Hold to quit	Zum Beenden gedrückt halten	Mantener pulsado para salir	Maintenir pour quitter	長押しで終了	길게 눌러 종료	Manter pressionado para sair	Удерживать для выхода	长按退出
-Press twice	Zweimal drücken	Pulsar dos veces	Appuyer deux fois	2 回押す	두 번 누르기	Pressionar duas vezes	Нажать дважды	按两次
 Restore device defaults	Geräteeinstellungen zurücksetzen	Restablecer valores del dispositivo	Rétablir les réglages par défaut	デバイス設定をリセット	기기 기본값 복원	Restaurar padrões do dispositivo	Сбросить настройки устройства	恢复设备默认设置
 Restore device defaults?	Geräteeinstellungen zurücksetzen?	¿Restablecer los valores del dispositivo?	Rétablir les réglages par défaut ?	デバイス設定をリセットしますか？	기기 기본값을 복원할까요?	Restaurar padrões do dispositivo?	Сбросить настройки устройства?	恢复设备默认设置？
 Restore these device preferences to their defaults?	Diese Geräteeinstellungen zurücksetzen?	¿Restablecer estos ajustes a sus valores predeterminados?	Rétablir les valeurs par défaut de ces réglages ?	以下のデバイス設定を既定値に戻しますか？	다음 기기 설정을 기본값으로 복원할까요?	Restaurar os valores padrão destas preferências?	Вернуть этим настройкам устройства значения по умолчанию?	将以下设备偏好恢复为默认值？

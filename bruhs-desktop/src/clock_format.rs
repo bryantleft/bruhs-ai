@@ -1,36 +1,17 @@
 //! Shared device preference for human-readable times. Input and wire formats stay fixed.
-use serde::{Deserialize, Serialize};
 use std::cell::Cell;
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub(crate) enum ClockFormat {
-    #[default]
-    System,
-    Twelve,
-    TwentyFour,
-}
 
 thread_local! {
     static TWENTY_FOUR: Cell<bool> = Cell::new(system_uses_24_hours());
 }
 
-impl ClockFormat {
-    pub fn key(self) -> &'static str {
-        match self {
-            Self::System => "system",
-            Self::Twelve => "12h",
-            Self::TwentyFour => "24h",
-        }
-    }
+pub(crate) fn refresh() {
+    TWENTY_FOUR.set(system_uses_24_hours());
+}
 
-    pub fn apply(self) {
-        TWENTY_FOUR.set(match self {
-            Self::System => system_uses_24_hours(),
-            Self::Twelve => false,
-            Self::TwentyFour => true,
-        });
-    }
+#[cfg(test)]
+pub(crate) fn set_for_test(twenty_four: bool) {
+    TWENTY_FOUR.set(twenty_four);
 }
 
 pub(crate) fn uses_24_hours() -> bool {

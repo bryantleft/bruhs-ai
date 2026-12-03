@@ -8,7 +8,6 @@ pub(super) struct CaptureBinding {
     #[cfg(target_os = "macos")]
     registration: Option<(shortcut::Shortcut, Task<()>)>,
     key: Option<String>,
-    error: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -19,27 +18,6 @@ pub(super) enum CaptureSound {
     Whoosh,
     Off,
 }
-impl CaptureSound {
-    const OPTIONS: &'static [(&'static str, &'static str)] =
-        &[("click", "Click"), ("whoosh", "Whoosh"), ("off", "Off")];
-
-    pub(super) fn from_key(value: &str) -> Option<Self> {
-        match value {
-            "click" => Some(Self::Click),
-            "whoosh" => Some(Self::Whoosh),
-            "off" => Some(Self::Off),
-            _ => None,
-        }
-    }
-    fn key(self) -> &'static str {
-        match self {
-            Self::Click => "click",
-            Self::Whoosh => "whoosh",
-            Self::Off => "off",
-        }
-    }
-}
-
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub(super) struct Preferences {
@@ -225,7 +203,9 @@ impl Workspace {
                     });
                     self.capture_binding.registration = Some((registration, listen));
                 }
-                Err(message) => self.capture_binding.error = Some(message.into()),
+                Err(message) => {
+                    tracing::warn!("Could not register window capture shortcut: {message}")
+                }
             }
         }
         cx.notify();
@@ -322,154 +302,5 @@ impl Workspace {
         };
         self.meetings_hub
             .update(cx, |hub, cx| hub.show_notice(notice, true, cx));
-    }
-
-    pub(super) fn render_snapshot_rows(&self, cx: &Context<'_, Self>) -> Vec<AnyElement> {
-        let supported = cfg!(target_os = "macos");
-        let mut rows = vec![self.settings_row(
-            "desktop-settings-row-snapshot-window",
-            "Capture a window",
-            if supported {
-                "Attach a window capture to the current draft."
-            } else {
-                "Window capture is available on macOS."
-            },
-            on_press_view(
-                web_button(
-                    "snapshot-pick",
-                    WebButtonVariant::Outline,
-                    WebButtonSize::Small,
-                    ButtonState::disabled_if(
-                        !supported || self.picking_window || self.active_thread().is_none(),
-                    ),
-                )
-                .child("Choose window"),
-                cx,
-                |this, window, cx| this.capture_window(&CaptureWindow, window, cx),
-            )
-            .into_any_element(),
-        )];
-        if !supported {
-            return rows;
-        }
-        if let Some((index, rule)) = self
-            .keybindings
-            .iter()
-            .enumerate()
-            .find(|(_, r)| r.command == "snapshot.capture")
-        {
-            rows.push(
-                self.settings_row(
-                    "desktop-settings-row-snapshot-shortcut",
-                    "Capture shortcut",
-                    "Shortcut to open the window picker.",
-                    on_press_view(
-                        web_button(
-                            "snapshot-shortcut",
-                            WebButtonVariant::Outline,
-                            WebButtonSize::Small,
-                            ButtonState::Enabled,
-                        )
-                        .child(if rule.key.is_empty() {
-                            "Set shortcut".into()
-                        } else {
-                            rule.key.clone()
-                        }),
-                        cx,
-                        move |this, window, cx| {
-                            this.set_settings_section(SettingsSection::Keyboard, cx);
-                            this.keybinding_filter.update(cx, |field, cx| {
-                                field.set_value("snapshot.capture", window, cx)
-                            });
-                            this.select_keybinding(index, window, cx);
-                        },
-                    )
-                    .into_any_element(),
-                ),
-            );
-        }
-        rows.push(
-            self.settings_row(
-                "desktop-settings-row-snapshot-global",
-                "System-wide shortcut",
-                self.capture_binding
-                    .error
-                    .clone()
-                    .unwrap_or_else(|| "Capture the front window from any app.".into()),
-                settings_ui::switch(
-                    "snapshot-global",
-                    self.snapshots.global,
-                    false,
-                    "System-wide capture shortcut",
-                    cx,
-                    |this, _, cx| {
-                        this.snapshots.global = !this.snapshots.global;
-                        this.sync_capture_shortcut(cx);
-                        this.persist_and_notify(cx);
-                    },
-                ),
-            ),
-        );
-        rows.push(self.settings_row(
-            "desktop-settings-row-snapshot-text",
-            "Include app text",
-            "Attach visible text using Accessibility or on-device OCR.",
-            settings_ui::switch(
-                "snapshot-include-text",
-                self.snapshots.include_text,
-                false,
-                "Include app text",
-                cx,
-                |this, _, cx| {
-                    this.snapshots.include_text = !this.snapshots.include_text;
-                    this.persist_and_notify(cx);
-                },
-            ),
-        ));
-        rows.push(self.settings_row(
-            "desktop-settings-row-snapshot-sound",
-            "Capture sound",
-            "Sound after capturing a window.",
-            settings_ui::control_column(self.choice_control(
-                "settings-capture-sound",
-                "Capture sound",
-                self.snapshots.sound.key(),
-                CaptureSound::OPTIONS,
-                cx,
-            )),
-        ));
-        rows.push(self.settings_row(
-            "desktop-settings-row-snapshot-flash",
-            "Capture flash",
-            "Outline the captured window on system-wide capture.",
-            settings_ui::switch(
-                "snapshot-flash",
-                !self.snapshots.disable_flash,
-                false,
-                "Capture flash",
-                cx,
-                |this, _, cx| {
-                    this.snapshots.disable_flash = !this.snapshots.disable_flash;
-                    this.persist_and_notify(cx);
-                },
-            ),
-        ));
-        rows.push(self.settings_row(
-            "desktop-settings-row-snapshot-animations",
-            "Capture animations",
-            "Animate captured thumbnails into the draft.",
-            settings_ui::switch(
-                "snapshot-animations",
-                !self.snapshots.disable_animations,
-                false,
-                "Capture animations",
-                cx,
-                |this, _, cx| {
-                    this.snapshots.disable_animations = !this.snapshots.disable_animations;
-                    this.persist_and_notify(cx);
-                },
-            ),
-        ));
-        rows
     }
 }

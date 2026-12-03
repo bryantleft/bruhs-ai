@@ -127,17 +127,6 @@ pub(crate) fn outside(r: Rect, cover: Rect) -> Vec<Rect> {
     .collect()
 }
 impl Regions {
-    pub fn pick(&self, pos: Point<Pixels>) -> Option<Usage> {
-        let start = self
-            .dialog
-            .filter(|(_, b)| b.contains(&pos))
-            .map_or(0, |(i, _)| i);
-        self.items[start..]
-            .iter()
-            .rev()
-            .find(|u| u.bounds.contains(&pos))
-            .copied()
-    }
     pub fn matches(&self, roles: &[&str]) -> (usize, Vec<Rect>) {
         let mut boxes = Vec::new();
         let mut count = 0;

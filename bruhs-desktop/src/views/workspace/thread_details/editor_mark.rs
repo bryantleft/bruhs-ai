@@ -1,18 +1,22 @@
 use super::*;
 
 pub(super) fn editor_mark(id: &str) -> AnyElement {
-    EditorMark(id.to_owned().into()).into_any_element()
+    editor_mark_sized(id, 16.)
+}
+
+pub(super) fn editor_mark_sized(id: &str, size: f32) -> AnyElement {
+    EditorMark(id.to_owned().into(), size).into_any_element()
 }
 
 #[derive(IntoElement)]
-struct EditorMark(SharedString);
+struct EditorMark(SharedString, f32);
 
 impl RenderOnce for EditorMark {
     fn render(self, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
         #[cfg(target_os = "macos")]
         if let Some(Some(image)) = _window.use_asset::<AppIcon>(&self.0, _cx) {
             return img(image)
-                .size(px(16.))
+                .size(px(self.1))
                 .flex_none()
                 .object_fit(ObjectFit::Contain)
                 .into_any_element();
@@ -27,7 +31,7 @@ impl RenderOnce for EditorMark {
         };
         svg()
             .path(path)
-            .size(px(16.))
+            .size(px(self.1))
             .flex_none()
             .into_any_element()
     }
@@ -56,7 +60,7 @@ impl gpui::Asset for AppIcon {
                 let path = crate::editors::app_path(target)?;
                 let icon =
                     NSWorkspace::sharedWorkspace().iconForFile(&NSString::from_str(path.to_str()?));
-                let mut bounds = NSRect::new(NSPoint::ZERO, NSSize::new(32., 32.));
+                let mut bounds = NSRect::new(NSPoint::ZERO, NSSize::new(64., 64.));
                 // SAFETY: AppKit may update the supplied rectangle during this call.
                 let cg_image =
                     unsafe { icon.CGImageForProposedRect_context_hints(&mut bounds, None, None)? };

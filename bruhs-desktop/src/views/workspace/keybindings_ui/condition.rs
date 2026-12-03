@@ -116,14 +116,14 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let (field, editor) = match self.keybinding_when_open {
+        let field = match self.keybinding_when_open {
             Some(BindingEditor::New) => {
                 let Some(draft) = self.keybinding_draft.as_ref() else {
                     return;
                 };
-                (draft.when.clone(), BindingEditor::New)
+                draft.when.clone()
             }
-            Some(editor) => (self.keybinding_when_input.clone(), editor),
+            Some(BindingEditor::Existing) => self.keybinding_when_input.clone(),
             None => return,
         };
         let current = field.read(cx).value();
@@ -142,9 +142,6 @@ impl Workspace {
         field.update(cx, |f, cx| {
             f.set_value(next.map_or_else(String::new, |e| e.to_string()), window, cx)
         });
-        if editor == BindingEditor::Existing {
-            self.commit_keybinding_edit(window, cx);
-        }
         cx.notify();
     }
 

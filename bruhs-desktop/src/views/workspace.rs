@@ -46,7 +46,7 @@ use crate::views::{
 use crate::{app_state::DesktopState, assets, theme};
 use bruhs_core::preview::LocalServer;
 use bruhs_models::agent::{model_info, AgentProvider, DEFAULT_AGENT_MODEL, MODEL_CATALOG};
-use bruhs_models::logic::compact::{autocompact_flag, autocompact_tokens, IdleCompact};
+use bruhs_models::logic::compact::{autocompact_flag, IdleCompact};
 use bruhs_models::logic::pages::{page_from_key, page_key, PageHistory};
 use bruhs_models::logic::run_place::{RememberedWorktree, WorkspaceChoice};
 use bruhs_models::logic::sidebar::SidebarSection;
@@ -195,7 +195,6 @@ use setting_source::ScopedSwitch;
 mod fallback_model;
 mod panel_motion;
 mod provider_editor;
-mod quit_shortcut;
 mod secret_source_settings;
 mod text_generators;
 mod threads_ui;
@@ -510,6 +509,11 @@ enum TaskCreateMenu {
 )]
 enum Overlay {
     Capture,
+    OpenWith {
+        path: std::path::PathBuf,
+        line: Option<u32>,
+        editors: Vec<&'static bruhs_models::logic::editor::EditorDefinition>,
+    },
     Usage {
         from_settings: bool,
     },
@@ -842,10 +846,8 @@ fn today_date() -> NaiveDate {
 /// jumps to a section and a scroll spy highlights the one under the fold.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum SettingsSection {
-    General,
+    Notifications,
     Appearance,
-    Chat,
-    Diffs,
     Projects,
     SourceControl,
     Maintenance,
@@ -858,7 +860,6 @@ enum SettingsSection {
     Devices,
     Access,
     Voice,
-    SnapShots,
     Threads,
     Archived,
     Updates,
@@ -1082,8 +1083,6 @@ struct PersistedWorkspaceState {
     device_preferences: device_settings::DevicePreferences,
     #[serde(skip_serializing_if = "Option::is_none")]
     thread_notifications: Option<thread_notifications::NotificationSettings>,
-    #[serde(default)]
-    quit_mode: quit_shortcut::Mode,
     /// Missing means update checks are on (web `bruhs.updateChecks`).
     update_checks: Option<bool>,
     #[serde(default)]
@@ -1535,7 +1534,7 @@ pub struct Workspace {
     panel_tools: Vec<RightPanelSurface>,
     panel_tool_menu_open: bool,
     /// Editor id for ⌘O / diff "Open" (`bruhs_models::logic::editor::EDITORS`).
-    editor_id: String,
+    editor_id: Option<String>,
     overlay: Option<Overlay>,
     /// The command bar or project picker, above `overlay`.
     top_layer: Option<TopLayer>,
@@ -1693,7 +1692,6 @@ pub struct Workspace {
     simlock_label_input: Entity<InputState>,
     simlock_origin_input: Entity<InputState>,
     thread_notifications: thread_notifications::NotificationSettings,
-    quit_gesture: quit_shortcut::Gesture,
     voice_press: Option<voice_shortcut::Press>,
     title_instructions: String,
     title_instructions_by_project: BTreeMap<String, String>,
@@ -1836,7 +1834,6 @@ pub struct Workspace {
     voice_test_result: Option<String>,
     /// Claude `--autocompact`. `None` omits the flag.
     claude_autocompact: Option<String>,
-    autocompact_input: Entity<InputState>,
     /// What to do with an idle Claude thread over the token floor.
     compact_idle: IdleCompact,
     /// What agents may do with other threads.
@@ -2169,7 +2166,6 @@ impl Workspace {
         let saved_records_loaded = day_plan_loaded;
         let mut subscriptions = Vec::new();
         subscriptions.push(cx.observe_window_activation(window, |this, window, cx| {
-            this.cancel_quit_on_blur(window, cx);
             if window.is_window_active() {
                 this.reconcile_usage_on_focus(cx);
             } else {
@@ -2195,10 +2191,7 @@ impl Workspace {
             .unwrap_or_default()
             .normalized();
         let system_language = language::Language::system();
-        let search_placeholder = appearance
-            .language
-            .effective(system_language)
-            .text("Search");
+        let search_placeholder = system_language.text("Search");
         let settings_search =
             cx.new(|cx| InputState::new(window, cx).placeholder(search_placeholder));
         subscriptions.push(cx.subscribe_in(
@@ -2287,12 +2280,8 @@ impl Workspace {
             event_create_end_input,
             event_create_notes_input,
         } = Self::new_event_form_inputs(window, cx, &mut subscriptions);
-        let sidebar_search = Self::new_sidebar_search(
-            appearance.language.effective(system_language),
-            window,
-            cx,
-            &mut subscriptions,
-        );
+        let sidebar_search =
+            Self::new_sidebar_search(system_language, window, cx, &mut subscriptions);
         let saved_title_instructions = persisted
             .as_ref()
             .and_then(|state| state.title_instructions.clone())
@@ -2419,12 +2408,6 @@ impl Workspace {
                 }
             }
         }));
-        let saved_autocompact = persisted
-            .as_ref()
-            .and_then(|state| autocompact_flag(state.claude_autocompact.as_deref()))
-            .unwrap_or_default();
-        let autocompact_input =
-            Self::new_autocompact_input(saved_autocompact, window, cx, &mut subscriptions);
         let keybindings = keybindings_ui::rules_from_saved(
             persisted
                 .as_ref()
@@ -2435,7 +2418,7 @@ impl Workspace {
                 .map_or(0, |state| state.keybinding_schema),
         );
         let keybinding_filter =
-            cx.new(|cx| InputState::new(window, cx).placeholder("Search keybindings"));
+            cx.new(|cx| InputState::new(window, cx).placeholder("Search shortcuts"));
         subscriptions.push(redraw_on_edit(&keybinding_filter, window, cx));
         let (keybinding_key_input, keybinding_when_input) =
             keybindings_ui::new_keybinding_inputs(&keybindings, window, cx, &mut subscriptions);
@@ -2651,9 +2634,11 @@ impl Workspace {
             panel_tool_menu_open: false,
             editor_id: persisted
                 .as_ref()
-                .and_then(|state| state.editor_id.clone())
-                .filter(|id| bruhs_models::logic::editor::editor_by_id(id).is_some())
-                .unwrap_or_else(|| bruhs_models::logic::editor::DEFAULT_EDITOR_ID.to_string()),
+                .and_then(|state| {
+                    state.editor_id.as_ref().or(state.thread_folder_opener.as_ref())
+                })
+                .filter(|id| crate::editors::target_by_id(id).is_some())
+                .cloned(),
             overlay: None,
             top_layer: None,
             selected_meeting_note_id: None,
@@ -2682,7 +2667,7 @@ impl Workspace {
                         || (this.settings_visible()
                             && matches!(
                                 this.settings_section,
-                                SettingsSection::General | SettingsSection::ScheduledTasks
+                                SettingsSection::Notifications | SettingsSection::ScheduledTasks
                             ))
                     {
                         cx.notify();
@@ -2858,7 +2843,7 @@ impl Workspace {
                 }
                 details
             },
-            settings_section: SettingsSection::General,
+            settings_section: SettingsSection::Notifications,
             license_browser: None,
             license_trigger: cx.focus_handle(),
             license_forward: false,
@@ -3001,9 +2986,6 @@ impl Workspace {
                 .and_then(|state| state.thread_notifications)
                 .unwrap_or_default(),
             voice_press: None,
-            quit_gesture: quit_shortcut::Gesture::new(
-                persisted.as_ref().map(|p| p.quit_mode).unwrap_or_default(),
-            ),
             labs_sidebar: persisted
                 .as_ref()
                 .map(|s| s.labs_sidebar.clone())
@@ -3180,7 +3162,6 @@ impl Workspace {
                 })
                 .unwrap_or_default(),
             claude_autocompact,
-            autocompact_input,
             compact_idle,
             thread_access,
             thread_hops,
@@ -4641,14 +4622,11 @@ impl Render for Workspace {
         div()
             .key_context("Workspace")
             .capture_key_down(cx.listener(Self::cancel_sidebar_drag_on_escape))
-            .capture_key_down(cx.listener(Self::quit_down))
-            .capture_key_up(cx.listener(|this, event, window, cx| {
+            .capture_key_up(cx.listener(|this, event, _, cx| {
                 this.voice_shortcut_key_up(event, cx);
-                this.quit_up(event, window, cx);
             }))
-            .on_modifiers_changed(cx.listener(|this, event, window, cx| {
+            .on_modifiers_changed(cx.listener(|this, event, _, cx| {
                 this.voice_shortcut_modifiers(event, cx);
-                this.quit_modifiers(event, window, cx);
             }))
             .text_size(px(theme::APP_INPUT_TEXT_SIZE_PX))
             .track_focus(&self.workspace_focus_handle)
@@ -4793,6 +4771,7 @@ impl Render for Workspace {
             .when_some(self.overlay.clone(), |el, overlay| {
                 el.child(match overlay {
                     Overlay::Capture => self.render_capture_dialog(window, cx),
+                    Overlay::OpenWith { editors, .. } => self.render_open_with(&editors, window, cx),
                     Overlay::Usage { .. } => self.render_usage_overlay(window, cx),
                     Overlay::Welcome => self.render_welcome(window, cx),
                     Overlay::Settings { .. } => self.render_settings(window, cx),
@@ -4910,7 +4889,6 @@ impl Render for Workspace {
                     && ((!sidebar_docked && !sidebar_drawer_open) || self.overlay_open()),
                 |el| el.children(self.floating_update_progress(cx)),
             )
-            .when_some(self.quit_hint(), |el, hint| el.child(hint))
     }
 }
 

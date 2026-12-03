@@ -20,8 +20,6 @@ pub(crate) enum Language {
     System,
 }
 
-pub(crate) const SEARCH_TERMS: &str = "language locale English Deutsch Sprache español português idioma français langue русский язык 日本語 言語 한국어 언어 中文 语言";
-
 pub(crate) const LANGUAGES: &[(Language, &str, &str)] = &[
     (Language::System, "system", "System default"),
     (Language::En, "en", "English"),
@@ -75,13 +73,6 @@ impl Language {
         }
         Self::En
     }
-    pub(crate) fn effective(self, system: Self) -> Self {
-        if self == Self::System {
-            system
-        } else {
-            self
-        }
-    }
     pub(crate) fn translation(self, key: &str) -> Option<&'static str> {
         let i = match self {
             Self::De => 0,
@@ -121,8 +112,6 @@ mod tests {
                 language
             );
         }
-        assert_eq!(Language::System.effective(Language::Fr), Language::Fr);
-        assert_eq!(Language::En.effective(Language::Fr), Language::En);
         assert_eq!(Language::Zh.text("Language"), "语言");
         assert_eq!(Language::Ja.text("Language"), "言語");
     }

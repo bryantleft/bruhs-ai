@@ -153,7 +153,13 @@ impl Workspace {
         label: &'static str,
         cx: &Context<'_, Self>,
     ) -> AnyElement {
+        // Advanced is the last row until its fields are expanded.
         self.settings_disclosure_button(id, "Advanced", label, cx)
+            .rounded(px(0.))
+            .when(!self.show_settings_advanced(id), |el| {
+                el.rounded_b(px(settings_page_ui::SETTINGS_CARD_RADIUS_PX) - gpui::px(1.))
+            })
+            .into_any_element()
     }
 
     pub(super) fn settings_disclosure_button(
@@ -162,7 +168,7 @@ impl Workspace {
         text: &'static str,
         label: &'static str,
         cx: &Context<'_, Self>,
-    ) -> AnyElement {
+    ) -> gpui::Stateful<Div> {
         let expanded = self.settings_advanced.contains(id);
         let button = web_button(
             id,
@@ -195,7 +201,6 @@ impl Workspace {
             this.set_settings_open_dropdown(None);
             cx.notify();
         })
-        .into_any_element()
     }
 
     pub(super) fn show_settings_advanced(&self, id: &'static str) -> bool {

@@ -213,7 +213,7 @@ impl ReactiveAutomations {
         let note = muted(language.text(NOTIFICATIONS_NOTE)).text_color(theme::rambutan_500());
         let mut section = card()
             .debug_selector(|| "reactive-notifications".to_string())
-            .child(heading(language.text("Notifications")));
+            .child(heading(language.text("Agent notifications")));
         let Some(form) = &self.notify_form else {
             return section.child(note);
         };

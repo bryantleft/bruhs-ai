@@ -72,6 +72,19 @@ const SIDEBAR_HEADER_GAP_PX: f32 = 8.0;
 const SIDEBAR_BRAND_ROW_HEIGHT_PX: f32 = theme::APP_HEADER_HEIGHT_PX;
 const SIDEBAR_BRAND_LOGO_PX: f32 = 20.0;
 
+#[derive(IntoElement)]
+pub(super) struct BrandLogo(pub(super) Pixels);
+
+impl RenderOnce for BrandLogo {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let image = match brand_logo_image(self.0, window.scale_factor(), cx) {
+            Some(image) => img(image),
+            None => img(assets::BRAND_LOGO_PATH),
+        };
+        image.size(self.0).flex_shrink_0()
+    }
+}
+
 type BrandLogoCache = Option<(ParsedSvg, Vec<(i32, Arc<RenderImage>)>)>;
 
 /// Rasterize `bruhs.svg` at its exact display pixel size so Metal never
@@ -868,10 +881,6 @@ impl Workspace {
     /// The brand starts at the same height as the workspace navigation.
     fn render_sidebar_header(&self, window: &Window, cx: &Context<'_, Self>) -> AnyElement {
         let logo_size = px(SIDEBAR_BRAND_LOGO_PX);
-        let logo = match brand_logo_image(logo_size, window.scale_factor(), cx) {
-            Some(image) => img(image).size(logo_size),
-            None => img(assets::BRAND_LOGO_PATH).size(logo_size),
-        };
         div()
             .id("sidebar-header")
             .debug_selector(|| "desktop-sidebar-header".to_string())
@@ -884,7 +893,13 @@ impl Workspace {
             .gap(px(SIDEBAR_HEADER_GAP_PX))
             .flex_shrink_0()
             .window_control_area(WindowControlArea::Drag)
-            .child(logo.debug_selector(|| "desktop-sidebar-brand-logo".into()))
+            .child(
+                div()
+                    .size(logo_size)
+                    .flex_shrink_0()
+                    .debug_selector(|| "desktop-sidebar-brand-logo".into())
+                    .child(BrandLogo(logo_size)),
+            )
             .child(
                 div()
                     .text_size(px(SIDEBAR_BRAND_TEXT_PX))

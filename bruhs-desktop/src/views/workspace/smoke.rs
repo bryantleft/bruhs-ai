@@ -790,6 +790,12 @@ impl Workspace {
                     .set_offset(point(at.x, at.y - px(down)));
                 cx.notify();
             }
+            "theme-css-expanded" => self.smoke_expand_theme_css(window, cx),
+            "settings-add-theme" => {
+                self.open_settings(&OpenSettings, window, cx);
+                self.set_settings_section(SettingsSection::Appearance, cx);
+                self.open_add_theme(window, cx);
+            }
             "settings-backup-job" | "settings-backup-preview" => {
                 self.open_settings(&OpenSettings, window, cx);
                 self.set_settings_section(SettingsSection::Backup, cx);

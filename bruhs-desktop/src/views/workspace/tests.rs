@@ -385,7 +385,7 @@ fn desktop_settings_sections_switch_and_dropdowns_select(cx: &mut gpui::TestAppC
         workspace.open_settings(&OpenSettings, window, cx);
     });
     cx.run_until_parked();
-    assert_rendered_bounds(cx, "desktop-settings-nav-general");
+    assert_rendered_bounds(cx, "desktop-settings-nav-notifications");
     click_debug_selector(cx, "desktop-settings-nav-threads");
     cx.run_until_parked();
     assert_rendered_bounds(cx, "desktop-settings-row-model");
@@ -404,26 +404,6 @@ fn desktop_settings_sections_switch_and_dropdowns_select(cx: &mut gpui::TestAppC
         assert_eq!(workspace.settings_open_dropdown(), None);
     });
     assert_no_rendered_bounds(cx, "desktop-access-mode-list");
-
-    click_debug_selector(cx, "desktop-settings-nav-general");
-    cx.run_until_parked();
-    // Scroll the editor row and its list into the General viewport.
-    workspace.update_in(cx, |workspace, _, cx| {
-        workspace.settings_scroll.set_offset(gpui::point(
-            px(0.),
-            -workspace.settings_scroll.max_offset().y,
-        ));
-        cx.notify();
-    });
-    cx.run_until_parked();
-    // Editor dropdown → Zed.
-    click_debug_selector(cx, "desktop-editor");
-    cx.run_until_parked();
-    click_debug_selector(cx, "desktop-editor-option-zed");
-    cx.run_until_parked();
-    workspace.update_in(cx, |workspace, _window, _cx| {
-        assert_eq!(workspace.editor_id, "zed");
-    });
 
     // A pointer can only select a tab inside the independently scrolling sidebar.
     workspace.update_in(cx, |workspace, _, cx| {
@@ -518,13 +498,10 @@ fn settings_section_ids_are_stable() {
     assert_eq!(
         ids,
         [
-            "general",
+            "notifications",
             "appearance",
-            "chat",
-            "diffs",
             "keyboard",
             "voice",
-            "snap-shot",
             "updates",
             "threads",
             "browser",
@@ -3298,15 +3275,11 @@ fn settings_restores_an_archived_thread_and_draft_after_restart(cx: &mut gpui::T
 }
 
 #[gpui::test]
-fn settings_send_shortcut_controls_newlines_and_sending(cx: &mut gpui::TestAppContext) {
+fn saved_send_shortcut_controls_newlines_and_sending(cx: &mut gpui::TestAppContext) {
     let (workspace, cx, id, _) = thread_menu_workspace(cx);
     let chat = workspace.update_in(cx, |workspace, window, cx| {
-        workspace.select_settings_option(
-            "desktop-send-shortcut",
-            "mod-enter-multiline",
-            window,
-            cx,
-        );
+        workspace.send_shortcut = super::SendShortcut::ModEnterMultiline;
+        workspace.stamp_run_prefs_on_threads(cx);
         assert_eq!(
             workspace.snapshot(cx).send_shortcut.as_deref(),
             Some("mod-enter-multiline")
@@ -3397,6 +3370,70 @@ fn settings_records_a_dictation_shortcut_and_applies_the_voice_model_to_chats(
 }
 
 #[gpui::test]
+fn shortcut_chips_filter_record_and_cancel(cx: &mut gpui::TestAppContext) {
+    let (workspace, cx, _, _) = thread_menu_workspace(cx);
+    workspace.update_in(cx, |ws, w, cx| {
+        ws.open_settings(&super::OpenSettings, w, cx);
+        ws.set_settings_section(super::SettingsSection::Keyboard, cx);
+    });
+    for query in [
+        super::keybindings_ui::shortcut_label("mod+k"),
+        if cfg!(target_os = "macos") {
+            "Cmd+K".into()
+        } else {
+            "Ctrl+K".into()
+        },
+    ] {
+        workspace.update_in(cx, |ws, w, cx| {
+            ws.keybinding_filter
+                .update(cx, |f, cx| f.set_value(query, w, cx))
+        });
+        cx.run_until_parked();
+        assert_rendered_bounds(cx, "shortcut-key-0");
+    }
+    click_debug_selector(cx, "shortcut-key-0");
+    cx.run_until_parked();
+    press_key(
+        cx,
+        if cfg!(target_os = "macos") {
+            "cmd-b"
+        } else {
+            "ctrl-b"
+        },
+    );
+    cx.run_until_parked();
+    assert_rendered_bounds(cx, "shortcut-edit-conflict");
+    workspace.read_with(cx, |ws, _| {
+        assert_eq!(ws.settings_keybindings()[0].key, "mod+k")
+    });
+    press_key(cx, "escape");
+    cx.run_until_parked();
+    assert_no_rendered_bounds(cx, "desktop-settings-keybinding-editor");
+    workspace.read_with(cx, |ws, _| assert!(ws.settings_visible()));
+    workspace.update_in(cx, |ws, w, cx| {
+        ws.keybinding_filter
+            .update(cx, |f, cx| f.set_value("command.palette", w, cx));
+    });
+    cx.run_until_parked();
+    click_debug_selector(cx, "shortcut-key-0");
+    cx.run_until_parked();
+    press_key(cx, "alt-8");
+    cx.run_until_parked();
+    click_debug_selector(cx, "keybinding-edit-save");
+    cx.run_until_parked();
+    workspace.read_with(cx, |ws, _| {
+        assert_eq!(ws.settings_keybindings()[0].key, "alt+8")
+    });
+    click_debug_selector(cx, "shortcut-options-command.palette");
+    cx.run_until_parked();
+    click_debug_selector(cx, "shortcut-options-command.palette-option-reset-0");
+    cx.run_until_parked();
+    workspace.read_with(cx, |ws, _| {
+        assert_eq!(ws.settings_keybindings()[0].key, "mod+k")
+    });
+}
+
+#[gpui::test]
 fn settings_new_keybinding_previews_conflicts_and_applies_only_on_save(
     cx: &mut gpui::TestAppContext,
 ) {
@@ -3452,7 +3489,26 @@ fn settings_new_keybinding_previews_conflicts_and_applies_only_on_save(
     for cancel in [true, false] {
         click(cx, "desktop-keybindings-add");
         click(cx, "keybinding-new-command");
+        let list = rendered_bounds(cx, "keybinding-new-command-list");
+        let option = rendered_bounds(cx, "keybinding-new-command-option-branch.menu");
+        if !list.contains(&option.center()) {
+            cx.simulate_event(gpui::ScrollEvent {
+                position: list.center(),
+                delta: gpui::ScrollDelta::Pixels(gpui::point(
+                    px(0.),
+                    list.center().y - option.center().y,
+                )),
+                ..Default::default()
+            });
+            cx.run_until_parked();
+        }
         click(cx, "keybinding-new-command-option-branch.menu");
+        workspace.read_with(cx, |ws, _| {
+            assert_eq!(
+                ws.keybinding_draft.as_ref().unwrap().command.as_deref(),
+                Some("branch.menu")
+            );
+        });
         click(cx, "keybinding-new-record");
         press_key(
             cx,

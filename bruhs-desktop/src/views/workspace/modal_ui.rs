@@ -540,10 +540,6 @@ impl Workspace {
             cx.stop_propagation();
             return;
         }
-        if self.top_layer.is_none() && self.stop_picking_theme_role(cx) {
-            cx.stop_propagation();
-            return;
-        }
         if self.settings_visible()
             && self.license_browser.as_ref().is_some_and(|browser| {
                 browser.update(cx, |panel, cx| panel.escape_search(window, cx))

@@ -106,6 +106,7 @@ pub(in crate::views::workspace) struct ThemeEditor {
     json: Entity<TextareaState>,
     pub(super) community: Option<Entity<super::community::Browser>>,
     draft: Option<Draft>,
+    previous_draft: Option<Draft>,
     pending: Vec<Arc<InstalledTheme>>,
     source_name: Option<String>,
     error: Option<String>,
@@ -264,8 +265,24 @@ impl Workspace {
                     .is_some_and(|t| !t.file.managed()));
         self.start_theme_editor(Some((file, false)), advanced, window, cx);
     }
-    pub(super) fn open_theme_import(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        self.start_theme_editor(None, false, window, cx);
+    pub(in crate::views::workspace) fn open_add_theme(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.create_theme(None, window, cx);
+    }
+    pub(in crate::views::workspace) fn smoke_expand_theme_css(
+        &self,
+        w: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if let Some(Overlay::ThemeEditor(ThemeEditor {
+            draft: Some(draft), ..
+        })) = &self.overlay
+        {
+            draft.css.update(cx, |css, cx| css.expand(w, cx));
+        }
     }
     fn start_theme_editor(
         &mut self,
@@ -333,6 +350,7 @@ impl Workspace {
                     file.css(),
                     edit.then(|| file.id.clone()),
                     name.clone(),
+                    panel.read(cx).scroll.clone(),
                     window,
                     cx,
                 )
@@ -373,27 +391,42 @@ impl Workspace {
                 css,
             }
         });
-        let owner = cx.weak_entity();
-        let community = draft
-            .is_none()
-            .then(|| cx.new(|cx| super::community::Browser::new(owner, window, cx)));
-        let focus = community
-            .as_ref()
-            .map(|browser| browser.read(cx).query.focus_handle(cx))
-            .or_else(|| draft.as_ref().map(|d| d.name.focus_handle(cx)));
-        self.theme_navigation.return_focus = window.focused(cx);
+        let community = draft.is_none().then(|| {
+            let owner = cx.weak_entity();
+            cx.new(|cx| super::community::Browser::new(owner, window, cx))
+        });
+        let focus = draft.as_ref().map(|d| d.name.focus_handle(cx)).or_else(|| {
+            community
+                .as_ref()
+                .map(|b| b.read(cx).query.focus_handle(cx))
+        });
+        let previous_draft = if community.is_some() {
+            match &mut self.overlay {
+                Some(Overlay::ThemeEditor(editor)) => editor.draft.take(),
+                _ => None,
+            }
+        } else {
+            None
+        };
+        if !matches!(self.overlay, Some(Overlay::ThemeEditor(_))) {
+            self.theme_navigation.return_focus = window.focused(cx);
+        }
         self.open_overlay(Overlay::ThemeEditor(ThemeEditor {
             json,
             community,
             draft,
+            previous_draft,
             pending: vec![],
             source_name: None,
             error: None,
             reading: false,
         }));
+        self.restore_theme_preview(window, cx);
         self.preview_theme_draft(window, cx);
         if let Some(focus) = focus {
             cx.defer_in(window, move |_, w, cx| focus.focus(w, cx));
+        } else {
+            self.focus_first_modal_tab_stop(window, cx);
         }
         cx.notify();
     }
@@ -446,6 +479,29 @@ impl Workspace {
     }
 
     pub(in crate::views::workspace) fn dismiss_theme_editor(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> bool {
+        if let Some(Overlay::ThemeEditor(editor)) = &mut self.overlay {
+            if let Some(draft) = editor.previous_draft.take() {
+                let focus = draft.name.focus_handle(cx);
+                editor.draft = Some(draft);
+                editor.community = None;
+                editor.pending.clear();
+                editor.error = None;
+                editor.reading = false;
+                editor.source_name = None;
+                self.preview_theme_draft(window, cx);
+                cx.defer_in(window, move |_, w, cx| focus.focus(w, cx));
+                cx.notify();
+                return true;
+            }
+        }
+        self.finish_theme_editor(window, cx)
+    }
+
+    pub(super) fn finish_theme_editor(
         &mut self,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
@@ -632,7 +688,7 @@ impl Workspace {
                 let Some(Overlay::ThemeEditor(editor)) = &mut ws.overlay else {
                     return;
                 };
-                if editor.json != session {
+                if editor.json != session || editor.draft.is_some() {
                     return;
                 }
                 editor.reading = false;
@@ -778,7 +834,7 @@ impl Workspace {
         }
         let done = editor.error.is_none() && editor.pending.is_empty();
         if done {
-            self.dismiss_theme_editor(w, cx);
+            self.finish_theme_editor(w, cx);
         }
         if added.is_empty() {
             cx.notify();
@@ -876,7 +932,7 @@ impl Workspace {
         let title = match &editor.draft {
             Some(d) if d.edit => "Edit theme",
             Some(_) => "Create theme",
-            None => "Add a theme",
+            None => "Import theme",
         };
         if !editor.pending.is_empty() {
             content = content.child(
@@ -897,48 +953,62 @@ impl Workspace {
                     ),
             );
         } else if let Some(draft) = &editor.draft {
-            let form_row = |label: &'static str, control: AnyElement| {
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .child(div().w(px(116.)).flex_shrink_0().text_sm().child(label))
-                    .child(div().min_w_0().flex_1().child(control))
-            };
-            content = content.p_3().child(form_row(
-                "Theme name",
-                Input::new(&draft.name)
-                    .aria_label("Theme name")
-                    .into_any_element(),
-            ));
+            content = content
+                .gap_3()
+                .child(Self::conversation_preview(cx).rounded_md().border_1())
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap_1()
+                        .child(
+                            div()
+                                .text_sm()
+                                .font_weight(FontWeight::MEDIUM)
+                                .child("Theme name"),
+                        )
+                        .child(Input::new(&draft.name).aria_label("Theme name")),
+                );
             let modes = [
                 (ThemeMode::Light, "Light", "theme-edit-light"),
                 (ThemeMode::Dark, "Dark", "theme-edit-dark"),
             ];
-            content = content.child(form_row(
-                "Appearance",
+            content = content.child(
                 div()
                     .flex()
-                    .flex_wrap()
-                    .gap_1()
-                    .children(modes.map(|(mode, label, id)| {
-                        let has = mode == draft.file.appearance
-                            || draft.file.variants.contains_key(&mode);
-                        let name = if has {
-                            label
-                        } else if mode == ThemeMode::Light {
-                            "Add light variant"
-                        } else {
-                            "Add dark variant"
-                        };
-                        on_press_view(
-                            theme_button(id, name, mode == draft.mode),
-                            cx,
-                            move |ws, w, cx| ws.change_theme_variant(mode, w, cx),
-                        )
-                    }))
-                    .into_any_element(),
-            ));
+                    .items_center()
+                    .justify_between()
+                    .gap_2()
+                    .child(
+                        div()
+                            .text_sm()
+                            .font_weight(FontWeight::MEDIUM)
+                            .child("Editing variant"),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .flex_wrap()
+                            .gap_1()
+                            .children(modes.map(|(mode, label, id)| {
+                                let has = mode == draft.file.appearance
+                                    || draft.file.variants.contains_key(&mode);
+                                let name = if has {
+                                    label
+                                } else if mode == ThemeMode::Light {
+                                    "Add light variant"
+                                } else {
+                                    "Add dark variant"
+                                };
+                                on_press_view(
+                                    theme_button(id, name, mode == draft.mode),
+                                    cx,
+                                    move |ws, w, cx| ws.change_theme_variant(mode, w, cx),
+                                )
+                            }))
+                            .into_any_element(),
+                    ),
+            );
             let query = draft.filter.read(cx).value().trim().to_ascii_lowercase();
             content = content.child(
                 div()
@@ -946,17 +1016,7 @@ impl Workspace {
                     .items_center()
                     .justify_between()
                     .gap_2()
-                    .child(div().flex().flex_col().gap_1().child("Colors").when(
-                        !draft.advanced,
-                        |el| {
-                            el.child(
-                                div()
-                                    .text_xs()
-                                    .text_color(theme::rambutan_400())
-                                    .child("Two colors, rest derived"),
-                            )
-                        },
-                    ))
+                    .child(div().font_weight(FontWeight::SEMIBOLD).child("Colors"))
                     .child(div().flex().items_center().gap_2().child("Advanced").child(
                         settings_ui::switch(
                             "theme-advanced-colors",
@@ -1022,15 +1082,12 @@ impl Workspace {
                             .justify_between()
                             .gap_2()
                             .min_h(px(40.))
-                            .map(|row| {
-                                inspector::reveal_selected_row(row, panel, role, cx.entity_id())
-                            })
                             .rounded_md()
                             .when(selected, |el| el.bg(theme::persimmon_500().opacity(0.13)))
+                            .child(self.theme_swatch(draft, field, label, cx))
                             .child(on_press_view(usage, cx, move |ws, _, cx| {
                                 ws.select_theme_usage(role, true, cx)
                             }))
-                            .child(self.theme_swatch(draft, field, label, cx))
                             .child(
                                 div()
                                     .w(px(120.))
@@ -1153,6 +1210,13 @@ impl Workspace {
             .flex_wrap()
             .justify_end()
             .gap_2()
+            .when(editor.draft.as_ref().is_some_and(|d| !d.edit), |el| {
+                el.child(on_press_view(
+                    theme_button("settings-import-theme", "Import…", false).mr_auto(),
+                    cx,
+                    |ws, w, cx| ws.start_theme_editor(None, false, w, cx),
+                ))
+            })
             .child(on_press_view(
                 theme_button("theme-editor-cancel", "Cancel", false),
                 cx,

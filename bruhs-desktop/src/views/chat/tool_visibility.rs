@@ -10,23 +10,6 @@ pub(crate) enum Visibility {
     Zen,
 }
 impl Visibility {
-    pub fn key(self) -> &'static str {
-        match self {
-            Self::ShowAll => "all",
-            Self::HideSuccessful => "failures",
-            Self::HideAll => "hide",
-            Self::Zen => "zen",
-        }
-    }
-    pub fn parse(key: &str) -> Option<Self> {
-        Some(match key {
-            "all" => Self::ShowAll,
-            "failures" => Self::HideSuccessful,
-            "hide" => Self::HideAll,
-            "zen" => Self::Zen,
-            _ => return None,
-        })
-    }
     pub(super) fn shows(self, state: ToolState) -> bool {
         match state {
             ToolState::Error => true,

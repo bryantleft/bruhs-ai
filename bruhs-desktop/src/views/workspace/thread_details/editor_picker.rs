@@ -22,6 +22,41 @@ impl Workspace {
         .detach();
     }
 
+    pub(in crate::views::workspace) fn render_open_with(
+        &self,
+        editors: &[&'static bruhs_models::logic::editor::EditorDefinition],
+        window: &Window,
+        cx: &Context<'_, Self>,
+    ) -> AnyElement {
+        let rows = editors.iter().map(|editor| {
+            let id = editor.id;
+            let row = web_button(
+                format!("open-with-{id}"),
+                WebButtonVariant::Ghost,
+                WebButtonSize::Small,
+                ButtonState::Enabled,
+            )
+            .debug_selector(move || format!("open-with-{id}"))
+            .aria_label(format!("Open with {}", editor.label))
+            .w_full()
+            .h(px(44.))
+            .justify_start()
+            .px_3()
+            .gap_3()
+            .child(editor_mark::editor_mark_sized(id, 26.))
+            .child(editor.label);
+            bruhs_ui::press::on_press_view(row, cx, move |this, window, cx| {
+                if let Some(Overlay::OpenWith { path, line, .. }) = this.overlay.take() {
+                    this.remember_editor(id, cx);
+                    this.launch_editor(id, path, line, cx);
+                    this.workspace_focus_handle.focus(window, cx);
+                }
+            })
+        });
+        let body = div().p_3().flex().flex_col().gap_1().children(rows);
+        self.render_modal_shell_sized("Open with…", body, None, 360., window, cx)
+    }
+
     pub(super) fn thread_editor_button(
         &self,
         path: &str,
@@ -33,8 +68,13 @@ impl Workspace {
             .folder_opener
             .as_deref()
             .and_then(|id| editors.iter().find(|editor| editor.id == id))
-            .or_else(|| editors.iter().find(|editor| editor.id == self.editor_id))
-            .or_else(|| editors.first())?;
+            .or_else(|| {
+                self.editor_id
+                    .as_deref()
+                    .and_then(|id| editors.iter().find(|editor| editor.id == id))
+            });
+        let remembered = selected.map(|editor| editor.id);
+        let selected = selected.or_else(|| editors.first())?;
         let id = selected.id;
         let picker = (editors.len() > 1).then(|| {
             let (listbox, toggle) = self.detail_picker_state(DetailPicker::Editor, cx);
@@ -42,7 +82,7 @@ impl Workspace {
             let checkout = path.to_owned();
             Dropdown::new(
                 "detail-editor-picker",
-                "Choose where to open this checkout",
+                "Open with…",
                 id,
                 vec![DropdownGroup {
                     label: None,
@@ -60,10 +100,9 @@ impl Workspace {
                 toggle,
                 Rc::new(move |id, _, cx| {
                     let _ = select_owner.update(cx, |this, cx| {
-                        this.details.folder_opener = Some(id.to_owned());
+                        this.remember_editor(id, cx);
                         this.details.close();
-                        this.open_path_with_editor(id, &checkout, None, cx);
-                        this.persist_and_notify(cx);
+                        this.launch_editor(id, checkout.clone().into(), None, cx);
                     });
                 }),
             )
@@ -77,13 +116,17 @@ impl Workspace {
         let checkout = path.to_owned();
         Some(split_button::split_button(
             "detail-open-editor",
-            format!("Open in {}", selected.label),
+            remembered.map_or_else(|| "Open…".into(), |_| format!("Open in {}", selected.label)),
             editor_mark::editor_mark(id),
             picker,
             cx,
-            move |this, _, cx| {
+            move |this, window, cx| {
                 this.details.close();
-                this.open_path_with_editor(id, &checkout, None, cx);
+                if let Some(id) = remembered {
+                    this.launch_editor(id, checkout.clone().into(), None, cx);
+                } else {
+                    this.choose_editor_for_path(checkout.clone().into(), None, window, cx);
+                }
                 cx.notify();
             },
         ))

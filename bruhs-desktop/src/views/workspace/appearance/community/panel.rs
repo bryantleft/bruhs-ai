@@ -212,7 +212,7 @@ impl Browser {
                                 &expected,
                                 themes,
                             )?;
-                            ws.dismiss_theme_editor(window, cx);
+                            ws.finish_theme_editor(window, cx);
                             ws.show_theme_import_notice(message, cx);
                             ws.apply_picker_change(window, cx);
                             Ok::<_, String>(())

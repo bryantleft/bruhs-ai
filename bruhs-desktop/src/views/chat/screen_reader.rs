@@ -10,16 +10,6 @@ pub(crate) enum Announcements {
     Everything,
 }
 
-impl Announcements {
-    pub fn key(self) -> &'static str {
-        match self {
-            Self::Status => "status",
-            Self::Messages => "messages",
-            Self::Everything => "everything",
-        }
-    }
-}
-
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 pub(crate) struct ReaderPreferences {

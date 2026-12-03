@@ -169,102 +169,6 @@ impl Workspace {
         }
         list
     }
-    pub(super) fn choose_project_order(&mut self, mode: &str, cx: &mut Context<'_, Self>) {
-        let mode = match mode {
-            "last-message" => Order::LastMessage,
-            "created" => Order::Created,
-            "manual" => Order::Manual,
-            _ => return,
-        };
-        if mode == Order::Manual && self.project_list.mode != Order::Manual {
-            let ranks: std::collections::HashMap<_, _> = self
-                .listed_projects()
-                .into_iter()
-                .enumerate()
-                .map(|(rank, p)| (p.path, rank))
-                .collect();
-            self.project_list.entries.sort_by_key(|e| ranks[&e.path]);
-        }
-        self.project_list.mode = mode;
-        self.persist_and_notify(cx);
-    }
-    fn move_listed_project(&mut self, path: &str, direction: isize, cx: &mut Context<'_, Self>) {
-        let list = &mut self.project_list;
-        if list.mode != Order::Manual {
-            return;
-        }
-        let Some(index) = list.entries.iter().position(|p| p.path == path) else {
-            return;
-        };
-        let Some(to) = index
-            .checked_add_signed(direction)
-            .filter(|i| *i < list.entries.len())
-        else {
-            return;
-        };
-        list.entries.swap(index, to);
-        self.persist_and_notify(cx);
-    }
-    pub(super) fn render_project_order_rows(&self, cx: &Context<'_, Self>) -> Vec<AnyElement> {
-        let mut rows = vec![self.settings_row(
-            "desktop-settings-row-project-order",
-            "Project order",
-            "Sort folders in the picker and palette.",
-            settings_ui::control_column(self.choice_control(
-                "settings-project-order",
-                "Project order",
-                match self.project_list.mode {
-                    Order::LastMessage => "last-message",
-                    Order::Created => "created",
-                    Order::Manual => "manual",
-                },
-                &[
-                    ("last-message", "Last user message"),
-                    ("created", "Created at"),
-                    ("manual", "Manual"),
-                ],
-                cx,
-            )),
-        )];
-        if self.project_list.mode == Order::Manual {
-            let count = self.project_list.entries.len();
-            for (i, p) in self.project_list.entries.iter().enumerate() {
-                let move_button = |label: &'static str, dir: isize, off: bool| {
-                    let path = p.path.clone();
-                    on_press_view(
-                        web_button(
-                            format!("project-order-{i}-{dir}"),
-                            WebButtonVariant::Ghost,
-                            WebButtonSize::Small,
-                            ButtonState::disabled_if(off),
-                        )
-                        .aria_label(format!("{label} {}", p.name))
-                        .child(label),
-                        cx,
-                        move |this, _, cx| this.move_listed_project(&path, dir, cx),
-                    )
-                };
-                rows.push(
-                    self.settings_row(
-                        "desktop-settings-row-project-position",
-                        self.project_list
-                            .title(&p.path)
-                            .unwrap_or(&p.name)
-                            .to_owned(),
-                        p.path.clone(),
-                        div()
-                            .flex()
-                            .gap_1()
-                            .child(move_button("Move up", -1, i == 0))
-                            .child(move_button("Move down", 1, i + 1 == count))
-                            .into_any_element(),
-                    ),
-                );
-            }
-        }
-        rows
-    }
-
     pub(super) fn open_palette_project(
         &mut self,
         path: String,
@@ -311,10 +215,9 @@ mod tests {
             this.project_list.register("/a/foo", "foo", 10, Some(40));
             this.project_list.register("/b/foo", "foo", 30, Some(35));
             assert_eq!(this.listed_projects()[0].path, "/a/foo");
-            this.choose_project_order("created", cx);
+            this.project_list.mode = super::Order::Created;
             assert_eq!(this.listed_projects()[0].path, "/b/foo");
-            this.choose_project_order("manual", cx);
-            this.move_listed_project("/a/foo", -1, cx);
+            this.project_list.mode = super::Order::Manual;
             this.project_list.register("/b/foo", "foo", 50, Some(90));
             this.project_list = this.snapshot(cx).project_list;
             assert_eq!(this.listed_projects()[0].path, "/a/foo");

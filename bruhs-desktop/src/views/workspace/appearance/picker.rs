@@ -1,4 +1,4 @@
-use super::editor::{theme_button, ThemeAction};
+use super::editor::ThemeAction;
 use super::library::{InstalledTheme, ThemeFile};
 use super::*;
 
@@ -67,68 +67,25 @@ pub(super) fn picker_button(id: String, label: String, selected: bool) -> Statef
     .hover(|el| el.bg(theme::longan_800()))
 }
 
-fn preview_rect(x: f32, y: f32, width: f32, height: f32, color: Hsla) -> Div {
+pub(super) fn selection_check() -> Div {
     div()
-        .absolute()
-        .left(relative(x))
-        .top(relative(y))
-        .w(relative(width))
-        .h(relative(height))
-        .rounded(px(3.))
-        .bg(color)
-}
-
-/// The halves in System are clipped views of one workspace at the same scale.
-fn workspace_preview(p: &Palette, half: Option<ThemeMode>) -> Div {
-    let muted: Hsla = rgb(p.text[4]).into();
-    let accent: Hsla = rgb(p.accent[4]).into();
-    let content = div()
         .absolute()
         .top_0()
-        .h_full()
-        .bg(rgb(p.surface[0]))
-        .w(relative(if half.is_some() { 2. } else { 1. }))
-        .when(half == Some(ThemeMode::Dark), |el| el.left(relative(-1.)))
+        .right_0()
+        .size(px(16.))
+        .rounded_full()
+        .bg(theme::persimmon_400())
+        .border_1()
+        .border_color(theme::longan_950())
+        .flex()
+        .items_center()
+        .justify_center()
         .child(
-            div()
-                .absolute()
-                .left_0()
-                .top_0()
-                .h_full()
-                .w(relative(0.22))
-                .bg(rgb(p.surface[1]))
-                .border_r_1()
-                .border_color(muted.opacity(0.3)),
+            svg()
+                .path(assets::CHECK_ICON_PATH)
+                .size(px(12.))
+                .text_color(theme::longan_950()),
         )
-        .child(preview_rect(0.035, 0.09, 0.15, 0.075, muted.opacity(0.28)))
-        .child(preview_rect(0.035, 0.22, 0.15, 0.07, accent.opacity(0.65)))
-        .child(preview_rect(0.035, 0.33, 0.15, 0.07, accent.opacity(0.32)))
-        .child(preview_rect(0.035, 0.44, 0.15, 0.07, accent.opacity(0.17)))
-        .child(preview_rect(0.49, 0.12, 0.26, 0.1, accent.opacity(0.3)))
-        .child(preview_rect(0.28, 0.29, 0.36, 0.05, muted.opacity(0.42)))
-        .child(preview_rect(0.28, 0.39, 0.26, 0.05, muted.opacity(0.35)))
-        .child(
-            preview_rect(0.77, 0.08, 0.18, 0.45, rgb(p.surface[1]).into())
-                .border_1()
-                .border_color(muted.opacity(0.3)),
-        )
-        .children(
-            [0.16, 0.26, 0.36].map(|y| preview_rect(0.81, y, 0.09, 0.035, muted.opacity(0.4))),
-        )
-        .child(
-            preview_rect(0.27, 0.68, 0.65, 0.23, rgb(p.surface[1]).into())
-                .border_1()
-                .border_color(muted.opacity(0.3)),
-        )
-        .child(preview_rect(0.31, 0.77, 0.23, 0.05, muted.opacity(0.35)))
-        .child(preview_rect(0.80, 0.73, 0.075, 0.12, accent).rounded_full());
-    div()
-        .relative()
-        .h_full()
-        .flex_1()
-        .min_w_0()
-        .overflow_hidden()
-        .child(content)
 }
 
 impl Workspace {
@@ -137,60 +94,57 @@ impl Workspace {
         self.persist_and_notify(cx);
     }
 
-    pub(in crate::views::workspace) fn scheme_picker(&self, cx: &Context<'_, Self>) -> AnyElement {
-        let light = self.selected_palette(ThemeMode::Light);
-        let dark = self.selected_palette(ThemeMode::Dark);
+    fn scheme_picker(&self, cx: &Context<'_, Self>) -> AnyElement {
+        use bruhs_ui::icons;
         let choices = [
-            ("System", ColorScheme::System),
-            ("Light", ColorScheme::Light),
-            ("Dark", ColorScheme::Dark),
+            ("System", ColorScheme::System, icons::MONITOR),
+            ("Light", ColorScheme::Light, icons::SUN),
+            ("Dark", ColorScheme::Dark, icons::MOON),
         ];
-        let cards = div()
-            .w_full()
-            .grid()
-            .grid_cols(3)
-            .gap_2()
-            .children(choices.map(|(label, scheme)| {
-                let preview = div()
-                    .h(px(140.))
-                    .w_full()
-                    .rounded(px(8.))
-                    .relative()
-                    .overflow_hidden()
-                    .flex()
-                    .border_1()
-                    .border_color(theme::rambutan_600().opacity(0.35))
-                    .when(scheme == ColorScheme::System, |el| {
-                        el.child(workspace_preview(light, Some(ThemeMode::Light)))
-                            .child(workspace_preview(dark, Some(ThemeMode::Dark)))
-                    })
-                    .when(scheme == ColorScheme::Light, |el| {
-                        el.child(workspace_preview(light, None))
-                    })
-                    .when(scheme == ColorScheme::Dark, |el| {
-                        el.child(workspace_preview(dark, None))
-                    });
+        div()
+            .id("settings-theme-mode")
+            .role(Role::Group)
+            .aria_label("Color scheme")
+            .flex()
+            .rounded(px(9.))
+            .p(px(3.))
+            .gap(px(3.))
+            .bg(theme::longan_900())
+            .flex_wrap()
+            .children(choices.map(|(label, scheme, icon)| {
+                let active = self.appearance.scheme == scheme;
                 let button = picker_button(
                     format!("settings-scheme-{}", scheme.id()),
                     format!("Use {label} appearance"),
-                    self.appearance.scheme == scheme,
+                    active,
                 )
-                .rounded(px(12.))
-                .bg(theme::longan_900())
-                .min_w_0()
-                .p_2()
+                .when(!active, |el| el.border_color(gpui::transparent_black()))
+                .when(active, |el| el.bg(theme::longan_800()))
+                .rounded(px(6.))
+                .px_2()
+                .h(px(30.))
                 .flex()
-                .flex_col()
                 .items_center()
-                .gap_1()
-                .child(preview)
+                .justify_center()
+                .gap_2()
+                .child(
+                    svg()
+                        .path(icon)
+                        .size(px(17.))
+                        .flex_shrink_0()
+                        .text_color(if active {
+                            theme::rambutan_100()
+                        } else {
+                            theme::rambutan_400()
+                        }),
+                )
                 .child(label);
                 on_press_view(button, cx, move |ws, window, cx| {
                     ws.appearance.scheme = scheme;
                     ws.apply_picker_change(window, cx);
                 })
-            }));
-        self.appearance_group("desktop-settings-row-color-scheme", "Color scheme", cards)
+            }))
+            .into_any_element()
     }
 
     pub(in crate::views::workspace) fn theme_library(
@@ -198,20 +152,21 @@ impl Workspace {
         width: f32,
         cx: &Context<'_, Self>,
     ) -> AnyElement {
-        let columns =
-            bruhs_models::num::ToIntSaturating::to_usize_saturating(((width + 8.) / 264.).floor())
-                .clamp(1, ThemeFamily::ALL.len());
-        let mut cards = div()
-            .w_full()
-            .grid()
-            .grid_cols(u16::try_from(columns).unwrap_or(u16::MAX))
-            .gap_2()
-            .children(
-                ThemeFamily::ALL
-                    .into_iter()
-                    .map(|family| self.theme_card(ThemeChoice::BuiltIn(family), vec![], cx)),
-            );
-        for group in self.custom_themes.card_groups() {
+        let groups = self.custom_themes.card_groups();
+        let min_width = if groups.is_empty() { 196. } else { 255. };
+        let columns = if width >= min_width * 3. + 40. {
+            3
+        } else if width >= min_width * 2. + 32. {
+            2
+        } else {
+            1
+        };
+        let mut cards = div().grid().grid_cols(columns).gap_2().min_w_0().children(
+            ThemeFamily::ALL
+                .into_iter()
+                .map(|family| self.theme_card(ThemeChoice::BuiltIn(family), vec![], cx)),
+        );
+        for group in groups {
             let first = &group[0];
             let choice = match first.file.collection() {
                 Some(id) => self
@@ -225,60 +180,77 @@ impl Workspace {
             .flex()
             .flex_col()
             .min_w_0()
+            .overflow_hidden()
+            .rounded_lg()
+            .border_1()
+            .border_color(theme::longan_800())
+            .bg(theme::longan_900())
             .child(self.settings_row(
                 "desktop-settings-row-themes",
-                "Themes",
+                "Theme",
                 "",
-                self.settings_disclosure_button(
-                    "appearance-manage-themes",
-                    "Manage themes",
-                    "Manage themes",
-                    cx,
-                ),
+                self.scheme_picker(cx),
             ))
-            .when(
-                self.show_settings_advanced("appearance-manage-themes"),
-                |el| {
-                    el.child(
-                        self.settings_row(
-                            "desktop-settings-theme-management",
-                            "Create or import a theme",
-                            "",
-                            div()
-                                .flex()
-                                .flex_wrap()
-                                .gap_1()
-                                .child(on_press_view(
-                                    theme_button("settings-create-theme", "Create theme", false),
-                                    cx,
-                                    |ws, w, cx| ws.create_theme(None, w, cx),
-                                ))
-                                .child(on_press_view(
-                                    theme_button("settings-add-theme", "Add theme", false),
-                                    cx,
-                                    |ws, w, cx| ws.open_theme_import(w, cx),
-                                ))
-                                .into_any_element(),
-                        ),
+            .child(Self::conversation_preview(cx))
+            .child(
+                cards.p_3().w_full().child(on_press_view(
+                    focusable_control(
+                        div().id("settings-add-theme"),
+                        Role::Button,
+                        "Add theme",
+                        Interactivity::Enabled,
                     )
-                },
+                    .debug_selector(|| "settings-add-theme".into())
+                    .relative()
+                    .rounded_md()
+                    .min_h(px(84.))
+                    .flex()
+                    .flex_col()
+                    .gap_1()
+                    .justify_center()
+                    .items_center()
+                    .text_sm()
+                    .hover(|el| el.bg(theme::longan_800()))
+                    .child(
+                        gpui::canvas(
+                            |_, _, _| (),
+                            |bounds, _, w, _| {
+                                let dot = px(2.);
+                                let color = theme::rambutan_600();
+                                let paint = |w: &mut Window, x, y| {
+                                    w.paint_quad(
+                                        gpui::fill(Bounds::new(point(x, y), size(dot, dot)), color)
+                                            .corner_radii(dot),
+                                    );
+                                };
+                                let mut x = bounds.left() + px(4.);
+                                while x < bounds.right() - px(3.) {
+                                    paint(w, x, bounds.top());
+                                    paint(w, x, bounds.bottom() - dot);
+                                    x += px(5.);
+                                }
+                                let mut y = bounds.top() + px(4.);
+                                while y < bounds.bottom() - px(3.) {
+                                    paint(w, bounds.left(), y);
+                                    paint(w, bounds.right() - dot, y);
+                                    y += px(5.);
+                                }
+                            },
+                        )
+                        .absolute()
+                        .size_full(),
+                    )
+                    .child(
+                        svg()
+                            .path(assets::PLUS_ICON_PATH)
+                            .size(px(18.))
+                            .text_color(theme::rambutan_300()),
+                    )
+                    .child("Add theme"),
+                    cx,
+                    |ws, w, cx| ws.open_add_theme(w, cx),
+                )),
             )
-            .child(cards)
-            .into_any_element()
-    }
-
-    fn appearance_group(
-        &self,
-        selector: &'static str,
-        title: &'static str,
-        cards: Div,
-    ) -> AnyElement {
-        div()
-            .min_w_0()
-            .flex()
-            .flex_col()
-            .child(self.settings_row_with_reset(selector, title, "", None, false, None, None))
-            .child(cards)
             .into_any_element()
     }
 
@@ -340,7 +312,7 @@ impl Workspace {
         let swatches = if collection.is_some() {
             self.collection_preview(&group, cx)
         } else {
-            div().py_2().flex().justify_center().gap_2().children(
+            div().flex().items_center().gap_1().children(
                 [(ThemeMode::Light, "Light"), (ThemeMode::Dark, "Dark")]
                     .into_iter()
                     .filter_map(|(mode, name)| {
@@ -351,40 +323,31 @@ impl Workspace {
                         let button =
                             picker_button(id, format!("Use {label} for {name} mode"), active)
                                 .relative()
-                                .rounded_full()
-                                .size(px(62.))
-                                .p(px(4.))
+                                .rounded_md()
+                                .px_2()
+                                .h(px(30.))
+                                .flex()
+                                .items_center()
+                                .gap_1()
+                                .text_xs()
                                 .tooltip(move |window, cx| {
                                     Tooltip::new(tooltip.clone()).build(window, cx)
                                 })
-                                .child(super::collection::color_disc(p))
-                                .when(active, |el| {
+                                .child(div().size(px(16.)).child(super::collection::color_disc(p)))
+                                .child(name)
+                                .child(div().size(px(11.)).when(active, |el| {
                                     el.child(
-                                        div()
-                                            .absolute()
-                                            .bottom_0()
-                                            .right_0()
-                                            .size(px(18.))
-                                            .rounded_full()
-                                            .bg(theme::longan_900())
-                                            .border_1()
-                                            .border_color(theme::rambutan_500())
-                                            .text_color(theme::rambutan_100())
-                                            .text_size(px(12.))
-                                            .flex()
-                                            .justify_center()
-                                            .items_center()
-                                            .child(if mode == ThemeMode::Light {
-                                                "☼"
-                                            } else {
-                                                "☾"
-                                            }),
+                                        svg()
+                                            .path(assets::CHECK_ICON_PATH)
+                                            .size_full()
+                                            .text_color(theme::persimmon_400()),
                                     )
-                                });
+                                }));
                         let selected = choice.clone();
-                        Some(on_press_view(button, cx, move |ws, window, cx| {
+                        let button = on_press_view(button, cx, move |ws, window, cx| {
                             ws.select_palette_choice(&selected, Some(mode), window, cx)
-                        }))
+                        });
+                        Some(button)
                     }),
             )
         };
@@ -417,62 +380,52 @@ impl Workspace {
         .min_w_0()
         .flex_1()
         .child(div().truncate().child(label));
-        let card_group = group.clone();
-        let selected = choice.clone();
-        let selected_title = choice.clone();
-        let actions = self
-            .show_settings_advanced("appearance-manage-themes")
-            .then(|| {
-                [
-                    ThemeAction::Duplicate,
-                    ThemeAction::Edit,
-                    ThemeAction::Export,
-                    ThemeAction::Remove,
-                ]
-                .into_iter()
-                .filter(|action| {
-                    *action == ThemeAction::Duplicate || matches!(choice, ThemeChoice::Custom(_))
-                })
-                .map(|action| {
-                    self.theme_action_button(
-                        action,
-                        choice.clone(),
-                        &key,
-                        collection.and_then(ThemeFile::collection_label),
-                        cx,
-                    )
-                })
-                .collect::<Vec<_>>()
-            });
+        let actions = [
+            ThemeAction::Duplicate,
+            ThemeAction::Edit,
+            ThemeAction::Export,
+            ThemeAction::Remove,
+        ]
+        .into_iter()
+        .filter(|action| {
+            *action == ThemeAction::Duplicate || matches!(choice, ThemeChoice::Custom(_))
+        })
+        .map(|action| {
+            self.theme_action_button(
+                action,
+                choice.clone(),
+                &key,
+                collection.and_then(ThemeFile::collection_label),
+                cx,
+            )
+        })
+        .collect::<Vec<_>>();
         div()
             .id(SharedString::from(format!("theme-card-{key}")))
-            .cursor_pointer()
-            .on_click(cx.listener(move |ws, event: &ClickEvent, window, cx| {
-                if !event.is_keyboard() {
-                    ws.select_theme_card(&selected, &card_group, window, cx);
-                }
-            }))
-            .rounded(px(12.))
+            .min_w_0()
             .border_1()
-            .border_color(theme::rambutan_600().opacity(0.34))
-            .bg(theme::longan_900())
+            .border_color(if both {
+                theme::persimmon_400()
+            } else {
+                theme::longan_800()
+            })
+            .rounded_md()
+            .bg(theme::longan_950())
             .p_2()
+            .min_h(px(84.))
             .flex()
             .flex_col()
-            .gap_1()
-            .child(swatches)
+            .justify_between()
+            .gap_2()
             .child(
                 div()
                     .flex()
-                    .min_w_0()
                     .items_center()
-                    .justify_between()
                     .child(on_press_view(title, cx, move |ws, w, cx| {
-                        ws.select_theme_card(&selected_title, &group, w, cx)
+                        ws.select_theme_card(&choice, &group, w, cx)
                     }))
-                    .when_some(actions, |el, actions| {
-                        el.child(div().flex().flex_shrink_0().children(actions))
-                    }),
+                    .children(actions),
             )
+            .child(swatches)
     }
 }

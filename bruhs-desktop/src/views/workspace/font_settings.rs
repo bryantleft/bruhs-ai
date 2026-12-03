@@ -133,25 +133,6 @@ impl Workspace {
         )
     }
 
-    pub(super) fn composer_context_row(&self, cx: &Context<'_, Self>) -> AnyElement {
-        self.settings_row(
-            "desktop-settings-row-composer-context",
-            "Composer context",
-            "Keep branch and worktree controls below the composer.",
-            settings_ui::switch(
-                "settings-composer-context",
-                !self.fonts.hide_context_after_start,
-                false,
-                "Composer context",
-                cx,
-                |this, _, cx| {
-                    this.fonts.hide_context_after_start = !this.fonts.hide_context_after_start;
-                    this.fonts.apply(cx);
-                    this.persist_and_notify(cx);
-                },
-            ),
-        )
-    }
     pub(super) fn render_font_rows(&self, cx: &Context<'_, Self>) -> Vec<AnyElement> {
         let fonts = &self.fonts;
         let mut rows = vec![

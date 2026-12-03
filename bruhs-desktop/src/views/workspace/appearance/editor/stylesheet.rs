@@ -7,22 +7,31 @@ pub(super) struct Stylesheet {
     existing_id: Option<String>,
     folder_error: Option<String>,
     input: Entity<TextareaState>,
+    anchor: gpui::ScrollAnchor,
     expanded: bool,
     indent: bool,
     position: (usize, usize),
 }
 
 impl Stylesheet {
+    pub(super) fn expand(&mut self, w: &mut Window, cx: &mut Context<'_, Self>) {
+        self.expanded = true;
+        self.anchor.scroll_to(w, cx);
+        cx.notify();
+    }
+
     pub(super) fn new(
         source: &str,
         existing_id: Option<String>,
         name: Entity<InputState>,
+        scroll: ScrollHandle,
         w: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> Self {
         let input = cx.new(|cx| {
             TextareaState::new(w, cx)
-                .rows(10)
+                .rows(7)
+                .placeholder("[data-slot=sidebar] {\n  background: #203330;\n}")
                 .soft_wrap(false)
                 .default_value(source.to_owned())
         });
@@ -65,6 +74,7 @@ impl Stylesheet {
             existing_id,
             folder_error: None,
             input,
+            anchor: gpui::ScrollAnchor::for_handle(scroll),
             expanded: !source.is_empty(),
             indent: true,
             position: (1, 1),
@@ -173,8 +183,11 @@ impl Render for Stylesheet {
             ButtonState::Enabled,
         )
         .debug_selector(|| "theme-css-toggle".into())
+        .anchor_scroll(Some(self.anchor.clone()))
         .aria_label(label)
         .aria_expanded(self.expanded)
+        .flex_1()
+        .justify_start()
         .child(
             svg()
                 .path(if self.expanded {
@@ -186,87 +199,44 @@ impl Render for Stylesheet {
                 .text_color(theme::rambutan_400()),
         )
         .child(label);
-        let toggle = on_press_view(toggle, cx, |view, _, cx| {
-            view.expanded = !view.expanded;
-            cx.notify();
+        let toggle = on_press_view(toggle, cx, |view, w, cx| {
+            if view.expanded {
+                view.expanded = false;
+                cx.notify();
+            } else {
+                view.expand(w, cx);
+            }
         });
-        let panel = div()
-            .w_full()
-            .min_w_0()
-            .flex()
-            .flex_col()
-            .gap_2()
-            .child(div().flex().child(toggle));
+        let panel = div().w_full().min_w_0().flex().flex_col().gap_1();
+        let header = div().flex().items_center().gap_1().child(toggle);
         if !self.expanded {
-            return panel;
+            return panel.child(header);
         }
-        let empty = self.input.read(cx).is_empty();
-        let clear = web_button(
-            "theme-css-clear",
-            WebButtonVariant::Ghost,
-            WebButtonSize::Small,
-            ButtonState::disabled_if(empty),
-        )
-        .debug_selector(|| "theme-css-clear".into())
-        .aria_label("Clear CSS")
-        .child("Clear CSS")
-        .when(!empty, |button| {
-            on_press_view(button, cx, |view, w, cx| {
-                view.input
-                    .update(cx, |field, cx| field.replace_all("", w, cx))
-            })
-        });
-        let hint = if self.indent {
-            "Tab indents. Shift+Tab unindents. Press Escape, then Tab to leave."
-        } else {
-            "Tab moves to the next control."
-        };
-        let status = div()
-            .flex()
-            .justify_between()
-            .px_3()
-            .py_1()
-            .border_t_1()
-            .border_color(theme::ring_modal())
-            .font_family(theme::CODE_FONT_FAMILY)
-            .text_xs()
-            .child("CSS")
-            .child(format!("Ln {}, Col {}", self.position.0, self.position.1));
-        let input = form_textarea(Textarea::new(&self.input).appearance(false), 208.)
-            .text_size(px(12.))
-            .aria_label(label);
-        let source = div()
-            .rounded_lg()
-            .border_1()
-            .border_color(theme::ring_modal())
-            .bg(cx
-                .theme()
-                .color_role("codeBackground")
-                .unwrap_or_else(theme::longan_950))
-            .when(self.input.focus_handle(cx).is_focused(window), |el| {
-                el.border_color(theme::persimmon_400())
-            })
-            .overflow_hidden()
-            .child(
-                div()
-                    .debug_selector(|| "theme-css-input".into())
-                    .child(input),
-            )
-            .child(status);
         let name = self.name.read(cx).value();
         let id = self.existing_id.clone().or_else(|| {
             (!name.trim().is_empty()).then(|| super::super::library::identifier(name.trim()))
         });
         let file = id.map_or_else(|| "<theme-id>.png".to_owned(), |id| format!("{id}.png"));
+        let image_hint =
+            format!("For a theme image, place {file} here and use var(--theme-background-image).");
         let folder = web_button(
             "theme-css-folder",
             WebButtonVariant::Ghost,
-            WebButtonSize::Small,
+            WebButtonSize::IconSmall,
             ButtonState::Enabled,
         )
         .debug_selector(|| "theme-css-folder".into())
         .aria_label("Open themes folder")
-        .child("Open themes folder");
+        .aria_description(image_hint.clone())
+        .tooltip(move |w, cx| {
+            Tooltip::new(format!("Open themes folder. {image_hint}")).build(w, cx)
+        })
+        .child(
+            svg()
+                .path(assets::FOLDER_ICON_PATH)
+                .size(px(16.))
+                .text_color(theme::rambutan_400()),
+        );
         let folder = on_press_view(folder, cx, |view, _, cx| {
             let opened = (|| {
                 let dir = super::super::background::directory()
@@ -279,15 +249,85 @@ impl Render for Stylesheet {
             view.folder_error = opened.err();
             cx.notify();
         });
-        panel.child(div().text_xs().text_color(theme::rambutan_400())
-            .child("Saved with this theme and included in exports. Color rules can style the sidebar, conversation, and user messages."))
+        let focused = self.input.focus_handle(cx).is_focused(window);
+        let empty = self.input.read(cx).is_empty();
+        let hint = if self.indent {
+            "Esc then Tab to leave"
+        } else {
+            "Tab to leave"
+        };
+        let input = form_textarea(Textarea::new(&self.input).appearance(false), 148.)
+            .text_size(px(13.))
+            .aria_label(label);
+        let source = div()
+            .rounded_md()
+            .border_1()
+            .border_color(if focused {
+                theme::persimmon_400()
+            } else {
+                theme::ring_modal()
+            })
+            .bg(cx
+                .theme()
+                .color_role("codeBackground")
+                .unwrap_or_else(theme::longan_950))
+            .overflow_hidden()
+            .child(
+                div()
+                    .debug_selector(|| "theme-css-input".into())
+                    .child(input),
+            )
+            .when(focused || !empty, |el| {
+                let status = div()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .gap_2()
+                    .font_family(theme::CODE_FONT_FAMILY)
+                    .text_xs()
+                    .text_color(theme::rambutan_400())
+                    .child(format!("Ln {}, Col {}", self.position.0, self.position.1))
+                    .when(focused, |el| el.child(hint));
+                el.child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .items_center()
+                        .justify_between()
+                        .px_2()
+                        .py_1()
+                        .gap_1()
+                        .child(status)
+                        .when(!empty, |row| {
+                            let clear = web_button(
+                                "theme-css-clear",
+                                WebButtonVariant::Ghost,
+                                WebButtonSize::Small,
+                                ButtonState::Enabled,
+                            )
+                            .debug_selector(|| "theme-css-clear".into())
+                            .aria_label("Clear CSS")
+                            .child("Clear");
+                            row.child(on_press_view(clear, cx, |view, w, cx| {
+                                view.input.update(cx, |field, cx| {
+                                    field.replace_all("", w, cx);
+                                    field.focus(w, cx);
+                                });
+                            }))
+                        }),
+                )
+            });
+        panel
+            .child(header.child(folder))
             .child(source)
-            .child(div().flex().items_start().justify_between().gap_1()
-                .child(div().min_w_0().flex_1().text_xs().text_color(theme::rambutan_400()).child(hint))
-                .child(clear))
-            .child(div().text_xs().text_color(theme::rambutan_400()).child(format!("Layer linear, radial, or conic gradients in CSS. To include an image, save {file} in the themes folder and use var(--theme-background-image). WebP and JPEG also work, up to 16 MiB.")))
-            .child(div().flex().child(folder))
-            .children(self.folder_error.clone().map(|s|div().text_xs().text_color(theme::rambutan_400()).child(s)))
+            .children(self.folder_error.clone().map(|error| {
+                div()
+                    .id("theme-css-folder-error")
+                    .role(Role::Status)
+                    .text_xs()
+                    .text_color(theme::rambutan_400())
+                    .child(error)
+            }))
     }
 }
 
@@ -343,6 +383,21 @@ mod tests {
         cx.simulate_input("Tide");
         let click = |cx: &mut gpui::VisualTestContext, id: &'static str| {
             cx.run_until_parked();
+            if id == "theme-css-input" {
+                let viewport = cx.debug_bounds("theme-edit-scroll").unwrap();
+                let input = cx.debug_bounds(id).expect(id);
+                if !viewport.contains(&input.center()) {
+                    ws.update_in(cx, |ws, _, cx| {
+                        if let Some(Overlay::ThemeEditor(ThemeEditor { draft: Some(d), .. })) =
+                            &ws.overlay
+                        {
+                            d.panel.read(cx).scroll.scroll_to_bottom();
+                            cx.notify();
+                        }
+                    });
+                    cx.run_until_parked();
+                }
+            }
             let at = cx.debug_bounds(id).expect(id).center();
             cx.simulate_click(at, Default::default());
             cx.run_until_parked();
@@ -353,6 +408,14 @@ mod tests {
         };
         click(cx, "theme-css-toggle");
         click(cx, "theme-css-input");
+        let viewport = cx.debug_bounds("theme-edit-scroll").unwrap();
+        let field = cx.debug_bounds("theme-css-input").unwrap();
+        ws.update_in(cx, |ws, w, cx| {
+            assert!(
+                css(ws).read(cx).input.focus_handle(cx).is_focused(w),
+                "CSS input {field:?}, viewport {viewport:?}"
+            );
+        });
         cx.simulate_input("[data-slot=sidebar] {");
         cx.simulate_keystrokes("enter");
         cx.simulate_input("background: #257c70;");

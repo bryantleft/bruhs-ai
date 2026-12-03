@@ -142,26 +142,21 @@ impl Workspace {
 
         let key = draft.key.as_str();
         let when = draft.when.read(cx).value();
-        let label = gpui_shortcut(key)
-            .and_then(|s| Keystroke::parse_with_os(&s, host_os()).ok())
-            .map_or_else(
-                || "Unassigned".to_string(),
-                |k| k.display(host_os()).to_string(),
-            );
         let record = web_button(
             "keybinding-new-record",
-            WebButtonVariant::Outline,
+            WebButtonVariant::Ghost,
             WebButtonSize::Small,
             ButtonState::Enabled,
         )
         .track_focus(&draft.focus)
-        .debug_selector(|| "keybinding-new-record".into())
-        .aria_label("Record new shortcut")
-        .child(if self.keybinding_recording == Some(BindingEditor::New) {
-            "Press a shortcut…".to_string()
+        .debug_selector(|| "keybinding-new-record".into());
+        let record = if self.keybinding_recording == Some(BindingEditor::New) {
+            record
+                .aria_label("Record new shortcut")
+                .child("Press a shortcut…")
         } else {
-            label
-        });
+            shortcut_caps(record, key, "Record new shortcut")
+        };
         let save = web_button(
             "keybinding-new-save",
             WebButtonVariant::Primary,
@@ -171,7 +166,7 @@ impl Workspace {
             ),
         )
         .debug_selector(|| "keybinding-new-save".into())
-        .aria_label("Save new keybinding")
+        .aria_label("Save new shortcut")
         .child("Save");
         let cancel = web_button(
             "keybinding-new-cancel",
@@ -180,7 +175,7 @@ impl Workspace {
             ButtonState::Enabled,
         )
         .debug_selector(|| "keybinding-new-cancel".into())
-        .aria_label("Cancel new keybinding")
+        .aria_label("Cancel new shortcut")
         .tooltip(|w, cx| bruhs_ui::tooltip::Tooltip::new("Cancel").build(w, cx))
         .child(crate::views::workspace::updates_ui::icon_svg(
             crate::assets::CLOSE_ICON_PATH,
@@ -211,7 +206,7 @@ impl Workspace {
             .child(
                 div()
                     .text_color(crate::theme::rambutan_100())
-                    .child("New keybinding"),
+                    .child("New shortcut"),
             )
             .child(self.binding_condition(BindingEditor::New, &draft.when, cx));
         div()

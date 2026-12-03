@@ -233,7 +233,12 @@ fn main() {
         .with_app_links(link_tx)
         .run(move |cx: &mut App| {
             cx.on_action(|_: &Quit, cx| cx.quit());
-            // The workspace handles the configurable keyboard quit gesture.
+            let quit_key = if cfg!(target_os = "macos") {
+                "cmd-q"
+            } else {
+                "ctrl-q"
+            };
+            cx.bind_keys([KeyBinding::new(quit_key, Quit, None)]);
             // ---- bruhs-ui setup: the theme and the root, text field and
             // text selection key bindings ----
             bruhs_ui::init(cx);

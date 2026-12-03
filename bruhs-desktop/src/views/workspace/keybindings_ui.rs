@@ -17,13 +17,13 @@ pub(super) enum BindingEditor {
     New,
 }
 
-use bruhs_ui::input::{Input, InputEvent, InputState};
+use bruhs_ui::input::{Input, InputState};
 use bruhs_ui::zoom::px;
 use bruhs_ui::WindowExt;
 use gpui::prelude::*;
 use gpui::{
     div, Action, AnyElement, App, Context, Entity, Focusable, KeyBinding,
-    KeyBindingContextPredicate, Keystroke, KeystrokeEvent, OperatingSystem, Role, SharedString,
+    KeyBindingContextPredicate, Keystroke, KeystrokeEvent, OperatingSystem, SharedString,
     Subscription, Unbind, WeakEntity, Window,
 };
 
@@ -47,7 +47,6 @@ use super::{
     SETTINGS_MODEL_LABEL_TEXT_SIZE_PX,
 };
 
-const KEY_INPUT_WIDTH_PX: f32 = 144.0;
 const FIELD_HEIGHT_PX: f32 = crate::theme::CONTROL_PX;
 
 #[derive(Clone)]
@@ -215,37 +214,14 @@ pub(super) fn new_keybinding_inputs(
             .default_value(when)
             .placeholder("when")
     });
-    subscriptions.push(cx.subscribe_in(
-        &key_input,
-        window,
-        |this, _, event: &InputEvent, window, cx| {
-            if matches!(event, InputEvent::Change) {
-                cx.notify();
-            } else if commits_keybinding(event) {
-                this.commit_keybinding_edit(window, cx);
-            }
-        },
-    ));
-    subscriptions.push(cx.subscribe_in(
-        &when_input,
-        window,
-        |this, _, event: &InputEvent, window, cx| {
-            if matches!(event, InputEvent::Change) {
-                cx.notify();
-            } else if commits_keybinding(event) {
-                this.commit_keybinding_edit(window, cx);
-            }
-        },
-    ));
+    for field in [&key_input, &when_input] {
+        subscriptions.push(super::redraw_on_edit(field, window, cx));
+    }
     let watch = cx.weak_entity();
     subscriptions.push(cx.intercept_keystrokes(move |event, window, cx| {
         intercept_keybinding(&watch, event, window, cx);
     }));
     (key_input, when_input)
-}
-
-fn commits_keybinding(event: &InputEvent) -> bool {
-    matches!(event, InputEvent::Blur | InputEvent::PressEnter { .. })
 }
 
 fn intercept_keybinding(
@@ -261,6 +237,24 @@ fn intercept_keybinding(
         return;
     };
     let ws = workspace.read(cx);
+    if event.keystroke.key == "escape"
+        && !event.keystroke.modifiers.modified()
+        && ws.settings_visible()
+        && ws.settings_section == super::SettingsSection::Keyboard
+        && ws.keybinding_edit_open
+        && ws.keybinding_when_open.is_none()
+        && ws.settings_open_dropdown().is_none()
+    {
+        window.prevent_default();
+        cx.stop_propagation();
+        workspace.update(cx, |ws, cx| {
+            ws.keybinding_edit_open = false;
+            ws.keybinding_recording = None;
+            ws.keybinding_add_focus.focus(window, cx);
+            cx.notify();
+        });
+        return;
+    }
     let focused_draft = ws
         .keybinding_draft
         .as_ref()
@@ -311,7 +305,6 @@ fn intercept_keybinding(
                     BindingEditor::Existing => {
                         this.keybinding_key_input
                             .update(cx, |f, cx| f.set_value(shortcut, window, cx));
-                        this.commit_keybinding_edit(window, cx);
                     }
                     BindingEditor::New => {
                         if let Some(draft) = &mut this.keybinding_draft {
@@ -319,6 +312,8 @@ fn intercept_keybinding(
                         }
                     }
                 }
+            } else if editor == BindingEditor::Existing {
+                this.keybinding_edit_open = false;
             } else if editor == BindingEditor::New {
                 if let Some(draft) = &mut this.keybinding_draft {
                     draft.key.clear();
@@ -678,6 +673,17 @@ impl Workspace {
         cx.notify();
     }
 
+    fn valid_binding_change(&self, cx: &App) -> bool {
+        let Some(row) = self.settings_keybindings().get(self.keybinding_index) else {
+            return false;
+        };
+        let key = self.keybinding_key_input.read(cx).value();
+        let when = self.keybinding_when_input.read(cx).value();
+        bruhs_models::logic::keybindings::when_syntax_ok(when.trim())
+            && (key.is_empty() || gpui_shortcut(&key).is_some_and(|s| parses(&s)))
+            && (row.key != key.as_str() || row.when.as_deref().unwrap_or("") != when.trim())
+    }
+
     pub(super) fn commit_keybinding_edit(
         &mut self,
         _window: &mut Window,
@@ -697,11 +703,7 @@ impl Workspace {
         } else {
             Some(when_text)
         };
-        if !bruhs_models::logic::keybindings::when_syntax_ok(when.as_deref().unwrap_or(""))
-            || (!key.trim().is_empty()
-                && !gpui_shortcut(&key).is_some_and(|shortcut| parses(&shortcut)))
-            || (row.key == key && row.when == when)
-        {
+        if !self.valid_binding_change(cx) {
             return;
         }
         let rule = Keybinding {
@@ -781,7 +783,7 @@ impl Workspace {
     pub(super) fn open_project_in_editor_action(
         &mut self,
         _: &OpenProjectInEditor,
-        _window: &mut Window,
+        window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
         let path = self
@@ -800,7 +802,7 @@ impl Workspace {
             });
             return;
         };
-        self.open_path_in_editor(&path, None, cx);
+        self.open_path_in_editor(&path, None, window, cx);
     }
 
     pub(super) fn render_keybinding_settings(&self, cx: &Context<'_, Self>) -> AnyElement {
@@ -815,7 +817,7 @@ impl Workspace {
         .debug_selector(|| "desktop-keybindings-add".into())
         .track_focus(&self.keybinding_add_focus)
         .aria_label("Add keybinding")
-        .child("+ Add keybinding");
+        .child("+ Add shortcut");
         let toolbar = div()
             .flex()
             .flex_wrap()
@@ -826,7 +828,7 @@ impl Workspace {
             .child(
                 div().flex_1().min_w(px(130.)).child(
                     Input::new(&self.keybinding_filter)
-                        .aria_label("Search keybindings")
+                        .aria_label("Search shortcuts")
                         .cleanable(true),
                 ),
             )
@@ -836,11 +838,7 @@ impl Workspace {
                 }
             }))
             .child(self.keymap_file_buttons(cx));
-        let mut layout = div()
-            .flex()
-            .flex_col()
-            .gap(px(24.))
-            .child(self.settings_card("Keybindings", "", vec![toolbar.into_any_element()]));
+        let mut layout = div().flex().flex_col().gap(px(24.)).child(toolbar);
         if let Some(status) = self.linked_shortcut_status(cx) {
             layout = layout.child(status);
         }
@@ -853,36 +851,55 @@ impl Workspace {
         }
         let query = self.keybinding_filter.read(cx).value();
         let mut groups: [Vec<AnyElement>; 4] = Default::default();
-        for (index, rule) in self.settings_keybindings().iter().enumerate() {
-            let label = command_label(&rule.command);
-            if !super::palette_ui::text_matches_query(
-                &format!(
-                    "{label} {} {} {}",
-                    rule.command,
-                    rule.key,
-                    rule.when.as_deref().unwrap_or("")
-                ),
-                &query,
-            ) {
+        let rules = self.settings_keybindings();
+        let mut actions = Vec::<Vec<usize>>::new();
+        let mut positions = std::collections::HashMap::new();
+        for (index, rule) in rules.iter().enumerate() {
+            let position = *positions.entry(&rule.command).or_insert_with(|| {
+                actions.push(Vec::new());
+                actions.len() - 1
+            });
+            actions[position].push(index);
+        }
+        let defaults = default_keybindings();
+        for indices in actions {
+            let command = &rules[indices[0]].command;
+            let label = command_label(command);
+            if !indices.iter().any(|&index| {
+                let rule = &rules[index];
+                let displayed = shortcut_label(&rule.key);
+                let named = rule.key.replace(
+                    "mod",
+                    if cfg!(target_os = "macos") {
+                        "cmd"
+                    } else {
+                        "ctrl"
+                    },
+                );
+                let scope = rule.when.as_deref().unwrap_or("");
+                super::palette_ui::text_matches_query(
+                    &format!("{label} {command} {} {displayed} {named} {scope}", rule.key),
+                    &query,
+                )
+            }) {
                 continue;
             }
-            let group = match rule.command.split('.').next().unwrap_or("") {
+            let group = match command.split('.').next().unwrap_or("") {
                 "thread" | "chat" => 1,
                 "composer" | "draft" | "model" | "effort" => 2,
                 "workspace" | "project" | "git" | "terminal" => 3,
                 _ => 0,
             };
-            let rows = &mut groups[group];
-            rows.push(self.render_keybinding_rule(index, rule, cx));
+            groups[group].push(self.shortcut_row(&indices, &label, &defaults, cx));
             if self.linked_keybindings.editable()
                 && self.keybinding_edit_open
-                && index == self.keybinding_index
+                && indices.contains(&self.keybinding_index)
             {
-                rows.push(self.render_keybinding_editor(&rule.command, cx));
+                groups[group].push(self.render_keybinding_editor(cx));
             }
         }
         if groups.iter().all(Vec::is_empty) && !self.linked_keybindings.selected_unavailable() {
-            layout = layout.child(div().p_4().child("No matching keybindings"));
+            layout = layout.child(div().p_4().child("No matching shortcuts"));
         }
         for (title, rows) in ["Navigation", "Threads", "Composer", "Workspace"]
             .into_iter()
@@ -895,7 +912,26 @@ impl Workspace {
         layout.into_any_element()
     }
 
-    fn render_keybinding_editor(&self, command: &str, cx: &Context<'_, Self>) -> AnyElement {
+    fn render_keybinding_editor(&self, cx: &Context<'_, Self>) -> AnyElement {
+        let record = super::web_button(
+            "desktop-record-shortcut",
+            super::WebButtonVariant::Ghost,
+            super::WebButtonSize::Small,
+            super::ButtonState::Enabled,
+        )
+        .debug_selector(|| "desktop-record-shortcut".to_string())
+        .track_focus(&self.keybinding_record_focus);
+        let record = if self.keybinding_recording == Some(BindingEditor::Existing) {
+            record
+                .aria_label("Record shortcut")
+                .child("Press shortcut… Esc cancels")
+        } else {
+            shortcut_caps(
+                record,
+                &self.keybinding_key_input.read(cx).value(),
+                "Record shortcut",
+            )
+        };
         div()
             .debug_selector(|| "desktop-settings-keybinding-editor".to_string())
             .px_4()
@@ -905,37 +941,16 @@ impl Workspace {
             .min_w_0()
             .items_center()
             .gap_2()
-            .child(
-                super::web_button(
-                    "desktop-record-shortcut",
-                    super::WebButtonVariant::Outline,
-                    super::WebButtonSize::Small,
-                    super::ButtonState::Enabled,
-                )
-                .debug_selector(|| "desktop-record-shortcut".to_string())
-                .track_focus(&self.keybinding_record_focus)
-                .aria_label("Record shortcut")
-                .child(
-                    if self.keybinding_recording == Some(BindingEditor::Existing) {
-                        "Press shortcut… Esc cancels"
-                    } else {
-                        "Record shortcut"
-                    },
-                )
-                .on_click(cx.listener(|this, _, window, cx| {
+            .child(bruhs_ui::press::on_press_view(
+                record,
+                cx,
+                |this, window, cx| {
                     this.keybinding_recording = (this.keybinding_recording
                         != Some(BindingEditor::Existing))
                     .then_some(BindingEditor::Existing);
                     this.keybinding_record_focus.focus(window, cx);
                     cx.notify();
-                })),
-            )
-            .child(keybinding_field(
-                "desktop-settings-keybinding-key",
-                SharedString::from(format!("Key for {command}")),
-                KEY_INPUT_WIDTH_PX,
-                false,
-                &self.keybinding_key_input,
+                },
             ))
             .child(self.binding_condition(BindingEditor::Existing, &self.keybinding_when_input, cx))
             .when_some(
@@ -945,155 +960,296 @@ impl Workspace {
                     &self.keybinding_key_input.read(cx).value(),
                     &self.keybinding_when_input.read(cx).value(),
                 ),
-                |el, message| el.child(div().text_xs().child(message)),
+                |el, message| {
+                    el.child(
+                        div()
+                            .debug_selector(|| "shortcut-edit-conflict".into())
+                            .text_xs()
+                            .text_color(crate::theme::durian_300())
+                            .child(message),
+                    )
+                },
             )
-            .child(
-                div()
-                    .id("desktop-settings-keybinding-reset")
-                    .debug_selector(|| "desktop-settings-keybinding-reset".to_string())
-                    .h(px(FIELD_HEIGHT_PX))
-                    .px_2()
-                    .rounded(px(SETTINGS_CODE_RADIUS_PX))
-                    .flex()
-                    .items_center()
-                    .text_size(px(12.0))
-                    .text_color(crate::theme::rambutan_300())
-                    .tab_index(0)
-                    .role(Role::Button)
-                    .aria_label("Reset selected shortcut")
-                    .border_1()
-                    .border_color(gpui::transparent_black())
-                    .focus_visible(|el| el.border_color(crate::theme::persimmon_400()))
-                    .cursor_pointer()
-                    .hover(|el| {
-                        el.bg(crate::theme::longan_800())
-                            .text_color(crate::theme::rambutan_100())
-                    })
-                    .on_click(cx.listener(|this, _, window, cx| {
-                        this.reset_selected_keybinding(window, cx);
-                    }))
-                    .child("Reset"),
-            )
-            .child(
+            .child(bruhs_ui::press::on_press_view(
                 super::web_button(
-                    "desktop-add-shortcut",
-                    super::WebButtonVariant::Ghost,
+                    "keybinding-edit-save",
+                    super::WebButtonVariant::Primary,
                     super::WebButtonSize::Small,
-                    super::ButtonState::Enabled,
+                    super::ButtonState::disabled_if(!self.valid_binding_change(cx)),
                 )
-                .aria_label("Add shortcut for this command")
-                .child("Add shortcut")
-                .on_click(cx.listener(|this, _, window, cx| {
-                    this.open_new_binding(Some(this.keybinding_index), window, cx);
-                })),
-            )
-            .child(
-                super::web_button(
-                    "desktop-remove-shortcut",
-                    super::WebButtonVariant::Ghost,
-                    super::WebButtonSize::Small,
-                    super::ButtonState::Enabled,
-                )
-                .aria_label("Remove selected shortcut")
-                .child("Remove")
-                .on_click(cx.listener(|this, _, _, cx| {
-                    let index = this.keybinding_index;
-                    if let Some(rule) = this.settings_keybindings().get(index).cloned() {
-                        this.apply_binding_edit(KeybindingEdit::Remove { rule }, cx);
+                .debug_selector(|| "keybinding-edit-save".into())
+                .child("Save"),
+                cx,
+                |ws, w, cx| {
+                    if ws.valid_binding_change(cx) {
+                        ws.commit_keybinding_edit(w, cx);
+                        ws.keybinding_edit_open = false;
+                        ws.keybinding_when_open = None;
+                        ws.keybinding_recording = None;
+                        cx.notify();
                     }
-                    this.keybinding_edit_open = false;
+                },
+            ))
+            .child(bruhs_ui::press::on_press_view(
+                super::web_button(
+                    "keybinding-edit-cancel",
+                    super::WebButtonVariant::Ghost,
+                    super::WebButtonSize::Small,
+                    super::ButtonState::Enabled,
+                )
+                .child("Cancel"),
+                cx,
+                |ws, _, cx| {
+                    ws.keybinding_edit_open = false;
+                    ws.keybinding_recording = None;
+                    ws.keybinding_when_open = None;
                     cx.notify();
-                })),
-            )
+                },
+            ))
             .into_any_element()
     }
 
-    fn render_keybinding_rule(
+    fn shortcut_row(
         &self,
-        index: usize,
-        rule: &Keybinding,
+        indices: &[usize],
+        label: &str,
+        defaults: &[Keybinding],
         cx: &Context<'_, Self>,
     ) -> AnyElement {
-        let selected = self.keybinding_edit_open && index == self.keybinding_index;
-        let command = command_label(&rule.command);
-        let key = shortcut_label(&rule.key);
-        let when = rule.when.clone().unwrap_or_default();
-        let label = if when.is_empty() {
-            format!("{command}: {key}")
-        } else {
-            format!("{command}: {key}, when {when}")
-        };
-        div()
-            .id(SharedString::from(format!(
-                "desktop-keybinding-row-{index}"
-            )))
-            .debug_selector(move || format!("desktop-settings-keybinding-row-{index}"))
-            .px_4()
-            .py_2()
+        use super::{web_button, ButtonState, WebButtonSize, WebButtonVariant};
+        use bruhs_ui::dropdown::{Dropdown, DropdownGroup, DropdownOption};
+        let rules = self.settings_keybindings();
+        let first = indices[0];
+        let editable = self.linked_keybindings.editable();
+        let mut keys = div().flex().flex_wrap().items_center().gap_1();
+        for &index in indices {
+            let rule = &rules[index];
+            let button = web_button(
+                ("shortcut-key", index),
+                WebButtonVariant::Ghost,
+                WebButtonSize::Small,
+                ButtonState::disabled_if(!editable),
+            )
+            .debug_selector(move || format!("shortcut-key-{index}"));
+            let button = shortcut_caps(button, &rule.key, &format!("Change {label} shortcut"));
+            let button = bruhs_ui::press::on_press_view(button, cx, move |ws, w, cx| {
+                if !ws.linked_keybindings.editable() {
+                    return;
+                }
+                ws.keybinding_draft = None;
+                ws.select_keybinding(index, w, cx);
+                ws.keybinding_recording = Some(BindingEditor::Existing);
+                ws.keybinding_record_focus.focus(w, cx);
+                cx.notify();
+            });
+            if index != first {
+                keys = keys.child(
+                    div()
+                        .text_xs()
+                        .text_color(crate::theme::rambutan_400())
+                        .child("or"),
+                );
+            }
+            keys = keys.child(div().flex().flex_col().items_end().child(button).when_some(
+                rule.when.as_ref().filter(|s| !s.is_empty()),
+                |el, scope| {
+                    el.child(
+                        div()
+                            .text_xs()
+                            .text_color(crate::theme::rambutan_400())
+                            .child(scope_label(scope).to_owned()),
+                    )
+                },
+            ));
+        }
+        let mut row = div()
+            .debug_selector(move || format!("desktop-settings-keybinding-row-{first}"))
+            .px_3()
+            .py_1()
             .flex()
             .flex_wrap()
             .items_center()
-            .justify_between()
-            .gap_3()
-            .when(self.linked_keybindings.editable(), |el| {
-                el.cursor_pointer().tab_index(0).role(Role::Button)
-            })
-            .aria_label(label)
-            .aria_toggled(selected.into())
-            .border_1()
-            .border_color(gpui::transparent_black())
-            .focus_visible(|el| el.border_color(crate::theme::persimmon_400()))
-            .when(selected, |el| el.bg(crate::theme::longan_800()))
-            .when(self.linked_keybindings.editable(), |el| {
-                let el = el.hover(|el| el.bg(crate::theme::longan_800()));
-                bruhs_ui::press::on_press_view(el, cx, move |this, window, cx| {
-                    if this.keybinding_edit_open && this.keybinding_index == index {
-                        this.keybinding_edit_open = false;
-                        cx.notify();
-                    } else {
-                        this.select_keybinding(index, window, cx);
-                    }
-                })
-            })
+            .gap_2()
             .child(
                 div()
-                    .min_w(px(KEY_INPUT_WIDTH_PX))
                     .flex_1()
+                    .min_w(px(120.))
                     .text_size(px(SETTINGS_MODEL_LABEL_TEXT_SIZE_PX))
-                    .text_color(crate::theme::rambutan_200())
-                    .flex()
-                    .flex_col()
-                    .gap_1()
-                    .child(command)
-                    .child(
-                        div()
-                            .text_xs()
-                            .text_color(crate::theme::rambutan_500())
-                            .child(if when.is_empty() {
-                                "Always".to_owned()
-                            } else {
-                                format!("When {when}")
-                            }),
-                    ),
+                    .child(label.to_owned()),
             )
-            .child(
-                div()
-                    .min_w_0()
-                    .max_w_full()
-                    .flex()
-                    .flex_wrap()
-                    .items_center()
-                    .gap_2()
-                    .text_size(px(12.0))
-                    .text_color(crate::theme::rambutan_300())
-                    .font_family(crate::theme::CODE_FONT_FAMILY)
-                    .px_2()
-                    .py_1()
-                    .rounded(px(4.))
-                    .bg(crate::theme::longan_800())
-                    .child(key),
-            )
-            .into_any_element()
+            .child(keys);
+        if editable {
+            let id = format!("shortcut-options-{}", rules[first].command);
+            let (toggle, select) = self.settings_dropdown_handlers(id.clone(), cx);
+            let mut options = vec![DropdownOption {
+                value: "add".into(),
+                label: "Add another shortcut".into(),
+                description: None,
+            }];
+            let mut originals = defaults
+                .iter()
+                .filter(|r| r.command == rules[first].command);
+            for &index in indices {
+                let rule = &rules[index];
+                let can_reset = originals.next().is_some_and(|default| default != rule);
+                let key = shortcut_label(&rule.key);
+                let scope = rule
+                    .when
+                    .as_ref()
+                    .map(|s| format!(" ({s})"))
+                    .unwrap_or_default();
+                let suffix = if indices.len() > 1 {
+                    format!(" {key}{scope}")
+                } else {
+                    String::new()
+                };
+                for (action, title) in [("reset", "Reset"), ("remove", "Remove")] {
+                    if action == "reset" && !can_reset {
+                        continue;
+                    }
+                    options.push(DropdownOption {
+                        value: format!("{action}-{index}").into(),
+                        label: format!("{title}{suffix}"),
+                        description: None,
+                    });
+                }
+            }
+            row = row.child(
+                Dropdown::new(
+                    id.clone(),
+                    &format!("Options for {label}"),
+                    "",
+                    vec![DropdownGroup {
+                        label: None,
+                        mark: None,
+                        options,
+                    }],
+                    self.settings_listbox(&id),
+                    toggle,
+                    select,
+                )
+                .action_menu(
+                    bruhs_ui::icons::ELLIPSIS,
+                    |_| div().into_any_element(),
+                    None,
+                ),
+            );
+        }
+        row.into_any_element()
+    }
+
+    pub(super) fn shortcut_menu_action(
+        &mut self,
+        command: &str,
+        value: &str,
+        w: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.set_settings_open_dropdown(None);
+        if !self.linked_keybindings.editable() {
+            return;
+        }
+        if value == "add" {
+            self.open_new_binding_for(Some(command.to_owned()), w, cx);
+        } else if let Some((action, index)) = value.split_once('-') {
+            let Ok(index) = index.parse::<usize>() else {
+                return;
+            };
+            let Some(rule) = self
+                .settings_keybindings()
+                .get(index)
+                .filter(|r| r.command == command)
+                .cloned()
+            else {
+                return;
+            };
+            self.keybinding_index = index;
+            self.keybinding_recording = None;
+            if action == "reset" {
+                self.reset_selected_keybinding(w, cx);
+            }
+            if action == "remove" {
+                self.apply_binding_edit(KeybindingEdit::Remove { rule }, cx);
+            }
+            self.keybinding_edit_open = false;
+        }
+        cx.notify();
+    }
+}
+
+pub(super) fn shortcut_caps(
+    button: gpui::Stateful<gpui::Div>,
+    raw: &str,
+    action: &str,
+) -> gpui::Stateful<gpui::Div> {
+    let mac = cfg!(target_os = "macos");
+    let Some(chord) = bruhs_models::logic::keybindings::parse_chord(raw, mac) else {
+        let label = shortcut_label(raw);
+        return button.aria_label(format!("{action}, {label}")).child(label);
+    };
+    let mut caps = Vec::new();
+    let mut names = Vec::new();
+    let modifiers = [
+        (chord.ctrl, if mac { "⌃" } else { "Ctrl" }, "Control"),
+        (
+            chord.alt,
+            if mac { "⌥" } else { "Alt" },
+            if mac { "Option" } else { "Alt" },
+        ),
+        (chord.shift, if mac { "⇧" } else { "Shift" }, "Shift"),
+        (
+            chord.command,
+            if mac { "⌘" } else { "Super" },
+            if mac { "Command" } else { "Super" },
+        ),
+    ];
+    for (pressed, symbol, name) in modifiers {
+        if pressed {
+            caps.push(symbol.to_owned());
+            names.push(name.to_owned());
+        }
+    }
+    let key = match chord.key.as_str() {
+        "space" => "Space".to_owned(),
+        "escape" => "Esc".to_owned(),
+        "enter" => "Enter".to_owned(),
+        "tab" => "Tab".to_owned(),
+        other => shortcut_label(other),
+    };
+    names.push(match chord.key.as_str() {
+        "left" | "right" | "up" | "down" => format!("{} arrow", chord.key),
+        "escape" => "Escape".to_owned(),
+        _ => key.clone(),
+    });
+    caps.push(key);
+    let spoken = names.join(" + ");
+    button
+        .px(px(2.))
+        .py(px(0.))
+        .gap(px(4.))
+        .aria_label(format!("{action}, {spoken}"))
+        .tooltip(move |w, cx| bruhs_ui::tooltip::Tooltip::new(spoken.clone()).build(w, cx))
+        .children(caps.into_iter().map(|cap| {
+            bruhs_ui::kbd::kbd(cap)
+                .min_w(px(24.))
+                .h(px(24.))
+                .text_size(px(14.))
+                .text_color(crate::theme::rambutan_200())
+        }))
+}
+
+fn scope_label(scope: &str) -> &str {
+    match scope {
+        "composerFocus" => "In composer",
+        "terminalFocus" => "In terminal",
+        "isWeb" => "Web only",
+        "isDesktop" => "Desktop only",
+        "!modelPickerOpen" => "Model picker closed",
+        "!editableFocus" => "Outside text fields",
+        "!terminalFocus" => "Outside terminal",
+        "!terminalFocus && !previewFocus" => "Outside terminal and preview",
+        "usagePageOpen && !editableFocus" => "In Usage, outside text fields",
+        other => other,
     }
 }
 
@@ -1115,6 +1271,50 @@ pub(super) fn shortcut_label(raw: &str) -> String {
 pub(super) fn command_label(command: &str) -> String {
     match command {
         "command.palette" => "Open command palette".into(),
+        "rightPanel.close" => "Close right panel".into(),
+        "rightPanel.toggle" => "Toggle right panel".into(),
+        "sidebar.toggle" => "Toggle sidebar".into(),
+        "capture.open" => "Open capture".into(),
+        "diff.toggle" => "Toggle changes panel".into(),
+        "tasks.toggle" => "Toggle tasks".into(),
+        "crew.focus" => "Focus crew".into(),
+        "agents.stopAll" => "Stop all agents".into(),
+        "branch.menu" => "Open branch menu".into(),
+        "worktree.previous" => "Switch to previous worktree".into(),
+        "mention.file" => "Mention a file".into(),
+        "terminal.toggle" => "Toggle terminal".into(),
+        "preview.toggle" => "Toggle preview".into(),
+        "draft.stash" => "Stash draft".into(),
+        "search.open" => "Search threads".into(),
+        "chat.find" => "Find in conversation".into(),
+        "project.openInEditor" => "Open project in editor".into(),
+        "thread.undo" => "Undo thread action".into(),
+        "dialog.dismiss" => "Dismiss dialog".into(),
+        "navigation.back" => "Go back".into(),
+        "navigation.forward" => "Go forward".into(),
+        "composer.focus" => "Focus composer".into(),
+        "task.new" => "Create task".into(),
+        "model.picker" => "Choose model".into(),
+        "workspace.menu" => "Open workspace menu".into(),
+        "effort.menu" => "Choose reasoning effort".into(),
+        "thread.previous" => "Previous thread".into(),
+        "thread.next" => "Next thread".into(),
+        "thread.pin" => "Pin thread".into(),
+        "thread.settle" => "Settle thread".into(),
+        "thread.copyLink" => "Copy thread link".into(),
+        "voice.dictate" => "Start dictation".into(),
+        "pull.copyLink" => "Copy pull request link".into(),
+        "pull.copyNumber" => "Copy pull request number".into(),
+        "thread.import" => "Import thread".into(),
+        "thread.copyResumeCommand" => "Copy resume command".into(),
+        "thread.copyMarkdown" => "Copy thread as Markdown".into(),
+        "thread.continueInWorkbench" => "Continue in Workbench".into(),
+        id if id.starts_with("thread.jump.") => {
+            format!("Go to thread {}", &id["thread.jump.".len()..])
+        }
+        "view.today" => "Open Today".into(),
+        "view.knowledge" => "Open Knowledge".into(),
+        "view.inbox" => "Open Inbox".into(),
         "settings.open" => "Open settings".into(),
         "chat.new" => "New thread".into(),
         "workspace.focusNext" => "Focus next workspace area".into(),

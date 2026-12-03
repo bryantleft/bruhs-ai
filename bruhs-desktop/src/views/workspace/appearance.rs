@@ -22,9 +22,9 @@ pub(super) use library::ThemeLibrary;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub(super) enum ColorScheme {
+    #[default]
     System,
     Light,
-    #[default]
     Dark,
 }
 impl ColorScheme {
@@ -40,8 +40,6 @@ impl ColorScheme {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub(super) struct DeviceAppearance {
-    pub(super) language: language::Language,
-    pub(super) clock: crate::clock_format::ClockFormat,
     pub(super) scheme: ColorScheme,
     pub(super) light_theme: ThemeFamily,
     pub(super) dark_theme: ThemeFamily,
@@ -55,9 +53,7 @@ pub(super) struct DeviceAppearance {
 impl Default for DeviceAppearance {
     fn default() -> Self {
         Self {
-            language: Default::default(),
-            clock: Default::default(),
-            scheme: ColorScheme::Dark,
+            scheme: ColorScheme::default(),
             light_theme: ThemeFamily::Bruhs,
             dark_theme: ThemeFamily::Bruhs,
             contrast: 100,
@@ -103,7 +99,7 @@ impl Workspace {
     }
     pub(super) fn apply_device_appearance(&self, window: &mut Window, cx: &mut Context<'_, Self>) {
         use bruhs_ui::ThemeMode;
-        self.appearance.clock.apply();
+        crate::clock_format::refresh();
         let mode = match self.appearance.scheme {
             ColorScheme::Light => ThemeMode::Light,
             ColorScheme::Dark => ThemeMode::Dark,

@@ -176,22 +176,7 @@ impl RenderOnce for ModeSwatches {
             .rounded_full()
             .relative()
             .when_some(chosen.0.palette(mode), |el, p| el.child(color_disc(p)))
-            .when(active, |el| {
-                el.child(
-                    div()
-                        .absolute()
-                        .right_0()
-                        .bottom_0()
-                        .rounded_full()
-                        .bg(theme::longan_900())
-                        .text_xs()
-                        .child(if mode == ThemeMode::Light {
-                            "☼"
-                        } else {
-                            "☾"
-                        }),
-                )
-            });
+            .when(active, |el| el.child(super::picker::selection_check()));
         let mut group = div()
             .id(SharedString::from(format!("{key}-area")))
             .role(Role::Group)

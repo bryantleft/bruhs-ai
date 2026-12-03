@@ -352,7 +352,7 @@ fn scheduled_tasks_manage_the_selected_subscription(cx: &mut gpui::TestAppContex
     click_debug_selector(cx, "task-actions-task");
     click_debug_selector(cx, "reactive-Delete");
     workspace.update_in(cx, |ws, _, cx| {
-        ws.set_settings_section(super::super::SettingsSection::General, cx);
+        ws.set_settings_section(super::super::SettingsSection::Notifications, cx);
         ws.set_settings_section(super::super::SettingsSection::ScheduledTasks, cx);
     });
     cx.run_until_parked();
@@ -553,7 +553,7 @@ fn scheduled_time_picker_edits_the_first_run_in_its_saved_zone(cx: &mut gpui::Te
             time_zone: "Europe/Paris".into(),
         },
     );
-    cx.update(|_, _| crate::clock_format::ClockFormat::Twelve.apply());
+    cx.update(|_, _| crate::clock_format::set_for_test(false));
     cx.simulate_resize(gpui::size(px(820.), px(640.)));
     cx.run_until_parked();
     open_task_timing(cx);
@@ -622,7 +622,7 @@ fn scheduled_inline_fields_preserve_invalid_parts_and_edit_the_saved_minute(
             due_at: instant(1, 31, 23, 59),
         },
     );
-    cx.update(|_, _| crate::clock_format::ClockFormat::Twelve.apply());
+    cx.update(|_, _| crate::clock_format::set_for_test(false));
     cx.simulate_resize(gpui::size(px(1040.), px(820.)));
     cx.run_until_parked();
     open_task_timing(cx);
@@ -672,7 +672,7 @@ fn scheduled_inline_time_accepts_digits_and_preserves_typed_additional_times(
             time_zone: "Europe/Paris".into(),
         },
     );
-    cx.update(|_, _| crate::clock_format::ClockFormat::TwentyFour.apply());
+    cx.update(|_, _| crate::clock_format::set_for_test(true));
     cx.simulate_resize(gpui::size(px(820.), px(640.)));
     cx.run_until_parked();
     open_task_timing(cx);
@@ -730,7 +730,7 @@ fn scheduled_date_picker_steps_months_and_saves_the_local_instant(cx: &mut gpui:
             due_at: instant(1, 31, 12, 30),
         },
     );
-    cx.update(|_, _| crate::clock_format::ClockFormat::TwentyFour.apply());
+    cx.update(|_, _| crate::clock_format::set_for_test(true));
     cx.simulate_resize(gpui::size(px(1040.), px(820.)));
     cx.run_until_parked();
     open_task_timing(cx);
@@ -964,24 +964,9 @@ fn pull_links_use_the_native_review_then_follow_the_browser_preference(
 }
 
 #[gpui::test]
-fn region_and_settlement_choices_apply_to_display_and_project_scope(cx: &mut gpui::TestAppContext) {
+fn settlement_choices_apply_to_project_scope(cx: &mut gpui::TestAppContext) {
     let (workspace, cx, _, _) = thread_menu_workspace(cx);
     workspace.update_in(cx, |workspace, window, cx| {
-        let afternoon = chrono::NaiveTime::from_hms_opt(15, 7, 0).unwrap();
-        workspace.select_settings_option("settings-clock-format", "12h", window, cx);
-        assert_eq!(
-            afternoon.format(crate::clock_format::pattern()).to_string(),
-            "3:07 PM"
-        );
-        workspace.select_settings_option("settings-clock-format", "24h", window, cx);
-        assert_eq!(
-            afternoon.format(crate::clock_format::pattern()).to_string(),
-            "15:07"
-        );
-        assert_eq!(
-            workspace.snapshot(cx).appearance.unwrap().clock.key(),
-            "24h"
-        );
         workspace.settings_project_scope = "/one".into();
         workspace.select_settings_option("settings-inactive-settlement", "off", window, cx);
         assert_eq!(workspace.idle_settle_after_ms("/one"), None);
@@ -1127,6 +1112,19 @@ fn thread_details_editor_picker_only_offers_installed_apps(cx: &mut gpui::TestAp
     assert_no_rendered_bounds(cx, "detail-editor-picker");
 
     set_installed(cx, vec![editor_by_id("cursor").unwrap(), zed, &TEST_EDITOR]);
+    workspace.update_in(cx, |ws, window, cx| {
+        ws.editor_id = None;
+        ws.open_project_in_editor_action(&super::super::OpenProjectInEditor, window, cx);
+    });
+    cx.run_until_parked();
+    assert_rendered_bounds(cx, "open-with-zed");
+    assert_no_rendered_bounds(cx, "open-with-vscode");
+    click_debug_selector(cx, "desktop-modal-close");
+    cx.run_until_parked();
+    workspace.read_with(cx, |ws, cx| assert!(ws.snapshot(cx).editor_id.is_none()));
+    click_debug_selector(cx, "desktop-thread-details-toggle");
+    cx.run_until_parked();
+    set_installed(cx, vec![editor_by_id("cursor").unwrap(), zed, &TEST_EDITOR]);
     let primary = rendered_bounds(cx, "detail-open-editor");
     let picker = rendered_bounds(cx, "detail-editor-picker");
     assert!(primary.right() <= picker.left() + px(1.));
@@ -1145,6 +1143,7 @@ fn thread_details_editor_picker_only_offers_installed_apps(cx: &mut gpui::TestAp
     cx.run_until_parked();
     assert_no_rendered_bounds(cx, "thread-details-card");
     workspace.read_with(cx, |ws, cx| {
+        assert_eq!(ws.snapshot(cx).editor_id.as_deref(), Some(TEST_EDITOR.id));
         assert_eq!(
             ws.snapshot(cx).thread_folder_opener.as_deref(),
             Some(TEST_EDITOR.id)
@@ -1283,8 +1282,9 @@ fn thread_details_popover_preserves_chat_layout_at_each_chat_width(cx: &mut gpui
         (1720., ChatWidth::Wide),
         (2120., ChatWidth::Full),
     ] {
-        workspace.update_in(cx, |w, window, cx| {
-            w.select_settings_option("settings-chat-width", chat_width.id(), window, cx);
+        workspace.update_in(cx, |w, _, cx| {
+            w.chat_width = chat_width;
+            w.stamp_run_prefs_on_threads(cx);
         });
         cx.simulate_resize(gpui::size(px(width), px(850.)));
         cx.run_until_parked();
@@ -1292,11 +1292,11 @@ fn thread_details_popover_preserves_chat_layout_at_each_chat_width(cx: &mut gpui
         let before = chat_bounds(cx);
         click_debug_selector(cx, "desktop-thread-details-toggle");
         assert_rendered_bounds(cx, "thread-details-card");
-        assert_eq!(chat_bounds(cx), before, "{}", chat_width.id());
+        assert_eq!(chat_bounds(cx), before, "{chat_width:?}");
         cx.simulate_keystrokes("escape");
         cx.run_until_parked();
         assert_no_rendered_bounds(cx, "thread-details-card");
-        assert_eq!(chat_bounds(cx), before, "{}", chat_width.id());
+        assert_eq!(chat_bounds(cx), before, "{chat_width:?}");
     }
 }
 
@@ -1901,12 +1901,14 @@ async fn appearance_theme_halves_apply_independently_and_survive_restart(
         assert_eq!(ws.appearance.light_theme, ThemeFamily::Grove);
         assert_eq!(ws.appearance.dark_theme, ThemeFamily::Grove);
     });
-    cx.simulate_keystrokes("tab");
+    click_debug_selector(cx, "settings-theme-Ocean-Light");
+    cx.simulate_keystrokes("shift-tab shift-tab");
     super::keys::press(cx, "enter");
     workspace.read_with(cx, |ws, _| {
         assert_eq!(ws.appearance.light_theme, ThemeFamily::Ocean);
-        assert_eq!(ws.appearance.dark_theme, ThemeFamily::Grove);
+        assert_eq!(ws.appearance.dark_theme, ThemeFamily::Ocean);
     });
+    click_debug_selector(cx, "settings-theme-Grove");
     click_debug_selector(cx, "settings-theme-Bruhs-Light");
     workspace.read_with(cx, |ws, cx| {
         assert_eq!(ws.appearance.light_theme, ThemeFamily::Bruhs);
@@ -1985,9 +1987,9 @@ async fn custom_theme_import_conflicts_export_and_restart(cx: &mut gpui::TestApp
     workspace.update_in(cx, open);
     cx.simulate_resize(gpui::size(px(1440.), px(1100.)));
     click_debug_selector(cx, "settings-scheme-dark");
-    assert_no_rendered_bounds(cx, "settings-add-theme");
-    click_debug_selector(cx, "appearance-manage-themes");
+    assert_rendered_bounds(cx, "settings-add-theme");
     click_debug_selector(cx, "settings-add-theme");
+    click_debug_selector(cx, "settings-import-theme");
     click_debug_selector(cx, "theme-choose-files");
     cx.simulate_path_prompt_response(move |opts| {
         assert!(opts.files && opts.multiple);
@@ -2007,6 +2009,7 @@ async fn custom_theme_import_conflicts_export_and_restart(cx: &mut gpui::TestApp
         );
     });
     click_debug_selector(cx, "settings-add-theme");
+    click_debug_selector(cx, "settings-import-theme");
     click_debug_selector(cx, "theme-json-input");
     cx.simulate_input(&source.to_string());
     click_debug_selector(cx, "theme-editor-save");
@@ -2036,7 +2039,6 @@ async fn custom_theme_import_conflicts_export_and_restart(cx: &mut gpui::TestApp
     });
     workspace.update_in(cx, open);
     cx.simulate_resize(gpui::size(px(1440.), px(1100.)));
-    click_debug_selector(cx, "appearance-manage-themes");
     workspace.update(cx, |ws, cx| {
         ws.settings_scroll
             .set_offset(gpui::point(px(0.), px(-420.)));
@@ -2071,7 +2073,6 @@ fn custom_theme_editor_creates_edits_and_validates_colors(cx: &mut gpui::TestApp
         ws.set_settings_section(super::super::SettingsSection::Appearance, cx);
     });
     cx.simulate_resize(gpui::size(px(1440.), px(1100.)));
-    click_debug_selector(cx, "appearance-manage-themes");
     click_debug_selector(cx, "theme-duplicate-Grove");
     cx.simulate_keystrokes("cmd-a");
     cx.simulate_input("Forest");
@@ -2127,12 +2128,11 @@ async fn theme_editor_previews_filters_and_restores_the_saved_palette(
     });
     cx.simulate_resize(gpui::size(px(1040.), px(820.)));
     click_debug_selector(cx, "settings-scheme-dark");
-    assert_no_rendered_bounds(cx, "settings-create-theme");
-    click_debug_selector(cx, "appearance-manage-themes");
-    click_debug_selector(cx, "settings-create-theme");
+    assert_rendered_bounds(cx, "settings-add-theme");
+    click_debug_selector(cx, "settings-add-theme");
+    assert_rendered_bounds(cx, "theme-editor-panel");
     let panel = rendered_bounds(cx, "theme-editor-panel");
-    assert_eq!(panel.right(), px(1024.));
-    assert_eq!(panel.bottom(), px(804.));
+    assert_eq!(panel.center(), gpui::point(px(520.), px(410.)));
     let drag = |cx: &mut gpui::VisualTestContext, id, dx, dy| {
         let start = rendered_bounds(cx, id).center();
         let end = start + gpui::point(px(dx), px(dy));
@@ -2168,10 +2168,8 @@ async fn theme_editor_previews_filters_and_restores_the_saved_palette(
         resized.size,
         gpui::size(panel.size.width + px(66.), panel.size.height + px(50.))
     );
-    click_debug_selector(cx, "theme-minimize");
-    assert!(cx.debug_bounds("theme-role-canvas").is_none());
-    click_debug_selector(cx, "theme-minimize");
-    assert_eq!(rendered_bounds(cx, "theme-editor-panel"), resized);
+    assert_no_rendered_bounds(cx, "theme-minimize");
+    assert_no_rendered_bounds(cx, "theme-inspect");
     assert!(cx.debug_bounds("theme-role-border").is_none());
     let type_in = |cx: &mut gpui::VisualTestContext, selector: &'static str, value: &str| {
         click_debug_selector(cx, selector);
@@ -2211,10 +2209,14 @@ async fn theme_editor_previews_filters_and_restores_the_saved_palette(
         assert!(cx.theme().color_role("terminalBackground").is_none());
     });
 
-    click_debug_selector(cx, "settings-create-theme");
+    click_debug_selector(cx, "settings-add-theme");
+    assert_rendered_bounds(cx, "theme-editor-panel");
     cx.simulate_input("Coast");
     cx.run_until_parked();
     type_in(cx, "theme-role-accent", "#c09e40");
+    click_debug_selector(cx, "settings-import-theme");
+    click_debug_selector(cx, "theme-editor-cancel");
+    assert_rendered_bounds(cx, "theme-editor-panel");
     click_debug_selector(cx, "theme-edit-light");
     type_in(cx, "theme-role-accent", "#254728");
     click_debug_selector(cx, "theme-edit-dark");
@@ -2271,9 +2273,9 @@ async fn vscode_theme_batch_pairs_files_keeps_valid_imports_and_restores_selecti
     });
     cx.simulate_resize(gpui::size(px(1440.), px(1100.)));
     click_debug_selector(cx, "settings-scheme-dark");
-    assert_no_rendered_bounds(cx, "settings-add-theme");
-    click_debug_selector(cx, "appearance-manage-themes");
+    assert_rendered_bounds(cx, "settings-add-theme");
     click_debug_selector(cx, "settings-add-theme");
+    click_debug_selector(cx, "settings-import-theme");
     click_debug_selector(cx, "theme-choose-files");
     cx.simulate_path_prompt_response(move |_| Some(imported.into()));
     cx.run_until_parked();
@@ -2287,6 +2289,8 @@ async fn vscode_theme_batch_pairs_files_keeps_valid_imports_and_restores_selecti
         assert_eq!(pair["colors"]["canvas"], "#f0faf7");
         assert_eq!(pair["variants"]["dark"]["canvas"], "#122131");
     });
+    click_debug_selector(cx, "theme-editor-cancel");
+    assert_rendered_bounds(cx, "theme-editor-panel");
     click_debug_selector(cx, "theme-editor-cancel");
     workspace.update(cx, |ws, cx| {
         ws.settings_scroll
@@ -2311,8 +2315,8 @@ async fn vscode_theme_batch_pairs_files_keeps_valid_imports_and_restores_selecti
     workspace.read_with(cx, |_, cx| {
         assert_eq!(cx.theme().background, gpui::rgb(0xf0faf7).into());
     });
-    click_debug_selector(cx, "appearance-manage-themes");
     click_debug_selector(cx, "settings-add-theme");
+    click_debug_selector(cx, "settings-import-theme");
     click_debug_selector(cx, "theme-json-input");
     cx.simulate_input(
         r##"{ /* paste a separate dark palette */ "name":"Night",
@@ -2342,8 +2346,8 @@ fn vscode_batch_installs_new_files_before_resolving_an_existing_theme(
     });
     let original = json!({"version":1,"id":"coast","name":"Coast","appearance":"dark",
         "colors":{"canvas":"#222222"},"collection":{"id":"studio","label":"Studio"}});
-    click_debug_selector(cx, "appearance-manage-themes");
     click_debug_selector(cx, "settings-add-theme");
+    click_debug_selector(cx, "settings-import-theme");
     click_debug_selector(cx, "theme-json-input");
     cx.simulate_input(&original.to_string());
     click_debug_selector(cx, "theme-editor-save");
@@ -2354,6 +2358,7 @@ fn vscode_batch_installs_new_files_before_resolving_an_existing_theme(
         path
     });
     click_debug_selector(cx, "settings-add-theme");
+    click_debug_selector(cx, "settings-import-theme");
     let position = rendered_bounds(cx, "theme-file-drop").center();
     let paths = gpui::ExternalPaths(paths.into_iter().collect());
     cx.simulate_event(gpui::FileDropEvent::Entered { position, paths });
@@ -2607,36 +2612,23 @@ fn secret_variable_check_tracks_valid_input_and_disappears_on_cancel(
 }
 
 #[gpui::test]
-fn rich_composer_setting_preserves_draft_and_queues_markdown(cx: &mut gpui::TestAppContext) {
-    use super::{click_debug_selector, press_key, thread_menu_workspace};
-    use crate::views::workspace::OpenSettings;
+fn rich_composer_preserves_draft_and_queues_markdown(cx: &mut gpui::TestAppContext) {
+    use super::{press_key, thread_menu_workspace};
     let (workspace, cx, id, _) = thread_menu_workspace(cx);
     cx.simulate_resize(gpui::size(gpui::px(1040.), gpui::px(820.)));
-    let chat = workspace.update_in(cx, |ws, w, cx| {
-        ws.open_settings(&OpenSettings, w, cx);
-        ws.set_settings_section(super::super::SettingsSection::Chat, cx);
-        ws.active_thread().unwrap().chat.clone()
-    });
-    chat.update_in(cx, |c, w, cx| {
-        c.set_composer_draft("猫 draft".into(), w, cx);
-        assert!(c.input_state.read(cx).markdown_enabled());
-    });
-    cx.run_until_parked();
-    click_debug_selector(cx, "settings-rich-composer");
-    workspace.read_with(cx, |ws, cx| {
-        assert_eq!(ws.snapshot(cx).composer_rich_text, Some(false))
-    });
-    chat.read_with(cx, |c, cx| {
-        assert!(!c.input_state.read(cx).markdown_enabled());
-        assert_eq!(c.input_state.read(cx).value().as_str(), "猫 draft");
-    });
-    click_debug_selector(cx, "reset-rich-composer");
-    workspace.update_in(cx, |ws, _, cx| {
-        assert!(ws.snapshot(cx).composer_rich_text.is_none());
-        ws.close_transient_surfaces();
-        cx.notify();
-    });
-    cx.run_until_parked();
+    let chat = workspace.read_with(cx, |ws, _| ws.active_thread().unwrap().chat.clone());
+    chat.update_in(cx, |c, w, cx| c.set_composer_draft("猫 draft".into(), w, cx));
+    for enabled in [false, true] {
+        workspace.update_in(cx, |ws, _, cx| {
+            ws.composer_rich_text = enabled;
+            ws.stamp_run_prefs_on_threads(cx);
+            assert_eq!(ws.snapshot(cx).composer_rich_text, (!enabled).then_some(false));
+        });
+        chat.read_with(cx, |c, cx| {
+            assert_eq!(c.input_state.read(cx).markdown_enabled(), enabled);
+            assert_eq!(c.input_state.read(cx).value().as_str(), "猫 draft");
+        });
+    }
     chat.update_in(cx, |c, w, cx| {
         c.is_streaming = true;
         c.follow_up_steer = false;
@@ -3617,61 +3609,22 @@ async fn model_options_stay_with_project_fallback_and_restored_thread(
 }
 
 #[gpui::test]
-async fn language_switch_localizes_search_survives_restart_and_resets(
-    cx: &mut gpui::TestAppContext,
-) {
-    use super::launch::{init, launch, quit, saved};
-    use crate::views::language::Language;
-    init(cx);
-    let mut restart = cx.clone();
-    let directory = tempfile::tempdir().unwrap();
-    let path = directory.path().join("desktop.json");
-    let (workspace, cx) = launch(cx, &path);
+fn notifications_open_from_settings_search(cx: &mut gpui::TestAppContext) {
+    let (workspace, cx, _, _) = thread_menu_workspace(cx);
     workspace.update_in(cx, |ws, w, cx| {
         ws.open_settings(&OpenSettings, w, cx);
-        ws.reveal_settings_row("desktop-settings-row-language".into(), cx);
-    });
-    cx.run_until_parked();
-    click_debug_selector(cx, "settings-language");
-    cx.run_until_parked();
-    click_debug_selector(cx, "settings-language-option-fr");
-    cx.run_until_parked();
-    workspace.update_in(cx, |ws, w, cx| {
-        assert_eq!(ws.ui_language(), Language::Fr);
-        assert_eq!(ws.ui_language().text("Settings"), "Réglages");
         ws.settings_search
-            .update(cx, |field, cx| field.set_value("Format de l’heure", w, cx));
-        ws.refresh_settings_search(cx);
-        assert!(!ws.settings_search_results.is_empty());
-        ws.open_settings_hit(0, w, cx);
-    });
-    cx.run_until_parked();
-    assert_rendered_bounds(cx, "desktop-settings-row-clock");
-    saved(&workspace, cx).await;
-    assert_eq!(
-        serde_json::from_slice::<serde_json::Value>(&std::fs::read(&path).unwrap()).unwrap()
-            ["appearance"]["language"],
-        "fr"
-    );
-    quit(&workspace, cx);
-    let (workspace, cx) = launch(&mut restart, &path);
-    workspace.update_in(cx, |ws, w, cx| {
-        ws.open_settings(&OpenSettings, w, cx);
-        assert_eq!(ws.ui_language(), Language::Fr);
-        ws.settings_search
-            .update(cx, |field, cx| field.set_value("Language", w, cx));
+            .update(cx, |field, cx| field.set_value("Quiet hours", w, cx));
         ws.refresh_settings_search(cx);
         ws.open_settings_hit(0, w, cx);
+        assert_eq!(
+            ws.settings_section,
+            super::super::SettingsSection::Notifications
+        );
+        assert_eq!(ws.ui_language(), crate::views::language::Language::system());
     });
     cx.run_until_parked();
-    click_debug_selector(cx, "reset-language");
-    cx.run_until_parked();
-    workspace.read_with(cx, |ws, _| {
-        assert_eq!(ws.appearance.language, Language::En);
-        assert_eq!(ws.ui_language(), Language::En);
-    });
-    assert_no_rendered_bounds(cx, "reset-language");
-    saved(&workspace, cx).await;
+    assert_rendered_bounds(cx, "desktop-settings-row-thread-notifications");
 }
 
 #[gpui::test]

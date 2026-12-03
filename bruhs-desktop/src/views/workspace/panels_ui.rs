@@ -445,22 +445,67 @@ impl Workspace {
         &self,
         path: &str,
         line: Option<u32>,
+        window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        self.open_path_with_editor(&self.editor_id, path, line, cx);
+        let full = self.active_thread().map_or_else(
+            || Path::new(path).to_owned(),
+            |thread| Path::new(&thread.project_path).join(path),
+        );
+        if let Some(editor) = self.editor_id.as_deref() {
+            self.launch_editor(editor, full, line, cx);
+            return;
+        }
+        self.choose_editor_for_path(full, line, window, cx);
     }
 
-    pub(super) fn open_path_with_editor(
+    pub(super) fn choose_editor_for_path(
+        &self,
+        full: std::path::PathBuf,
+        line: Option<u32>,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let cached = self.details.installed_editors.clone();
+        cx.spawn_in(window, async move |this, cx| {
+            let editors = if cached.is_empty() {
+                cx.background_spawn(async { crate::editors::installed() })
+                    .await
+            } else {
+                cached
+            };
+            let _ = this.update_in(cx, |this, window, cx| {
+                if editors.is_empty() {
+                    this.meetings_hub.update(cx, |hub, cx| {
+                        hub.show_notice("No supported editors found", true, cx)
+                    });
+                    return;
+                }
+                this.open_overlay(Overlay::OpenWith {
+                    path: full,
+                    line,
+                    editors,
+                });
+                this.focus_first_modal_tab_stop(window, cx);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub(super) fn remember_editor(&mut self, id: &str, cx: &mut Context<'_, Self>) {
+        self.editor_id = Some(id.to_owned());
+        self.details.folder_opener = Some(id.to_owned());
+        self.persist_and_notify(cx);
+    }
+
+    pub(super) fn launch_editor(
         &self,
         editor_id: &str,
-        path: &str,
+        full: std::path::PathBuf,
         line: Option<u32>,
         cx: &mut Context<'_, Self>,
     ) {
-        let full = match self.active_thread() {
-            Some(thread) => Path::new(&thread.project_path).join(path),
-            None => Path::new(path).to_owned(),
-        };
         let editor = editor_id.to_owned();
         let opened = cx.background_spawn(async move { crate::editors::open(&editor, &full, line) });
         cx.spawn(async move |this, cx| {
@@ -1967,10 +2012,10 @@ impl Workspace {
         subscriptions.push(cx.subscribe_in(
             &diff_panel,
             window,
-            |this: &mut Self, _panel, event: &DiffPanelEvent, _window, cx| match event {
+            |this: &mut Self, _panel, event: &DiffPanelEvent, window, cx| match event {
                 DiffPanelEvent::DefaultFoldChanged => this.persist(cx),
                 DiffPanelEvent::OpenInEditor { path, line } => {
-                    this.open_path_in_editor(path, *line, cx);
+                    this.open_path_in_editor(path, *line, window, cx);
                 }
             },
         ));

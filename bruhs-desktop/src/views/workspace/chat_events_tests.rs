@@ -95,9 +95,9 @@ fn notice(workspace: &Entity<Workspace>, cx: &mut VisualTestContext) -> Option<S
 #[gpui::test]
 fn a_failed_editor_launch_is_shown_not_just_logged(cx: &mut TestAppContext) {
     let (workspace, cx) = fixture(cx);
-    workspace.update(cx, |workspace, cx| {
-        workspace.editor_id = "no-such-editor".to_string();
-        workspace.open_path_in_editor("src/main.rs", Some(3), cx);
+    workspace.update_in(cx, |workspace, window, cx| {
+        workspace.editor_id = Some("no-such-editor".into());
+        workspace.open_path_in_editor("src/main.rs", Some(3), window, cx);
     });
     cx.run_until_parked();
     let shown = notice(&workspace, cx).expect("a notice");

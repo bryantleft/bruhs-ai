@@ -688,14 +688,6 @@ pub enum ChatWidth {
 }
 
 impl ChatWidth {
-    pub fn id(self) -> &'static str {
-        match self {
-            Self::Comfortable => "comfortable",
-            Self::Wide => "wide",
-            Self::Full => "full",
-        }
-    }
-
     pub(super) fn limit(self) -> Option<f32> {
         match self {
             Self::Comfortable => Some(CHAT_MESSAGE_LIST_MAX_WIDTH_PX),
