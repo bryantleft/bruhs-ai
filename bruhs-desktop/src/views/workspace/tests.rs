@@ -3753,6 +3753,10 @@ fn usage_metric_keybindings_can_be_remapped(cx: &mut gpui::TestAppContext) {
         "ctrl-shift-1"
     };
     press_key(cx, day);
+    click_debug_selector(cx, "usage-sources");
+    cx.run_until_parked();
+    press_key(cx, "escape");
+    assert_rendered_bounds(cx, "usage-mode-Cost");
     assert_rendered_bounds(cx, "usage-selected-period-0");
     workspace.update_in(cx, |ws, _, cx| {
         let binding = ws
@@ -3767,6 +3771,7 @@ fn usage_metric_keybindings_can_be_remapped(cx: &mut gpui::TestAppContext) {
     assert_rendered_bounds(cx, "usage-mode-Cost");
     press_key(cx, "u");
     assert_rendered_bounds(cx, "usage-mode-Tokens");
+    assert_rendered_bounds(cx, "usage-sources");
     press_key(cx, "escape");
     assert_no_rendered_bounds(cx, "usage-mode-Tokens");
 }

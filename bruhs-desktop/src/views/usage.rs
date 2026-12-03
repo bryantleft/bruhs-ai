@@ -5,7 +5,7 @@ use bruhs_core::agent_extensions::dashboard;
 use bruhs_models::{
     agent::AgentProvider,
     agent_extensions::{
-        usage_provider_bit, QuotaWindow, UsageDashboardReport as HistoryData,
+        usage_provider_bit, UsageDashboardReport as HistoryData,
         UsageDashboardRequest, UsageHistoryPeriod, UsageLimitSnapshot, ALL_USAGE_PROVIDERS,
         THIS_COMPUTER as LOCAL,
     },
@@ -137,7 +137,6 @@ pub(super) struct UsageWindow {
     limit_revision: u64,
     history_revision: u64,
     limits: Report<UsageLimitSnapshot>,
-    recorded: Report<Vec<QuotaWindow>>,
     history: Report<HistoryData>,
     history_refreshing: bool,
     local_history: Option<HistoryData>,
@@ -154,7 +153,6 @@ pub(super) struct UsageWindow {
     selection: Option<Selection>,
     reveal_email: bool,
     credit: Credit,
-    show_recorded: bool,
     prices: Option<pricing::PricePage>,
     usage_focus: FocusHandle,
 }
@@ -182,7 +180,6 @@ impl UsageWindow {
             limit_revision: 0,
             history_revision: 0,
             limits: Report::default(),
-            recorded: Report::default(),
             history: Report::default(),
             history_refreshing: false,
             local_history: None,
@@ -199,7 +196,6 @@ impl UsageWindow {
             selection: None,
             reveal_email: false,
             credit: Credit::default(),
-            show_recorded: false,
             prices: None,
             usage_focus: cx.focus_handle(),
         };
@@ -910,19 +906,17 @@ impl UsageWindow {
                 )
             })
             .child(views)
-            .when(limits, |el| {
-                el.child(
-                    Self::button(
-                        "usage-sources",
-                        "Sources",
-                        WebButtonVariant::Ghost,
-                        self.credit.pending,
-                        cx,
-                        |_, _, cx| cx.emit(ManageSources),
-                    )
-                    .debug_selector(|| "usage-sources".into()),
+            .child(
+                Self::button(
+                    "usage-sources",
+                    "Sources",
+                    WebButtonVariant::Ghost,
+                    self.credit.pending,
+                    cx,
+                    |_, _, cx| cx.emit(ManageSources),
                 )
-            })
+                .debug_selector(|| "usage-sources".into()),
+            )
             .child(on_press_view(
                 web_button(
                     "usage-refresh",
@@ -1032,20 +1026,6 @@ fn meta_pill(text: impl Into<SharedString>) -> Div {
         .text_size(px(11.))
         .line_height(px(14.))
         .text_color(theme::rambutan_300())
-        .child(text.into())
-}
-
-fn info_pill(text: impl Into<SharedString>) -> Div {
-    div()
-        .flex()
-        .items_center()
-        .px(px(6.))
-        .py(px(1.5))
-        .rounded(px(4.))
-        .bg(theme::blueberry_500().opacity(0.14))
-        .text_size(px(11.))
-        .line_height(px(14.))
-        .text_color(theme::blueberry_300())
         .child(text.into())
 }
 

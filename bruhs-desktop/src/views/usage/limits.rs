@@ -34,13 +34,6 @@ impl UsageWindow {
             .accounts
             .iter()
             .flat_map(|account| &account.windows)
-            .chain(
-                self.recorded
-                    .data
-                    .iter()
-                    .flatten()
-                    .filter(|_| report.accounts.is_empty()),
-            )
             .map(|window| window.observed_at)
             .filter(|&time| time > 0)
             .min()
@@ -149,107 +142,7 @@ impl UsageWindow {
                     .children(report.notices.iter().map(|message| muted(message.clone()))),
             );
         }
-        let expand = Self::button(
-            "usage-recorded",
-            if self.show_recorded {
-                "Hide recorded windows"
-            } else {
-                "Recorded windows"
-            },
-            WebButtonVariant::Ghost,
-            false,
-            cx,
-            |this, _, cx| {
-                this.show_recorded = !this.show_recorded;
-                if this.show_recorded {
-                    this.refresh_recorded(cx);
-                }
-                cx.notify();
-            },
-        );
-        content.child(
-            div()
-                .flex()
-                .flex_col()
-                .items_start()
-                .gap_3()
-                .child(expand)
-                .when(
-                    self.show_recorded
-                        && (self.recorded.data.is_some() || self.recorded.error.is_some()),
-                    |el| el.child(self.recorded_windows()),
-                ),
-        )
-    }
-
-    fn refresh_recorded(&mut self, cx: &mut Context<'_, Self>) {
-        if self.recorded.loading {
-            return;
-        }
-        self.recorded.loading = true;
-        let request = cx.background_spawn(async {
-            use bruhs_core::agent_extensions::{directory, snapshot_at};
-            directory()
-                .and_then(|path| snapshot_at(&path))
-                .map(|report| report.limits)
-                .map_err(|error| error.to_string())
-        });
-        cx.spawn(async move |this, cx| {
-            let result = request.await;
-            let _ = this.update(cx, |this, cx| {
-                this.recorded.finish(result);
-                cx.notify();
-            });
-        })
-        .detach();
-    }
-
-    fn recorded_windows(&self) -> Div {
-        let empty = self.recorded.data.as_ref().is_some_and(Vec::is_empty);
-        card_surface()
-            .w_full()
-            .flex()
-            .flex_col()
-            .gap_2()
-            .children(self.recorded.error.clone().map(muted))
-            .when(empty, |el| {
-                el.child(muted("No recorded subscription windows."))
-            })
-            .children(self.recorded.data.iter().flatten().map(|window| {
-                let observed = chrono::DateTime::from_timestamp(window.observed_at, 0)
-                    .map(|date| {
-                        date.with_timezone(&chrono::Local)
-                            .format("%b %-d, %H:%M")
-                            .to_string()
-                    })
-                    .unwrap_or_default();
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap_1p5()
-                    .child(
-                        div()
-                            .flex()
-                            .flex_wrap()
-                            .items_center()
-                            .gap_1p5()
-                            .child(info_pill(window.provider.clone()))
-                            .child(title(window.name.clone()))
-                            .child(meta_pill(format!(
-                                "{:.0}% left",
-                                (100. - window.used_percent).clamp(0., 100.)
-                            ))),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .flex_wrap()
-                            .items_center()
-                            .gap_1p5()
-                            .child(meta_pill(window.account.clone()))
-                            .child(muted(format!("Observed {observed}"))),
-                    )
-            }))
+        content
     }
 
     fn render_pool(
