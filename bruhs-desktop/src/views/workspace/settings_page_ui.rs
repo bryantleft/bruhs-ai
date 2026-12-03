@@ -2193,16 +2193,20 @@ impl Workspace {
             mode_select,
         );
 
-        let placement = self.new_thread_placement_row(cx);
-        let mut defaults = vec![self.settings_row(
-            "desktop-settings-row-access-mode",
-            "Access mode",
-            "Default file and command permissions.",
-            settings_ui::control_column(mode_control),
-        )];
+        let mut defaults = vec![self.defaults_scope_row(cx), self.new_thread_model_row(cx)];
         if !scoped {
-            defaults.insert(0, self.fallback_row(cx));
+            defaults.push(self.fallback_row(cx));
         }
+        defaults.extend([
+            self.new_thread_placement_row(cx),
+            self.response_stream_row(cx),
+            self.settings_row(
+                "desktop-settings-row-access-mode",
+                "Access mode",
+                "Default file and command permissions.",
+                settings_ui::control_column(mode_control),
+            ),
+        ]);
         let messages = vec![
             self.settings_row(
                 "desktop-settings-row-thread-access",
@@ -2264,49 +2268,7 @@ impl Workspace {
             .flex()
             .flex_col()
             .gap(px(24.0))
-            .child(self.settings_card(
-                "New projects",
-                "",
-                vec![
-                        self.settings_row(
-                            "desktop-settings-row-project-start-folder",
-                            "Add project starts in",
-                            "Default folder for Add project.",
-                            settings_ui::control_column(
-                                Input::new(&self.project_start_folder_input)
-                                    .aria_label("Add project starts in")
-                                    .into_any_element(),
-                            ),
-                        ),
-                        self.settings_row(
-                            "desktop-settings-row-clone-host-folders",
-                            "Clone into host folders",
-                            "Group clones by host and owner.",
-                            settings_ui::switch(
-                                "settings-clone-host-folders",
-                                self.clone_host_folders,
-                                false,
-                                "Clone into host folders",
-                                cx,
-                                |this, _, cx| {
-                                    this.clone_host_folders = !this.clone_host_folders;
-                                    this.persist_and_notify(cx);
-                                },
-                            ),
-                        ),
-                    ],
-            ))
-            .child(self.settings_card(
-                "New threads",
-                "",
-                vec![
-                    self.defaults_scope_row(cx),
-                    self.new_thread_model_row(cx),
-                    placement,
-                    self.response_stream_row(cx),
-                ],
-            ))
-            .child(self.settings_card("New thread defaults", "", defaults))
+            .child(self.settings_card("Thread defaults", "", defaults))
             .child(self.settings_card("Thread lifecycle", "", self.render_settlement_rows(cx)))
             .child(self.render_snooze_settings(cx))
             .child(self.render_quota_settings(cx))

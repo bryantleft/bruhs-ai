@@ -743,11 +743,40 @@ impl Workspace {
                 ),
             );
         }
+        let new_projects = vec![
+            self.settings_row(
+                "desktop-settings-row-project-start-folder",
+                "Add project starts in",
+                "Default folder for Add project.",
+                settings_ui::control_column(
+                    Input::new(&self.project_start_folder_input)
+                        .aria_label("Add project starts in")
+                        .into_any_element(),
+                ),
+            ),
+            self.settings_row(
+                "desktop-settings-row-clone-host-folders",
+                "Clone into host folders",
+                "Group clones by host and owner.",
+                settings_ui::switch(
+                    "settings-clone-host-folders",
+                    self.clone_host_folders,
+                    false,
+                    "Clone into host folders",
+                    cx,
+                    |this, _, cx| {
+                        this.clone_host_folders = !this.clone_host_folders;
+                        this.persist_and_notify(cx);
+                    },
+                ),
+            ),
+        ];
         div()
             .flex()
             .flex_col()
             .gap(px(24.0))
             .child(self.settings_card("Project overview", "", overview))
+            .child(self.settings_card("New projects", "", new_projects))
             .children(self.linked_checkout_cards(cx))
             .child(self.settings_card(
                 "New threads",

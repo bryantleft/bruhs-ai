@@ -3609,6 +3609,26 @@ async fn model_options_stay_with_project_fallback_and_restored_thread(
 }
 
 #[gpui::test]
+fn new_project_settings_search_opens_projects(cx: &mut gpui::TestAppContext) {
+    use super::super::SettingsSection;
+
+    let (workspace, cx, _, _) = thread_menu_workspace(cx);
+    workspace.update_in(cx, |ws, w, cx| {
+        ws.open_settings(&OpenSettings, w, cx);
+        ws.set_settings_section(SettingsSection::Threads, cx);
+        ws.settings_search.update(cx, |field, cx| {
+            field.set_value("Clone into host folders", w, cx)
+        });
+        ws.refresh_settings_search(cx);
+        ws.open_settings_hit(0, w, cx);
+        assert_eq!(ws.settings_section, SettingsSection::Projects);
+    });
+    cx.run_until_parked();
+    assert_rendered_bounds(cx, "desktop-settings-row-project-start-folder");
+    assert_rendered_bounds(cx, "desktop-settings-row-clone-host-folders");
+}
+
+#[gpui::test]
 fn notifications_open_from_settings_search(cx: &mut gpui::TestAppContext) {
     let (workspace, cx, _, _) = thread_menu_workspace(cx);
     workspace.update_in(cx, |ws, w, cx| {
