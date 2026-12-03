@@ -39,7 +39,7 @@ describe("index.html", () => {
     const screenshots = [...html.matchAll(/<img\s[^>]*src="\/shots\/[^"]+"[^>]*>/g)];
     assert.equal(screenshots.length, 1);
     assert.match(screenshots[0]?.[0] ?? "", /fetchpriority="high"/);
-    assert.match(html, /href="\/shots\/hero-2880\.webp"/);
+    assert.doesNotMatch(html, /href="\/shots\/hero-2880\.webp"/);
     assert.doesNotMatch(html, /role="tablist"|data-tour-toggle/);
   });
 });
