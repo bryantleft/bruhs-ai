@@ -96,10 +96,21 @@ pub struct WindowsWindowState {
     pub mouse_position: Cell<Point<Pixels>>,
 }
 
+struct OwnedIcon {
+    handle: HICON,
+}
+
+impl Drop for OwnedIcon {
+    fn drop(&mut self) {
+        let _ = unsafe { DestroyIcon(self.handle) };
+    }
+}
+
 pub(crate) struct WindowsWindowInner {
     hwnd: HWND,
     pub(crate) destroying: Arc<AtomicBool>,
     pub(crate) dialog_owner: Rc<crate::dialog::DialogOwner>,
+    shell_icons: RefCell<Vec<(i32, OwnedIcon)>>,
     drop_target_helper: IDropTargetHelper,
     pub(crate) state: WindowsWindowState,
     system_settings: WindowsSystemSettings,
@@ -290,6 +301,7 @@ impl WindowsWindowInner {
 
         Ok(Rc::new(Self {
             hwnd,
+            shell_icons: RefCell::default(),
             destroying: Arc::new(AtomicBool::new(false)),
             dialog_owner: crate::dialog::DialogOwner::new(hwnd),
             drop_target_helper: context.drop_target_helper.clone(),
@@ -306,6 +318,38 @@ impl WindowsWindowInner {
             system_settings: WindowsSystemSettings::new(),
             parent_hwnd: context.parent_hwnd,
         }))
+    }
+
+    /// The shell can request an icon for a different monitor than the window.
+    pub(crate) fn shell_icon(&self, hwnd: HWND, kind: WPARAM, dpi: LPARAM) -> Option<isize> {
+        let metric = match u32::try_from(kind.0).ok()? {
+            ICON_BIG => SM_CXICON,
+            ICON_SMALL | ICON_SMALL2 => SM_CXSMICON,
+            _ => return None,
+        };
+        let dpi = if dpi.0 == 0 {
+            unsafe { GetDpiForWindow(hwnd) }
+        } else {
+            u32::try_from(dpi.0).ok()?
+        };
+        let side = unsafe { GetSystemMetricsForDpi(metric, dpi) }.clamp(1, 256);
+        let mut icons = self.shell_icons.borrow_mut();
+        if let Some((_, icon)) = icons.iter().find(|(size, _)| *size == side) {
+            return Some(icon.handle.0 as isize);
+        }
+        let handle = unsafe {
+            LoadImageW(
+                Some(get_module_handle().into()),
+                PCWSTR(1 as _),
+                IMAGE_ICON,
+                side,
+                side,
+                IMAGE_FLAGS(0),
+            )
+        }
+        .ok()?;
+        icons.push((side, OwnedIcon { handle: HICON(handle.0) }));
+        Some(handle.0 as isize)
     }
 
     fn toggle_fullscreen(self: &Rc<Self>) {

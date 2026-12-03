@@ -1706,9 +1706,9 @@ fn load_icon() -> Result<HICON> {
             Some(module.into()),
             windows::core::PCWSTR(1 as _),
             IMAGE_ICON,
-            0,
-            0,
-            LR_DEFAULTSIZE | LR_SHARED,
+            256,
+            256,
+            LR_SHARED,
         )
         .context("unable to load icon file")?
     };

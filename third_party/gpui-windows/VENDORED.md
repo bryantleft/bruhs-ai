@@ -13,6 +13,9 @@ Dropping a window clears its activation callback before native destruction is
 queued. An already queued activation notification then observes no callback
 instead of updating a logical window GPUI has removed. Native destruction also marks the window as closing before its callbacks run, and the dispatcher retires its hidden HWND before teardown so background tasks cannot post a wake to a destroyed window.
 
+The window class carries a large fallback icon. For DPI-specific shell requests,
+each window loads and retains the matching icon size from executable resource 1.
+
 The manifest expands the upstream workspace dependency declarations, pins its
 internal crates to the same revision, and keeps this vendor outside the app
 workspace. No other renderer behavior is changed. Windows is not built on
