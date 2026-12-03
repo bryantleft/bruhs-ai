@@ -1,5 +1,7 @@
 // bruhs-desktop — native desktop client using GPUI and the bruhs-ui toolkit.
 
+#![cfg_attr(all(windows, not(test)), windows_subsystem = "windows")]
+
 mod app_state;
 mod assets;
 mod clock_format;

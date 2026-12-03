@@ -6,10 +6,7 @@ use std::{collections::BTreeMap, process::Stdio, sync::Mutex};
 
 use bruhs_models::agent::AgentProvider;
 use serde_json::{json, Value};
-use tokio::{
-    io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
-    process::Command,
-};
+use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 
 // Product policy: reserve the last 20% of reported plan windows for the user's
 // own chats. Quota metadata has a 64 KiB frame budget, sufficient for dozens of
@@ -130,7 +127,7 @@ pub(crate) async fn read_codex_limits() -> std::io::Result<Value> {
 pub(crate) async fn read_codex_quota(
     with_identity: bool,
 ) -> std::io::Result<(Value, Option<String>)> {
-    let mut command = Command::new("codex");
+    let mut command = crate::process::background_tokio_command("codex");
     crate::agent::providers::disable_codex_analytics(&mut command);
     command
         .args([

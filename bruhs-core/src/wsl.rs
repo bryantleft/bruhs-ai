@@ -213,7 +213,7 @@ impl WslManager {
 
 #[cfg(target_os = "windows")]
 async fn probe_windows_wsl() -> Result<Vec<WslDistro>, String> {
-    let out = tokio::process::Command::new("wsl.exe")
+    let out = crate::process::background_tokio_command("wsl.exe")
         .args(["--list", "--verbose"])
         .output()
         .await
@@ -226,7 +226,7 @@ async fn probe_windows_wsl() -> Result<Vec<WslDistro>, String> {
 
 #[cfg(target_os = "windows")]
 async fn run_wsl_command(args: &[&str]) -> WslResult<()> {
-    let out = tokio::process::Command::new("wsl.exe")
+    let out = crate::process::background_tokio_command("wsl.exe")
         .args(args)
         .output()
         .await

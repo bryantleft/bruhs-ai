@@ -5,7 +5,6 @@ use std::process::Stdio;
 use std::time::Duration;
 
 use serde::Deserialize;
-use tokio::process::Command;
 
 const GH_FIELDS: &str = "number,title,url,state,isDraft";
 const GH_TIMEOUT: Duration = Duration::from_secs(8);
@@ -121,7 +120,7 @@ async fn gh(cwd: &Path, args: &[&str]) -> Result<String, String> {
     // Colored JSON is not JSON. NO_COLOR loses to CLICOLOR_FORCE and FORCE_COLOR.
     // Apply safe GIT_CONFIG_COUNT overrides so `gh`'s internal `git` subprocesses
     // cannot execute untrusted repo fsmonitor/hooks/pager/external-diff/ext-protocol.
-    let mut command = Command::new("gh");
+    let mut command = crate::process::background_tokio_command("gh");
     crate::git::apply_safe_git_subprocess_env(&mut command);
     let output = command
         .args(args)

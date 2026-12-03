@@ -63,6 +63,22 @@ jobs:
           $uninstall = Start-Process $uninstaller -ArgumentList '/S', "_?=$root" -Wait -PassThru
           if ($uninstall.ExitCode -ne 0 -or (Test-Path $root) -or (Test-Path $shortcut) -or (Test-Path $registration)) { throw 'Setup left an installed application behind' }
       - run: cargo build --release --locked -p bruhs-desktop -p bruhs-server -p bruhs-capture
+      - name: Verify the Windows GUI launcher
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $desktop = 'target/release/bruhs-desktop.exe'
+          $bytes = [IO.File]::ReadAllBytes((Resolve-Path $desktop))
+          $pe = [BitConverter]::ToInt32($bytes, 0x3c)
+          # PE signature (4 bytes), COFF header (20 bytes), Subsystem field (offset 68).
+          if ([BitConverter]::ToUInt16($bytes, ($pe + 92)) -ne 2) {
+            throw 'Bruhs desktop must use the Windows GUI subsystem'
+          }
+          $output = Join-Path $env:RUNNER_TEMP 'bruhs-version.txt'
+          $cli = Start-Process $desktop -ArgumentList '--version' -RedirectStandardOutput $output -Wait -PassThru
+          if ($cli.ExitCode -ne 0 -or (Get-Content $output -Raw).Trim() -ne "bruhs $env:BRUHS_RELEASE_VERSION") {
+            throw 'Bruhs desktop version command failed'
+          }
       - name: Stage binaries and record build identity
         shell: bash
         run: |

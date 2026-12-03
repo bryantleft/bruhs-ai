@@ -33,6 +33,7 @@ mod net;
 pub mod paste_files;
 pub mod pith;
 pub mod preview;
+pub mod process;
 pub mod prompt_suggestion;
 pub(crate) mod pty;
 pub mod pulls;

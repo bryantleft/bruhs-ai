@@ -240,7 +240,7 @@ impl<'a> GitCommand<'a> {
             Vec::new()
         };
 
-        let mut command = Command::new("git");
+        let mut command = crate::process::background_tokio_command("git");
         command
             .arg("--no-pager")
             .args(["-c", "core.fsmonitor=false"])
@@ -423,7 +423,7 @@ pub(crate) async fn repo_local_neutralizers(dir: &Path, include_transport: bool)
     if !crate::workspace_trust::repo_config_may_need_neutralizers(dir, include_transport) {
         return Vec::new();
     }
-    let mut command = Command::new("git");
+    let mut command = crate::process::background_tokio_command("git");
     strip_git_env(&mut command);
     command
         .current_dir(dir)

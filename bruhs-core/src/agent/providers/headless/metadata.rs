@@ -2,10 +2,7 @@
 use super::AgentProvider;
 use serde_json::Value;
 use std::process::Stdio;
-use tokio::{
-    io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
-    process::Command,
-};
+use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 
 const MAX_METADATA_BYTES: u64 = 8 * 1024 * 1024;
 
@@ -38,7 +35,7 @@ async fn read(request: Request) -> Option<(Value, ClaudeAccount)> {
 
     let cwd = tempfile::tempdir().ok()?;
     let cli = crate::updates::find_on_path(provider.as_str(), std::env::var_os("PATH").as_ref())?;
-    let mut cmd = Command::new(cli);
+    let mut cmd = crate::process::background_tokio_command(cli);
     cmd.current_dir(cwd.path())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())

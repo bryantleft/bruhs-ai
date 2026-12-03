@@ -159,7 +159,7 @@ const WINDOWS_TOAST_SCRIPT: &str = concat!(
 
 fn windows_notification_command(title: &str, body: &str) -> std::process::Command {
     let clean = |value: &str| value.replace('\0', "");
-    let mut command = std::process::Command::new("powershell.exe");
+    let mut command = crate::process::background_command("powershell.exe");
     command
         .args([
             "-NoProfile",
@@ -171,12 +171,6 @@ fn windows_notification_command(title: &str, body: &str) -> std::process::Comman
         ])
         .env(WINDOWS_TOAST_TITLE_ENV, clean(title))
         .env(WINDOWS_TOAST_BODY_ENV, clean(body));
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt as _;
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        command.creation_flags(CREATE_NO_WINDOW);
-    }
     command
 }
 

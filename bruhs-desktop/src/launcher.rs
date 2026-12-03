@@ -20,19 +20,32 @@ pub fn version() -> &'static str {
     }
 }
 
+fn attach_cli_console() {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::System::Console::{AttachConsole, ATTACH_PARENT_PROCESS};
+        // SAFETY: The documented parent-process constant needs no process handle.
+        // If there is no parent console, redirected I/O still works.
+        unsafe { AttachConsole(ATTACH_PARENT_PROCESS) };
+    }
+}
+
 pub fn cli() -> Option<i32> {
     let mut args = std::env::args_os();
     let invoked = args.next()?;
     match args.next().as_deref() {
         Some(arg) if arg == OsStr::new("--version") || arg == OsStr::new("-V") => {
+            attach_cli_console();
             println!("bruhs {}", version());
             Some(0)
         }
         Some(arg) if arg == OsStr::new("--help") || arg == OsStr::new("-h") => {
+            attach_cli_console();
             println!("bruhs [--version | service <install|uninstall|status>]\n\nOpen the desktop workspace, or manage the bundled background service.");
             Some(0)
         }
         Some(arg) if arg == OsStr::new("service") => {
+            attach_cli_console();
             let result = std::env::current_exe().and_then(|exe| {
                 let host =
                     exe.with_file_name(format!("bruhs-server{}", std::env::consts::EXE_SUFFIX));

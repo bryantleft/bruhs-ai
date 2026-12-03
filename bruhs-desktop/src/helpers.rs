@@ -17,10 +17,11 @@
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Stdio};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
+use bruhs_core::process::background_command;
 use gpui::App;
 
 /// One bundled helper.
@@ -158,7 +159,7 @@ pub fn update_bundled_service() -> Result<(), String> {
     if !binary.is_file() {
         return Err(SERVICE_INSTALL_HINT.into());
     }
-    let output = Command::new(binary)
+    let output = background_command(binary)
         .args(["service", "install"])
         .env("BRUHS_WEB_DIST", resources.join("web"))
         .stdin(Stdio::null())
@@ -189,7 +190,7 @@ fn log_file(name: &str) -> Stdio {
 }
 
 fn spawn(binary: &Path, resources: &Path, helper: &Helper) -> std::io::Result<Child> {
-    let mut command = Command::new(binary);
+    let mut command = background_command(binary);
     command
         .env("BRUHS_EXIT_WITH_PARENT", "1")
         .stdin(Stdio::null())

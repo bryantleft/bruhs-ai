@@ -293,7 +293,7 @@ async fn bounded(check: impl std::future::Future<Output = io::Result<Status>>) -
 }
 
 fn process_command(program: &Path, cwd: &Path) -> Command {
-    let mut cmd = Command::new(program);
+    let mut cmd = crate::process::background_tokio_command(program);
     cmd.current_dir(cwd)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())

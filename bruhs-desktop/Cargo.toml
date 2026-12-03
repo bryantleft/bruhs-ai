@@ -90,6 +90,7 @@ raw-window-handle = "0.6"
 [target.'cfg(target_os = "windows")'.dependencies]
 # WebView2 attaches its owned child HWND to the GPUI Win32 window.
 wry = { version = "0.57", default-features = false }
+windows-sys = { version = "0.61", features = ["Win32_System_Console"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # The shared platform dependency enables fonts only. Both window backends are
