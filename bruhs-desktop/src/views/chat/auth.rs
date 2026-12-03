@@ -809,7 +809,11 @@ impl ChatView {
                                 |el| {
                                     el.child(setup_button(
                                         "desktop-cli-open-terminal",
-                                        "Open Terminal",
+                                        if step == CliSetupStep::Install {
+                                            "Install"
+                                        } else {
+                                            "Open Terminal"
+                                        },
                                         WebButtonVariant::Primary,
                                         false,
                                         cx,

@@ -28,6 +28,9 @@ pub struct AuthStatus {
     pub cli_missing: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub terminal_setup: Option<String>,
+    /// Installer command for the host that runs the provider.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub install_command: Option<String>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub setup_complete: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -72,7 +75,7 @@ impl CliSetup {
             AgentProvider::Codex => ("codex login", "https://learn.chatgpt.com/docs/codex/cli"),
             AgentProvider::Cursor => ("cursor-agent login", "https://cursor.com/docs/cli/overview"),
             AgentProvider::Antigravity => {
-                ("agy", "https://antigravity.google/download#antigravity-cli")
+                ("agy", "https://antigravity.google/docs/cli-getting-started")
             }
             AgentProvider::Grok => ("grok login", "https://docs.x.ai/build/overview"),
             AgentProvider::OpenCode => (
@@ -158,18 +161,7 @@ impl CliSetupStep {
 
     pub fn command(self, setup: CliSetup) -> Option<String> {
         match self {
-            Self::Install => match setup.provider {
-                AgentProvider::Cursor => {
-                    Some("curl -fsSL https://cursor.com/install | bash".into())
-                }
-                AgentProvider::Antigravity => {
-                    Some("curl -fsSL https://antigravity.google/cli/install.sh | bash".into())
-                }
-                AgentProvider::Grok => Some("npm install -g @xai-official/grok".into()),
-                AgentProvider::OpenCode => Some("npm install -g opencode-ai".into()),
-                provider => crate::updates::npm_package(provider)
-                    .map(|package| format!("npm install -g {package}")),
-            },
+            Self::Install => install_command(setup.provider, cfg!(windows)),
             Self::TerminalSetup if setup.provider != AgentProvider::Acp => {
                 Some(setup.login_command.into())
             }
@@ -177,6 +169,37 @@ impl CliSetupStep {
             _ => None,
         }
     }
+
+    pub fn command_for_status(self, setup: CliSetup, status: &AuthStatus) -> Option<String> {
+        match self {
+            Self::Install => status
+                .install_command
+                .clone()
+                .or_else(|| self.command(setup)),
+            Self::TerminalSetup => status.terminal_setup.clone(),
+            _ => self.command(setup),
+        }
+    }
+}
+
+fn install_command(provider: AgentProvider, windows: bool) -> Option<String> {
+    let url = match (provider, windows) {
+        (AgentProvider::Cursor, true) => "https://cursor.com/install?win32=true",
+        (AgentProvider::Cursor, false) => "https://cursor.com/install",
+        (AgentProvider::Antigravity, true) => "https://antigravity.google/cli/install.ps1",
+        (AgentProvider::Antigravity, false) => "https://antigravity.google/cli/install.sh",
+        (AgentProvider::Grok, _) => return Some("npm install -g @xai-official/grok".into()),
+        (AgentProvider::OpenCode, _) => return Some("npm install -g opencode-ai".into()),
+        (provider, _) => {
+            return crate::updates::npm_package(provider)
+                .map(|package| format!("npm install -g {package}"));
+        }
+    };
+    Some(if windows {
+        format!(r#"powershell.exe -NoProfile -Command "irm '{url}' | iex""#)
+    } else {
+        format!("curl -fsSL {url} | bash")
+    })
 }
 
 /// Another enabled, ready runtime the user can switch to directly from the setup banner.
@@ -328,6 +351,47 @@ mod tests {
             AgentProvider::Claude.label(),
         );
         assert_eq!(alt.button_label(), "Use Claude Code");
+    }
+
+    #[test]
+    fn setup_displays_the_installer_from_the_provider_host() {
+        let setup = CliSetup::for_provider(AgentProvider::Antigravity).unwrap();
+        let status: AuthStatus = serde_json::from_value(serde_json::json!({
+            "cli_missing": true,
+            "install_command": "host installer"
+        }))
+        .unwrap();
+        let step = CliSetupStep::for_status(setup, &status, false).unwrap();
+        assert_eq!(step, CliSetupStep::Install);
+        assert_eq!(
+            step.command_for_status(setup, &status).as_deref(),
+            Some("host installer")
+        );
+    }
+
+    #[test]
+    fn cursor_and_antigravity_have_prefillable_installers() {
+        for (provider, unix_url, windows_url) in [
+            (
+                AgentProvider::Cursor,
+                "https://cursor.com/install",
+                "https://cursor.com/install?win32=true",
+            ),
+            (
+                AgentProvider::Antigravity,
+                "https://antigravity.google/cli/install.sh",
+                "https://antigravity.google/cli/install.ps1",
+            ),
+        ] {
+            assert_eq!(
+                install_command(provider, false).unwrap(),
+                format!("curl -fsSL {unix_url} | bash")
+            );
+            assert_eq!(
+                install_command(provider, true).unwrap(),
+                format!(r#"powershell.exe -NoProfile -Command "irm '{windows_url}' | iex""#)
+            );
+        }
     }
 
     #[test]

@@ -64,15 +64,10 @@ fn SetupPanel(
     auth: CliAuthSignals,
 ) -> impl IntoView {
     let terminal_sign_in = step == CliSetupStep::TerminalSetup;
-    let command = if terminal_sign_in {
-        status.with_untracked(|auth| {
-            auth.status
-                .as_ref()
-                .and_then(|status| status.terminal_setup.clone())
-        })
-    } else {
-        step.command(setup)
-    };
+    let command = status.with_untracked(|auth| match &auth.status {
+        Some(status) => step.command_for_status(setup, status),
+        None => step.command(setup),
+    });
     let signing_in = step == CliSetupStep::SigningIn;
     let checking = move || status.with(CliAuth::checking);
     let alternative = Memo::new(move |_| {
@@ -215,7 +210,13 @@ fn OpenSetupTerminal(setup: CliSetup, sign_in: bool) -> impl IntoView {
             size=ButtonSize::Small
             disabled=opening
             on_click=Callback::new(launch)
-        >{move || if opening.get() { "Opening terminal…" } else { "Open Terminal" }}</Button>
+        >{move || if opening.get() {
+            "Opening terminal…"
+        } else if sign_in {
+            "Open Terminal"
+        } else {
+            "Install"
+        }}</Button>
         {move || failed.get().then(|| view! {
             <span role="status" class="basis-full text-label-sm text-durian-200">
                 "Couldn’t open Terminal. Copy the command to run it manually."

@@ -251,8 +251,7 @@ pub async fn external_setup_status(
         },
         Status::NotInstalled => AuthStatus {
             cli_missing: true,
-            installer_guide_only: cfg!(windows)
-                && matches!(provider, AgentProvider::Cursor | AgentProvider::Antigravity),
+            install_command: setup_terminal_command(provider, false),
             ..AuthStatus::default()
         },
         status => AuthStatus::unknown(status.label()),
@@ -262,12 +261,6 @@ pub async fn external_setup_status(
 /// Resolve a reviewed setup action without accepting shell text from the client.
 pub fn setup_terminal_command(provider: AgentProvider, sign_in: bool) -> Option<String> {
     use bruhs_models::logic::cli_login::{CliSetup, CliSetupStep};
-    if !sign_in
-        && cfg!(windows)
-        && matches!(provider, AgentProvider::Cursor | AgentProvider::Antigravity)
-    {
-        return None;
-    }
     if sign_in
         && cfg!(unix)
         && provider == AgentProvider::Grok

@@ -3910,7 +3910,8 @@ fn settings_providers_card_offers_inline_install_and_sign_in_actions(
         ws.health_result = Some(vec![
             ProviderHealth::new(AgentProvider::Claude, Status::SignedIn),
             ProviderHealth::new(AgentProvider::Codex, Status::NotInstalled),
-            ProviderHealth::new(AgentProvider::Cursor, Status::SignedOut),
+            ProviderHealth::new(AgentProvider::Cursor, Status::NotInstalled),
+            ProviderHealth::new(AgentProvider::Antigravity, Status::NotInstalled),
             ProviderHealth::new(AgentProvider::OpenCode, Status::Installed),
         ]);
         ws.sync_chat_provider_health(cx);
@@ -3941,7 +3942,13 @@ fn settings_providers_card_offers_inline_install_and_sign_in_actions(
         .debug_bounds("provider-guide-codex")
         .expect("Install guide for missing Codex");
     assert!(guide_codex.right() < install_codex.left());
-    assert!(visual.debug_bounds("provider-sign-in-cursor").is_some());
+    for (install, guide) in [
+        ("provider-install-cursor", "provider-guide-cursor"),
+        ("provider-install-antigravity", "provider-guide-antigravity"),
+    ] {
+        assert!(visual.debug_bounds(install).is_some());
+        assert!(visual.debug_bounds(guide).is_some());
+    }
     assert!(visual.debug_bounds("provider-sign-in-opencode").is_some());
 
     // Clicking Install from Settings closes Settings and opens the prefilled terminal drawer.
