@@ -145,22 +145,38 @@ fn model_picker_refresh_uses_live_catalog_order_and_preserves_highlight(cx: &mut
     chat.update_in(cx, |chat, window, cx| {
         chat.set_model("gpt-5.4", cx);
         chat.open_model_picker(window, cx);
+        let live = |id: &str, label: &str| WriterCliModel {
+            id: id.into(),
+            label: label.into(),
+            provider: AgentProvider::Codex,
+            options: Vec::new(),
+            is_legacy: false,
+        };
         let catalog = WriterCatalog {
-            models: vec![WriterCliModel {
-                id: "codex/fixture-live".into(),
-                label: "Fixture live model".into(),
-                provider: AgentProvider::Codex,
-                options: Vec::new(),
-                is_legacy: false,
-            }],
+            models: vec![
+                live("codex/fixture-live", "Fixture live model"),
+                live("codex/fixture-later", "Fixture later model"),
+            ],
         };
         chat.replace_model_catalog(std::sync::Arc::new(catalog), cx);
+        // Native rows are the CLI's listing, in its order. The current model
+        // is not listed, so it stays selectable as the custom row (as on the
+        // web), and the highlight stays on it.
         let rows = chat.model_picker_matches(cx);
         assert_eq!(
             rows.iter().map(|row| row.id.as_str()).collect::<Vec<_>>(),
-            ["codex/fixture-live", "gpt-5.4"]
+            ["codex/fixture-live", "codex/fixture-later"]
         );
-        assert_eq!(rows[chat.model_picker_index].id, chat.model_id);
+        let custom = chat.model_picker_custom_match(cx);
+        assert_eq!(custom.as_deref(), Some("gpt-5.4"));
+        assert_eq!(
+            bruhs_models::runtime_models::highlighted_id(
+                &rows,
+                custom.as_deref(),
+                chat.model_picker_index
+            ),
+            Some(chat.model_id.as_str())
+        );
     });
     cx.run_until_parked();
     let picker = cx.debug_bounds("desktop-model-picker").unwrap();
