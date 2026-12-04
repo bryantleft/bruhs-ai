@@ -22,6 +22,7 @@
 //!   - [`ordered_map`]: an insertion-ordered map (was `indexmap`).
 //!   - [`byte_buf`]: `Vec<u8>` as serde bytes (was `serde_bytes`).
 //!   - [`mime`]: outgoing mail messages (was `mail-builder`).
+//!   - [`qr`]: QR codes (was `qrcodegen`).
 
 pub mod agent;
 pub mod agent_extensions;
@@ -53,6 +54,7 @@ pub mod mobile;
 pub mod models;
 pub mod num;
 pub mod ordered_map;
+pub mod qr;
 pub mod reactive;
 pub mod remote_hosts;
 pub mod roles;

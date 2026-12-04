@@ -42,16 +42,16 @@ pub struct MobileQr {
 }
 impl MobileQr {
     pub fn encode(offer: &authority::MobilePairingOffer) -> MobileResult<Self> {
-        let code = qrcodegen::QrCode::encode_text(&offer.url, qrcodegen::QrCodeEcc::Medium)
-            .map_err(|_| {
-                MobileError::Invalid(
-                    "The pairing URL is too long for a QR code. Use a shorter HTTPS origin.".into(),
-                )
-            })?;
-        let size = usize::try_from(code.size()).map_err(|_| MobileError::Unavailable)?;
-        let modules = (0..code.size())
-            .flat_map(|y| (0..code.size()).map(move |x| (x, y)))
-            .map(|(x, y)| code.get_module(x, y))
+        use bruhs_models::qr::{QrCode, QrEcc};
+        let code = QrCode::encode_text(&offer.url, QrEcc::Medium).map_err(|_| {
+            MobileError::Invalid(
+                "The pairing URL is too long for a QR code. Use a shorter HTTPS origin.".into(),
+            )
+        })?;
+        let size = code.size();
+        let modules = (0..size)
+            .flat_map(|y| (0..size).map(move |x| (x, y)))
+            .map(|(x, y)| code.module(x, y))
             .collect();
         Ok(Self { size, modules })
     }
