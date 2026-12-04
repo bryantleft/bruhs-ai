@@ -37,8 +37,7 @@ pub(super) fn local_datetime_ms(value: &str) -> Option<i64> {
     let (year, month, day, hour, minute) = parse_iso_datetime(value)?;
     let naive = Date::new(year, month, day)?.and_hms(hour, minute, 0)?;
     Zone::local()
-        .resolve(naive)
-        .earliest()
+        .resolve_compatible(naive)
         .map(|at| at.as_millis())
 }
 

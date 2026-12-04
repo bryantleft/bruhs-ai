@@ -33,8 +33,13 @@
 //!   in standard time, and treated the exact end of a repeated hour as
 //!   repeated. bruhs-time resolves every zone the way chrono-tz resolved
 //!   named zones: earlier instant first, gaps and repeats as half-open
-//!   ranges. The app's own call sites already meant "earlier" (they match
-//!   the web's `Date` parsing, or take the minimum).
+//!   ranges. Effects at call sites: a repeated hour now picks its earlier
+//!   instant, as the web's `Date` does; the automation editors reject the
+//!   exact start of a skipped hour like the rest of it ("Skipped wall times
+//!   cannot run"); and the custom snooze picker reads wall times with
+//!   [`Zone::resolve_compatible`], the web's `Date` rule, which keeps the old
+//!   result at the exact start and now accepts the rest of the skipped hour
+//!   as the web does instead of ignoring the submit.
 //! - **After 2099.** chrono-tz stopped generating daylight-saving
 //!   transitions after 2099; bruhs-time keeps applying each zone's rule.
 //! - **`%Z` in the machine zone** prints the zone's abbreviation (`PST`)

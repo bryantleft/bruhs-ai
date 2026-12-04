@@ -198,7 +198,9 @@ impl Rules {
         } else {
             (4, v1)
         };
-        let mut transitions = Vec::with_capacity(counts.time);
+        // Counts come from the file header: grow as bytes are read rather than
+        // reserving up front, so a corrupt header cannot request a huge buffer.
+        let mut transitions = Vec::new();
         for _ in 0..counts.time {
             transitions.push(if time_size == 8 {
                 reader.i64()?
@@ -210,7 +212,7 @@ impl Rules {
             return None;
         }
         let transition_types = reader.take(counts.time)?.to_vec();
-        let mut raw_types = Vec::with_capacity(counts.types);
+        let mut raw_types = Vec::new();
         for _ in 0..counts.types {
             let offset = reader.i32()?;
             reader.u8()?;

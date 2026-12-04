@@ -75,6 +75,9 @@ mod detect {
     fn from_source(source: &Source) -> Option<Rules> {
         match source {
             Source::Variable(value) if value.is_empty() => Some(Rules::fixed(0, "UTC")),
+            Source::Variable(value) if value == "localtime" => {
+                Rules::from_tzif(&std::fs::read("/etc/localtime").ok()?)
+            }
             Source::Variable(value) => match value.strip_prefix(':') {
                 Some(path) => read_system_zone(path),
                 None => read_system_zone(value).or_else(|| Rules::from_tz_string(value.as_str())),

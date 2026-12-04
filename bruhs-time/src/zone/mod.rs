@@ -158,6 +158,27 @@ impl Zone {
             }
         }
     }
+
+    /// `local` the way a browser's `Date` reads a wall time (Temporal's
+    /// "compatible" rule): a repeated time is its earlier instant, and a
+    /// skipped one is read with the offset in effect before the jump, so
+    /// 02:30 on a day clocks go from 02:00 to 03:00 becomes 03:30 and 02:00
+    /// becomes 03:00. `None` only outside the supported range.
+    pub fn resolve_compatible(&self, local: DateTime) -> Option<Zoned> {
+        match self.resolve(local) {
+            Resolved::Single(time) | Resolved::Ambiguous(time, _) => Some(time),
+            Resolved::Gap => {
+                // Offsets stay within ±26 h and zones never jump twice in two
+                // days, so two days earlier is still before this jump.
+                let wall = local.unix_secs();
+                let before = Timestamp::from_secs(wall.checked_sub(2 * 86_400)?)?;
+                let utc = wall.checked_sub(i64::from(self.offset_at(before).seconds()))?;
+                Timestamp::from_secs(utc)?;
+                let instant = Timestamp::from_parts_unchecked(utc, local.time().nanosecond());
+                Some(instant.to_zone(self))
+            }
+        }
+    }
 }
 
 fn offset_of(seconds: i32) -> Offset {

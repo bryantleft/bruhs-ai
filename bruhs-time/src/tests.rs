@@ -550,3 +550,39 @@ fn serde_matches_the_display_forms() {
         at.date()
     );
 }
+
+#[test]
+fn resolve_compatible_reads_wall_times_like_a_browser_date() {
+    let pick = |zone: &Zone, local| zone.resolve_compatible(local).map(picked);
+    let la = zone("America/Los_Angeles");
+    // Skipped: read with the offset before the jump (`new Date(2024, 2, 10, 2, 30)`).
+    assert_eq!(
+        pick(&la, wall(2024, 3, 10, 2, 0, 0)),
+        Some((utc(2024, 3, 10, 10, 0, 0), -7 * 3600))
+    );
+    assert_eq!(
+        pick(&la, wall(2024, 3, 10, 2, 30, 0)),
+        Some((utc(2024, 3, 10, 10, 30, 0), -7 * 3600))
+    );
+    // Repeated: the earlier instant. Ordinary: the only one.
+    assert_eq!(
+        pick(&la, wall(2024, 11, 3, 1, 30, 0)),
+        Some((utc(2024, 11, 3, 8, 30, 0), -7 * 3600))
+    );
+    assert_eq!(
+        pick(&la, wall(2024, 6, 1, 9, 0, 0)),
+        Some((utc(2024, 6, 1, 16, 0, 0), -7 * 3600))
+    );
+    // A 30-minute jump (02:00 → 02:30 at +10:30).
+    let lord_howe = zone("Australia/Lord_Howe");
+    assert_eq!(
+        pick(&lord_howe, wall(2024, 10, 6, 2, 15, 0)),
+        Some((utc(2024, 10, 5, 15, 45, 0), 11 * 3600))
+    );
+    // Samoa skipped all of 2011-12-30 (−10 → +14).
+    let apia = zone("Pacific/Apia");
+    assert_eq!(
+        pick(&apia, wall(2011, 12, 30, 12, 0, 0)),
+        Some((utc(2011, 12, 30, 22, 0, 0), 14 * 3600))
+    );
+}
