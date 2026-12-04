@@ -211,9 +211,9 @@ async fn fetch(
                 format!("Go · {kind}"),
                 meter.percent,
                 duration,
-                chrono::DateTime::parse_from_rfc3339(&meter.resets_at)
+                bruhs_time::Zoned::parse_rfc3339(&meter.resets_at)
                     .map_err(|_| error())?
-                    .timestamp(),
+                    .as_secs(),
             ))
         })
         .collect::<io::Result<Vec<_>>>()?;

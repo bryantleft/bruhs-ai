@@ -245,7 +245,8 @@ async fn transient_failure_retries_without_a_new_event_and_does_not_spin() {
     let seen = calls.clone();
     let start = tokio::time::Instant::now();
     let clock = move || {
-        chrono::Utc::now().timestamp_millis() + i64::try_from(start.elapsed().as_millis()).unwrap()
+        bruhs_time::Timestamp::now().as_millis()
+            + i64::try_from(start.elapsed().as_millis()).unwrap()
     };
     let _pump = spawn_with_clock(
         state.clone(),

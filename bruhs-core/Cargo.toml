@@ -43,8 +43,8 @@ hmac = "0.12"
 sha1 = "0.10"
 sha2 = { workspace = true }
 rand = { workspace = true }
-chrono = { workspace = true }
-chrono-tz = { version = "0.10", default-features = false, features = ["std"] }
+bruhs-time = { workspace = true }
+# The machine zone's IANA name, the default for schedules.
 iana-time-zone = "0.1"
 url = "2"
 tracing = { workspace = true }

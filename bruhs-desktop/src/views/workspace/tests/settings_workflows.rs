@@ -624,14 +624,14 @@ fn scheduled_inline_fields_preserve_invalid_parts_and_edit_the_saved_minute(
         reactive::{ReactiveChange, ReactiveCommand, SourceKind},
         EpochMs,
     };
-    use chrono::{Local, TimeZone};
     let instant = |month, day, hour, minute| {
         EpochMs::new(
-            Local
-                .with_ymd_and_hms(2032, month, day, hour, minute, 0)
+            bruhs_time::DateTime::new(2032, month, day, hour, minute, 0)
+                .expect("a valid date")
+                .in_local()
                 .single()
                 .unwrap()
-                .timestamp_millis(),
+                .as_millis(),
         )
         .unwrap()
     };
@@ -732,14 +732,14 @@ fn scheduled_date_picker_steps_months_and_saves_the_local_instant(cx: &mut gpui:
         reactive::{ReactiveChange, ReactiveCommand, SourceKind},
         EpochMs,
     };
-    use chrono::{Local, TimeZone};
     let instant = |month, day, hour, minute| {
         EpochMs::new(
-            Local
-                .with_ymd_and_hms(2032, month, day, hour, minute, 0)
+            bruhs_time::DateTime::new(2032, month, day, hour, minute, 0)
+                .expect("a valid date")
+                .in_local()
                 .single()
                 .unwrap()
-                .timestamp_millis(),
+                .as_millis(),
         )
         .unwrap()
     };
@@ -802,15 +802,16 @@ fn scheduled_date_picker_can_clear_and_choose_today(cx: &mut gpui::TestAppContex
         reactive::{ReactiveChange, ReactiveCommand, SourceKind},
         EpochMs,
     };
-    use chrono::{DateTime, Local, TimeZone};
-    let instant = Local
-        .with_ymd_and_hms(2032, 1, 12, 8, 11, 0)
+    use bruhs_time::{Timestamp, Zoned};
+    let instant = bruhs_time::DateTime::new(2032, 1, 12, 8, 11, 0)
+        .expect("a valid date")
+        .in_local()
         .single()
         .unwrap();
     let (_, cx, panel) = scheduled_task_workspace(
         cx,
         SourceKind::Once {
-            due_at: EpochMs::new(instant.timestamp_millis()).unwrap(),
+            due_at: EpochMs::new(instant.as_millis()).unwrap(),
         },
     );
     cx.simulate_resize(gpui::size(px(820.), px(640.)));
@@ -837,11 +838,11 @@ fn scheduled_date_picker_can_clear_and_choose_today(cx: &mut gpui::TestAppContex
             panic!("expected a one-time schedule")
         };
         assert_eq!(
-            DateTime::from_timestamp_millis(due_at.as_millis())
+            Timestamp::from_millis(due_at.as_millis())
                 .unwrap()
-                .with_timezone(&Local)
-                .date_naive(),
-            Local::now().date_naive()
+                .to_local()
+                .date(),
+            Zoned::now().date()
         );
     });
 }

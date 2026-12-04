@@ -27,6 +27,8 @@ members = [
     "bruhs-mcp",
     "bruhs-capture",
     "bruhs-backup",
+    "bruhs-time",
+    "bruhs-sherpa",
 ]
 exclude = ["third_party/gpui-windows"]
 
@@ -46,6 +48,8 @@ rust-version = "1.98"
 bruhs-backup = { path = "bruhs-backup" }
 bruhs-core = { path = "bruhs-core" }
 bruhs-models = { path = "bruhs-models" }
+bruhs-sherpa = { path = "bruhs-sherpa" }
+bruhs-time = { path = "bruhs-time" }
 bruhs-ui = { path = "bruhs-ui" }
 
 # Async runtime and futures
@@ -61,7 +65,6 @@ async-stream = "0.3"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 uuid = { version = "1", features = ["v4"] }
-chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 pulldown-cmark = { version = "0.13.3", default-features = false }
 
 # HTTP

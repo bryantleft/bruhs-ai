@@ -1409,11 +1409,11 @@ fn reply_without_submit_newline(value: &str, cursor: usize) -> String {
 }
 
 pub(super) fn inbox_date(timestamp_ms: i64) -> String {
-    chrono::DateTime::from_timestamp_millis(timestamp_ms).map_or_else(
+    bruhs_time::Timestamp::from_millis(timestamp_ms).map_or_else(
         || "Unknown date".into(),
         |date| {
-            let date = date.with_timezone(&Local);
-            date.format(if date.date_naive() == Local::now().date_naive() {
+            let date = date.to_local();
+            date.format(if date.date() == Zoned::now().date() {
                 crate::clock_format::pattern()
             } else {
                 "%Y-%m-%d"

@@ -218,29 +218,25 @@ fn decode_wav_bytes_to_f32_mono_16k(bytes: &[u8]) -> Result<Vec<f32>, EnrollErro
 #[cfg(target_os = "macos")]
 fn load_extractor(
     model_path: &std::path::Path,
-) -> Result<sherpa_rs::speaker_id::EmbeddingExtractor, EnrollError> {
-    let model = model_path
-        .to_str()
-        .ok_or_else(|| EnrollError::Embedding("model path is not valid UTF-8".into()))?;
-    let config = sherpa_rs::speaker_id::ExtractorConfig {
-        model: model.into(),
-        ..Default::default()
-    };
-    sherpa_rs::speaker_id::EmbeddingExtractor::new(config)
-        .map_err(|e| EnrollError::Embedding(format!("{e:?}")))
+) -> Result<bruhs_sherpa::EmbeddingExtractor, EnrollError> {
+    bruhs_sherpa::EmbeddingExtractor::new(&bruhs_sherpa::ExtractorConfig::new(model_path))
+        .map_err(|e| EnrollError::Embedding(e.to_string()))
 }
 
 /// Extract an L2-normalized speaker embedding from f32 mono 16kHz samples.
 #[cfg(target_os = "macos")]
 fn compute_embedding(
-    extractor: &mut sherpa_rs::speaker_id::EmbeddingExtractor,
+    extractor: &mut bruhs_sherpa::EmbeddingExtractor,
     samples: Vec<f32>,
 ) -> Result<Vec<f32>, EnrollError> {
     let raw = extractor
-        .compute_speaker_embedding(samples, TARGET_SAMPLE_RATE)
-        .map_err(|e| EnrollError::Embedding(format!("{e:?}")))?;
+        .embed(&samples, TARGET_SAMPLE_RATE)
+        .map_err(|e| EnrollError::Embedding(e.to_string()))?;
     Ok(crate::subdiarize::l2_normalize(&raw))
 }
+
+#[cfg(all(test, target_os = "macos"))]
+mod speaker_parity;
 
 #[cfg(test)]
 mod tests {

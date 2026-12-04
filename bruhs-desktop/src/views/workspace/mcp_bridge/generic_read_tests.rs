@@ -11,7 +11,7 @@ use bruhs_models::{
     InboxConversation, InboxMessage, InboxParticipant, InboxSource, KnowledgeDocument,
     WorkItemPlanning,
 };
-use chrono::{Duration, NaiveDate};
+use bruhs_time::{Date, Span};
 use gpui::TestAppContext;
 use serde_json::Value;
 
@@ -51,9 +51,9 @@ fn document(index: usize, unicode: bool, records: usize) -> KnowledgeDocument {
 }
 
 fn populate(workspace: &mut Workspace, records: usize) {
-    let date = NaiveDate::from_ymd_opt(2026, 11, 10)
+    let date = Date::new(2026, 11, 10)
         .expect("fixture date")
-        .and_hms_opt(9, 0, 0)
+        .and_hms(9, 0, 0)
         .expect("fixture time");
     for index in 0..records {
         let now = i64::try_from(index).expect("fixture index fits timestamp");
@@ -77,8 +77,8 @@ fn populate(workspace: &mut Workspace, records: usize) {
         workspace.calendar_events.push(DesktopCalendarEvent {
             id: id.clone(),
             title: format!("Event {index}"),
-            start_at: date + Duration::minutes(now),
-            end_at: date + Duration::minutes(now + 30),
+            start_at: date + Span::minutes(now),
+            end_at: date + Span::minutes(now + 30),
             all_day: false,
             color: Some("pandan".into()),
             notes: Some(body.clone()),

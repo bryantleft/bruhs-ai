@@ -3,7 +3,8 @@
 //! After the me/them split in `diarize.rs`, this module refines the "them"
 //! segments into numbered sub-speakers (them_1, them_2, ...) using:
 //!
-//! 1. sherpa-rs's 3D-Speaker model to extract a per-segment embedding.
+//! 1. sherpa-onnx's 3D-Speaker model (via `bruhs-sherpa`) to extract a
+//!    per-segment embedding.
 //! 2. L2-normalized embeddings so cosine similarity == dot product.
 //! 3. Simple k-means (Lloyd's, 10 restarts, seed 42) with cosine distance.
 //! 4. Silhouette score to auto-select k from 1..=max_speakers.
@@ -87,16 +88,10 @@ pub fn assign_subspeakers(
     // 2. Load sys.wav as 16-bit mono PCM, convert to f32, resample to 16 kHz.
     let mono_16k = load_wav_mono_16k(sys_wav_path)?;
 
-    // 3. Initialise sherpa-rs embedding extractor.
-    let model_str = speaker_model_path
-        .to_str()
-        .ok_or_else(|| SubdiarizeError::Sherpa("model path is not valid UTF-8".into()))?;
-    let config = sherpa_rs::speaker_id::ExtractorConfig {
-        model: model_str.into(),
-        ..Default::default()
-    };
-    let mut extractor = sherpa_rs::speaker_id::EmbeddingExtractor::new(config)
-        .map_err(|e| SubdiarizeError::Sherpa(format!("{e:?}")))?;
+    // 3. Load the speaker-embedding model.
+    let config = bruhs_sherpa::ExtractorConfig::new(speaker_model_path);
+    let mut extractor = bruhs_sherpa::EmbeddingExtractor::new(&config)
+        .map_err(|e| SubdiarizeError::Sherpa(e.to_string()))?;
 
     // 4. Per-segment: slice samples → embed → L2-normalize.
     let mut embeddings: Vec<Vec<f32>> = Vec::with_capacity(them_indices.len());
@@ -116,8 +111,8 @@ pub fn assign_subspeakers(
 
         let chunk = slice_samples(&mono_16k, start_ms, end_ms, TARGET_SAMPLE_RATE);
         let raw = extractor
-            .compute_speaker_embedding(chunk, TARGET_SAMPLE_RATE)
-            .map_err(|e| SubdiarizeError::Sherpa(format!("{e:?}")))?;
+            .embed(&chunk, TARGET_SAMPLE_RATE)
+            .map_err(|e| SubdiarizeError::Sherpa(e.to_string()))?;
         embeddings.push(l2_normalize(&raw));
     }
 

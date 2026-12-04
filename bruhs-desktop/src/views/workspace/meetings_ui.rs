@@ -1734,7 +1734,7 @@ impl Workspace {
                     "Calendar event"
                 },
                 event.notes.clone().unwrap_or_default(),
-                event.start_at.and_utc().timestamp_millis(),
+                event.start_at.assume_utc().as_millis(),
             )
         }));
         documents.extend(self.scheduling_preferences.links.iter().map(|link| {

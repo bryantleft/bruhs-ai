@@ -4,7 +4,7 @@ use super::{
     report::{account_call, accounts, client, codex_headers, management_response},
     Hub,
 };
-use chrono::{DateTime, Utc};
+use bruhs_time::Timestamp;
 use reqwest::Client;
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -23,7 +23,7 @@ pub struct ResetCredits {
 }
 #[derive(Clone)]
 pub struct ResetCredit {
-    pub expires_at: DateTime<Utc>,
+    pub expires_at: Timestamp,
     id: String,
     account: String,
     identity: String,
@@ -72,7 +72,7 @@ pub(super) async fn available(
     }
     let bank: Bank = serde_json::from_value(data)
         .map_err(|_| io::Error::other("The provider returned an invalid credit list."))?;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let mut eligible = BTreeMap::new();
     for entry in bank.credits {
         if entry.status != "available"
@@ -81,11 +81,11 @@ pub(super) async fn available(
         {
             continue;
         }
-        if let Ok(expiry) = entry.expires_at.parse::<DateTime<Utc>>() {
+        if let Ok(expiry) = entry.expires_at.parse::<Timestamp>() {
             if expiry > now {
                 eligible
                     .entry(entry.id)
-                    .and_modify(|old: &mut DateTime<Utc>| *old = (*old).min(expiry))
+                    .and_modify(|old: &mut Timestamp| *old = (*old).min(expiry))
                     .or_insert(expiry);
             }
         }

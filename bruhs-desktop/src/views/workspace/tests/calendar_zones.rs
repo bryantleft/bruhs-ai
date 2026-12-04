@@ -15,28 +15,29 @@ use super::launch::{init, launch, quit, saved};
 use super::*;
 use crate::views::meetings_hub::local_offset_minutes_east;
 use crate::views::workspace::persisted_calendar_event;
-use chrono::{Local, TimeZone};
+use bruhs_time::Zone;
 
 const ZONE_CHILD: &str = "BRUHS_CALENDAR_ZONE_TEST_CHILD";
 const HOUR_MS: i64 = 3_600_000;
 
-fn local_ms(date: NaiveDate, hour: u32) -> i64 {
-    Local
-        .from_local_datetime(&date.and_hms_opt(hour, 0, 0).expect("a time"))
+fn local_ms(date: Date, hour: u32) -> i64 {
+    Zone::local()
+        .resolve(date.and_hms(hour, 0, 0).expect("a time"))
         .single()
         .expect("an unambiguous local time")
-        .timestamp_millis()
+        .as_millis()
 }
 
 fn utc_ms(year: i32, month: u32, day: u32, hour: u32) -> i64 {
-    chrono::Utc
-        .with_ymd_and_hms(year, month, day, hour, 0, 0)
+    bruhs_time::DateTime::new(year, month, day, hour, 0, 0)
+        .expect("a valid date")
+        .in_zone(&bruhs_time::Zone::UTC)
         .single()
         .expect("a UTC time")
-        .timestamp_millis()
+        .as_millis()
 }
 
-fn hour_row(date: NaiveDate, hour: u32) -> &'static str {
+fn hour_row(date: Date, hour: u32) -> &'static str {
     leaked_debug_selector(format!("desktop-calendar-timegrid-hour-{date}-{hour}"))
 }
 
@@ -44,7 +45,7 @@ fn show(
     workspace: &Entity<Workspace>,
     cx: &mut gpui::VisualTestContext,
     mode: DesktopCalendarMode,
-    date: NaiveDate,
+    date: Date,
 ) {
     workspace.update_in(cx, |workspace, _window, cx| {
         workspace.active_view = AppView::Calendar;
@@ -60,7 +61,7 @@ async fn dst_day(
     workspace: &Entity<Workspace>,
     cx: &mut gpui::VisualTestContext,
     zone: &str,
-    date: NaiveDate,
+    date: Date,
     la_fourteen_utc: i64,
 ) {
     let ten = local_ms(date, 10);
@@ -123,11 +124,7 @@ async fn dst_day(
             persisted_calendar_event(event, local_offset_minutes_east).start_at_ms,
         )
     });
-    assert_eq!(
-        start_at,
-        date.and_hms_opt(14, 0, 0).expect("14:00"),
-        "{zone}"
-    );
+    assert_eq!(start_at, date.and_hms(14, 0, 0).expect("14:00"), "{zone}");
     assert_eq!(
         saved_ms,
         Some(local_ms(date, 14)),
@@ -194,11 +191,11 @@ async fn in_zone(cx: &mut gpui::TestAppContext, zone: &str) {
     cx.run_until_parked();
     for (date, la_fourteen_utc) in [
         (
-            NaiveDate::from_ymd_opt(2026, 3, 8).expect("a date"),
+            Date::new(2026, 3, 8).expect("a date"),
             utc_ms(2026, 3, 8, 21),
         ),
         (
-            NaiveDate::from_ymd_opt(2026, 11, 1).expect("a date"),
+            Date::new(2026, 11, 1).expect("a date"),
             utc_ms(2026, 11, 1, 22),
         ),
     ] {
@@ -220,7 +217,7 @@ async fn in_zone(cx: &mut gpui::TestAppContext, zone: &str) {
             assert_eq!(hub.google_events.len(), 1, "a replay adds nothing");
         });
     });
-    let date = NaiveDate::from_ymd_opt(2026, 11, 2).expect("a date");
+    let date = Date::new(2026, 11, 2).expect("a date");
     show(&workspace, cx, DesktopCalendarMode::Month, date);
     holiday_on_its_date(cx, zone);
     saved(&workspace, cx).await;
@@ -313,8 +310,8 @@ struct SavedEvent {
     id: String,
     title: String,
     all_day: bool,
-    start_at: NaiveDateTime,
-    end_at: NaiveDateTime,
+    start_at: DateTime,
+    end_at: DateTime,
     start_ms: Option<i64>,
     end_ms: Option<i64>,
 }
@@ -355,7 +352,7 @@ async fn local_events_in_zone(cx: &mut gpui::TestAppContext, zone: &str) {
     let mut second_launch = cx.clone();
     let mut third_launch = cx.clone();
     let (workspace, cx) = launch(cx, &path);
-    let date = NaiveDate::from_ymd_opt(2026, 11, 1).expect("a date");
+    let date = Date::new(2026, 11, 1).expect("a date");
     show(&workspace, cx, DesktopCalendarMode::Day, date);
     click_debug_selector(cx, "desktop-calendar-new-event");
     cx.run_until_parked();
@@ -390,7 +387,7 @@ async fn local_events_in_zone(cx: &mut gpui::TestAppContext, zone: &str) {
         Some(local_ms(date, 0)),
         "{zone}: local midnight"
     );
-    let next_midnight = local_ms(date.succ_opt().expect("a date"), 0);
+    let next_midnight = local_ms(date.succ().expect("a date"), 0);
     assert_eq!(offsite.end_ms, Some(next_midnight), "{zone}");
     if zone == "America/Los_Angeles" {
         assert_eq!(

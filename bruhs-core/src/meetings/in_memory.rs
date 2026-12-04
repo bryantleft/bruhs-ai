@@ -298,7 +298,7 @@ impl MeetingRecords for InMemoryMeetingStore {
             });
         };
         m.skip_observations = skip;
-        m.updated_at = chrono::Utc::now().timestamp_millis();
+        m.updated_at = bruhs_time::Timestamp::now().as_millis();
         let updated = m.clone();
         drop(map);
         Ok(updated)

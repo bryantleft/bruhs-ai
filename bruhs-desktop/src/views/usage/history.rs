@@ -12,8 +12,8 @@ use bruhs_models::{
     },
     num::{ToFloatLossy as _, ToIntSaturating as _},
 };
+use bruhs_time::Timestamp;
 use bruhs_ui::line_chart::line_swatch;
-use chrono::{DateTime, Days, Utc};
 use std::collections::BTreeMap;
 
 mod chart;
@@ -97,7 +97,7 @@ fn timeline(
         let buckets = (first_hour..end)
             .step_by(3600)
             .filter_map(|hour| {
-                let date = DateTime::from_timestamp(hour, 0)?;
+                let date = Timestamp::from_secs(hour)?;
                 Some(Bucket {
                     label: date.format("%b %-d %H:%M").to_string(),
                     axis_label: date.format("%H:%M").to_string(),
@@ -112,10 +112,10 @@ fn timeline(
     let Period::Days(days) = period else {
         return (vec![], String::new());
     };
-    let today = Utc::now().date_naive();
+    let today = Timestamp::now().date();
     let buckets: Vec<_> = (0..u64::from(days))
         .rev()
-        .filter_map(|offset| today.checked_sub_days(Days::new(offset)))
+        .filter_map(|offset| today.checked_sub_days(offset))
         .map(|day| {
             let key = day.to_string();
             let label = day.format("%b %-d").to_string();
@@ -376,7 +376,10 @@ impl UsageWindow {
             ));
         }
         if let Some(time) = self.history.loaded_at.and_then(|time| {
-            bruhs_models::logic::usage_dashboard::reading_age(time, chrono::Utc::now().timestamp())
+            bruhs_models::logic::usage_dashboard::reading_age(
+                time,
+                bruhs_time::Timestamp::now().as_secs(),
+            )
         }) {
             summary = summary.child(muted(format!("Latest history load {time}")));
         }

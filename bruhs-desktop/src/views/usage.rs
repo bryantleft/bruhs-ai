@@ -99,7 +99,7 @@ impl<T> Report<T> {
         match result {
             Ok(data) => {
                 self.data = Some(data);
-                self.loaded_at = Some(chrono::Utc::now().timestamp());
+                self.loaded_at = Some(bruhs_time::Timestamp::now().as_secs());
                 self.error = None;
             }
             Err(error) => self.error = Some(error),
@@ -322,7 +322,7 @@ impl UsageWindow {
     fn history_period(&self) -> UsageHistoryPeriod {
         let (days, last_24h_ending_at) = match self.period {
             // Receipts use whole seconds and the range excludes its end.
-            Period::Last24h => (None, Some(chrono::Utc::now().timestamp() + 1)),
+            Period::Last24h => (None, Some(bruhs_time::Timestamp::now().as_secs() + 1)),
             Period::Days(days) => (Some(days), None),
         };
         UsageHistoryPeriod {
@@ -369,7 +369,8 @@ impl UsageWindow {
                         match result {
                             Ok(data) => {
                                 if data.has_source {
-                                    this.history.loaded_at = Some(chrono::Utc::now().timestamp());
+                                    this.history.loaded_at =
+                                        Some(bruhs_time::Timestamp::now().as_secs());
                                 }
                                 this.local_history = Some(data);
                                 this.history.error = None;
@@ -410,7 +411,7 @@ impl UsageWindow {
                     if this.history_revision == revision {
                         this.linked_history_pending = false;
                         if result.as_ref().is_ok_and(|data| data.has_source) {
-                            this.history.loaded_at = Some(chrono::Utc::now().timestamp());
+                            this.history.loaded_at = Some(bruhs_time::Timestamp::now().as_secs());
                         }
                         this.linked_history = Some(result.unwrap_or_else(|error| HistoryData {
                             last_24h_ending_at: period.last_24h_ending_at,

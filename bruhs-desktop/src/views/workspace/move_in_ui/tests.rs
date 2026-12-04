@@ -443,7 +443,9 @@ fn the_by_prompt_tab_proposes_for_the_chosen_bruh(cx: &mut gpui::TestAppContext)
     set_answer(&workspace, cx, "  Prefers mornings.  ");
     click(cx, format!("desktop-move-in-button:{PROPOSE_MEMORY}"));
     let heading = workspace.read_with(cx, |_, _| {
-        bruhs_models::imports::moved_in_from(&chrono::Local::now().format("%Y-%m-%d").to_string())
+        bruhs_models::imports::moved_in_from(
+            &bruhs_time::Zoned::now().format("%Y-%m-%d").to_string(),
+        )
     });
     let memory = moved_in_memory("Likes tea.", "Prefers mornings.", &heading).unwrap();
     assert_eq!(

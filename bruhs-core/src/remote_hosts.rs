@@ -427,5 +427,5 @@ fn conflict(message: &str) -> RemoteHostError {
     RemoteHostError::Conflict(message.into())
 }
 fn now() -> i64 {
-    chrono::Utc::now().timestamp_millis()
+    bruhs_time::Timestamp::now().as_millis()
 }

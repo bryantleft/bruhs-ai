@@ -137,11 +137,11 @@ fn retry_after_seconds(response: &reqwest::Response) -> Option<u64> {
     if let Ok(seconds) = value.parse::<u64>() {
         return Some(seconds.max(1));
     }
-    let date = chrono::DateTime::parse_from_rfc2822(value).ok()?;
+    let date = bruhs_time::Zoned::parse_rfc2822(value).ok()?;
     Some(
         u64::try_from(
-            date.timestamp()
-                .saturating_sub(chrono::Utc::now().timestamp()),
+            date.as_secs()
+                .saturating_sub(bruhs_time::Timestamp::now().as_secs()),
         )
         .unwrap_or(0)
         .max(1),

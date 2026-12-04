@@ -308,7 +308,7 @@ async fn read_profile(
         ("fetchAvailableModels", windows::models),
     ] {
         let fetch = async |base: &str| {
-            let at = chrono::Utc::now().timestamp_millis();
+            let at = bruhs_time::Timestamp::now().as_millis();
             let req = client
                 .post(format!("{base}/v1internal:{operation}"))
                 .header(reqwest::header::USER_AGENT, user_agent())
@@ -367,7 +367,7 @@ pub(crate) async fn read() -> Option<AccountUsage> {
             fingerprint,
             ..Default::default()
         },
-        checked_at: chrono::Utc::now().timestamp_millis(),
+        checked_at: bruhs_time::Timestamp::now().as_millis(),
         credits: None,
         plan: None,
         external: None,

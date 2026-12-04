@@ -5,18 +5,18 @@ use crate::views::workspace::{
     DESKTOP_DATE_FORMAT,
 };
 use bruhs_models::{num::ToFloatLossy, CalendarEvent as RemoteEvent};
-use chrono::{Duration, Local, NaiveDate, TimeZone};
+use bruhs_time::{Date, Span, Zone};
 use gpui::{Context, TestAppContext};
 use std::{hint::black_box, time::Instant};
 
 mod legacy;
 
-fn event(id: &str, date: NaiveDate, hour: u32) -> DesktopCalendarEvent {
+fn event(id: &str, date: Date, hour: u32) -> DesktopCalendarEvent {
     DesktopCalendarEvent {
         id: id.into(),
         title: format!("Event {id}"),
         start_at: at_hour(date, hour),
-        end_at: at_hour(date, hour) + Duration::minutes(30),
+        end_at: at_hour(date, hour) + Span::minutes(30),
         all_day: false,
         color: Some("persimmon".into()),
         notes: Some("Complete saved event context. ".repeat(40)),
@@ -24,12 +24,12 @@ fn event(id: &str, date: NaiveDate, hour: u32) -> DesktopCalendarEvent {
     }
 }
 
-fn remote(id: &str, date: NaiveDate, hour: u32) -> RemoteEvent {
-    let start = Local
-        .from_local_datetime(&at_hour(date, hour))
+fn remote(id: &str, date: Date, hour: u32) -> RemoteEvent {
+    let start = Zone::local()
+        .resolve(at_hour(date, hour))
         .single()
         .unwrap()
-        .timestamp_millis();
+        .as_millis();
     serde_json::from_value(serde_json::json!({
         "id": id, "title":format!("Remote {id}"),
         "start_at_ms":start.to_f64_lossy(), "end_at_ms":(start + 1_800_000).to_f64_lossy(),
@@ -42,7 +42,7 @@ fn remote(id: &str, date: NaiveDate, hour: u32) -> RemoteEvent {
 #[gpui::test]
 fn event_merge_keeps_local_precedence_first_valid_remote_and_all_fields(cx: &mut TestAppContext) {
     let (workspace, cx) = fixture(cx);
-    let date = NaiveDate::from_ymd_opt(2026, 5, 12).unwrap();
+    let date = Date::new(2026, 5, 12).unwrap();
     workspace.update(cx, |workspace, cx| {
         workspace.calendar_events = vec![event("local", date, 9), event("local", date, 10)];
         let mut invalid = remote("later-valid", date, 11);
@@ -84,28 +84,22 @@ fn event_merge_keeps_local_precedence_first_valid_remote_and_all_fields(cx: &mut
 
 #[test]
 fn month_projection_preserves_boundaries_exact_due_strings_counts_and_source_order() {
-    let start = NaiveDate::from_ymd_opt(2026, 4, 26).unwrap();
+    let start = Date::new(2026, 4, 26).unwrap();
     let mut events = (0..12)
-        .map(|index| {
-            event(
-                &format!("event-{index}"),
-                start + Duration::days(index % 5),
-                9,
-            )
-        })
+        .map(|index| event(&format!("event-{index}"), start + Span::days(index % 5), 9))
         .collect::<Vec<_>>();
-    events[0].start_at = at_hour(start - Duration::days(1), 9);
-    events[0].end_at = at_hour(start + Duration::days(2), 0);
+    events[0].start_at = at_hour(start - Span::days(1), 9);
+    events[0].end_at = at_hour(start + Span::days(2), 0);
     events[1].all_day = true;
-    events[1].start_at = at_hour(start - Duration::days(2), 0);
-    events[1].end_at = at_hour(start + Duration::days(44), 0);
+    events[1].start_at = at_hour(start - Span::days(2), 0);
+    events[1].end_at = at_hour(start + Span::days(44), 0);
     events[2].end_at = events[2].start_at;
-    events[3].end_at = events[3].start_at - Duration::hours(1);
-    events[4].end_at = events[4].start_at - Duration::days(2);
+    events[3].end_at = events[3].start_at - Span::hours(1);
+    events[4].end_at = events[4].start_at - Span::days(2);
     let mut tasks = tasks(12);
     for (index, task) in tasks.iter_mut().enumerate() {
         task.due_date = Some(
-            (start + Duration::days(i64::try_from(index % 3).unwrap()))
+            (start + Span::days(i64::try_from(index % 3).unwrap()))
                 .format(DESKTOP_DATE_FORMAT)
                 .to_string(),
         );
@@ -162,13 +156,13 @@ fn month_projection_preserves_boundaries_exact_due_strings_counts_and_source_ord
 fn populate(workspace: &mut Workspace, count: usize, cx: &mut Context<'_, Workspace>) {
     workspace.sidebar_visible = false;
     workspace.active_view = AppView::Calendar;
-    workspace.calendar_anchor = NaiveDate::from_ymd_opt(2026, 5, 12).unwrap();
+    workspace.calendar_anchor = Date::new(2026, 5, 12).unwrap();
     let first = month_grid_start(workspace.calendar_anchor);
     workspace.calendar_events = (0..count)
         .map(|index| {
             event(
                 &format!("local-{index}"),
-                first + Duration::days(i64::try_from(index % 180).unwrap() - 70),
+                first + Span::days(i64::try_from(index % 180).unwrap() - 70),
                 8 + u32::try_from(index % 6).unwrap(),
             )
         })
@@ -177,7 +171,7 @@ fn populate(workspace: &mut Workspace, count: usize, cx: &mut Context<'_, Worksp
         .map(|index| {
             remote(
                 &format!("remote-{index}"),
-                first + Duration::days(i64::try_from(index % 180).unwrap() - 70),
+                first + Span::days(i64::try_from(index % 180).unwrap() - 70),
                 8 + u32::try_from(index % 6).unwrap(),
             )
         })
@@ -188,7 +182,7 @@ fn populate(workspace: &mut Workspace, count: usize, cx: &mut Context<'_, Worksp
     workspace.work_items = tasks(count);
     for (index, task) in workspace.work_items.iter_mut().enumerate() {
         task.due_date = Some(
-            (first + Duration::days(i64::try_from(index % 84).unwrap()))
+            (first + Span::days(i64::try_from(index % 84).unwrap()))
                 .format(DESKTOP_DATE_FORMAT)
                 .to_string(),
         );

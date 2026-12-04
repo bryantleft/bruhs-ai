@@ -20,7 +20,7 @@ pub(crate) async fn read() -> Option<AccountUsage> {
     if crate::agent_extensions::availability::require_enabled(AgentProvider::Cursor).is_err() {
         return None;
     }
-    let checked_at = chrono::Utc::now();
+    let checked_at = bruhs_time::Timestamp::now();
     let result = tokio::time::timeout(Duration::from_secs(10), async {
         let bindings = tokio::task::spawn_blocking(crate::secret_sources::load)
             .await
@@ -53,7 +53,7 @@ pub(crate) async fn read() -> Option<AccountUsage> {
             &default,
             token,
             api_key,
-            checked_at.timestamp(),
+            checked_at.as_secs(),
         )
         .await?;
         Ok(Some(windows))
@@ -67,7 +67,7 @@ pub(crate) async fn read() -> Option<AccountUsage> {
         provider: "Cursor",
         plan: None,
         identity: Default::default(),
-        checked_at: checked_at.timestamp_millis(),
+        checked_at: checked_at.as_millis(),
         credits: None,
         external: None,
         windows: result.transpose()?,

@@ -55,7 +55,7 @@ impl ClaudeLimits {
 
 pub(crate) fn observe_claude(event: &Value) {
     if let Ok(mut limits) = CLAUDE.lock() {
-        limits.observe(event, chrono::Utc::now().timestamp());
+        limits.observe(event, bruhs_time::Timestamp::now().as_secs());
     }
 }
 
@@ -63,14 +63,14 @@ pub(crate) async fn permits(provider: AgentProvider) -> bool {
     match provider {
         AgentProvider::Claude => CLAUDE
             .lock()
-            .is_ok_and(|mut limits| limits.permits(chrono::Utc::now().timestamp())),
+            .is_ok_and(|mut limits| limits.permits(bruhs_time::Timestamp::now().as_secs())),
         AgentProvider::Cursor
         | AgentProvider::Antigravity
         | AgentProvider::Grok
         | AgentProvider::Acp
         | AgentProvider::OpenCode => false,
         AgentProvider::Codex => match read_codex_limits().await {
-            Ok(result) => codex_permits(&result, chrono::Utc::now().timestamp()),
+            Ok(result) => codex_permits(&result, bruhs_time::Timestamp::now().as_secs()),
             Err(error) => {
                 tracing::debug!(%error, "prompt suggestion skipped: Codex quota unavailable");
                 false

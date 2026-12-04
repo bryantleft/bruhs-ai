@@ -26,13 +26,9 @@ impl SelectedSearchRecord {
 }
 
 fn date(timestamp_ms: i64) -> String {
-    chrono::DateTime::from_timestamp_millis(timestamp_ms).map_or_else(
+    bruhs_time::Timestamp::from_millis(timestamp_ms).map_or_else(
         || "Unknown date".into(),
-        |date| {
-            date.with_timezone(&Local)
-                .format("%Y-%m-%d %H:%M %:z")
-                .to_string()
-        },
+        |date| date.to_local().format("%Y-%m-%d %H:%M %:z").to_string(),
     )
 }
 

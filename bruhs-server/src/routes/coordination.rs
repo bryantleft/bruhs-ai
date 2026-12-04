@@ -1099,7 +1099,7 @@ mod tests {
                 session_id: Some("private-session".into()),
                 model: "gpt-5.5".into(),
                 project: "private-project".into(),
-                at: chrono::Utc::now().timestamp(),
+                at: bruhs_time::Timestamp::now().as_secs(),
                 input: 25,
                 output: 8,
                 cache_read: 0,
@@ -1433,7 +1433,7 @@ mod tests {
             .get(&history_url)
             .query(&bruhs_models::agent_extensions::UsageHistoryPeriod {
                 days: None,
-                last_24h_ending_at: Some(chrono::Utc::now().timestamp() + 1),
+                last_24h_ending_at: Some(bruhs_time::Timestamp::now().as_secs() + 1),
                 provider: Some(bruhs_models::agent::AgentProvider::Codex),
                 providers: None,
             })

@@ -53,8 +53,8 @@ pub(crate) async fn provider_observation(
             return Ok(windows.clone());
         }
     }
-    let checked_at = chrono::Utc::now();
-    let now = checked_at.timestamp();
+    let checked_at = bruhs_time::Timestamp::now();
+    let now = checked_at.as_secs();
     let mut zero_spend_cap = false;
     let mut plan = None;
     let mut email = None;
@@ -113,7 +113,7 @@ pub(crate) async fn provider_observation(
         windows,
         email,
         workspace,
-        checked_at: checked_at.timestamp_millis(),
+        checked_at: checked_at.as_millis(),
     };
     *cache = Some((Instant::now(), observation.clone()));
     drop(cache);
@@ -142,8 +142,8 @@ pub(crate) fn claude_windows(result: &Value, now: i64) -> Option<Vec<QuotaWindow
                 duration_minutes: duration,
                 observed_at: now,
                 resets_at: reset
-                    .and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok())
-                    .map(|d| d.timestamp()),
+                    .and_then(|s| bruhs_time::Zoned::parse_rfc3339(s).ok())
+                    .map(|d| d.as_secs()),
             });
         }
     };

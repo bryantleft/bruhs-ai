@@ -86,7 +86,7 @@ impl Connections {
                         | ConnectionState::Unavailable
                 ) || (!m.refresh_available
                     && m.expires_at_ms
-                        .is_some_and(|expiry| expiry <= chrono::Utc::now().timestamp_millis()))
+                        .is_some_and(|expiry| expiry <= bruhs_time::Timestamp::now().as_millis()))
             })
         {
             let mut url =

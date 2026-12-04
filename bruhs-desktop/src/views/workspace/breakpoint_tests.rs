@@ -288,8 +288,7 @@ fn the_month_fits_its_six_weeks_in_a_short_window_like_web(cx: &mut TestAppConte
     workspace.update(cx, |workspace, cx| {
         workspace.active_view = AppView::Calendar;
         workspace.calendar_mode = DesktopCalendarMode::Month;
-        workspace.calendar_anchor =
-            chrono::NaiveDate::from_ymd_opt(2026, 11, 16).expect("a valid date");
+        workspace.calendar_anchor = bruhs_time::Date::new(2026, 11, 16).expect("a valid date");
         cx.notify();
     });
     cx.run_until_parked();

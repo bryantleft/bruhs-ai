@@ -1,0 +1,20 @@
+[package]
+name = "bruhs-time-parity"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Checks bruhs-time against chrono and chrono-tz, the crates it replaced"
+
+# Not a workspace member: chrono and chrono-tz stay out of the app's graph.
+[workspace]
+
+[dependencies]
+bruhs-time = { path = "../../bruhs-time", features = ["serde"] }
+# The exact versions the app used before bruhs-time.
+chrono = { version = "=0.4.45", default-features = false, features = ["clock", "std", "serde"] }
+chrono-tz = { version = "=0.10.4", default-features = false, features = ["std"] }
+serde_json = "1"
+
+[profile.release]
+debug = false
+incremental = false

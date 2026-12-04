@@ -12,7 +12,6 @@ use super::launch::{init, launch, saved};
 use super::*;
 use crate::views::workspace::OpenCapture;
 use bruhs_models::{InboxConversation, InboxMessage, InboxParticipant, InboxSource};
-use chrono::TimeZone as _;
 use gpui::{Context, Window};
 
 fn conversation(id: &str) -> InboxConversation {
@@ -34,12 +33,12 @@ fn conversation(id: &str) -> InboxConversation {
 
 const GOOGLE_LINK: &str = "https://calendar.google.com/calendar/event?eid=synthetic";
 
-fn google_event(id: &str, date: NaiveDate) -> bruhs_models::CalendarEvent {
-    let start = chrono::Local
-        .from_local_datetime(&date.and_hms_opt(11, 0, 0).expect("a time"))
+fn google_event(id: &str, date: Date) -> bruhs_models::CalendarEvent {
+    let start = bruhs_time::Zone::local()
+        .resolve(date.and_hms(11, 0, 0).expect("a time"))
         .earliest()
         .expect("a local time")
-        .timestamp_millis();
+        .as_millis();
     bruhs_models::CalendarEvent {
         id: id.into(),
         title: "Provider sync".into(),
@@ -180,7 +179,7 @@ async fn dialogs_open_on_their_first_control(cx: &mut gpui::TestAppContext) {
     let files = tempfile::tempdir().expect("a temporary directory");
     let path = files.path().join("state.json");
     let (workspace, cx) = launch(cx, &path);
-    let date = NaiveDate::from_ymd_opt(2026, 5, 12).expect("a date");
+    let date = Date::new(2026, 5, 12).expect("a date");
     workspace.update_in(cx, |workspace, window, cx| {
         workspace.projects = vec![DesktopProject {
             id: "project-1".into(),
@@ -191,8 +190,8 @@ async fn dialogs_open_on_their_first_control(cx: &mut gpui::TestAppContext) {
         workspace.work_items = vec![task];
         workspace.calendar_events = vec![event(
             "standup",
-            date.and_hms_opt(9, 0, 0).expect("a time"),
-            date.and_hms_opt(9, 30, 0).expect("a time"),
+            date.and_hms(9, 0, 0).expect("a time"),
+            date.and_hms(9, 30, 0).expect("a time"),
         )];
         let thread = Workspace::create_thread_with_title(
             String::new(),

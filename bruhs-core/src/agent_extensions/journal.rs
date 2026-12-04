@@ -35,7 +35,7 @@ pub(super) fn read_snapshot(
         .position(|(path, _)| path == root)
         .and_then(|index| roots.remove(index))
         .unwrap_or_else(|| (root.to_path_buf(), Cache::default()));
-    let today = chrono::Utc::now().date_naive();
+    let today = bruhs_time::Timestamp::now().date();
     let result = cached.1.snapshot(
         root,
         Query {
@@ -55,7 +55,7 @@ struct Query {
     range: Option<UsageHistoryRange>,
     providers: u8,
     private: bool,
-    today: chrono::NaiveDate,
+    today: bruhs_time::Date,
 }
 
 #[derive(Default)]
@@ -116,7 +116,7 @@ impl Cache {
 
 struct Turn {
     record: UsageRecord,
-    day: chrono::NaiveDate,
+    day: bruhs_time::Date,
 }
 
 #[derive(Default)]
@@ -171,9 +171,9 @@ impl Journal {
                     if (!extends || !self.seen.contains(&record.id))
                         && seen.insert(record.id.clone()) =>
                 {
-                    let day = chrono::DateTime::from_timestamp(record.at, 0)
+                    let day = bruhs_time::Timestamp::from_secs(record.at)
                         .ok_or_else(|| io::Error::other("Usage timestamp is invalid."))?
-                        .date_naive();
+                        .date();
                     turns.push(Turn { record, day });
                 }
                 Entry::Turn(_) => {}
@@ -303,7 +303,7 @@ impl Projection {
             && !journal.has_turn_before(old, end, self.consumed)
     }
 
-    fn add(&mut self, record: &UsageRecord, day: chrono::NaiveDate, config: &ExtensionConfig) {
+    fn add(&mut self, record: &UsageRecord, day: bruhs_time::Date, config: &ExtensionConfig) {
         let Query {
             range,
             providers,
@@ -453,7 +453,7 @@ mod tests {
     fn warm_projection_tracks_appends_duplicates_and_atomic_replacement() {
         let root = tempfile::tempdir().unwrap();
         let path = root.path();
-        let now = chrono::Utc::now().timestamp();
+        let now = bruhs_time::Timestamp::now().as_secs();
         record_at(path, receipt("first", now, 100)).unwrap();
         assert_eq!(
             snapshot_at(path).unwrap().by_model["gpt-fixture"].input,
@@ -476,7 +476,7 @@ mod tests {
     fn warm_rolling_projection_expires_receipts_and_includes_late_writes() {
         let root = tempfile::tempdir().unwrap();
         let path = root.path();
-        let end = chrono::Utc::now().timestamp();
+        let end = bruhs_time::Timestamp::now().as_secs();
         let read =
             |end| snapshot_for_period_at(path, UsageHistoryRange::Last24h { end }, None).unwrap();
         record_at(path, receipt("oldest", end - 86_400, 10)).unwrap();

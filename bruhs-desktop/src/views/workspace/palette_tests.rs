@@ -130,15 +130,15 @@ fn native_palette_should_search_hydrated_domains(cx: &mut TestAppContext) {
             id: "project".into(),
             name: "quartz project".into(),
         }];
-        let start = chrono::NaiveDate::from_ymd_opt(2026, 9, 11)
+        let start = bruhs_time::Date::new(2026, 9, 11)
             .unwrap()
-            .and_hms_opt(12, 0, 0)
+            .and_hms(12, 0, 0)
             .unwrap();
         workspace.calendar_events = vec![super::DesktopCalendarEvent {
             id: "event".into(),
             title: "quartz event".into(),
             start_at: start,
-            end_at: start + chrono::Duration::hours(1),
+            end_at: start + bruhs_time::Span::hours(1),
             all_day: false,
             color: None,
             notes: None,

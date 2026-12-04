@@ -1,7 +1,7 @@
 //! Subscription usage for the first-party Grok CLI sign-in.
 use super::{grouping::Identity, AccountUsage};
 use bruhs_models::{agent::AgentProvider, agent_extensions::QuotaWindow};
-use chrono::{DateTime, FixedOffset};
+use bruhs_time::{Date, Offset, Zone, Zoned};
 use serde::Deserialize;
 use serde_json::Value;
 use std::{
@@ -142,7 +142,7 @@ async fn credential() -> io::Result<Option<Credential>> {
 
 pub(crate) async fn read() -> Option<AccountUsage> {
     crate::agent_extensions::availability::require_enabled(AgentProvider::Grok).ok()?;
-    let checked_at = chrono::Utc::now();
+    let checked_at = bruhs_time::Timestamp::now();
     let mut email = None;
     let windows = match tokio::time::timeout(Duration::from_secs(10), credential()).await {
         Ok(Ok(None)) => return None,
@@ -156,7 +156,7 @@ pub(crate) async fn read() -> Option<AccountUsage> {
                 BILLING_URL,
                 credential.key.as_deref()?.trim(),
                 email.as_deref().unwrap_or("Grok"),
-                checked_at.timestamp(),
+                checked_at.as_secs(),
             )
             .await
         }
@@ -170,7 +170,7 @@ pub(crate) async fn read() -> Option<AccountUsage> {
             email,
             ..Default::default()
         },
-        checked_at: checked_at.timestamp_millis(),
+        checked_at: checked_at.as_millis(),
         zero_spend_cap: false,
         plan: None,
         external: None,
@@ -215,7 +215,7 @@ async fn fetch(url: &str, token: &str, account: &str, now: i64) -> io::Result<Ve
 }
 
 // Validate a full zoned ISO timestamp before using the period to infer zero usage.
-fn boundary(value: &Value) -> Option<DateTime<FixedOffset>> {
+fn boundary(value: &Value) -> Option<Zoned> {
     let (date, rest) = value.as_str()?.split_once('T')?;
     let (year, month_day) = date.rsplit_once('-').and_then(|(prefix, day)| {
         let (year, month) = prefix.rsplit_once('-')?;
@@ -228,14 +228,14 @@ fn boundary(value: &Value) -> Option<DateTime<FixedOffset>> {
     {
         return None;
     }
-    let date = chrono::NaiveDate::from_ymd_opt(
+    let date = Date::new(
         year.parse().ok()?,
         month_day.0.parse().ok()?,
         month_day.1.parse().ok()?,
     )?;
     let (clock, zone) = rest.split_at(rest.find(['Z', '+', '-'])?);
     let offset = if zone == "Z" {
-        FixedOffset::east_opt(0)?
+        Offset::UTC
     } else {
         let (hours, mins) = zone.get(1..)?.split_once(':')?;
         if !digits(hours, 2) || !digits(mins, 2) {
@@ -246,7 +246,7 @@ fn boundary(value: &Value) -> Option<DateTime<FixedOffset>> {
             return None;
         }
         let seconds = 3600 * hours + 60 * mins;
-        FixedOffset::east_opt(if zone.starts_with('-') {
+        Offset::from_seconds(if zone.starts_with('-') {
             -seconds
         } else {
             seconds
@@ -273,16 +273,16 @@ fn boundary(value: &Value) -> Option<DateTime<FixedOffset>> {
         .sum();
     let local = if h == "24" && m == "00" && seconds == "00" && fraction.bytes().all(|b| b == b'0')
     {
-        date.succ_opt()?.and_hms_opt(0, 0, 0)?
+        date.succ()?.start_of_day()
     } else {
-        date.and_hms_milli_opt(
+        date.and_hms_milli(
             h.parse().ok()?,
             m.parse().ok()?,
             seconds.parse().ok()?,
             millis,
         )?
     };
-    local.and_local_timezone(offset).single()
+    Zone::fixed(offset).resolve(local).single()
 }
 
 pub(super) fn windows(body: &Value, account: &str, now: i64) -> io::Result<Vec<QuotaWindow>> {
@@ -309,7 +309,7 @@ pub(super) fn windows(body: &Value, account: &str, now: i64) -> io::Result<Vec<Q
     let end = boundary(&period["end"]);
     let millis = boundary(&period["start"])
         .zip(end)
-        .map(|(s, e)| e.timestamp_millis() - s.timestamp_millis())
+        .map(|(s, e)| e.as_millis() - s.as_millis())
         .filter(|d| *d > 0);
     let used = config["creditUsagePercent"]
         .as_f64()
@@ -325,7 +325,7 @@ pub(super) fn windows(body: &Value, account: &str, now: i64) -> io::Result<Vec<Q
             duration_minutes: millis
                 .and_then(|d| u32::try_from((d + 30000) / 60000).ok())
                 .filter(|m| *m > 0),
-            resets_at: end.map(|e| e.timestamp()),
+            resets_at: end.map(|e| e.as_secs()),
             observed_at: now,
         })
         .collect())

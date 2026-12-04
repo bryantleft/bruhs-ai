@@ -29,7 +29,7 @@ pub trait MobileClock: Send + Sync {
 struct WallClock;
 impl MobileClock for WallClock {
     fn now_ms(&self) -> i64 {
-        chrono::Utc::now().timestamp_millis()
+        bruhs_time::Timestamp::now().as_millis()
     }
 }
 

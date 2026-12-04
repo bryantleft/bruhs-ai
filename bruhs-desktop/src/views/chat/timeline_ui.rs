@@ -9,9 +9,9 @@ use crate::views::copy_feedback::CopyFeedback;
 use crate::views::theme_regions::ThemeRegion as _;
 use bruhs_models::logic::context_meter::format_tokens;
 use bruhs_models::num::{ToFloatLossy, ToIntSaturating};
+use bruhs_time::Timestamp;
 use bruhs_ui::press::on_press_view;
 use bruhs_ui::zoom::px;
-use chrono::{Local, TimeZone};
 use std::time::Duration;
 
 use bruhs_ui::tooltip::Tooltip;
@@ -108,9 +108,8 @@ pub fn working_label(elapsed_ms: f64) -> String {
 
 fn clock_time(at_ms: i64) -> Option<String> {
     Some(
-        Local
-            .timestamp_millis_opt(at_ms)
-            .single()?
+        Timestamp::from_millis(at_ms)
+            .map(Timestamp::to_local)?
             .format(crate::clock_format::pattern())
             .to_string(),
     )

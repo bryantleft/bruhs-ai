@@ -1970,9 +1970,8 @@ fn preview_markdown(body: &str) -> String {
 }
 
 fn format_epoch_ms(timestamp_ms: i64) -> String {
-    Local
-        .timestamp_millis_opt(timestamp_ms)
-        .single()
+    Timestamp::from_millis(timestamp_ms)
+        .map(Timestamp::to_local)
         .map_or_else(
             || "Earlier".to_string(),
             |date| {

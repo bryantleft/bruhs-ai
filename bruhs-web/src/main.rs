@@ -16,6 +16,7 @@ mod meeting_actions;
 mod meeting_suggestions;
 mod meetings_stream;
 mod navigation_guard;
+mod panic_hook;
 mod prompt_links;
 mod queue;
 mod relationship_store;
@@ -37,7 +38,7 @@ mod workflow_executor;
 mod workspace_bridge;
 
 fn main() {
-    console_error_panic_hook::set_once();
+    panic_hook::install();
     console_log::init_with_level(log::Level::Debug).ok();
     #[cfg(feature = "whiteboard-benchmark")]
     if web_sys::window().is_some_and(|window| {

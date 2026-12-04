@@ -73,7 +73,7 @@ impl Workspace {
             &self.scheduling_preferences,
             link,
             &self.planning_calendar_events(cx),
-            self.planning_now().timestamp_millis(),
+            self.planning_now().as_millis(),
             local_offset_minutes_east,
         )
     }

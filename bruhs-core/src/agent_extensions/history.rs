@@ -186,7 +186,7 @@ fn aggregate(
             .entry(record.project.clone())
             .or_default()
             .add(record, price);
-        if let Some(time) = chrono::DateTime::from_timestamp(record.at, 0) {
+        if let Some(time) = bruhs_time::Timestamp::from_secs(record.at) {
             out.by_day
                 .entry(time.format("%Y-%m-%d").to_string())
                 .or_default()
@@ -334,8 +334,8 @@ fn inventory(root: &Path, paths: &[PathBuf], source: UsageHistorySource) -> Stri
 fn timestamp(row: &Value) -> Option<i64> {
     row["timestamp"]
         .as_str()
-        .and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok())
-        .map(|time| time.timestamp())
+        .and_then(|s| bruhs_time::Zoned::parse_rfc3339(s).ok())
+        .map(|time| time.as_secs())
 }
 #[derive(Default, Clone, Copy, Serialize, Deserialize)]
 struct Counters {
@@ -773,7 +773,7 @@ pub fn commit_at(store: &Path, id: &str) -> io::Result<ImportedUsageSnapshot> {
     for record in frozen.records.into_values() {
         merge(&mut ledger.records, record)?;
     }
-    ledger.imported_at = Some(chrono::Utc::now().timestamp());
+    ledger.imported_at = Some(bruhs_time::Timestamp::now().as_secs());
     ledger.last_committed_preview = Some(id.to_owned());
     atomic(store, &store.join(LEDGER), &ledger)?;
     std::fs::remove_file(path)?;

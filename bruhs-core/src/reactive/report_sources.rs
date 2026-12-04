@@ -80,7 +80,7 @@ fn args(values: &[&str]) -> Vec<String> {
 }
 
 fn date(time: EpochMs) -> String {
-    chrono::DateTime::from_timestamp_millis(time.as_millis())
+    bruhs_time::Timestamp::from_millis(time.as_millis())
         .map_or_else(|| time.to_string(), |date| date.to_rfc3339())
 }
 
@@ -240,9 +240,9 @@ async fn pulls(job: &ReportJob) -> Result<(Vec<ReportFact>, bool), String> {
                 if action == "closed" && pull.merged_at.is_some() {
                     continue;
                 }
-                let at = chrono::DateTime::parse_from_rfc3339(time)
+                let at = bruhs_time::Zoned::parse_rfc3339(time)
                     .map_err(|_| "GitHub returned an invalid lifecycle date.".to_string())?;
-                let occurred_at = EpochMs::saturating_from_i64(at.timestamp_millis());
+                let occurred_at = EpochMs::saturating_from_i64(at.as_millis());
                 if in_window(occurred_at, job) {
                     let url = pull_url(&repository, pull.number, &pull.url)?;
                     facts.insert(
@@ -286,9 +286,9 @@ struct DeploymentStatus {
 }
 
 fn timestamp(value: &str) -> Result<EpochMs, String> {
-    let time = chrono::DateTime::parse_from_rfc3339(value)
+    let time = bruhs_time::Zoned::parse_rfc3339(value)
         .map_err(|_| "GitHub returned an invalid deployment date.".to_string())?;
-    EpochMs::new(time.timestamp_millis())
+    EpochMs::new(time.as_millis())
         .map_err(|_| "GitHub deployment time is outside the supported clock.".into())
 }
 

@@ -4,6 +4,7 @@
 //! input states in the web's wire formats (`YYYY-MM-DD`,
 //! `YYYY-MM-DDTHH:MM`), so the create / update paths are unchanged.
 
+use bruhs_time::{Date, Zoned};
 #[cfg(test)]
 pub use bruhs_ui::date_picker::first_weekday;
 use bruhs_ui::date_picker::MonthGrid;
@@ -15,7 +16,6 @@ use bruhs_ui::press::focus_ring;
 use bruhs_ui::theme::label_text as label;
 use bruhs_ui::tooltip::Tooltip;
 use bruhs_ui::zoom::px;
-use chrono::{Datelike, Local, NaiveDate};
 use gpui::prelude::*;
 use gpui::*;
 use std::rc::Rc;
@@ -96,7 +96,7 @@ pub(crate) fn month_grid<V: 'static>(
     navigation: Option<(&FocusHandle, AnyElement)>,
     cx: &Context<'_, V>,
     step: impl Fn(&mut V, i32, &mut Window, &mut Context<'_, V>) + Copy + 'static,
-    pick: impl Fn(&mut V, NaiveDate, &mut Window, &mut Context<'_, V>) + Copy + 'static,
+    pick: impl Fn(&mut V, Date, &mut Window, &mut Context<'_, V>) + Copy + 'static,
 ) -> Div {
     let step_view = cx.entity().downgrade();
     let pick_view = cx.entity().downgrade();
@@ -108,7 +108,7 @@ pub(crate) fn month_grid<V: 'static>(
             let _ = step_view.update(cx, |this, cx| step(this, delta, window, cx));
         }),
         Rc::new(move |(y, m, d), window, cx| {
-            if let Some(date) = NaiveDate::from_ymd_opt(y, m, d) {
+            if let Some(date) = Date::new(y, m, d) {
                 let _ = pick_view.update(cx, |this, cx| pick(this, date, window, cx));
             }
         }),
@@ -167,7 +167,7 @@ impl Workspace {
             return;
         }
         let value = self.date_picker_value(target, cx);
-        let today = Local::now().date_naive();
+        let today = Zoned::now().date();
         let (year, month) = if target.with_time() {
             parse_iso_datetime(&value).map_or((today.year(), today.month()), |(y, m, ..)| (y, m))
         } else {
@@ -259,7 +259,7 @@ impl Workspace {
         }
         let (h, mi) = self.date_picker_time(cx);
         let value = self.date_picker_value(open.target, cx);
-        let today = Local::now().date_naive();
+        let today = Zoned::now().date();
         let (y, m, d) = parse_iso_datetime(&value).map_or(
             (today.year(), today.month(), today.day()),
             |(y, m, d, ..)| (y, m, d),

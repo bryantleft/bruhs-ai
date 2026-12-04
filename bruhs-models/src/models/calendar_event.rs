@@ -5,7 +5,7 @@ use crate::models::attendee::{ConferencingLink, EventAttendee, EventSource};
 /// Calendar event — single record persisted to IndexedDB.
 ///
 /// Times are stored as Unix epoch milliseconds (browser-native via `Date.now()`),
-/// not chrono types, so the wire shape stays trivially serializable into a
+/// not date-time types, so the wire shape stays trivially serializable into a
 /// `JsValue` for IDB. UI converts to local-time strings on render.
 ///
 /// New fields below the original block are additive and either

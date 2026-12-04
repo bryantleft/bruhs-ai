@@ -3,14 +3,13 @@
 
 use super::ReactiveError;
 use bruhs_models::reactive::{parse_hhmm, QuietHours};
-use chrono::{Datelike, Duration, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Timelike, Utc};
-use chrono_tz::Tz;
+use bruhs_time::{Date, Span, Time, Timestamp, Zone, Zoned};
 
 /// Occurrences counted when reporting missed slots after downtime.
 const MISSED_CAP: u64 = 1_000;
 
-pub(super) fn zone(name: &str) -> Result<Tz, ReactiveError> {
-    name.trim().parse::<Tz>().map_err(|_| {
+pub(super) fn zone(name: &str) -> Result<Zone, ReactiveError> {
+    Zone::named(name.trim()).ok_or_else(|| {
         ReactiveError::Invalid(format!(
             "“{name}” is not a known time zone. Use an IANA name such as America/Los_Angeles."
         ))
@@ -22,17 +21,17 @@ pub fn local_zone_name() -> String {
     iana_time_zone::get_timezone().unwrap_or_else(|_| "UTC".into())
 }
 
-fn instant(zone: Tz, date: NaiveDate, minute: u16) -> Option<i64> {
-    let time = NaiveTime::from_hms_opt(u32::from(minute / 60), u32::from(minute % 60), 0)?;
-    let local = NaiveDateTime::new(date, time);
+fn instant(zone: Zone, date: Date, minute: u16) -> Option<i64> {
+    let time = Time::new(u32::from(minute / 60), u32::from(minute % 60), 0)?;
+    let local = date.at(time);
     // A time skipped by a daylight-saving jump fires at the first valid instant after it.
-    let resolved = zone.from_local_datetime(&local).earliest().or_else(|| {
+    let resolved = zone.resolve(local).earliest().or_else(|| {
         (1..=4).find_map(|hours| {
-            zone.from_local_datetime(&(local + Duration::hours(hours)))
+            zone.resolve(local.checked_add(Span::hours(hours))?)
                 .earliest()
         })
     })?;
-    Some(resolved.timestamp_millis())
+    Some(resolved.as_millis())
 }
 
 fn minutes(times: &[String]) -> Result<Vec<u16>, ReactiveError> {
@@ -62,15 +61,15 @@ pub(super) fn next_calendar_due(
 ) -> Result<i64, ReactiveError> {
     let zone = zone(time_zone)?;
     let times = minutes(times)?;
-    let start = Utc
-        .timestamp_millis_opt(after_ms)
-        .single()
+    let start = Timestamp::from_millis(after_ms)
         .ok_or_else(|| ReactiveError::Invalid("The schedule time is outside the clock.".into()))?
-        .with_timezone(&zone)
-        .date_naive();
+        .to_zone(&zone)
+        .date();
     // Every weekday occurs within eight local days, including DST transitions.
     for offset in 0..9 {
-        let date = start + Duration::days(offset);
+        let Some(date) = start.add_days(offset) else {
+            break;
+        };
         let weekday = u8::try_from(date.weekday().number_from_monday()).unwrap_or(0);
         if !weekdays.is_empty() && !weekdays.contains(&weekday) {
             continue;
@@ -113,11 +112,9 @@ pub(super) fn missed_between(
 /// Whether `now_ms` falls inside the owner's quiet hours.
 pub(super) fn in_quiet_hours(hours: &QuietHours, now_ms: i64) -> Result<bool, ReactiveError> {
     let zone = zone(&hours.time_zone)?;
-    let local = Utc
-        .timestamp_millis_opt(now_ms)
-        .single()
+    let local = Timestamp::from_millis(now_ms)
         .ok_or_else(|| ReactiveError::Invalid("The clock is out of range.".into()))?
-        .with_timezone(&zone);
+        .to_zone(&zone);
     let minute = u16::try_from(local.hour() * 60 + local.minute()).unwrap_or(0);
     hours
         .contains_minute(minute)
@@ -125,8 +122,8 @@ pub(super) fn in_quiet_hours(hours: &QuietHours, now_ms: i64) -> Result<bool, Re
 }
 
 pub(super) fn parse_rfc3339(text: &str) -> Result<i64, ReactiveError> {
-    chrono::DateTime::parse_from_rfc3339(text.trim())
-        .map(|time| time.timestamp_millis())
+    Zoned::parse_rfc3339(text.trim())
+        .map(|time| time.as_millis())
         .map_err(|_| {
             ReactiveError::Invalid(format!(
                 "“{text}” is not an RFC 3339 time with an offset, such as 2026-11-20T09:00:00-08:00."
@@ -139,13 +136,9 @@ pub(super) fn describe(ms: i64, time_zone: &str) -> String {
     let Ok(zone) = zone(time_zone) else {
         return format!("{ms} ms since the Unix epoch");
     };
-    Utc.timestamp_millis_opt(ms).single().map_or_else(
+    Timestamp::from_millis(ms).map_or_else(
         || format!("{ms} ms since the Unix epoch"),
-        |time| {
-            time.with_timezone(&zone)
-                .format("%Y-%m-%d %H:%M %Z")
-                .to_string()
-        },
+        |time| time.to_zone(&zone).format("%Y-%m-%d %H:%M %Z").to_string(),
     )
 }
 

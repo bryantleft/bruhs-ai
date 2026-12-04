@@ -1799,7 +1799,7 @@ pub(super) fn titled_like_web(current: &str, prompt: Option<&str>, instructions:
 }
 
 pub(super) fn utc_offset_minutes_east() -> i32 {
-    chrono::Local::now().offset().local_minus_utc() / 60
+    bruhs_time::Zoned::now().offset().seconds() / 60
 }
 
 pub(super) struct SidebarShelves<'a> {

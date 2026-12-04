@@ -2,8 +2,8 @@
 //! editable for explicit UTC offsets and schedules with several daily times.
 use super::*;
 use crate::views::workspace::date_picker_ui::{month_grid, step_month, MONTHS};
+use bruhs_time::{Date, DateTime, Time, Zoned};
 use bruhs_ui::menu_popover::menu_popover;
-use chrono::{Datelike, Local, NaiveDate, NaiveDateTime, NaiveTime, Timelike};
 use std::cell::Cell;
 
 #[path = "task_datetime_picker/segments.rs"]
@@ -37,7 +37,7 @@ impl ClockPart {
             Self::Period => 2,
         }
     }
-    fn value(self, dt: NaiveDateTime) -> u32 {
+    fn value(self, dt: DateTime) -> u32 {
         match self {
             Self::Hour => dt.hour() % self.count(),
             Self::Minute => dt.minute(),
@@ -55,9 +55,9 @@ impl ClockPart {
 
 #[derive(Clone, Copy)]
 struct OpenPicker {
-    value: NaiveDateTime,
+    value: DateTime,
     // The native time lists open on the selected hour and minute, then wrap.
-    initial: NaiveDateTime,
+    initial: DateTime,
     months_open: bool,
     month: (i32, u32),
 }
@@ -101,25 +101,25 @@ impl SchedulePicker {
 }
 
 impl AutomationEditor {
-    fn local_once_value(&self, cx: &App) -> Option<NaiveDateTime> {
+    fn local_once_value(&self, cx: &App) -> Option<DateTime> {
         let text = value(&self.source.value, cx);
         task_schedule::parse_local_minute(&text).or_else(|| {
-            chrono::DateTime::parse_from_rfc3339(text.trim())
+            bruhs_time::Zoned::parse_rfc3339(text.trim())
                 .ok()
-                .map(|time| time.with_timezone(&Local).naive_local())
+                .map(|time| time.to_local().datetime())
         })
     }
 
-    fn picker_value(&self, cx: &App) -> NaiveDateTime {
-        let now = Local::now().naive_local();
+    fn picker_value(&self, cx: &App) -> DateTime {
+        let now = Zoned::now().datetime();
         if self.source.kind == "once" {
             return self.local_once_value(cx).unwrap_or(now);
         }
         let times = value(&self.source.times, cx);
         let first = times.split(',').next().unwrap_or_default().trim();
         let time = task_schedule::parse_clock(first)
-            .unwrap_or_else(|| NaiveTime::from_hms_opt(9, 0, 0).expect("09:00:00 is valid"));
-        now.date().and_time(time)
+            .unwrap_or_else(|| Time::new(9, 0, 0).expect("09:00:00 is valid"));
+        now.date().at(time)
     }
 
     fn open_picker(&mut self, window: &mut Window, cx: &mut App) {
@@ -147,7 +147,7 @@ impl AutomationEditor {
         focus.focus(window, cx);
     }
 
-    fn pick_datetime(&mut self, dt: NaiveDateTime, window: &mut Window, cx: &mut App) {
+    fn pick_datetime(&mut self, dt: DateTime, window: &mut Window, cx: &mut App) {
         let Some(picker) = &mut self.date_time_picker.open else {
             return;
         };
@@ -267,12 +267,26 @@ impl ReactiveAutomations {
             return;
         };
         let dt = match part {
-            ClockPart::Hour if part.count() == 12 => {
-                open.value.with_hour(open.value.hour() / 12 * 12 + number)
-            }
-            ClockPart::Hour => open.value.with_hour(number),
-            ClockPart::Minute => open.value.with_minute(number),
-            ClockPart::Period => open.value.with_hour(open.value.hour() % 12 + number * 12),
+            ClockPart::Hour if part.count() == 12 => open
+                .value
+                .time()
+                .with_hour(open.value.hour() / 12 * 12 + number)
+                .map(|t| open.value.with_time(t)),
+            ClockPart::Hour => open
+                .value
+                .time()
+                .with_hour(number)
+                .map(|t| open.value.with_time(t)),
+            ClockPart::Minute => open
+                .value
+                .time()
+                .with_minute(number)
+                .map(|t| open.value.with_time(t)),
+            ClockPart::Period => open
+                .value
+                .time()
+                .with_hour(open.value.hour() % 12 + number * 12)
+                .map(|t| open.value.with_time(t)),
         };
         if let Some(dt) = dt {
             editor.pick_datetime(dt, window, cx);
@@ -410,10 +424,10 @@ impl ReactiveAutomations {
         let Some(total) = bruhs_models::time::days_in_month(year, month) else {
             return;
         };
-        let Some(date) = NaiveDate::from_ymd_opt(year, month, open.value.day().min(total)) else {
+        let Some(date) = Date::new(year, month, open.value.day().min(total)) else {
             return;
         };
-        let value = date.and_time(open.value.time());
+        let value = date.at(open.value.time());
         let from_month_grid = open.months_open;
         open.months_open = false;
         editor.pick_datetime(value, window, cx);
@@ -545,7 +559,7 @@ impl ReactiveAutomations {
             },
             move |this, date, window, cx| {
                 if let Some(editor) = this.schedule_editor_mut() {
-                    editor.pick_datetime(date.and_time(dt.time()), window, cx);
+                    editor.pick_datetime(date.at(dt.time()), window, cx);
                     editor.date_time_picker.day.focus(window, cx);
                     cx.notify();
                 }
@@ -576,7 +590,7 @@ impl ReactiveAutomations {
                             .on_activate(cx, move |this, window, cx| {
                                 if let Some(editor) = this.schedule_editor_mut() {
                                     editor.pick_datetime(
-                                        Local::now().date_naive().and_time(dt.time()),
+                                        Zoned::now().date().at(dt.time()),
                                         window,
                                         cx,
                                     );
@@ -593,26 +607,26 @@ impl ReactiveAutomations {
                     return;
                 }
                 let end = bruhs_models::time::days_in_month(year, month).unwrap_or(31);
-                let Some(date) = NaiveDate::from_ymd_opt(year, month, dt.day().min(end)) else {
+                let Some(date) = Date::new(year, month, dt.day().min(end)) else {
                     return;
                 };
                 let key = event.keystroke.key.as_str();
-                let months = chrono::Months::new(if event.keystroke.modifiers.shift {
+                let months = if event.keystroke.modifiers.shift {
                     12
                 } else {
                     1
-                });
+                };
                 let next = match key {
-                    "left" => date.pred_opt(),
-                    "right" => date.succ_opt(),
-                    "up" => date.checked_sub_days(chrono::Days::new(7)),
-                    "down" => date.checked_add_days(chrono::Days::new(7)),
-                    "home" if date.day() == 1 => date.checked_sub_months(chrono::Months::new(1)),
+                    "left" => date.pred(),
+                    "right" => date.succ(),
+                    "up" => date.checked_sub_days(7),
+                    "down" => date.checked_add_days(7),
+                    "home" if date.day() == 1 => date.checked_sub_months(1),
                     "home" => date.with_day(1),
                     "end" if date.day() == end => date
-                        .succ_opt()
-                        .and_then(|first| first.checked_add_months(chrono::Months::new(1)))
-                        .and_then(|next| next.pred_opt()),
+                        .succ()
+                        .and_then(|first| first.checked_add_months(1))
+                        .and_then(|next| next.pred()),
                     "end" => date.with_day(end),
                     "pageup" => date.checked_sub_months(months),
                     "pagedown" => date.checked_add_months(months),
@@ -622,7 +636,7 @@ impl ReactiveAutomations {
                 window.prevent_default();
                 cx.stop_propagation();
                 if let Some(next) = next.filter(|date| (1..=9999).contains(&date.year())) {
-                    editor.pick_datetime(next.and_time(dt.time()), window, cx);
+                    editor.pick_datetime(next.at(dt.time()), window, cx);
                     if key == "enter" {
                         this.close_schedule_picker(window, cx);
                     }

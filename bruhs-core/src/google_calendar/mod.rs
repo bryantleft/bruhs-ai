@@ -66,7 +66,7 @@ pub struct GoogleCalendarHandle {
 }
 
 fn now_ms() -> i64 {
-    chrono::Utc::now().timestamp_millis()
+    bruhs_time::Timestamp::now().as_millis()
 }
 
 impl GoogleCalendarHandle {

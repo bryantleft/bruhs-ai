@@ -266,10 +266,9 @@ pub fn group_by_speaker(
 
 /// Web `meetings_page::format_started_at` (local time).
 pub fn format_started_at(ms: f64) -> String {
-    use chrono::{Local, TimeZone};
-    Local
-        .timestamp_millis_opt(EpochMs::saturating_from_f64(ms).as_millis())
-        .single()
+    use bruhs_time::Timestamp;
+    Timestamp::from_millis(EpochMs::saturating_from_f64(ms).as_millis())
+        .map(Timestamp::to_local)
         .map(|d| {
             format!(
                 "{} {}",
@@ -2145,11 +2144,7 @@ pub fn capture_start_body(
 /// `ms`: the `offset_at` the shared `bruhs_models::calendar::zone` helpers
 /// take, read per instant so a daylight-saving change is honored.
 pub fn local_offset_minutes_east(ms: i64) -> i32 {
-    use chrono::{Offset, TimeZone};
-    chrono::Local
-        .timestamp_millis_opt(ms)
-        .single()
-        .map_or(0, |at| at.offset().fix().local_minus_utc() / 60)
+    bruhs_time::Timestamp::from_millis(ms).map_or(0, |at| at.to_local().offset().seconds() / 60)
 }
 
 pub fn upsert_google_event(list: &mut Vec<CalendarEvent>, event: CalendarEvent) {

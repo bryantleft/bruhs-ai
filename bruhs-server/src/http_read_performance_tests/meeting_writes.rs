@@ -82,7 +82,7 @@ async fn measure(
             request = request.header("x-bruhs-local-context", "1");
         }
         let request = request.build().expect("finite meeting request");
-        let not_before = chrono::Utc::now().timestamp_millis();
+        let not_before = bruhs_time::Timestamp::now().as_millis();
         let start = Instant::now();
         let response = host
             .client
@@ -93,7 +93,7 @@ async fn measure(
         let headers = response.headers().clone();
         let body = response.bytes().await.expect("complete meeting response");
         let elapsed = start.elapsed().as_secs_f64() * 1000.0;
-        let not_after = chrono::Utc::now().timestamp_millis();
+        let not_after = bruhs_time::Timestamp::now().as_millis();
         assert_eq!(code, expected.status, "{} status", case.name());
         assert_eq!(headers[reqwest::header::CACHE_CONTROL], "no-store");
         assert_eq!(headers[reqwest::header::X_FRAME_OPTIONS], "DENY");

@@ -618,19 +618,19 @@ impl Workspace {
                 start_at_ms,
                 end_at_ms,
             } => {
-                let start_at = chrono::DateTime::from_timestamp_millis(
+                let start_at = bruhs_time::Timestamp::from_millis(
                     EpochMs::saturating_from_f64(start_at_ms).as_millis(),
                 )
                 .map_or_else(
-                    || Local::now().naive_local(),
-                    |date| date.with_timezone(&Local).naive_local(),
+                    || Zoned::now().datetime(),
+                    |date| date.to_local().datetime(),
                 );
-                let end_at = chrono::DateTime::from_timestamp_millis(
+                let end_at = bruhs_time::Timestamp::from_millis(
                     EpochMs::saturating_from_f64(end_at_ms).as_millis(),
                 )
                 .map_or_else(
-                    || start_at + Duration::minutes(45),
-                    |date| date.with_timezone(&Local).naive_local(),
+                    || start_at + Span::minutes(45),
+                    |date| date.to_local().datetime(),
                 );
                 AutomationRecord::CalendarEvent(DesktopCalendarEvent {
                     id: uuid::Uuid::new_v4().to_string(),

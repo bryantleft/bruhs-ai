@@ -306,7 +306,7 @@ pub fn record_claude_limit(event: &serde_json::Value) -> std::io::Result<()> {
             used_percent: used * 100.0,
             duration_minutes: None,
             resets_at: info["resetsAt"].as_i64(),
-            observed_at: chrono::Utc::now().timestamp(),
+            observed_at: bruhs_time::Timestamp::now().as_secs(),
         }),
     )
 }
@@ -323,7 +323,7 @@ pub async fn refresh_codex() -> std::io::Result<Vec<QuotaWindow>> {
             "Codex usage check timed out. Check the installed CLI login and retry.",
         )
     })??;
-    let limits = limits_from_codex(&result, chrono::Utc::now().timestamp());
+    let limits = limits_from_codex(&result, bruhs_time::Timestamp::now().as_secs());
     let saved = limits.clone();
     tokio::task::spawn_blocking(move || {
         let root = directory()?;
@@ -343,7 +343,7 @@ pub fn snapshot_at(root: &Path) -> std::io::Result<UsageSnapshot> {
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum UsageHistoryRange {
-    Daily(chrono::NaiveDate),
+    Daily(bruhs_time::Date),
     Last24h { end: i64 },
 }
 
@@ -355,16 +355,14 @@ impl UsageHistoryRange {
         {
             return None;
         }
-        let now = chrono::Utc::now();
+        let now = bruhs_time::Timestamp::now();
         match (period.days, period.last_24h_ending_at) {
             (Some(days @ 1..=90), None) => now
-                .date_naive()
-                .checked_sub_days(chrono::Days::new(u64::from(days - 1)))
+                .date()
+                .checked_sub_days(u64::from(days - 1))
                 .map(Self::Daily),
             // Linked environments use the desktop's boundary for the same rolling window.
-            (None, Some(end)) if now.timestamp().abs_diff(end) <= 3600 => {
-                Some(Self::Last24h { end })
-            }
+            (None, Some(end)) if now.as_secs().abs_diff(end) <= 3600 => Some(Self::Last24h { end }),
             _ => None,
         }
     }
@@ -503,7 +501,7 @@ mod tests {
         .is_err());
         assert_eq!(usage_model_pricing_at(path).unwrap(), original);
 
-        let today = chrono::Utc::now();
+        let today = bruhs_time::Timestamp::now();
         for (id, model) in [
             ("a", "codex/preview"),
             ("b", "codex/skip"),
@@ -517,7 +515,7 @@ mod tests {
                     session_id: Some(id.into()),
                     model: model.into(),
                     project: "fixture".into(),
-                    at: today.timestamp(),
+                    at: today.as_secs(),
                     input: 1_000_000,
                     output: 0,
                     cache_read: 0,
@@ -528,7 +526,7 @@ mod tests {
             )
             .unwrap();
         }
-        let range = UsageHistoryRange::Daily(today.date_naive());
+        let range = UsageHistoryRange::Daily(today.date());
         let snapshot = shared_history_at(path, range, Some(AgentProvider::Codex)).unwrap();
         assert_eq!(snapshot.by_model.len(), 1);
         assert_eq!(snapshot.by_model["codex/default"].turns, 2);
@@ -579,21 +577,21 @@ mod tests {
         use bruhs_models::agent_extensions::UsageSpeed;
 
         let root = tempfile::tempdir().unwrap();
-        let today = chrono::Utc::now();
-        let since = today.date_naive();
+        let today = bruhs_time::Timestamp::now();
+        let since = today.date();
         let day = since.to_string();
         std::fs::write(root.path().join(CONFIG_FILE), r#"{"prices": {
             "gpt-5.5": {"input_per_million": 4, "output_per_million": 8, "cache_read_per_million": 1, "cache_write_per_million": 2},
             "claude-sonnet-4-6": {"input_per_million": 3, "output_per_million": 5}
         }}"#).unwrap();
         let records = [
-            ("gpt-5.5", UsageSpeed::Fast, today.timestamp()),
-            ("claude-sonnet-4-6", UsageSpeed::Unknown, today.timestamp()),
-            ("codex/unknown", UsageSpeed::Unknown, today.timestamp()),
+            ("gpt-5.5", UsageSpeed::Fast, today.as_secs()),
+            ("claude-sonnet-4-6", UsageSpeed::Unknown, today.as_secs()),
+            ("codex/unknown", UsageSpeed::Unknown, today.as_secs()),
             (
                 "gpt-5.5",
                 UsageSpeed::Fast,
-                (today - chrono::Days::new(1)).timestamp(),
+                (today - bruhs_time::Span::days(1)).as_secs(),
             ),
         ];
         for (id, (model, requested_speed, at)) in records.into_iter().enumerate() {
@@ -666,7 +664,7 @@ mod tests {
         use bruhs_models::agent_extensions::UsageSpeed;
 
         let root = tempfile::tempdir().unwrap();
-        let now = chrono::Utc::now();
+        let now = bruhs_time::Timestamp::now();
         std::fs::write(root.path().join(CONFIG_FILE), r#"{"prices": {
             "gpt-5.5": {"input_per_million": 1, "output_per_million": 2, "cache_read_per_million": 0.5, "cache_write_per_million": 0.75,
                 "fast": {"input_per_million": 2, "output_per_million": 4, "cache_read_per_million": 1, "cache_write_per_million": 1.5}},
@@ -689,7 +687,7 @@ mod tests {
                     session_id: None,
                     model: model.into(),
                     project: "test".into(),
-                    at: now.timestamp(),
+                    at: now.as_secs(),
                     input: 1_000_000,
                     output: 1_000_000,
                     cache_read: 1_000_000,
@@ -700,12 +698,8 @@ mod tests {
             )
             .unwrap();
         }
-        let history = shared_history_at(
-            root.path(),
-            UsageHistoryRange::Daily(now.date_naive()),
-            None,
-        )
-        .unwrap();
+        let history =
+            shared_history_at(root.path(), UsageHistoryRange::Daily(now.date()), None).unwrap();
         let breakdown = &history.breakdown;
         assert_eq!(
             history.by_model["gpt-5.5"]
@@ -735,7 +729,7 @@ mod tests {
     #[test]
     fn rolling_history_filters_exact_boundaries_before_aggregating_hours() {
         let root = tempfile::tempdir().unwrap();
-        let end = chrono::Utc::now().timestamp().div_euclid(3600) * 3600 + 234;
+        let end = bruhs_time::Timestamp::now().as_secs().div_euclid(3600) * 3600 + 234;
         let start = end - 86_400;
         for (input, at) in [(8, start - 1), (1, start), (2, end - 1), (4, end)] {
             record_at(

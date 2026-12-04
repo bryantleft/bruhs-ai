@@ -406,9 +406,9 @@ fn selected_utc_window_is_frozen_and_idempotency_cannot_change_it() {
     let job = prepare(&mut connection, &run).unwrap().unwrap();
     assert_eq!(
         job.window_end.as_millis(),
-        chrono::DateTime::parse_from_rfc3339("2026-01-08T15:00:00Z")
+        bruhs_time::Zoned::parse_rfc3339("2026-01-08T15:00:00Z")
             .unwrap()
-            .timestamp_millis()
+            .as_millis()
     );
     assert_eq!(job.window_end.millis_since(job.window_start), WEEK_MS);
     assert!(matches!(

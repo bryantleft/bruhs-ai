@@ -8,7 +8,7 @@
 
 use bruhs_models::EpochMs;
 use bruhs_models::{AttendeeResponse, CalendarEvent, ConferencingLink, EventAttendee, EventSource};
-use chrono::{DateTime, NaiveDate, Utc};
+use bruhs_time::{Date, Zoned};
 use uuid::Uuid;
 
 use super::client::{RawAttendee, RawConferenceData, RawEvent, RawEventTime};
@@ -87,23 +87,17 @@ pub fn classify(
 
 fn event_time_to_ms(t: &RawEventTime) -> Option<(f64, bool)> {
     if let Some(dt) = &t.date_time {
-        return DateTime::parse_from_rfc3339(dt).ok().map(|d| {
-            (
-                EpochMs::saturating_from_i64(d.with_timezone(&Utc).timestamp_millis()).as_f64(),
-                false,
-            )
-        });
+        return Zoned::parse_rfc3339(dt)
+            .ok()
+            .map(|d| (EpochMs::saturating_from_i64(d.as_millis()).as_f64(), false));
     }
     if let Some(d) = &t.date {
-        return NaiveDate::parse_from_str(d, "%Y-%m-%d")
-            .ok()
-            .and_then(|nd| nd.and_hms_opt(0, 0, 0))
-            .map(|ndt| {
-                (
-                    EpochMs::saturating_from_i64(ndt.and_utc().timestamp_millis()).as_f64(),
-                    true,
-                )
-            });
+        return Date::parse(d, "%Y-%m-%d").ok().map(|day| {
+            (
+                EpochMs::saturating_from_i64(day.start_of_day().assume_utc().as_millis()).as_f64(),
+                true,
+            )
+        });
     }
     None
 }

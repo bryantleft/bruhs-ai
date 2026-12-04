@@ -118,12 +118,12 @@ impl Workspace {
                 }
                 CaptureKind::Event => {
                     let target_id = uuid::Uuid::new_v4().to_string();
-                    let start_at = default_event_start(Local::now().naive_local());
+                    let start_at = default_event_start(Zoned::now().datetime());
                     self.calendar_events.push(DesktopCalendarEvent {
                         id: target_id.clone(),
                         title: record.title.clone(),
                         start_at,
-                        end_at: start_at + Duration::hours(1),
+                        end_at: start_at + Span::hours(1),
                         all_day: false,
                         color: Some("persimmon".to_string()),
                         notes: (!record.body.is_empty()).then(|| record.body.clone()),

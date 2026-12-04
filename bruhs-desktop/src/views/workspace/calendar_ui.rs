@@ -34,8 +34,8 @@ impl Render for DesktopTimegridDrag {
     }
 }
 
-pub(super) fn shift_month(anchor: NaiveDate, delta_months: i32) -> NaiveDate {
-    let month0 = i32::try_from(anchor.month0()).unwrap_or(0);
+pub(super) fn shift_month(anchor: Date, delta_months: i32) -> Date {
+    let month0 = i32::try_from(anchor.month() - 1).unwrap_or(0);
     let zero_based = anchor.year() * 12 + month0 + delta_months;
     let year = zero_based.div_euclid(12);
     let month = zero_based.rem_euclid(12).unsigned_abs() + 1;
@@ -43,60 +43,60 @@ pub(super) fn shift_month(anchor: NaiveDate, delta_months: i32) -> NaiveDate {
     let day = anchor
         .day()
         .min(bruhs_models::time::days_in_month(year, month).unwrap_or(28));
-    NaiveDate::from_ymd_opt(year, month, day).unwrap_or(anchor)
+    Date::new(year, month, day).unwrap_or(anchor)
 }
 
-pub(super) fn week_start(anchor: NaiveDate) -> NaiveDate {
-    anchor - Duration::days(i64::from(anchor.weekday().num_days_from_sunday()))
+pub(super) fn week_start(anchor: Date) -> Date {
+    anchor - Span::days(i64::from(anchor.weekday().num_days_from_sunday()))
 }
 
-pub(super) fn month_grid_start(anchor: NaiveDate) -> NaiveDate {
-    let first = NaiveDate::from_ymd_opt(anchor.year(), anchor.month(), 1).unwrap_or(anchor);
-    first - Duration::days(i64::from(first.weekday().num_days_from_sunday()))
+pub(super) fn month_grid_start(anchor: Date) -> Date {
+    let first = Date::new(anchor.year(), anchor.month(), 1).unwrap_or(anchor);
+    first - Span::days(i64::from(first.weekday().num_days_from_sunday()))
 }
 
-pub(super) fn at_hour(date: NaiveDate, hour: u32) -> NaiveDateTime {
-    date.and_hms_opt(hour, 0, 0)
-        .or_else(|| date.and_hms_opt(0, 0, 0))
-        .expect("midnight is valid for a NaiveDate")
+pub(super) fn at_hour(date: Date, hour: u32) -> DateTime {
+    date.and_hms(hour, 0, 0)
+        .or_else(|| date.and_hms(0, 0, 0))
+        .expect("midnight is valid for a Date")
 }
 
-pub(super) fn default_event_start(now: NaiveDateTime) -> NaiveDateTime {
+pub(super) fn default_event_start(now: DateTime) -> DateTime {
     let mut minutes = now.hour() * 60 + now.minute();
     if now.second() > 0 || now.nanosecond() > 0 {
         minutes += 1;
     }
     let rounded = minutes.div_ceil(30) * 30;
     let date = if rounded >= 24 * 60 {
-        now.date() + Duration::days(1)
+        now.date() + Span::days(1)
     } else {
         now.date()
     };
     let minutes_in_day = rounded % (24 * 60);
     let hour = minutes_in_day / 60;
     let minute = minutes_in_day % 60;
-    let time = NaiveTime::from_hms_opt(hour, minute, 0).unwrap_or(NaiveTime::MIN);
-    date.and_time(time)
+    let time = Time::new(hour, minute, 0).unwrap_or(Time::MIDNIGHT);
+    date.at(time)
 }
 
-pub(super) fn format_event_form_datetime(value: NaiveDateTime) -> String {
+pub(super) fn format_event_form_datetime(value: DateTime) -> String {
     value.format(DESKTOP_DATETIME_INPUT_FORMAT).to_string()
 }
 
-pub(super) fn parse_event_form_datetime(value: &str) -> Option<NaiveDateTime> {
-    NaiveDateTime::parse_from_str(value.trim(), DESKTOP_DATETIME_INPUT_FORMAT).ok()
+pub(super) fn parse_event_form_datetime(value: &str) -> Option<DateTime> {
+    DateTime::parse(value.trim(), DESKTOP_DATETIME_INPUT_FORMAT).ok()
 }
 
 pub(super) fn normalize_event_form_times(
-    start_at: NaiveDateTime,
-    end_at: NaiveDateTime,
+    start_at: DateTime,
+    end_at: DateTime,
     all_day: bool,
-) -> (NaiveDateTime, NaiveDateTime) {
+) -> (DateTime, DateTime) {
     if all_day {
         let midnight = at_hour(start_at.date(), 0);
-        (midnight, midnight + Duration::days(1))
+        (midnight, midnight + Span::days(1))
     } else if end_at <= start_at {
-        (start_at, start_at + Duration::hours(1))
+        (start_at, start_at + Span::hours(1))
     } else {
         (start_at, end_at)
     }
@@ -106,28 +106,26 @@ pub(super) fn event_form_times_from_inputs(
     start_input: &str,
     end_input: &str,
     all_day: bool,
-    fallback_now: NaiveDateTime,
-) -> (NaiveDateTime, NaiveDateTime) {
+    fallback_now: DateTime,
+) -> (DateTime, DateTime) {
     let start_at =
         parse_event_form_datetime(start_input).unwrap_or_else(|| default_event_start(fallback_now));
-    let end_at =
-        parse_event_form_datetime(end_input).unwrap_or_else(|| start_at + Duration::hours(1));
+    let end_at = parse_event_form_datetime(end_input).unwrap_or_else(|| start_at + Span::hours(1));
     normalize_event_form_times(start_at, end_at, all_day)
 }
 
 pub(super) fn calendar_anchor_after_event_dialog_open(
-    current_anchor: NaiveDate,
-    _event_start_at: NaiveDateTime,
-) -> NaiveDate {
+    current_anchor: Date,
+    _event_start_at: DateTime,
+) -> Date {
     current_anchor
 }
 
 /// Wall-clock time of a server timestamp (web: `Date` in the browser zone).
-pub(super) fn local_datetime_from_ms(ms: f64) -> Option<NaiveDateTime> {
-    Local
-        .timestamp_millis_opt(EpochMs::saturating_from_f64(ms).as_millis())
-        .single()
-        .map(|dt| dt.naive_local())
+pub(super) fn local_datetime_from_ms(ms: f64) -> Option<DateTime> {
+    Timestamp::from_millis(EpochMs::saturating_from_f64(ms).as_millis())
+        .map(Timestamp::to_local)
+        .map(|dt| dt.datetime())
 }
 
 /// The wall clock of a UTC instant in the zone `offset_at` describes
@@ -135,22 +133,19 @@ pub(super) fn local_datetime_from_ms(ms: f64) -> Option<NaiveDateTime> {
 pub(super) fn wall_clock_from_instant(
     instant_ms: i64,
     offset_at: impl Fn(i64) -> i32,
-) -> Option<NaiveDateTime> {
+) -> Option<DateTime> {
     let wall = bruhs_models::calendar::zone::wall_clock_ms(instant_ms, offset_at);
-    chrono::DateTime::from_timestamp_millis(wall).map(|at| at.naive_utc())
+    bruhs_time::Timestamp::from_millis(wall).map(|at| at.datetime())
 }
 
 /// The instant a wall-clock time names, as the web's `new Date(y, m, d, h,
 /// min)` reads it: a time skipped by spring forward moves past the gap, and
 /// a time repeated by fall back is its first occurrence.
 pub(super) fn instant_from_wall_clock(
-    wall: NaiveDateTime,
+    wall: DateTime,
     offset_at: impl Fn(i64) -> i32 + Copy,
 ) -> i64 {
-    bruhs_models::calendar::zone::instant_from_wall_clock(
-        wall.and_utc().timestamp_millis(),
-        offset_at,
-    )
+    bruhs_models::calendar::zone::instant_from_wall_clock(wall.assume_utc().as_millis(), offset_at)
 }
 
 impl DesktopCalendarEvent {
@@ -190,18 +185,18 @@ impl DesktopCalendarEvent {
     }
 }
 
-pub(super) fn event_overlaps_day(event: &DesktopCalendarEvent, date: NaiveDate) -> bool {
+pub(super) fn event_overlaps_day(event: &DesktopCalendarEvent, date: Date) -> bool {
     let start = at_hour(date, 0);
-    let end = at_hour(date + Duration::days(1), 0);
+    let end = at_hour(date + Span::days(1), 0);
     event.start_at < end && event.end_at > start
 }
 
 /// The month already displays at most three event/task pills per day. Keep
 /// borrowed picks and complete counts, rather than cloning hidden records.
 pub(super) struct CalendarMonthDay<'a> {
-    pub date: NaiveDate,
-    pub(super) start: NaiveDateTime,
-    pub(super) end: NaiveDateTime,
+    pub date: Date,
+    pub(super) start: DateTime,
+    pub(super) end: DateTime,
     pub events: Vec<&'a DesktopCalendarEvent>,
     pub tasks: Vec<&'a DesktopWorkItem>,
     pub total_records: usize,
@@ -222,15 +217,15 @@ pub(super) fn day_event_order(
 pub(super) fn calendar_month_days<'a>(
     events: &'a [DesktopCalendarEvent],
     tasks: &'a [DesktopWorkItem],
-    start: NaiveDate,
+    start: Date,
 ) -> Vec<CalendarMonthDay<'a>> {
     let mut days = (0..42)
         .map(|index| {
-            let date = start + Duration::days(index);
+            let date = start + Span::days(index);
             CalendarMonthDay {
                 date,
                 start: at_hour(date, 0),
-                end: at_hour(date + Duration::days(1), 0),
+                end: at_hour(date + Span::days(1), 0),
                 events: Vec::new(),
                 tasks: Vec::new(),
                 total_records: 0,
@@ -284,7 +279,7 @@ pub(super) fn timegrid_total_height_px() -> f32 {
     DESKTOP_HOUR_ROW_PX * 24.0
 }
 
-pub(super) fn timegrid_datetime_offset_px(value: NaiveDateTime, date: NaiveDate) -> f32 {
+pub(super) fn timegrid_datetime_offset_px(value: DateTime, date: Date) -> f32 {
     let day_start = at_hour(date, 0);
     let seconds = (value - day_start).num_seconds().clamp(0, 24 * 60 * 60);
     (seconds.to_f32_lossy() / 3600.0) * DESKTOP_HOUR_ROW_PX
@@ -299,7 +294,7 @@ pub(super) fn snap_timegrid_offset_seconds(offset_px: f32) -> i64 {
 
 pub(super) fn move_timegrid_event_to(
     event: &mut DesktopCalendarEvent,
-    target_date: NaiveDate,
+    target_date: Date,
     pointer_y_px: f32,
     grab_offset_y_px: f32,
 ) -> bool {
@@ -310,8 +305,8 @@ pub(super) fn move_timegrid_event_to(
     let max_start_seconds =
         (DESKTOP_DAY_SECONDS - duration_seconds.min(DESKTOP_DAY_SECONDS)).max(0);
     let offset_seconds = snap_timegrid_offset_seconds(top_px).clamp(0, max_start_seconds);
-    let new_start = day_start + Duration::seconds(offset_seconds);
-    let new_end = new_start + Duration::seconds(duration_seconds);
+    let new_start = day_start + Span::seconds(offset_seconds);
+    let new_end = new_start + Span::seconds(duration_seconds);
 
     if event.start_at == new_start && event.end_at == new_end {
         false
@@ -324,13 +319,13 @@ pub(super) fn move_timegrid_event_to(
 
 pub(super) fn resize_timegrid_event_end_to(
     event: &mut DesktopCalendarEvent,
-    date: NaiveDate,
+    date: Date,
     pointer_y_px: f32,
 ) -> bool {
     let day_start = at_hour(date, 0);
-    let candidate = day_start + Duration::seconds(snap_timegrid_offset_seconds(pointer_y_px));
-    let min_end = event.start_at + Duration::seconds(DESKTOP_TIMEGRID_MIN_DURATION_SECONDS);
-    let max_end = day_start + Duration::days(1);
+    let candidate = day_start + Span::seconds(snap_timegrid_offset_seconds(pointer_y_px));
+    let min_end = event.start_at + Span::seconds(DESKTOP_TIMEGRID_MIN_DURATION_SECONDS);
+    let max_end = day_start + Span::days(1);
     let new_end = candidate.max(min_end).min(max_end);
 
     if event.end_at == new_end {
@@ -343,11 +338,11 @@ pub(super) fn resize_timegrid_event_end_to(
 
 pub(super) fn lay_out_timegrid_events(
     events: &[DesktopCalendarEvent],
-    date: NaiveDate,
+    date: Date,
 ) -> Vec<DesktopLaidOutEvent> {
     let day_start = at_hour(date, 0);
-    let day_end = at_hour(date + Duration::days(1), 0);
-    let clamped: Vec<(&DesktopCalendarEvent, NaiveDateTime, NaiveDateTime)> = events
+    let day_end = at_hour(date + Span::days(1), 0);
+    let clamped: Vec<(&DesktopCalendarEvent, DateTime, DateTime)> = events
         .iter()
         .filter(|event| !event.all_day && event_overlaps_day(event, date))
         .filter_map(|event| {
@@ -358,7 +353,7 @@ pub(super) fn lay_out_timegrid_events(
         .collect();
     let starts_ends: Vec<(i64, i64)> = clamped
         .iter()
-        .map(|(_, start, end)| (start.and_utc().timestamp(), end.and_utc().timestamp()))
+        .map(|(_, start, end)| (start.assume_utc().as_secs(), end.assume_utc().as_secs()))
         .collect();
     let layout = bruhs_models::calendar::assign_lanes(&starts_ends);
 
@@ -384,26 +379,26 @@ pub(super) fn lay_out_timegrid_events(
         .collect()
 }
 
-pub(super) fn format_month_year(date: NaiveDate) -> String {
-    format!("{} {}", MONTH_NAMES[(date.month0()) as usize], date.year())
+pub(super) fn format_month_year(date: Date) -> String {
+    format!("{} {}", MONTH_NAMES[date.month() as usize - 1], date.year())
 }
 
-pub(super) fn format_full_date(date: NaiveDate) -> String {
+pub(super) fn format_full_date(date: Date) -> String {
     format!(
         "{} {}, {}",
-        SHORT_MONTH_NAMES[date.month0() as usize],
+        SHORT_MONTH_NAMES[date.month() as usize - 1],
         date.day(),
         date.year()
     )
 }
 
-pub(super) fn format_week_range(anchor: NaiveDate) -> String {
+pub(super) fn format_week_range(anchor: Date) -> String {
     let start = week_start(anchor);
-    let end = start + Duration::days(6);
+    let end = start + Span::days(6);
     if start.month() == end.month() {
         format!(
             "{} {} to {}, {}",
-            SHORT_MONTH_NAMES[start.month0() as usize],
+            SHORT_MONTH_NAMES[start.month() as usize - 1],
             start.day(),
             end.day(),
             end.year()
@@ -411,16 +406,16 @@ pub(super) fn format_week_range(anchor: NaiveDate) -> String {
     } else {
         format!(
             "{} {} to {} {}, {}",
-            SHORT_MONTH_NAMES[start.month0() as usize],
+            SHORT_MONTH_NAMES[start.month() as usize - 1],
             start.day(),
-            SHORT_MONTH_NAMES[end.month0() as usize],
+            SHORT_MONTH_NAMES[end.month() as usize - 1],
             end.day(),
             end.year()
         )
     }
 }
 
-pub(super) fn format_day_header(date: NaiveDate) -> String {
+pub(super) fn format_day_header(date: Date) -> String {
     format!(
         "{} {}",
         WEEKDAY_NAMES[date.weekday().num_days_from_sunday() as usize],
@@ -606,8 +601,8 @@ impl Workspace {
     pub(super) fn calendar_prev(&mut self, cx: &mut Context<'_, Self>) {
         self.calendar_anchor = match self.calendar_mode {
             DesktopCalendarMode::Month => shift_month(self.calendar_anchor, -1),
-            DesktopCalendarMode::Week => self.calendar_anchor - Duration::days(7),
-            DesktopCalendarMode::Day => self.calendar_anchor - Duration::days(1),
+            DesktopCalendarMode::Week => self.calendar_anchor - Span::days(7),
+            DesktopCalendarMode::Day => self.calendar_anchor - Span::days(1),
         };
         self.persist_and_notify(cx);
     }
@@ -615,8 +610,8 @@ impl Workspace {
     pub(super) fn calendar_next(&mut self, cx: &mut Context<'_, Self>) {
         self.calendar_anchor = match self.calendar_mode {
             DesktopCalendarMode::Month => shift_month(self.calendar_anchor, 1),
-            DesktopCalendarMode::Week => self.calendar_anchor + Duration::days(7),
-            DesktopCalendarMode::Day => self.calendar_anchor + Duration::days(1),
+            DesktopCalendarMode::Week => self.calendar_anchor + Span::days(7),
+            DesktopCalendarMode::Day => self.calendar_anchor + Span::days(1),
         };
         self.persist_and_notify(cx);
     }
@@ -685,7 +680,7 @@ impl Workspace {
     pub(super) fn apply_timegrid_drag(
         &mut self,
         drag: &DragMoveEvent<DesktopTimegridDrag>,
-        date: NaiveDate,
+        date: Date,
         cx: &mut Context<'_, Self>,
     ) {
         let payload = drag.drag(cx).clone();
@@ -1148,7 +1143,7 @@ impl Workspace {
                 let cells: Vec<AnyElement> = (0..7)
                     .map(|day| {
                         let index = week * 7 + day;
-                        let date = start + Duration::days(i64::try_from(index).unwrap_or(0));
+                        let date = start + Span::days(i64::try_from(index).unwrap_or(0));
                         #[cfg(test)]
                         if legacy {
                             return self.legacy_render_calendar_month_cell(
@@ -1240,7 +1235,7 @@ impl Workspace {
         let visible_count = event_take + task_take;
         let extra = day.total_records.saturating_sub(visible_count);
         let date_for_new = date;
-        let day_key = u64::from(date.num_days_from_ce().cast_unsigned());
+        let day_key = date.unix_days().cast_unsigned();
         let day_list_label = calendar_day_list_label(day.total_records, date);
         let cell_is_last_col = index % 7 == 6;
         let cell_is_last_row = index / 7 == 5;
@@ -1290,10 +1285,7 @@ impl Workspace {
         };
 
         div()
-            .id((
-                "calendar-day",
-                u64::from(date.num_days_from_ce().cast_unsigned()),
-            ))
+            .id(("calendar-day", date.unix_days().cast_unsigned()))
             .debug_selector(move || format!("desktop-calendar-day-{date}"))
             .flex_1()
             .min_w_0()
@@ -1471,7 +1463,7 @@ impl Workspace {
         if self.calendar_timegrid_autoscroll.replace(false) {
             self.calendar_timegrid_scroll.set_offset(point(
                 px(0.0),
-                -px(timegrid_opening_scroll_px(Local::now().hour())),
+                -px(timegrid_opening_scroll_px(Zoned::now().hour())),
             ));
         }
         let start = if columns == 7 {
@@ -1479,8 +1471,8 @@ impl Workspace {
         } else {
             self.calendar_anchor
         };
-        let days: Vec<NaiveDate> = (0..columns)
-            .map(|index| start + Duration::days(i64::try_from(index).unwrap_or(i64::MAX)))
+        let days: Vec<Date> = (0..columns)
+            .map(|index| start + Span::days(i64::try_from(index).unwrap_or(i64::MAX)))
             .collect();
         let header_cells: Vec<AnyElement> = days
             .iter()
@@ -1598,7 +1590,7 @@ impl Workspace {
 
     pub(super) fn render_calendar_timegrid_day_column(
         &self,
-        date: NaiveDate,
+        date: Date,
         events: &[DesktopCalendarEvent],
         cx: &Context<'_, Self>,
     ) -> Div {
@@ -1648,7 +1640,7 @@ impl Workspace {
             .into_iter()
             .map(|event| self.render_calendar_timegrid_event_block(event, cx))
             .collect();
-        let now = Local::now().naive_local();
+        let now = Zoned::now().datetime();
         let now_y = timegrid_datetime_offset_px(now, date);
 
         div()
@@ -1825,7 +1817,7 @@ const CALENDAR_DAY_LIST_DATE_TEXT_SIZE_PX: f32 = 13.0;
 const CALENDAR_DAY_LIST_HOVER_BG_OPACITY: f32 = 0.6;
 
 /// The accessible name of a day's list triggers, as on the web.
-pub(super) fn calendar_day_list_label(total: usize, date: NaiveDate) -> String {
+pub(super) fn calendar_day_list_label(total: usize, date: Date) -> String {
     let noun = if total == 1 { "record" } else { "records" };
     format!("Show {total} {noun} on {}", date.format("%A, %B %-d"))
 }
@@ -1835,7 +1827,7 @@ impl Workspace {
     /// first, then by start) and then tasks due that day.
     pub(super) fn calendar_day_records(
         &self,
-        date: NaiveDate,
+        date: Date,
         cx: &Context<'_, Self>,
     ) -> (Vec<DesktopCalendarEvent>, Vec<DesktopWorkItem>) {
         let mut events: Vec<DesktopCalendarEvent> = self
@@ -1858,7 +1850,7 @@ impl Workspace {
     /// returns focus to the day number or +N more that opened it.
     pub(super) fn open_calendar_day_list(
         &mut self,
-        date: NaiveDate,
+        date: Date,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
@@ -1882,7 +1874,7 @@ impl Workspace {
         id: (&'static str, u64),
         selector: String,
         label: String,
-        date: NaiveDate,
+        date: Date,
         cx: &Context<'_, Self>,
     ) -> Stateful<Div> {
         div()
@@ -1940,7 +1932,7 @@ impl Workspace {
     fn render_calendar_day_list_event(
         &self,
         event: &DesktopCalendarEvent,
-        date: NaiveDate,
+        date: Date,
         cx: &Context<'_, Self>,
     ) -> AnyElement {
         let key = element_key(&event.id);
@@ -2048,7 +2040,7 @@ impl Workspace {
     /// each opening its editor, its read-only provider detail or its task.
     pub(super) fn render_calendar_day_list(
         &self,
-        date: NaiveDate,
+        date: Date,
         window: &Window,
         cx: &Context<'_, Self>,
     ) -> AnyElement {
@@ -2061,7 +2053,7 @@ impl Workspace {
         )
     }
 
-    fn render_calendar_day_agenda(&self, date: NaiveDate, cx: &Context<'_, Self>) -> Div {
+    fn render_calendar_day_agenda(&self, date: Date, cx: &Context<'_, Self>) -> Div {
         let (events, tasks) = self.calendar_day_records(date, cx);
         let rows: Vec<AnyElement> = events
             .iter()
@@ -2118,23 +2110,17 @@ mod timegrid_scroll_tests {
 #[cfg(test)]
 mod day_order_tests {
     use super::{at_hour, calendar_month_days, DesktopCalendarEvent};
-    use chrono::{Duration, NaiveDate};
+    use bruhs_time::{Date, Span};
 
-    fn event(
-        id: &str,
-        title: &str,
-        date: NaiveDate,
-        hour: u32,
-        all_day: bool,
-    ) -> DesktopCalendarEvent {
+    fn event(id: &str, title: &str, date: Date, hour: u32, all_day: bool) -> DesktopCalendarEvent {
         DesktopCalendarEvent {
             id: id.into(),
             title: title.into(),
             start_at: at_hour(date, if all_day { 0 } else { hour }),
             end_at: if all_day {
-                at_hour(date + Duration::days(1), 0)
+                at_hour(date + Span::days(1), 0)
             } else {
-                at_hour(date, hour) + Duration::minutes(30)
+                at_hour(date, hour) + Span::minutes(30)
             },
             all_day,
             ..Default::default()
@@ -2145,7 +2131,7 @@ mod day_order_tests {
     /// whatever order they were saved in, and a full cell keeps the earliest.
     #[test]
     fn a_month_day_lists_events_all_day_first_then_by_start() {
-        let date = NaiveDate::from_ymd_opt(2026, 11, 16).unwrap();
+        let date = Date::new(2026, 11, 16).unwrap();
         let events = vec![
             event("focus", "Focus block", date, 13, false),
             event("late", "Late review", date, 17, false),

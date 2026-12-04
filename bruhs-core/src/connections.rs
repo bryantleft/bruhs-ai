@@ -157,8 +157,9 @@ impl Connections {
                 if oauth::require_mail_permissions(provider, &m.scopes).is_err()
                     || config.is_some_and(|c| c.registration() != m.registration)
                     || (!m.refresh_available
-                        && m.expires_at_ms
-                            .is_some_and(|expiry| expiry <= chrono::Utc::now().timestamp_millis()))
+                        && m.expires_at_ms.is_some_and(|expiry| {
+                            expiry <= bruhs_time::Timestamp::now().as_millis()
+                        }))
                 {
                     ConnectionState::NeedsSignIn
                 } else {
@@ -263,7 +264,7 @@ impl Connections {
         }
         if tokens
             .expires_at_ms
-            .is_some_and(|expiry| expiry <= chrono::Utc::now().timestamp_millis())
+            .is_some_and(|expiry| expiry <= bruhs_time::Timestamp::now().as_millis())
         {
             match oauth::refresh(config, &tokens).await {
                 Ok(refreshed) => {

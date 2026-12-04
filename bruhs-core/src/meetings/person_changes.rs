@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 pub(super) fn next_version(current: i64) -> MeetingStoreResult<i64> {
     current
         .checked_add(1)
-        .map(|next| next.max(chrono::Utc::now().timestamp_millis()))
+        .map(|next| next.max(bruhs_time::Timestamp::now().as_millis()))
         .ok_or_else(|| {
             MeetingStoreError::Conflict("Record version is exhausted; no change was saved.".into())
         })
@@ -379,7 +379,7 @@ pub(super) fn merges_ending_at<'a>(
 }
 
 pub(super) fn now_ms() -> i64 {
-    chrono::Utc::now().timestamp_millis()
+    bruhs_time::Timestamp::now().as_millis()
 }
 
 pub(super) const UNMERGE_TARGET_GONE: &str =

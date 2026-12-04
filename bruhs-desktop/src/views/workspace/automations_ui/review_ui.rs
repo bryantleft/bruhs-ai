@@ -98,13 +98,13 @@ fn review_instant(millis: f64) -> String {
     if !millis.is_finite() || millis.fract() != 0.0 {
         return format!("Invalid timestamp ({millis})");
     }
-    chrono::DateTime::from_timestamp_millis(EpochMs::saturating_from_f64(millis).as_millis())
+    bruhs_time::Timestamp::from_millis(EpochMs::saturating_from_f64(millis).as_millis())
         .map_or_else(
             || format!("Invalid timestamp ({millis})"),
             |date| {
                 format!(
                     "{} ({millis} ms since Unix epoch)",
-                    date.to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
+                    date.to_rfc3339_with(bruhs_time::Precision::Millis, true)
                 )
             },
         )

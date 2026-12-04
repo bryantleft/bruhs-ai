@@ -8,7 +8,6 @@ use crate::views::workspace::{
     Workspace,
 };
 use bruhs_models::{AvailabilityRule, EpochMs, WorkItemPlanning, WorkItemSource};
-use chrono::{Local, TimeZone};
 use gpui::{AppContext, Modifiers, VisualTestContext};
 use std::{cell::RefCell, rc::Rc};
 
@@ -38,8 +37,9 @@ fn native_availability_plan_apply_restore_undo_and_changed_hours_keep_the_meetin
         bruhs_ui::Root::new(workspace, window, cx)
     });
     let workspace = captured.borrow().clone().unwrap();
-    let now = Local
-        .with_ymd_and_hms(2026, 11, 16, 8, 0, 0)
+    let now = bruhs_time::DateTime::new(2026, 11, 16, 8, 0, 0)
+        .expect("a valid date")
+        .in_local()
         .single()
         .unwrap();
     let source = WorkItemSource::Meeting {
@@ -60,7 +60,7 @@ fn native_availability_plan_apply_restore_undo_and_changed_hours_keep_the_meetin
                 ..Default::default()
             },
             source: Some(source.clone()),
-            updated_at: EpochMs::new(now.timestamp_millis()).unwrap(),
+            updated_at: EpochMs::new(now.as_millis()).unwrap(),
         }];
         workspace.calendar_events.clear();
         workspace.scheduling_preferences.availability = vec![
@@ -79,11 +79,12 @@ fn native_availability_plan_apply_restore_undo_and_changed_hours_keep_the_meetin
         assert_eq!(
             plan.blocks[0].start_at_ms,
             EpochMs::new(
-                Local
-                    .with_ymd_and_hms(2026, 11, 16, 14, 0, 0)
+                bruhs_time::DateTime::new(2026, 11, 16, 14, 0, 0)
+                    .expect("a valid date")
+                    .in_local()
                     .single()
                     .unwrap()
-                    .timestamp_millis()
+                    .as_millis()
             )
             .unwrap()
             .as_f64()
@@ -91,11 +92,12 @@ fn native_availability_plan_apply_restore_undo_and_changed_hours_keep_the_meetin
         assert_eq!(
             plan.blocks[0].end_at_ms,
             EpochMs::new(
-                Local
-                    .with_ymd_and_hms(2026, 11, 16, 15, 30, 0)
+                bruhs_time::DateTime::new(2026, 11, 16, 15, 30, 0)
+                    .expect("a valid date")
+                    .in_local()
                     .single()
                     .unwrap()
-                    .timestamp_millis()
+                    .as_millis()
             )
             .unwrap()
             .as_f64()
@@ -167,12 +169,12 @@ fn native_availability_plan_apply_restore_undo_and_changed_hours_keep_the_meetin
             workspace.day_plan_proposal.as_ref().unwrap().blocks.len(),
             1
         );
-        let midnight = now.date_naive().and_hms_opt(0, 0, 0).unwrap();
+        let midnight = now.date().and_hms(0, 0, 0).unwrap();
         workspace.calendar_events.push(DesktopCalendarEvent {
             id: "owner-time-off".into(),
             title: "Owner's time off".into(),
             start_at: midnight,
-            end_at: midnight + chrono::Duration::days(1),
+            end_at: midnight + bruhs_time::Span::days(1),
             all_day: true,
             ..Default::default()
         });

@@ -107,7 +107,7 @@ pub struct CaptureState {
     /// `/enroll`'s speaker-embedding model, loaded on first use.
     #[cfg(target_os = "macos")]
     pub speaker_extractor:
-        std::sync::Arc<crate::routes::enroll::LoadOnce<sherpa_rs::speaker_id::EmbeddingExtractor>>,
+        std::sync::Arc<crate::routes::enroll::LoadOnce<bruhs_sherpa::EmbeddingExtractor>>,
     pub recovery: crate::recovery::RecoveryQueue,
     pub lifecycle: crate::capture_lifecycle::CaptureLifecycle,
     pub monitor: std::sync::Arc<crate::activity_monitor::consent::MonitorConsent>,

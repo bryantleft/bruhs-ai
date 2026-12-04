@@ -17,7 +17,7 @@ fn window(
     let left = quota["remainingFraction"].as_f64()?.clamp(0., 1.);
     let reset = quota["resetTime"]
         .as_str()
-        .and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok());
+        .and_then(|s| bruhs_time::Zoned::parse_rfc3339(s).ok());
     Some(QuotaWindow {
         window_id: Some(id.into()),
         name,
@@ -25,7 +25,7 @@ fn window(
         provider: "Antigravity".into(),
         account: account.into(),
         used_percent: (1. - left) * 100.,
-        resets_at: reset.map(|r| r.timestamp()),
+        resets_at: reset.map(|r| r.as_secs()),
         observed_at: at_ms / 1000,
     })
 }
@@ -88,10 +88,10 @@ pub(in crate::usage_hubs) fn summary(data: &Value, account: &str, at_ms: i64) ->
                     minutes,
                     bucket["resetTime"]
                         .as_str()
-                        .and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok()),
+                        .and_then(|s| bruhs_time::Zoned::parse_rfc3339(s).ok()),
                 ) {
                     if reset
-                        .timestamp_millis()
+                        .as_millis()
                         .abs_diff(at_ms + i64::from(duration) * 60_000)
                         <= 60_000
                     {

@@ -659,15 +659,16 @@ impl Workspace {
                         body = body.child(note("No devices paired."));
                     }
                     for device in devices {
-                        let expired = device.expires_at_ms <= chrono::Utc::now().timestamp_millis();
+                        let expired =
+                            device.expires_at_ms <= bruhs_time::Timestamp::now().as_millis();
                         let last = device
                             .last_seen_ms
-                            .and_then(chrono::DateTime::from_timestamp_millis)
+                            .and_then(bruhs_time::Timestamp::from_millis)
                             .map_or_else(
                                 || "never".into(),
                                 |time| time.format("%Y-%m-%d %H:%M UTC").to_string(),
                             );
-                        let expiry = chrono::DateTime::from_timestamp_millis(device.expires_at_ms)
+                        let expiry = bruhs_time::Timestamp::from_millis(device.expires_at_ms)
                             .map_or_else(
                                 || "unknown".into(),
                                 |time| time.format("%Y-%m-%d %H:%M UTC").to_string(),
