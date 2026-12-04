@@ -1,0 +1,26 @@
+[package]
+name = "bruhs-sherpa"
+version = "0.1.0"
+description = "Speaker embeddings from sherpa-onnx's C API: the one surface bruhs-capture uses"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish = false
+# One crate links the sherpa-onnx C library; Cargo refuses a second.
+links = "sherpa-onnx-c-api"
+
+[lints]
+workspace = true
+
+# macOS links the pinned sherpa-onnx prebuilt (see build.rs and the crate
+# docs). Other targets build an empty crate, so `cargo build --workspace`
+# still works there; bruhs-capture depends on this crate on macOS only.
+
+[dependencies]
+thiserror = { workspace = true }
+
+[build-dependencies]
+# Verifies the downloaded archive; already in the lockfile through the
+# workspace, so the build adds no new crate.
+sha2 = { workspace = true }

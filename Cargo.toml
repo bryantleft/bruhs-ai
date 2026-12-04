@@ -27,6 +27,7 @@ members = [
     "bruhs-mcp",
     "bruhs-capture",
     "bruhs-backup",
+    "bruhs-sherpa",
 ]
 exclude = ["third_party/gpui-windows"]
 
@@ -46,6 +47,7 @@ rust-version = "1.98"
 bruhs-backup = { path = "bruhs-backup" }
 bruhs-core = { path = "bruhs-core" }
 bruhs-models = { path = "bruhs-models" }
+bruhs-sherpa = { path = "bruhs-sherpa" }
 bruhs-ui = { path = "bruhs-ui" }
 
 # Async runtime and futures
