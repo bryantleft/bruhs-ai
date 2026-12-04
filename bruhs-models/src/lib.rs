@@ -19,6 +19,7 @@
 //! - Our own versions of small third-party crates, each checked against the
 //!   original by `bench/dep-parity`:
 //!   - [`semver`]: semantic versions (was `semver`).
+//!   - [`ordered_map`]: an insertion-ordered map (was `indexmap`).
 
 pub mod agent;
 pub mod agent_extensions;
@@ -47,6 +48,7 @@ pub mod meeting_suggestions;
 pub mod mobile;
 pub mod models;
 pub mod num;
+pub mod ordered_map;
 pub mod reactive;
 pub mod remote_hosts;
 pub mod roles;

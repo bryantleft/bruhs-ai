@@ -39,7 +39,7 @@ fn edit_at(
     let mut config = previous.clone();
     let index = config.acp.iter().position(|agent| agent.id == id);
     let current = index.map(|index| &config.acp[index]);
-    // IndexMap equality ignores order, but the order of the editor rows is saved.
+    // OrderedMap equality ignores order, but the order of the editor rows is saved.
     let reordered = current
         .zip(expected)
         .is_some_and(|(a, b)| a.environment.as_slice() != b.environment.as_slice());

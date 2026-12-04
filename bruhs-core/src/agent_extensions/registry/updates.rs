@@ -314,7 +314,6 @@ mod tests {
         assert_eq!(n.modes, i.modes);
         assert_eq!(n.accent_color, i.accent_color);
         assert_eq!(n.enabled, i.enabled);
-        let mut i = i;
         i.args = vec!["user flag".into()];
         assert_eq!(upgrade(&i).args, i.args);
         i.registry.as_mut().unwrap().defaults = None;

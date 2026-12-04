@@ -111,7 +111,7 @@ pub struct RegistryDefaults {
 }
 
 /// Preserve the order of variable rows when an instance is reopened.
-pub type AcpEnvironment = indexmap::IndexMap<String, AcpVariable>;
+pub type AcpEnvironment = crate::ordered_map::OrderedMap<String, AcpVariable>;
 
 /// Only plain variables carry their value in the portable configuration.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
