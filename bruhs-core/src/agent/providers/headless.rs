@@ -306,7 +306,7 @@ pub(super) fn executable(provider: AgentProvider) -> io::Result<PathBuf> {
         if let Some(path) = std::env::var_os("GROK_CLI_PATH").filter(|path| !path.is_empty()) {
             return Ok(path.into());
         }
-        if let Some(base) = directories::BaseDirs::new() {
+        if let Some(base) = bruhs_os::BaseDirs::new() {
             let bundled = base.home_dir().join(".grok/bin/agent");
             if bundled.is_file() {
                 return Ok(bundled);
@@ -338,7 +338,7 @@ fn default_install_binary(provider: AgentProvider) -> Option<PathBuf> {
             AgentProvider::Antigravity => "agy",
             _ => return None,
         };
-        let path = directories::BaseDirs::new()?
+        let path = bruhs_os::BaseDirs::new()?
             .home_dir()
             .join(".local/bin")
             .join(name);
@@ -369,7 +369,7 @@ fn cursor_config(options: &Options, directory: &Path, command: &mut Command) -> 
         .or_else(|| {
             std::env::var_os("XDG_CONFIG_HOME").map(|path| PathBuf::from(path).join("cursor"))
         })
-        .or_else(|| directories::BaseDirs::new().map(|base| base.home_dir().join(".cursor")))
+        .or_else(|| bruhs_os::BaseDirs::new().map(|base| base.home_dir().join(".cursor")))
         .ok_or_else(|| io::Error::other("Cursor configuration directory is unavailable."))?;
     let mut config = read_object(&original.join("cli-config.json"))?;
     config["version"] = json!(1);

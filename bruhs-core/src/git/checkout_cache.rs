@@ -16,8 +16,8 @@ use std::{
 };
 use unicode_normalization::UnicodeNormalization;
 
-fn dirs() -> io::Result<directories::ProjectDirs> {
-    directories::ProjectDirs::from("dev", "bruhs", "bruhs-ai")
+fn dirs() -> io::Result<bruhs_os::ProjectDirs> {
+    bruhs_os::ProjectDirs::from("dev", "bruhs", "bruhs-ai")
         .ok_or_else(|| io::Error::other("Worktree settings folder unavailable."))
 }
 

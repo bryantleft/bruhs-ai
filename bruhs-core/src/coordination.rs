@@ -112,7 +112,7 @@ impl CoordinationRuntime {
             }
             return Ok(PathBuf::from(root).join("task-workspaces.json"));
         }
-        directories::ProjectDirs::from("dev", "bruhs", "bruhs-ai")
+        bruhs_os::ProjectDirs::from("dev", "bruhs", "bruhs-ai")
             .map(|dirs| dirs.data_dir().join("server/task-workspaces.json"))
             .ok_or_else(|| {
                 CoordinationError::Storage("Cannot locate the app data directory.".into())

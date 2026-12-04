@@ -13,7 +13,7 @@ fn database() -> Result<Connection, String> {
     let path = std::env::var_os("BRUHS_GENERATORS_DB")
         .map(PathBuf::from)
         .or_else(|| {
-            directories::BaseDirs::new()
+            bruhs_os::BaseDirs::new()
                 .map(|d| d.data_local_dir().join("bruhs-ai/text-generators.sqlite3"))
         })
         .ok_or("The application data directory is unavailable.")?;

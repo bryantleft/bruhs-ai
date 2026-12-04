@@ -17,7 +17,7 @@ pub fn desktop_state_file() -> Option<PathBuf> {
     std::env::var_os("BRUHS_DESKTOP_STATE_FILE")
         .map(PathBuf::from)
         .or_else(|| {
-            directories::BaseDirs::new()
+            bruhs_os::BaseDirs::new()
                 .map(|dirs| dirs.data_dir().join("bruhs-ai/desktop-state.json"))
         })
 }

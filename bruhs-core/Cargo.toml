@@ -31,7 +31,7 @@ async-trait = "0.1"
 reqwest = { workspace = true, features = ["stream", "multipart"] }
 axum = { workspace = true }
 keyring = { workspace = true }
-directories = { workspace = true }
+bruhs-os = { workspace = true }
 base64 = "0.22"
 percent-encoding = "2"
 zip = { version = "9.5.1", default-features = false, features = ["deflate-flate2"] }

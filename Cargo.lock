@@ -1039,10 +1039,10 @@ dependencies = [
  "axum",
  "base64 0.22.1",
  "bruhs-models",
+ "bruhs-os",
  "bruhs-sherpa",
  "cidre",
  "cpal",
- "directories",
  "futures-core",
  "keyring",
  "rand 0.9.4",
@@ -1070,10 +1070,10 @@ dependencies = [
  "base64 0.22.1",
  "bruhs-backup",
  "bruhs-models",
+ "bruhs-os",
  "bruhs-time",
  "bzip2",
  "cssparser 0.36.0",
- "directories",
  "flate2",
  "futures-core",
  "futures-util",
@@ -1134,6 +1134,7 @@ dependencies = [
  "block2 0.6.2",
  "bruhs-core",
  "bruhs-models",
+ "bruhs-os",
  "bruhs-time",
  "bruhs-ui",
  "cc",
@@ -1141,7 +1142,6 @@ dependencies = [
  "cpal",
  "csscolorparser",
  "cssparser 0.36.0",
- "directories",
  "embed-resource",
  "futures-util",
  "gdkx11",
@@ -1214,6 +1214,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "bruhs-os"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "tempfile",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "bruhs-server"
 version = "0.1.1"
 dependencies = [
@@ -1224,8 +1233,8 @@ dependencies = [
  "bruhs-backup",
  "bruhs-core",
  "bruhs-models",
+ "bruhs-os",
  "bruhs-time",
- "directories",
  "flate2",
  "futures-core",
  "futures-util",
@@ -2374,15 +2383,6 @@ dependencies = [
  "const-oid",
  "crypto-common 0.2.2",
  "ctutils",
-]
-
-[[package]]
-name = "directories"
-version = "6.0.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "16f5094c54661b38d03bd7e50df373292118db60b585c08a411c6d840017fe7d"
-dependencies = [
- "dirs-sys",
 ]
 
 [[package]]

@@ -8,7 +8,7 @@ use std::{
 };
 
 fn root() -> io::Result<PathBuf> {
-    directories::ProjectDirs::from("dev", "bruhs", "bruhs-ai")
+    bruhs_os::ProjectDirs::from("dev", "bruhs", "bruhs-ai")
         .map(|dirs| dirs.data_dir().join("scratch"))
         .ok_or_else(|| io::Error::other("No storage folder for scratch chats."))
 }

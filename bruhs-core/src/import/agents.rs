@@ -56,7 +56,7 @@ impl AgentRoots {
     /// empty variable is unset, and a relative one is ignored, so nothing
     /// resolves against the server's working folder.
     pub fn from_env() -> Self {
-        let home = directories::BaseDirs::new()
+        let home = bruhs_os::BaseDirs::new()
             .map(|dirs| dirs.home_dir().to_path_buf())
             .filter(|home| home.is_absolute())
             .unwrap_or_default();

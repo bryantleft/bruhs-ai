@@ -372,7 +372,7 @@ pub(crate) fn lean_claude_settings(
 pub(crate) fn user_claude_settings() -> Vec<serde_json::Value> {
     let dir = std::env::var_os("CLAUDE_CONFIG_DIR")
         .map(std::path::PathBuf::from)
-        .or_else(|| directories::BaseDirs::new().map(|dirs| dirs.home_dir().join(".claude")));
+        .or_else(|| bruhs_os::BaseDirs::new().map(|dirs| dirs.home_dir().join(".claude")));
     dir.map_or_else(Vec::new, |dir| claude_settings_in(&dir))
 }
 

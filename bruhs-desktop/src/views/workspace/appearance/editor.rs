@@ -886,7 +886,7 @@ impl Workspace {
         .detach();
     }
     fn export_theme(&mut self, t: Arc<InstalledTheme>, w: &mut Window, cx: &mut Context<'_, Self>) {
-        let dir = directories::UserDirs::new()
+        let dir = bruhs_os::UserDirs::new()
             .and_then(|u| u.download_dir().map(Path::to_path_buf))
             .unwrap_or_else(|| PathBuf::from("."));
         let picker = cx.prompt_for_new_path(&dir, Some(&format!("{}.json", t.file.id)));

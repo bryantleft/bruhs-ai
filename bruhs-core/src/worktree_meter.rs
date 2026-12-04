@@ -98,7 +98,7 @@ pub fn config_path() -> Option<PathBuf> {
     if let Some(path) = std::env::var_os("BRUHS_WORKTREE_METER") {
         return Some(PathBuf::from(path));
     }
-    directories::ProjectDirs::from("dev", "bruhs", "bruhs-ai")
+    bruhs_os::ProjectDirs::from("dev", "bruhs", "bruhs-ai")
         .map(|dirs| dirs.data_dir().join("worktree-meter.json"))
 }
 

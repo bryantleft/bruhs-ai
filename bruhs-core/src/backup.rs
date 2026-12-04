@@ -65,7 +65,7 @@ mod prepare_tests;
 #[cfg(test)]
 mod reach_tests;
 
-/// The app and organisation names `directories` resolves the roots from.
+/// The app and organisation names `bruhs_os::ProjectDirs` resolves the roots from.
 const QUALIFIER: &str = "dev";
 const ORG: &str = "bruhs";
 const APP: &str = "bruhs-ai";
@@ -123,8 +123,8 @@ pub enum RootKey {
 impl Roots {
     /// This account's roots, or `None` when no home folder can be named.
     pub fn from_env() -> Option<Self> {
-        let project = directories::ProjectDirs::from(QUALIFIER, ORG, APP)?;
-        let base = directories::BaseDirs::new()?;
+        let project = bruhs_os::ProjectDirs::from(QUALIFIER, ORG, APP)?;
+        let base = bruhs_os::BaseDirs::new()?;
         Some(Self::new(
             base.home_dir().to_path_buf(),
             project.data_local_dir().to_path_buf(),

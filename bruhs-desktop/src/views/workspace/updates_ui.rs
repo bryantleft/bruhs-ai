@@ -380,9 +380,9 @@ impl DesktopUpdates {
         }) else {
             return;
         };
-        let directory = directories::UserDirs::new()
+        let directory = bruhs_os::UserDirs::new()
             .and_then(|dirs| dirs.download_dir().map(std::path::Path::to_path_buf))
-            .or_else(|| directories::BaseDirs::new().map(|dirs| dirs.home_dir().join("Downloads")));
+            .or_else(|| bruhs_os::BaseDirs::new().map(|dirs| dirs.home_dir().join("Downloads")));
         let Some(directory) = directory else {
             self.install = AppInstall::Failed {
                 version,

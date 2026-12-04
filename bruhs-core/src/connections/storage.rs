@@ -49,7 +49,7 @@ struct LeaseGuard {
 }
 
 fn directory() -> Result<PathBuf, Error> {
-    Ok(directories::ProjectDirs::from("dev", "bruhs", "bruhs-ai")
+    Ok(bruhs_os::ProjectDirs::from("dev", "bruhs", "bruhs-ai")
         .ok_or(Error::Storage)?
         .data_local_dir()
         .join("connections"))

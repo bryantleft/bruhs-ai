@@ -8,7 +8,7 @@
 //! Recordings, transcripts and OCR output are private: directories are 0700
 //! and files 0600.
 
-use directories::ProjectDirs;
+use bruhs_os::ProjectDirs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 

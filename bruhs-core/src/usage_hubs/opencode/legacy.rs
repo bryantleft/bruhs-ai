@@ -32,7 +32,7 @@ fn keys() -> io::Result<Vec<Key>> {
     let data = std::env::var_os("XDG_DATA_HOME")
         .filter(|s| !s.is_empty())
         .map(PathBuf::from)
-        .or_else(|| directories::BaseDirs::new().map(|b| b.home_dir().join(".local/share")))
+        .or_else(|| bruhs_os::BaseDirs::new().map(|b| b.home_dir().join(".local/share")))
         .ok_or_else(error)?
         .join("opencode");
     let inline = std::env::var("OPENCODE_AUTH_CONTENT")

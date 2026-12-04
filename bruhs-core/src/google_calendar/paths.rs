@@ -5,7 +5,7 @@
 //! Tokens never live here; they go to the OS keychain. This directory holds
 //! the per-calendar sync cursors and the calendar list (see `cursor.rs`).
 
-use directories::ProjectDirs;
+use bruhs_os::ProjectDirs;
 use std::path::PathBuf;
 
 const QUALIFIER: &str = "dev";

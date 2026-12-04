@@ -83,7 +83,7 @@ for (const dir of [home, bin, opBin, shots, project, path.join(runDir, 'chrome')
 const database = path.join(runDir, 'reactive.sqlite3');
 const tree = (agentId) => path.join(path.dirname(database), 'bruhs', agentId);
 // Where the vault's files would be (the in-memory store writes none):
-// directories' data_local_dir for dev.bruhs.bruhs-ai under this HOME.
+// bruhs_os::ProjectDirs' data_local_dir for dev.bruhs.bruhs-ai under this HOME.
 const credentials = path.join(home, 'Library', 'Application Support', 'dev.bruhs.bruhs-ai', 'credentials');
 console.log(`Run directory: ${runDir}`);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));

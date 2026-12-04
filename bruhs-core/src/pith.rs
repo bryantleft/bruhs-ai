@@ -60,7 +60,7 @@ struct Servers {
 
 /// The app's own connection, separate from provider-wide settings and credentials.
 pub fn default_file() -> io::Result<PathBuf> {
-    directories::ProjectDirs::from("dev", "bruhs", "bruhs-ai")
+    bruhs_os::ProjectDirs::from("dev", "bruhs", "bruhs-ai")
         .map(|dirs| dirs.data_local_dir().join("pith-mcp.json"))
         .ok_or_else(|| io::Error::other("Cannot find bruhs-ai's data directory. Set BRUHS_PITH_CONFIG to an absolute connection file path."))
 }

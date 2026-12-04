@@ -19,7 +19,7 @@ pub enum Error {
     Io(#[from] io::Error),
 }
 fn file() -> Result<PathBuf, Error> {
-    directories::ProjectDirs::from("dev", "bruhs", "bruhs-ai")
+    bruhs_os::ProjectDirs::from("dev", "bruhs", "bruhs-ai")
         .map(|d| d.data_dir().join("voice-dictionaries.sqlite3"))
         .ok_or_else(|| io::Error::other("No host data directory").into())
 }

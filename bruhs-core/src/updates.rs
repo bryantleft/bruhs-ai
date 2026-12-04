@@ -664,7 +664,7 @@ pub enum StartError {
 
 impl UpdateChecker {
     pub fn new(build: BuildInfo) -> Self {
-        let lock_dir = directories::ProjectDirs::from("dev", "bruhs", "bruhs-ai")
+        let lock_dir = bruhs_os::ProjectDirs::from("dev", "bruhs", "bruhs-ai")
             .map(|dirs| dirs.data_dir().join("updates"));
         Self::with_env(build, std::env::var_os("PATH"), lock_dir)
     }

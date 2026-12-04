@@ -33,7 +33,7 @@ pub fn default_store_path() -> Option<PathBuf> {
     if let Some(path) = std::env::var_os(STORE_ENV).filter(|p| !p.is_empty()) {
         return Some(PathBuf::from(path));
     }
-    directories::ProjectDirs::from("dev", "bruhs", "bruhs-ai")
+    bruhs_os::ProjectDirs::from("dev", "bruhs", "bruhs-ai")
         .map(|dirs| dirs.data_dir().join(STORE_FILE_NAME))
 }
 

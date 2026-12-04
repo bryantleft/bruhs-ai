@@ -594,7 +594,7 @@ impl ConnectedInbox {
         // The native picker owns the destination and overwrite review. Mail
         // content supplies a suggested basename, never a destination path.
         let name = attachment_file_name(&attachment.file_name);
-        let directory = directories::BaseDirs::new().map_or_else(
+        let directory = bruhs_os::BaseDirs::new().map_or_else(
             || PathBuf::from("."),
             |dirs| dirs.home_dir().join("Downloads"),
         );

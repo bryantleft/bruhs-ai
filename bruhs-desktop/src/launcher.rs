@@ -74,8 +74,8 @@ fn exit_code(result: io::Result<std::process::ExitStatus>) -> i32 {
 
 pub fn configure(install: bool) -> io::Result<Status> {
     let exe = std::env::current_exe()?.canonicalize()?;
-    let base = directories::BaseDirs::new()
-        .ok_or_else(|| io::Error::other("Home directory unavailable"))?;
+    let base =
+        bruhs_os::BaseDirs::new().ok_or_else(|| io::Error::other("Home directory unavailable"))?;
     let bin = if cfg!(windows) {
         base.data_local_dir().join("bruhs").join("bin")
     } else {
