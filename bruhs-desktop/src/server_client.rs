@@ -42,10 +42,10 @@ use std::time::Duration;
 use bruhs_models::{
     Calendar, GoogleCalendarSyncState, Meeting, MeetingSummary, PersonProfile, TranscriptSegment,
 };
+use futures_util::StreamExt;
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 use tokio::sync::mpsc::UnboundedSender;
-use tokio_stream::StreamExt;
 
 /// Web `BASE_URL` default; `BRUHS_SERVER_URL` overrides at runtime.
 pub const DEFAULT_SERVER_URL: &str = "http://127.0.0.1:3001";

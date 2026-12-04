@@ -5,10 +5,10 @@
 use bruhs_core::capture_client::{CaptureClientError, DaemonEndpoint};
 use bruhs_core::{AppState, MeetingStoreError};
 use bruhs_models::CAPTURE_RECOVERY_PAGE_SIZE;
+use futures_util::StreamExt;
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::future::Future;
 use std::time::Duration;
-use tokio_stream::StreamExt;
 
 /// Largest page body accepted from the daemon.
 pub(super) const MAX_PAGE_BYTES: usize = 32 * 1024;

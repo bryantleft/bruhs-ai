@@ -14,9 +14,9 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use bruhs_models::WhisperModel;
+use futures_util::StreamExt as _;
 use sha2::{Digest, Sha256};
 use tokio::io::AsyncWriteExt;
-use tokio_stream::StreamExt as _;
 
 pub const SHERPA_SPEAKER_MODEL_FILENAME: &str = "3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx";
 /// Pinned to a Hugging Face commit, not a moving release asset: on 2026-11-19

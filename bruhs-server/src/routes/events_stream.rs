@@ -22,8 +22,9 @@ use bruhs_core::AppState;
 use bruhs_models::api::live_events::WORKSPACE_BRIDGE;
 use bruhs_models::api::live_events::{CALENDAR, MEETINGS, REACTIVE, TASKS, USAGE};
 use futures_core::Stream;
+use futures_util::stream::select;
+use futures_util::StreamExt as _;
 use std::{convert::Infallible, sync::Arc};
-use tokio_stream::StreamExt as _;
 
 use super::{calendar_events_stream, meetings_stream, tasks};
 
@@ -48,10 +49,13 @@ pub async fn get_events_stream(
     // Every stream opens with its relay ID (`workspace_relay`); an MCP
     // workspace session bound to it ends when the stream closes.
     #[cfg(unix)]
-    let events = events.merge(named(
-        relay_frames(relay.map(|axum::Extension(relay)| relay)),
-        WORKSPACE_BRIDGE,
-    ));
+    let events = select(
+        events,
+        named(
+            relay_frames(relay.map(|axum::Extension(relay)| relay)),
+            WORKSPACE_BRIDGE,
+        ),
+    );
     Sse::new(events).keep_alive(KeepAlive::default())
 }
 
@@ -98,11 +102,13 @@ fn events(
     if resume {
         state.google_calendar().force_full_sync();
     }
-    tasks
-        .merge(calendar)
-        .merge(meetings)
-        .merge(reactive)
-        .merge(usage)
+    // `select` alternates between its sides and ends when both have, like
+    // tokio-stream's `merge`, so this polls the sources in the order the
+    // `.merge` chain did (bench/async-parity checks the five-way chain).
+    select(
+        select(select(select(tasks, calendar), meetings), reactive),
+        usage,
+    )
 }
 
 fn usage_changes(owner: bool) -> impl Stream<Item = Result<Event, Infallible>> {

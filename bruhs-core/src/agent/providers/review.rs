@@ -3,8 +3,8 @@ use super::{claude as claude_sdk_rs, codex as codex_sdk_rs, options};
 use crate::{agent::UsageInfo, second_opinion::ReviewError};
 use bruhs_models::{agent::AgentProvider, logic::handoff::SECOND_OPINION_MAX_TURNS};
 use codex_sdk_rs::{ApprovalPolicy, CodexAccess, SandboxMode, Session};
+use futures_util::StreamExt;
 use options::{claude_query_options_from_env, codex_query_options};
-use tokio_stream::StreamExt;
 
 pub(crate) async fn review(
     reviewer: AgentProvider,

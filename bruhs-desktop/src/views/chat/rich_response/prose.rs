@@ -2,7 +2,6 @@ use super::*;
 use bruhs_models::logic::rich_response::{
     all_media_sources, markdown_with_allowed_images, rewrite_media_paths,
 };
-use futures_util::StreamExt as _;
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Default)]

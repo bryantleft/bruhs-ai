@@ -6,10 +6,10 @@ use axum::{body::Bytes, extract::ConnectInfo, http::StatusCode, routing::get, Ro
 use bruhs_core::capture_client::DaemonEndpoint;
 use bruhs_models::MeetingEvent;
 use futures_core::Stream;
+use futures_util::StreamExt as _;
 use serde::Serialize;
 use sha2::{Digest as _, Sha256};
 use std::{convert::Infallible, net::SocketAddr, pin::Pin, sync::Arc, time::Instant};
-use tokio_stream::StreamExt as _;
 
 const TOKEN: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 

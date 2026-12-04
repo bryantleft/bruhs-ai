@@ -6,8 +6,8 @@ use super::{
     query, ApprovalPolicy, CodexAccess, ConfigOverride, QueryEvent, QueryOptions, SandboxMode,
     Session,
 };
+use futures_util::StreamExt;
 use std::{os::unix::fs::PermissionsExt, path::Path, time::Duration};
-use tokio_stream::StreamExt;
 
 const STARTED: &str = r#"{"type":"thread.started","thread_id":"thread-1"}"#;
 

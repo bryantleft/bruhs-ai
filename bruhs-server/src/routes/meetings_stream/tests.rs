@@ -1,8 +1,8 @@
 use super::*;
 use axum::{http::StatusCode, response::IntoResponse, routing::get, Router};
+use futures_util::StreamExt;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
-use tokio_stream::StreamExt;
 
 struct Fixture {
     url: String,

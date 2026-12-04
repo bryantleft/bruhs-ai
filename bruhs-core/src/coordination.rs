@@ -6,6 +6,7 @@ use bruhs_models::{
     thread_link::ThreadAccess,
     EpochMs,
 };
+use futures_util::StreamExt;
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
@@ -13,7 +14,6 @@ use std::{
     sync::Arc,
 };
 use tokio::sync::{watch, Mutex, Semaphore};
-use tokio_stream::StreamExt;
 
 mod access;
 mod board;

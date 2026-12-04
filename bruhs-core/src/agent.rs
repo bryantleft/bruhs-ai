@@ -3090,7 +3090,7 @@ mod tests {
         assert_eq!(other.permission_mode, PermissionMode::Plan);
         assert_eq!(other.unattended_access.level, AccessLevel::ReadOnly);
     }
-    use tokio_stream::StreamExt;
+    use futures_util::StreamExt;
 
     fn options(
         provider: AgentProvider,

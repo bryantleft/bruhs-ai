@@ -90,7 +90,7 @@ pub(crate) fn task_snapshots(
 mod tests {
     use super::*;
     use bruhs_core::TaskKind;
-    use tokio_stream::StreamExt;
+    use futures_util::StreamExt;
 
     #[tokio::test]
     async fn deleting_a_running_task_is_a_conflict() {

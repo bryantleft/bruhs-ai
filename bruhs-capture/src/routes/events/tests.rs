@@ -1,7 +1,7 @@
 use super::*;
 use axum::response::IntoResponse;
+use futures_util::StreamExt;
 use tokio::sync::broadcast;
-use tokio_stream::StreamExt;
 
 async fn next_event(
     stream: &mut (impl Stream<Item = Result<Event, Infallible>> + Unpin),
@@ -11,7 +11,8 @@ async fn next_event(
         .unwrap()
         .unwrap()
         .unwrap();
-    let response = Sse::new(tokio_stream::iter([Ok::<_, Infallible>(event)])).into_response();
+    let response =
+        Sse::new(futures_util::stream::iter([Ok::<_, Infallible>(event)])).into_response();
     let body = axum::body::to_bytes(response.into_body(), 4096)
         .await
         .unwrap();

@@ -96,7 +96,7 @@ pub(super) async fn stream_claude(
             // The caller dropped the stream: stop now (dropping `stream`
             // kills the CLI) instead of at the next event.
             () = turn.tx.closed() => break false,
-            event = tokio_stream::StreamExt::next(&mut stream) => match event {
+            event = futures_util::StreamExt::next(&mut stream) => match event {
                 Some(event) => event,
                 None => break true,
             },
@@ -206,7 +206,7 @@ pub(super) async fn stream_codex(
     let mut consumer_alive = loop {
         let event = tokio::select! {
             () = turn.tx.closed() => break false,
-            event = tokio_stream::StreamExt::next(&mut stream) => match event {
+            event = futures_util::StreamExt::next(&mut stream) => match event {
                 Some(event) => event,
                 None => break true,
             },

@@ -1,8 +1,8 @@
 //! One reconnecting daemon subscription, polled independently of server events.
 use bruhs_core::capture_client::DaemonEndpoint;
 use futures_core::Stream;
+use futures_util::StreamExt;
 use std::time::Duration;
-use tokio_stream::StreamExt;
 
 #[derive(Clone, Copy)]
 pub(super) struct RetryPolicy {

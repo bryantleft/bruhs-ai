@@ -2,7 +2,12 @@ use super::*;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 use tokio::sync::{mpsc, Notify};
-use tokio_stream::wrappers::ReceiverStream;
+
+/// The daemon's events as the pump reads them: each message in order, ending
+/// when every sender is gone.
+fn receiver_stream<T>(mut receiver: mpsc::Receiver<T>) -> impl futures_core::Stream<Item = T> {
+    futures_util::stream::poll_fn(move |cx| receiver.poll_recv(cx))
+}
 
 fn assigned(id: &str) -> String {
     serde_json::to_string(&MeetingEvent::SpeakersAssigned {
@@ -58,7 +63,7 @@ async fn links_without_any_http_subscribers() {
     let finished = done.clone();
     let _pump = spawn(
         state.clone(),
-        ReceiverStream::new(receiver),
+        receiver_stream(receiver),
         move |meeting_id| {
             let app = app.clone();
             let finished = finished.clone();
@@ -111,7 +116,7 @@ async fn stalled_linking_does_not_block_fanout_and_bursts_coalesce() {
     let seen = calls.clone();
     let release = Arc::new(Notify::new());
     let unblock = release.clone();
-    let _pump = spawn(state.clone(), ReceiverStream::new(receiver), move |_| {
+    let _pump = spawn(state.clone(), receiver_stream(receiver), move |_| {
         seen.fetch_add(1, Ordering::SeqCst);
         let unblock = unblock.clone();
         async move {
@@ -162,7 +167,7 @@ async fn more_than_the_old_queue_limit_is_retained_with_one_active_worker() {
     let (sender, receiver) = mpsc::channel(1);
     let calls = Arc::new(AtomicUsize::new(0));
     let seen = calls.clone();
-    let _pump = spawn(state.clone(), ReceiverStream::new(receiver), move |_| {
+    let _pump = spawn(state.clone(), receiver_stream(receiver), move |_| {
         seen.fetch_add(1, Ordering::SeqCst);
         std::future::pending()
     });
@@ -209,7 +214,7 @@ async fn dropping_owner_cancels_active_work_and_upstream() {
     let (sender, receiver) = mpsc::channel(1);
     let state = Arc::new(AppState::new());
     create(&state, "one").await;
-    let pump = spawn(state.clone(), ReceiverStream::new(receiver), move |_| {
+    let pump = spawn(state.clone(), receiver_stream(receiver), move |_| {
         let guard = Dropped(watched.clone());
         seen.fetch_add(1, Ordering::SeqCst);
         async move {
@@ -250,7 +255,7 @@ async fn transient_failure_retries_without_a_new_event_and_does_not_spin() {
     };
     let _pump = spawn_with_clock(
         state.clone(),
-        ReceiverStream::new(receiver),
+        receiver_stream(receiver),
         move |_| {
             let attempt = seen.fetch_add(1, Ordering::SeqCst);
             async move {
@@ -305,7 +310,7 @@ async fn restart_after_link_commit_before_ack_replays_without_duplicate_profiles
     let ready = committed.clone();
     let app = state.clone();
     let initial = file.clone();
-    let pump = spawn(state.clone(), ReceiverStream::new(receiver), move |id| {
+    let pump = spawn(state.clone(), receiver_stream(receiver), move |id| {
         let app = app.clone();
         let ready = ready.clone();
         let file = initial.clone();
@@ -332,7 +337,7 @@ async fn restart_after_link_commit_before_ack_replays_without_duplicate_profiles
     let state = Arc::new(app);
     let app = state.clone();
     // No new upstream event and no UI subscribers: startup alone resumes work.
-    let _pump = spawn(state.clone(), tokio_stream::pending(), move |id| {
+    let _pump = spawn(state.clone(), futures_util::stream::pending(), move |id| {
         let app = app.clone();
         let file = file.clone();
         async move {

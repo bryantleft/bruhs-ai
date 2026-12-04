@@ -4,8 +4,8 @@ use crate::prompt_suggestion::{quota, Instructions, ReplyUse, SuggestionError};
 use bruhs_models::agent::AgentProvider;
 #[cfg(test)]
 use bruhs_models::delivery::generation::GenerationOptions;
+use futures_util::StreamExt;
 use std::path::Path;
-use tokio_stream::StreamExt;
 
 pub(crate) async fn isolated_reply(
     provider: AgentProvider,

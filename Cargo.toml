@@ -56,7 +56,6 @@ bruhs-ui = { path = "bruhs-ui" }
 
 # Async runtime and futures
 tokio = "1"
-tokio-stream = "0.1"
 futures-core = "0.3"
 # Members choose their own feature set; `default-features = false` keeps the
 # wasm build (bruhs-web) and the server from pulling in more than they use.
