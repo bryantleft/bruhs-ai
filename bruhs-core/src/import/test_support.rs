@@ -77,8 +77,8 @@ pub fn fixture(name: &str) -> &'static [u8] {
 
 /// How long one timed run may take before it counts as a hang.
 const HANG: std::time::Duration = std::time::Duration::from_secs(60);
-/// Runs timed at each size; the fastest counts, so a burst of load on the
-/// machine doesn't.
+/// Runs timed at each size; the fastest counts, so a burst of cache or
+/// memory contention from the rest of the machine doesn't.
 const REPEATS: usize = 3;
 /// The smaller size is doubled until its fastest run takes at least this
 /// long, so it times well above the clock's and the caches' noise on any
@@ -97,8 +97,10 @@ const MAX_RATIO: f64 = 8.0;
 /// run on `build(n)` takes at least [`CALIBRATED`]; then runs on `build(n)`
 /// and `build(4 * n)` alternate, [`REPEATS`] each, and the fastest at the
 /// larger size must take under [`MAX_RATIO`] times the fastest at the
-/// smaller. Only `run` is timed, on its own thread, and each run must
-/// finish within 60 s, so a hang fails too.
+/// smaller. Only `run` is timed, on its own thread, by that thread's CPU
+/// time: on a busy machine a longer run is preempted more often, so wall
+/// time would inflate the larger size more than the smaller one. Each run
+/// must finish within 60 s of wall time, so a hang fails too.
 ///
 /// # Panics
 ///
@@ -116,7 +118,7 @@ pub fn assert_scales_linearly<T: Send + Sync + 'static>(
         let (done, timed) = mpsc::channel();
         let (run, input) = (Arc::clone(&run), Arc::clone(input));
         std::thread::spawn(move || {
-            let started = std::time::Instant::now();
+            let started = ThreadClock::now();
             run(&input);
             let _ = done.send(started.elapsed());
         });
@@ -159,6 +161,40 @@ pub fn assert_scales_linearly<T: Send + Sync + 'static>(
         ratio < MAX_RATIO,
         "{what} isn't linear: {small:?} at {n}, {large:?} at {large_n} (ratio {ratio:.1})"
     );
+}
+
+/// A reading of the calling thread's CPU clock: the time the thread has
+/// spent running, not waiting for a core. Wall time where no such clock is
+/// available.
+struct ThreadClock(std::time::Duration);
+
+impl ThreadClock {
+    #[cfg(unix)]
+    fn now() -> Self {
+        let mut now = libc::timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        };
+        // SAFETY: `now` is a valid, writable `timespec` for the call to fill,
+        // and the thread CPU clock exists on every Unix the app supports
+        // (Linux, and macOS since 10.12).
+        let read = unsafe { libc::clock_gettime(libc::CLOCK_THREAD_CPUTIME_ID, &mut now) };
+        assert_eq!(read, 0, "the thread CPU clock is unreadable");
+        Self(std::time::Duration::new(
+            u64::try_from(now.tv_sec).unwrap_or(0),
+            u32::try_from(now.tv_nsec).unwrap_or(0),
+        ))
+    }
+
+    #[cfg(not(unix))]
+    fn now() -> Self {
+        static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+        Self(START.get_or_init(std::time::Instant::now).elapsed())
+    }
+
+    fn elapsed(&self) -> std::time::Duration {
+        Self::now().0.saturating_sub(self.0)
+    }
 }
 
 #[cfg(test)]
