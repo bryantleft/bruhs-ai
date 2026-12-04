@@ -79,9 +79,9 @@ fn date_popovers_stay_inside_the_clear_modal_area(cx: &mut TestAppContext) {
                     .task_create_due_input
                     .update(cx, |input, cx| input.set_value("2026-08-01", window, cx));
             } else {
-                let start = chrono::NaiveDate::from_ymd_opt(2026, 8, 1)
+                let start = bruhs_time::Date::new(2026, 8, 1)
                     .unwrap()
-                    .and_hms_opt(9, 0, 0)
+                    .and_hms(9, 0, 0)
                     .unwrap();
                 workspace.open_event_create(Some(start), window, cx);
             }
@@ -350,9 +350,9 @@ fn event_date_popover_keeps_the_final_day_reachable_in_a_short_window(cx: &mut T
     let (workspace, cx) = workspace(cx);
     cx.simulate_resize(gpui::size(gpui::px(640.0), gpui::px(480.0)));
     workspace.update_in(cx, |workspace, window, cx| {
-        let start = chrono::NaiveDate::from_ymd_opt(2026, 8, 1)
+        let start = bruhs_time::Date::new(2026, 8, 1)
             .unwrap()
-            .and_hms_opt(9, 0, 0)
+            .and_hms(9, 0, 0)
             .unwrap();
         workspace.open_event_create(Some(start), window, cx);
         workspace.toggle_date_picker(DatePickerTarget::EventStart, window, cx);

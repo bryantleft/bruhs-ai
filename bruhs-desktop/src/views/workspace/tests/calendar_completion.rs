@@ -7,15 +7,13 @@ use crate::views::workspace::today_ui::planning_calendar_events_in;
 use crate::views::workspace::{
     persisted_calendar_event, restore_calendar_event, DesktopProviderEvent, PersistedCalendarEvent,
 };
-use chrono::{Local, TimeZone};
+use bruhs_time::Zone;
 
 const HOUR_MS: i64 = 3_600_000;
 
 /// UTC milliseconds of a civil time.
 fn utc(year: i32, month: u32, day: u32, hour: u32, minute: u32) -> i64 {
-    dt(year, month, day, hour, minute)
-        .and_utc()
-        .timestamp_millis()
+    dt(year, month, day, hour, minute).assume_utc().as_millis()
 }
 
 /// US Pacific in 2026: PDT from 2026-03-08 10:00 UTC to 2026-11-01 09:00
@@ -206,15 +204,15 @@ fn google_event(id: &str, title: &str, start_ms: i64, end_ms: i64) -> bruhs_mode
 #[gpui::test]
 fn a_google_block_is_read_only_and_opens_its_provider_detail(cx: &mut gpui::TestAppContext) {
     let (workspace, cx) = calendar_workspace(cx);
-    let start = Local
-        .from_local_datetime(&dt(2026, 5, 12, 11, 0))
+    let start = Zone::local()
+        .resolve(dt(2026, 5, 12, 11, 0))
         .earliest()
         .expect("a local time")
-        .timestamp_millis();
+        .as_millis();
     workspace.update_in(cx, |workspace, _window, cx| {
         workspace.active_view = AppView::Calendar;
         workspace.calendar_mode = DesktopCalendarMode::Day;
-        workspace.calendar_anchor = NaiveDate::from_ymd_opt(2026, 5, 12).expect("a date");
+        workspace.calendar_anchor = Date::new(2026, 5, 12).expect("a date");
         workspace.calendar_events = vec![event(
             "local-1",
             dt(2026, 5, 12, 9, 0),
@@ -330,7 +328,7 @@ fn a_focus_block_opens_its_source_task(cx: &mut gpui::TestAppContext) {
     workspace.update_in(cx, |workspace, _window, cx| {
         workspace.active_view = AppView::Calendar;
         workspace.calendar_mode = DesktopCalendarMode::Day;
-        workspace.calendar_anchor = NaiveDate::from_ymd_opt(2026, 5, 12).expect("a date");
+        workspace.calendar_anchor = Date::new(2026, 5, 12).expect("a date");
         workspace.calendar_events = vec![event(
             "block-1",
             dt(2026, 5, 12, 13, 0),
@@ -392,7 +390,7 @@ fn calendar_views_draw_their_controls_at_the_parity_cell(cx: &mut gpui::TestAppC
         workspace.update_in(cx, |workspace, _window, cx| {
             workspace.active_view = AppView::Calendar;
             workspace.calendar_mode = mode;
-            workspace.calendar_anchor = NaiveDate::from_ymd_opt(2026, 5, 12).expect("a date");
+            workspace.calendar_anchor = Date::new(2026, 5, 12).expect("a date");
             cx.notify();
         });
         cx.run_until_parked();
@@ -413,7 +411,7 @@ fn the_week_fits_a_640_window_and_opens_near_now_like_web(cx: &mut gpui::TestApp
     cx.simulate_resize(gpui::size(gpui::px(640.0), gpui::px(480.0)));
     workspace.update_in(cx, |workspace, _window, cx| {
         workspace.active_view = AppView::Calendar;
-        workspace.calendar_anchor = NaiveDate::from_ymd_opt(2026, 5, 12).expect("a date");
+        workspace.calendar_anchor = Date::new(2026, 5, 12).expect("a date");
         workspace.set_calendar_mode(DesktopCalendarMode::Week, cx);
     });
     cx.run_until_parked();
@@ -424,9 +422,8 @@ fn the_week_fits_a_640_window_and_opens_near_now_like_web(cx: &mut gpui::TestApp
         "Saturday's header ends at {:?}, inside the {width:?} window",
         saturday.right()
     );
-    let expected = super::super::calendar_ui::timegrid_opening_scroll_px(chrono::Timelike::hour(
-        &chrono::Local::now(),
-    ));
+    let expected =
+        super::super::calendar_ui::timegrid_opening_scroll_px(bruhs_time::Zoned::now().hour());
     workspace.update(cx, |workspace, _| {
         let scroll = &workspace.calendar_timegrid_scroll;
         // Late in the day the last hour reaches the bottom of the viewport.
@@ -460,12 +457,12 @@ fn day_list_task_selector(task_id: &str) -> &'static str {
 #[gpui::test]
 fn hidden_month_records_are_reachable_through_the_day_list(cx: &mut gpui::TestAppContext) {
     let (workspace, cx) = calendar_workspace(cx);
-    let date = NaiveDate::from_ymd_opt(2026, 5, 12).expect("a date");
-    let google_start = Local
-        .from_local_datetime(&dt(2026, 5, 12, 16, 0))
+    let date = Date::new(2026, 5, 12).expect("a date");
+    let google_start = Zone::local()
+        .resolve(dt(2026, 5, 12, 16, 0))
         .earliest()
         .expect("a local time")
-        .timestamp_millis();
+        .as_millis();
     workspace.update_in(cx, |workspace, _window, cx| {
         workspace.active_view = AppView::Calendar;
         workspace.calendar_mode = DesktopCalendarMode::Month;
@@ -586,12 +583,12 @@ fn calendar_records_open_from_the_keyboard(cx: &mut gpui::TestAppContext) {
     use super::keys::{added_stops, focus_page, in_dialog, press, tab_stops, tab_to};
 
     let (workspace, cx) = calendar_workspace(cx);
-    let date = NaiveDate::from_ymd_opt(2026, 5, 12).expect("a date");
-    let google_start = Local
-        .from_local_datetime(&dt(2026, 5, 12, 11, 0))
+    let date = Date::new(2026, 5, 12).expect("a date");
+    let google_start = Zone::local()
+        .resolve(dt(2026, 5, 12, 11, 0))
         .earliest()
         .expect("a local time")
-        .timestamp_millis();
+        .as_millis();
     let provider = google_event(
         "provider",
         "Provider sync",

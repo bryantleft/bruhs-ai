@@ -11,7 +11,6 @@ use bruhs_models::meeting_suggestions::{
     Round, RoundStatus, SuggestionState,
 };
 use bruhs_models::{CalendarEvent, EpochMs, Meeting, WorkItemPlanning, WorkItemSource};
-use chrono::TimeZone;
 
 use super::*;
 use crate::app_state::DesktopState;
@@ -75,7 +74,9 @@ fn attendee_names(event: &CalendarEvent) -> Vec<String> {
 fn when(start_at_ms: f64) -> String {
     EpochMs::from_f64_floor(start_at_ms)
         .ok()
-        .and_then(|at| chrono::Local.timestamp_millis_opt(at.as_millis()).single())
+        .and_then(|at| {
+            bruhs_time::Timestamp::from_millis(at.as_millis()).map(bruhs_time::Timestamp::to_local)
+        })
         .map(|at| at.format("%a %H:%M").to_string())
         .unwrap_or_default()
 }

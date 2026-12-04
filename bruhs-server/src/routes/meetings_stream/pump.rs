@@ -32,7 +32,7 @@ pub fn start(state: Arc<AppState>) -> CapturePump {
 
 /// Milliseconds since the epoch: when link jobs are due.
 fn wall_clock_ms() -> i64 {
-    chrono::Utc::now().timestamp_millis()
+    bruhs_time::Timestamp::now().as_millis()
 }
 
 #[cfg(test)]

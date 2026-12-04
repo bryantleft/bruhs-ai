@@ -172,8 +172,8 @@ use crate::{app_state::DesktopState, assets, theme};
 use bruhs_core::registry::TaskUpdate;
 use bruhs_core::TaskKind;
 use bruhs_models::EpochMs;
+use bruhs_time::{Date, DateTime};
 use bruhs_ui::zoom::px;
-use chrono::{NaiveDate, NaiveDateTime};
 use gpui::{AppContext as _, Entity, Focusable};
 use std::{cell::RefCell, fs, rc::Rc};
 
@@ -186,13 +186,13 @@ pub(super) mod launch;
 mod parity_rows;
 mod today_acceptance;
 
-fn dt(year: i32, month: u32, day: u32, hour: u32, minute: u32) -> NaiveDateTime {
-    NaiveDate::from_ymd_opt(year, month, day)
-        .and_then(|date| date.and_hms_opt(hour, minute, 0))
+fn dt(year: i32, month: u32, day: u32, hour: u32, minute: u32) -> DateTime {
+    Date::new(year, month, day)
+        .and_then(|date| date.and_hms(hour, minute, 0))
         .expect("test datetime should be valid")
 }
 
-fn event(id: &str, start_at: NaiveDateTime, end_at: NaiveDateTime) -> DesktopCalendarEvent {
+fn event(id: &str, start_at: DateTime, end_at: DateTime) -> DesktopCalendarEvent {
     DesktopCalendarEvent {
         id: id.to_string(),
         title: id.to_string(),
@@ -1854,8 +1854,7 @@ fn desktop_event_edit_dialog_save_and_delete_should_match_web_flow(cx: &mut gpui
 
     workspace.update_in(cx, |workspace, window, cx| {
         workspace.active_view = AppView::Calendar;
-        workspace.calendar_anchor =
-            NaiveDate::from_ymd_opt(2026, 5, 6).expect("test date should be valid");
+        workspace.calendar_anchor = Date::new(2026, 5, 6).expect("test date should be valid");
         workspace.calendar_events.clear();
         workspace.calendar_events.push(DesktopCalendarEvent {
             id: "event-1".to_string(),
@@ -1971,8 +1970,7 @@ fn desktop_calendar_navigation_and_create_entrypoints_should_match_web_flow(
     workspace.update_in(cx, |workspace, _window, cx| {
         workspace.active_view = AppView::Calendar;
         workspace.calendar_mode = DesktopCalendarMode::Month;
-        workspace.calendar_anchor =
-            NaiveDate::from_ymd_opt(2026, 5, 6).expect("test date should be valid");
+        workspace.calendar_anchor = Date::new(2026, 5, 6).expect("test date should be valid");
         workspace.calendar_events.clear();
         workspace.selected_calendar_event_id = None;
         workspace.dismiss_overlay(|overlay| matches!(overlay, Overlay::EventCreate { .. }));
@@ -1994,7 +1992,7 @@ fn desktop_calendar_navigation_and_create_entrypoints_should_match_web_flow(
     workspace.update_in(cx, |workspace, _window, _cx| {
         assert_eq!(
             workspace.calendar_anchor,
-            NaiveDate::from_ymd_opt(2026, 6, 6).expect("test date should be valid")
+            Date::new(2026, 6, 6).expect("test date should be valid")
         );
         assert_eq!(workspace.calendar_title(), "June 2026");
     });
@@ -2004,7 +2002,7 @@ fn desktop_calendar_navigation_and_create_entrypoints_should_match_web_flow(
     workspace.update_in(cx, |workspace, _window, _cx| {
         assert_eq!(
             workspace.calendar_anchor,
-            NaiveDate::from_ymd_opt(2026, 5, 6).expect("test date should be valid")
+            Date::new(2026, 5, 6).expect("test date should be valid")
         );
         assert_eq!(workspace.calendar_title(), "May 2026");
     });
@@ -2022,7 +2020,7 @@ fn desktop_calendar_navigation_and_create_entrypoints_should_match_web_flow(
     workspace.update_in(cx, |workspace, _window, _cx| {
         assert_eq!(
             workspace.calendar_anchor,
-            NaiveDate::from_ymd_opt(2026, 5, 13).expect("test date should be valid")
+            Date::new(2026, 5, 13).expect("test date should be valid")
         );
         assert_eq!(workspace.calendar_title(), "May 10 to 16, 2026");
     });
@@ -2040,7 +2038,7 @@ fn desktop_calendar_navigation_and_create_entrypoints_should_match_web_flow(
     workspace.update_in(cx, |workspace, _window, _cx| {
         assert_eq!(
             workspace.calendar_anchor,
-            NaiveDate::from_ymd_opt(2026, 5, 12).expect("test date should be valid")
+            Date::new(2026, 5, 12).expect("test date should be valid")
         );
         assert_eq!(workspace.calendar_title(), "May 12, 2026");
     });
@@ -2068,8 +2066,7 @@ fn desktop_calendar_navigation_and_create_entrypoints_should_match_web_flow(
 
     workspace.update_in(cx, |workspace, _window, cx| {
         workspace.calendar_mode = DesktopCalendarMode::Month;
-        workspace.calendar_anchor =
-            NaiveDate::from_ymd_opt(2026, 5, 6).expect("test date should be valid");
+        workspace.calendar_anchor = Date::new(2026, 5, 6).expect("test date should be valid");
         workspace.dismiss_overlay(|overlay| matches!(overlay, Overlay::EventCreate { .. }));
         cx.notify();
     });
@@ -2093,8 +2090,7 @@ fn desktop_calendar_navigation_and_create_entrypoints_should_match_web_flow(
 
     workspace.update_in(cx, |workspace, _window, cx| {
         workspace.calendar_mode = DesktopCalendarMode::Day;
-        workspace.calendar_anchor =
-            NaiveDate::from_ymd_opt(2026, 5, 12).expect("test date should be valid");
+        workspace.calendar_anchor = Date::new(2026, 5, 12).expect("test date should be valid");
         workspace.dismiss_overlay(|overlay| matches!(overlay, Overlay::EventCreate { .. }));
         cx.notify();
     });
@@ -2141,8 +2137,7 @@ fn desktop_calendar_month_pills_should_match_web_click_flow(cx: &mut gpui::TestA
     workspace.update_in(cx, |workspace, _window, cx| {
         workspace.active_view = AppView::Calendar;
         workspace.calendar_mode = DesktopCalendarMode::Month;
-        workspace.calendar_anchor =
-            NaiveDate::from_ymd_opt(2026, 5, 6).expect("test date should be valid");
+        workspace.calendar_anchor = Date::new(2026, 5, 6).expect("test date should be valid");
         workspace.dismiss_overlay(|overlay| matches!(overlay, Overlay::EventCreate { .. }));
         workspace.selected_calendar_event_id = None;
         workspace.selected_work_item_id = None;
@@ -2252,8 +2247,7 @@ fn desktop_calendar_timegrid_event_block_should_match_web_click_flow(
     workspace.update_in(cx, |workspace, _window, cx| {
         workspace.active_view = AppView::Calendar;
         workspace.calendar_mode = DesktopCalendarMode::Day;
-        workspace.calendar_anchor =
-            NaiveDate::from_ymd_opt(2026, 5, 12).expect("test date should be valid");
+        workspace.calendar_anchor = Date::new(2026, 5, 12).expect("test date should be valid");
         workspace.dismiss_overlay(|overlay| matches!(overlay, Overlay::EventCreate { .. }));
         workspace.selected_calendar_event_id = None;
         workspace.calendar_events = vec![DesktopCalendarEvent {
@@ -2336,8 +2330,7 @@ fn desktop_calendar_timegrid_move_and_resize_should_match_web_state_flow(
     workspace.update_in(cx, |workspace, _window, cx| {
         workspace.active_view = AppView::Calendar;
         workspace.calendar_mode = DesktopCalendarMode::Week;
-        workspace.calendar_anchor =
-            NaiveDate::from_ymd_opt(2026, 5, 4).expect("test date should be valid");
+        workspace.calendar_anchor = Date::new(2026, 5, 4).expect("test date should be valid");
         workspace.dismiss_overlay(|overlay| matches!(overlay, Overlay::EventCreate { .. }));
         workspace.selected_calendar_event_id = None;
         workspace.calendar_events = vec![DesktopCalendarEvent {
@@ -2369,7 +2362,7 @@ fn desktop_calendar_timegrid_move_and_resize_should_match_web_state_flow(
             .expect("event should exist before move");
         assert!(move_timegrid_event_to(
             event,
-            NaiveDate::from_ymd_opt(2026, 5, 6).expect("test date should be valid"),
+            Date::new(2026, 5, 6).expect("test date should be valid"),
             DESKTOP_HOUR_ROW_PX * 13.18 + 8.0,
             8.0,
         ));
@@ -2412,7 +2405,7 @@ fn desktop_calendar_timegrid_move_and_resize_should_match_web_state_flow(
             .expect("event should exist before resize");
         assert!(resize_timegrid_event_end_to(
             event,
-            NaiveDate::from_ymd_opt(2026, 5, 6).expect("test date should be valid"),
+            Date::new(2026, 5, 6).expect("test date should be valid"),
             DESKTOP_HOUR_ROW_PX * 16.05,
         ));
         workspace.persist_and_notify(cx);
@@ -4805,12 +4798,12 @@ fn desktop_today_plan_review_apply_and_undo_should_be_one_transaction(
         .borrow()
         .clone()
         .expect("workspace entity should be captured");
-    use chrono::TimeZone as _;
-    let clock = chrono::Local
-        .with_ymd_and_hms(2026, 11, 13, 8, 0, 0)
+    let clock = bruhs_time::DateTime::new(2026, 11, 13, 8, 0, 0)
+        .expect("a valid date")
+        .in_local()
         .single()
         .unwrap();
-    let now = EpochMs::saturating_from_i64(clock.timestamp_millis());
+    let now = EpochMs::saturating_from_i64(clock.as_millis());
     let now_ms = now.as_f64();
 
     workspace.update_in(cx, |workspace, _window, cx| {
@@ -6930,7 +6923,7 @@ fn task_selection_restore_should_start_empty_like_web_reference() {
 
 #[test]
 fn calendar_view_restore_should_start_fresh_like_web_reference() {
-    let today = NaiveDate::from_ymd_opt(2026, 5, 5).expect("test date should be valid");
+    let today = Date::new(2026, 5, 5).expect("test date should be valid");
 
     assert_eq!(
         initial_calendar_mode_after_start(Some(DesktopCalendarMode::Day)),
@@ -7587,8 +7580,8 @@ fn desktop_calendar_modes_should_match_web_reference() {
 
 #[test]
 fn desktop_calendar_title_formatting_should_match_web_reference() {
-    let may_four = NaiveDate::from_ymd_opt(2026, 5, 4).expect("test date should be valid");
-    let may_thirty_one = NaiveDate::from_ymd_opt(2026, 5, 31).expect("test date should be valid");
+    let may_four = Date::new(2026, 5, 4).expect("test date should be valid");
+    let may_thirty_one = Date::new(2026, 5, 31).expect("test date should be valid");
 
     assert_eq!(format_month_year(may_four), "May 2026");
     assert_eq!(format_full_date(may_four), "May 4, 2026");
@@ -7727,7 +7720,7 @@ fn event_form_datetime_should_round_trip_without_seconds() {
 
 #[test]
 fn event_dialog_open_should_preserve_calendar_anchor_like_web_reference() {
-    let current_anchor = NaiveDate::from_ymd_opt(2026, 7, 15).expect("test date should be valid");
+    let current_anchor = Date::new(2026, 7, 15).expect("test date should be valid");
     let event_start_at = dt(2026, 5, 4, 9, 0);
 
     assert_eq!(
@@ -7790,13 +7783,13 @@ fn work_item_due_on_should_match_local_date_string() {
 
     assert!(work_item_due_on(
         &item,
-        NaiveDate::from_ymd_opt(2026, 5, 4).expect("test date should be valid")
+        Date::new(2026, 5, 4).expect("test date should be valid")
     ));
 }
 
 #[test]
 fn format_desktop_due_date_should_match_web_relative_labels() {
-    let today = NaiveDate::from_ymd_opt(2026, 5, 4).expect("test date should be valid");
+    let today = Date::new(2026, 5, 4).expect("test date should be valid");
 
     assert_eq!(
         format_desktop_due_date("2026-05-04", today).map(|(label, _)| label),
@@ -7909,7 +7902,7 @@ fn snap_timegrid_offset_seconds_should_snap_to_fifteen_minutes() {
 #[test]
 fn move_timegrid_event_to_should_snap_and_preserve_duration() {
     let mut event = event("event", dt(2026, 5, 4, 9, 0), dt(2026, 5, 4, 10, 30));
-    let date = NaiveDate::from_ymd_opt(2026, 5, 5).expect("test date should be valid");
+    let date = Date::new(2026, 5, 5).expect("test date should be valid");
     let pointer_y = DESKTOP_HOUR_ROW_PX * 13.18 + 8.0;
 
     assert!(move_timegrid_event_to(&mut event, date, pointer_y, 8.0));
@@ -7920,7 +7913,7 @@ fn move_timegrid_event_to_should_snap_and_preserve_duration() {
 #[test]
 fn move_timegrid_event_to_should_preserve_short_duration_like_web() {
     let mut event = event("event", dt(2026, 5, 4, 9, 0), dt(2026, 5, 4, 9, 10));
-    let date = NaiveDate::from_ymd_opt(2026, 5, 5).expect("test date should be valid");
+    let date = Date::new(2026, 5, 5).expect("test date should be valid");
     let pointer_y = DESKTOP_HOUR_ROW_PX * 13.18;
 
     assert!(move_timegrid_event_to(&mut event, date, pointer_y, 0.0));
@@ -7931,7 +7924,7 @@ fn move_timegrid_event_to_should_preserve_short_duration_like_web() {
 #[test]
 fn move_timegrid_event_to_should_clamp_inside_target_day() {
     let mut event = event("event", dt(2026, 5, 4, 22, 30), dt(2026, 5, 5, 1, 0));
-    let date = NaiveDate::from_ymd_opt(2026, 5, 6).expect("test date should be valid");
+    let date = Date::new(2026, 5, 6).expect("test date should be valid");
 
     assert!(move_timegrid_event_to(
         &mut event,
@@ -7946,7 +7939,7 @@ fn move_timegrid_event_to_should_clamp_inside_target_day() {
 #[test]
 fn resize_timegrid_event_end_to_should_snap_and_enforce_min_duration() {
     let mut event = event("event", dt(2026, 5, 4, 9, 0), dt(2026, 5, 4, 10, 0));
-    let date = NaiveDate::from_ymd_opt(2026, 5, 4).expect("test date should be valid");
+    let date = Date::new(2026, 5, 4).expect("test date should be valid");
 
     assert!(resize_timegrid_event_end_to(
         &mut event,
@@ -7958,7 +7951,7 @@ fn resize_timegrid_event_end_to_should_snap_and_enforce_min_duration() {
 
 #[test]
 fn lay_out_timegrid_events_should_split_overlapping_events_into_lanes() {
-    let date = NaiveDate::from_ymd_opt(2026, 5, 4).expect("test date should be valid");
+    let date = Date::new(2026, 5, 4).expect("test date should be valid");
     let events = vec![
         event("a", dt(2026, 5, 4, 9, 0), dt(2026, 5, 4, 10, 0)),
         event("b", dt(2026, 5, 4, 9, 30), dt(2026, 5, 4, 10, 30)),
@@ -7978,7 +7971,7 @@ fn lay_out_timegrid_events_should_split_overlapping_events_into_lanes() {
 
 #[test]
 fn lay_out_timegrid_events_should_preserve_same_start_order_like_web_reference() {
-    let date = NaiveDate::from_ymd_opt(2026, 5, 4).expect("test date should be valid");
+    let date = Date::new(2026, 5, 4).expect("test date should be valid");
     let events = vec![
         event("long", dt(2026, 5, 4, 9, 0), dt(2026, 5, 4, 11, 0)),
         event("short", dt(2026, 5, 4, 9, 0), dt(2026, 5, 4, 10, 0)),
@@ -7997,7 +7990,7 @@ fn lay_out_timegrid_events_should_preserve_same_start_order_like_web_reference()
 
 #[test]
 fn lay_out_timegrid_events_should_use_web_minimum_display_height() {
-    let date = NaiveDate::from_ymd_opt(2026, 5, 4).expect("test date should be valid");
+    let date = Date::new(2026, 5, 4).expect("test date should be valid");
     let events = vec![event("short", dt(2026, 5, 4, 9, 0), dt(2026, 5, 4, 9, 15))];
 
     let laid_out = lay_out_timegrid_events(&events, date);
@@ -8010,7 +8003,7 @@ fn lay_out_timegrid_events_should_use_web_minimum_display_height() {
 
 #[test]
 fn lay_out_timegrid_events_should_skip_all_day_events() {
-    let date = NaiveDate::from_ymd_opt(2026, 5, 4).expect("test date should be valid");
+    let date = Date::new(2026, 5, 4).expect("test date should be valid");
     let mut all_day = event("all-day", dt(2026, 5, 4, 0, 0), dt(2026, 5, 5, 0, 0));
     all_day.all_day = true;
 

@@ -1364,7 +1364,7 @@ impl TurnContext {
             session_id: session_id.filter(|id| !id.is_empty()).map(str::to_owned),
             model: self.model.clone(),
             project: self.media_project.clone(),
-            at: chrono::Utc::now().timestamp(),
+            at: bruhs_time::Timestamp::now().as_secs(),
             input: usage.input_tokens,
             output: usage.output_tokens,
             cache_read: usage.cache_read_input_tokens,

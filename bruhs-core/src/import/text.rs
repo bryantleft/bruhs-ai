@@ -87,8 +87,8 @@ fn from_text(text: &str) -> Option<i64> {
     // ISO 8601 without an offset reads as UTC.
     ["%Y-%m-%dT%H:%M:%S%.f", "%Y-%m-%d %H:%M:%S%.f"]
         .iter()
-        .find_map(|format| chrono::NaiveDateTime::parse_from_str(text, format).ok())
-        .map(|time| EpochMs::saturating_from_i64(time.and_utc().timestamp_millis()).as_millis())
+        .find_map(|format| bruhs_time::DateTime::parse(text, format).ok())
+        .map(|time| EpochMs::saturating_from_i64(time.assume_utc().as_millis()).as_millis())
 }
 
 /// `text` without ChatGPT's citation markers: the private-use spans

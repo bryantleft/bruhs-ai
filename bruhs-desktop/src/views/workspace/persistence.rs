@@ -335,8 +335,8 @@ pub(super) fn save_desktop_state(
     result
 }
 
-pub(super) fn parse_persisted_datetime(value: &str) -> Option<NaiveDateTime> {
-    NaiveDateTime::parse_from_str(value, DESKTOP_DATETIME_FORMAT).ok()
+pub(super) fn parse_persisted_datetime(value: &str) -> Option<DateTime> {
+    DateTime::parse(value, DESKTOP_DATETIME_FORMAT).ok()
 }
 
 /// A saved event in the zone `offset_at` describes. Files written since
@@ -491,8 +491,8 @@ pub(super) fn initial_calendar_mode_after_start(
 
 pub(super) fn initial_calendar_anchor_after_start(
     _persisted_calendar_anchor: Option<&str>,
-    today: NaiveDate,
-) -> NaiveDate {
+    today: Date,
+) -> Date {
     today
 }
 

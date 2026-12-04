@@ -242,7 +242,7 @@ fn window(
         used_percent: used.clamp(0., 100.),
         duration_minutes: duration,
         resets_at: Some(reset),
-        observed_at: chrono::Utc::now().timestamp(),
+        observed_at: bruhs_time::Timestamp::now().as_secs(),
     }
 }
 fn account(
@@ -261,7 +261,7 @@ fn account(
             fingerprint: identity,
             ..Default::default()
         },
-        checked_at: chrono::Utc::now().timestamp_millis(),
+        checked_at: bruhs_time::Timestamp::now().as_millis(),
         credits: None,
         windows,
         external,

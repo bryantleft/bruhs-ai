@@ -103,7 +103,7 @@ pub async fn provider_quota_reset(provider: &str) -> std::io::Result<Option<Epoc
     Ok(reset_time(
         &limits,
         provider,
-        chrono::Utc::now().timestamp(),
+        bruhs_time::Timestamp::now().as_secs(),
     ))
 }
 

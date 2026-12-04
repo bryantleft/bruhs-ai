@@ -172,9 +172,9 @@ pub(super) fn thread(
             record.received_date_time.as_ref()
         }
         .unwrap_or(&record.created_date_time);
-        let sent_at_ms = chrono::DateTime::parse_from_rfc3339(timestamp)
+        let sent_at_ms = bruhs_time::Zoned::parse_rfc3339(timestamp)
             .map_err(|_| OutlookError::InvalidResponse)?
-            .timestamp_millis();
+            .as_millis();
         EpochMs::new(sent_at_ms).map_err(|_| OutlookError::InvalidResponse)?;
         let body_from_html = record.body.content_type.eq_ignore_ascii_case("html");
         let body = if body_from_html {

@@ -304,7 +304,7 @@ fn sync(
             merge(&mut ledger.records, row)?;
         }
         if changed {
-            ledger.imported_at = Some(chrono::Utc::now().timestamp());
+            ledger.imported_at = Some(bruhs_time::Timestamp::now().as_secs());
             atomic(store, &store.join(LEDGER), &ledger)?;
             changes::wake(store);
         }

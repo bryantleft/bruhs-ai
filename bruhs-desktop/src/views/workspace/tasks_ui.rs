@@ -69,17 +69,17 @@ impl Render for DesktopTaskDrag {
 }
 
 #[cfg(test)]
-pub(super) fn work_item_due_on(item: &DesktopWorkItem, date: NaiveDate) -> bool {
+pub(super) fn work_item_due_on(item: &DesktopWorkItem, date: Date) -> bool {
     let due = date.format(DESKTOP_DATE_FORMAT).to_string();
     item.due_date.as_deref() == Some(due.as_str())
 }
 
-pub(super) fn format_desktop_due_date(date: &str, today: NaiveDate) -> Option<(String, Hsla)> {
-    let due = NaiveDate::parse_from_str(date, DESKTOP_DATE_FORMAT).ok()?;
+pub(super) fn format_desktop_due_date(date: &str, today: Date) -> Option<(String, Hsla)> {
+    let due = Date::parse(date, DESKTOP_DATE_FORMAT).ok()?;
     if due == today {
         return Some(("today".to_string(), theme::persimmon_400()));
     }
-    if due == today + Duration::days(1) {
+    if due == today + Span::days(1) {
         return Some(("tomorrow".to_string(), theme::rambutan_500()));
     }
 

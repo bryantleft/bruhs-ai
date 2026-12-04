@@ -104,8 +104,8 @@ impl Values {
         let mut clock = first;
         if once {
             // An explicitly pasted offset represents an instant on this device.
-            if let Ok(at) = chrono::DateTime::parse_from_rfc3339(first) {
-                let local = at.with_timezone(&Local);
+            if let Ok(at) = bruhs_time::Zoned::parse_rfc3339(first) {
+                let local = at.to_local();
                 fields.0[Year as usize] = u32::try_from(local.year()).ok();
                 fields.0[Month as usize] = Some(local.month());
                 fields.0[Day as usize] = Some(local.day());
@@ -135,7 +135,7 @@ impl Values {
         fields
     }
 
-    fn set_clock(&mut self, time: NaiveTime) {
+    fn set_clock(&mut self, time: Time) {
         self.0[Hour as usize] = Some(if crate::clock_format::uses_24_hours() {
             time.hour()
         } else {
@@ -277,7 +277,7 @@ impl ReactiveAutomations {
                     value.0[Period as usize] = value.0[Period as usize].map(|p| 1 - p);
                 }
                 Some(match current {
-                    None if part == Year => u32::try_from(Local::now().year()).unwrap_or(min),
+                    None if part == Year => u32::try_from(Zoned::now().year()).unwrap_or(min),
                     None if up => min,
                     None => max,
                     Some(n) if up && n >= max => min,

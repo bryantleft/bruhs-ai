@@ -2,7 +2,7 @@
 //! algorithm used by every timegrid renderer (web, desktop).
 //!
 //! Time units stay per-surface: bruhs-web works in `f64` ms (JS Date
-//! native), bruhs-desktop works in `chrono::NaiveDateTime`. The greedy
+//! native), bruhs-desktop works in `bruhs_time::DateTime`. The greedy
 //! algorithm below is generic over any monotonic `i64` so each side can
 //! convert into a common scratch unit (typically seconds) at the call site.
 

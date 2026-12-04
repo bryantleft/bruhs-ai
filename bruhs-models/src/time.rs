@@ -97,7 +97,7 @@ impl EpochMs {
         Self(clamped.to_i64_saturating())
     }
 
-    /// An `i64` epoch-milliseconds value (a chrono timestamp, a stored
+    /// An `i64` epoch-milliseconds value (a `bruhs_time` timestamp, a stored
     /// field) that must become a timestamp no matter what: clamps to
     /// `±MAX_EPOCH_MS`, which every real clock reading is far inside.
     pub const fn saturating_from_i64(ms: i64) -> Self {

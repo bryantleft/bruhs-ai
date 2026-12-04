@@ -167,7 +167,7 @@ pub(super) fn plan(
                         *prior = (*prior).max(number);
                     }
                 }
-                person.created_at = chrono::Utc::now().timestamp_millis();
+                person.created_at = bruhs_time::Timestamp::now().as_millis();
                 person.updated_at = person.created_at;
                 if !centroid.embedding.is_empty() {
                     person.voice_embedding = Some(centroid.embedding.clone());

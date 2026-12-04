@@ -151,9 +151,9 @@ pub(in crate::reactive) fn command(
                     ReactiveError::Invalid("The report request identity must be a UUID.".into())
                 })?;
                 let requested_end=window_end_utc.map(|text| {
-                    let time=chrono::DateTime::parse_from_rfc3339(&text).map_err(|_|ReactiveError::Invalid("Enter the report window end as a UTC timestamp, for example 2026-11-13T15:00:00Z, or leave it blank for the latest seven days.".into()))?;
-                    if time.offset().local_minus_utc()!=0 {return Err(ReactiveError::Invalid("The report window end must use UTC (Z or +00:00).".into()));}
-                    EpochMs::new(time.timestamp_millis()).map_err(|_|ReactiveError::Invalid("The report date is outside the supported clock.".into()))
+                    let time=bruhs_time::Zoned::parse_rfc3339(&text).map_err(|_|ReactiveError::Invalid("Enter the report window end as a UTC timestamp, for example 2026-11-13T15:00:00Z, or leave it blank for the latest seven days.".into()))?;
+                    if time.offset().seconds()!=0 {return Err(ReactiveError::Invalid("The report window end must use UTC (Z or +00:00).".into()));}
+                    EpochMs::new(time.as_millis()).map_err(|_|ReactiveError::Invalid("The report date is outside the supported clock.".into()))
                 }).transpose()?;
                 let previous: Option<(String, String)> = connection
                     .query_row(
@@ -435,10 +435,9 @@ pub(super) fn save_completed(
         run.error = Some("The report has no saved source-coverage receipt. Retry this run.".into());
         return Ok(());
     };
-    let date =
-        chrono::DateTime::from_timestamp_millis(job.window_end.as_millis()).ok_or_else(|| {
-            ReactiveError::Invalid("The report date is outside the supported calendar.".into())
-        })?;
+    let date = bruhs_time::Timestamp::from_millis(job.window_end.as_millis()).ok_or_else(|| {
+        ReactiveError::Invalid("The report date is outside the supported calendar.".into())
+    })?;
     let report = EngineeringReport {
         id: run.id.clone(),
         preset_id: job.preset.id.clone(),

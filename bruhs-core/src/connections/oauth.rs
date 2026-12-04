@@ -235,7 +235,7 @@ fn expiry(seconds: Option<i64>) -> Result<Option<i64>, Error> {
         .map(|seconds| {
             seconds
                 .checked_mul(1000)
-                .and_then(|delta| chrono::Utc::now().timestamp_millis().checked_add(delta))
+                .and_then(|delta| bruhs_time::Timestamp::now().as_millis().checked_add(delta))
                 .ok_or(Error::InvalidResponse)
         })
         .transpose()

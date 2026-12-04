@@ -613,7 +613,7 @@ fn validate_source(connection: &Connection, source: &EventSource) -> Result<(), 
         SourceKind::Schedule { every_ms } => interval(*every_ms)?,
         SourceKind::Once { due_at } => {
             if due_at.as_millis() <= 0
-                || chrono::DateTime::from_timestamp_millis(due_at.as_millis()).is_none()
+                || bruhs_time::Timestamp::from_millis(due_at.as_millis()).is_none()
             {
                 return Err(ReactiveError::Invalid(
                     "Choose a valid date and time for the task.".into(),

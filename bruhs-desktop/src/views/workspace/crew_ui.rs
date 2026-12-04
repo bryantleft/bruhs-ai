@@ -66,12 +66,12 @@ fn row_status(state: &BruhState) -> String {
 /// Compact wake time for the single-line sidebar row: time only when today
 /// (e.g. "12:00 PM"), or short month + day + time otherwise ("Nov 5, 9:00 AM").
 fn short_wake_time(at: bruhs_models::EpochMs) -> String {
-    chrono::DateTime::from_timestamp_millis(at.as_millis()).map_or_else(
+    bruhs_time::Timestamp::from_millis(at.as_millis()).map_or_else(
         || at.to_string(),
         |time| {
-            let date = time.with_timezone(&chrono::Local);
-            let today = chrono::Local::now().date_naive();
-            if date.date_naive() == today {
+            let date = time.to_local();
+            let today = bruhs_time::Zoned::now().date();
+            if date.date() == today {
                 date.format(crate::clock_format::pattern()).to_string()
             } else {
                 format!(

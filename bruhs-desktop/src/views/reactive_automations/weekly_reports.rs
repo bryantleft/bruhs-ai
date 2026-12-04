@@ -74,7 +74,7 @@ fn preset_cadence(preset: &WeeklyReportPreset) -> String {
 }
 
 fn time(time: EpochMs) -> String {
-    chrono::DateTime::from_timestamp_millis(time.as_millis())
+    bruhs_time::Timestamp::from_millis(time.as_millis())
         .map_or_else(|| time.to_string(), |time| time.to_rfc3339())
 }
 

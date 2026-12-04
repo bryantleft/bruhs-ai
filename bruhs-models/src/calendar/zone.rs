@@ -5,8 +5,8 @@
 //! daylight saving starts or ends. These helpers convert between the two
 //! through an `offset_at` function: the zone's offset east of UTC, in
 //! minutes, at a UTC instant in milliseconds. The web reads it from
-//! `Date.getTimezoneOffset()` (negated); native code reads it from chrono's
-//! `Local`. Tests pass a synthetic zone, so no helper reads the host zone.
+//! `Date.getTimezoneOffset()` (negated); native code reads it from
+//! `bruhs_time::Zone::local`. Tests pass a synthetic zone, so no helper reads the host zone.
 
 const MINUTE_MS: i64 = 60_000;
 const DAY_MS: i64 = 86_400_000;

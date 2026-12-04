@@ -1,3 +1,4 @@
+use bruhs_time::{Date, DateTime, Span, Time, Timestamp, Zone, Zoned};
 use bruhs_ui::input::{Input, InputEvent, InputState, Textarea, TextareaState};
 use bruhs_ui::resizable::{
     h_resizable, resizable_panel, v_resizable, ResizablePanelEvent, ResizableState,
@@ -6,7 +7,6 @@ use bruhs_ui::scroll::ScrollableElement;
 use bruhs_ui::tooltip::Tooltip;
 use bruhs_ui::zoom::px;
 use bruhs_ui::{ActiveTheme, Icon, IconName, WindowExt};
-use chrono::{Datelike, Duration, Local, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Timelike};
 use gpui::prelude::*;
 use gpui::*;
 use serde::{Deserialize, Serialize};
@@ -442,8 +442,8 @@ struct DesktopTaskDrag {
 struct DesktopCalendarEvent {
     id: String,
     title: String,
-    start_at: NaiveDateTime,
-    end_at: NaiveDateTime,
+    start_at: DateTime,
+    end_at: DateTime,
     all_day: bool,
     color: Option<String>,
     notes: Option<String>,
@@ -471,8 +471,8 @@ struct DesktopAppliedPlan {
 
 struct DesktopEventFormValues<'a> {
     title: &'a str,
-    start_at: NaiveDateTime,
-    end_at: NaiveDateTime,
+    start_at: DateTime,
+    end_at: DateTime,
     all_day: bool,
     color: &'a str,
     notes: Option<&'a str>,
@@ -531,7 +531,7 @@ enum Overlay {
     },
     /// Every event and due task of one month day (web "Calendar day").
     CalendarDay {
-        date: NaiveDate,
+        date: Date,
     },
     ProjectDeleteConfirm {
         project_id: String,
@@ -838,8 +838,8 @@ pub(crate) fn element_key(value: &str) -> u64 {
     hasher.finish()
 }
 
-fn today_date() -> NaiveDate {
-    Local::now().date_naive()
+fn today_date() -> Date {
+    Zoned::now().date()
 }
 
 /// Left-nav sections of the settings page (web `settings_page::SECTIONS`,
@@ -1646,7 +1646,7 @@ pub struct Workspace {
     /// recovery" (web `DayPlanState::loaded`).
     day_plan_loaded: bool,
     #[cfg(test)]
-    day_plan_test_now: Option<chrono::DateTime<Local>>,
+    day_plan_test_now: Option<Zoned>,
     persistence: Arc<PersistenceCoordinator>,
     save_queue: save_queue::SaveQueue,
     retired_question_files: BTreeSet<String>,
@@ -1858,7 +1858,7 @@ pub struct Workspace {
     task_create_error: Option<String>,
     task_detail_menu_open: Option<TaskDetailMenu>,
     calendar_mode: DesktopCalendarMode,
-    calendar_anchor: NaiveDate,
+    calendar_anchor: Date,
     calendar_events: Vec<DesktopCalendarEvent>,
     #[cfg(test)]
     calendar_legacy_preparation: std::cell::Cell<bool>,

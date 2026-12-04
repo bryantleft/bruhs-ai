@@ -8,13 +8,13 @@
 use super::launch::{init, quit};
 use super::*;
 use bruhs_models::DayPlanChangeError;
-use chrono::TimeZone as _;
 use std::path::Path;
 
 /// 08:00, before the 09:00 to 18:00 workday the planner fills.
-fn morning() -> chrono::DateTime<chrono::Local> {
-    chrono::Local
-        .with_ymd_and_hms(2026, 11, 13, 8, 0, 0)
+fn morning() -> bruhs_time::Zoned {
+    bruhs_time::DateTime::new(2026, 11, 13, 8, 0, 0)
+        .expect("a valid date")
+        .in_local()
         .single()
         .expect("a local time")
 }
@@ -337,7 +337,7 @@ async fn undo_refuses_a_changed_or_adopted_focus_block(cx: &mut gpui::TestAppCon
         workspace.update_in(cx, |workspace, _window, cx| {
             workspace.active_view = AppView::Calendar;
             workspace.calendar_mode = DesktopCalendarMode::Day;
-            workspace.calendar_anchor = morning().date_naive();
+            workspace.calendar_anchor = morning().date();
             cx.notify();
         });
         cx.run_until_parked();

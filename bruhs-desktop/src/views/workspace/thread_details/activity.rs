@@ -174,11 +174,11 @@ impl Workspace {
         }
         if let Some((_, reset)) = limit {
             let text = reset
-                .and_then(chrono::DateTime::from_timestamp_millis)
+                .and_then(bruhs_time::Timestamp::from_millis)
                 .map_or_else(
                     || "Usage limit reached".into(),
                     |t| {
-                        let local = t.with_timezone(&chrono::Local);
+                        let local = t.to_local();
                         format!(
                             "Usage limit resets {}",
                             local.format(crate::clock_format::pattern())

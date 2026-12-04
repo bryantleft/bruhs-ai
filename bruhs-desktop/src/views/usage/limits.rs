@@ -29,7 +29,7 @@ impl UsageWindow {
         let Some(report) = &self.limits.data else {
             return content;
         };
-        let now = chrono::Utc::now().timestamp();
+        let now = bruhs_time::Timestamp::now().as_secs();
         if let Some(time) = report
             .accounts
             .iter()
@@ -858,10 +858,10 @@ fn detail_row(label: &'static str, value: String) -> Div {
 
 fn reset_time(reset: i64, now: i64) -> String {
     let countdown = quota_countdown(reset, now);
-    let Some(date) = chrono::DateTime::from_timestamp(reset, 0) else {
+    let Some(date) = bruhs_time::Timestamp::from_secs(reset) else {
         return countdown;
     };
-    let date = date.with_timezone(&chrono::Local);
+    let date = date.to_local();
     let clock = date.format(crate::clock_format::pattern());
     format!("{} {clock} · {countdown}", date.format("%-m/%-d"))
 }

@@ -78,7 +78,7 @@ impl Usage {
 
 impl Render for Usage {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
-        let now = chrono::Utc::now().timestamp();
+        let now = bruhs_time::Timestamp::now().as_secs();
         let active: Vec<_> = self
             .windows
             .iter()
@@ -217,13 +217,10 @@ pub(in crate::views::workspace) fn window_row(w: &QuotaWindow, now: i64) -> AnyE
     if let Some(p) = pace {
         hint.push_str(&format!(", {p}"));
     }
-    if let Some(t) = w
-        .resets_at
-        .and_then(|s| chrono::DateTime::from_timestamp(s, 0))
-    {
+    if let Some(t) = w.resets_at.and_then(bruhs_time::Timestamp::from_secs) {
         hint.push_str(&format!(
             ", Resets {}",
-            t.with_timezone(&chrono::Local)
+            t.to_local()
                 .format(&format!("%b %-d {}", crate::clock_format::pattern()))
         ));
     }

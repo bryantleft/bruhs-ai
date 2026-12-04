@@ -57,22 +57,22 @@ impl ScheduleFocus {
     }
 }
 
-pub(super) fn parse_clock(text: &str) -> Option<chrono::NaiveTime> {
+pub(super) fn parse_clock(text: &str) -> Option<bruhs_time::Time> {
     ["%H:%M", "%I:%M %p"]
         .iter()
-        .find_map(|pattern| chrono::NaiveTime::parse_from_str(text.trim(), pattern).ok())
+        .find_map(|pattern| bruhs_time::Time::parse(text.trim(), pattern).ok())
 }
 
-pub(super) fn parse_local_minute(text: &str) -> Option<chrono::NaiveDateTime> {
+pub(super) fn parse_local_minute(text: &str) -> Option<bruhs_time::DateTime> {
     let (date, clock) = text.trim().split_once(' ')?;
     Some(
-        chrono::NaiveDate::parse_from_str(date, "%Y-%m-%d")
+        bruhs_time::Date::parse(date, "%Y-%m-%d")
             .ok()?
-            .and_time(parse_clock(clock)?),
+            .at(parse_clock(clock)?),
     )
 }
 
-pub(super) fn format_local_minute(dt: chrono::NaiveDateTime) -> String {
+pub(super) fn format_local_minute(dt: bruhs_time::DateTime) -> String {
     format!(
         "{} {}",
         dt.date(),
@@ -81,9 +81,9 @@ pub(super) fn format_local_minute(dt: chrono::NaiveDateTime) -> String {
 }
 
 fn local_minute(at: bruhs_models::EpochMs) -> String {
-    chrono::DateTime::from_timestamp_millis(at.as_millis()).map_or_else(
+    bruhs_time::Timestamp::from_millis(at.as_millis()).map_or_else(
         || once_time(at),
-        |t| format_local_minute(t.with_timezone(&chrono::Local).naive_local()),
+        |t| format_local_minute(t.to_local().datetime()),
     )
 }
 
@@ -168,7 +168,6 @@ impl AutomationEditor {
     }
 
     pub(super) fn once_schedule(&self, text: &str) -> Result<SourceKind, String> {
-        use chrono::{Local, TimeZone, Timelike};
         let Some(local) = parse_local_minute(text) else {
             return once_source(text).map_err(|error| {
                 if self.date_time_picker.in_text_mode() {
@@ -179,26 +178,21 @@ impl AutomationEditor {
             });
         };
         let saved = self.once_instant.and_then(|at| {
-            chrono::DateTime::from_timestamp_millis(at.as_millis())
-                .map(|dt| (at, dt.with_timezone(&Local)))
+            bruhs_time::Timestamp::from_millis(at.as_millis()).map(|dt| (at, dt.to_local()))
         });
         // Compare wall-clock minutes so changing display format cannot lose
         // the seconds or the UTC offset of an existing task.
         if let Some((due_at, dt)) = saved {
-            if dt.date_naive() == local.date()
+            if dt.date() == local.date()
                 && dt.hour() == local.hour()
                 && dt.minute() == local.minute()
             {
                 return Ok(SourceKind::Once { due_at });
             }
         }
-        let saved_offset = saved.map(|(_, dt)| *dt.offset());
-        let occurrences = Local
-            .from_local_datetime(&local)
-            .map(|at| at.fixed_offset());
-        let at = schedule_occurrence(occurrences, saved_offset)?;
-        let due_at =
-            bruhs_models::EpochMs::new(at.timestamp_millis()).map_err(|err| err.to_string())?;
+        let saved_offset = saved.map(|(_, dt)| dt.offset());
+        let at = schedule_occurrence(bruhs_time::Zone::local().resolve(local), saved_offset)?;
+        let due_at = bruhs_models::EpochMs::new(at.as_millis()).map_err(|err| err.to_string())?;
         Ok(SourceKind::Once { due_at })
     }
 }
@@ -206,18 +200,17 @@ impl AutomationEditor {
 /// Match the saved UTC offset when editing within a repeated local hour.
 /// A fresh selection uses the first occurrence. Skipped wall times cannot run.
 fn schedule_occurrence(
-    occurrences: chrono::MappedLocalTime<chrono::DateTime<chrono::FixedOffset>>,
-    saved_offset: Option<chrono::FixedOffset>,
-) -> Result<chrono::DateTime<chrono::FixedOffset>, &'static str> {
-    use chrono::MappedLocalTime;
+    occurrences: bruhs_time::Resolved<bruhs_time::Zoned>,
+    saved_offset: Option<bruhs_time::Offset>,
+) -> Result<bruhs_time::Zoned, &'static str> {
+    use bruhs_time::Resolved;
     match occurrences {
-        MappedLocalTime::Single(time) => Ok(time),
-        MappedLocalTime::Ambiguous(a, b) => Ok([a, b]
+        Resolved::Single(time) => Ok(time),
+        Resolved::Ambiguous(a, b) => Ok([a, b]
             .into_iter()
-            .find(|time| Some(*time.offset()) == saved_offset)
-            // The platform can return the offset pair in either instant order.
+            .find(|time| Some(time.offset()) == saved_offset)
             .unwrap_or_else(|| a.min(b))),
-        MappedLocalTime::None => Err("That time does not exist in your time zone."),
+        Resolved::Gap => Err("That time does not exist in your time zone."),
     }
 }
 
@@ -463,26 +456,26 @@ impl ReactiveAutomations {
 #[cfg(test)]
 mod tests {
     use super::schedule_occurrence;
-    use chrono::{DateTime, MappedLocalTime};
+    use bruhs_time::{Resolved, Zoned};
 
     #[test]
     fn scheduled_repeated_hour_keeps_the_saved_offset_and_skipped_times_are_rejected() {
-        let early = DateTime::parse_from_rfc3339("2032-11-07T01:30:00-05:00").unwrap();
-        let late = DateTime::parse_from_rfc3339("2032-11-07T01:30:00-06:00").unwrap();
+        let early = Zoned::parse_rfc3339("2032-11-07T01:30:00-05:00").unwrap();
+        let late = Zoned::parse_rfc3339("2032-11-07T01:30:00-06:00").unwrap();
         for occurrences in [
-            MappedLocalTime::Ambiguous(early, late),
-            MappedLocalTime::Ambiguous(late, early),
+            Resolved::Ambiguous(early, late),
+            Resolved::Ambiguous(late, early),
         ] {
             assert_eq!(schedule_occurrence(occurrences, None), Ok(early));
             assert_eq!(
-                schedule_occurrence(occurrences, Some(*early.offset())),
+                schedule_occurrence(occurrences, Some(early.offset())),
                 Ok(early)
             );
             assert_eq!(
-                schedule_occurrence(occurrences, Some(*late.offset())),
+                schedule_occurrence(occurrences, Some(late.offset())),
                 Ok(late)
             );
         }
-        assert!(schedule_occurrence(MappedLocalTime::None, None).is_err());
+        assert!(schedule_occurrence(Resolved::Gap, None).is_err());
     }
 }

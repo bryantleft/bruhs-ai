@@ -24,7 +24,7 @@ const PROMPT_MAX_HEIGHT_PX: f32 = 160.0;
 
 /// The heading a pasted answer goes under: today's date here.
 fn pasted_from_today() -> String {
-    moved_in_from(&chrono::Local::now().format("%Y-%m-%d").to_string())
+    moved_in_from(&bruhs_time::Zoned::now().format("%Y-%m-%d").to_string())
 }
 
 /// The By prompt tab's text, choice and outcome. Move in owns it, so

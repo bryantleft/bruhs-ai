@@ -104,7 +104,7 @@ impl SyncEngine {
     }
 }
 
-use chrono::{Duration as ChronoDuration, Utc};
+use bruhs_time::{Span, Timestamp};
 use std::time::Duration;
 
 use super::client::{CalendarClient, ListEventsRequest};
@@ -150,16 +150,16 @@ pub const WINDOW_RELIST_SECS: i64 = 86_400;
 /// A `timeMin`..`timeMax` listing range around a tick.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct SyncWindow {
-    time_min: chrono::DateTime<Utc>,
-    time_max: chrono::DateTime<Utc>,
+    time_min: Timestamp,
+    time_max: Timestamp,
 }
 
 impl SyncWindow {
     fn around(now_ms: i64) -> Self {
-        let now = chrono::DateTime::<Utc>::from_timestamp_millis(now_ms).unwrap_or_else(Utc::now);
+        let now = Timestamp::from_millis(now_ms).unwrap_or_else(Timestamp::now);
         Self {
-            time_min: now - ChronoDuration::days(SYNC_WINDOW_PAST_DAYS),
-            time_max: now + ChronoDuration::days(SYNC_WINDOW_FUTURE_DAYS),
+            time_min: now - Span::days(SYNC_WINDOW_PAST_DAYS),
+            time_max: now + Span::days(SYNC_WINDOW_FUTURE_DAYS),
         }
     }
 }
@@ -184,7 +184,7 @@ impl SyncEngine {
     /// Run one sync tick for all enabled calendars. Failures are reported
     /// as `SyncFailed` events.
     pub(super) async fn run_tick(&self, cfg: &OAuthConfig, client: &CalendarClient) {
-        let now_ms = Utc::now().timestamp_millis();
+        let now_ms = Timestamp::now().as_millis();
         let full = self.full_resync.swap(false, Ordering::SeqCst);
         self.emit(CalendarSyncEvent::SyncStarted {
             at_ms: EpochMs::saturating_from_i64(now_ms).as_f64(),
@@ -477,7 +477,7 @@ impl SyncEngine {
     /// `sync_enabled = primary` (primary on, others off). Nothing is written
     /// when the stored list cannot be read.
     pub(super) async fn refresh_calendars(&self, client: &CalendarClient) {
-        let now_ms = Utc::now().timestamp_millis();
+        let now_ms = Timestamp::now().as_millis();
         let current = match self.tokens.get().await {
             Ok(t) => t,
             Err(TokenError::NotFound) => return,
@@ -975,7 +975,7 @@ mod tick_tests {
     async fn a_stale_window_is_listed_again_without_breaking_the_token_chain() {
         let f = fixture().await;
         let day_ms = 86_400_000;
-        save_token_cursor(&f, Some(Utc::now().timestamp_millis() - 2 * day_ms)).await;
+        save_token_cursor(&f, Some(Timestamp::now().as_millis() - 2 * day_ms)).await;
         Mock::given(method("GET"))
             .and(path("/calendars/primary/events"))
             .and(query_param("syncToken", "tok-old"))
@@ -992,7 +992,7 @@ mod tick_tests {
             .await;
 
         let mut rx = f.engine.subscribe();
-        let before = Utc::now().timestamp_millis();
+        let before = Timestamp::now().as_millis();
         f.engine.run_tick(&f.cfg, &f.client).await;
         let events = drain(&mut rx);
         assert!(
@@ -1018,10 +1018,10 @@ mod tick_tests {
             .url
             .query_pairs()
             .find(|(k, _)| k == "timeMax")
-            .map(|(_, v)| chrono::DateTime::parse_from_rfc3339(&v).unwrap())
+            .map(|(_, v)| bruhs_time::Zoned::parse_rfc3339(&v).unwrap())
             .expect("timeMax");
         assert!(
-            time_max.timestamp_millis() >= before + (SYNC_WINDOW_FUTURE_DAYS - 1) * day_ms,
+            time_max.as_millis() >= before + (SYNC_WINDOW_FUTURE_DAYS - 1) * day_ms,
             "{time_max}"
         );
     }
@@ -1030,7 +1030,7 @@ mod tick_tests {
     #[tokio::test]
     async fn a_fresh_window_continues_by_sync_token_only() {
         let f = fixture().await;
-        let listed_at = Utc::now().timestamp_millis() - 3_600_000;
+        let listed_at = Timestamp::now().as_millis() - 3_600_000;
         save_token_cursor(&f, Some(listed_at)).await;
         Mock::given(method("GET"))
             .and(path("/calendars/primary/events"))

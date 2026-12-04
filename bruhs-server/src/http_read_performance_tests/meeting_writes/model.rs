@@ -103,7 +103,7 @@ impl Model {
         store: &Arc<dyn MeetingStore>,
     ) -> Self {
         assert!(
-            chrono::Utc::now().timestamp_millis() < VERSION,
+            bruhs_time::Timestamp::now().as_millis() < VERSION,
             "fixture version must stay ahead of real clock"
         );
         let mut people = BTreeMap::new();

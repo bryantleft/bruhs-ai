@@ -421,7 +421,7 @@ pub(super) fn observations(
             Some(id) => required(connection, id)?,
             None => {
                 let mut value = PersonProfile::new(name);
-                value.created_at = chrono::Utc::now().timestamp_millis();
+                value.created_at = bruhs_time::Timestamp::now().as_millis();
                 value
             }
         };

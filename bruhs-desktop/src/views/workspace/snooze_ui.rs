@@ -35,11 +35,11 @@ impl SnoozeInputs {
 /// Epoch ms of a local `YYYY-MM-DDTHH:MM`, as the web reads its picker.
 pub(super) fn local_datetime_ms(value: &str) -> Option<i64> {
     let (year, month, day, hour, minute) = parse_iso_datetime(value)?;
-    let naive = NaiveDate::from_ymd_opt(year, month, day)?.and_hms_opt(hour, minute, 0)?;
-    Local
-        .from_local_datetime(&naive)
+    let naive = Date::new(year, month, day)?.and_hms(hour, minute, 0)?;
+    Zone::local()
+        .resolve(naive)
         .earliest()
-        .map(|at| at.timestamp_millis())
+        .map(|at| at.as_millis())
 }
 
 impl Workspace {
@@ -211,14 +211,14 @@ impl Workspace {
 #[cfg(test)]
 mod tests {
     use super::local_datetime_ms;
-    use chrono::{Local, TimeZone};
 
     #[test]
     fn picked_times_read_as_local_time_like_the_web() {
-        let expected = Local
-            .with_ymd_and_hms(2026, 11, 17, 9, 30, 0)
+        let expected = bruhs_time::DateTime::new(2026, 11, 17, 9, 30, 0)
+            .expect("a valid date")
+            .in_local()
             .earliest()
-            .map(|at| at.timestamp_millis());
+            .map(|at| at.as_millis());
         assert_eq!(local_datetime_ms("2026-11-17T09:30"), expected);
         assert_eq!(local_datetime_ms(""), None);
         assert_eq!(local_datetime_ms("2026-13-01T09:00"), None);

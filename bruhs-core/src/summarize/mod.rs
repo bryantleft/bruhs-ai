@@ -7,7 +7,6 @@ pub mod prompt;
 
 use crate::agent::providers;
 use bruhs_models::{MeetingSummary, Speaker, TranscriptSegment};
-use chrono::Utc;
 
 /// Longest summary reply accepted from the CLI, in bytes.
 pub const MAX_RESULT_BYTES: usize = 1024 * 1024;
@@ -75,7 +74,7 @@ pub async fn summarize_segments(
     remove_workspace(workspace);
     let reply = reply?;
 
-    let generated_at = Utc::now().timestamp_millis();
+    let generated_at = bruhs_time::Timestamp::now().as_millis();
     let (summary, raw_obs) = parser::parse_summary(&reply, model.to_string(), generated_at)?;
     Ok((summary, raw_obs))
 }

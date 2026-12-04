@@ -158,7 +158,7 @@ async fn fetch(base: Url, key: &str) -> io::Result<Vec<AccountUsage>> {
             };
             let (client, endpoint) = (&client, &endpoint);
             Some(async move {
-                let checked_at = chrono::Utc::now().timestamp_millis();
+                let checked_at = bruhs_time::Timestamp::now().as_millis();
                 let label = file["email"]
                     .as_str()
                     .filter(|s| !s.is_empty())
@@ -264,7 +264,7 @@ async fn probe(
             )
         }
     };
-    let requested_at = chrono::Utc::now().timestamp_millis();
+    let requested_at = bruhs_time::Timestamp::now().as_millis();
     let mut usage = account_call(client, endpoint, key, file, url, header, data)
         .await
         .map_err(|_| io::Error::other("The hub could not read this account’s usage."))?;
@@ -281,13 +281,13 @@ async fn probe(
             for key in ["start", "end"] {
                 if let Some(date) = usage["config"]["currentPeriod"][key]
                     .as_i64()
-                    .and_then(|s| chrono::DateTime::from_timestamp(s, 0))
+                    .and_then(bruhs_time::Timestamp::from_secs)
                 {
                     usage["config"]["currentPeriod"][key] = json!(date.to_rfc3339());
                 }
             }
         }
-        super::grok::windows(&usage, account, chrono::Utc::now().timestamp())?
+        super::grok::windows(&usage, account, bruhs_time::Timestamp::now().as_secs())?
     } else if provider == "Antigravity" {
         super::antigravity::windows::summary(&usage, account, requested_at)
     } else {
@@ -341,13 +341,13 @@ pub(super) async fn account_call(
 
 fn timestamp(v: &Value) -> Option<i64> {
     v.as_i64().or_else(|| {
-        chrono::DateTime::parse_from_rfc3339(v.as_str()?)
+        bruhs_time::Zoned::parse_rfc3339(v.as_str()?)
             .ok()
-            .map(|t| t.timestamp())
+            .map(|t| t.as_secs())
     })
 }
 fn windows(v: &Value, provider: &str, account: &str, plan: Option<&str>) -> Vec<QuotaWindow> {
-    let now = chrono::Utc::now().timestamp();
+    let now = bruhs_time::Timestamp::now().as_secs();
     let mut rows = Vec::new();
     let mut add = |name: &str, used: Option<f64>, resets_at, duration_minutes| {
         if let Some(used) = used.filter(|n| n.is_finite()) {

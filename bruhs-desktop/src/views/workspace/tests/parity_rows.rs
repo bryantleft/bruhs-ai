@@ -152,14 +152,14 @@ fn today_rows_open_their_meeting_person_and_calendar(cx: &mut gpui::TestAppConte
 #[gpui::test]
 async fn today_recovers_a_day_plan_that_was_not_saved(cx: &mut gpui::TestAppContext) {
     use crate::views::workspace::{SaveError, SaveStatus};
-    use chrono::TimeZone as _;
 
     let (workspace, cx) = parity_workspace(cx);
     let dir =
         std::env::temp_dir().join(format!("bruhs-day-plan-recovery-{}", uuid::Uuid::new_v4()));
     let path = dir.join("state.json");
-    let clock = chrono::Local
-        .with_ymd_and_hms(2026, 11, 13, 8, 0, 0)
+    let clock = bruhs_time::DateTime::new(2026, 11, 13, 8, 0, 0)
+        .expect("a valid date")
+        .in_local()
         .single()
         .unwrap();
     workspace.update_in(cx, |workspace, _window, cx| {

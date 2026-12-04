@@ -29,7 +29,7 @@ futures-core = { workspace = true }
 futures-util = { workspace = true, features = ["sink"] }
 async-stream = { workspace = true }
 reqwest = { workspace = true, features = ["stream"] }
-chrono = { workspace = true }
+bruhs-time = { workspace = true }
 flate2 = "1"
 sha2 = { workspace = true }
 uuid = { workspace = true }

@@ -13,7 +13,7 @@ fn management(s: &MockServer) -> Url {
 }
 fn credit(s: &MockServer) -> ResetCredit {
     ResetCredit {
-        expires_at: Utc::now() + chrono::Duration::days(1),
+        expires_at: Timestamp::now() + bruhs_time::Span::days(1),
         id: "oldest".into(),
         account: "pool-account".into(),
         identity: "workspace".into(),

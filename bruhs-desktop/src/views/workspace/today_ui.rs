@@ -70,8 +70,8 @@ impl Workspace {
 
     pub(super) fn today_snapshot(&self, cx: &Context<'_, Self>) -> TodaySnapshot {
         let now = self.planning_now();
-        let day_start = now.date_naive().and_time(NaiveTime::MIN);
-        let day_end = day_start + Duration::days(1);
+        let day_start = now.date().at(Time::MIDNIGHT);
+        let day_end = day_start + Span::days(1);
         let day_start_ms = EpochMs::saturating_from_i64(instant_from_wall_clock(
             day_start,
             local_offset_minutes_east,
@@ -84,10 +84,10 @@ impl Workspace {
         .as_f64();
         let hub = self.meetings_hub.read(cx);
         TodaySnapshot::build(
-            EpochMs::saturating_from_i64(now.timestamp_millis()).as_f64(),
+            EpochMs::saturating_from_i64(now.as_millis()).as_f64(),
             day_start_ms,
             day_end_ms,
-            &now.date_naive().format(DESKTOP_DATE_FORMAT).to_string(),
+            &now.date().format(DESKTOP_DATE_FORMAT).to_string(),
             &self.planning_work_items(),
             &self.planning_calendar_events(cx),
             &hub.meetings,
@@ -95,12 +95,12 @@ impl Workspace {
         )
     }
 
-    pub(super) fn planning_now(&self) -> chrono::DateTime<Local> {
+    pub(super) fn planning_now(&self) -> Zoned {
         #[cfg(test)]
         if let Some(now) = self.day_plan_test_now {
             return now;
         }
-        Local::now()
+        Zoned::now()
     }
 
     /// Web Today's local suggestion, offered once the first unfinished task
@@ -131,9 +131,9 @@ impl Workspace {
 
     pub(super) fn draft_desktop_day_plan(&mut self, cx: &mut Context<'_, Self>) {
         let now = self.planning_now();
-        let result = native_day_plan_window(now.date_naive()).and_then(|window| {
+        let result = native_day_plan_window(now.date()).and_then(|window| {
             bruhs_models::propose_day_plan_with_availability(
-                EpochMs::saturating_from_i64(now.timestamp_millis()).as_f64(),
+                EpochMs::saturating_from_i64(now.as_millis()).as_f64(),
                 window,
                 &self.planning_work_items(),
                 &self.planning_calendar_events(cx),
@@ -170,13 +170,13 @@ impl Workspace {
             return;
         }
         let now = self.planning_now();
-        let result = native_day_plan_window(now.date_naive()).and_then(|window| {
+        let result = native_day_plan_window(now.date()).and_then(|window| {
             bruhs_models::prepare_day_plan_with_availability(
                 proposal,
                 &self.planning_work_items(),
                 &self.planning_calendar_events(cx),
                 window,
-                now.timestamp_millis(),
+                now.as_millis(),
                 &self.scheduling_preferences.availability,
                 local_offset_minutes_east,
             )
@@ -221,7 +221,7 @@ impl Workspace {
                 current.planning = changed.planning;
                 current.updated_at = current
                     .updated_at
-                    .max(EpochMs::saturating_from_i64(now.timestamp_millis()));
+                    .max(EpochMs::saturating_from_i64(now.as_millis()));
             }
         }
         self.calendar_events.extend(events);
@@ -256,7 +256,7 @@ impl Workspace {
             &applied.ownership,
             &self.planning_work_items(),
             &self.planning_calendar_events(cx),
-            now.timestamp_millis(),
+            now.as_millis(),
         ) {
             Ok(prepared) => prepared,
             Err(error) => {
@@ -274,7 +274,7 @@ impl Workspace {
                 current.planning = changed.planning;
                 current.updated_at = current
                     .updated_at
-                    .max(EpochMs::saturating_from_i64(now.timestamp_millis()));
+                    .max(EpochMs::saturating_from_i64(now.as_millis()));
             }
         }
         self.calendar_events
@@ -457,7 +457,7 @@ impl Workspace {
     fn open_today_calendar_event(
         &mut self,
         event_id: &str,
-        event_date: Option<NaiveDate>,
+        event_date: Option<Date>,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
@@ -1647,7 +1647,7 @@ mod parity_tests;
 
 #[cfg(test)]
 mod audit_tests {
-    use super::{theme, AppView, DesktopCalendarMode, DesktopState, NaiveDate, Workspace};
+    use super::{theme, AppView, Date, DesktopCalendarMode, DesktopState, Workspace};
     use gpui::TestAppContext;
 
     type TaskPaths = std::rc::Rc<std::cell::RefCell<Vec<gpui::GlobalElementId>>>;
@@ -1740,8 +1740,8 @@ mod audit_tests {
         });
         let (workspace, cx) = cx.add_window_view(Workspace::new);
         workspace.update_in(cx, |workspace, window, cx| {
-            workspace.calendar_anchor = NaiveDate::from_ymd_opt(2025, 1, 1).unwrap();
-            let event_day = NaiveDate::from_ymd_opt(2026, 11, 12).unwrap();
+            workspace.calendar_anchor = Date::new(2025, 1, 1).unwrap();
+            let event_day = Date::new(2026, 11, 12).unwrap();
             workspace.open_today_calendar_event("today-event", Some(event_day), window, cx);
             assert_eq!(workspace.calendar_anchor, event_day);
             assert_eq!(
@@ -1756,14 +1756,14 @@ mod audit_tests {
 }
 
 fn native_day_plan_window(
-    date: NaiveDate,
+    date: Date,
 ) -> Result<bruhs_models::DayPlanWindow, bruhs_models::DayPlanChangeError> {
     let next = date
-        .succ_opt()
+        .succ()
         .ok_or(bruhs_models::DayPlanChangeError::InvalidWindow)?;
-    let at = |date: NaiveDate| {
+    let at = |date: Date| {
         EpochMs::new(instant_from_wall_clock(
-            date.and_time(NaiveTime::MIN),
+            date.at(Time::MIDNIGHT),
             local_offset_minutes_east,
         ))
         .map(EpochMs::as_f64)
@@ -1777,8 +1777,8 @@ fn native_day_plan_window(
 
 #[cfg(test)]
 mod clock_tests {
-    use super::{native_day_plan_window, EpochMs, NaiveDate};
-    use chrono::TimeZone as _;
+    use super::{native_day_plan_window, Date, EpochMs};
+    use bruhs_time::Zone;
 
     #[test]
     fn native_planning_date_preserves_boundaries_on_dst_transition_dates() {
@@ -1791,31 +1791,33 @@ mod clock_tests {
                 (3, 8, 1_772_956_800_000_i64, 1_773_039_600_000_i64),
                 (11, 1, 1_793_516_400_000_i64, 1_793_606_400_000_i64),
             ] {
-                let date = NaiveDate::from_ymd_opt(2026, month, day).unwrap();
+                let date = Date::new(2026, month, day).unwrap();
                 let window = native_day_plan_window(date).unwrap();
                 let (start, end) = if zone == "America/Los_Angeles" {
                     (la_start, la_end)
                 } else if zone == "system" {
                     let local = |hour| {
-                        chrono::Local
-                            .from_local_datetime(&date.and_hms_opt(hour, 0, 0).unwrap())
+                        Zone::local()
+                            .resolve(date.and_hms(hour, 0, 0).unwrap())
                             .single()
                             .unwrap()
-                            .timestamp_millis()
+                            .as_millis()
                     };
                     (local(9), local(18))
                 } else {
                     (
-                        chrono::Utc
-                            .with_ymd_and_hms(2026, month, day, 0, 0, 0)
+                        bruhs_time::DateTime::new(2026, month, day, 0, 0, 0)
+                            .expect("a valid date")
+                            .in_zone(&bruhs_time::Zone::UTC)
                             .single()
                             .unwrap()
-                            .timestamp_millis(),
-                        chrono::Utc
-                            .with_ymd_and_hms(2026, month, day + 1, 0, 0, 0)
+                            .as_millis(),
+                        bruhs_time::DateTime::new(2026, month, day + 1, 0, 0, 0)
+                            .expect("a valid date")
+                            .in_zone(&bruhs_time::Zone::UTC)
                             .single()
                             .unwrap()
-                            .timestamp_millis(),
+                            .as_millis(),
                     )
                 };
                 assert_eq!(

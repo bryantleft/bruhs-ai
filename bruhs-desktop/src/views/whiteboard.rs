@@ -94,7 +94,7 @@ impl WhiteboardView {
         let mut handled = false;
         self.edit(
             |input| {
-                handled = action.apply(input, chrono::Utc::now().timestamp_millis())?;
+                handled = action.apply(input, bruhs_time::Timestamp::now().as_millis())?;
                 Ok(())
             },
             cx,
@@ -189,7 +189,7 @@ impl WhiteboardView {
                                 kind,
                                 at,
                                 String::new(),
-                                chrono::Utc::now().timestamp_millis(),
+                                bruhs_time::Timestamp::now().as_millis(),
                             )?;
                             input.set_tool(board::BoardTool::Select);
                             Ok(())
@@ -218,7 +218,7 @@ impl WhiteboardView {
                     |input| {
                         input
                             .editor
-                            .nudge(delta, chrono::Utc::now().timestamp_millis())
+                            .nudge(delta, bruhs_time::Timestamp::now().as_millis())
                     },
                     cx,
                 );
@@ -292,7 +292,8 @@ impl Render for WhiteboardView {
                             let at = view.point(event.position);
                             view.edit(
                                 |input| {
-                                    input.pointer_up(at, chrono::Utc::now().timestamp_millis())?;
+                                    input
+                                        .pointer_up(at, bruhs_time::Timestamp::now().as_millis())?;
                                     Ok(())
                                 },
                                 cx,

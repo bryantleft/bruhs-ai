@@ -210,9 +210,9 @@ pub fn load(
 
 /// An RFC 3339 timestamp (`2026-11-08T01:40:28.550Z`) as epoch ms.
 fn parse_time(text: &str) -> Option<i64> {
-    chrono::DateTime::parse_from_rfc3339(text)
+    bruhs_time::Zoned::parse_rfc3339(text)
         .ok()
-        .map(|time| time.timestamp_millis())
+        .map(|time| time.as_millis())
 }
 
 /// When `path` was last written.

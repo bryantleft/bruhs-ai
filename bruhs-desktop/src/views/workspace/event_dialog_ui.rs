@@ -94,7 +94,7 @@ impl Workspace {
 
     pub(super) fn open_event_create(
         &mut self,
-        start_at: Option<NaiveDateTime>,
+        start_at: Option<DateTime>,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
@@ -104,14 +104,14 @@ impl Workspace {
         });
         self.selected_calendar_event_id = None;
         self.event_dialog_provider = None;
-        let start_at = start_at.unwrap_or_else(|| default_event_start(Local::now().naive_local()));
+        let start_at = start_at.unwrap_or_else(|| default_event_start(Zoned::now().datetime()));
         self.calendar_anchor =
             calendar_anchor_after_event_dialog_open(self.calendar_anchor, start_at);
         self.set_event_create_form(
             DesktopEventFormValues {
                 title: "",
                 start_at,
-                end_at: start_at + Duration::hours(1),
+                end_at: start_at + Span::hours(1),
                 all_day: false,
                 color: "persimmon",
                 notes: None,
@@ -273,7 +273,7 @@ impl Workspace {
             &self.event_create_start_input.read(cx).value(),
             &self.event_create_end_input.read(cx).value(),
             self.event_create_all_day,
-            Local::now().naive_local(),
+            Zoned::now().datetime(),
         );
         let notes = self.event_create_notes_input.read(cx).value().to_string();
         let notes = if notes.trim().is_empty() {

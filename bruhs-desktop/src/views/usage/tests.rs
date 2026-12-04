@@ -82,8 +82,8 @@ fn usage_switches_between_limits_tokens_and_cost(cx: &mut TestAppContext) {
     });
     let (usage, visual) = cx.add_window_view(|_, cx| {
         let mut view = UsageWindow::new(cx);
-        let now = chrono::Utc::now();
-        let day = now.date_naive().to_string();
+        let now = bruhs_time::Timestamp::now();
+        let day = now.date().to_string();
         let turn = UsageTotal {
             turns: 1,
             input: 100,
@@ -92,12 +92,12 @@ fn usage_switches_between_limits_tokens_and_cost(cx: &mut TestAppContext) {
             ..UsageTotal::default()
         };
         view.providers = vec!["Codex".into(), "Claude".into()];
-        let mut limit = account("Fixture", "plus", 25., now.timestamp() + 3600);
+        let mut limit = account("Fixture", "plus", 25., now.as_secs() + 3600);
         limit.credits = 2;
         limit.reset = Some(UsageCreditChoice {
             handle: uuid::Uuid::nil(),
             hub: "Fixture".into(),
-            expires: now.timestamp() + 86400,
+            expires: now.as_secs() + 86400,
         });
         view.limits.finish(Ok(UsageLimitSnapshot {
             environments: vec!["This computer".into()],
@@ -215,7 +215,7 @@ fn usage_switches_between_limits_tokens_and_cost(cx: &mut TestAppContext) {
         .expect("compact provider summaries");
     assert!(chart.bottom() <= summaries.top());
     usage.update(visual, |view, cx| {
-        let end = chrono::Utc::now().timestamp();
+        let end = bruhs_time::Timestamp::now().as_secs();
         let hour = (end - 1).div_euclid(3600) * 3600;
         let entry = UsageTotal {
             turns: 1,

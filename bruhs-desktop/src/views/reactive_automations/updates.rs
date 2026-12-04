@@ -26,10 +26,10 @@ pub(super) fn new_arrival<'a>(
 
 /// Local wall-clock time for an outbox, memory or follow-up record.
 pub(super) fn local_time(at: EpochMs) -> String {
-    chrono::DateTime::from_timestamp_millis(at.as_millis()).map_or_else(
+    bruhs_time::Timestamp::from_millis(at.as_millis()).map_or_else(
         || at.to_string(),
         |time| {
-            let date = time.with_timezone(&chrono::Local);
+            let date = time.to_local();
             format!(
                 "{}, {}",
                 date.format("%b %-d, %Y"),

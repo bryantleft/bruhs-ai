@@ -1,6 +1,6 @@
 //! Saved snooze menu choices for the environment and individual projects.
 use super::*;
-use chrono::{DateTime, Datelike, Days, Local, NaiveTime, TimeZone};
+use bruhs_time::{Resolved, Time, Zoned};
 
 pub(super) const MAX_OPTIONS: usize = 8;
 
@@ -22,7 +22,7 @@ const DAYS: &[(&str, &str)] = &[
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub(super) enum Choice {
     After { minutes: u32 },
-    At { day: String, time: NaiveTime },
+    At { day: String, time: Time },
 }
 
 impl Choice {
@@ -48,13 +48,13 @@ impl Choice {
         }
     }
     pub(super) fn until(&self, now_ms: i64) -> Option<i64> {
-        self.until_in(Local.timestamp_millis_opt(now_ms).single()?)
+        self.until_in(Timestamp::from_millis(now_ms).map(Timestamp::to_local)?)
     }
-    fn until_in<T: TimeZone>(&self, now: DateTime<T>) -> Option<i64> {
+    fn until_in(&self, now: Zoned) -> Option<i64> {
         match self {
-            Self::After { minutes } if *minutes > 0 => now
-                .timestamp_millis()
-                .checked_add(i64::from(*minutes) * 60_000),
+            Self::After { minutes } if *minutes > 0 => {
+                now.as_millis().checked_add(i64::from(*minutes) * 60_000)
+            }
             Self::After { .. } => None,
             Self::At { day, time } => {
                 let days = match day.as_str() {
@@ -68,26 +68,19 @@ impl Choice {
                         (offset + 6 - now.weekday().num_days_from_monday()) % 7 + 1
                     }
                 };
-                let local = now
-                    .date_naive()
-                    .checked_add_days(Days::new(days.into()))?
-                    .and_time(*time);
+                let local = now.date().checked_add_days(days.into())?.at(*time);
                 // For a skipped local time, use the first valid minute after it.
                 // At a repeated hour, choose the first occurrence still in the future.
                 for offset in 0..=180 {
-                    let candidate = local.checked_add_signed(chrono::Duration::minutes(offset))?;
-                    let (first, last) = match now.timezone().from_local_datetime(&candidate) {
-                        chrono::LocalResult::None => continue,
-                        chrono::LocalResult::Single(date) => {
-                            (date.timestamp_millis(), date.timestamp_millis())
-                        }
-                        chrono::LocalResult::Ambiguous(early, late) => {
-                            (early.timestamp_millis(), late.timestamp_millis())
-                        }
+                    let candidate = local.checked_add(bruhs_time::Span::minutes(offset))?;
+                    let (first, last) = match now.zone().resolve(candidate) {
+                        Resolved::Gap => continue,
+                        Resolved::Single(date) => (date.as_millis(), date.as_millis()),
+                        Resolved::Ambiguous(early, late) => (early.as_millis(), late.as_millis()),
                     };
                     return [first, last]
                         .into_iter()
-                        .filter(|ms| *ms > now.timestamp_millis())
+                        .filter(|ms| *ms > now.as_millis())
                         .min();
                 }
                 None
@@ -108,26 +101,30 @@ impl Workspace {
 #[cfg(test)]
 mod tests {
     use super::Choice;
-    use chrono::{NaiveTime, TimeZone, Utc};
+    use bruhs_time::{DateTime, Time, Zone, Zoned};
+
+    fn utc(year: i32, month: u32, day: u32, hour: u32) -> Zoned {
+        DateTime::new(year, month, day, hour, 0, 0)
+            .unwrap()
+            .assume_utc()
+            .to_zone(&Zone::UTC)
+    }
+
     #[test]
     fn same_weekday_means_next_week_and_elapsed_today_is_omitted() {
-        let monday = Utc.with_ymd_and_hms(2026, 11, 16, 10, 0, 0).unwrap();
+        let monday = utc(2026, 11, 16, 10);
         let at = |day: &str| Choice::At {
             day: day.into(),
-            time: NaiveTime::from_hms_opt(9, 0, 0).unwrap(),
+            time: Time::new(9, 0, 0).unwrap(),
         };
         assert_eq!(
             at("monday").until_in(monday),
-            Some(
-                Utc.with_ymd_and_hms(2026, 11, 23, 9, 0, 0)
-                    .unwrap()
-                    .timestamp_millis()
-            )
+            Some(utc(2026, 11, 23, 9).as_millis())
         );
         assert_eq!(at("today").until_in(monday), None);
         assert_eq!(
             Choice::After { minutes: 30 }.until_in(monday),
-            Some(monday.timestamp_millis() + 1_800_000)
+            Some(monday.as_millis() + 1_800_000)
         );
     }
 }

@@ -69,23 +69,22 @@ pub(crate) fn local_time(at: bruhs_models::EpochMs) -> String {
 }
 
 fn once_time(at: bruhs_models::EpochMs) -> String {
-    chrono::DateTime::from_timestamp_millis(at.as_millis())
-        .map(|t| t.with_timezone(&chrono::Local).to_rfc3339())
+    bruhs_time::Timestamp::from_millis(at.as_millis())
+        .map(|t| t.to_local().to_rfc3339())
         .unwrap_or_default()
 }
 
 fn once_source(text: &str) -> Result<SourceKind, String> {
-    use chrono::TimeZone;
     let text = text.trim();
-    let time = chrono::DateTime::parse_from_rfc3339(text)
+    let time = bruhs_time::Zoned::parse_rfc3339(text)
         .ok()
-        .map(|time| time.timestamp_millis())
+        .map(|time| time.as_millis())
         .or_else(|| {
-            let local = chrono::NaiveDateTime::parse_from_str(text, "%Y-%m-%d %H:%M").ok()?;
-            chrono::Local
-                .from_local_datetime(&local)
+            let local = bruhs_time::DateTime::parse(text, "%Y-%m-%d %H:%M").ok()?;
+            bruhs_time::Zone::local()
+                .resolve(local)
                 .single()
-                .map(|time| time.timestamp_millis())
+                .map(|time| time.as_millis())
         })
         .ok_or(
             "Enter a local date and time as YYYY-MM-DD HH:MM, or include an explicit UTC offset.",

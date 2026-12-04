@@ -34,7 +34,7 @@ impl Workspace {
     pub(in crate::views::workspace) fn legacy_render_calendar_month_cell(
         &self,
         index: usize,
-        date: NaiveDate,
+        date: Date,
         in_month: bool,
         is_today: bool,
         cx: &Context<'_, Self>,
@@ -53,7 +53,7 @@ impl Workspace {
         let data = CalendarMonthDay {
             date,
             start: at_hour(date, 0),
-            end: at_hour(date + Duration::days(1), 0),
+            end: at_hour(date + Span::days(1), 0),
             total_records: events.len() + tasks.len(),
             events: events.iter().take(3).collect(),
             tasks: tasks.iter().take(3).collect(),
@@ -63,7 +63,7 @@ impl Workspace {
 
     pub(in crate::views::workspace) fn legacy_render_calendar_timegrid_day_column(
         &self,
-        date: NaiveDate,
+        date: Date,
         cx: &Context<'_, Self>,
     ) -> Div {
         let events = self
