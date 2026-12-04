@@ -2549,6 +2549,9 @@ fn secret_provider_dialog_validates_fields_traps_focus_and_restores_the_trigger(
         ws.set_settings_section(super::super::SettingsSection::Vault, cx);
     });
     cx.run_until_parked();
+    // Secret providers sit in a collapsed "Secret providers" disclosure.
+    click_debug_selector(cx, "desktop-vault-sources");
+    cx.run_until_parked();
     click_debug_selector(cx, "add-secret-provider");
     cx.run_until_parked();
     assert!(cx.debug_bounds("secret-provider-dialog").is_some());
@@ -2610,6 +2613,9 @@ fn secret_variable_check_tracks_valid_input_and_disappears_on_cancel(
                 sources.add_test_source("variable-check-other", cx);
             });
     });
+    cx.run_until_parked();
+    // Secret providers sit in a collapsed "Secret providers" disclosure.
+    click_debug_selector(cx, "desktop-vault-sources");
     cx.run_until_parked();
     click_debug_selector(cx, "bind-source-variable-check-fixture");
     cx.simulate_input("invalid");
