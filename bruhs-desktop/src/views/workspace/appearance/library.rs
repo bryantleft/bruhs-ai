@@ -238,7 +238,7 @@ pub(super) fn native_palette(
         if !ROLES.split_ascii_whitespace().any(|key| key == role) {
             return Err(format!("Unknown theme color role “{role}”."));
         }
-        let rgba = csscolorparser::parse(literal)
+        let rgba = bruhs_models::css_color::parse(literal)
             .map_err(|_| format!("Enter a literal CSS color for {role}."))?
             .to_rgba8();
         parsed.insert(role.clone(), rgba);

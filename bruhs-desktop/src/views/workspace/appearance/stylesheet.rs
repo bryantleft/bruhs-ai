@@ -202,7 +202,7 @@ fn properties<'a>(rules: &'a [StyleRule<'a>], mode: ThemeMode, surface: Surface)
             let priority = (d.important, weight);
             if !name.starts_with("--")
                 && !d.value.starts_with("var(")
-                && csscolorparser::parse(d.value).is_err()
+                && bruhs_models::css_color::parse(d.value).is_err()
             {
                 continue;
             }
@@ -225,7 +225,9 @@ fn resolve(
     let mut input = ParserInput::new(value);
     let mut p = Parser::new(&mut input);
     if p.try_parse(|p| p.expect_function_matching("var")).is_err() {
-        return csscolorparser::parse(value).ok().map(|c| c.to_rgba8());
+        return bruhs_models::css_color::parse(value)
+            .ok()
+            .map(|c| c.to_rgba8());
     }
     let (name, fallback) = p
         .parse_nested_block(|p| {

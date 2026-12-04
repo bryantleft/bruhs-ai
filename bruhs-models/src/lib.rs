@@ -23,6 +23,7 @@
 //!   - [`byte_buf`]: `Vec<u8>` as serde bytes (was `serde_bytes`).
 //!   - [`mime`]: outgoing mail messages (was `mail-builder`).
 //!   - [`qr`]: QR codes (was `qrcodegen`).
+//!   - [`css_color`]: CSS color parsing (was `csscolorparser`).
 
 pub mod agent;
 pub mod agent_extensions;
@@ -38,6 +39,7 @@ pub mod cloud_speech;
 pub mod connections;
 pub mod coordination;
 pub mod crew;
+pub mod css_color;
 pub mod database;
 pub mod delivery;
 pub mod diagram;

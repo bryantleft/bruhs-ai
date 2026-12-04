@@ -312,7 +312,7 @@ impl Style {
         };
         let value = value.trim().to_ascii_lowercase();
         if name.eq_ignore_ascii_case("background-color") {
-            if let Ok(color) = csscolorparser::parse(&value) {
+            if let Ok(color) = bruhs_models::css_color::parse(&value) {
                 self.color = Some(color.to_rgba8());
             }
             return;
@@ -392,7 +392,7 @@ fn shorthand(input: &str) -> Option<(Source, Geometry, Option<[u8; 4]>)> {
             after_slash = true;
         } else if matches!(word, "repeat" | "no-repeat" | "repeat-x" | "repeat-y") {
             repeat_words.push(word);
-        } else if let Ok(c) = csscolorparser::parse(word) {
+        } else if let Ok(c) = bruhs_models::css_color::parse(word) {
             if color.replace(c.to_rgba8()).is_some() {
                 return None;
             }
