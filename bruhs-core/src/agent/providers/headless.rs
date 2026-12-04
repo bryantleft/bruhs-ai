@@ -295,7 +295,7 @@ pub(super) fn executable(provider: AgentProvider) -> io::Result<PathBuf> {
         return Ok(path.into());
     }
     if matches!(provider, AgentProvider::Cursor | AgentProvider::Antigravity) {
-        if let Some(program) = which::which(fallback)
+        if let Some(program) = bruhs_os::which(fallback)
             .ok()
             .or_else(|| default_install_binary(provider))
         {
