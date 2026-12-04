@@ -54,8 +54,10 @@ def generate(destination):
             "https://github.com/zed-industries/zed")
     section("whisper.cpp", "MIT", "Capture", crate_dirs["whisper-rs-sys"] / "whisper.cpp/LICENSE",
             "https://github.com/ggml-org/whisper.cpp")
-    section("sherpa-onnx", "Apache-2.0", "Capture", crate_dirs["sherpa-rs-sys"] / "sherpa-onnx/LICENSE",
-            "https://github.com/k2-fsa/sherpa-onnx")
+    # The prebuilt archive bruhs-sherpa links ships no license file; this is
+    # the repository's LICENSE at the pinned release (v1.12.9).
+    section("sherpa-onnx", "Apache-2.0", "Capture", "packaging/licenses/sherpa-onnx-LICENSE",
+            "https://github.com/k2-fsa/sherpa-onnx", "1.12.9")
     section("ONNX Runtime", "MIT", "Capture", "packaging/licenses/onnxruntime-LICENSE",
             "https://github.com/microsoft/onnxruntime")
     web = {
