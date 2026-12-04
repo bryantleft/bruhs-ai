@@ -19,13 +19,14 @@ use tokio::io::AsyncWriteExt;
 use tokio_stream::StreamExt as _;
 
 pub const SHERPA_SPEAKER_MODEL_FILENAME: &str = "3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx";
+/// Pinned to a Hugging Face commit, not a moving release asset: on 2026-11-19
+/// upstream replaced the GitHub `speaker-recongition-models` asset with a
+/// re-exported file (`98daf9bc…`, one byte longer) whose embeddings differ by up
+/// to 0.147, which would stop new recordings matching voices already enrolled.
 pub const SHERPA_SPEAKER_MODEL_URL: &str =
-    "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx";
-/// SHA-256 and length of [`SHERPA_SPEAKER_MODEL_URL`]. GitHub publishes no
-/// digest for this release asset; the same file is mirrored on Hugging Face
-/// (`lfs.oid` of `3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx` in
-/// <https://huggingface.co/api/models/csukuangfj/speaker-embedding-models/tree/main>),
-/// and the GitHub download was hashed to the same value on 2026-10-03.
+    "https://huggingface.co/csukuangfj/speaker-embedding-models/resolve/0743f301363dec56491a490f6d6cbc9d67f9a3bf/3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx";
+/// SHA-256 and length of [`SHERPA_SPEAKER_MODEL_URL`], checked by downloading
+/// that revision on 2026-12-04 (the same bytes GitHub served until 2026-11-19).
 const SHERPA_SPEAKER_MODEL_SHA256: &str =
     "357a834f702b80161e5b981182c038e18553c1f2ca752ed6cec2052365d4129b";
 const SHERPA_SPEAKER_MODEL_BYTES: u64 = 29_596_978;
@@ -452,6 +453,18 @@ mod tests {
 
     fn sha256_hex(bytes: &[u8]) -> String {
         hex(&Sha256::digest(bytes))
+    }
+
+    #[tokio::test]
+    #[ignore = "network: downloads the 30 MB speaker model; cargo test -p bruhs-capture fresh_install_downloads_the_pinned_speaker_model -- --ignored"]
+    async fn fresh_install_downloads_the_pinned_speaker_model() {
+        let root = tempfile::tempdir().unwrap();
+        let store = ModelStore::new(root.path().to_path_buf());
+        let path = store.ensure_sherpa_speaker(|_, _| {}).await.unwrap();
+        assert_eq!(
+            std::fs::metadata(path).unwrap().len(),
+            SHERPA_SPEAKER_MODEL_BYTES
+        );
     }
 
     #[tokio::test]
