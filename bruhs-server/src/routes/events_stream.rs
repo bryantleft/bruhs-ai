@@ -59,18 +59,23 @@ pub async fn get_events_stream(
 fn relay_frames(
     relay: Option<crate::workspace_relay::WorkspaceRelay>,
 ) -> impl Stream<Item = Result<Event, Infallible>> {
-    async_stream::stream! {
-        let Some(frames) = relay.as_ref().and_then(crate::workspace_relay::WorkspaceRelay::attach) else {
+    bruhs_stream::generate(|out| async move {
+        let Some(frames) = relay
+            .as_ref()
+            .and_then(crate::workspace_relay::WorkspaceRelay::attach)
+        else {
             return;
         };
         let mut frames = std::pin::pin!(frames);
         while let Some(frame) = frames.next().await {
             match Event::default().json_data(&frame) {
-                Ok(event) => yield Ok(event),
-                Err(error) => tracing::warn!("A workspace relay frame could not be encoded: {error}"),
+                Ok(event) => out.emit(Ok(event)).await,
+                Err(error) => {
+                    tracing::warn!("A workspace relay frame could not be encoded: {error}")
+                }
             }
         }
-    }
+    })
 }
 
 fn events(
@@ -101,19 +106,21 @@ fn events(
 }
 
 fn usage_changes(owner: bool) -> impl Stream<Item = Result<Event, Infallible>> {
-    async_stream::stream! {
+    bruhs_stream::generate(|out| async move {
         use bruhs_core::agent_extensions::{directory, watch_usage_at};
         if !owner {
             return;
         }
-        let Ok(root) = directory() else { return; };
+        let Ok(root) = directory() else {
+            return;
+        };
         let mut changes = watch_usage_at(root);
         while let Some(version) = changes.next().await {
             if let Ok(event) = Event::default().json_data(version) {
-                yield Ok(event);
+                out.emit(Ok(event)).await;
             }
         }
-    }
+    })
 }
 
 /// Agent update counts: one frame on open, then one per change (coalesced).
@@ -122,18 +129,24 @@ pub(crate) fn reactive_signals(
     runtime: Option<bruhs_core::reactive::ReactiveRuntime>,
     owner: bool,
 ) -> impl Stream<Item = Result<Event, Infallible>> {
-    async_stream::stream! {
-        let Some(runtime) = runtime else { return; };
+    bruhs_stream::generate(|out| async move {
+        let Some(runtime) = runtime else {
+            return;
+        };
         let mut changes = runtime.watch_changes();
         let mut previous = None;
         loop {
             let signal = runtime.outbox_signal().await.map(|signal| {
-                if owner { signal } else { signal.without_owner_details() }
+                if owner {
+                    signal
+                } else {
+                    signal.without_owner_details()
+                }
             });
             match signal {
                 Ok(signal) if previous.as_ref() != Some(&signal) => {
                     if let Ok(event) = Event::default().json_data(&signal) {
-                        yield Ok(event);
+                        out.emit(Ok(event)).await;
                     }
                     previous = Some(signal);
                 }
@@ -147,7 +160,7 @@ pub(crate) fn reactive_signals(
             tokio::time::sleep(std::time::Duration::from_millis(250)).await;
             changes.borrow_and_update();
         }
-    }
+    })
 }
 
 fn named(

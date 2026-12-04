@@ -27,7 +27,7 @@ tracing = { workspace = true }
 tracing-subscriber = { workspace = true }
 futures-core = { workspace = true }
 futures-util = { workspace = true, features = ["sink"] }
-async-stream = { workspace = true }
+bruhs-stream = { workspace = true }
 reqwest = { workspace = true, features = ["stream"] }
 bruhs-time = { workspace = true }
 flate2 = "1"

@@ -187,13 +187,15 @@ async fn network_rows(warmups: usize, samples: usize, reverse: bool) -> Network 
                     axum::response::Response::builder()
                         .status(StatusCode::OK)
                         .header("content-type", "text/event-stream")
-                        .body(axum::body::Body::from_stream(async_stream::stream! {
-                            while let Some(chunks) = receive.recv().await {
-                                for chunk in chunks {
-                                    yield Ok::<_, Infallible>(chunk);
+                        .body(axum::body::Body::from_stream(bruhs_stream::generate(
+                            |out| async move {
+                                while let Some(chunks) = receive.recv().await {
+                                    for chunk in chunks {
+                                        out.emit(Ok::<_, Infallible>(chunk)).await;
+                                    }
                                 }
-                            }
-                        }))
+                            },
+                        )))
                         .unwrap()
                 }
             },

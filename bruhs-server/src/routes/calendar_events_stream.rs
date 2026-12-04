@@ -20,14 +20,15 @@ pub async fn get_events_stream(
 
 pub(crate) fn event_stream(state: Arc<AppState>) -> impl Stream<Item = Result<Event, Infallible>> {
     let mut rx = state.google_calendar().subscribe();
-    async_stream::stream! {
+    bruhs_stream::generate(|out| async move {
         // Handshake: emit a `stream_opened` frame so subscribers can
         // confirm the connection without waiting for the next tick.
-        yield Ok(Event::default().data(r#"{"kind":"stream_opened"}"#));
+        out.emit(Ok(Event::default().data(r#"{"kind":"stream_opened"}"#)))
+            .await;
         loop {
             match rx.recv().await {
                 Ok(event) => match Event::default().json_data(&event) {
-                    Ok(frame) => yield Ok(frame),
+                    Ok(frame) => out.emit(Ok(frame)).await,
                     // Never send an empty frame the client cannot parse.
                     Err(error) => tracing::error!("calendar event not serializable: {error}"),
                 },
@@ -40,7 +41,7 @@ pub(crate) fn event_stream(state: Arc<AppState>) -> impl Stream<Item = Result<Ev
                 Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
             }
         }
-    }
+    })
 }
 
 #[cfg(test)]

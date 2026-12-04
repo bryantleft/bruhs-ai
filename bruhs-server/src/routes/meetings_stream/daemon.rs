@@ -25,7 +25,7 @@ impl Default for RetryPolicy {
 const MAX_BUFFER_BYTES: usize = 16 * 1024 * 1024;
 
 pub(super) fn events(daemon: DaemonEndpoint, retry: RetryPolicy) -> impl Stream<Item = String> {
-    async_stream::stream! {
+    bruhs_stream::generate(|out| async move {
         let url = match daemon.url(&["events"]) {
             Ok(url) => url,
             Err(error) => {
@@ -52,7 +52,7 @@ pub(super) fn events(daemon: DaemonEndpoint, retry: RetryPolicy) -> impl Stream<
                 if response.status().is_success() {
                     // Downstream connections stay open while upstream reconnects.
                     // Tell them to reconcile the disconnected interval as well.
-                    yield r#"{"kind":"stream_opened"}"#.to_string();
+                    out.emit(r#"{"kind":"stream_opened"}"#.to_string()).await;
                     let mut bytes = response.bytes_stream();
                     let mut frames = FrameBuffer::default();
                     while let Some(Ok(chunk)) = bytes.next().await {
@@ -64,7 +64,7 @@ pub(super) fn events(daemon: DaemonEndpoint, retry: RetryPolicy) -> impl Stream<
                         while let Some(frame) = frames.next_frame() {
                             if let Some(payload) = parse_sse_data(frame) {
                                 delay = retry.initial;
-                                yield payload;
+                                out.emit(payload).await;
                             }
                         }
                     }
@@ -74,7 +74,7 @@ pub(super) fn events(daemon: DaemonEndpoint, retry: RetryPolicy) -> impl Stream<
             tokio::time::sleep(delay).await;
             delay = delay.saturating_mul(2).min(retry.maximum);
         }
-    }
+    })
 }
 
 /// Bytes of an SSE response split into frames at blank lines (`\n\n` or

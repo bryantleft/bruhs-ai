@@ -69,13 +69,13 @@ pub(crate) fn task_snapshots(
     registry: Arc<BackgroundTaskRegistry>,
 ) -> impl Stream<Item = Result<Event, Infallible>> {
     let mut changes = registry.watch_changes();
-    async_stream::stream! {
+    bruhs_stream::generate(|out| async move {
         loop {
             // Mark the current version seen before reading, so a change made
             // while this snapshot is built triggers another one.
             changes.borrow_and_update();
             match snapshot_event::encode(registry.get_all()) {
-                Ok(event) => yield Ok(event),
+                Ok(event) => out.emit(Ok(event)).await,
                 // Never send an empty frame the client cannot parse.
                 Err(error) => tracing::error!("task snapshot not serializable: {error}"),
             }
@@ -83,7 +83,7 @@ pub(crate) fn task_snapshots(
                 break;
             }
         }
-    }
+    })
 }
 
 #[cfg(test)]
