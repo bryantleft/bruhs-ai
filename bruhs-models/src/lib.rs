@@ -21,6 +21,7 @@
 //!   - [`semver`]: semantic versions (was `semver`).
 //!   - [`ordered_map`]: an insertion-ordered map (was `indexmap`).
 //!   - [`byte_buf`]: `Vec<u8>` as serde bytes (was `serde_bytes`).
+//!   - [`mime`]: outgoing mail messages (was `mail-builder`).
 
 pub mod agent;
 pub mod agent_extensions;
@@ -47,6 +48,7 @@ pub mod local_tools;
 pub mod logic;
 pub mod mail;
 pub mod meeting_suggestions;
+pub mod mime;
 pub mod mobile;
 pub mod models;
 pub mod num;
