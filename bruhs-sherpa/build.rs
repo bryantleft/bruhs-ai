@@ -133,8 +133,16 @@ fn downloaded(out_dir: &Path) -> BuildResult<(PathBuf, Option<PathBuf>)> {
 /// The archive from the download cache, fetched into it when absent. A
 /// cached copy is verified again before every use.
 fn cached_archive(out_dir: &Path) -> BuildResult<PathBuf> {
-    let dir = cache_root(out_dir).join(SHA256);
-    fs::create_dir_all(&dir)?;
+    let mut dir = cache_root(out_dir).join(SHA256);
+    if let Err(error) = fs::create_dir_all(&dir) {
+        // A sandboxed build may not write the user cache; OUT_DIR always works.
+        println!(
+            "cargo::warning=cannot use {} ({error}); downloading into OUT_DIR",
+            dir.display()
+        );
+        dir = out_dir.join("download").join(SHA256);
+        fs::create_dir_all(&dir)?;
+    }
     let path = dir.join(format!("{ARCHIVE_STEM}.tar.bz2"));
     if path.is_file() {
         if sha256_file(&path)? == SHA256 {
@@ -156,6 +164,10 @@ fn cached_archive(out_dir: &Path) -> BuildResult<PathBuf> {
         .args([
             "--retry",
             "3",
+            "--connect-timeout",
+            "30",
+            "--max-time",
+            "900",
             "--proto",
             "=https",
             "--proto-redir",

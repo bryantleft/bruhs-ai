@@ -157,8 +157,11 @@ impl EmbeddingExtractor {
             )
         };
         let embedding = Embedding(NonNull::new(embedding.cast_mut()).ok_or(Error::ComputeFailed)?);
-        // SAFETY: a ready stream yields `Dim()` floats (c-api.h), owned by
-        // `embedding` until it drops after this copy.
+        // SAFETY: c-api.h documents the result as `Dim()` floats, owned by
+        // `embedding` until it drops after this copy. sherpa-onnx sizes the
+        // buffer from the model's output tensor, so this holds for a model
+        // whose `output_dim` metadata matches its output; the C API exposes
+        // no other length. bruhs-capture only loads the SHA-256-pinned model.
         let values = unsafe { std::slice::from_raw_parts(embedding.0.as_ptr(), self.dim) };
         Ok(values.to_vec())
     }

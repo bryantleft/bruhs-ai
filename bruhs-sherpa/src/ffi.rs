@@ -2,11 +2,12 @@
 //! calls, mirroring `sherpa-onnx/c-api/c-api.h` from the pinned prebuilt
 //! (v1.12.9, `include/` of the archive `build.rs` verifies).
 //!
-//! Every declaration here is also written out as C in `tests::C_MIRROR`
-//! and compiled against the shipped header by
-//! `tests::declarations_match_the_shipped_header`: a field, type or
-//! signature that drifts from `c-api.h` fails that test instead of
-//! corrupting memory at run time.
+//! `tests::declarations_match_the_shipped_header` compiles C against the
+//! shipped header. The config struct's size, field offsets and field types
+//! come from Rust (`offset_of!`, `size_of`), so struct drift fails it. The
+//! function signatures are checked through `tests::C_MIRROR`, a hand-kept C
+//! copy of the `extern` block below: change both together. The test is
+//! skipped when `BRUHS_SHERPA_LIB_DIR` provides no `include/` directory.
 
 use std::ffi::c_char;
 use std::marker::{PhantomData, PhantomPinned};
