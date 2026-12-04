@@ -1294,7 +1294,6 @@ dependencies = [
  "any_spawner",
  "bruhs-backup",
  "bruhs-models",
- "console_error_panic_hook",
  "console_log",
  "futures-util",
  "gloo-net",
