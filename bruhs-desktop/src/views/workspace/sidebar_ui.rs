@@ -5,7 +5,7 @@
 //! Tailwind values in px; colours are the same bruhs tokens.
 
 use crate::views::theme_regions::ThemeRegion as _;
-use bruhs_ui::input::{Input, InputEvent, InputState, TextareaState};
+use bruhs_ui::input::{Input, InputEvent, InputState};
 use bruhs_ui::scroll::ScrollableElement;
 use bruhs_ui::zoom::px;
 use bruhs_ui::ActiveTheme;
@@ -548,6 +548,7 @@ enum ThreadMenuRow {
     Action(ThreadMenuEntry),
     Snooze,
     Back,
+    Messaging,
     Preset(usize, super::snooze_options::Choice),
 }
 
@@ -571,10 +572,11 @@ enum ThreadMenuItem {
     Rename,
     Snooze,
     Back,
+    Messaging,
 }
 
 impl ThreadMenuItem {
-    const ALL: [Self; 16] = [
+    const ALL: [Self; 17] = [
         Self::Pin,
         Self::Settle,
         Self::Wake,
@@ -591,6 +593,7 @@ impl ThreadMenuItem {
         Self::Rename,
         Self::Snooze,
         Self::Back,
+        Self::Messaging,
     ];
 
     /// The slot for a shared menu row. Separators have none.
@@ -636,6 +639,7 @@ impl ThreadMenuItem {
             Self::Wake => icons::SUN,
             Self::Snooze => icons::CLOCK,
             Self::Back => icons::CHEVRON_LEFT,
+            Self::Messaging => icons::MESSAGE_SQUARE,
             Self::Rename => icons::PENCIL,
             Self::ProjectSettings => icons::SETTINGS,
             Self::Regenerate => icons::REFRESH,
@@ -680,6 +684,7 @@ impl ThreadMenuItem {
             Self::Rename => "desktop-thread-menu-rename",
             Self::Snooze => "desktop-thread-menu-snooze",
             Self::Back => "desktop-thread-menu-back",
+            Self::Messaging => "desktop-thread-menu-messaging",
         }
     }
 }
@@ -2087,6 +2092,7 @@ impl Workspace {
                 let mut entries: Vec<_> = facts.shelf_actions().into_iter().map(Action).collect();
                 entries.extend([ThreadMenuRow::Snooze, Action(ThreadMenuEntry::Separator)]);
                 entries.extend(facts.edit_actions().into_iter().map(Action));
+                entries.push(ThreadMenuRow::Messaging);
                 if facts.has_project {
                     entries.push(Action(ThreadMenuEntry::ProjectSettings));
                 }
@@ -2125,6 +2131,28 @@ impl Workspace {
                         thread_menu_action(entry),
                     )
                 }
+                ThreadMenuRow::Messaging => (
+                    ThreadMenuItem::Messaging,
+                    if chat.thread_access == bruhs_models::thread_link::ThreadAccess::Off {
+                        "Enable thread messaging"
+                    } else {
+                        "Disable thread messaging"
+                    }.into(),
+                    true,
+                    menu_action(|this, id, _, cx| {
+                        if let Some(thread) = this.threads.iter().find(|thread| thread.id == id) {
+                            thread.chat.update(cx, |chat, cx| {
+                                use bruhs_models::thread_link::ThreadAccess;
+                                chat.thread_access = if chat.thread_access == ThreadAccess::Off {
+                                    ThreadAccess::Message
+                                } else {
+                                    ThreadAccess::Off
+                                };
+                                cx.notify();
+                            });
+                        }
+                    }),
+                ),
                 ThreadMenuRow::Snooze => (
                     ThreadMenuItem::Snooze,
                     "Snooze".into(),
@@ -2967,56 +2995,6 @@ impl Workspace {
         });
         subscriptions.push(redraw_on_edit(&sidebar_search, window, cx));
         sidebar_search
-    }
-
-    /// Global and per-project title instructions. Edits persist on this device.
-    pub(super) fn new_title_instruction_inputs(
-        global: String,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-        subscriptions: &mut Vec<Subscription>,
-    ) -> (Entity<TextareaState>, Entity<TextareaState>) {
-        let global_input = cx.new(|cx| {
-            TextareaState::new(window, cx)
-                .placeholder("prefix: Bug\nmax 48")
-                .default_value(global)
-        });
-        let project_instructions =
-            cx.new(|cx| TextareaState::new(window, cx).placeholder("prefix: Bug"));
-        subscriptions.push(cx.subscribe_in(
-            &global_input,
-            window,
-            |this, input, event: &InputEvent, _window, cx| {
-                if matches!(event, InputEvent::Change) {
-                    let value = input.read(cx).value().to_string();
-                    if this.title_instructions != value {
-                        this.title_instructions = value;
-                        this.persist(cx);
-                    }
-                }
-            },
-        ));
-        subscriptions.push(cx.subscribe_in(
-            &project_instructions,
-            window,
-            |this, input, event: &InputEvent, _window, cx| {
-                if !matches!(event, InputEvent::Change) {
-                    return;
-                }
-                let name = this.title_project.clone();
-                if name.is_empty() {
-                    return;
-                }
-                let value = input.read(cx).value().to_string();
-                if value.trim().is_empty() {
-                    this.title_instructions_by_project.remove(&name);
-                } else {
-                    this.title_instructions_by_project.insert(name, value);
-                }
-                this.persist(cx);
-            },
-        ));
-        (global_input, project_instructions)
     }
 }
 

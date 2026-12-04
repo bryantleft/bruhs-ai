@@ -518,6 +518,7 @@ impl Workspace {
     pub(super) fn snapshot(&self, cx: &App) -> PersistedWorkspaceState {
         PersistedWorkspaceState {
             favorite_models: self.favorite_models.clone(),
+            saved_prompts: self.saved_prompts.clone(),
             current_model: self.explicit_model.then(|| self.current_model.clone()),
             permission_mode: Some(self.permission_mode),
             sidebar_visible: Some(self.sidebar_visible),
@@ -686,8 +687,6 @@ impl Workspace {
             claude_autocompact: self.claude_autocompact.clone(),
             compact_idle: (self.compact_idle != IdleCompact::Return)
                 .then(|| self.compact_idle.as_str().to_string()),
-            thread_access: (self.thread_access != ThreadAccess::default())
-                .then(|| self.thread_access.as_str().to_string()),
             thread_hops: (self.thread_hops != bruhs_models::thread_link::MAX_HOPS)
                 .then_some(self.thread_hops),
             roles: (!self.roles.is_empty()).then(|| self.roles.clone()),

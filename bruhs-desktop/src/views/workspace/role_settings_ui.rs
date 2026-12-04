@@ -5,7 +5,9 @@
 //! `bruhs_models::roles`.
 
 use super::*;
-use bruhs_models::agent::{AgentProvider, MODEL_CATALOG};
+use bruhs_models::agent::AgentProvider;
+#[cfg(test)]
+use bruhs_models::agent::MODEL_CATALOG;
 use bruhs_models::logic::run_place::CLAUDE_EFFORTS;
 use bruhs_models::roles::{Role as ThreadRole, RoleOverride, MAX_ROLES};
 use bruhs_ui::input::{Input, Textarea};
@@ -217,6 +219,7 @@ fn flat(options: Vec<DropdownOption>) -> Vec<DropdownGroup> {
 }
 
 /// Every model `only` allows, after one option that keeps `inherit`.
+#[cfg(test)]
 fn model_groups(inherit: &str, only: Option<AgentProvider>) -> Vec<DropdownGroup> {
     flat(
         std::iter::once(option(INHERIT, inherit))
@@ -230,15 +233,7 @@ fn model_groups(inherit: &str, only: Option<AgentProvider>) -> Vec<DropdownGroup
     )
 }
 
-fn proactivity_groups() -> Vec<DropdownGroup> {
-    flat(
-        bruhs_models::meeting_suggestions::Proactivity::ALL
-            .into_iter()
-            .map(|level| option(level.as_str(), level.label()))
-            .collect(),
-    )
-}
-
+#[cfg(test)]
 fn suggestion_model_groups() -> Vec<DropdownGroup> {
     let mut groups = model_groups("Automatic", None);
     for group in &mut groups {
@@ -249,22 +244,22 @@ fn suggestion_model_groups() -> Vec<DropdownGroup> {
     groups
 }
 
-fn role_model_groups(inherit: &str, current: Option<&str>, default: &str) -> Vec<DropdownGroup> {
-    let mut groups = model_groups(inherit, None);
-    let options = &mut groups[0].options;
-    if let Some(id) = current.filter(|id| {
-        bruhs_models::agent::custom_model_selection(id).is_some()
-            && bruhs_models::agent::model_info(id).is_none()
-    }) {
-        options.push(option(
-            CUSTOM_ROLE_MODEL,
-            bruhs_models::agent::model_label(id),
-        ));
+fn role_model_groups(
+    inherit: &str,
+    current: Option<&str>,
+    default: &str,
+    catalog: &[bruhs_models::delivery::writer_catalog::WriterCliModel],
+) -> Vec<DropdownGroup> {
+    let mut options = vec![option(INHERIT, inherit)];
+    options.extend(
+        catalog
+            .iter()
+            .map(|model| option(model.id.clone(), model.label.clone())),
+    );
+    if let Some(id) = current.filter(|id| !catalog.iter().any(|model| model.id == *id)) {
+        options.push(option(id, bruhs_models::agent::model_label(id)));
     }
-    if bruhs_models::agent::custom_model_selection(default).is_some()
-        && bruhs_models::agent::model_info(default).is_none()
-        && current != Some(default)
-    {
+    if !catalog.iter().any(|model| model.id == default) && current != Some(default) {
         options.push(option(
             DEFAULT_ROLE_MODEL,
             format!(
@@ -273,20 +268,7 @@ fn role_model_groups(inherit: &str, current: Option<&str>, default: &str) -> Vec
             ),
         ));
     }
-    groups
-}
-
-fn role_model_value(current: Option<&str>) -> &str {
-    match current {
-        Some(id)
-            if bruhs_models::agent::custom_model_selection(id).is_some()
-                && bruhs_models::agent::model_info(id).is_none() =>
-        {
-            CUSTOM_ROLE_MODEL
-        }
-        Some(id) => id,
-        None => INHERIT,
-    }
+    flat(options)
 }
 
 fn effort_groups(inherit: &str) -> Vec<DropdownGroup> {
@@ -797,11 +779,12 @@ impl Workspace {
                 self.role_dropdown(
                     SETTINGS_ROLE_MODEL_DROPDOWN_ID,
                     "Role model",
-                    role_model_value(role.model.as_deref()),
+                    role.model.as_deref().unwrap_or(INHERIT),
                     role_model_groups(
                         "The sender's model",
                         role.model.as_deref(),
                         &self.current_model,
+                        &self.thread_catalog.models,
                     ),
                     cx,
                 ),
@@ -868,11 +851,12 @@ impl Workspace {
                         self.role_dropdown(
                             SETTINGS_ROLE_PROJECT_MODEL_DROPDOWN_ID,
                             "Role model in this project",
-                            role_model_value(change.model.as_deref()),
+                            change.model.as_deref().unwrap_or(INHERIT),
                             role_model_groups(
                                 "Same as the role",
                                 change.model.as_deref(),
                                 &self.current_model,
+                                &self.thread_catalog.models,
                             ),
                             cx,
                         ),
@@ -923,138 +907,32 @@ impl Workspace {
         );
         rows
     }
-
-    /// Models for the jobs that are not threads.
-    pub(super) fn render_task_model_rows(&self, cx: &Context<'_, Self>) -> Vec<AnyElement> {
-        vec![
-            self.settings_row(
-                "desktop-settings-row-prompt-suggestions",
-                "Suggest next prompt",
-                bruhs_models::logic::prompt_suggestion::SUGGESTION_HELP,
-                settings_ui::switch(
-                    "desktop-prompt-suggestions",
-                    self.task_models.prompt_suggestions,
-                    false,
-                    "Suggest next prompt",
-                    cx,
-                    |this, _, cx| {
-                        this.set_task_models(cx, |models| {
-                            models.prompt_suggestions = !models.prompt_suggestions
-                        })
-                    },
-                ),
-            ),
-            self.settings_row(
-                "desktop-settings-row-suggestion-model",
-                "Prompt suggestion model",
-                "Override the automatic suggestion model.",
-                settings_ui::control_column(
-                    self.role_dropdown(
-                        SETTINGS_SUGGESTION_MODEL_DROPDOWN_ID,
-                        "Prompt suggestion model",
-                        self.task_models
-                            .suggestion_model
-                            .as_deref()
-                            .unwrap_or(INHERIT),
-                        suggestion_model_groups(),
-                        cx,
-                    ),
-                ),
-            ),
-            self.settings_row(
-                "desktop-settings-row-summary-model",
-                "Meeting summary model",
-                "Claude model for meeting summaries.",
-                settings_ui::control_column(self.role_dropdown(
-                    SETTINGS_SUMMARY_MODEL_DROPDOWN_ID,
-                    "Meeting summary model",
-                    self.task_models.summary.as_deref().unwrap_or(INHERIT),
-                    model_groups("Default", Some(AgentProvider::Claude)),
-                    cx,
-                )),
-            ),
-            self.settings_row(
-                "desktop-settings-row-meeting-suggestions",
-                "Meeting suggestions",
-                bruhs_models::meeting_suggestions::PROACTIVITY_HELP,
-                settings_ui::control_column(self.role_dropdown(
-                    SETTINGS_MEETING_SUGGESTIONS_DROPDOWN_ID,
-                    "Meeting suggestions",
-                    self.meeting_suggestions.prefs.proactivity.as_str(),
-                    proactivity_groups(),
-                    cx,
-                )),
-            ),
-            self.settings_row(
-                "desktop-settings-row-meeting-suggestion-model",
-                "Meeting suggestion model",
-                "Model for live meeting suggestions.",
-                settings_ui::control_column(
-                    self.role_dropdown(
-                        SETTINGS_MEETING_SUGGESTION_MODEL_DROPDOWN_ID,
-                        "Meeting suggestion model",
-                        self.meeting_suggestions
-                            .prefs
-                            .model
-                            .as_deref()
-                            .unwrap_or(INHERIT),
-                        suggestion_model_groups(),
-                        cx,
-                    ),
-                ),
-            ),
-            self.settings_row(
-                "desktop-settings-row-review-claude",
-                "Second opinion by Claude",
-                "Reviews Codex answers on /second-opinion.",
-                settings_ui::control_column(self.role_dropdown(
-                    SETTINGS_REVIEW_CLAUDE_DROPDOWN_ID,
-                    "Second opinion by Claude",
-                    self.task_models.review_claude.as_deref().unwrap_or(INHERIT),
-                    model_groups("Default", Some(AgentProvider::Claude)),
-                    cx,
-                )),
-            ),
-            self.settings_row(
-                "desktop-settings-row-review-codex",
-                "Second opinion by Codex",
-                "Reviews Claude answers on /second-opinion.",
-                settings_ui::control_column(self.role_dropdown(
-                    SETTINGS_REVIEW_CODEX_DROPDOWN_ID,
-                    "Second opinion by Codex",
-                    self.task_models.review_codex.as_deref().unwrap_or(INHERIT),
-                    model_groups("Your Codex default", Some(AgentProvider::Codex)),
-                    cx,
-                )),
-            ),
-        ]
-    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::{
-        access_groups, chosen, chosen_access, model_groups, role_model_groups, role_model_value,
-        suggestion_model_groups, AgentProvider, PermissionMode, CUSTOM_ROLE_MODEL,
-        DEFAULT_ROLE_MODEL, INHERIT, MAX_ROLES, MODEL_CATALOG, ROLE_SLOTS,
+        access_groups, chosen, chosen_access, model_groups, role_model_groups,
+        suggestion_model_groups, AgentProvider, PermissionMode, DEFAULT_ROLE_MODEL, INHERIT,
+        MAX_ROLES, MODEL_CATALOG, ROLE_SLOTS,
     };
 
     #[test]
     fn custom_role_models_and_the_custom_default_remain_selectable() {
-        let groups =
-            role_model_groups("Inherit", Some("opencode/local/one"), "cursor/custom-model");
+        let groups = role_model_groups(
+            "Inherit",
+            Some("opencode/local/one"),
+            "cursor/custom-model",
+            &[],
+        );
         let options = &groups[0].options;
-        assert!(options
-            .iter()
-            .any(|option| option.value == CUSTOM_ROLE_MODEL && option.label.contains("local/one")));
+        assert!(options.iter().any(
+            |option| option.value == "opencode/local/one" && option.label.contains("local/one")
+        ));
         assert!(options
             .iter()
             .any(|option| option.value == DEFAULT_ROLE_MODEL
                 && option.label.contains("custom-model")));
-        assert_eq!(
-            role_model_value(Some("opencode/local/one")),
-            CUSTOM_ROLE_MODEL
-        );
     }
 
     #[test]

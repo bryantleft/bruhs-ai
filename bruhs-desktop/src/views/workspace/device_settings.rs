@@ -213,10 +213,12 @@ impl Workspace {
         let description = current.map_or_else(
             || "Open a thread to manage its access.".into(),
             |t| {
-                format!(
-                    "{}. Lasts until revoked or host restart.",
-                    t.chat.read(cx).thread_title
-                )
+                let title = &t.chat.read(cx).thread_title;
+                if browser {
+                    format!("Applies to “{title}” until revoked or the host restarts.")
+                } else {
+                    format!("{title}. Lasts until revoked or host restart.")
+                }
             },
         );
         let state = &self.local_tools;
@@ -336,15 +338,42 @@ impl Workspace {
                 cx,
             )),
         ));
-        let mut source_labels = vec![format!(
-            "This computer ({}, {})",
-            std::env::consts::OS,
-            std::env::consts::ARCH
-        )];
-        for (_id, name, connected) in self.linked_projects.host_summaries() {
-            let status = if connected { "connected" } else { "offline" };
-            source_labels.push(format!("{name} ({status})"));
-        }
+        let linked_sources = self.linked_projects.host_summaries();
+        let source_row = |name: String, status: &'static str, connected: bool| {
+            div()
+                .flex()
+                .items_center()
+                .gap_2()
+                .min_h(px(34.))
+                .border_t_1()
+                .border_color(theme::ring_card())
+                .child(
+                    svg()
+                        .path(bruhs_ui::icons::MONITOR)
+                        .size(px(14.))
+                        .flex_none()
+                        .text_color(theme::rambutan_400()),
+                )
+                .child(
+                    div()
+                        .min_w_0()
+                        .flex_1()
+                        .text_size(px(13.))
+                        .truncate()
+                        .child(name),
+                )
+                .child(
+                    div()
+                        .flex_none()
+                        .text_size(px(11.))
+                        .text_color(if connected {
+                            theme::rambutan_300()
+                        } else {
+                            theme::rambutan_500()
+                        })
+                        .child(status),
+                )
+        };
         let mut source_controls = div().flex().flex_wrap().items_center().gap_2();
         if self.labs_flags.simlock_hosts {
             let add = web_button(
@@ -366,44 +395,38 @@ impl Workspace {
                 cx.notify();
             }));
         }
-        let source_badges = div().flex().flex_wrap().items_center().gap_1p5().children(
-            source_labels.into_iter().map(|label| {
-                div()
-                    .px_2()
-                    .py_0p5()
-                    .rounded(px(999.0))
-                    .bg(theme::longan_800())
-                    .border_1()
-                    .border_color(theme::longan_700().opacity(0.6))
-                    .text_size(px(11.0))
-                    .text_color(theme::rambutan_300())
-                    .child(label)
-            }),
-        );
         rows.push(
             div()
                 .id("settings-device-sources")
                 .px_4()
                 .py_3()
                 .flex()
-                .items_center()
-                .justify_between()
-                .gap_3()
+                .flex_col()
+                .gap_1()
                 .child(
                     div()
                         .min_w_0()
                         .flex()
-                        .flex_col()
-                        .gap_1p5()
+                        .flex_wrap()
+                        .items_center()
+                        .justify_between()
+                        .gap_2()
                         .child(
                             div()
-                                .text_size(px(13.0))
+                                .text_size(px(13.))
                                 .text_color(theme::rambutan_100())
                                 .child("Device sources"),
                         )
-                        .child(source_badges),
+                        .child(source_controls),
                 )
-                .child(source_controls)
+                .child(source_row("This computer".into(), "Local", true))
+                .children(linked_sources.into_iter().map(|(_id, name, connected)| {
+                    source_row(
+                        name,
+                        if connected { "Connected" } else { "Offline" },
+                        connected,
+                    )
+                }))
                 .into_any_element(),
         );
         if self.labs_flags.simlock_hosts {
@@ -714,27 +737,38 @@ impl Workspace {
         }
         let grant = self.thread_tool_grant(ToolScope::Devices).map(|g| &g.id);
         let state = &self.local_tools;
+        let inventory = state.inventory.as_ref().filter(|(id, _)| Some(id) == grant);
+        let browse_label = if inventory.is_some() {
+            "Scan again"
+        } else {
+            "Browse devices"
+        };
+        let description = if state.busy {
+            "Checking local devices and access…"
+        } else if grant.is_none() {
+            "Enable device access for this thread to look for local simulators and Android devices."
+        } else if inventory.is_some_and(|(_, inventory)| inventory.devices.is_empty()) {
+            "No local devices found. Connect an Android device or install a simulator, then scan again."
+        } else {
+            "Find Apple simulators and Android devices on this computer."
+        };
         let scan = web_button(
             "device-settings-scan",
             WebButtonVariant::Outline,
             WebButtonSize::Small,
             ButtonState::disabled_if(state.busy || grant.is_none()),
         )
-        .aria_label("Discover local devices")
-        .child("Discover");
+        .aria_label(browse_label)
+        .child(browse_label);
         rows.push(self.settings_row(
             "settings-local-simulators",
-            "Local simulators and devices",
-            "Discover local Apple simulators and Android devices.",
+            "Local devices",
+            description,
             on_press_view(scan, cx, |this, _, cx| this.scan_devices(None, cx)).into_any_element(),
         ));
-        let Some((id, inventory)) = state.inventory.as_ref().filter(|(id, _)| Some(id) == grant)
-        else {
+        let Some((id, inventory)) = inventory else {
             return rows;
         };
-        if inventory.devices.is_empty() {
-            rows.push(div().p_3().child("No devices found.").into_any_element());
-        }
         for d in &inventory.devices {
             let power = match (d.platform, d.state.as_str()) {
                 (DevicePlatform::Ios, "Shutdown") => Some(("Start", DeviceAction::Boot)),

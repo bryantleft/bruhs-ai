@@ -103,9 +103,9 @@ mod workspace_trust_ui;
 use assistant_content::*;
 #[cfg(test)]
 use auth::*;
-pub use composer_ui::CHAT_INPUT_PLACEHOLDER;
+pub use composer_ui::{StashEntry, CHAT_INPUT_PLACEHOLDER};
 use composer_ui::{
-    ComposerPlacement, StashEntry, CHAT_COMPOSER_BOTTOM_PADDING_PX, CHAT_COMPOSER_PAGE_X_PADDING_PX,
+    ComposerPlacement, CHAT_COMPOSER_BOTTOM_PADDING_PX, CHAT_COMPOSER_PAGE_X_PADDING_PX,
 };
 use content_cache::{BoundedCache, PreparedBlock, PreparedSvg};
 #[cfg(test)]
@@ -601,6 +601,8 @@ pub enum ChatViewEvent {
     SelectModel(String),
     ToggleFavoriteModel(String),
     ModelOptionsChanged,
+    SavePrompt(StashEntry),
+    DeleteSavedPrompt(String),
     ThreadOptionsChanged,
     /// A turn began: the workspace stamps model + branch on the thread card.
     TurnStarted {
@@ -737,8 +739,6 @@ pub struct ComposerPrefs {
     pub follow_up_steer: bool,
     pub autocompact: Option<String>,
     pub compact_idle: IdleCompact,
-    /// What agents may do with other threads.
-    pub thread_access: bruhs_models::thread_link::ThreadAccess,
     /// Models for second-opinion reviews and meeting summaries.
     pub task_models: bruhs_models::roles::TaskModels,
 }
@@ -782,26 +782,21 @@ pub struct ChatView {
     pub project_scoped: bool,
     /// Any right-panel surface is showing (header panel toggle state).
     pub right_panel_open: bool,
-    composer_options_open: bool,
-    composer_options_focus: FocusHandle,
+    context_menu_open: bool,
+    context_menu_focus: FocusHandle,
     composer_effort_focus: FocusHandle,
-    composer_options_end_focus: FocusHandle,
-    composer_options_trigger_focus: FocusHandle,
-    composer_options_trigger_bounds: std::rc::Rc<std::cell::Cell<Bounds<Pixels>>>,
-    composer_options_scroll: ScrollHandle,
-    /// A child of the options panel's body to scroll into view once the
-    /// panel has laid out; a scroll area ignores requests before then.
-    composer_options_reveal: std::rc::Rc<std::cell::Cell<Option<usize>>>,
+    context_menu_end_focus: FocusHandle,
+    context_menu_trigger_focus: FocusHandle,
+    context_menu_trigger_bounds: std::rc::Rc<std::cell::Cell<Bounds<Pixels>>>,
     /// The transcript copy button that shows its check, like web's.
     pub(super) copy_feedback: crate::views::copy_feedback::CopyFeedback,
     /// Each turn's action row tracks a handle, keyed by (user row, index),
     /// so the row shows while focus is inside it (web `focus-within`).
     turn_actions_focus: std::cell::RefCell<std::collections::HashMap<(bool, usize), FocusHandle>>,
-    composer_options_section_focus: [FocusHandle; 7],
     stash_open: bool,
     stash_trigger_focus: FocusHandle,
     /// Parked drafts (⌘S), newest first.
-    stash: Vec<StashEntry>,
+    pub(super) stash: Vec<StashEntry>,
     /// Prompts waiting for this thread's turn to finish.
     pub prompt_queue: PromptQueue,
     /// Interrupt, or a restored nonempty queue, waits for Resume.
@@ -929,7 +924,6 @@ pub struct ChatView {
     /// Base branch for a new worktree. Not saved.
     pub base_branch: String,
     workspace_menu_open: bool,
-    effort_menu_open: bool,
     /// A worktree is being created. The draft is already consumed.
     placing: bool,
     place_task: Option<Task<()>>,
@@ -1126,7 +1120,7 @@ impl ChatView {
             },
         );
         let model_picker_query =
-            cx.new(|cx| InputState::new(window, cx).placeholder("Search models…"));
+            cx.new(|cx| InputState::new(window, cx).placeholder(crate::views::model_browser::SEARCH_HINT));
         let _model_picker_subscription = cx.subscribe_in(
             &model_picker_query,
             window,
@@ -1172,11 +1166,11 @@ impl ChatView {
                         if !modifiers.shift && this.accept_prompt_suggestion(window, cx) {
                             return true;
                         }
-                        if this.composer_options_open
-                            && (this.composer_options_focus.contains_focused(window, cx)
-                                || this.composer_options_trigger_focus.is_focused(window))
+                        if this.context_menu_open
+                            && (this.context_menu_focus.contains_focused(window, cx)
+                                || this.context_menu_trigger_focus.is_focused(window))
                         {
-                            this.step_composer_options_focus(modifiers.shift, window, cx);
+                            this.step_context_menu_focus(modifiers.shift, window, cx);
                             true
                         } else {
                             false
@@ -1197,11 +1191,11 @@ impl ChatView {
                             this.cancel_dictation(cx);
                             return true;
                         }
-                        if this.composer_options_open
-                            && (this.composer_options_focus.contains_focused(window, cx)
-                                || this.composer_options_trigger_focus.is_focused(window))
+                        if this.context_menu_open
+                            && (this.context_menu_focus.contains_focused(window, cx)
+                                || this.context_menu_trigger_focus.is_focused(window))
                         {
-                            this.close_composer_options(window, cx);
+                            this.close_context_menu(window, cx);
                             true
                         } else {
                             false
@@ -1435,19 +1429,14 @@ impl ChatView {
             project_scoped: false,
             project_name: String::new(),
             right_panel_open: false,
-            composer_options_open: false,
-            composer_options_focus: cx.focus_handle().tab_index(0).tab_stop(false),
+            context_menu_open: false,
+            context_menu_focus: cx.focus_handle().tab_index(0).tab_stop(false),
             composer_effort_focus: cx.focus_handle().tab_index(0).tab_stop(true),
-            composer_options_end_focus: cx.focus_handle().tab_index(999).tab_stop(true),
-            composer_options_trigger_focus: cx.focus_handle().tab_index(0).tab_stop(true),
-            composer_options_trigger_bounds: Default::default(),
-            composer_options_scroll: ScrollHandle::new(),
-            composer_options_reveal: Default::default(),
+            context_menu_end_focus: cx.focus_handle().tab_index(999).tab_stop(true),
+            context_menu_trigger_focus: cx.focus_handle().tab_index(0).tab_stop(true),
+            context_menu_trigger_bounds: Default::default(),
             copy_feedback: Default::default(),
             turn_actions_focus: Default::default(),
-            composer_options_section_focus: std::array::from_fn(|_| {
-                cx.focus_handle().tab_stop(false)
-            }),
             stash_open: false,
             stash_trigger_focus: cx.focus_handle().tab_index(0).tab_stop(true),
             stash: Vec::new(),
@@ -1521,7 +1510,7 @@ impl ChatView {
             follow_up_steer: false,
             claude_autocompact: None,
             compact_idle: IdleCompact::Return,
-            thread_access: bruhs_models::thread_link::ThreadAccess::default(),
+            thread_access: bruhs_models::thread_link::ThreadAccess::Off,
             task_models: bruhs_models::roles::TaskModels::default(),
             role: None,
             instructions_stamp: None,
@@ -1531,7 +1520,6 @@ impl ChatView {
             previous_worktree: None,
             base_branch: String::new(),
             workspace_menu_open: false,
-            effort_menu_open: false,
             placing: false,
             place_task: None,
             git_info_stale: false,
@@ -1582,7 +1570,11 @@ impl ChatView {
             model_picker_index: 0,
             model_picker_show_highlight: false,
             model_options: Default::default(),
-            model_catalog: Default::default(),
+            model_catalog: if cfg!(test) {
+                bruhs_models::delivery::writer_catalog::WriterCatalog::saved_model_metadata().into()
+            } else {
+                Default::default()
+            },
             model_catalog_load: None,
             kiro_choices: Default::default(),
             kiro_agents: None,
@@ -1705,8 +1697,7 @@ impl ChatView {
         self.placing = false;
         self.place_task = None;
         self.workspace_menu_open = false;
-        self.effort_menu_open = false;
-        self.composer_options_open = false;
+        self.context_menu_open = false;
         self.stash_open = false;
         self.text_attachments.clear();
         self.file_offers.clear();
@@ -1762,9 +1753,6 @@ impl ChatView {
         }
         self.model_id = model_id;
         self.refresh_kiro_choices();
-        if !self.effort_chip_visible() {
-            self.effort_menu_open = false;
-        }
         if self.is_claude_model() {
             self.start_claude_auth_check(cx);
         } else if AgentProvider::for_model(&self.model_id) == AgentProvider::Codex {
@@ -1861,14 +1849,10 @@ impl ChatView {
         self.follow_up_steer = composer.follow_up_steer;
         self.claude_autocompact = composer.autocompact;
         self.compact_idle = composer.compact_idle;
-        self.thread_access = composer.thread_access;
         if self.task_models != composer.task_models {
             self.dismiss_prompt_suggestion(cx);
         }
         self.task_models = composer.task_models;
-        if !self.effort_chip_visible() {
-            self.effort_menu_open = false;
-        }
         cx.notify();
     }
 
@@ -1877,7 +1861,6 @@ impl ChatView {
             follow_up_steer: self.follow_up_steer,
             autocompact: self.claude_autocompact.clone(),
             compact_idle: self.compact_idle,
-            thread_access: self.thread_access,
             task_models: self.task_models.clone(),
         }
     }
@@ -1913,7 +1896,7 @@ impl ChatView {
             || self.placing
             || self.running_tasks_count > 0
             || self.pending_permission.is_some()
-            || !self.stash.is_empty()
+            || self.stash.iter().any(|entry| entry.source_thread == self.thread_id)
             || !self.prompt_queue.is_empty()
             || !self.input_state.read(cx).value().is_empty()
     }
@@ -2693,8 +2676,7 @@ impl Render for ChatView {
             self.model_picker_open
                 || self.branch_menu_open
                 || self.workspace_menu_open
-                || self.effort_menu_open
-                || self.composer_options_open
+                || self.context_menu_open
                 || self.dictation.visible()
                 || self.composer_hint_popover_open(cx),
         );

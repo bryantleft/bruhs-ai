@@ -182,6 +182,8 @@ struct Connection {
     /// The turn may not write (a Codex turn that cannot ask first), so the
     /// helper offers only the read tools.
     read_only: bool,
+    #[serde(default)]
+    whiteboards_only: bool,
     /// `message_thread` may wait for the reply.
     #[serde(default)]
     can_wait: bool,
@@ -217,7 +219,11 @@ impl ThreadScope {
     }
 
     /// Start this turn's broker. `read_only` refuses `message_thread`.
-    pub(crate) async fn start(self: &Arc<Self>, read_only: bool) -> std::io::Result<ThreadBroker> {
+    pub(crate) async fn start(
+        self: &Arc<Self>,
+        read_only: bool,
+        whiteboards_only: bool,
+    ) -> std::io::Result<ThreadBroker> {
         let listener = TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0)).await?;
         let connection = Connection {
             port: listener.local_addr()?.port(),
@@ -227,7 +233,8 @@ impl ThreadScope {
                 uuid::Uuid::new_v4().simple()
             ),
             read_only,
-            can_wait: self.links.waits && !read_only,
+            whiteboards_only,
+            can_wait: self.links.waits && !read_only && !whiteboards_only,
         };
         let token = connection.token.clone();
         let scope = self.clone();
@@ -244,7 +251,7 @@ impl ThreadScope {
                         let (scope, token) = (scope.clone(), token.clone());
                         calls.spawn(async move {
                             // A helper that went away has nobody to tell.
-                            let _ = scope.serve_connection(stream, &token, read_only).await;
+                            let _ = scope.serve_connection(stream, &token, read_only, whiteboards_only).await;
                         });
                     }
                     Some(_) = calls.join_next() => {}
@@ -259,11 +266,16 @@ impl ThreadScope {
         mut stream: TcpStream,
         token: &str,
         read_only: bool,
+        whiteboards_only: bool,
     ) -> std::io::Result<()> {
         let frame = tokio::time::timeout(HANDSHAKE, read_frame(&mut stream)).await??;
         let reply = match serde_json::from_slice::<BrokerRequest>(&frame) {
             Ok(request) if same_token(&request.token, token) => {
-                if read_only && request.operation.writes() {
+                if whiteboards_only
+                    && !matches!(request.operation, ThreadOperation::Whiteboard { .. })
+                {
+                    ThreadReply::refused("Thread messaging is off for this turn.")
+                } else if read_only && request.operation.writes() {
                     ThreadReply::refused(
                         "Not sent: this turn is read-only. The user can allow edits to let it message other threads.",
                     )
@@ -362,15 +374,17 @@ impl ThreadBroker {
     pub(crate) fn configure(&self, options: &mut ProviderQueryOptions) -> std::io::Result<()> {
         let executable = std::env::current_exe()?.to_string_lossy().into_owned();
         let connection = serde_json::to_string(&self.connection).map_err(std::io::Error::other)?;
+        let thread_tools = !self.connection.whiteboards_only;
         let reads = READ_TOOLS
             .into_iter()
+            .filter(|_| thread_tools)
             .chain(whiteboards::READS)
             .collect::<Vec<_>>();
         let approvals = reads
             .iter()
             .copied()
-            .chain((!self.connection.read_only).then_some(WRITE_TOOL))
-            .chain((!self.connection.read_only).then_some(BRUH_TOOL))
+            .chain((thread_tools && !self.connection.read_only).then_some(WRITE_TOOL))
+            .chain((thread_tools && !self.connection.read_only).then_some(BRUH_TOOL))
             .chain((!self.connection.read_only).then_some(whiteboards::WRITE))
             .collect::<Vec<_>>();
         // A waiting call outlives Codex's default tool timeout.
@@ -516,6 +530,9 @@ async fn serve<R: AsyncRead + Unpin, W: AsyncWrite + Unpin>(
 }
 
 fn tools(connection: &Connection) -> Value {
+    if connection.whiteboards_only {
+        return json!({ "tools": whiteboards::tools(connection.read_only) });
+    }
     let reference = json!({"type": "string", "description": "Thread id, or its unique prefix, from list_threads."});
     // Read-only, so a Plan turn may call them.
     let reads = json!({"readOnlyHint": true, "openWorldHint": false});
@@ -639,6 +656,11 @@ async fn call_tool(connection: &Connection, params: &Value) -> Value {
         };
         return tool_result(&reply);
     }
+    if connection.whiteboards_only {
+        return tool_result(&ThreadReply::refused(
+            "Thread messaging is off for this turn.",
+        ));
+    }
     let op = match params["name"].as_str() {
         Some("list_threads") => "list",
         Some("read_thread") => "read",
@@ -749,9 +771,38 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn whiteboard_only_turns_hide_and_refuse_thread_tools() {
+        let mut turn = turn();
+        let broker = turn.scope.start(false, true).await.unwrap();
+        let connection = broker.connection.clone();
+        assert_eq!(
+            tools(&connection)["tools"],
+            json!(whiteboards::tools(false))
+        );
+        assert!(!call(&connection, ThreadOperation::List).await.unwrap().ok);
+        assert!(turn.events.try_recv().is_err());
+
+        let asked = tokio::spawn(async move {
+            call(
+                &connection,
+                ThreadOperation::Whiteboard {
+                    turn_id: String::new(),
+                    request: bruhs_models::whiteboard::BoardRequest::List,
+                },
+            )
+            .await
+        });
+        let request = next_request(&mut turn.events).await;
+        turn.links
+            .resolve(&turn.thread_id, &request.id, ThreadReply::ok("boards"))
+            .unwrap();
+        assert!(asked.await.unwrap().unwrap().ok);
+    }
+
+    #[tokio::test]
     async fn the_app_answers_a_request_once_and_only_for_its_own_thread() {
         let mut turn = turn();
-        let broker = turn.scope.start(false).await.unwrap();
+        let broker = turn.scope.start(false, false).await.unwrap();
         let connection = broker.connection.clone();
         let asked = tokio::spawn(async move { call(&connection, read("abcd1234")).await });
         let request = next_request(&mut turn.events).await;
@@ -782,7 +833,7 @@ mod tests {
     #[tokio::test]
     async fn overlapping_calls_are_answered_independently() {
         let mut turn = turn();
-        let broker = turn.scope.start(false).await.unwrap();
+        let broker = turn.scope.start(false, false).await.unwrap();
         let calls: Vec<_> = ["one", "two"]
             .into_iter()
             .map(|id| {
@@ -811,7 +862,7 @@ mod tests {
     #[tokio::test]
     async fn a_bad_token_an_invalid_operation_and_a_read_only_write_never_reach_the_app() {
         let mut turn = turn();
-        let broker = turn.scope.start(true).await.unwrap();
+        let broker = turn.scope.start(true, false).await.unwrap();
         let mut forged = broker.connection.clone();
         forged.token = "0".repeat(forged.token.len());
         assert_eq!(
@@ -828,7 +879,7 @@ mod tests {
     #[tokio::test]
     async fn ending_the_turn_ends_its_pending_calls_and_refuses_new_ones() {
         let mut turn = turn();
-        let broker = turn.scope.start(false).await.unwrap();
+        let broker = turn.scope.start(false, false).await.unwrap();
         let connection = broker.connection.clone();
         let asked = tokio::spawn(async move { call(&connection, ThreadOperation::List).await });
         let request = next_request(&mut turn.events).await;
@@ -849,7 +900,7 @@ mod tests {
     #[tokio::test]
     async fn a_cancelled_tool_call_withdraws_its_request() {
         let mut turn = turn();
-        let broker = turn.scope.start(false).await.unwrap();
+        let broker = turn.scope.start(false, false).await.unwrap();
         let connection = broker.connection.clone();
         let asked = tokio::spawn(async move { call(&connection, ThreadOperation::List).await });
         let request = next_request(&mut turn.events).await;
@@ -907,7 +958,7 @@ mod tests {
     async fn wait_is_offered_and_passed_on_only_where_the_app_can_wait() {
         for can_wait in [true, false] {
             let mut turn = turn_in(ThreadLinks::default().with_waits(can_wait));
-            let broker = turn.scope.start(false).await.unwrap();
+            let broker = turn.scope.start(false, false).await.unwrap();
             assert_eq!(broker.connection.can_wait, can_wait);
             let listed = tools(&broker.connection);
             let send = &listed["tools"][2];
@@ -943,13 +994,21 @@ mod tests {
         }
         // A read-only turn never waits, whatever the app can do.
         let turn = turn_in(ThreadLinks::default().with_waits(true));
-        assert!(!turn.scope.start(true).await.unwrap().connection.can_wait);
+        assert!(
+            !turn
+                .scope
+                .start(true, false)
+                .await
+                .unwrap()
+                .connection
+                .can_wait
+        );
     }
 
     #[tokio::test]
     async fn the_helper_lists_tools_by_access_and_runs_calls_side_by_side() {
         let mut turn = turn();
-        let broker = turn.scope.start(false).await.unwrap();
+        let broker = turn.scope.start(false, false).await.unwrap();
         let connection = broker.connection.clone();
         let (client, server) = tokio::io::duplex(MAX_FRAME_BYTES);
         let (client_read, mut client_write) = tokio::io::split(client);
@@ -1058,6 +1117,7 @@ mod tests {
             port: 1,
             token: "test".into(),
             read_only: true,
+            whiteboards_only: false,
             can_wait: false,
         };
         let listed = handle(
@@ -1085,7 +1145,7 @@ mod tests {
         };
         for can_wait in [true, false] {
             let mut turn = turn_in(ThreadLinks::default().with_waits(can_wait));
-            let broker = turn.scope.start(false).await.unwrap();
+            let broker = turn.scope.start(false, false).await.unwrap();
             let listed = tools(&broker.connection);
             let send = listed["tools"]
                 .as_array()
@@ -1134,7 +1194,7 @@ mod tests {
         // A read-only turn neither lists nor relays it, and its broker
         // refuses one sent straight to it.
         let mut turn = turn_in(ThreadLinks::default().with_waits(true));
-        let broker = turn.scope.start(true).await.unwrap();
+        let broker = turn.scope.start(true, false).await.unwrap();
         assert!(tools(&broker.connection)["tools"]
             .as_array()
             .unwrap()
@@ -1157,7 +1217,7 @@ mod tests {
         // Codex lists it, approved, only when the turn may write.
         for read_only in [false, true] {
             let turn = turn_in(ThreadLinks::default());
-            let broker = turn.scope.start(read_only).await.unwrap();
+            let broker = turn.scope.start(read_only, false).await.unwrap();
             let mut options = ProviderQueryOptions::Codex(codex_sdk_rs::QueryOptions::new("hello"));
             broker.configure(&mut options).unwrap();
             let ProviderQueryOptions::Codex(options) = options else {
@@ -1173,7 +1233,7 @@ mod tests {
 
         // Claude never preapproves it: it follows the turn's permission mode.
         let turn = turn_in(ThreadLinks::default());
-        let broker = turn.scope.start(false).await.unwrap();
+        let broker = turn.scope.start(false, false).await.unwrap();
         let mut options = ProviderQueryOptions::Claude(claude_sdk_rs::QueryOptions::new("hello"));
         broker.configure(&mut options).unwrap();
         let ProviderQueryOptions::Claude(claude) = options else {
@@ -1192,7 +1252,7 @@ mod tests {
             let thread_id = ThreadId::new_v4();
             let (tx, mut events) = mpsc::channel(16);
             let scope = links.turn(thread_id.clone(), &tx, full_access);
-            let broker = scope.start(false).await.unwrap();
+            let broker = scope.start(false, false).await.unwrap();
             let connection = broker.connection.clone();
             let called = tokio::spawn(async move {
                 call_tool(
@@ -1222,7 +1282,7 @@ mod tests {
     #[tokio::test]
     async fn the_helper_withdraws_a_call_the_client_cancels() {
         let mut turn = turn();
-        let broker = turn.scope.start(false).await.unwrap();
+        let broker = turn.scope.start(false, false).await.unwrap();
         let connection = broker.connection.clone();
         let (client, server) = tokio::io::duplex(MAX_FRAME_BYTES);
         let (_client_read, mut client_write) = tokio::io::split(client);
@@ -1251,7 +1311,7 @@ mod tests {
     #[tokio::test]
     async fn configuration_joins_the_turns_other_servers_and_preapproves_only_reads() {
         let turn = turn();
-        let broker = turn.scope.start(false).await.unwrap();
+        let broker = turn.scope.start(false, false).await.unwrap();
         let mut claude = claude_sdk_rs::QueryOptions::new("hello");
         claude.mcp_config =
             Some(json!({"mcpServers": {"bruhs_secrets": {"command": "x"}}}).to_string());
@@ -1306,7 +1366,7 @@ mod tests {
     async fn codex_gets_the_write_tool_only_when_the_turn_may_write() {
         for read_only in [false, true] {
             let turn = turn();
-            let broker = turn.scope.start(read_only).await.unwrap();
+            let broker = turn.scope.start(read_only, false).await.unwrap();
             let mut options = ProviderQueryOptions::Codex(codex_sdk_rs::QueryOptions::new("hello"));
             broker.configure(&mut options).unwrap();
             let ProviderQueryOptions::Codex(options) = options else {
@@ -1327,7 +1387,7 @@ mod tests {
     #[tokio::test]
     async fn codex_may_hold_a_waiting_call_past_its_own_tool_deadline() {
         let turn = turn_in(ThreadLinks::default().with_waits(true));
-        let broker = turn.scope.start(false).await.unwrap();
+        let broker = turn.scope.start(false, false).await.unwrap();
         let mut options = ProviderQueryOptions::Codex(codex_sdk_rs::QueryOptions::new("hello"));
         broker.configure(&mut options).unwrap();
         let ProviderQueryOptions::Codex(options) = options else {
@@ -1358,7 +1418,7 @@ mod tests {
             .resolve(&turn.thread_id, &request.id, ThreadReply::ok("shared only"))
             .unwrap();
         assert!(asked.await.unwrap().ok);
-        let broker = turn.scope.start(true).await.unwrap();
+        let broker = turn.scope.start(true, false).await.unwrap();
         let reply = call(
             &broker.connection,
             ThreadOperation::Whiteboard {

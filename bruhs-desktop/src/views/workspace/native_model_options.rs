@@ -44,14 +44,10 @@ impl Workspace {
             .map_or(&self.default_options, |p| &p.model_options)
     }
 
-    pub(super) fn thread_options_for(&self, path: &str, model: &str) -> GenerationOptions {
-        let requested = self
-            .project_defaults
-            .get(path)
-            .and_then(|p| p.model.as_deref())
-            .unwrap_or(&self.current_model);
+    pub(super) fn thread_options_for(&self, _path: &str, model: &str) -> GenerationOptions {
+        let requested = self.current_model.as_str();
         if requested == model {
-            return self.primary_options(path).clone();
+            return self.default_options.clone();
         }
         if self.fallback_model.as_deref() == Some(model)
             && self.model_for_new_thread(requested) == model
@@ -59,52 +55,6 @@ impl Workspace {
             return self.fallback_options.clone();
         }
         GenerationOptions::default()
-    }
-
-    pub(super) fn model_control_width(&self, model: Option<&str>) -> f32 {
-        if model
-            .and_then(|m| self.thread_catalog.model(m))
-            .is_some_and(|m| !m.options.is_empty())
-        {
-            340.
-        } else {
-            SETTINGS_ROW_CONTROL_WIDTH_PX
-        }
-    }
-
-    pub(super) fn native_model_control(
-        &self,
-        model: &str,
-        fallback: bool,
-        picker: AnyElement,
-        cx: &Context<'_, Self>,
-    ) -> AnyElement {
-        if !self.model_enabled(model) {
-            return picker;
-        }
-        let (id, values) = if fallback {
-            ("settings-fallback-model-options", &self.fallback_options)
-        } else {
-            (
-                "settings-thread-model-options",
-                self.primary_options(&self.settings_project_scope),
-            )
-        };
-        let Some(control) =
-            self.generation_options_control(id, &self.thread_catalog, model, values, cx)
-        else {
-            return picker;
-        };
-        div()
-            .w_full()
-            .min_w_0()
-            .flex()
-            .flex_wrap()
-            .justify_end()
-            .gap_1()
-            .child(div().flex_1().min_w(px(116.)).child(picker))
-            .child(control)
-            .into_any_element()
     }
 
     pub(super) fn set_native_model_option(

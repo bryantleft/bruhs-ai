@@ -63,18 +63,6 @@ impl Workspace {
         }
     }
 
-    pub(super) fn render_quota_settings(&self, cx: &Context<'_, Self>) -> AnyElement {
-        let rows = vec![
-            self.scoped_switch_row(ScopedSwitch::Resume, "settings-quota-resume", "desktop-settings-row-quota-resume",
-                "Resume after usage limits", "Continue the interrupted session when its limit resets. If bruhs is closed, continue the next time it opens.",
-                self.quota_prefs.resume, cx),
-            self.scoped_switch_row(ScopedSwitch::Snooze, "settings-quota-snooze", "desktop-settings-row-quota-snooze",
-                "Snooze until limits reset", "Move a limited thread to Snoozed until its provider reports capacity will return.",
-                self.quota_prefs.snooze, cx),
-        ];
-        self.settings_card("Usage limits", "", rows)
-    }
-
     pub(super) fn handle_quota_limit(
         &mut self,
         chat: &Entity<ChatView>,

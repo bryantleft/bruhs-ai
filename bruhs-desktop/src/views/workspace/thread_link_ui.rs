@@ -22,8 +22,8 @@ use bruhs_models::thread_link::{
     answer_reply, bruh_sent_reply, bruh_service_refusal, delivered_reply, due_bruh_answers,
     forget_bruh_waits_of, list_reply, pick_role, plan_bruh_message, plan_message, read_reply,
     recipient_waiting_reply, resolve_thread, same_turn, Answer, BruhOutgoing, BruhWait, Created,
-    Delivery, DeliveryState, Outgoing, Recipient, ThreadCard, ThreadLine, ThreadOperation,
-    ThreadReply, ThreadRequest, BRUH_WAIT_POLL_MS,
+    Delivery, DeliveryState, Outgoing, Recipient, ThreadAccess, ThreadCard, ThreadLine,
+    ThreadOperation, ThreadReply, ThreadRequest, BRUH_WAIT_POLL_MS,
 };
 use gpui::{Context, Entity, Task, Window};
 
@@ -298,6 +298,11 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> ThreadAnswer {
+        if chat.read(cx).thread_access == ThreadAccess::Off {
+            return ThreadAnswer::Now(ThreadReply::refused(
+                "Thread messaging is off. Enable it in the thread menu before sending a turn.",
+            ));
+        }
         let Some(caller) = self
             .threads
             .iter()
@@ -546,6 +551,7 @@ impl Workspace {
                 // Before the prefs are stamped: they resolve the role.
                 thread.chat.update(cx, |chat, _| {
                     chat.role = role_id;
+                    chat.thread_access = ThreadAccess::Message;
                     chat.worktree_path = worktree_path;
                     chat.run_locked = run_locked;
                 });
@@ -843,6 +849,9 @@ mod tests {
                 workspace.threads.push(thread);
             }
             let sender = &workspace.threads[0];
+            sender
+                .chat
+                .update(cx, |chat, _| chat.thread_access = ThreadAccess::Message);
             let recipient = &workspace.threads[1];
             recipient
                 .chat
@@ -1209,61 +1218,16 @@ mod tests {
     }
 
     #[gpui::test]
-    fn the_settings_reach_every_thread_and_only_non_defaults_are_saved(cx: &mut TestAppContext) {
-        use super::super::settings_page_ui::{
-            SETTINGS_THREAD_ACCESS_DROPDOWN_ID, SETTINGS_THREAD_HOPS_DROPDOWN_ID,
-        };
-        use bruhs_models::thread_link::ThreadAccess;
-
+    fn thread_messaging_requires_an_opt_in_for_the_sending_thread(cx: &mut TestAppContext) {
         let (workspace, cx) = fixture(cx);
-        let (sender, _sender_id, recipient, _recipient_id) = two_threads(&workspace, cx);
-        recipient.update(cx, |chat, _| chat.is_streaming = false);
-        workspace.read_with(cx, |workspace, cx| {
-            let saved = workspace.snapshot(cx);
-            assert_eq!((saved.thread_access, saved.thread_hops), (None, None));
-            assert_eq!(workspace.thread_hops, MAX_HOPS);
-        });
+        let (sender, _, recipient, _) = two_threads(&workspace, cx);
+        assert!(now(ask(&workspace, &sender, ThreadOperation::List, cx)).ok);
+        assert!(!now(ask(&workspace, &recipient, ThreadOperation::List, cx)).ok);
 
-        workspace.update_in(cx, |workspace, window, cx| {
-            workspace.select_settings_option(
-                SETTINGS_THREAD_ACCESS_DROPDOWN_ID,
-                "read",
-                window,
-                cx,
-            );
-            workspace.select_settings_option(SETTINGS_THREAD_HOPS_DROPDOWN_ID, "10", window, cx);
-        });
-        for chat in [&sender, &recipient] {
-            assert_eq!(
-                chat.read_with(cx, |chat, _| chat.thread_access),
-                ThreadAccess::Read
-            );
-        }
-        workspace.read_with(cx, |workspace, cx| {
-            let saved = workspace.snapshot(cx);
-            assert_eq!(saved.thread_access.as_deref(), Some("read"));
-            assert_eq!(saved.thread_hops, Some(10));
-        });
-
-        // Back to the defaults: nothing is written, so older files stay as
-        // they were.
-        workspace.update_in(cx, |workspace, window, cx| {
-            workspace.select_settings_option(
-                SETTINGS_THREAD_ACCESS_DROPDOWN_ID,
-                "message",
-                window,
-                cx,
-            );
-            workspace.select_settings_option(SETTINGS_THREAD_HOPS_DROPDOWN_ID, "6", window, cx);
-        });
-        workspace.read_with(cx, |workspace, cx| {
-            let saved = workspace.snapshot(cx);
-            assert_eq!((saved.thread_access, saved.thread_hops), (None, None));
-        });
-        assert_eq!(
-            sender.read_with(cx, |chat, _| chat.thread_access),
-            ThreadAccess::Message
-        );
+        workspace.update(cx, |workspace, cx| workspace.stamp_run_prefs_on_threads(cx));
+        assert!(now(ask(&workspace, &sender, ThreadOperation::List, cx)).ok);
+        sender.update(cx, |chat, _| chat.thread_access = ThreadAccess::Off);
+        assert!(!now(ask(&workspace, &sender, ThreadOperation::List, cx)).ok);
     }
 
     #[gpui::test]
@@ -1410,11 +1374,11 @@ mod tests {
     }
 
     #[gpui::test]
-    fn the_role_editor_follows_the_web_layout(cx: &mut TestAppContext) {
+    fn the_role_editor_groups_its_controls(cx: &mut TestAppContext) {
         let (workspace, cx) = fixture(cx);
         workspace.update_in(cx, |workspace, window, cx| {
             workspace.open_settings(&crate::views::workspace::OpenSettings, window, cx);
-            workspace.set_settings_section(super::super::SettingsSection::Threads, cx);
+            workspace.set_settings_section(super::super::SettingsSection::Updates, cx);
             let id = workspace.roles.add("Writer");
             workspace.select_role(id, window, cx);
         });
@@ -1427,14 +1391,8 @@ mod tests {
         let editor = drawn(cx, "desktop-settings-role-editor");
         let new_role = drawn(cx, "desktop-settings-role-new");
         let delete = drawn(cx, "desktop-settings-role-delete");
-        let summary = drawn(cx, "desktop-settings-row-summary-model");
-        let titles = drawn(cx, "desktop-settings-row-title-instructions");
-
-        // Web order: the Roles row, the open role's fields, the task models,
-        // then the title instructions.
         assert!(roles.bottom() <= editor.top(), "{roles:?} {editor:?}");
-        assert!(editor.bottom() <= summary.top(), "{editor:?} {summary:?}");
-        assert!(summary.bottom() <= titles.top(), "{summary:?} {titles:?}");
+
         // New role sits beside the dropdown in the Roles row; Delete role
         // closes the editor at the right. Both are the web's 32px buttons.
         assert!(new_role.top() >= roles.top() && new_role.bottom() <= roles.bottom());

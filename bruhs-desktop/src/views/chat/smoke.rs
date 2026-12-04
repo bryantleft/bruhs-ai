@@ -47,13 +47,13 @@ impl ChatView {
         self.send_follow_up(false, window, cx);
     }
 
-    /// Open the composer options panel, as its button does.
-    pub(crate) fn smoke_open_composer_options(
+    /// Open the context menu, as its button does.
+    pub(crate) fn smoke_open_context_menu(
         &mut self,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        self.open_composer_options(window, cx);
+        self.open_context_menu(window, cx);
     }
 
     /// The composer's text.

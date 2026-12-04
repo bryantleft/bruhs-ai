@@ -248,54 +248,6 @@ fn desktop_settings_modal_focus_should_stay_trapped_like_web_dialog(cx: &mut gpu
             .modal_start_focus_handle
             .contains_focused(window, cx));
     });
-    // Provider buttons switch the model list without leaving Settings.
-    click_debug_selector(cx, "desktop-settings-nav-threads");
-    cx.run_until_parked();
-    assert_rendered_bounds(cx, "desktop-settings-row-model");
-    click_debug_selector(cx, "desktop-model");
-    cx.run_until_parked();
-    assert_rendered_bounds(cx, "desktop-model-list");
-    assert_rendered_bounds(cx, "desktop-model-tab-claude");
-    assert_rendered_bounds(cx, "desktop-model-tab-codex");
-
-    click_debug_selector(cx, "desktop-model-tab-codex");
-    cx.run_until_parked();
-    let model_list = rendered_bounds(cx, "desktop-model-list");
-    for _ in 0..20 {
-        let model_option = rendered_bounds(cx, "desktop-model-option-gpt-5.5");
-        if model_option.top() >= model_list.top() && model_option.bottom() <= model_list.bottom() {
-            break;
-        }
-        let delta = if model_option.top() < model_list.top() {
-            40.0
-        } else {
-            -40.0
-        };
-        cx.simulate_event(gpui::ScrollEvent {
-            position: model_list.center(),
-            delta: gpui::ScrollDelta::Pixels(gpui::point(px(0.0), px(delta))),
-            ..Default::default()
-        });
-        cx.run_until_parked();
-    }
-    let model_option = rendered_bounds(cx, "desktop-model-option-gpt-5.5");
-    assert!(
-        model_option.top() >= model_list.top() && model_option.bottom() <= model_list.bottom(),
-        "Model option {model_option:?} must be inside list {model_list:?} before clicking"
-    );
-    click_debug_selector(cx, "desktop-model-option-gpt-5.5");
-    workspace.update_in(cx, |workspace, _window, cx| {
-        assert_eq!(workspace.current_model, "gpt-5.5");
-        let active_chat = workspace
-            .active_thread()
-            .expect("workspace should have an active thread")
-            .chat
-            .read(cx);
-        assert_eq!(active_chat.model_id, "gpt-5.5");
-        assert!(!active_chat.auth_banner_visible_for_test());
-    });
-    assert_provider_logo_bounds(cx, "desktop-chat-provider-logo-codex");
-
     cx.simulate_keystrokes("tab tab tab tab tab shift-tab shift-tab shift-tab");
 
     workspace.update_in(cx, |workspace, window, cx| {
@@ -386,24 +338,12 @@ fn desktop_settings_sections_switch_and_dropdowns_select(cx: &mut gpui::TestAppC
     });
     cx.run_until_parked();
     assert_rendered_bounds(cx, "desktop-settings-nav-notifications");
-    click_debug_selector(cx, "desktop-settings-nav-threads");
+    assert_no_rendered_bounds(cx, "desktop-settings-nav-threads");
+    click_debug_selector(cx, "desktop-settings-nav-projects");
     cx.run_until_parked();
-    assert_rendered_bounds(cx, "desktop-settings-row-model");
-    assert_rendered_bounds(cx, "desktop-settings-row-access-mode");
-    assert_no_rendered_bounds(cx, "desktop-settings-row-editor");
-    assert_no_rendered_bounds(cx, "desktop-settings-section-calendar");
-
-    // Access mode dropdown → Plan.
-    click_debug_selector(cx, "desktop-access-mode");
-    cx.run_until_parked();
-    assert_rendered_bounds(cx, "desktop-access-mode-list");
-    click_debug_selector(cx, "desktop-access-mode-option-plan");
-    cx.run_until_parked();
-    workspace.update_in(cx, |workspace, _window, _cx| {
-        assert_eq!(workspace.permission_mode.as_str(), "plan");
-        assert_eq!(workspace.settings_open_dropdown(), None);
-    });
-    assert_no_rendered_bounds(cx, "desktop-access-mode-list");
+    assert_rendered_bounds(cx, "desktop-settings-row-project-start-folder");
+    assert_no_rendered_bounds(cx, "desktop-settings-row-model");
+    assert_no_rendered_bounds(cx, "desktop-settings-row-access-mode");
 
     // A pointer can only select a tab inside the independently scrolling sidebar.
     workspace.update_in(cx, |workspace, _, cx| {
@@ -503,7 +443,6 @@ fn settings_section_ids_are_stable() {
             "keyboard",
             "voice",
             "updates",
-            "threads",
             "browser",
             "devices",
             "scheduled-tasks",
@@ -2838,6 +2777,22 @@ fn press_key(cx: &mut gpui::VisualTestContext, key: &'static str) {
 }
 
 #[gpui::test]
+fn thread_menu_messaging_changes_only_the_selected_card(cx: &mut gpui::TestAppContext) {
+    use bruhs_models::thread_link::ThreadAccess;
+
+    let (workspace, cx, active, target) = thread_menu_workspace(cx);
+    workspace.update_in(cx, |ws, window, cx| ws.toggle_thread_menu(&target, window, cx));
+    cx.run_until_parked();
+    click_debug_selector(cx, "desktop-thread-menu-messaging");
+    cx.run_until_parked();
+    workspace.read_with(cx, |ws, cx| {
+        assert_eq!(ws.active_thread_id.as_deref(), Some(active.as_str()));
+        assert_eq!(ws.threads[0].chat.read(cx).thread_access, ThreadAccess::Off);
+        assert_eq!(ws.threads[1].chat.read(cx).thread_access, ThreadAccess::Message);
+    });
+}
+
+#[gpui::test]
 async fn sidebar_file_drop_opens_target_and_keeps_drafts_separate(cx: &mut gpui::TestAppContext) {
     let (workspace, cx, source_id, target_id) = thread_menu_workspace(cx);
     cx.executor().allow_parking();
@@ -4271,31 +4226,29 @@ fn desktop_status_bar_actions_should_match_web_flow(cx: &mut gpui::TestAppContex
     assert_no_rendered_bounds(cx, "desktop-composer-options");
     assert_provider_logo_bounds(cx, "desktop-chat-provider-logo-codex");
 
-    // Mode and access live inside the unified model picker footer.
+    assert_no_rendered_bounds(cx, "desktop-permission-mode");
     click_debug_selector(cx, "desktop-model-status");
     cx.run_until_parked();
-    assert_rendered_bounds(cx, "desktop-model-picker");
-    assert_rendered_bounds(cx, "desktop-model-picker-mode-plan");
-    assert_rendered_bounds(cx, "desktop-model-picker-mode-build");
+    assert_rendered_bounds(cx, "model-options-footer");
     click_debug_selector(cx, "desktop-model-picker-mode-plan");
     cx.run_until_parked();
     workspace.read_with(cx, |workspace, _| {
         assert_eq!(workspace.permission_mode, PermissionMode::Plan)
     });
-    click_debug_selector(cx, "desktop-model-picker-mode-build");
-    cx.run_until_parked();
-    workspace.read_with(cx, |workspace, _| {
-        assert_eq!(workspace.permission_mode, PermissionMode::Default)
-    });
-    click_debug_selector(cx, "model-picker-permissions");
+    click_debug_selector(cx, "desktop-permission-mode");
     cx.run_until_parked();
     click_debug_selector(
         cx,
         leaked_debug_selector(format!(
-            "model-picker-permissions-option-{}",
+            "desktop-permission-mode-option-{}",
             PermissionMode::BypassPermissions.as_str()
         )),
     );
+    cx.run_until_parked();
+    workspace.read_with(cx, |workspace, _| {
+        assert_eq!(workspace.permission_mode, PermissionMode::Plan)
+    });
+    click_debug_selector(cx, "desktop-model-picker-mode-build");
     cx.run_until_parked();
     workspace.read_with(cx, |workspace, _| {
         assert_eq!(workspace.permission_mode, PermissionMode::BypassPermissions)
@@ -4336,7 +4289,6 @@ fn desktop_status_bar_actions_should_match_web_flow(cx: &mut gpui::TestAppContex
     );
     cx.run_until_parked();
     workspace.update_in(cx, |workspace, _window, cx| {
-        assert_eq!(workspace.current_model, target);
         let active_chat = workspace
             .active_thread()
             .expect("status bar test has an active thread")
@@ -5245,16 +5197,9 @@ fn desktop_command_bar_filter_click_should_open_settings_like_web(cx: &mut gpui:
         assert!(workspace.settings_visible());
     });
     assert_rendered_bounds(cx, "desktop-settings-dialog");
-    click_debug_selector(cx, "desktop-settings-nav-threads");
+    click_debug_selector(cx, "desktop-settings-nav-projects");
     cx.run_until_parked();
-    assert_rendered_bounds(cx, "desktop-settings-row-model");
-    click_debug_selector(cx, "desktop-model");
-    cx.run_until_parked();
-    assert_rendered_bounds(cx, "desktop-model-tab-claude");
-    assert_rendered_bounds(cx, "desktop-model-tab-codex");
-    click_debug_selector(cx, "desktop-model-tab-codex");
-    cx.run_until_parked();
-    assert_rendered_bounds(cx, "desktop-model-option-gpt-5.5");
+    assert_rendered_bounds(cx, "desktop-settings-row-project-start-folder");
 }
 
 #[gpui::test]

@@ -2,6 +2,63 @@ use super::*;
 use crate::app_state::spawn_tokio;
 use crate::views::browser_preferences::{BrowserAppearance, BrowserPreferences};
 
+fn search_engine_mark(engine: &str) -> AnyElement {
+    use std::sync::{Arc, LazyLock};
+
+    static LOGOS: LazyLock<[(&str, Arc<gpui::Image>); 6]> = LazyLock::new(|| {
+        let logos: [(&str, &[u8]); 6] = [
+            (
+                "duckduckgo",
+                include_bytes!("../../../assets/search-engines/duckduckgo.png"),
+            ),
+            (
+                "google",
+                include_bytes!("../../../assets/search-engines/google.png"),
+            ),
+            (
+                "bing",
+                include_bytes!("../../../assets/search-engines/bing.png"),
+            ),
+            (
+                "brave",
+                include_bytes!("../../../assets/search-engines/brave.png"),
+            ),
+            (
+                "kagi",
+                include_bytes!("../../../assets/search-engines/kagi.png"),
+            ),
+            (
+                "ecosia",
+                include_bytes!("../../../assets/search-engines/ecosia.png"),
+            ),
+        ];
+        logos.map(|(id, bytes)| {
+            (
+                id,
+                Arc::new(gpui::Image::from_bytes(
+                    gpui::ImageFormat::Png,
+                    bytes.to_vec(),
+                )),
+            )
+        })
+    });
+
+    let size = px(16.);
+    if let Some((_, logo)) = LOGOS.iter().find(|(id, _)| *id == engine) {
+        return gpui::img(logo.clone())
+            .size(size)
+            .flex_none()
+            .object_fit(gpui::ObjectFit::Contain)
+            .into_any_element();
+    }
+    svg()
+        .path(assets::TOOL_GLOBE_ICON_PATH)
+        .size(size)
+        .flex_none()
+        .text_color(theme::rambutan_400())
+        .into_any_element()
+}
+
 /// Deep links to individual files and comments retain their web destination.
 fn github_review_number(url: &reqwest::Url) -> Option<u64> {
     if url.host_str() != Some("github.com")
@@ -198,23 +255,26 @@ impl Workspace {
         cx.refresh_windows();
     }
 
-    pub(super) fn render_browser_rows(&self, cx: &Context<'_, Self>) -> Vec<AnyElement> {
+    pub(super) fn render_browser_settings(&self, cx: &Context<'_, Self>) -> AnyElement {
         let prefs = BrowserPreferences::get(cx);
-        let mut rows = self.tool_access_rows(bruhs_models::local_tools::ToolScope::Browser, cx);
-        rows.push(self.settings_row(
+        let mut general = vec![self.settings_row(
             "desktop-settings-row-browser-engine",
             "Search engine",
             "Used for searches in the address bar.",
-            settings_ui::control_column(self.choice_control(
-                "settings-browser-search-engine",
-                "Search engine",
-                &prefs.engine,
-                BrowserPreferences::ENGINES,
-                cx,
-            )),
-        ));
+            settings_ui::control_column(
+                self.settings_choice_dropdown(
+                    "settings-browser-search-engine",
+                    "Search engine",
+                    &prefs.engine,
+                    BrowserPreferences::ENGINES,
+                    cx,
+                )
+                .option_mark(search_engine_mark)
+                .into_any_element(),
+            ),
+        )];
         if prefs.engine == "custom" {
-            rows.push(
+            general.push(
                 self.settings_row(
                     "desktop-settings-row-browser-search-url",
                     "Custom search URL",
@@ -231,11 +291,9 @@ impl Workspace {
                 ),
             );
         }
+        let mut preview = Vec::new();
         if crate::views::preview_panel::WebViewHost::available() {
-            #[cfg(target_os = "macos")]
-            rows.extend(self.browser_profile_rows(&prefs, cx));
-            rows.extend(self.viewport_rows(&prefs, cx));
-            rows.push(self.settings_row(
+            general.push(self.settings_row(
                 "desktop-settings-row-browser-link-target",
                 "Open links in",
                 "Where links in chat and documents open.",
@@ -251,82 +309,38 @@ impl Workspace {
                     cx,
                 )),
             ));
-            rows.push(self.settings_row(
+            preview.extend(self.viewport_rows(&prefs, cx));
+            preview.push(self.settings_row(
                 "desktop-settings-row-browser-appearance",
-                "Default browser appearance",
+                "Color scheme",
                 "Color scheme for embedded browser pages.",
                 settings_ui::control_column(self.choice_control(
                     "settings-browser-appearance",
-                    "Default browser appearance",
+                    "Color scheme",
                     prefs.appearance.key(),
                     &[("system", "System"), ("light", "Light"), ("dark", "Dark")],
                     cx,
                 )),
             ));
-            rows.push(self.settings_row(
+            preview.push(self.settings_row(
                 "desktop-settings-row-browser-zoom",
-                "Default browser zoom",
-                "Default page zoom in the preview.",
+                "Page zoom",
+                "Zoom for new pages.",
                 settings_ui::control_column(self.choice_control(
                     "settings-browser-zoom",
-                    "Default browser zoom",
+                    "Page zoom",
                     &prefs.zoom_percent.to_string(),
                     BrowserPreferences::ZOOM,
                     cx,
                 )),
             ));
         }
+        general.extend(self.tool_access_rows(bruhs_models::local_tools::ToolScope::Browser, cx));
         let recording = prefs.recording_preferences();
-        rows.push(self.settings_row(
-            "desktop-settings-row-browser-recording-frame-rate",
-            "Browser recording frame rate",
-            "Maximum recording rate. 30 fps saves CPU and storage; 60 fps is smoother.",
-            settings_ui::control_column(self.choice_control(
-                "settings-browser-recording-frame-rate",
-                "Browser recording frame rate",
-                &recording.frame_rate.to_string(),
-                BrowserPreferences::FRAME_RATES,
-                cx,
-            )),
-        ));
-        rows.push(self.settings_row(
-            "desktop-settings-row-browser-recording-key-presses",
-            "Show key presses in recordings",
-            "Show pressed keys and shortcuts in new recordings. Password fields are excluded.",
-            settings_ui::switch(
-                "settings-browser-recording-key-presses",
-                recording.show_key_presses,
-                false,
-                "Show key presses in recordings",
-                cx,
-                |this, _, cx| {
-                    let prefs = cx.default_global::<BrowserPreferences>();
-                    prefs.recording_show_key_presses = !prefs.recording_show_key_presses;
-                    this.persist_and_notify(cx);
-                },
-            ),
-        ));
-        rows.push(self.settings_row(
-            "desktop-settings-row-browser-recording-mouse-presses",
-            "Show mouse presses in recordings",
-            "Highlight mouse presses and held buttons in new recordings.",
-            settings_ui::switch(
-                "settings-browser-recording-mouse-presses",
-                recording.show_mouse_presses,
-                false,
-                "Show mouse presses in recordings",
-                cx,
-                |this, _, cx| {
-                    let prefs = cx.default_global::<BrowserPreferences>();
-                    prefs.recording_show_mouse_presses = !prefs.recording_show_mouse_presses;
-                    this.persist_and_notify(cx);
-                },
-            ),
-        ));
-        rows.push(self.settings_row(
+        preview.push(self.settings_row(
             "desktop-settings-row-browser-auto-show-floating-preview",
             "Auto-show floating preview",
-            "Show the floating preview when an agent opens a browser or device unless the agent says otherwise.",
+            "Show the preview when an agent opens a browser or device, unless it requests a hidden preview.",
             settings_ui::switch(
                 "settings-browser-auto-show-floating-preview",
                 recording.auto_show_floating_preview,
@@ -340,7 +354,65 @@ impl Workspace {
                 },
             ),
         ));
-        rows
+        let recording_rows = vec![
+            self.settings_row(
+                "desktop-settings-row-browser-recording-frame-rate",
+                "Frame rate",
+                "30 fps uses less CPU and storage. 60 fps is smoother.",
+                settings_ui::control_column(self.choice_control(
+                    "settings-browser-recording-frame-rate",
+                    "Frame rate",
+                    &recording.frame_rate.to_string(),
+                    BrowserPreferences::FRAME_RATES,
+                    cx,
+                )),
+            ),
+            self.settings_row(
+                "desktop-settings-row-browser-recording-key-presses",
+                "Show key presses",
+                "Show keys and shortcuts. Password fields are excluded.",
+                settings_ui::switch(
+                    "settings-browser-recording-key-presses",
+                    recording.show_key_presses,
+                    false,
+                    "Show key presses",
+                    cx,
+                    |this, _, cx| {
+                        let prefs = cx.default_global::<BrowserPreferences>();
+                        prefs.recording_show_key_presses = !prefs.recording_show_key_presses;
+                        this.persist_and_notify(cx);
+                    },
+                ),
+            ),
+            self.settings_row(
+                "desktop-settings-row-browser-recording-mouse-presses",
+                "Show mouse presses",
+                "Highlight mouse clicks and held buttons.",
+                settings_ui::switch(
+                    "settings-browser-recording-mouse-presses",
+                    recording.show_mouse_presses,
+                    false,
+                    "Show mouse presses",
+                    cx,
+                    |this, _, cx| {
+                        let prefs = cx.default_global::<BrowserPreferences>();
+                        prefs.recording_show_mouse_presses = !prefs.recording_show_mouse_presses;
+                        this.persist_and_notify(cx);
+                    },
+                ),
+            ),
+        ];
+        let cards = div()
+            .flex()
+            .flex_col()
+            .gap(px(24.))
+            .child(self.settings_card("", "", general));
+        #[cfg(target_os = "macos")]
+        let cards = cards.children(self.browser_profiles_card(&prefs, cx));
+        cards
+            .child(self.settings_card("Preview", "", preview))
+            .child(self.settings_card("Recording", "", recording_rows))
+            .into_any_element()
     }
 }
 
@@ -465,106 +537,141 @@ impl Workspace {
         .detach();
     }
 
-    fn browser_profile_rows(
+    fn browser_profiles_card(
         &self,
         prefs: &BrowserPreferences,
         cx: &Context<'_, Self>,
-    ) -> Vec<AnyElement> {
+    ) -> Option<AnyElement> {
         use bruhs_ui::press::on_press_view;
-        if !objc2::available!(macos = 14.0) {
-            return Vec::new();
-        }
-        let mut manager = div().w_full().flex().flex_col().gap_2();
-        let mut choices = div().flex().flex_wrap().gap_1();
-        let active = prefs.page_settings().profile;
-        for (i, (id, name)) in std::iter::once((None, "Default"))
-            .chain(prefs.profiles.iter().map(|p| (Some(p.id), p.name.as_str())))
-            .enumerate()
+        if !crate::views::preview_panel::WebViewHost::available()
+            || !objc2::available!(macos = 14.0)
         {
-            let disabled = id.is_some() && self.browser_profile_editor.removing == id;
-            let selected = active == id;
-            let choice = web_button(
-                ("browser-use-profile", i),
-                if selected {
-                    WebButtonVariant::Outline
-                } else {
-                    WebButtonVariant::Ghost
-                },
-                WebButtonSize::Small,
-                ButtonState::disabled_if(disabled),
-            )
-            .aria_toggled(if selected {
-                gpui::Toggled::True
-            } else {
-                gpui::Toggled::False
-            })
-            .child(if selected {
-                format!("✓ {name}")
-            } else {
-                name.into()
-            });
-            choices = choices.child(on_press_view(choice, cx, move |this, _, cx| {
-                cx.default_global::<BrowserPreferences>().default_profile = id;
-                this.persist_and_notify(cx);
-                cx.refresh_windows();
-            }));
-            if let Some(id) = id {
-                let name = name.to_owned();
-                let label = name.clone();
-                let remove = web_button(
-                    ("browser-remove-profile", i),
-                    WebButtonVariant::Ghost,
-                    WebButtonSize::Small,
-                    ButtonState::disabled_if(self.browser_profile_editor.removing.is_some()),
-                )
-                .aria_label(format!("Delete {name}"))
-                .child("Delete");
-                manager = manager.child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap_2()
-                        .child(div().flex_1().child(label))
-                        .child(on_press_view(remove, cx, move |this, window, cx| {
-                            this.remove_browser_profile(id, &name, window, cx)
-                        })),
-                );
-            }
+            return None;
         }
+
+        let default_id = prefs.page_settings().profile;
+        let profiles = std::iter::once((None, "Built-in profile"))
+            .chain(
+                prefs
+                    .profiles
+                    .iter()
+                    .map(|profile| (Some(profile.id), profile.name.as_str())),
+            )
+            .enumerate()
+            .map(|(index, (id, name))| {
+                let row = div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .min_h(px(36.))
+                    .border_t_1()
+                    .border_color(theme::ring_card())
+                    .child(
+                        div()
+                            .min_w_0()
+                            .flex_1()
+                            .truncate()
+                            .text_size(px(13.))
+                            .text_color(theme::rambutan_100())
+                            .child(name.to_owned()),
+                    );
+                let row = if default_id == id {
+                    row.child(
+                        div()
+                            .flex_none()
+                            .text_size(px(12.))
+                            .text_color(theme::rambutan_400())
+                            .child("Default"),
+                    )
+                } else {
+                    let choose = web_button(
+                        ("browser-use-profile", index),
+                        WebButtonVariant::Outline,
+                        WebButtonSize::Small,
+                        ButtonState::disabled_if(
+                            id.is_some() && self.browser_profile_editor.removing == id,
+                        ),
+                    )
+                    .flex_none()
+                    .aria_label(format!("Make {name} the default browser profile"))
+                    .child("Set default");
+                    row.child(on_press_view(choose, cx, move |this, _, cx| {
+                        cx.default_global::<BrowserPreferences>().default_profile = id;
+                        this.persist_and_notify(cx);
+                        cx.refresh_windows();
+                    }))
+                };
+                row.when_some(id, |row, id| {
+                    let name = name.to_owned();
+                    let remove = web_button(
+                        ("browser-remove-profile", index),
+                        WebButtonVariant::Ghost,
+                        WebButtonSize::Small,
+                        ButtonState::disabled_if(self.browser_profile_editor.removing.is_some()),
+                    )
+                    .flex_none()
+                    .aria_label(format!("Delete {name}"))
+                    .child("Delete");
+                    row.child(on_press_view(remove, cx, move |this, window, cx| {
+                        this.remove_browser_profile(id, &name, window, cx)
+                    }))
+                })
+            });
         let add = web_button(
             "browser-add-profile",
             WebButtonVariant::Outline,
             WebButtonSize::Small,
             ButtonState::Enabled,
         )
+        .flex_none()
         .child("Add profile");
-        manager = manager
-            .child(Input::new(&self.browser_profile_editor.name).aria_label("Profile name"))
-            .child(on_press_view(add, cx, |this, window, cx| {
-                this.add_browser_profile(window, cx)
-            }));
-        if let Some(error) = &self.browser_profile_editor.error {
-            manager = manager.child(
+        let manager = div()
+            .w_full()
+            .flex()
+            .flex_col()
+            .children(profiles)
+            .child(
                 div()
-                    .id("browser-profile-error")
-                    .role(Role::Alert)
-                    .child(error.clone()),
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .border_t_1()
+                    .border_color(theme::ring_card())
+                    .pt_3()
+                    .child(div().flex_1().min_w_0().child(
+                        Input::new(&self.browser_profile_editor.name).aria_label("Profile name"),
+                    ))
+                    .child(on_press_view(add, cx, |this, window, cx| {
+                        this.add_browser_profile(window, cx)
+                    })),
+            )
+            .when_some(
+                self.browser_profile_editor.error.clone(),
+                |manager, error| {
+                    manager.child(
+                        div()
+                            .id("browser-profile-error")
+                            .role(Role::Alert)
+                            .mt_2()
+                            .text_size(px(12.))
+                            .text_color(theme::lychee_400())
+                            .child(error),
+                    )
+                },
             );
-        }
-        vec![
-            self.settings_row(
-                "settings-browser-profiles",
-                "Browser profiles",
-                "Separate cookies and site storage per profile.",
-                settings_ui::control_column(manager.into_any_element()),
-            ),
-            self.settings_row(
-                "settings-default-browser-profile",
-                "Default browser profile",
-                "Profile used by the preview browser.",
-                settings_ui::control_column(choices.into_any_element()),
-            ),
-        ]
+        Some(self.settings_card(
+            "",
+            "",
+            vec![self.stacked_settings_row(
+            "settings-browser-profiles",
+            "Browser profiles",
+            svg().path(bruhs_ui::icons::USERS).size(px(14.))
+                .text_color(theme::rambutan_400())
+                .into_any_element(),
+            "Each profile keeps its own sign-ins, cookies, and site data.".into(),
+            manager.into_any_element(),
+        )],
+        ))
     }
 }
 
@@ -665,7 +772,7 @@ impl Workspace {
         ];
         let mut controls = div().flex().flex_col().gap_2().child(dropdown(
             id,
-            "Default browser viewport",
+            "Viewport size",
             &prefs.viewport.mode,
             options,
             self.settings_listbox(id),
@@ -703,7 +810,7 @@ impl Workspace {
         }
         vec![self.settings_row(
             "desktop-settings-row-browser-viewport",
-            "Default browser viewport",
+            "Viewport size",
             "Page size for the preview browser.",
             settings_ui::control_column(controls.into_any_element()),
         )]

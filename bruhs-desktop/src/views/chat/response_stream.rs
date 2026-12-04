@@ -11,13 +11,6 @@ pub(crate) enum Mode {
     Live,
 }
 impl Mode {
-    pub fn key(self) -> &'static str {
-        match self {
-            Self::Turn => "turn",
-            Self::Paragraph => "paragraph",
-            Self::Live => "live",
-        }
-    }
     pub fn parse(s: &str) -> Option<Self> {
         match s {
             "turn" => Some(Self::Turn),

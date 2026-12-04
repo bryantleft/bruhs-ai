@@ -1,6 +1,25 @@
 use super::*;
 use bruhs_models::delivery::writer_catalog::WriterCatalog;
 
+#[gpui::test]
+fn saved_prompts_are_shared_and_serialized_with_the_workspace(cx: &mut gpui::TestAppContext) {
+    let (workspace, cx, _, _) = thread_menu_workspace(cx);
+    workspace.update_in(cx, |workspace, window, cx| {
+        workspace.threads[0].chat.update(cx, |chat, cx| {
+            chat.input_state.update(cx, |input, cx| {
+                input.set_value("Summarize the changes", window, cx)
+            });
+            chat.stash_current_draft(window, cx);
+        });
+    });
+    cx.run_until_parked();
+    workspace.read_with(cx, |workspace, cx| {
+        assert_eq!(workspace.threads[1].chat.read(cx).stash[0].text, "Summarize the changes");
+        let json = serde_json::to_value(workspace.snapshot(cx)).unwrap();
+        assert_eq!(json["saved_prompts"][0]["text"], "Summarize the changes");
+    });
+}
+
 #[cfg(target_os = "macos")]
 #[gpui::test]
 fn browser_link_target_and_search_engine_reach_the_live_preview(cx: &mut gpui::TestAppContext) {
@@ -373,14 +392,8 @@ fn scheduled_tasks_manage_the_selected_subscription(cx: &mut gpui::TestAppContex
     // All modes share one horizontal control. Arrow keys move focus; Space selects.
     cx.simulate_resize(gpui::size(px(1040.), px(960.)));
     cx.run_until_parked();
-    let scroll = rendered_bounds(cx, "scheduled-task-dialog-scroll");
-    cx.simulate_event(gpui::ScrollEvent {
-        position: scroll.center(),
-        delta: gpui::ScrollDelta::Pixels(gpui::point(px(0.), px(-240.))),
-        ..Default::default()
-    });
-    cx.run_until_parked();
     let first = rendered_bounds(cx, "task-schedule-type-0");
+    assert!(rendered_bounds(cx, "scheduled-task-dialog-scroll").contains(&first.center()));
     let last = rendered_bounds(cx, "task-schedule-type-3");
     assert_eq!(first.top(), last.top());
     click_debug_selector(cx, "task-schedule-type-0");
@@ -481,6 +494,7 @@ fn scheduled_tasks_manage_the_selected_subscription(cx: &mut gpui::TestAppContex
     cx.simulate_input("Daily research");
     click_debug_selector(cx, "scheduled-task-prompt");
     cx.simulate_input("Summarize today's changes.");
+    reveal_task_field(cx, "task-project");
     click_debug_selector(cx, "task-project");
     assert!(cx.debug_bounds("task-project-list").is_some());
     cx.simulate_keystrokes("tab");
@@ -498,13 +512,7 @@ fn scheduled_tasks_manage_the_selected_subscription(cx: &mut gpui::TestAppContex
         .is_some());
     assert!(cx.debug_bounds("task-project-option-/repo").is_none());
     super::keys::press(cx, "enter");
-    let scroll = rendered_bounds(cx, "scheduled-task-dialog-scroll");
-    cx.simulate_event(gpui::ScrollEvent {
-        position: scroll.center(),
-        delta: gpui::ScrollDelta::Pixels(gpui::point(px(0.), px(-1000.))),
-        ..Default::default()
-    });
-    cx.run_until_parked();
+    reveal_task_field(cx, "task-schedule-days-0");
     for day in [
         "task-schedule-days-0",
         "task-schedule-days-1",
@@ -514,6 +522,7 @@ fn scheduled_tasks_manage_the_selected_subscription(cx: &mut gpui::TestAppContex
     ] {
         click_debug_selector(cx, day);
     }
+    reveal_task_field(cx, "schedule-task-enabled");
     click_debug_selector(cx, "schedule-task-enabled");
     click_debug_selector(cx, "reactive-Create task");
     panel.read_with(cx, |p, _| {
@@ -528,16 +537,26 @@ fn scheduled_tasks_manage_the_selected_subscription(cx: &mut gpui::TestAppContex
     });
 }
 
+fn reveal_task_field(cx: &mut gpui::VisualTestContext, selector: &'static str) {
+    let scroll = rendered_bounds(cx, "scheduled-task-dialog-scroll");
+    let control = rendered_bounds(cx, selector);
+    if !scroll.contains(&control.center()) {
+        cx.simulate_event(gpui::ScrollEvent {
+            position: scroll.center(),
+            delta: gpui::ScrollDelta::Pixels(gpui::point(
+                px(0.),
+                scroll.center().y - control.center().y,
+            )),
+            ..Default::default()
+        });
+        cx.run_until_parked();
+    }
+}
+
 fn open_task_timing(cx: &mut gpui::VisualTestContext) {
     click_debug_selector(cx, "task-actions-task");
     click_debug_selector(cx, "reactive-Edit");
-    let scroll = rendered_bounds(cx, "scheduled-task-dialog-scroll");
-    cx.simulate_event(gpui::ScrollEvent {
-        position: scroll.center(),
-        delta: gpui::ScrollDelta::Pixels(gpui::point(px(0.), px(-1000.))),
-        ..Default::default()
-    });
-    cx.run_until_parked();
+    reveal_task_field(cx, "schedule-picker-toggle");
     click_debug_selector(cx, "schedule-picker-toggle");
     assert_rendered_bounds(cx, "schedule-datetime-popup");
 }
@@ -864,7 +883,7 @@ fn project_defaults_affect_only_new_threads_in_the_selected_folder(cx: &mut gpui
             .id;
         let environment = workspace.current_model.clone();
         workspace.open_settings(&OpenSettings, window, cx);
-        workspace.set_settings_section(super::super::SettingsSection::Threads, cx);
+        workspace.set_settings_section(super::super::SettingsSection::Projects, cx);
         workspace.select_settings_option(
             "settings-project-defaults-scope",
             "/test/one/api",
@@ -887,7 +906,7 @@ fn project_defaults_affect_only_new_threads_in_the_selected_folder(cx: &mut gpui
         workspace.select_settings_option("settings-worktree-submodules", "recursive", window, cx);
         workspace.new_thread_in_project("api".into(), "/test/one/api".into(), window, cx);
         let first = workspace.active_thread().unwrap();
-        assert_eq!(first.chat.read(cx).model_id, model);
+        assert_eq!(first.chat.read(cx).model_id, environment);
         assert_eq!(first.chat.read(cx).permission_mode, PermissionMode::Plan);
         assert_eq!(
             first.chat.read(cx).worktree_prefs.submodules,
@@ -3209,7 +3228,6 @@ fn new_thread_workspace_uses_scoped_defaults_and_preserves_draft_selection(
         assert_eq!(sibling.read(cx).run_choice, Checkout);
         ws.select_settings_option(scope, path, w, cx);
         ws.select_settings_option(id, "new_worktree", w, cx);
-        ws.set_settings_section(super::super::SettingsSection::Threads, cx);
         assert_eq!(sibling.read(cx).run_choice, NewWorktree);
         assert_eq!(draft.read(cx).run_choice, Checkout);
         let snapshot = ws.snapshot(cx);
@@ -3238,11 +3256,10 @@ fn new_thread_workspace_uses_scoped_defaults_and_preserves_draft_selection(
                 .choice,
             Checkout
         );
-        ws.reveal_settings_row("desktop-settings-row-new-thread-placement".into(), cx);
     });
     cx.run_until_parked();
-    click_debug_selector(cx, "settings-new-thread-placement-reset");
     workspace.update_in(cx, |ws, w, cx| {
+        ws.select_settings_option(id, "inherit", w, cx);
         assert_eq!(sibling.read(cx).run_choice, Checkout);
         assert!(ws
             .project_defaults
@@ -3296,76 +3313,6 @@ fn an_existing_environment_placement_survives_the_upgrade(cx: &mut gpui::TestApp
 }
 
 #[gpui::test]
-fn settings_model_search_saves_custom_ids_and_resets_only_the_chosen_scope(
-    cx: &mut gpui::TestAppContext,
-) {
-    use super::super::SETTINGS_MODEL_DROPDOWN_ID;
-    let (workspace, cx, _, _) = thread_menu_workspace(cx);
-    cx.simulate_resize(gpui::size(px(1040.), px(820.)));
-    workspace.update_in(cx, |ws, w, cx| {
-        ws.open_settings(&OpenSettings, w, cx);
-        ws.set_settings_section(super::super::SettingsSection::Projects, cx);
-        ws.select_settings_option("settings-project-defaults-scope", "", w, cx);
-        ws.select_settings_option(SETTINGS_MODEL_DROPDOWN_ID, "gpt-5.4", w, cx);
-        ws.select_settings_option("settings-project-defaults-scope", "/tmp/alpha", w, cx);
-        ws.project_defaults
-            .entry("/tmp/alpha".into())
-            .or_default()
-            .start_from_remote = Some(true);
-        ws.reveal_settings_row("desktop-settings-row-model".into(), cx);
-    });
-    cx.run_until_parked();
-    click_debug_selector(cx, "desktop-model");
-    cx.simulate_input("codex/my-team-model");
-    cx.run_until_parked();
-    assert_rendered_bounds(cx, "desktop-model-option-typed-model-id");
-    let trigger = rendered_bounds(cx, "desktop-model");
-    let list = rendered_bounds(cx, "desktop-model-list");
-    assert!(list.size.width >= px(354.) && list.right() <= trigger.right() + px(2.));
-    cx.simulate_keystrokes("enter");
-    cx.run_until_parked();
-    workspace.update_in(cx, |ws, w, cx| {
-        assert_eq!(ws.settings_open_dropdown(), None);
-        assert!(ws.settings_model_trigger.is_focused(w));
-        assert_eq!(ws.snapshot(cx).current_model.as_deref(), Some("gpt-5.4"));
-        assert_eq!(
-            ws.new_thread_defaults("/tmp/alpha").0,
-            "codex/my-team-model"
-        );
-        assert_eq!(ws.new_thread_defaults("/tmp/beta").0, "gpt-5.4");
-        ws.set_settings_section(super::super::SettingsSection::Threads, cx);
-        ws.select_settings_option("settings-project-defaults-scope", "", w, cx);
-        ws.reveal_settings_row("desktop-settings-row-model".into(), cx);
-    });
-    cx.run_until_parked();
-    click_debug_selector(cx, "desktop-model-source");
-    cx.run_until_parked();
-    cx.simulate_keystrokes("enter");
-    cx.run_until_parked();
-    workspace.read_with(cx, |ws, _| {
-        assert_eq!(ws.settings_project_scope, "/tmp/alpha")
-    });
-    click_debug_selector(cx, "desktop-model-reset");
-    workspace.update_in(cx, |ws, w, cx| {
-        assert_eq!(ws.new_thread_defaults("/tmp/alpha").0, "gpt-5.4");
-        assert_eq!(
-            ws.project_defaults["/tmp/alpha"].start_from_remote,
-            Some(true)
-        );
-        ws.select_settings_option("settings-project-defaults-scope", "", w, cx);
-    });
-    cx.run_until_parked();
-    click_debug_selector(cx, "desktop-model-reset");
-    workspace.update_in(cx, |ws, _, cx| {
-        assert!(ws.snapshot(cx).current_model.is_none());
-        assert_eq!(
-            ws.project_defaults["/tmp/alpha"].start_from_remote,
-            Some(true)
-        );
-    });
-}
-
-#[gpui::test]
 fn default_model_automatic_prefers_a_ready_runtime_and_restores_an_explicit_model(
     cx: &mut gpui::TestAppContext,
 ) {
@@ -3378,6 +3325,7 @@ fn default_model_automatic_prefers_a_ready_runtime_and_restores_an_explicit_mode
     let (fresh, cx) = launch(cx, &path);
     let mut legacy = fresh.update_in(cx, |ws, window, cx| {
         assert!(ws.snapshot(cx).current_model.is_none());
+        ws.thread_catalog = WriterCatalog::saved_model_metadata().into();
         ws.health_result = Some(vec![
             ProviderHealth::new(AgentProvider::Claude, Status::SignedOut),
             ProviderHealth::new(AgentProvider::Codex, Status::SignedIn),
@@ -3408,206 +3356,21 @@ fn default_model_automatic_prefers_a_ready_runtime_and_restores_an_explicit_mode
 }
 
 #[gpui::test]
-async fn model_picker_favorites_survive_restart_and_are_shared_with_the_composer(
-    cx: &mut gpui::TestAppContext,
-) {
-    use super::super::SETTINGS_MODEL_DROPDOWN_ID;
-    use super::launch::{init, launch, quit, saved};
-    init(cx);
-    let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("favorites.json");
-    let mut restart = cx.clone();
-    let (ws, cx) = launch(cx, &path);
-    ws.update_in(cx, |ws, w, cx| {
-        ws.thread_catalog = WriterCatalog::saved_model_metadata().into();
-        ws.open_settings(&OpenSettings, w, cx);
-        ws.set_settings_section(super::super::SettingsSection::Projects, cx);
-        ws.select_settings_option(SETTINGS_MODEL_DROPDOWN_ID, "gpt-5.4", w, cx);
-        ws.reveal_settings_row("desktop-settings-row-model".into(), cx);
+fn new_threads_use_the_last_model_to_start_a_turn(cx: &mut gpui::TestAppContext) {
+    let (workspace, cx, _, _) = thread_menu_workspace(cx);
+    let chat = workspace.read_with(cx, |ws, _| ws.active_thread().unwrap().chat.clone());
+    let original = workspace.read_with(cx, |ws, _| ws.current_model.clone());
+    workspace.update(cx, |ws, cx| ws.set_current_model("gpt-5.5", cx));
+    workspace.read_with(cx, |ws, _| assert_eq!(ws.current_model, original));
+    chat.update(cx, |_, cx| {
+        cx.emit(crate::views::chat::ChatViewEvent::TurnStarted { model_id: "gpt-5.5".into(), branch: None });
     });
     cx.run_until_parked();
-    click_debug_selector(cx, "desktop-model");
-    cx.run_until_parked();
-    cx.simulate_keystrokes("left");
-    ws.update_in(cx, |ws, w, _| assert!(ws.settings_model_rail.is_focused(w)));
-    cx.simulate_keystrokes("down right");
-    ws.update_in(cx, |ws, w, cx| {
-        assert!(ws.settings_model_query.focus_handle(cx).is_focused(w))
-    });
-    click_debug_selector(cx, "desktop-model-tab-favorites");
-    cx.run_until_parked();
-    assert_no_rendered_bounds(cx, "desktop-model-option-gpt-5.5");
-    // Installed providers can add other results for the same model name.
-    ws.update(cx, |ws, cx| {
-        ws.settings_models_load = None;
-        ws.settings_model_listings.clear();
-        cx.notify();
-    });
-    cx.simulate_input("gpt-5.5");
-    cx.run_until_parked();
-    assert_no_rendered_bounds(cx, "desktop-model-tab-codex");
-    // The accessory is independently operable from the matching option.
-    cx.simulate_keystrokes("down right space");
-    cx.run_until_parked();
-    ws.read_with(cx, |ws, _| {
-        assert_eq!(ws.favorite_models, ["codex/gpt-5.5".to_owned()].into());
-    });
-    click_debug_selector(cx, "desktop-model-star-gpt-5.5");
-    cx.run_until_parked();
-    ws.read_with(cx, |ws, _| assert!(ws.favorite_models.is_empty()));
-    click_debug_selector(cx, "desktop-model-star-gpt-5.5");
-    cx.run_until_parked();
-    ws.read_with(cx, |ws, _| {
-        assert!(ws.favorite_models.contains("codex/gpt-5.5"));
-        assert_eq!(
-            ws.settings_open_dropdown(),
-            Some(SETTINGS_MODEL_DROPDOWN_ID)
-        );
-        assert_eq!(ws.current_model, "gpt-5.4");
-    });
-    saved(&ws, cx).await;
-    quit(&ws, cx);
-    let (ws, cx) = launch(&mut restart, &path);
-    ws.update_in(cx, |ws, w, cx| {
-        ws.new_thread_in_project("Fixture".into(), "/tmp/favorites-project".into(), w, cx);
-        ws.active_thread().unwrap().chat.update(cx, |chat, cx| {
-            chat.replace_model_catalog(WriterCatalog::saved_model_metadata().into(), cx);
-        });
-    });
-    cx.run_until_parked();
-    click_debug_selector(cx, "desktop-model-status");
-    cx.run_until_parked();
-    assert_no_rendered_bounds(cx, "desktop-model-picker-star-gpt-5.4");
-    click_debug_selector(cx, "desktop-model-picker-star-gpt-5.5");
-    cx.run_until_parked();
-    assert_rendered_bounds(cx, "desktop-model-picker-empty");
-    ws.update_in(cx, |ws, _, cx| {
-        assert!(ws.favorite_models.is_empty());
-        let chat = ws.active_thread().unwrap().chat.read(cx);
-        assert!(chat.model_picker_open);
-        assert_eq!(chat.model_id, "gpt-5.4");
-    });
-    saved(&ws, cx).await;
-    assert!(!std::fs::read_to_string(path)
-        .unwrap()
-        .contains("\"favorite_models\""));
-}
-
-#[gpui::test]
-async fn model_options_stay_with_project_fallback_and_restored_thread(
-    cx: &mut gpui::TestAppContext,
-) {
-    use super::super::SETTINGS_MODEL_DROPDOWN_ID;
-    use super::launch::{init, launch, quit, saved};
-    use bruhs_models::delivery::generation::OptionKind::{ContextWindow, Effort};
-    init(cx);
-    let mut relaunch = cx.clone();
-    let dir = tempfile::tempdir().unwrap();
-    let state = dir.path().join("options.json");
-    let (ws, cx) = launch(cx, &state);
-    ws.update_in(cx, |ws, w, cx| {
-        ws.thread_catalog = WriterCatalog::saved_model_metadata().into();
-        ws.open_settings(&OpenSettings, w, cx);
-        ws.set_settings_section(super::super::SettingsSection::Projects, cx);
-        ws.select_settings_option("settings-project-defaults-scope", "", w, cx);
-        ws.select_settings_option(SETTINGS_MODEL_DROPDOWN_ID, "gpt-5.4", w, cx);
-        ws.select_settings_option("settings-thread-model-options", "effort=medium", w, cx);
-        ws.select_settings_option(
-            "settings-project-defaults-scope",
-            "/tmp/options-test",
-            w,
-            cx,
-        );
-        ws.reveal_settings_row("desktop-settings-row-model".into(), cx);
-    });
-    cx.run_until_parked();
-    click_debug_selector(cx, "settings-thread-model-options");
-    cx.run_until_parked();
-    assert_no_rendered_bounds(cx, "settings-thread-model-options-option-effort=max");
-    click_debug_selector(cx, "settings-thread-model-options-option-effort=xhigh");
-    cx.run_until_parked();
-    ws.update_in(cx, |ws, w, cx| {
-        let project = "/tmp/options-test";
-        assert_eq!(
-            ws.project_defaults[project].model.as_deref(),
-            Some("gpt-5.4")
-        );
-        assert_eq!(
-            ws.project_defaults[project]
-                .model_options
-                .configured(Effort),
-            Some("xhigh")
-        );
-        assert_eq!(ws.default_options.configured(Effort), Some("medium"));
-        ws.new_thread_in_project("Options".into(), project.into(), w, cx);
-        assert_eq!(
-            ws.active_thread()
-                .unwrap()
-                .chat
-                .read(cx)
-                .model_options
-                .configured(Effort),
-            Some("xhigh")
-        );
-        ws.open_settings(&OpenSettings, w, cx);
-        ws.set_settings_section(super::super::SettingsSection::Threads, cx);
-        ws.select_settings_option("settings-project-defaults-scope", "", w, cx);
-        ws.select_settings_option("settings-fallback-model", "claude-sonnet-4-6", w, cx);
-        ws.select_settings_option(
-            "settings-fallback-model-options",
-            "context_window=1m",
-            w,
-            cx,
-        );
-        ws.select_settings_option("settings-fallback-model-options", "effort=high", w, cx);
-        ws.provider_resets.insert(
-            "codex".into(),
-            bruhs_models::EpochMs::now().as_millis() + 60_000,
-        );
-        ws.new_thread_in_project("Fallback".into(), project.into(), w, cx);
-        let chat = ws.active_thread().unwrap().chat.read(cx);
-        assert_eq!(chat.model_id, "claude-sonnet-4-6");
-        assert_eq!(chat.model_options.configured(Effort), Some("high"));
-        assert_eq!(chat.model_options.configured(ContextWindow), Some("1m"));
-    });
-    let fallback_thread = ws.read_with(cx, |ws, _| ws.active_thread_id.clone().unwrap());
-    saved(&ws, cx).await;
-    quit(&ws, cx);
-    let (ws, cx) = launch(&mut relaunch, &state);
-    ws.update_in(cx, |ws, w, cx| {
-        ws.thread_catalog = WriterCatalog::saved_model_metadata().into();
-        ws.select_thread_by_id(&fallback_thread, cx);
-        assert!(ws
-            .threads
-            .iter()
-            .any(|t| t.chat.read(cx).model_options.configured(Effort) == Some("xhigh")));
-        let chat = ws.active_thread().unwrap().chat.read(cx);
-        assert_eq!(chat.model_options.configured(ContextWindow), Some("1m"));
-        ws.open_settings(&OpenSettings, w, cx);
-        ws.set_settings_section(super::super::SettingsSection::Projects, cx);
-        ws.select_settings_option(
-            "settings-project-defaults-scope",
-            "/tmp/options-test",
-            w,
-            cx,
-        );
-        ws.select_settings_option(SETTINGS_MODEL_DROPDOWN_ID, "inherit", w, cx);
-        assert_eq!(
-            ws.thread_options_for("/tmp/options-test", "gpt-5.4")
-                .configured(Effort),
-            Some("medium")
-        );
-        ws.select_settings_option("settings-fallback-model", "gpt-5.5", w, cx);
-        assert!(ws.fallback_options.is_empty());
-        assert_eq!(
-            ws.active_thread()
-                .unwrap()
-                .chat
-                .read(cx)
-                .model_options
-                .configured(ContextWindow),
-            Some("1m")
-        );
+    workspace.update_in(cx, |ws, window, cx| {
+        assert_eq!(ws.snapshot(cx).current_model.as_deref(), Some("gpt-5.5"));
+        ws.project_defaults.entry("/tmp/project".into()).or_default().model = Some("sonnet".into());
+        ws.new_thread_in_project("Project".into(), "/tmp/project".into(), window, cx);
+        assert_eq!(ws.active_thread().unwrap().chat.read(cx).model_id, "gpt-5.5");
     });
 }
 
@@ -3618,7 +3381,6 @@ fn new_project_settings_search_opens_projects(cx: &mut gpui::TestAppContext) {
     let (workspace, cx, _, _) = thread_menu_workspace(cx);
     workspace.update_in(cx, |ws, w, cx| {
         ws.open_settings(&OpenSettings, w, cx);
-        ws.set_settings_section(SettingsSection::Threads, cx);
         ws.settings_search.update(cx, |field, cx| {
             field.set_value("Clone into host folders", w, cx)
         });

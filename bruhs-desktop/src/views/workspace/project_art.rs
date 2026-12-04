@@ -254,6 +254,7 @@ impl Workspace {
             div()
                 .flex()
                 .items_center()
+                .justify_end()
                 .flex_wrap()
                 .gap_2()
                 .child(self.project_icon(scope, 24., cx))
@@ -357,16 +358,15 @@ impl Workspace {
                     },
                 ));
         }
-        self.settings_row(
-            "settings-project-icon",
-            "Project icon",
-            "Identify this checkout in the project picker and sidebar.",
-            settings_ui::control_column(
-                controls
-                    .when_some(self.action_editor.art_error.clone(), |el, e| el.child(e))
-                    .into_any_element(),
-            ),
-        )
+        let controls = controls
+            .when_some(self.action_editor.art_error.clone(), |el, e| el.child(e))
+            .into_any_element();
+        let controls = if self.action_editor.art_open {
+            settings_ui::control_column(controls)
+        } else {
+            controls
+        };
+        self.settings_row("settings-project-icon", "Project icon", "", controls)
     }
 }
 

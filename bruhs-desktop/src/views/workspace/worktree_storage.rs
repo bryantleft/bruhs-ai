@@ -41,109 +41,138 @@ impl CleanupTarget {
 
 impl Workspace {
     pub(super) fn worktree_location_row(&self, cx: &Context<'_, Self>) -> AnyElement {
-        let apply = web_button(
-            "settings-apply-worktree-location",
-            WebButtonVariant::Outline,
-            WebButtonSize::Small,
+        let browse = web_button(
+            "settings-browse-worktree-location",
+            WebButtonVariant::Ghost,
+            WebButtonSize::IconSmall,
             ButtonState::disabled_if(self.location_busy),
         )
-        .aria_label("Apply worktree location")
-        .child("Apply");
-        let reset = web_button(
-            "settings-reset-worktree-location",
-            WebButtonVariant::Outline,
-            WebButtonSize::Small,
-            ButtonState::disabled_if(self.location_busy),
-        )
-        .aria_label("Reset worktree location")
-        .child("Reset");
+        .aria_label("Choose worktree folder")
+        .tooltip(|window, cx| {
+            bruhs_ui::tooltip::Tooltip::new("Choose worktree folder").build(window, cx)
+        })
+        .child(
+            svg()
+                .path(bruhs_ui::icons::FOLDER)
+                .size(px(14.))
+                .text_color(theme::rambutan_400()),
+        );
+        let status = match &self.location_status {
+            Some(Err(error)) => error.as_str(),
+            _ => "",
+        };
+        let location_input = self.location_input.clone();
         self.settings_row(
             "settings-worktree-location",
-            "Worktree location",
-            self.location_status
-                .clone()
-                .unwrap_or_else(|| "Parent folder for new bruhs-worktrees checkouts.".to_owned()),
-            settings_ui::control_column(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap_2()
-                    .child(Input::new(&self.location_input).aria_label("Worktree location"))
-                    .child(
-                        div()
-                            .flex()
-                            .gap_2()
-                            .child(on_press_view(apply, cx, |this, _, cx| {
-                                let value = this.location_input.read(cx).value().to_string();
-                                this.save_worktree_location(value, cx);
-                            }))
-                            .child(on_press_view(reset, cx, |this, window, cx| {
-                                this.location_input
-                                    .update(cx, |input, cx| input.set_value("", window, cx));
-                                this.save_worktree_location(String::new(), cx);
-                            })),
-                    )
-                    .into_any_element(),
-            ),
+            "Worktree folder",
+            status,
+            div()
+                .w(px(400.))
+                .max_w_full()
+                .flex()
+                .items_center()
+                .pr_0p5()
+                .rounded(px(settings_page_ui::SETTINGS_CONTROL_RADIUS_PX))
+                .bg(theme::control_surface())
+                .border_1()
+                .border_color(theme::ring_card())
+                .child(
+                    div()
+                        .id("worktree-location-field")
+                        .min_w_0()
+                        .flex_1()
+                        .when(!location_input.read(cx).is_empty(), |field| {
+                            field.tooltip(move |window, cx| {
+                                let value = location_input.read(cx).value();
+                                bruhs_ui::tooltip::Tooltip::new(value).build(window, cx)
+                            })
+                        })
+                        .child(
+                            Input::new(&self.location_input)
+                                .aria_label("Worktree folder")
+                                .appearance(false)
+                                .readonly(true),
+                        ),
+                )
+                .child(on_press_view(browse.flex_none(), cx, |this, _, cx| {
+                    this.choose_worktree_location(cx);
+                }))
+                .into_any_element(),
         )
     }
+
+    fn choose_worktree_location(&mut self, cx: &mut Context<'_, Self>) {
+        if self.location_busy {
+            return;
+        }
+        self.location_busy = true;
+        let picker = cx.prompt_for_paths(gpui::PathPromptOptions {
+            files: false,
+            directories: true,
+            multiple: false,
+            prompt: Some("Choose where to store worktrees".into()),
+        });
+        cx.spawn(async move |this, cx| {
+            let picked = picker
+                .await
+                .map_err(|_| ())
+                .and_then(|result| result.map_err(|_| ()))
+                .map(|paths| paths.and_then(|paths| paths.into_iter().next()));
+            let _ = this.update(cx, |this, cx| match picked {
+                Ok(Some(path)) => {
+                    let request =
+                        cx.background_spawn(async move { locations::choose_folder(&path) });
+                    this.show_worktree_location_result(request, cx);
+                }
+                Ok(None) => {
+                    this.location_busy = false;
+                    cx.notify();
+                }
+                Err(()) => {
+                    this.location_busy = false;
+                    this.location_status = Some(Err("Could not open the folder picker.".into()));
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
     pub(super) fn read_worktree_location(&mut self, cx: &mut Context<'_, Self>) {
         if self.location_busy {
             return;
         }
         self.location_busy = true;
         let request = cx.background_spawn(async { locations::active() });
-        cx.spawn(async move |this, cx| {
-            let result = request.await;
-            let _ = this.update(cx, |this, cx| {
-                this.location_busy = false;
-                this.location_status = Some(match result {
-                    Ok(path) => format!("New worktrees are stored in {}.", path.display()),
-                    Err(error) => error.to_string(),
-                });
-                cx.notify();
-            });
-        })
-        .detach();
+        self.show_worktree_location_result(request, cx);
     }
-    fn save_worktree_location(&mut self, value: String, cx: &mut Context<'_, Self>) {
-        if self.location_busy {
-            return;
-        }
-        self.location_busy = true;
-        let request = cx.background_spawn(async move {
-            let value = value.trim();
-            if value.is_empty() {
-                return locations::choose(None);
-            }
-            let path = if let Some(rest) = value.strip_prefix("~/") {
-                directories::BaseDirs::new()
-                    .ok_or_else(|| std::io::Error::other("Home folder unavailable."))?
-                    .home_dir()
-                    .join(rest)
-            } else {
-                std::path::PathBuf::from(value)
-            };
-            if !path.is_absolute() {
-                return Err(std::io::Error::other(
-                    "Enter an absolute folder path or start with ~/.",
-                ));
-            }
-            locations::choose(Some(&path))
-        });
+
+    fn show_worktree_location_result(
+        &mut self,
+        request: Task<std::io::Result<PathBuf>>,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let window = self.workflow_window;
         cx.spawn(async move |this, cx| {
             let result = request.await;
-            let _ = this.update(cx, |this, cx| {
-                this.location_busy = false;
-                this.location_status = Some(match result {
-                    Ok(path) => format!("New worktrees are stored in {}.", path.display()),
-                    Err(error) => format!("Could not apply worktree location. {error}"),
-                });
-                cx.notify();
+            let _ = window.update(cx, |_, window, cx| {
+                this.update(cx, |this, cx| {
+                    this.location_busy = false;
+                    if let Ok(path) = &result {
+                        let value = path.to_string_lossy();
+                        if this.location_input.read(cx).text() != value {
+                            this.location_input.update(cx, |input, cx| {
+                                input.set_value(value.into_owned(), window, cx);
+                            });
+                        }
+                    }
+                    this.location_status = Some(result.map_err(|error| error.to_string()));
+                    cx.notify();
+                })
             });
         })
         .detach();
-        cx.notify();
     }
 }
 impl Workspace {
@@ -234,7 +263,7 @@ impl Workspace {
             .flex()
             .flex_col()
             .gap_4()
-            .child(self.settings_card("Settings scope", "", vec![self.defaults_scope_row(cx)]))
+            .child(self.settings_card("", "", vec![self.defaults_scope_row(cx)]))
             .child(self.settings_card("Creation", "", creation))
             .child(self.settings_card("Branches", "", self.branch_naming_rows(cx)))
             .child(self.settings_card("Cleanup", "", self.worktree_cleanup_rows(cx)))

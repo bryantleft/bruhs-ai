@@ -2,24 +2,23 @@
 
 use super::*;
 use crate::views::theme_regions::ThemeRegion as _;
-use bruhs_ui::input::{Input, Textarea};
+use bruhs_ui::dropdown::Dropdown;
+use bruhs_ui::input::Input;
 use bruhs_ui::press::on_press_view;
 use bruhs_ui::zoom::px;
 
 pub(super) const SETTINGS_CARD_RADIUS_PX: f32 = 14.;
 
 impl SettingsSection {
-    pub(super) const ALL: [SettingsSection; 24] = [
+    pub(super) const ALL: [SettingsSection; 23] = [
         Self::Notifications,
         Self::Appearance,
         Self::Keyboard,
         Self::Voice,
         Self::Updates,
-        Self::Threads,
         Self::Browser,
         Self::Devices,
         Self::ScheduledTasks,
-        Self::Archived,
         Self::Projects,
         Self::SourceControl,
         Self::Worktrees,
@@ -34,6 +33,7 @@ impl SettingsSection {
         Self::Diagnostics,
         Self::Labs,
         Self::About,
+        Self::Archived,
     ];
 
     fn group_heading(self) -> Option<&'static str> {
@@ -73,7 +73,6 @@ impl SettingsSection {
             Self::Maintenance => "maintenance",
             Self::Worktrees => "worktrees",
             Self::Voice => "voice",
-            Self::Threads => "threads",
             Self::Browser => "browser",
             Self::ScheduledTasks => "scheduled-tasks",
             Self::Environments => "connections",
@@ -103,7 +102,7 @@ impl SettingsSection {
     /// users · book-open · keyboard · help-circle.
     pub(super) fn icon_path(self) -> &'static str {
         match self {
-            Self::Vault => "icons/shield.svg",
+            Self::Vault => bruhs_ui::icons::LOCK_KEYHOLE,
             Self::Apps => assets::TOOL_GLOBE_ICON_PATH,
             Self::Backup => assets::ARCHIVE_ICON_PATH,
             Self::Notifications => bruhs_ui::icons::BELL,
@@ -113,15 +112,14 @@ impl SettingsSection {
             Self::SourceControl => assets::GIT_BRANCH_ICON_PATH,
             Self::Diagnostics => assets::ACTIVITY_ICON_PATH,
             Self::Maintenance => assets::WRENCH_ICON_PATH,
-            Self::Worktrees => assets::GIT_BRANCH_ICON_PATH,
+            Self::Worktrees => bruhs_ui::icons::FOLDER_TREE,
             Self::Voice => assets::MIC_ICON_PATH,
-            Self::Threads => assets::BOT_ICON_PATH,
             Self::Browser => assets::TOOL_GLOBE_ICON_PATH,
             Self::ScheduledTasks => assets::CLOCK_ICON_PATH,
-            Self::Environments => assets::TOOL_TERMINAL_ICON_PATH,
+            Self::Environments => bruhs_ui::icons::SERVER,
             Self::Devices => assets::SMARTPHONE_ICON_PATH,
             Self::Labs => assets::BRAIN_ICON_PATH,
-            Self::Access => "icons/shield.svg",
+            Self::Access => bruhs_ui::icons::SHIELD_CHECK,
             Self::Archived => assets::INBOX_ICON_PATH,
             Self::Calendar => assets::CALENDAR_ICON_PATH,
             Self::Meetings => assets::MIC_ICON_PATH,
@@ -144,14 +142,13 @@ impl SettingsSection {
             Self::Maintenance => "Maintenance",
             Self::Worktrees => "Worktrees",
             Self::Voice => "Voice",
-            Self::Threads => "Threads",
             Self::Browser => "Browser",
             Self::ScheduledTasks => "Scheduled tasks",
             Self::Environments => "Environments",
             Self::Devices => "Devices",
             Self::Labs => "Labs",
             Self::Access => "Sharing & access",
-            Self::Archived => bruhs_models::logic::sidebar::ARCHIVED_THREADS_TITLE,
+            Self::Archived => "Archive",
             Self::Calendar => "Calendar",
             Self::Meetings => "Meetings",
             Self::Keyboard => "Keyboard Shortcuts",
@@ -183,7 +180,6 @@ impl SettingsSection {
             Self::Maintenance => "desktop-settings-nav-maintenance",
             Self::Worktrees => "desktop-settings-nav-worktrees",
             Self::Voice => "desktop-settings-nav-voice",
-            Self::Threads => "desktop-settings-nav-threads",
             Self::Browser => "desktop-settings-nav-browser",
             Self::ScheduledTasks => "desktop-settings-nav-scheduled-tasks",
             Self::Environments => "desktop-settings-nav-environments",
@@ -219,12 +215,6 @@ pub(super) const SETTINGS_ROW_CONTROL_WIDTH_PX: f32 = 240.0;
 pub(super) const SETTINGS_ROW_TITLE_TEXT_SIZE_PX: f32 = 14.0;
 pub(super) const SETTINGS_MODEL_DROPDOWN_ID: &str = "desktop-model";
 pub(super) const SETTINGS_ACCESS_MODE_DROPDOWN_ID: &str = "desktop-access-mode";
-pub(super) const SETTINGS_THREAD_ACCESS_DROPDOWN_ID: &str = "desktop-thread-access";
-pub(super) const SETTINGS_THREAD_HOPS_DROPDOWN_ID: &str = "desktop-thread-hops";
-pub(super) const SETTINGS_TITLE_PROJECT_DROPDOWN_ID: &str = "desktop-title-project";
-/// [`bruhs_models::thread_link::HOP_CHOICES`] as dropdown values.
-const THREAD_HOP_OPTIONS: [&str; 4] = ["2", "4", "6", "10"];
-
 pub(super) fn settings_cards_width(viewport_width: f32) -> f32 {
     let available = (viewport_width - 2.0 * settings_inset(viewport_width)).min(1280.0)
         - settings_nav_width(viewport_width)
@@ -563,12 +553,11 @@ impl Workspace {
         self.diagnostics.poll = None;
         let local_project_settings =
             section == SettingsSection::Projects && !self.linked_projects.viewing_inventory();
-        if local_project_settings
-            || matches!(section, SettingsSection::Threads | SettingsSection::Voice)
-        {
+        if local_project_settings || section == SettingsSection::Voice {
             self.refresh_thread_models(cx);
         }
         if section == SettingsSection::Updates {
+            self.refresh_thread_models(cx);
             self.refresh_linked_projects(false, cx);
             self.check_provider_health(cx);
             self.load_generators(cx);
@@ -580,12 +569,7 @@ impl Workspace {
         if section == SettingsSection::Worktrees {
             self.read_worktree_location(cx);
         }
-        if local_project_settings
-            || matches!(
-                section,
-                SettingsSection::Worktrees | SettingsSection::Threads
-            )
-        {
+        if local_project_settings || section == SettingsSection::Worktrees {
             self.watch_checkout_defaults(cx);
         } else {
             self.checkout_defaults_watch = None;
@@ -706,19 +690,12 @@ impl Workspace {
                 self.commit_branch_fields(window, cx);
                 self.retention_editor = None;
                 self.settings_project_scope = value.to_owned();
-                if matches!(
-                    self.settings_section,
-                    SettingsSection::Projects | SettingsSection::Threads
-                ) {
+                if self.settings_section == SettingsSection::Projects {
                     self.refresh_thread_models(cx);
                 }
-                self.settings_models_load = None;
-                self.settings_model_listings.clear();
                 if matches!(
                     self.settings_section,
-                    SettingsSection::Worktrees
-                        | SettingsSection::Projects
-                        | SettingsSection::Threads
+                    SettingsSection::Worktrees | SettingsSection::Projects
                 ) {
                     self.watch_checkout_defaults(cx);
                 }
@@ -742,7 +719,6 @@ impl Workspace {
                 self.action_editor.open = false;
                 self.action_editor.art_open = false;
                 self.action_editor.art_error = None;
-                self.snooze_editor.open = false;
             }
             SETTINGS_ACCESS_MODE_DROPDOWN_ID => {
                 if let Ok(mode) = value.parse() {
@@ -818,7 +794,6 @@ impl Workspace {
             "settings-quota-snooze" | "settings-quota-resume" => {
                 self.choose_quota_preference(id, value, cx)
             }
-            "settings-snooze-day" => self.choose_snooze_day(value, window, cx),
             "settings-word-wrap" => {
                 let wrap = match value {
                     "default" => None,
@@ -918,25 +893,6 @@ impl Workspace {
             "settings-new-thread-placement" => {
                 self.choose_default_placement(value, cx);
             }
-            SETTINGS_THREAD_ACCESS_DROPDOWN_ID => {
-                self.thread_access = ThreadAccess::parse(value);
-                self.stamp_run_prefs_on_threads(cx);
-                self.persist_and_notify(cx);
-            }
-            SETTINGS_THREAD_HOPS_DROPDOWN_ID => {
-                self.thread_hops = bruhs_models::thread_link::parse_hops(value);
-                self.persist_and_notify(cx);
-            }
-            SETTINGS_TITLE_PROJECT_DROPDOWN_ID => {
-                self.title_project = value.to_string();
-                let text = self
-                    .title_instructions_by_project
-                    .get(value)
-                    .cloned()
-                    .unwrap_or_default();
-                self.title_project_instructions_input
-                    .update(cx, |field, cx| field.set_value(text, window, cx));
-            }
             _ => {
                 self.select_role_setting(id, value, window, cx);
             }
@@ -977,6 +933,18 @@ impl Workspace {
         choices: &[(&'static str, &'static str)],
         cx: &Context<'_, Self>,
     ) -> AnyElement {
+        self.settings_choice_dropdown(id, label, current, choices, cx)
+            .into_any_element()
+    }
+
+    pub(super) fn settings_choice_dropdown(
+        &self,
+        id: impl Into<SharedString>,
+        label: &'static str,
+        current: &str,
+        choices: &[(&'static str, &'static str)],
+        cx: &Context<'_, Self>,
+    ) -> Dropdown {
         let id = id.into();
         let options = choices
             .iter()
@@ -988,7 +956,7 @@ impl Workspace {
             .collect();
         let (toggle, select) = self.settings_dropdown_handlers(id.clone(), cx);
         let listbox = self.settings_listbox(id.as_ref());
-        dropdown(
+        Dropdown::new(
             id,
             self.ui_language().text(label),
             current,
@@ -998,63 +966,6 @@ impl Workspace {
                 options,
             }],
             listbox,
-            toggle,
-            select,
-        )
-    }
-
-    fn render_thread_access_control(&self, cx: &Context<'_, Self>) -> AnyElement {
-        let groups = vec![DropdownGroup {
-            label: None,
-            mark: None,
-            options: ["message", "read", "off"]
-                .into_iter()
-                .zip(["Read and message", "Read only", "Off"])
-                .map(|(value, label)| DropdownOption {
-                    value: value.into(),
-                    label: label.to_string(),
-                    description: None,
-                })
-                .collect(),
-        }];
-        let (toggle, select) =
-            self.settings_dropdown_handlers(SETTINGS_THREAD_ACCESS_DROPDOWN_ID, cx);
-        dropdown(
-            SETTINGS_THREAD_ACCESS_DROPDOWN_ID,
-            "Messages between threads",
-            self.thread_access.as_str(),
-            groups,
-            self.settings_listbox(SETTINGS_THREAD_ACCESS_DROPDOWN_ID),
-            toggle,
-            select,
-        )
-    }
-
-    fn render_thread_hops_control(&self, cx: &Context<'_, Self>) -> AnyElement {
-        let groups = vec![DropdownGroup {
-            label: None,
-            mark: None,
-            options: THREAD_HOP_OPTIONS
-                .into_iter()
-                .map(|value| DropdownOption {
-                    value: value.into(),
-                    label: format!("{value} messages"),
-                    description: None,
-                })
-                .collect(),
-        }];
-        let selected = THREAD_HOP_OPTIONS
-            .into_iter()
-            .find(|value| bruhs_models::thread_link::parse_hops(value) == self.thread_hops)
-            .unwrap_or("6");
-        let (toggle, select) =
-            self.settings_dropdown_handlers(SETTINGS_THREAD_HOPS_DROPDOWN_ID, cx);
-        dropdown(
-            SETTINGS_THREAD_HOPS_DROPDOWN_ID,
-            "Agent message limit",
-            selected,
-            groups,
-            self.settings_listbox(SETTINGS_THREAD_HOPS_DROPDOWN_ID),
             toggle,
             select,
         )
@@ -1115,8 +1026,8 @@ impl Workspace {
 
     pub(super) fn settings_row_with_label_action(
         &self,
-        selector: &'static str,
-        title: &'static str,
+        selector: impl Into<SharedString>,
+        title: impl Into<SharedString>,
         description: SharedString,
         action: AnyElement,
         control: AnyElement,
@@ -1340,6 +1251,19 @@ impl Workspace {
                         }
                     }
                 }
+                if section == SettingsSection::Worktrees {
+                    for hit in &mut entries {
+                        match hit.selector.as_deref() {
+                            Some("worktree-naming-mode") => {
+                                hit.keywords = "git worktree branch naming".into();
+                            }
+                            Some("settings-worktree-location") => {
+                                hit.keywords = "worktree location storage path".into();
+                            }
+                            _ => {}
+                        }
+                    }
+                }
                 if section == SettingsSection::Maintenance {
                     if let Some(hit) = entries.iter_mut().find(|hit| {
                         hit.selector.as_deref() == Some("desktop-settings-row-continue-threads")
@@ -1479,6 +1403,13 @@ impl Workspace {
             "desktop-settings-row-pr-templates" | "settings-row-writer-model" => {
                 self.settings_advanced.insert("source-writer-advanced");
             }
+            "settings-access-phone-network"
+            | "settings-access-hold-webhooks"
+            | "settings-access-preview-tunnel"
+            | "settings-access-managed-relay"
+            | "settings-access-tailscale" => {
+                self.settings_advanced.insert("access-advanced");
+            }
             "desktop-settings-row-worktree-submodules" => {
                 self.settings_advanced.insert("worktree-creation-advanced");
             }
@@ -1494,6 +1425,12 @@ impl Workspace {
     pub(super) fn reveal_settings_row(&mut self, selector: SharedString, cx: &Context<'_, Self>) {
         if let Some(id) = selector.strip_prefix("settings-health-") {
             self.selected_provider_id = id.to_owned();
+        }
+        if self.settings_section == SettingsSection::Projects
+            && (selector.starts_with("settings-group-name-")
+                || selector.starts_with("linked-checkout-"))
+        {
+            self.settings_advanced.insert("project-checkout-groups");
         }
         self.settings_search_anchor = Some(SettingsReveal {
             selector,
@@ -2115,24 +2052,21 @@ impl Workspace {
                     .as_ref()
                     .is_ok_and(|prefs| prefs.enabled(*provider))
         }) {
-            let options = self
+            let options: Vec<_> = self
                 .thread_catalog
                 .models
                 .iter()
                 .filter(|model| model.provider == provider)
                 .map(|model| (model.id.as_str(), model.label.as_str()))
-                .chain(
-                    MODEL_CATALOG
-                        .iter()
-                        .filter(|model| model.provider == provider)
-                        .map(|model| (model.id, model.label)),
-                )
                 .map(|(id, label)| DropdownOption {
                     value: id.to_owned().into(),
                     label: label.to_owned(),
                     description: Some(id.to_owned()),
                 })
                 .collect();
+            if options.is_empty() {
+                continue;
+            }
             groups.push(DropdownGroup {
                 label: Some(provider_label(provider).into()),
                 mark: Some(provider_mark(provider, cx)),
@@ -2140,178 +2074,6 @@ impl Workspace {
             });
         }
         groups
-    }
-
-    fn inherited_group(label: String) -> DropdownGroup {
-        DropdownGroup {
-            label: None,
-            mark: None,
-            options: vec![DropdownOption {
-                value: "inherit".into(),
-                label: format!("Use environment default ({label})"),
-                description: None,
-            }],
-        }
-    }
-
-    fn render_settings_threads(&self, cx: &Context<'_, Self>) -> AnyElement {
-        let scoped = !self.settings_project_scope.is_empty();
-        let project = self.project_defaults.get(&self.settings_project_scope);
-        let mut mode_groups = vec![DropdownGroup {
-            label: None,
-            mark: None,
-            options: PermissionMode::all()
-                .iter()
-                .map(|mode| DropdownOption {
-                    value: mode.as_str().into(),
-                    label: mode.label().to_string(),
-                    description: Some(mode.description(None).to_string()),
-                })
-                .collect(),
-        }];
-        if scoped {
-            mode_groups.insert(
-                0,
-                Self::inherited_group(self.permission_mode.label().to_owned()),
-            );
-        }
-        let (mode_toggle, mode_select) =
-            self.settings_dropdown_handlers(SETTINGS_ACCESS_MODE_DROPDOWN_ID, cx);
-        let mode_control = dropdown(
-            SETTINGS_ACCESS_MODE_DROPDOWN_ID,
-            "Access mode",
-            if scoped {
-                project
-                    .and_then(|p| p.permissions)
-                    .map_or("inherit", |m| m.as_str())
-            } else {
-                self.permission_mode.as_str()
-            },
-            mode_groups,
-            self.settings_listbox(SETTINGS_ACCESS_MODE_DROPDOWN_ID),
-            mode_toggle,
-            mode_select,
-        );
-
-        let mut defaults = vec![self.defaults_scope_row(cx), self.new_thread_model_row(cx)];
-        if !scoped {
-            defaults.push(self.fallback_row(cx));
-        }
-        defaults.extend([
-            self.new_thread_placement_row(cx),
-            self.response_stream_row(cx),
-            self.settings_row(
-                "desktop-settings-row-access-mode",
-                "Access mode",
-                "Default file and command permissions.",
-                settings_ui::control_column(mode_control),
-            ),
-        ]);
-        let messages = vec![
-            self.settings_row(
-                "desktop-settings-row-thread-access",
-                "Messages between threads",
-                "Let agents list, read, or message other threads.",
-                settings_ui::control_column(self.render_thread_access_control(cx)),
-            ),
-            self.settings_row(
-                "desktop-settings-row-thread-hops",
-                "Agent message limit",
-                "Max consecutive agent-to-agent messages.",
-                settings_ui::control_column(self.render_thread_hops_control(cx)),
-            ),
-        ];
-        let titles = vec![
-            self.text_generation_model_row(cx),
-            self.settings_row(
-                "desktop-settings-row-title-instructions",
-                "Thread title instructions",
-                "Style rules for new and regenerated titles.",
-                settings_ui::control_column(
-                    div()
-                        .w_full()
-                        .h(px(96.0))
-                        .child(
-                            Textarea::new(&self.title_instructions_input)
-                                .aria_label("Thread title instructions")
-                                .h_full(),
-                        )
-                        .into_any_element(),
-                ),
-            ),
-            self.settings_row(
-                "desktop-settings-row-project-title",
-                "Project title instructions",
-                "Extra rules for one project.",
-                settings_ui::control_column(
-                    div()
-                        .w_full()
-                        .flex()
-                        .flex_col()
-                        .gap_2()
-                        .child(self.render_title_project_control(cx))
-                        // Web shows the field once a project is chosen.
-                        .when(!self.title_project.is_empty(), |el| {
-                            el.child(
-                                div().h(px(80.0)).child(
-                                    Textarea::new(&self.title_project_instructions_input)
-                                        .aria_label("Project thread title instructions")
-                                        .h_full(),
-                                ),
-                            )
-                        })
-                        .into_any_element(),
-                ),
-            ),
-        ];
-        div()
-            .flex()
-            .flex_col()
-            .gap(px(24.0))
-            .child(self.settings_card("Thread defaults", "", defaults))
-            .child(self.settings_card("Thread lifecycle", "", self.render_settlement_rows(cx)))
-            .child(self.render_snooze_settings(cx))
-            .child(self.render_quota_settings(cx))
-            .child(self.settings_card("Messages between threads", "", messages))
-            .child(self.settings_card("Roles", "", self.render_role_settings_rows(cx)))
-            .child(self.settings_card("Task models", "", self.render_task_model_rows(cx)))
-            .child(self.settings_card("Thread titles", "", titles))
-            .into_any_element()
-    }
-
-    /// Web: a list of the projects threads are in, "Choose a project" first.
-    fn render_title_project_control(&self, cx: &Context<'_, Self>) -> AnyElement {
-        let options = std::iter::once(DropdownOption {
-            value: "".into(),
-            label: "Choose a project".to_string(),
-            description: None,
-        })
-        .chain(
-            self.thread_project_names()
-                .into_iter()
-                .map(|name| DropdownOption {
-                    value: name.clone().into(),
-                    label: name,
-                    description: None,
-                }),
-        )
-        .collect();
-        let groups = vec![DropdownGroup {
-            label: None,
-            mark: None,
-            options,
-        }];
-        let (toggle, select) =
-            self.settings_dropdown_handlers(SETTINGS_TITLE_PROJECT_DROPDOWN_ID, cx);
-        dropdown(
-            SETTINGS_TITLE_PROJECT_DROPDOWN_ID,
-            "Project for title instructions",
-            &self.title_project,
-            groups,
-            self.settings_listbox(SETTINGS_TITLE_PROJECT_DROPDOWN_ID),
-            toggle,
-            select,
-        )
     }
 
     fn changed_device_settings(&self, cx: &App) -> Vec<&'static str> {
@@ -2682,7 +2444,11 @@ impl Workspace {
             }
             SettingsSection::Updates => {
                 return container
+                    .flex()
+                    .flex_col()
+                    .gap(px(24.0))
                     .child(self.provider_health_card(width, cx))
+                    .child(self.settings_card("Roles", "", self.render_role_settings_rows(cx)))
                     .into_any_element();
             }
             SettingsSection::Archived => self.render_archived_threads(cx),
@@ -2708,7 +2474,11 @@ impl Workspace {
             }
             SettingsSection::ScheduledTasks => self.scheduled_task_settings_rows(width, cx),
             SettingsSection::Diagnostics => self.diagnostic_rows(cx),
-            SettingsSection::Environments => self.environment_rows(cx),
+            SettingsSection::Environments => {
+                return container
+                    .child(self.render_environments(cx))
+                    .into_any_element();
+            }
             SettingsSection::Devices => self.device_rows(cx),
             SettingsSection::Labs => {
                 return container
@@ -2717,14 +2487,14 @@ impl Workspace {
             }
             SettingsSection::Access => {
                 return container
-                    .flex()
-                    .flex_col()
-                    .child(self.render_access_identity_card(cx))
-                    .child(self.render_mobile(cx))
-                    .child(self.render_trusted_folders(cx))
+                    .child(self.render_sharing_access(cx))
                     .into_any_element();
             }
-            SettingsSection::Browser => self.render_browser_rows(cx),
+            SettingsSection::Browser => {
+                return container
+                    .child(self.render_browser_settings(cx))
+                    .into_any_element()
+            }
             SettingsSection::Voice => {
                 return container
                     .child(self.render_voice_settings(cx))
@@ -2733,11 +2503,6 @@ impl Workspace {
             SettingsSection::Appearance => {
                 return container
                     .child(self.render_appearance(width, cx))
-                    .into_any_element()
-            }
-            SettingsSection::Threads => {
-                return container
-                    .child(self.render_settings_threads(cx))
                     .into_any_element()
             }
             SettingsSection::Calendar => self.render_settings_calendar_rows(cx),
@@ -3180,7 +2945,7 @@ impl Workspace {
 mod ui_audit_tests {
     use super::{
         settings_rows_stack, SettingsSection, Workspace, SETTINGS_PAGE_CLOSE_ICON_PX,
-        SETTINGS_PAGE_X_PADDING_PX, SETTINGS_TITLE_PROJECT_DROPDOWN_ID,
+        SETTINGS_PAGE_X_PADDING_PX,
     };
     use crate::{app_state::DesktopState, theme};
     use ::core::prelude::v1::test;
@@ -3206,67 +2971,6 @@ mod ui_audit_tests {
                 "{viewport}px viewport"
             );
         }
-    }
-
-    #[gpui::test]
-    fn project_title_instructions_pick_a_project_from_a_list_like_web(cx: &mut TestAppContext) {
-        cx.update(|cx| {
-            bruhs_ui::init(cx);
-            theme::apply_bruhs_theme(cx);
-            cx.set_global(DesktopState::new().expect("desktop state"));
-        });
-        let capture = Rc::new(RefCell::new(None));
-        let captured = capture.clone();
-        let (_, cx) = cx.add_window_view(|window, cx| {
-            let workspace = cx.new(|cx| Workspace::new(window, cx));
-            *captured.borrow_mut() = Some(workspace.clone());
-            bruhs_ui::Root::new(workspace, window, cx)
-        });
-        let workspace = capture.borrow().clone().expect("workspace");
-        workspace.update_in(cx, |workspace, window, cx| {
-            let thread = workspace.threads.first_mut().expect("a thread");
-            thread.project_name = "Alpha".into();
-            assert_eq!(workspace.thread_project_names(), ["Alpha"]);
-            workspace
-                .title_instructions_by_project
-                .insert("Alpha".into(), "prefix: A".into());
-            workspace.open_settings(&super::OpenSettings, window, cx);
-            workspace.set_settings_section(SettingsSection::Threads, cx);
-            assert!(workspace.title_project.is_empty(), "nothing chosen yet");
-            // Choosing a project loads its lines into the field.
-            workspace.select_settings_option(
-                SETTINGS_TITLE_PROJECT_DROPDOWN_ID,
-                "Alpha",
-                window,
-                cx,
-            );
-            assert_eq!(workspace.title_project, "Alpha");
-            let field = workspace.title_project_instructions_input.clone();
-            assert_eq!(field.read(cx).value().as_ref(), "prefix: A");
-            field.update(cx, |input, cx| input.set_value("", window, cx));
-        });
-        // The field appears once a project is chosen; type into it.
-        cx.update(|window, _| window.refresh());
-        cx.run_until_parked();
-        workspace.update_in(cx, |workspace, window, cx| {
-            let field = workspace.title_project_instructions_input.clone();
-            field.update(cx, |input, cx| input.focus(window, cx));
-        });
-        cx.update(|window, _| window.refresh());
-        cx.run_until_parked();
-        cx.simulate_input("max 20");
-        cx.run_until_parked();
-        workspace.update_in(cx, |workspace, window, cx| {
-            assert_eq!(
-                workspace
-                    .title_instructions_by_project
-                    .get("Alpha")
-                    .map(String::as_str),
-                Some("max 20")
-            );
-            workspace.select_settings_option(SETTINGS_TITLE_PROJECT_DROPDOWN_ID, "", window, cx);
-            assert!(workspace.title_project.is_empty());
-        });
     }
 
     #[gpui::test]
@@ -3363,7 +3067,7 @@ mod ui_audit_tests {
                 .expect("clear search button");
             cx.simulate_click(clear.center(), gpui::Modifiers::default());
             cx.run_until_parked();
-            cx.simulate_input("project title instructions");
+            cx.simulate_input("Clone into host folders");
             cx.run_until_parked();
             assert!(
                 cx.debug_bounds("desktop-settings-hit-0").is_some(),
@@ -3372,7 +3076,7 @@ mod ui_audit_tests {
             cx.simulate_keystrokes("enter");
             cx.run_until_parked();
             let row = cx
-                .debug_bounds("desktop-settings-row-project-title")
+                .debug_bounds("desktop-settings-row-clone-host-folders")
                 .expect("selected setting");
             let viewport = cx
                 .debug_bounds("desktop-settings-content")
@@ -3382,7 +3086,7 @@ mod ui_audit_tests {
                 "selected row {row:?} should be visible in {viewport:?}"
             );
             workspace.read_with(cx, |workspace, _| {
-                assert_eq!(workspace.settings_section, SettingsSection::Threads)
+                assert_eq!(workspace.settings_section, SettingsSection::Projects)
             });
         }
     }

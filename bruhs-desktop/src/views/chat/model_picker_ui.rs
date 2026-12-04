@@ -4,9 +4,8 @@ use super::*;
 use crate::views::model_browser::{self, Browser, Favorites, FAVORITES};
 use bruhs_models::delivery::writer_catalog::WriterCatalog;
 use bruhs_models::runtime_models::{
-    add_builtin_picker_defaults, cursor_effort_groups, highlighted_id, listed_models,
-    model_variant_label, order_cursor_efforts, reanchor_highlight, replace_listing,
-    third_party_model_maker, ModelChoice, RuntimeModels,
+    cursor_effort_groups, highlighted_id, listed_models, model_variant_label, order_cursor_efforts,
+    reanchor_highlight, replace_listing, third_party_model_maker, ModelChoice, RuntimeModels,
 };
 use bruhs_ui::press::on_press_view;
 use bruhs_ui::zoom::px;
@@ -55,8 +54,7 @@ pub(super) const MODEL_PICKER_OPTIONS_WIDTH_PX: f32 = 192.0;
 pub(super) const MODEL_PICKER_RADIUS_PX: f32 = 8.0;
 pub(super) const MODEL_PICKER_ROW_TEXT_SIZE_PX: f32 = 12.0;
 pub(super) const MODEL_PICKER_LABEL_TEXT_SIZE_PX: f32 = theme::APP_UI_TEXT_SIZE_PX;
-pub(super) const MODEL_PICKER_EMPTY_LABEL: &str =
-    "No models match. Enter provider/model, e.g. cursor/auto.";
+pub(super) const MODEL_PICKER_EMPTY_LABEL: &str = "No models match. Enter a provider/model ID.";
 
 /// A typed provider/model choice, or the current custom model while searching,
 /// unless it is already one of the `listed` rows.
@@ -170,17 +168,17 @@ impl ChatView {
         self.model_picker_opening_model.clone_from(&self.model_id);
         self.model_picker_expanded.clear();
         self.model_picker_show_highlight = false;
-        self.composer_options_open = false;
+        self.context_menu_open = false;
         self.stash_open = false;
         self.branch_menu_open = false;
         self.workspace_menu_open = false;
-        self.effort_menu_open = false;
         self.picker_availability =
             bruhs_core::agent_extensions::availability::ProviderAvailability::load_for_project(
                 self.project_path.as_ref(),
             )
             .map_err(|err| format!("Could not read provider settings: {err}"));
         self.refresh_acp_models();
+        self.refresh_kiro_choices();
         self.model_browser_tab = None;
         self.model_browser_tab = Some(self.model_browser(&self.available_picker_models()).active);
         self.refresh_runtime_models(cx);
@@ -277,7 +275,6 @@ impl ChatView {
             .into_iter()
             .filter(|row| row.provider.is_external());
         rows.extend(external);
-        add_builtin_picker_defaults(&mut rows);
         rows.retain(|row| self.picker_model_enabled(&row.id));
         rows
     }
@@ -287,12 +284,7 @@ impl ChatView {
             .picker_model_enabled(&self.model_id)
             .then_some(self.model_id.as_str());
         Browser::new(
-            models.iter().map(|m| m.id.as_str()).chain(custom).chain(
-                [AgentProvider::Codex, AgentProvider::Claude]
-                    .into_iter()
-                    .filter(|provider| self.picker_provider_enabled(*provider))
-                    .filter_map(|provider| -> Option<&'a str> { provider.default_model() }),
-            ),
+            models.iter().map(|m| m.id.as_str()).chain(custom),
             self.model_browser_tab.as_deref(),
             &self.model_id,
             &self.favorite_models,
@@ -1041,24 +1033,37 @@ impl ChatView {
         } else {
             (None, None)
         };
-        let column = column.unwrap_or_else(|| {
+        let column = if self.kiro_agents.is_some() {
             self.model_options_column(stacked, cx)
                 .child(
                     div()
-                        .debug_selector(|| "desktop-model-picker-options-heading".into())
-                        .h(px(model_browser::HEADER_HEIGHT_PX))
-                        .flex_shrink_0()
-                        .flex()
-                        .items_center()
-                        .px_2()
-                        .border_b_1()
-                        .border_color(theme::ring_card())
-                        .text_size(px(MODEL_PICKER_ROW_TEXT_SIZE_PX))
-                        .text_color(theme::rambutan_400())
-                        .child("No model options"),
+                        .track_focus(&self.composer_effort_focus)
+                        .child(self.render_kiro_effort_menu(cx)),
                 )
+                .when(self.kiro_agent_visible(), |el| {
+                    el.child(self.render_kiro_agents(cx))
+                })
                 .into_any_element()
-        });
+        } else {
+            column.unwrap_or_else(|| {
+                self.model_options_column(stacked, cx)
+                    .child(
+                        div()
+                            .debug_selector(|| "desktop-model-picker-options-heading".into())
+                            .h(px(model_browser::HEADER_HEIGHT_PX))
+                            .flex_shrink_0()
+                            .flex()
+                            .items_center()
+                            .px_2()
+                            .border_b_1()
+                            .border_color(theme::ring_card())
+                            .text_size(px(MODEL_PICKER_ROW_TEXT_SIZE_PX))
+                            .text_color(theme::rambutan_400())
+                            .child("No model options"),
+                    )
+                    .into_any_element()
+            })
+        };
         let picker_width = if stacked {
             404.
         } else {
@@ -1248,13 +1253,14 @@ impl ChatView {
                                             Toggled::False
                                         })
                                         .tab_index(0)
+                                        .focus_visible(|el| el.bg(theme::longan_800()))
                                         .cursor_pointer()
                                         .h(px(22.0))
                                         .px_2()
                                         .flex()
                                         .items_center()
                                         .rounded(px(4.0))
-                                        .text_size(px(11.0))
+                                        .text_size(px(12.0))
                                         .font_family(theme::UI_SMALL_FONT_FAMILY)
                                         .font_weight(FontWeight::MEDIUM)
                                         .when(selected, |el| {

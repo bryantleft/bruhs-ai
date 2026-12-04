@@ -272,7 +272,7 @@ impl Workspace {
         let naming = self.effective_branch_naming(&self.settings_project_scope);
         let mode = self.choice_control(
             "settings-branch-naming",
-            "Worktree branch naming",
+            "Branch naming",
             naming.mode.key(),
             &[
                 ("static", "Static prefix"),
@@ -284,8 +284,8 @@ impl Workspace {
         );
         let mut rows = vec![self.settings_row_with_reset(
             "worktree-naming-mode",
-            "Worktree branch naming",
-            "How new threads name their Git branch.",
+            "Branch naming",
+            "",
             (naming.mode == Mode::Semantic)
                 .then(|| "The model chooses a prefix such as feat/, fix/ or refactor/.".into()),
             false,
@@ -293,7 +293,7 @@ impl Workspace {
             self.branch_source(
                 Field::Mode,
                 "worktree-naming-mode",
-                "Worktree branch naming",
+                "Branch naming",
                 cx,
             ),
         )];
@@ -301,19 +301,19 @@ impl Workspace {
             Mode::Static => rows.push(
                 self.settings_row_with_reset(
                     "worktree-naming-prefix",
-                    "Branch prefix",
-                    "Prefix for new branches. Leave blank for none.",
+                    "Prefix",
+                    "Leave blank for no prefix.",
                     None,
                     false,
                     Some(settings_ui::control_column(
                         Input::new(&self.branch_prefix_input)
-                            .aria_label("Branch prefix")
+                            .aria_label("Prefix")
                             .into_any_element(),
                     )),
                     self.branch_source(
                         Field::Prefix,
                         "worktree-naming-prefix",
-                        "Branch prefix",
+                        "Prefix",
                         cx,
                     ),
                 ),

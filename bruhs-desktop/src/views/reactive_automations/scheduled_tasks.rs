@@ -184,7 +184,7 @@ impl RenderOnce for ScheduledTaskDialog {
                 };
             let viewport = window.viewport_size();
             let max_height = px((css_px(viewport.height) - 80.).clamp(1., 720.));
-            let max_width = if deleting { 512. } else if editing { 640. } else { 672. };
+            let max_width = if deleting { 512. } else if editing { 680. } else { 672. };
             let dialog = div()
                 .id("scheduled-task-dialog")
                 .debug_selector(|| "scheduled-task-dialog".into())
@@ -1090,33 +1090,54 @@ impl ReactiveAutomations {
                     .then_some((sub, setup))
             })
             .collect();
-        body = body.child(
-            div().flex().justify_end().child(
-                control("settings-new-scheduled-task", "New task", self.busy)
-                    .when(
-                        self.task_dialog
-                            .origin
-                            .as_ref()
-                            .is_none_or(|id| !tasks.iter().any(|(sub, _)| &sub.id == id)),
-                        |b| b.track_focus(&self.task_dialog.return_focus),
-                    )
-                    .on_activate(cx, move |this, window, cx| {
-                        this.edit_scheduled_task(None, window, cx);
-                        if let Some(Editor::Automation(editor)) = &this.editor {
-                            editor.set_project_path(&initial_project, window, cx);
-                            editor.set_task_model(&initial_model, window, cx);
-                        }
-                    }),
-            ),
-        );
+        let new_task = control_as("settings-new-scheduled-task", "New task", self.busy, true)
+            .flex_none()
+            .when(
+                self.task_dialog
+                    .origin
+                    .as_ref()
+                    .is_none_or(|id| !tasks.iter().any(|(sub, _)| &sub.id == id)),
+                |button| button.track_focus(&self.task_dialog.return_focus),
+            )
+            .on_activate(cx, move |this, window, cx| {
+                this.edit_scheduled_task(None, window, cx);
+                if let Some(Editor::Automation(editor)) = &this.editor {
+                    editor.set_project_path(&initial_project, window, cx);
+                    editor.set_task_model(&initial_model, window, cx);
+                }
+            });
         if tasks.is_empty() {
-            let message = if project.is_empty() {
+            let title = if project.is_empty() {
                 "No scheduled tasks"
             } else {
                 "No scheduled tasks in this project"
             };
-            return body.child(muted(message).debug_selector(|| "scheduled-tasks-empty".into()));
+            return body.child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .justify_between()
+                    .gap_3()
+                    .child(
+                        div()
+                            .min_w_0()
+                            .flex_1()
+                            .child(
+                                div()
+                                    .debug_selector(|| "scheduled-tasks-empty".into())
+                                    .text_size(px(13.))
+                                    .text_color(theme::rambutan_100())
+                                    .child(title),
+                            )
+                            .child(muted(
+                                "Set a time for an agent to run a prompt automatically.",
+                            )),
+                    )
+                    .child(new_task),
+            );
         }
+        body = body.child(div().flex().justify_end().child(new_task));
         for (sub, setup) in tasks {
             let title_id = format!("scheduled-task-name-{}", sub.id);
             let mut info = div()

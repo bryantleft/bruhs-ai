@@ -286,25 +286,25 @@ impl Workspace {
         } else {
             "settings-auto-pull"
         };
-        let mut rows = vec![
+        let checkout = vec![
             self.defaults_scope_row(cx),
             self.scoped_switch_row(
                 ScopedSwitch::AutoPull,
                 id,
                 "desktop-settings-row-auto-pull",
-                "Automatically pull",
-                "Fast-forward clean default checkouts after fetch.",
+                "Keep checkout up to date",
+                "Fast-forward clean default checkouts after fetching.",
                 self.maintenance.prefs.auto_pull,
                 cx,
             ),
         ];
-        let (delivery, template_row) = self.delivery_preference_rows(cx);
-        rows.extend(delivery);
+        let (merging, template_row) = self.delivery_preference_rows(cx);
         div()
             .flex()
             .flex_col()
             .gap_4()
-            .child(self.settings_card("", "", rows))
+            .child(self.settings_card("", "", checkout))
+            .child(self.settings_card("Merging", "", merging))
             .child(self.source_writer_card(template_row, cx))
             .into_any_element()
     }

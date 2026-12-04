@@ -269,7 +269,7 @@ impl Workspace {
         self.settings_row(
             "settings-project-grouping-override-row",
             "Project grouping",
-            "How this checkout groups with other copies.",
+            "",
             control,
         )
     }

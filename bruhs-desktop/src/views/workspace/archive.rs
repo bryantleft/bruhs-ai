@@ -220,8 +220,30 @@ impl Workspace {
         if self.archived_threads.is_empty() {
             return vec![div()
                 .p_4()
-                .text_color(theme::rambutan_400())
-                .child(bruhs_models::logic::sidebar::ARCHIVED_THREADS_EMPTY)
+                .flex()
+                .items_start()
+                .gap_3()
+                .child(
+                    svg()
+                        .path(bruhs_ui::icons::ARCHIVE)
+                        .size(px(18.))
+                        .flex_none()
+                        .text_color(theme::rambutan_400()),
+                )
+                .child(
+                    div()
+                        .min_w_0()
+                        .flex()
+                        .flex_col()
+                        .gap_1()
+                        .child(bruhs_models::logic::sidebar::ARCHIVED_THREADS_EMPTY)
+                        .child(
+                            div()
+                                .text_sm()
+                                .text_color(theme::rambutan_400())
+                                .child("Archive a thread to hide it from the sidebar. You can restore it here later."),
+                        ),
+                )
                 .into_any_element()];
         }
         self.archived_threads
@@ -247,12 +269,21 @@ impl Workspace {
                 let deleting = id.clone();
                 let delete = web_button(
                     SharedString::from(format!("archive-delete-{id}")),
-                    WebButtonVariant::Outline,
-                    WebButtonSize::Small,
+                    WebButtonVariant::Ghost,
+                    WebButtonSize::IconSmall,
                     ButtonState::Enabled,
                 )
+                .flex_none()
                 .aria_label(format!("Delete archived thread {title}"))
-                .child("Delete");
+                .tooltip(|window, cx| {
+                    bruhs_ui::tooltip::Tooltip::new("Delete archived thread").build(window, cx)
+                })
+                .child(
+                    svg()
+                        .path(bruhs_ui::icons::IconName::Trash.path())
+                        .size(px(14.))
+                        .text_color(theme::rambutan_400()),
+                );
                 let delete = on_press_view(delete, cx, move |this, window, cx| {
                     this.request_archived_delete(&deleting, window, cx)
                 });
@@ -264,6 +295,13 @@ impl Workspace {
                 )
                 .debug_selector(move || selector)
                 .aria_label(label)
+                .flex_none()
+                .child(
+                    svg()
+                        .path(bruhs_ui::icons::ROTATE_CCW)
+                        .size(px(14.))
+                        .text_color(theme::rambutan_300()),
+                )
                 .child("Restore");
                 let restore = on_press_view(restore, cx, move |this, window, cx| {
                     this.restore_archived_thread(&id, window, cx)

@@ -111,6 +111,6 @@ impl Workspace {
             });
             self.settings_row(row_id, path.clone(), "", revoke.into_any_element())
         }));
-        self.settings_card("", "", rows)
+        self.settings_card("Folder permissions", "", rows)
     }
 }

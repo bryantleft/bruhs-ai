@@ -380,7 +380,7 @@ impl Workspace {
             self.settings_row(
                 "desktop-settings-row-merge-credits",
                 "Remove agent credits when merging",
-                "Strip agent footers from merge and squash messages.",
+                "",
                 toggle(
                     "settings-delivery-credits",
                     "Remove agent credits when merging",

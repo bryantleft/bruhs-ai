@@ -231,7 +231,7 @@ impl Workspace {
             self.name_target(None, [(None, path.clone())]),
             "settings-project-name".into(),
             name,
-            "The name shown for this checkout in project lists.",
+            "",
             false,
             cx,
         )

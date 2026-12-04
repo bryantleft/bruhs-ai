@@ -403,11 +403,6 @@ fn each_thread_keeps_its_own_model(cx: &mut gpui::TestAppContext) {
         );
 
         workspace.select_thread_by_id(&imported, cx);
-        assert_eq!(workspace.current_model, "gpt-5.5");
-
-        // Settings with a thread open that has turns: only the default moves.
-        workspace.set_default_model("claude-sonnet-4-6", cx);
-        assert_eq!(workspace.current_model, "claude-sonnet-4-6");
         let imported_model = model_of(workspace, &imported, cx);
         assert_eq!(imported_model.as_deref(), Some("claude-opus-4-6"));
     });

@@ -161,8 +161,7 @@ impl ChatView {
             || self.model_picker_open
             || self.branch_menu_open
             || self.workspace_menu_open
-            || self.effort_menu_open
-            || self.composer_options_open
+            || self.context_menu_open
             || self.find_open
             || self.pending_secret.is_some()
             || self

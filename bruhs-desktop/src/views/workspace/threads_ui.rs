@@ -294,6 +294,11 @@ impl Workspace {
                     this.apply_role_command(chat, argument, cx);
                 }
                 ChatViewEvent::TurnStarted { model_id, branch } => {
+                    if this.current_model != *model_id {
+                        this.default_options = Default::default();
+                        this.current_model.clone_from(model_id);
+                    }
+                    this.explicit_model = true;
                     this.register_project_message(chat, cx);
                     let view = chat.read(cx);
                     let fork_seed = view
@@ -452,6 +457,14 @@ impl Workspace {
                     );
                 }
                 ChatViewEvent::ModelOptionsChanged => this.persist_and_notify(cx),
+                ChatViewEvent::SavePrompt(entry) => {
+                    this.saved_prompts.insert(0, entry.clone());
+                    this.sync_saved_prompts(cx);
+                }
+                ChatViewEvent::DeleteSavedPrompt(id) => {
+                    this.saved_prompts.retain(|entry| entry.id != *id);
+                    this.sync_saved_prompts(cx);
+                }
                 ChatViewEvent::ToggleFavoriteModel(id) => this.toggle_favorite_model(id, cx),
                 ChatViewEvent::SelectModel(model_id) => {
                     this.set_current_model(model_id.clone(), cx);
@@ -466,7 +479,6 @@ impl Workspace {
                     this.follow_up_steer = composer.follow_up_steer;
                     this.claude_autocompact = composer.autocompact.clone();
                     this.compact_idle = composer.compact_idle;
-                    this.thread_access = composer.thread_access;
                     this.task_models = composer.task_models.clone();
                     this.stamp_run_prefs_on_threads(cx);
                     this.persist_and_notify(cx);
@@ -552,6 +564,16 @@ impl Workspace {
         )
     }
 
+    fn sync_saved_prompts(&mut self, cx: &mut Context<'_, Self>) {
+        for thread in &self.threads {
+            thread.chat.update(cx, |chat, cx| {
+                chat.stash.clone_from(&self.saved_prompts);
+                cx.notify();
+            });
+        }
+        self.persist_and_notify(cx);
+    }
+
     /// Copy the shared run prefs onto one chat so its composer can draw them.
     pub(super) fn stamp_chat_run_prefs(&self, chat: &Entity<ChatView>, cx: &mut Context<'_, Self>) {
         let view = chat.read(cx);
@@ -568,7 +590,6 @@ impl Workspace {
             follow_up_steer: self.follow_up_steer,
             autocompact: self.claude_autocompact.clone(),
             compact_idle: self.compact_idle,
-            thread_access: self.thread_access,
             task_models: self.task_models.clone(),
         };
         // The thread's role as it runs in its project today: a role edited
@@ -583,6 +604,7 @@ impl Workspace {
         let ready_acp = self.ready_acp_alternatives();
         chat.update(cx, |chat, cx| {
             chat.favorite_models.clone_from(&self.favorite_models);
+            chat.stash.clone_from(&self.saved_prompts);
             chat.provider_health = provider_health;
             chat.ready_acp_alternatives = ready_acp;
             chat.role_profile = role;

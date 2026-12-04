@@ -205,15 +205,10 @@ impl Workspace {
                 p.overrides.writing_style.is_some() || p.overrides.writer_instructions.is_some()
             }
         });
-        let description = match mode {
-            WritingStyle::Repository => "Match repository commit and PR style.",
-            WritingStyle::Conventional => "Use Conventional Commits.",
-            WritingStyle::Custom => "Use custom writing instructions.",
-        };
         let row = self.settings_row_with_reset(
             "settings-row-writing-style",
             "Commit and pull request writing",
-            description,
+            "",
             None,
             false,
             Some(style),

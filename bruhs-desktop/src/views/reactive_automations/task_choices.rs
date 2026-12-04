@@ -2,7 +2,7 @@
 use super::*;
 use crate::views::model_browser::{self, Browser, Favorites, FAVORITES};
 pub(in crate::views) type ToggleFavorite = Rc<dyn Fn(&str, &mut App)>;
-use bruhs_models::agent::{AgentProvider, ModelId};
+use bruhs_models::agent::{model_label, AgentProvider, ModelId};
 use bruhs_models::delivery::writer_catalog::WriterCatalog;
 use bruhs_ui::dropdown::{Dropdown, DropdownGroup, DropdownOption, Listbox};
 
@@ -17,7 +17,7 @@ impl TaskField {
     fn search_label(self) -> &'static str {
         match self {
             Self::Project => "Search projects or enter a folder path",
-            Self::Model => "Search models or enter a model ID",
+            Self::Model => "Search models or enter an ID",
             Self::Thread => "Search all threads…",
         }
     }
@@ -548,7 +548,7 @@ impl ReactiveAutomations {
         let mut extra = Vec::new();
         let selected_model = catalog.and_then(|c| c.model(&model));
         let model_key = selected_model.map_or(model.as_str(), |m| m.id.as_str());
-        let model_label = selected_model.map_or_else(|| model.clone(), |m| m.label.clone());
+        let selected_label = selected_model.map_or_else(|| model_label(&model), |m| m.label.clone());
         let typed_provider = AgentProvider::for_model(query);
         let browser = Browser::new(
             models.iter().map(|m| m.id.as_str()),
@@ -619,7 +619,7 @@ impl ReactiveAutomations {
                             .flex_col()
                             .gap_1()
                             .child(muted("Model"))
-                            .child(muted(model.to_owned())),
+                            .child(muted(model_label(model))),
                     );
                     continue;
                 }
@@ -701,7 +701,8 @@ impl ReactiveAutomations {
                 let active = browser.active.clone();
                 let panel = cx.weak_entity();
                 picker
-                    .selection_label(model_label.clone(), None)
+                    .end_aligned_popover(px(360.))
+                    .selection_label(selected_label.clone(), None)
                     .option_mark(move |value| {
                         if value.is_empty() {
                             return None;

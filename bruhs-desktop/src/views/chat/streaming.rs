@@ -2036,6 +2036,7 @@ impl ChatView {
             .effort(send_effort.as_deref())
             .autocompact(autocompact)
             .thread_access(self.thread_access)
+            .whiteboards_without_threads()
             .instructions(instructions)
             // A chat with no project needs no coding plugins (web: no `project_path`).
             .lean(!project_scoped);

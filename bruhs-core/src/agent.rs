@@ -119,6 +119,7 @@ pub struct AgentTurn {
     pub lean: bool,
     /// What the turn's agent may do with the app's other threads.
     pub thread_access: ThreadAccess,
+    whiteboards_without_threads: bool,
     /// The thread's role instructions, added to its context like a meeting
     /// thread's. Keep them the same for a thread's whole life where
     /// possible: a changed prompt prefix misses the cache.
@@ -172,6 +173,7 @@ impl AgentTurn {
             autocompact: None,
             lean: false,
             thread_access: ThreadAccess::default(),
+            whiteboards_without_threads: false,
             instructions: None,
             unattended: false,
             execution_timeout_seconds: None,
@@ -264,6 +266,12 @@ impl AgentTurn {
     /// The user's setting for messages between threads.
     pub fn thread_access(mut self, access: ThreadAccess) -> Self {
         self.thread_access = access;
+        self
+    }
+
+    /// Keep whiteboard tools available when collaboration with other threads is off.
+    pub fn whiteboards_without_threads(mut self) -> Self {
+        self.whiteboards_without_threads = true;
         self
     }
 
@@ -840,6 +848,7 @@ impl AgentOrchestrator {
             autocompact,
             lean,
             thread_access,
+            whiteboards_without_threads,
             instructions,
             unattended,
             execution_timeout_seconds,
@@ -1070,13 +1079,12 @@ impl AgentOrchestrator {
                     .await;
                     return;
                 }
-                // Off in Settings: no thread tools. The turn also runs without
-                // them when the broker cannot start.
+                let whiteboards_only = thread_access == ThreadAccess::Off;
                 let _thread_broker =
-                    if unattended || !app_tools || thread_access == ThreadAccess::Off {
+                    if unattended || !app_tools || (whiteboards_only && !whiteboards_without_threads) {
                         None
                     } else {
-                        match threads.start(threads_read_only).await {
+                        match threads.start(threads_read_only, whiteboards_only).await {
                             Ok(broker) => match broker.configure(&mut query_options) {
                                 Ok(()) => Some(broker),
                                 Err(error) => {

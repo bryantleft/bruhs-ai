@@ -287,26 +287,7 @@ impl Workspace {
         cx: &Context<'_, Self>,
     ) -> Vec<AnyElement> {
         let links = &self.linked_projects;
-        let mut rows = vec![
-            self.projects_scope_row(cx),
-            self.settings_row(
-                "settings-scheduled-hold-webhooks",
-                "Hold webhooks while offline",
-                "Keep webhook requests for up to 24 hours while this environment is offline.",
-                settings_ui::switch(
-                    "settings-scheduled-toggle-hold-webhooks",
-                    self.access_preferences.hold_webhooks_while_offline,
-                    false,
-                    "Hold webhooks while offline",
-                    cx,
-                    |this, _, cx| {
-                        this.access_preferences.hold_webhooks_while_offline =
-                            !this.access_preferences.hold_webhooks_while_offline;
-                        this.persist_and_notify(cx);
-                    },
-                ),
-            ),
-        ];
+        let mut rows = vec![self.projects_scope_row(cx)];
         if let Some(message) = &links.editor_error {
             rows.push(
                 div()
@@ -425,7 +406,11 @@ impl Workspace {
                         row.child(super::super::super::provider_editor::editor_button(
                             format!("linked-new-task-{id}"),
                             "New task",
-                            WebButtonVariant::Outline,
+                            if matches!(links.scope, Some(ProjectView::OnHost { .. })) {
+                                WebButtonVariant::Primary
+                            } else {
+                                WebButtonVariant::Outline
+                            },
                             links.opening_editor.is_some(),
                             cx,
                             move |ws, w, cx| ws.open_linked_task_editor(id, None, w, cx),
@@ -552,6 +537,23 @@ impl Workspace {
                 );
             }
         }
+        rows.push(self.settings_row(
+            "settings-scheduled-hold-webhooks",
+            "Hold webhooks while offline",
+            "Keep webhook requests for up to 24 hours while this environment is offline.",
+            settings_ui::switch(
+                "settings-scheduled-toggle-hold-webhooks",
+                self.access_preferences.hold_webhooks_while_offline,
+                false,
+                "Hold webhooks while offline",
+                cx,
+                |this, _, cx| {
+                    this.access_preferences.hold_webhooks_while_offline =
+                        !this.access_preferences.hold_webhooks_while_offline;
+                    this.persist_and_notify(cx);
+                },
+            ),
+        ));
         rows
     }
 }

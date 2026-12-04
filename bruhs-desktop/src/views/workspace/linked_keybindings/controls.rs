@@ -104,8 +104,8 @@ impl Workspace {
             rows.push(
                 self.settings_row(
                     "local-shortcuts-environment",
-                    "This machine",
-                    "Local keybindings",
+                    "This computer",
+                    "",
                     on_press_view(
                         shortcut_button("view-local-shortcuts", "View keybindings", state.busy),
                         cx,
@@ -196,7 +196,7 @@ impl Workspace {
             div().child(on_press_view(
                 shortcut_button(
                     "link-shortcut-host",
-                    "Link environment",
+                    "Link keybindings",
                     state.busy || state.retry.is_some(),
                 ),
                 cx,
@@ -205,29 +205,10 @@ impl Workspace {
                 },
             ))
         };
-        let detail = state.error.as_deref().unwrap_or(
-            "Link shortcuts for this session using a token from the host’s task access settings.",
-        );
-        let controls = controls
-            .flex()
-            .flex_col()
-            .items_start()
-            .gap_2()
-            .child(on_press_view(
-                shortcut_button("manage-shortcut-access", "Manage access", false),
-                cx,
-                |_, _, cx| {
-                    if let Ok(url) =
-                        crate::server_client::ServerClient::workbench_client().shortcut_access_url()
-                    {
-                        cx.open_url(url.as_str());
-                    }
-                },
-            ));
         rows.push(self.settings_row(
             "settings-linked-shortcuts",
             "Shared keybindings",
-            detail,
+            state.error.as_deref().unwrap_or_default(),
             controls.into_any_element(),
         ));
         rows

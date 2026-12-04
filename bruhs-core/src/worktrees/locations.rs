@@ -81,6 +81,20 @@ pub fn for_path(path: &Path) -> io::Result<Option<PathBuf>> {
 pub fn choose(parent: Option<&Path>) -> io::Result<PathBuf> {
     choose_in(&default_root()?, parent)
 }
+/// Apply a folder picked in Settings. The default and current managed folders
+/// are valid selections alongside new parent directories.
+pub fn choose_folder(path: &Path) -> io::Result<PathBuf> {
+    let default = default_root()?;
+    if super::resolve(path) == super::resolve(&default) {
+        return choose_in(&default, None);
+    }
+    if let Ok(active) = active_in(&default) {
+        if super::resolve(path) == active {
+            return Ok(active);
+        }
+    }
+    choose_in(&default, Some(path))
+}
 fn choose_in(default: &Path, parent: Option<&Path>) -> io::Result<PathBuf> {
     let config = registry_file(default);
     let data = config

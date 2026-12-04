@@ -45,12 +45,13 @@ use crate::views::{
 };
 use crate::{app_state::DesktopState, assets, theme};
 use bruhs_core::preview::LocalServer;
-use bruhs_models::agent::{model_info, AgentProvider, DEFAULT_AGENT_MODEL, MODEL_CATALOG};
+use bruhs_models::agent::{model_info, AgentProvider, DEFAULT_AGENT_MODEL};
+#[cfg(test)]
+use bruhs_models::agent::MODEL_CATALOG;
 use bruhs_models::logic::compact::{autocompact_flag, IdleCompact};
 use bruhs_models::logic::pages::{page_from_key, page_key, PageHistory};
 use bruhs_models::logic::run_place::{RememberedWorktree, WorkspaceChoice};
 use bruhs_models::logic::sidebar::SidebarSection;
-use bruhs_models::thread_link::ThreadAccess;
 use bruhs_models::EpochMs;
 use bruhs_models::{
     backlinks_for, AutomationState, CaptureKind, CaptureRecord, ConflictResolution,
@@ -860,7 +861,6 @@ enum SettingsSection {
     Devices,
     Access,
     Voice,
-    Threads,
     Archived,
     Updates,
     Vault,
@@ -959,6 +959,8 @@ struct PersistedWorkspaceState {
     current_model: Option<String>,
     #[serde(skip_serializing_if = "std::collections::BTreeSet::is_empty")]
     favorite_models: super::model_browser::Favorites,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    saved_prompts: Vec<super::chat::StashEntry>,
     #[serde(with = "persisted_enum::optional")]
     permission_mode: Option<PermissionMode>,
     sidebar_visible: Option<bool>,
@@ -1154,9 +1156,6 @@ struct PersistedWorkspaceState {
     /// `before` or `never`. Absent means compact when you return.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     compact_idle: Option<String>,
-    /// `read` or `off`. Absent lets agents message other threads.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    thread_access: Option<String>,
     /// Agent-to-agent messages allowed in a row. Absent means the default.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     thread_hops: Option<u32>,
@@ -1598,11 +1597,6 @@ pub struct Workspace {
     /// Provider CLI and app update checks (Settings → Updates, sidebar button).
     updates: Entity<updates_ui::DesktopUpdates>,
     settings_search: Entity<InputState>,
-    settings_model_query: Entity<InputState>,
-    settings_model_trigger: FocusHandle,
-    settings_model_rail: FocusHandle,
-    settings_model_listings: Vec<bruhs_models::runtime_models::Listing>,
-    settings_models_load: Option<Task<()>>,
     thread_catalog: Arc<WriterCatalog>,
     thread_catalog_load: Option<Task<()>>,
     default_options: GenerationOptions,
@@ -1693,10 +1687,6 @@ pub struct Workspace {
     voice_press: Option<voice_shortcut::Press>,
     title_instructions: String,
     title_instructions_by_project: BTreeMap<String, String>,
-    title_instructions_input: Entity<TextareaState>,
-    /// The project whose title instructions Settings shows; empty for none.
-    title_project: String,
-    title_project_instructions_input: Entity<TextareaState>,
     keybindings: Vec<bruhs_models::logic::keybindings::Keybinding>,
     keybinding_index: usize,
     keymap_file: keybinding_file::KeymapFile,
@@ -1741,7 +1731,7 @@ pub struct Workspace {
     current_model: String,
     explicit_model: bool,
     favorite_models: super::model_browser::Favorites,
-    model_browser_tab: Option<String>,
+    saved_prompts: Vec<super::chat::StashEntry>,
     permission_mode: PermissionMode,
     /// Where a thread that has not sent yet will run. Copied onto every chat.
     run_choice: Option<WorkspaceChoice>,
@@ -1815,7 +1805,7 @@ pub struct Workspace {
     health_check: Option<Task<()>>,
     retention_editor: Option<worktree_storage::retention::DaysEditor>,
     location_input: Entity<InputState>,
-    location_status: Option<String>,
+    location_status: Option<Result<PathBuf, String>>,
     worktree_cleanup_status: Option<String>,
     settings_advanced: std::collections::BTreeSet<&'static str>,
     location_busy: bool,
@@ -1835,8 +1825,6 @@ pub struct Workspace {
     claude_autocompact: Option<String>,
     /// What to do with an idle Claude thread over the token floor.
     compact_idle: IdleCompact,
-    /// What agents may do with other threads.
-    thread_access: ThreadAccess,
     /// Agent-to-agent messages allowed in a row before the user is asked.
     thread_hops: u32,
     /// Tool calls held until another thread has replied.
@@ -1894,7 +1882,6 @@ pub struct Workspace {
     project_actions: BTreeMap<String, Vec<project_actions::ProjectAction>>,
     action_editor: project_actions::ActionEditor,
     idle_action_runs: Option<BTreeMap<String, EpochMs>>,
-    snooze_editor: snooze_options::Editor,
     quota_prefs: quota_settings::Preferences,
     project_identities: project_grouping::Identities,
     prompt_link_resolution: Option<Task<()>>,
@@ -2158,7 +2145,7 @@ impl Workspace {
         let current_model = persisted
             .as_ref()
             .and_then(|state| state.current_model.clone())
-            .unwrap_or_else(|| DEFAULT_AGENT_MODEL.to_string());
+            .unwrap_or_else(|| "sonnet".to_owned());
         let permission_mode = initial_permission_mode_from_persisted(persisted.as_ref());
         // A missing file is a new workspace with no plan to recover.
         let day_plan_loaded = persisted.is_some() || persistence_error.is_none();
@@ -2181,9 +2168,6 @@ impl Workspace {
                 }
             });
         }));
-        let settings_model_query =
-            cx.new(|cx| InputState::new(window, cx).placeholder(super::model_browser::SEARCH_HINT));
-        subscriptions.push(redraw_on_edit(&settings_model_query, window, cx));
         let appearance = persisted
             .as_ref()
             .and_then(|state| state.appearance)
@@ -2281,17 +2265,6 @@ impl Workspace {
         } = Self::new_event_form_inputs(window, cx, &mut subscriptions);
         let sidebar_search =
             Self::new_sidebar_search(system_language, window, cx, &mut subscriptions);
-        let saved_title_instructions = persisted
-            .as_ref()
-            .and_then(|state| state.title_instructions.clone())
-            .unwrap_or_default();
-        let (title_instructions_input, title_project_instructions_input) =
-            Self::new_title_instruction_inputs(
-                saved_title_instructions,
-                window,
-                cx,
-                &mut subscriptions,
-            );
         let browser_prefs = persisted
             .as_ref()
             .and_then(|p| p.browser_preferences.clone())
@@ -2348,17 +2321,8 @@ impl Workspace {
                 }
             },
         ));
-        let location_input = cx.new(|cx| {
-            InputState::new(window, cx)
-                .placeholder("Default location")
-                .default_value(
-                    bruhs_core::worktrees::locations::selected_parent()
-                        .ok()
-                        .flatten()
-                        .map(|p| p.to_string_lossy().into_owned())
-                        .unwrap_or_default(),
-                )
-        });
+        let location_input =
+            cx.new(|cx| InputState::new(window, cx).placeholder("No folder available"));
         let (branch_prefix_input, branch_instructions_input) =
             Self::new_branch_fields(&branch_naming, window, cx, &mut subscriptions);
         let project_start_folder_input = cx.new(|cx| {
@@ -2547,11 +2511,6 @@ impl Workspace {
             .as_ref()
             .and_then(|state| state.compact_idle.as_deref())
             .map(IdleCompact::parse)
-            .unwrap_or_default();
-        let thread_access = persisted
-            .as_ref()
-            .and_then(|state| state.thread_access.as_deref())
-            .map(ThreadAccess::parse)
             .unwrap_or_default();
         let thread_hops = persisted
             .as_ref()
@@ -2880,12 +2839,11 @@ impl Workspace {
                 updates
             },
             settings_search,
-            settings_model_query,
-            settings_model_trigger: cx.focus_handle(),
-            settings_model_rail: cx.focus_handle(),
-            settings_model_listings: Vec::new(),
-            settings_models_load: None,
-            thread_catalog: Default::default(),
+            thread_catalog: if cfg!(test) {
+                Arc::new(WriterCatalog::saved_model_metadata())
+            } else {
+                Default::default()
+            },
             thread_catalog_load: None,
             default_options: persisted
                 .as_ref()
@@ -3013,9 +2971,6 @@ impl Workspace {
                 .as_ref()
                 .map(|state| state.title_instructions_by_project.clone())
                 .unwrap_or_default(),
-            title_instructions_input,
-            title_project: String::new(),
-            title_project_instructions_input,
             keybindings,
             keybinding_index: 0,
             keymap_file: keybinding_file::KeymapFile::new(),
@@ -3066,7 +3021,7 @@ impl Workspace {
             current_model,
             explicit_model,
             favorite_models,
-            model_browser_tab: None,
+            saved_prompts: persisted.as_mut().map(|state| std::mem::take(&mut state.saved_prompts)).unwrap_or_default(),
             permission_mode,
             run_choice,
             claude_effort,
@@ -3153,7 +3108,6 @@ impl Workspace {
                 .unwrap_or_default(),
             claude_autocompact,
             compact_idle,
-            thread_access,
             thread_hops,
             thread_waits: Vec::new(),
             bruh_waits: thread_link_ui::BruhWaits::default(),
@@ -3281,7 +3235,6 @@ impl Workspace {
             clone_host_folders: persisted.as_ref().is_some_and(|p| p.clone_host_folders),
             clone_editor: clone_project::CloneEditor::new(window, cx),
             snooze_options: persisted.as_ref().and_then(|s| s.snooze_options.clone()),
-            snooze_editor: snooze_options::Editor::new(window, cx),
             quota_prefs: persisted
                 .as_ref()
                 .and_then(|s| s.quota_prefs)
@@ -3492,6 +3445,7 @@ impl Workspace {
         workspace.schedule_project_refresh(cx);
         workspace.start_pull_lifecycle(cx);
         workspace.monitor_provider_capacity(cx);
+        workspace.refresh_thread_models(cx);
         workspace.monitor_power(cx);
         workspace.schedule_health_checks(cx);
         workspace.schedule_log_cleanup(cx);
@@ -3568,16 +3522,9 @@ impl Workspace {
         chat.update(cx, |chat, cx| chat.compact_idle_if_due(cx));
     }
 
-    /// Pick the model of the open thread (the composer's chip), which new
-    /// threads then start on. Each thread keeps its own model, so another
-    /// thread's session still resumes on the provider that owns it.
+    /// Change the model on the open thread. A turn records the model it uses.
     fn set_current_model(&mut self, model_id: impl Into<String>, cx: &mut Context<'_, Self>) {
         let model_id = model_id.into();
-        if self.current_model != model_id {
-            self.default_options = Default::default();
-        }
-        self.explicit_model = true;
-        self.current_model = model_id.clone();
         if let Some(chat) = self.active_thread().map(|thread| thread.chat.clone()) {
             chat.update(cx, |chat, cx| chat.set_model(model_id, cx));
         }

@@ -64,29 +64,6 @@ pub(super) struct ProjectDefaults {
     pub placement: Option<WorkspaceChoice>,
 }
 
-#[derive(Clone, Copy)]
-pub(super) struct DefaultModel;
-
-impl super::setting_source::ProjectSetting for DefaultModel {
-    fn project_label(self, prefs: &ProjectDefaults) -> Option<SharedString> {
-        prefs.model.as_deref().map(|id| {
-            model_info(id)
-                .map_or(id, |model| model.label)
-                .to_owned()
-                .into()
-        })
-    }
-
-    fn clear_project(self, prefs: &mut ProjectDefaults) {
-        prefs.model = None;
-        prefs.model_options = Default::default();
-    }
-
-    fn after_reset(self, ws: &mut Workspace, _: &mut Window, cx: &mut Context<'_, Workspace>) {
-        ws.persist_and_notify(cx);
-    }
-}
-
 impl Workspace {
     pub(super) fn active_settings_project(&self, cx: &App) -> Option<String> {
         self.active_thread()
@@ -127,125 +104,11 @@ impl Workspace {
         self.persist_and_notify(cx);
     }
 
-    pub(super) fn response_stream_row(&self, cx: &Context<'_, Self>) -> AnyElement {
-        let scoped = !self.settings_project_scope.is_empty();
-        let current = if scoped {
-            self.project_defaults
-                .get(&self.settings_project_scope)
-                .and_then(|p| p.response_stream)
-                .map_or("inherit", |m| m.key())
-        } else {
-            self.response_stream.key()
-        };
-        const MODES: &[(&str, &str)] = &[
-            ("inherit", "Environment default"),
-            ("live", "As text arrives"),
-            ("paragraph", "Show finished paragraphs"),
-            ("turn", "Wait for the full response"),
-        ];
-        self.settings_row(
-            "desktop-settings-row-response-stream",
-            "Response streaming",
-            "When assistant text appears during a turn.",
-            settings_ui::control_column(self.choice_control(
-                "settings-response-streaming",
-                "Response streaming",
-                current,
-                if scoped { MODES } else { &MODES[1..] },
-                cx,
-            )),
-        )
-    }
-
-    pub(super) fn render_settlement_rows(&self, cx: &Context<'_, Self>) -> Vec<AnyElement> {
-        let scoped = !self.settings_project_scope.is_empty();
-        let days = self.effective_settle_days(&self.settings_project_scope);
-        let controls = if scoped {
-            let value = match self
-                .project_defaults
-                .get(&self.settings_project_scope)
-                .and_then(|p| p.idle_settle_days)
-            {
-                None => "inherit",
-                Some(0) => "off",
-                Some(_) => "on",
-            };
-            settings_ui::control_column(self.choice_control(
-                "settings-inactive-settlement",
-                "Auto-settle inactive threads",
-                value,
-                &[
-                    ("inherit", "Use environment default"),
-                    ("on", "On"),
-                    ("off", "Off"),
-                ],
-                cx,
-            ))
-        } else {
-            settings_ui::switch(
-                "settings-settle-idle",
-                days > 0,
-                false,
-                "Auto-settle inactive threads",
-                cx,
-                move |this, _, cx| this.change_settle_days(Some(if days > 0 { 0 } else { 3 }), cx),
-            )
-        };
-        let mut rows = vec![self.settings_row(
-            "desktop-settings-row-auto-settle",
-            "Auto-settle inactive threads",
-            "Move inactive threads to Settled.",
-            controls,
-        )];
-        if days > 0 {
-            let button = |id, label, change: u16, symbol| {
-                let el = web_button(
-                    id,
-                    WebButtonVariant::Outline,
-                    WebButtonSize::Small,
-                    ButtonState::disabled_if(days == change),
-                )
-                .aria_label(label)
-                .child(symbol);
-                on_press_view(el, cx, move |this, _, cx| {
-                    this.change_settle_days(Some(change), cx)
-                })
-            };
-            let controls = div()
-                .flex()
-                .items_center()
-                .gap_2()
-                .child(button(
-                    "settings-settle-shorter",
-                    "Decrease inactivity period",
-                    days.saturating_sub(1).max(1),
-                    "−",
-                ))
-                .child(format!("{days}"))
-                .child(button(
-                    "settings-settle-longer",
-                    "Increase inactivity period",
-                    days.saturating_add(1).min(365),
-                    "+",
-                ));
-            rows.push(self.settings_row(
-                "desktop-settings-row-settle-days",
-                "Days of inactivity before auto-settle",
-                "New activity makes a thread active again.",
-                controls.into_any_element(),
-            ));
-        }
-        rows.extend(self.pull_settlement_rows(days > 0, cx));
-        rows
-    }
 
     pub(super) fn new_thread_defaults(&self, path: &str) -> (String, PermissionMode) {
         let prefs = self.project_defaults.get(path);
-        let model = prefs
-            .and_then(|p| p.model.as_ref())
-            .unwrap_or(&self.current_model);
         (
-            self.available_new_thread_model(path, model),
+            self.available_new_thread_model(path, &self.current_model),
             prefs
                 .and_then(|p| p.permissions)
                 .unwrap_or(self.permission_mode),
@@ -262,11 +125,7 @@ impl Workspace {
             return preferred.to_owned();
         };
         let instances = std::cell::OnceCell::new();
-        let automatic = !self.explicit_model
-            && self
-                .project_defaults
-                .get(path)
-                .is_none_or(|p| p.model.is_none());
+        let automatic = !self.explicit_model;
         self.enabled_new_thread_model(requested, automatic, &prefs, || {
             instances
                 .get_or_init(|| crate::views::acp_models::load().unwrap_or_default())
@@ -327,12 +186,9 @@ impl Workspace {
 
     pub(super) fn defaults_scope_row(&self, cx: &Context<'_, Self>) -> AnyElement {
         let (title, description) = if self.settings_section == SettingsSection::ScheduledTasks {
-            ("Project", "Filter tasks by environment or project.")
+            ("Scope", "Filter tasks by environment or project.")
         } else {
-            (
-                "Project defaults and overrides",
-                "Edit environment defaults or one project.",
-            )
+            ("Scope", "Edit defaults for this environment or settings for one project.")
         };
         self.settings_row(
             "desktop-settings-row-defaults-scope",

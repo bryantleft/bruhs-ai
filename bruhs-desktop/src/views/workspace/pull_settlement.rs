@@ -233,30 +233,6 @@ impl Workspace {
             setting.choose(self, next, cx);
         }
     }
-
-    pub(super) fn pull_settlement_rows(
-        &self,
-        inactivity: bool,
-        cx: &Context<'_, Self>,
-    ) -> Vec<AnyElement> {
-        let mut rows = vec![self.scoped_switch_row(
-            ScopedSwitch::Merged, "settings-settle-merged", "desktop-row-settle-merged", "Auto-settle merged threads",
-            "Settle a thread when its pull request merges. Closed pull requests still settle automatically.",
-            self.pull_preferences.merged, cx,
-        )];
-        if inactivity {
-            rows.push(self.scoped_switch_row(
-                ScopedSwitch::KeepPull,
-                "settings-keep-pull",
-                "desktop-row-keep-pull",
-                "Keep threads with a PR",
-                "Keep threads with an open pull request active during periods of inactivity.",
-                self.pull_preferences.keep,
-                cx,
-            ));
-        }
-        rows
-    }
 }
 
 #[cfg(test)]

@@ -34,7 +34,6 @@ use super::{
     PermissionMode, StashDraft,
 };
 use crate::views::sidebar_order::relative_age;
-use crate::views::web_button::{web_button, ButtonState, WebButtonSize, WebButtonVariant};
 use crate::{assets, theme};
 use bruhs_models::EpochMs;
 use bruhs_ui::press::on_press_view;
@@ -118,12 +117,9 @@ pub const STASH_MENU_WIDTH_PX: f32 = 320.0;
 const COMPOSER_PANEL_HEADER_X_PADDING_PX: f32 = 12.0;
 const COMPOSER_PANEL_HEADER_Y_PADDING_PX: f32 = 8.0;
 const COMPOSER_PANEL_BODY_PADDING_PX: f32 = 8.0;
-const COMPOSER_PANEL_SECTION_GAP_PX: f32 = 16.0;
 /// Web `text-label-sm` rows and section headings in the panels.
 const COMPOSER_PANEL_TEXT_PX: f32 = 12.0;
 pub const MENU_ROW_TEXT_SIZE_PX: f32 = 12.0;
-pub const MENU_MODE_LEFT_PX: f32 = CHAT_COMPOSER_FOOTER_X_PADDING_PX;
-pub const MENU_STASH_LEFT_PX: f32 = CHAT_COMPOSER_FOOTER_X_PADDING_PX;
 pub const STASH_PREVIEW_CHARS: usize = 80;
 
 pub const CHAT_INPUT_PLACEHOLDER: &str = bruhs_models::logic::commands::COMPOSER_PLACEHOLDER;
@@ -131,11 +127,6 @@ pub const CHAT_HERO_PROJECT_PREFIX: &str = "What should we build in ";
 pub const CHAT_HERO_PROJECT_SUFFIX: &str = "?";
 pub const CHAT_HERO_GENERAL: &str = "What should we build?";
 pub const CHAT_STASH_EMPTY: &str = "No saved prompts";
-/// Web `DictationButton`'s idle status line.
-pub const CHAT_DICTATION_HINT: &str =
-    "Audio is transcribed on this computer. Review the draft before sending.";
-pub const CHAT_BUILD_LABEL: &str = "Build";
-pub const CHAT_PLAN_LABEL: &str = "Plan";
 
 /// Where the composer sits: centered under the hero heading on an empty
 /// thread, or docked under the transcript.
@@ -272,24 +263,6 @@ fn panel_control(
         .when(!enabled, |el| el.opacity(0.5).cursor_not_allowed())
 }
 
-/// A panel section's heading (web `h3`: `px-2 text-label-sm`).
-fn panel_heading(label: &'static str) -> Div {
-    div()
-        .px_2()
-        .text_size(px(COMPOSER_PANEL_TEXT_PX))
-        .font_family(theme::UI_SMALL_FONT_FAMILY)
-        .text_color(theme::rambutan_500())
-        .child(label)
-}
-
-/// A row's trailing count or shortcut.
-fn panel_hint(text: impl Into<SharedString>) -> AnyElement {
-    div()
-        .text_color(theme::rambutan_500())
-        .child(text.into())
-        .into_any_element()
-}
-
 /// Web `ContextMeter` and its "N% used" line: a 20px ring in a 28px box,
 /// the share of the window the latest reply used, lychee past 90%.
 fn context_meter_row(reading: ContextReading) -> AnyElement {
@@ -415,14 +388,6 @@ fn panel_check() -> AnyElement {
     .into_any_element()
 }
 
-fn composer_access_label(mode: PermissionMode) -> &'static str {
-    match mode {
-        PermissionMode::AcceptEdits => "Accept edits",
-        PermissionMode::BypassPermissions => "Full access",
-        _ => "Default",
-    }
-}
-
 /// One chat-header toggle button (Diff, Tasks, right panel).
 struct HeaderToggle {
     id: &'static str,
@@ -435,12 +400,13 @@ struct HeaderToggle {
     badge: Option<usize>,
 }
 
-/// A parked draft (web `PromptStash` entry).
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// A reusable prompt saved from the composer.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct StashEntry {
     pub id: String,
     pub text: String,
     pub at_ms: EpochMs,
+    pub source_thread: Option<String>,
     /// Chips whose labels sit in `text`.
     pub chips: Vec<ContextChip>,
 }
@@ -1126,7 +1092,7 @@ impl ChatView {
                                 .min_h_0()
                                 .max_h(composer_popover_max_height(
                                     window,
-                                    self.composer_options_trigger_bounds.get(),
+                                    self.context_menu_trigger_bounds.get(),
                                 ))
                                 .flex()
                                 .flex_col()
@@ -1136,7 +1102,7 @@ impl ChatView {
                                 .child(self.render_slash_command_hints(cx))
                                 .into_any_element(),
                             window,
-                            self.composer_options_trigger_bounds.get(),
+                            self.context_menu_trigger_bounds.get(),
                         )),
                 )
             })
@@ -1170,26 +1136,26 @@ impl ChatView {
                         )),
                 )
             })
-            .when(self.composer_options_open, |el| {
+            .when(self.context_menu_open, |el| {
                 el.child(
                     div()
                         .absolute()
-                        .left(px(MENU_MODE_LEFT_PX))
+                        .right(px(CHAT_COMPOSER_FOOTER_X_PADDING_PX))
                         .bottom(relative(1.0))
                         .mb_2()
                         .occlude()
                         .child(composer_popover(
-                            "desktop-composer-options-popover",
+                            "desktop-context-popover",
                             div()
-                                .child(self.render_composer_options(window, cx))
+                                .child(self.render_context_menu(window, cx))
                                 .child(
                                     div()
                                         .size(px(0.0))
-                                        .track_focus(&self.composer_options_end_focus),
+                                        .track_focus(&self.context_menu_end_focus),
                                 )
                                 .into_any_element(),
                             window,
-                            self.composer_options_trigger_bounds.get(),
+                            self.context_menu_trigger_bounds.get(),
                         )),
                 )
             })
@@ -1197,7 +1163,7 @@ impl ChatView {
                 el.child(
                     div()
                         .absolute()
-                        .left(px(MENU_STASH_LEFT_PX))
+                        .left(px(CHAT_COMPOSER_FOOTER_X_PADDING_PX))
                         .bottom(relative(1.0))
                         .mb_2()
                         .occlude()
@@ -1205,7 +1171,7 @@ impl ChatView {
                             "desktop-stash-popover",
                             self.render_stash_menu(window, cx),
                             window,
-                            self.composer_options_trigger_bounds.get(),
+                            self.context_menu_trigger_bounds.get(),
                         )),
                 )
             })
@@ -1221,7 +1187,7 @@ impl ChatView {
                             "desktop-workspace-popover",
                             self.render_workspace_menu(cx),
                             window,
-                            self.composer_options_trigger_bounds.get(),
+                            self.context_menu_trigger_bounds.get(),
                         )),
                 )
             })
@@ -1237,7 +1203,7 @@ impl ChatView {
                             "desktop-branch-popover",
                             self.render_branch_menu(cx),
                             window,
-                            self.composer_options_trigger_bounds.get(),
+                            self.context_menu_trigger_bounds.get(),
                         )),
                 )
             })
@@ -1270,11 +1236,10 @@ impl ChatView {
                 if !this.input_state.focus_handle(cx).is_focused(window) {
                     return;
                 }
-                if this.composer_options_open
+                if this.context_menu_open
                     || this.stash_open
                     || this.branch_menu_open
                     || this.workspace_menu_open
-                    || this.effort_menu_open
                 {
                     this.close_composer_menus(cx);
                     cx.stop_propagation();
@@ -1501,7 +1466,7 @@ impl ChatView {
             _ => "",
         };
         let model_bounds = self.model_chip_bounds.clone();
-        let trigger_bounds = self.composer_options_trigger_bounds.clone();
+        let trigger_bounds = self.context_menu_trigger_bounds.clone();
         let view_id = cx.entity_id();
         let stash_count = self.stash.len();
         let recording = self.dictation.recording();
@@ -1548,7 +1513,54 @@ impl ChatView {
                             },
                             cx,
                         ))
-                    }),
+                    })
+                    .child(
+                        div()
+                            .id("desktop-stash-trigger")
+                            .debug_selector(|| "desktop-stash-trigger".to_string())
+                            .track_focus(&self.stash_trigger_focus)
+                            .h(px(theme::CONTROL_XS_PX))
+                            .flex_shrink_0()
+                            .px_2()
+                            .rounded(px(4.0))
+                            .flex()
+                            .items_center()
+                            .gap_1()
+                            .text_size(px(12.0))
+                            .font_family(theme::UI_SMALL_FONT_FAMILY)
+                            .text_color(theme::rambutan_400())
+                            .hover(|el| {
+                                el.bg(theme::longan_800().opacity(CHIP_HOVER_BG_OPACITY))
+                                    .text_color(theme::rambutan_100())
+                            })
+                            .tab_index(0)
+                            .role(Role::Button)
+                            .aria_label(format!("Saved prompts ({stash_count})"))
+                            .aria_expanded(self.stash_open)
+                            .border_1()
+                            .border_color(hsla(0.0, 0.0, 0.0, 0.0))
+                            .focus_visible(|el| el.border_color(theme::persimmon_400()))
+                            .cursor_pointer()
+                            .tooltip(move |window, cx| {
+                                Tooltip::new(format!("Saved prompts ({stash_count})"))
+                                    .build(window, cx)
+                            })
+                            .map(|el| {
+                                on_press_view(el, cx, |this, _, cx| {
+                                    let open = !this.stash_open;
+                                    this.close_composer_menus(cx);
+                                    this.model_picker_open = false;
+                                    this.stash_open = open;
+                                    cx.notify();
+                                })
+                            })
+                            .child(icon(
+                                assets::BOOKMARK_ICON_PATH,
+                                12.0,
+                                theme::rambutan_400(),
+                            ))
+                            .when(stash_count > 0, |el| el.child(stash_count.to_string())),
+                    ),
             )
             .child(
                 div()
@@ -1636,55 +1648,6 @@ impl ChatView {
                                 .child(status),
                         )
                     })
-                    .when(stash_count > 0 || self.stash_open, |el| {
-                        let count_label = stash_count.to_string();
-                        el.child(
-                            div()
-                                .id("desktop-stash-trigger")
-                                .debug_selector(|| "desktop-stash-trigger".to_string())
-                                .track_focus(&self.stash_trigger_focus)
-                                .h(px(theme::CONTROL_XS_PX))
-                                .flex_shrink_0()
-                                .px_2()
-                                .rounded(px(4.0))
-                                .flex()
-                                .items_center()
-                                .gap_1()
-                                .text_size(px(12.0))
-                                .font_family(theme::UI_SMALL_FONT_FAMILY)
-                                .text_color(theme::rambutan_400())
-                                .hover(|el| {
-                                    el.bg(theme::longan_800().opacity(CHIP_HOVER_BG_OPACITY))
-                                        .text_color(theme::rambutan_100())
-                                })
-                                .tab_index(0)
-                                .role(Role::Button)
-                                .aria_label(format!("Saved prompts ({stash_count})"))
-                                .aria_expanded(self.stash_open)
-                                .border_1()
-                                .border_color(hsla(0.0, 0.0, 0.0, 0.0))
-                                .focus_visible(|el| el.border_color(theme::persimmon_400()))
-                                .cursor_pointer()
-                                .tooltip(move |window, cx| {
-                                    Tooltip::new(format!("Saved prompts ({stash_count})"))
-                                        .build(window, cx)
-                                })
-                                .map(|el| {
-                                    on_press_view(el, cx, |this, _, cx| {
-                                        this.composer_options_open = false;
-                                        this.model_picker_open = false;
-                                        this.stash_open = !this.stash_open;
-                                        cx.notify();
-                                    })
-                                })
-                                .child(icon(
-                                    assets::BOOKMARK_ICON_PATH,
-                                    12.0,
-                                    theme::rambutan_400(),
-                                ))
-                                .child(count_label),
-                        )
-                    })
                     .when_some(self.latest_context_reading(), |el, reading| {
                         let label: SharedString = reading.label().into();
                         let tip = label.clone();
@@ -1704,7 +1667,7 @@ impl ChatView {
                                         .debug_selector(|| {
                                             "desktop-composer-context-ring".to_string()
                                         })
-                                        .track_focus(&self.composer_options_trigger_focus)
+                                        .track_focus(&self.context_menu_trigger_focus)
                                         .size(px(theme::CONTROL_XS_PX))
                                         .flex_shrink_0()
                                         .rounded_full()
@@ -1727,11 +1690,10 @@ impl ChatView {
                                         })
                                         .map(|el| {
                                             on_press_view(el, cx, |this, window, cx| {
-                                                if this.composer_options_open {
-                                                    this.close_composer_options(window, cx);
+                                                if this.context_menu_open {
+                                                    this.close_context_menu(window, cx);
                                                 } else {
-                                                    this.open_composer_options(window, cx);
-                                                    this.composer_options_reveal.set(Some(4));
+                                                    this.open_context_menu(window, cx);
                                                 }
                                             })
                                         })
@@ -1812,43 +1774,31 @@ impl ChatView {
         }
     }
 
-    pub(super) fn open_composer_options(
-        &mut self,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
+    pub(super) fn open_context_menu(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         self.close_composer_menus(cx);
-        self.refresh_kiro_choices();
         self.model_picker_open = false;
-        self.refresh_model_catalog(cx);
-        self.composer_options_open = true;
-        self.composer_options_scroll.set_offset(Point::default());
+        self.context_menu_open = true;
         cx.defer_in(window, |this, window, cx| {
-            this.composer_options_focus.focus(window, cx);
+            this.context_menu_focus.focus(window, cx);
             window.focus_next(cx);
-            if !this.composer_options_focus.contains_focused(window, cx) {
-                this.composer_options_focus.focus(window, cx);
+            if !this.context_menu_focus.contains_focused(window, cx) {
+                this.context_menu_focus.focus(window, cx);
             }
         });
         cx.notify();
     }
 
-    pub(super) fn close_composer_options(
-        &mut self,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        self.composer_options_open = false;
-        self.effort_menu_open = false;
+    pub(super) fn close_context_menu(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        self.context_menu_open = false;
         if self.latest_context_reading().is_some() {
-            self.composer_options_trigger_focus.focus(window, cx);
+            self.context_menu_trigger_focus.focus(window, cx);
         } else {
             self.focus_composer(window, cx);
         }
         cx.notify();
     }
 
-    pub(super) fn step_composer_options_focus(
+    pub(super) fn step_context_menu_focus(
         &self,
         reverse: bool,
         window: &mut Window,
@@ -1856,42 +1806,18 @@ impl ChatView {
     ) {
         if reverse {
             window.focus_prev(cx);
-            if !self.composer_options_focus.contains_focused(window, cx) {
-                self.composer_options_end_focus.focus(window, cx);
+            if !self.context_menu_focus.contains_focused(window, cx) {
+                self.context_menu_end_focus.focus(window, cx);
                 window.focus_prev(cx);
             }
         } else {
             window.focus_next(cx);
-            if !self.composer_options_focus.contains_focused(window, cx) {
-                self.composer_options_focus.focus(window, cx);
+            if !self.context_menu_focus.contains_focused(window, cx) {
+                self.context_menu_focus.focus(window, cx);
                 window.focus_next(cx);
             }
         }
-        self.reveal_composer_options_focus(window, cx);
         cx.notify();
-    }
-
-    fn reveal_composer_options_focus(&self, window: &Window, cx: &App) {
-        if let Some(section) = self
-            .composer_options_section_focus
-            .iter()
-            .position(|section| section.contains_focused(window, cx))
-        {
-            // Children of the scrolling body: Access, Mode, Effort while
-            // shown, Prompts, Dictation, Context.
-            let effort = usize::from(self.effort_chip_visible());
-            let agent = usize::from(self.kiro_agent_visible());
-            let row = match section {
-                0 => 0,
-                1 => 1,
-                2 => 2,
-                6 => 2 + effort,
-                3 => 2 + effort + agent,
-                4 => 4 + effort + agent,
-                _ => 3 + effort + agent,
-            };
-            self.composer_options_scroll.scroll_to_item(row);
-        }
     }
 
     fn panel_activation(
@@ -1937,30 +1863,6 @@ impl ChatView {
         } else {
             control.into_any_element()
         }
-    }
-
-    /// A centered button in the composer panels (web `ACTION`), filling its
-    /// grid cell or flex slot.
-    fn panel_action(
-        &self,
-        id: SharedString,
-        selector: SharedString,
-        label: &'static str,
-        selected: bool,
-        action: impl Fn(&mut Self, &mut Window, &mut Context<'_, Self>) + Clone + 'static,
-        cx: &Context<'_, Self>,
-    ) -> AnyElement {
-        let control = panel_control(id, selector, label, selected, true)
-            .w_full()
-            .justify_center()
-            .aria_toggled(if selected {
-                Toggled::True
-            } else {
-                Toggled::False
-            })
-            .child(label);
-        self.panel_activation(control, action, cx)
-            .into_any_element()
     }
 
     /// The panels' header (web: the title and a 32px close button over a
@@ -2021,230 +1923,49 @@ impl ChatView {
 
     fn close_stash_panel(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         self.stash_open = false;
-        if self.stash.is_empty() {
-            self.focus_composer(window, cx);
-        } else {
-            self.stash_trigger_focus.focus(window, cx);
-        }
+        self.stash_trigger_focus.focus(window, cx);
         cx.notify();
     }
 
-    fn render_composer_options(&self, window: &Window, cx: &Context<'_, Self>) -> AnyElement {
-        let section = |index: usize, label: &'static str, controls: AnyElement| {
-            div()
-                .id(("composer-options-section", index))
-                .track_focus(&self.composer_options_section_focus[index])
-                .flex_shrink_0()
-                .flex()
-                .flex_col()
-                .gap_1()
-                .child(panel_heading(label))
-                .child(controls)
-        };
-        let is_plan = self.permission_mode == PermissionMode::Plan;
-        let mode = div()
-            .flex()
-            .gap_1()
-            .children([false, true].into_iter().map(|plan| {
-                let key = if plan { "plan" } else { "build" };
-                div().flex_1().child(self.panel_action(
-                    format!("composer-mode-{key}").into(),
-                    format!("desktop-composer-mode-{key}").into(),
-                    if plan {
-                        CHAT_PLAN_LABEL
-                    } else {
-                        CHAT_BUILD_LABEL
-                    },
-                    is_plan == plan,
-                    move |this, _, cx| {
-                        if (this.permission_mode == PermissionMode::Plan) != plan {
-                            this.toggle_plan(cx);
-                        }
-                    },
-                    cx,
-                ))
-            }))
-            .into_any_element();
-        let has_draft = !self.input_state.read(cx).value().trim().is_empty();
-        let prompts = div()
-            .flex()
-            .flex_col()
-            .gap_1()
-            .child(self.panel_row(
-                PanelRow {
-                    id: "composer-stash-draft".into(),
-                    selector: "desktop-stash-draft".into(),
-                    label: "Stash draft",
-                    trailing: Some(panel_hint("⌘S")),
-                    selected: None,
-                    enabled: has_draft,
-                },
-                |this, window, cx| {
-                    this.stash_draft(&StashDraft, window, cx);
-                    this.composer_options_open = false;
-                    this.effort_menu_open = false;
-                    this.focus_composer(window, cx);
-                    cx.notify();
-                },
-                cx,
-            ))
-            .child(self.panel_row(
-                PanelRow {
-                    id: "composer-saved-prompts".into(),
-                    selector: "desktop-saved-prompts".into(),
-                    label: "Saved prompts",
-                    trailing: Some(panel_hint(self.stash.len().to_string())),
-                    selected: None,
-                    enabled: true,
-                },
-                |this, _, cx| {
-                    this.composer_options_open = false;
-                    this.effort_menu_open = false;
-                    this.stash_open = true;
-                    cx.notify();
-                },
-                cx,
-            ))
-            .into_any_element();
-        let dictation = div()
-            .id(("composer-options-section", 5_usize))
-            .track_focus(&self.composer_options_section_focus[5])
-            .flex_shrink_0()
-            .flex()
-            .flex_col()
-            .gap_1()
-            .child(panel_heading("Dictation"))
-            .when(!self.dictation.active(), |el| {
-                el.child(
-                    div().flex().child(
-                        self.panel_activation(
-                            web_button(
-                                "composer-dictate",
-                                WebButtonVariant::Outline,
-                                WebButtonSize::Small,
-                                ButtonState::disabled_if(self.dictation_prefs.destination == crate::voice_capture::Destination::Off),
-                            )
-                            .debug_selector(|| "desktop-composer-dictate".to_string())
-                            .tab_index(0)
-                            .role(Role::Button)
-                            .aria_label(self.dictation_prefs.destination.action())
-                            .focus_visible(|el| el.border_color(theme::persimmon_400()))
-                            .child(self.dictation_prefs.destination.action()),
-                            |this, _, cx| {
-                                this.start_dictation(cx);
-                                this.composer_options_open = false;
-                            },
-                            cx,
-                        ),
-                    ),
-                )
-            })
-            .child(
-                div()
-                    .text_size(px(COMPOSER_PANEL_TEXT_PX))
-                    .font_family(theme::UI_SMALL_FONT_FAMILY)
-                    .text_color(theme::rambutan_400())
-                    .child(match self.dictation_prefs.destination {crate::voice_capture::Destination::Local => CHAT_DICTATION_HINT,crate::voice_capture::Destination::Cloud(provider)=>provider.label(),crate::voice_capture::Destination::Compatible=>"The configured transcription server receives recorded audio when you stop. Review the transcript in your draft.",crate::voice_capture::Destination::Off=>"Choose a transcription destination in Voice settings."}),
-            );
-        let has_usage = self.messages.iter().any(|message| message.usage.is_some());
-        let reading = self.latest_context_reading();
-        let reveal = self.composer_options_reveal.clone();
-        let scroll = self.composer_options_scroll.clone();
-        let view = cx.entity_id();
+    fn render_context_menu(&self, window: &Window, cx: &Context<'_, Self>) -> AnyElement {
         let body = div()
-            // Scroll to a requested section once the body has a size.
-            .on_children_prepainted(move |_, _, cx| {
-                if scroll.bounds().size.height > px(0.0) {
-                    if let Some(item) = reveal.take() {
-                        let scroll = scroll.clone();
-                        cx.defer(move |cx| {
-                            scroll.scroll_to_item(item);
-                            cx.notify(view);
-                        });
-                    }
-                }
-            })
-            .id("desktop-composer-options-body")
-            .debug_selector(|| "desktop-composer-options-body".to_string())
-            .min_h_0()
-            .overflow_y_scroll()
-            .track_scroll(&self.composer_options_scroll)
             .p(px(COMPOSER_PANEL_BODY_PADDING_PX))
             .flex()
             .flex_col()
-            .gap(px(COMPOSER_PANEL_SECTION_GAP_PX))
-            .child(section(0, "Access", self.render_permission_menu(cx)))
-            .child(section(1, "Mode", mode))
-            .when(self.effort_chip_visible(), |el| {
-                el.child(section(
-                    2,
-                    if self.kiro_agents.is_some() {
-                        "Reasoning"
-                    } else {
-                        "Model options"
-                    },
-                    self.render_effort_menu(cx),
-                ))
+            .gap_1()
+            .when_some(self.latest_context_reading(), |el, reading| {
+                el.child(context_meter_row(reading))
             })
-            .when(self.kiro_agent_visible(), |el| {
-                el.child(section(6, "Agent", self.render_kiro_agents(cx)))
-            })
-            .child(section(3, "Prompts", prompts))
-            .child(dictation)
-            .when(self.return_chip_visible() || has_usage, |el| {
-                el.child(section(
-                    4,
-                    "Context",
-                    div()
-                        .flex()
-                        .flex_col()
-                        .gap_1()
-                        .when_some(reading, |el, reading| el.child(context_meter_row(reading)))
-                        .when(has_usage, |el| el.child(self.render_compact_control(cx)))
-                        .when(self.return_chip_visible(), |el| {
-                            el.child(self.render_return_chip(cx))
-                        })
-                        .into_any_element(),
-                ))
-            })
-            .vertical_scrollbar(&self.composer_options_scroll);
+            .when(
+                self.messages.iter().any(|message| message.usage.is_some()),
+                |el| el.child(self.render_compact_control(cx)),
+            )
+            .when(self.return_chip_visible(), |el| {
+                el.child(self.render_return_chip(cx))
+            });
         div()
-            .id("desktop-composer-options-panel")
-            .debug_selector(|| "desktop-composer-options-panel".to_string())
+            .id("desktop-context-menu")
+            .debug_selector(|| "desktop-context-menu".into())
             .role(Role::Dialog)
-            .aria_label("Composer options")
-            .w(px(STASH_MENU_WIDTH_PX))
+            .aria_label("Context")
+            .w(px(240.))
             .max_w(window.viewport_size().width - px(18.0))
-            .max_h(composer_popover_max_height(
-                window,
-                self.composer_options_trigger_bounds.get(),
-            ))
             .rounded(px(8.0))
             .border_1()
             .border_color(theme::ring_floating())
-            .bg(theme::glass_surface(theme::longan_700()))
-            .overflow_hidden()
-            .flex()
-            .flex_col()
-            .track_focus(&self.composer_options_focus)
+            .bg(theme::longan_950())
+            .track_focus(&self.context_menu_focus)
             .tab_group()
             .on_mouse_down_out(cx.listener(|this, event: &MouseDownEvent, _, cx| {
                 if !this
-                    .composer_options_trigger_bounds
+                    .context_menu_trigger_bounds
                     .get()
                     .contains(&event.position)
                 {
-                    this.composer_options_open = false;
-                    this.effort_menu_open = false;
+                    this.context_menu_open = false;
                     cx.notify();
                 }
             }))
-            .child(self.panel_header(
-                "Composer options",
-                "desktop-composer-options-close",
-                |this, window, cx| this.close_composer_options(window, cx),
-                cx,
-            ))
             .child(body)
             .into_any_element()
     }
@@ -2334,7 +2055,8 @@ impl ChatView {
             .tooltip(move |window, cx| Tooltip::new(title).build(window, cx))
             .focus_visible(|el| el.border_color(theme::persimmon_400()))
             .map(|el| {
-                on_press_view(el, cx, |this, _, cx| {
+                on_press_view(el, cx, |this, window, cx| {
+                    this.close_context_menu(window, cx);
                     this.apply_local_command("/compact", cx);
                 })
             })
@@ -3074,9 +2796,8 @@ impl ChatView {
     pub fn toggle_workspace_menu(&mut self, _window: &mut Window, cx: &mut Context<'_, Self>) {
         let open = !self.workspace_menu_open;
         self.branch_menu_open = false;
-        self.effort_menu_open = false;
         self.model_picker_open = false;
-        self.composer_options_open = false;
+        self.context_menu_open = false;
         self.stash_open = false;
         self.workspace_menu_open = open;
         if open {
@@ -3088,9 +2809,8 @@ impl ChatView {
     pub fn toggle_branch_menu(&mut self, _window: &mut Window, cx: &mut Context<'_, Self>) {
         let open = !self.branch_menu_open;
         self.workspace_menu_open = false;
-        self.effort_menu_open = false;
         self.model_picker_open = false;
-        self.composer_options_open = false;
+        self.context_menu_open = false;
         self.stash_open = false;
         self.branch_menu_open = open;
         self.refresh_git_branches(cx);
@@ -3101,30 +2821,13 @@ impl ChatView {
         if !self.effort_chip_visible() {
             return;
         }
-        if self.kiro_agents.is_none() {
-            if self.model_picker_open && self.composer_effort_focus.is_focused(window) {
-                self.close_model_picker(window, cx);
-            } else {
-                if !self.model_picker_open {
-                    self.open_model_picker(window, cx);
-                }
-                self.focus_model_choices(window, cx);
-            }
-            return;
-        }
-        if self.composer_options_open && self.effort_menu_open {
-            self.close_composer_options(window, cx);
+        if self.model_picker_open && self.composer_effort_focus.contains_focused(window, cx) {
+            self.close_model_picker(window, cx);
         } else {
-            if !self.composer_options_open {
-                self.open_composer_options(window, cx);
+            if !self.model_picker_open {
+                self.open_model_picker(window, cx);
             }
-            self.effort_menu_open = true;
-            // Effort follows Access and Mode in the scrolling body.
-            self.composer_options_reveal.set(Some(2));
-            cx.defer_in(window, |this, window, cx| {
-                this.composer_effort_focus.focus(window, cx);
-                cx.notify();
-            });
+            self.focus_model_choices(window, cx);
         }
     }
 
@@ -3166,10 +2869,7 @@ impl ChatView {
         cx.notify();
     }
 
-    fn render_effort_menu(&self, cx: &Context<'_, Self>) -> AnyElement {
-        if self.kiro_agents.is_none() {
-            return self.render_native_options(cx);
-        }
+    pub(super) fn render_kiro_effort_menu(&self, cx: &Context<'_, Self>) -> AnyElement {
         let mut rows = Vec::new();
         for &level in self.kiro_efforts() {
             rows.push(self.effort_row(
@@ -3234,7 +2934,6 @@ impl ChatView {
             .map(|el| {
                 on_press_view(el, cx, move |this, _, cx| {
                     this.choose_kiro_effort(pick.clone(), cx);
-                    this.effort_menu_open = false;
                     cx.notify();
                 })
             })
@@ -3494,53 +3193,7 @@ impl ChatView {
 
     /// Access rows (web: a radio group of rows, checked at the right). Plan
     /// is read only, so while it is on no row is checked and a note says so.
-    fn render_permission_menu(&self, cx: &Context<'_, Self>) -> AnyElement {
-        let plan = self.permission_mode == PermissionMode::Plan;
-        let selected = self.composer_access_mode();
-        div()
-            .id("desktop-permission-menu")
-            .debug_selector(|| "desktop-permission-menu".to_string())
-            .flex()
-            .flex_col()
-            .gap_1()
-            .when(plan, |el| {
-                el.child(
-                    div()
-                        .px_2()
-                        .text_size(px(COMPOSER_PANEL_TEXT_PX))
-                        .font_family(theme::UI_SMALL_FONT_FAMILY)
-                        .text_color(theme::rambutan_400())
-                        .child("Plan is read only"),
-                )
-            })
-            .children(
-                [
-                    PermissionMode::Default,
-                    PermissionMode::AcceptEdits,
-                    PermissionMode::BypassPermissions,
-                ]
-                .into_iter()
-                .map(|mode| {
-                    let key = mode.as_str();
-                    let checked = !plan && selected == mode;
-                    self.panel_row(
-                        PanelRow {
-                            id: SharedString::from(format!("permission-mode-{key}")),
-                            selector: SharedString::from(format!("desktop-permission-mode-{key}")),
-                            label: composer_access_label(mode),
-                            trailing: checked.then(panel_check),
-                            selected: Some(checked),
-                            enabled: true,
-                        },
-                        move |this, _, cx| this.choose_permission_mode(mode, cx),
-                        cx,
-                    )
-                }),
-            )
-            .into_any_element()
-    }
-
-    /// Parked drafts: click restores, × deletes (web prompt stash).
+    /// Insert a copy of a saved prompt or delete it from the library.
     fn render_stash_menu(&self, window: &Window, cx: &Context<'_, Self>) -> AnyElement {
         let now = EpochMs::now();
         let rows: Vec<AnyElement> = self
@@ -3548,7 +3201,7 @@ impl ChatView {
             .iter()
             .map(|entry| {
                 let key = element_key(&entry.id);
-                let restore_id = entry.id.clone();
+                let insert_id = entry.id.clone();
                 let delete_id = entry.id.clone();
                 let preview = stash_preview(&entry.text, STASH_PREVIEW_CHARS);
                 let when = relative_age(entry.at_ms, now);
@@ -3575,15 +3228,16 @@ impl ChatView {
                             .hover(|el| el.bg(theme::longan_800().opacity(0.6)))
                             .tab_index(0)
                             .role(Role::MenuItem)
-                            .aria_label(format!("Restore stashed prompt: {preview}"))
+                            .aria_label(format!("Insert saved prompt: {preview}"))
                             .border_1()
                             .border_color(gpui::hsla(0.0, 0.0, 0.0, 0.0))
                             .focus_visible(|el| el.border_color(theme::persimmon_400()))
                             .cursor_pointer()
-                            .on_click(cx.listener(move |this, _ev, window, cx| {
-                                cx.stop_propagation();
-                                this.restore_stash(&restore_id, window, cx);
-                            }))
+                            .map(|el| {
+                                on_press_view(el, cx, move |this, window, cx| {
+                                    this.insert_saved_prompt(&insert_id, window, cx);
+                                })
+                            })
                             .child(div().truncate().child(preview))
                             .child(div().text_color(theme::rambutan_500()).child(when)),
                     )
@@ -3604,7 +3258,7 @@ impl ChatView {
                             })
                             .tab_index(0)
                             .role(Role::Button)
-                            .aria_label("Delete stashed prompt")
+                            .aria_label("Delete saved prompt")
                             .border_1()
                             .border_color(gpui::hsla(0.0, 0.0, 0.0, 0.0))
                             .focus_visible(|el| el.border_color(theme::persimmon_400()))
@@ -3641,6 +3295,22 @@ impl ChatView {
                         .child(CHAT_STASH_EMPTY),
                 )
             })
+            .child(self.panel_row(
+                PanelRow {
+                    id: "stash-current-draft".into(),
+                    selector: "desktop-stash-draft".into(),
+                    label: "Save current prompt",
+                    trailing: None,
+                    selected: None,
+                    enabled: !self.input_state.read(cx).value().trim().is_empty(),
+                },
+                |this, window, cx| {
+                    this.save_current_prompt(cx);
+                    this.stash_open = false;
+                    this.focus_composer(window, cx);
+                },
+                cx,
+            ))
             .children(rows);
         div()
             .id("desktop-stash-menu")
@@ -3651,7 +3321,7 @@ impl ChatView {
             .max_w(window.viewport_size().width - px(18.0))
             .max_h(composer_popover_max_height(
                 window,
-                self.composer_options_trigger_bounds.get(),
+                self.context_menu_trigger_bounds.get(),
             ))
             .rounded(px(8.0))
             .border_1()
@@ -3676,7 +3346,9 @@ impl ChatView {
         cx: &mut Context<'_, Self>,
     ) {
         self.plan_return_mode = mode;
-        cx.emit(ChatViewEvent::SetPermissionMode(mode));
+        if self.permission_mode != PermissionMode::Plan {
+            cx.emit(ChatViewEvent::SetPermissionMode(mode));
+        }
         cx.notify();
     }
 
@@ -3699,20 +3371,9 @@ impl ChatView {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let text = self.input_state.read(cx).value().to_string();
-        if text.trim().is_empty() {
+        if !self.save_current_prompt(cx) {
             return;
         }
-        let chips = self.context_chips.clone();
-        self.stash.insert(
-            0,
-            StashEntry {
-                id: uuid::Uuid::new_v4().to_string(),
-                text,
-                at_ms: EpochMs::now(),
-                chips,
-            },
-        );
         self.context_chips.clear();
         self.chip_guard = true;
         self.chip_draft.clear();
@@ -3722,17 +3383,38 @@ impl ChatView {
         cx.notify();
     }
 
-    fn restore_stash(&mut self, id: &str, window: &mut Window, cx: &mut Context<'_, Self>) {
-        let Some(pos) = self.stash.iter().position(|e| e.id == id) else {
+    fn save_current_prompt(&mut self, cx: &mut Context<'_, Self>) -> bool {
+        let text = self.input_state.read(cx).value().to_string();
+        if text.trim().is_empty() {
+            return false;
+        }
+        let entry = StashEntry {
+            id: uuid::Uuid::new_v4().to_string(),
+            text,
+            at_ms: EpochMs::now(),
+            source_thread: self.thread_id.clone(),
+            chips: self.context_chips.clone(),
+        };
+        self.stash.insert(0, entry.clone());
+        cx.emit(ChatViewEvent::SavePrompt(entry));
+        cx.notify();
+        true
+    }
+
+    fn insert_saved_prompt(&mut self, id: &str, window: &mut Window, cx: &mut Context<'_, Self>) {
+        let Some(entry) = self.stash.iter().find(|entry| entry.id == id) else {
             return;
         };
-        let entry = self.stash.remove(pos);
+        let mut copied_chips = entry.chips.clone();
+        for chip in &mut copied_chips {
+            chip.id = uuid::Uuid::new_v4().to_string();
+        }
         let draft = self.input_state.read(cx).value().to_string();
         let (next, chips) = join_drafts(
             &draft,
             &self.context_chips,
             &entry.text,
-            &entry.chips,
+            &copied_chips,
             false,
         );
         self.install_chips(&next, chips, next.len(), window, cx);
@@ -3743,22 +3425,23 @@ impl ChatView {
 
     fn remove_stash(&mut self, id: &str, cx: &mut Context<'_, Self>) {
         self.stash.retain(|e| e.id != id);
+        cx.emit(ChatViewEvent::DeleteSavedPrompt(id.to_owned()));
         cx.notify();
     }
 
     /// Close whichever composer menu is open (outside click, Escape).
     pub fn close_composer_menus(&mut self, cx: &mut Context<'_, Self>) {
-        if self.composer_options_open
+        let options_open = self.model_picker_dropdown.take().is_some();
+        if options_open
+            || self.context_menu_open
             || self.stash_open
             || self.branch_menu_open
             || self.workspace_menu_open
-            || self.effort_menu_open
         {
-            self.composer_options_open = false;
+            self.context_menu_open = false;
             self.stash_open = false;
             self.branch_menu_open = false;
             self.workspace_menu_open = false;
-            self.effort_menu_open = false;
             cx.notify();
         }
     }

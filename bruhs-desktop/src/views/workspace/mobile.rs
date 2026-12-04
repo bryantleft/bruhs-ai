@@ -114,7 +114,8 @@ impl MobileUi {
         Self {
             launch: MobileLaunch::process_owner(),
             connection: Connection::Off,
-            origin: field("https://", window, cx),
+            origin: cx
+                .new(|cx| InputState::new(window, cx).placeholder("https://phone.example.com")),
             bind: field("127.0.0.1:7411", window, cx),
             certificate: field("", window, cx),
             key: field("", window, cx),
@@ -182,7 +183,7 @@ impl Workspace {
                 )
             })?;
             let origin = self.mobile.origin.read(cx).value().parse().map_err(|_| {
-                MobileError::Invalid("Enter the HTTPS origin your phone already trusts.".into())
+                MobileError::Invalid("Enter an HTTPS address your phone trusts.".into())
             })?;
             let transport = if self.mobile.proxy {
                 MobileTransport::HttpsProxy

@@ -687,12 +687,11 @@ impl Workspace {
                 };
                 self.toggle_thread_menu(&id, window, cx);
             }
-            // The composer options panel, open at its top.
-            "composer-options" => {
+            "composer-context" => {
                 let Some(chat) = self.smoke_active_chat() else {
                     return false;
                 };
-                chat.update(cx, |chat, cx| chat.smoke_open_composer_options(window, cx));
+                chat.update(cx, |chat, cx| chat.smoke_open_context_menu(window, cx));
             }
             // The thread menu's "Custom…" snooze dialog (web "Snooze until").
             "snooze-custom" => {
@@ -706,7 +705,7 @@ impl Workspace {
                 // a comparison with the web's. Use a scratch state file: the
                 // fixture role is saved.
                 self.open_settings(&OpenSettings, window, cx);
-                self.set_settings_section(SettingsSection::Threads, cx);
+                self.set_settings_section(SettingsSection::Updates, cx);
                 if self.roles.is_empty() {
                     self.smoke_add_role(
                         "Writer",
@@ -721,7 +720,11 @@ impl Workspace {
                     .ok()
                     .and_then(|value| value.parse::<f32>().ok())
                     .unwrap_or(0.0);
-                self.settings_scroll.set_offset(point(px(0.0), px(-down)));
+                if down == 0.0 {
+                    self.reveal_settings_row("desktop-settings-row-roles".into(), cx);
+                } else {
+                    self.settings_scroll.set_offset(point(px(0.0), px(-down)));
+                }
             }
             // `chat-send:<text>`: a new project-less chat sends `text` (live
             // checks with a stand-in CLI), and `secret-use-saved` presses

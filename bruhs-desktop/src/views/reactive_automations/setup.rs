@@ -602,12 +602,7 @@ impl ReactiveAutomations {
         if !editor.scheduled_form {
             body = body.child(muted("Describe the outcome and choose what starts it. Nothing is saved or enabled until you review the complete automation."));
         }
-        let choices = if let Some((host, project, model)) = choices {
-            body = body.child(host);
-            Some((project, model))
-        } else {
-            None
-        };
+        let mut run_settings = None;
         if in_dialog || editor.subscription.subscription.task_title.is_some() {
             body = body.child(field("Name", &editor.task_name, false, self.busy));
         } else if !editor.agent_locked {
@@ -618,8 +613,26 @@ impl ReactiveAutomations {
                 self.busy,
             ));
         }
-        if let Some((project, model)) = choices {
-            body = body.child(self.render_task_conversation(editor, cx));
+        if let Some((host, project, model)) = choices {
+            body = body.child(self.render_task_prompt(editor, cx));
+            let mut settings = div()
+                .flex()
+                .flex_col()
+                .gap_3()
+                .border_t_1()
+                .border_color(theme::ring_modal())
+                .pt_3()
+                .child(heading("Run settings"))
+                .child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .items_start()
+                        .gap_3()
+                        .child(div().flex_1().min_w(px(200.)).child(host))
+                        .child(div().flex_1().min_w(px(200.)).child(model)),
+                )
+                .child(self.render_task_conversation(editor, cx));
             if let Some(choice) = &editor.picker.chosen_thread {
                 if let Some(agent) = self
                     .snapshot
@@ -627,15 +640,15 @@ impl ReactiveAutomations {
                     .flat_map(|s| &s.agents)
                     .find(|a| a.id == choice.agent_id)
                 {
-                    body = body.child(muted(format!("Runs as {}", agent.name)));
+                    settings = settings.child(muted(format!("Runs as {}", agent.name)));
                 }
             } else if editor.agent_locked {
-                body = body.child(muted(format!("Runs as {}", editor.agent.agent.name)));
+                settings = settings.child(muted(format!("Runs as {}", editor.agent.agent.name)));
             }
             if !editor.task_conversation().is_agent() && editor.picker.displayed_thread().is_none()
             {
                 let (workspace, details) = self.render_task_checkout(editor, cx);
-                body = body
+                settings = settings
                     .child(
                         div()
                             .flex()
@@ -647,9 +660,9 @@ impl ReactiveAutomations {
                     )
                     .children(details);
             } else {
-                body = body.child(project);
+                settings = settings.child(project);
             }
-            body = body.child(self.render_task_prompt(editor, cx)).child(model);
+            run_settings = Some(settings);
         } else if editor.agent_locked {
             body = body.child(
                 muted("This routine runs as this bruh. Change its job and model in Settings.")
@@ -743,6 +756,7 @@ impl ReactiveAutomations {
             "other"=>body.child(muted(FROM_NEWER_SOURCE)),
             _=>body.child(muted("Device bridges can publish through the local API. Use a watched folder for FTP uploads.")),
         };
+        body = body.children(run_settings);
         if editor.scheduled_form {
             body = body.child(self.render_task_enabled(editor, cx));
         }

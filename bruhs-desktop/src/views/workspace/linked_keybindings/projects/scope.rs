@@ -156,11 +156,16 @@ impl Workspace {
                 options,
             });
         }
+        let (label, description) = if self.settings_section == SettingsSection::ScheduledTasks {
+            ("Scope", "Filter tasks by environment or project.")
+        } else {
+            ("Scope", "Choose an environment or checkout.")
+        };
         let value = links.scope.as_ref().map(ProjectView::key);
         let (toggle, select) = self.settings_dropdown_handlers(id, cx);
         let mut control = bruhs_ui::dropdown::Dropdown::new(
             id,
-            "Project scope",
+            label,
             value.as_deref().unwrap_or(&self.settings_project_scope),
             groups,
             self.settings_listbox(id),
@@ -188,8 +193,8 @@ impl Workspace {
         }
         self.settings_row(
             "desktop-settings-row-defaults-scope",
-            "Project scope",
-            "Choose an environment or checkout.",
+            label,
+            description,
             settings_ui::control_column(control.into_any_element()),
         )
     }

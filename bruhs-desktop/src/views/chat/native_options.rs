@@ -42,63 +42,6 @@ impl ChatView {
         }));
     }
 
-    pub(super) fn render_native_options(&self, cx: &Context<'_, Self>) -> AnyElement {
-        let menu = div().id("desktop-effort-menu").flex().flex_col().gap_2();
-        let Some(model) = self.native_model() else {
-            return menu.into_any_element();
-        };
-        let summary = model
-            .options
-            .iter()
-            .filter_map(|spec| {
-                let value = self.option_value(spec);
-                let choice = spec.choices.iter().find(|c| c.value == value)?;
-                if spec.kind == OptionKind::Thinking {
-                    Some(format!("Thinking {}", choice.label))
-                } else if value == "off" || spec.kind == OptionKind::CyberAccessProgram {
-                    None
-                } else if value == "on" {
-                    Some(spec.label().to_owned())
-                } else {
-                    Some(choice.label.clone())
-                }
-            })
-            .collect::<Vec<_>>()
-            .join(", ");
-        let button = bruhs_ui::press::focusable_control(
-            div()
-                .id("composer-model-options")
-                .debug_selector(|| "composer-model-options".into())
-                .min_h(px(theme::CONTROL_PX))
-                .px_2()
-                .rounded(px(5.))
-                .bg(theme::longan_800())
-                .flex()
-                .items_center()
-                .justify_between()
-                .child(if summary.is_empty() {
-                    "Model options".into()
-                } else {
-                    summary
-                })
-                .child(
-                    svg()
-                        .path(assets::CHEVRON_DOWN_ICON_PATH)
-                        .size(px(12.))
-                        .text_color(theme::rambutan_400()),
-                ),
-            Role::Button,
-            "Model options",
-            bruhs_ui::press::Interactivity::Enabled,
-        )
-        .aria_expanded(false)
-        .track_focus(&self.composer_effort_focus);
-        menu.child(on_press_view(button, cx, |chat, window, cx| {
-            chat.toggle_effort_menu(window, cx)
-        }))
-        .into_any_element()
-    }
-
     fn option_value(&self, spec: &WriterOption) -> String {
         let configured = if spec.kind == OptionKind::Effort {
             self.claude_send_effort()
@@ -126,7 +69,11 @@ impl ChatView {
 
     pub(super) fn focus_model_choices(&self, window: &mut Window, cx: &mut Context<'_, Self>) {
         cx.defer_in(window, |chat, window, cx| {
-            if chat.model_picker_open && chat.has_picker_options() {
+            if chat.model_picker_open && chat.kiro_agents.is_some() {
+                chat.composer_effort_focus.focus(window, cx);
+                window.focus_next(cx);
+                cx.notify();
+            } else if chat.model_picker_open && chat.has_picker_options() {
                 if let Some(spec) = chat.native_model().and_then(primary_column_option) {
                     let selected = chat.option_value(spec);
                     if let Some(index) = spec.choices.iter().position(|c| c.value == selected) {
@@ -196,13 +143,18 @@ impl ChatView {
             .iter()
             .map(|m| DropdownOption {
                 value: m.as_str().into(),
-                label: m.label().into(),
+                label: if *m == PermissionMode::BypassPermissions {
+                    "Full access"
+                } else {
+                    m.label()
+                }
+                .into(),
                 description: None,
             })
             .collect();
         self.picker_option_dropdown(
-            "model-picker-permissions",
-            "Permissions",
+            "desktop-permission-mode",
+            "Access mode",
             self.composer_access_mode().as_str(),
             choices,
             |chat, value, cx| {

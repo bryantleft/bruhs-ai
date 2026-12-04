@@ -1,8 +1,8 @@
 //! Manage the local host's SSH profiles through the same service as Workbench.
 use super::*;
-use crate::{app_state::spawn_tokio, server_client::ServerClient};
+use crate::{app_state::spawn_tokio, server_client::ServerClient, views::dropdown::Dropdown};
 use bruhs_models::remote_hosts::{
-    RemoteHostCommand, RemoteHostProfile, RemoteHostSnapshot, RemoteHostState,
+    RemoteHost, RemoteHostCommand, RemoteHostProfile, RemoteHostSnapshot, RemoteHostState,
 };
 use uuid::Uuid;
 
@@ -268,7 +268,101 @@ impl Workspace {
         cx.notify();
     }
 
-    pub(super) fn environment_rows(&self, cx: &Context<'_, Self>) -> Vec<AnyElement> {
+    fn remote_environment_menu(
+        &self,
+        host: &RemoteHost,
+        cx: &Context<'_, Self>,
+    ) -> Option<AnyElement> {
+        if self.environments.saving {
+            return None;
+        }
+
+        let mut options = Vec::new();
+        let mut add = |value: &'static str, label: &'static str| {
+            options.push(DropdownOption {
+                value: value.into(),
+                label: label.into(),
+                description: None,
+            });
+        };
+        if host.state == RemoteHostState::Connected {
+            add("open", "Open in browser");
+            #[cfg(unix)]
+            if host.forwarding_socket.is_some() {
+                add("link-projects", "Link projects");
+                if !self.linked_keybindings.linking_busy() {
+                    add("link-shortcuts", "Link keybindings");
+                }
+            }
+        } else if !host.state.active() {
+            add("edit", "Edit");
+            add("remove", "Remove");
+        }
+        if options.is_empty() {
+            return None;
+        }
+
+        let trigger = SharedString::from(format!("environment-actions-{}", host.profile.id));
+        let name = format!("Actions for {}", host.profile.name);
+        let (toggle, _) = self.settings_dropdown_handlers(trigger.clone(), cx);
+        let listbox = self.settings_listbox(trigger.as_ref());
+        let workspace = cx.entity().downgrade();
+        let host = host.clone();
+        let select: SelectHandler = Rc::new(move |action, window, cx| {
+            let _ = workspace.update(cx, |this, cx| {
+                this.set_settings_open_dropdown(None);
+                match action {
+                    "open" => {
+                        cx.open_url(&format!("http://127.0.0.1:{}/", host.profile.local_port))
+                    }
+                    #[cfg(unix)]
+                    "link-projects" => this.open_project_link(Some(&host), window, cx),
+                    #[cfg(unix)]
+                    "link-shortcuts" => this.open_shortcut_link(Some(&host), window, cx),
+                    "edit" => this.edit_environment(Some(&host.profile), window, cx),
+                    "remove" => this.environments.deleting = Some(host.profile.id),
+                    _ => {}
+                };
+                cx.notify();
+            });
+        });
+        Some(
+            Dropdown::new(
+                trigger,
+                &name,
+                "",
+                vec![DropdownGroup {
+                    label: None,
+                    mark: None,
+                    options,
+                }],
+                listbox,
+                toggle,
+                select,
+            )
+            .action_menu(
+                bruhs_ui::icons::ELLIPSIS,
+                |action| {
+                    let (icon, color) = match action {
+                        "edit" => (bruhs_ui::icons::PENCIL, theme::rambutan_400()),
+                        "remove" => (bruhs_ui::icons::IconName::Trash.path(), theme::lychee_300()),
+                        "open" => (bruhs_ui::icons::EXTERNAL_LINK, theme::rambutan_400()),
+                        _ => (bruhs_ui::icons::EXTERNAL_LINK, theme::rambutan_400()),
+                    };
+                    svg()
+                        .path(icon)
+                        .size(px(14.))
+                        .text_color(color)
+                        .into_any_element()
+                },
+                Some("remove"),
+            )
+            .end_aligned_popover(px(180.))
+            .into_any_element(),
+        )
+    }
+
+    pub(super) fn render_environments(&self, cx: &Context<'_, Self>) -> AnyElement {
         let state = &self.environments;
         let button = |id: SharedString, label: &'static str, disabled: bool| {
             web_button(
@@ -280,23 +374,49 @@ impl Workspace {
             .aria_label(label)
             .child(label)
         };
-        let mut rows = vec![self.settings_row(
+        let local = self.settings_row(
             "settings-environment-local",
-            "Local environment",
-            format!(
-                "This machine, {}, {}",
-                std::env::consts::OS,
-                std::env::consts::ARCH
-            ),
+            "This computer",
+            "",
             on_press_view(
                 button("environment-sharing".into(), "Sharing & access", false),
                 cx,
                 |this, _, cx| this.set_settings_section(SettingsSection::Access, cx),
             )
             .into_any_element(),
-        )];
-        if let Some(error) = &state.error {
-            rows.push(
+        );
+        let mut remotes = Vec::new();
+        if state.editing.is_none() {
+            remotes.push(
+                self.settings_row(
+                    "settings-remote-environments",
+                    "Remote environments",
+                    "",
+                    on_press_view(
+                        web_button(
+                            "environment-add",
+                            WebButtonVariant::Primary,
+                            WebButtonSize::Small,
+                            ButtonState::disabled_if(state.saving),
+                        )
+                        .aria_label("Add remote environment")
+                        .gap_1p5()
+                        .child(
+                            svg()
+                                .path(bruhs_ui::icons::PLUS)
+                                .size(px(14.))
+                                .text_color(theme::longan_950()),
+                        )
+                        .child("Add remote environment"),
+                        cx,
+                        |this, w, cx| this.edit_environment(None, w, cx),
+                    )
+                    .into_any_element(),
+                ),
+            );
+        }
+        if let Some(error) = state.error.as_ref().filter(|_| state.editing.is_none()) {
+            remotes.push(
                 self.settings_row(
                     "settings-environment-error",
                     "Connection status",
@@ -313,154 +433,141 @@ impl Workspace {
         for h in state.snapshot.iter().flat_map(|s| &s.hosts) {
             let p = &h.profile;
             let id = p.id;
-            let status = match h.state {
-                RemoteHostState::Disconnected => "Disconnected",
-                RemoteHostState::Connecting => "Connecting",
-                RemoteHostState::Connected => "Connected",
-                RemoteHostState::Disconnecting => "Disconnecting",
-                RemoteHostState::Interrupted => "Interrupted",
-                RemoteHostState::Failed => "Failed",
+            let (status, status_color) = match h.state {
+                RemoteHostState::Disconnected => ("Disconnected", theme::rambutan_500()),
+                RemoteHostState::Connecting => ("Connecting", theme::persimmon_300()),
+                RemoteHostState::Connected => ("Connected", theme::pandan_300()),
+                RemoteHostState::Disconnecting => ("Disconnecting", theme::persimmon_300()),
+                RemoteHostState::Interrupted => ("Interrupted", theme::lychee_300()),
+                RemoteHostState::Failed => ("Failed", theme::lychee_300()),
             };
             let active = h.state.active();
             let name = p.name.clone();
-            let mut controls = div().flex().flex_wrap().gap_2();
-            if h.state == RemoteHostState::Connected {
-                #[cfg(unix)]
-                if h.forwarding_socket.is_some() {
-                    let project_host = h.clone();
-                    controls = controls.child(on_press_view(
-                        button(
-                            format!("environment-link-projects-{id}").into(),
-                            "Link projects",
-                            false,
-                        ),
-                        cx,
-                        move |this, w, cx| this.open_project_link(Some(&project_host), w, cx),
-                    ));
-                    let host = h.clone();
-                    controls = controls.child(on_press_view(
-                        button(
-                            format!("environment-link-shortcuts-{id}").into(),
-                            "Link shortcuts",
-                            self.linked_keybindings.linking_busy(),
-                        )
-                        .debug_selector(move || format!("environment-link-shortcuts-{id}")),
-                        cx,
-                        move |this, w, cx| this.open_shortcut_link(Some(&host), w, cx),
-                    ));
-                }
-                let url = format!("http://127.0.0.1:{}/", p.local_port);
-                controls = controls.child(on_press_view(
-                    button(format!("environment-open-{id}").into(), "Open", false)
-                        .aria_label(format!("Open {name}")),
-                    cx,
-                    move |_, _, cx| cx.open_url(&url),
-                ));
-            }
             let action_label = if active { "Disconnect" } else { "Connect" };
-            controls = controls.child(on_press_view(
-                button(
-                    format!("environment-connect-{id}").into(),
-                    action_label,
-                    state.saving || h.state == RemoteHostState::Disconnecting,
-                )
-                .aria_label(format!("{action_label} {name}")),
-                cx,
-                move |this, _, cx| {
-                    let action = if active {
-                        RemoteHostCommand::Disconnect { id }
-                    } else {
-                        RemoteHostCommand::Connect { id }
-                    };
-                    this.refresh_environments(Some(action), cx);
-                },
-            ));
-            if !active {
-                let profile = p.clone();
-                controls = controls.child(on_press_view(
-                    button(
-                        format!("environment-edit-{id}").into(),
-                        "Edit",
-                        state.saving,
-                    )
-                    .aria_label(format!("Edit {name}")),
-                    cx,
-                    move |this, w, cx| this.edit_environment(Some(&profile), w, cx),
-                ));
-                if state.deleting == Some(id) {
-                    controls = controls
-                        .child(on_press_view(
-                            button(
-                                format!("environment-confirm-{id}").into(),
-                                "Confirm removal",
-                                state.saving,
-                            ),
-                            cx,
-                            move |this, _, cx| {
-                                this.refresh_environments(
-                                    Some(RemoteHostCommand::Delete { id }),
-                                    cx,
-                                )
-                            },
-                        ))
-                        .child(on_press_view(
-                            button(
-                                format!("environment-keep-{id}").into(),
-                                "Cancel",
-                                state.saving,
-                            ),
-                            cx,
-                            |this, _, cx| {
-                                this.environments.deleting = None;
-                                cx.notify();
-                            },
-                        ));
-                } else {
-                    controls = controls.child(on_press_view(
-                        button(
-                            format!("environment-remove-{id}").into(),
-                            "Remove",
-                            state.saving,
+            let mut controls = div().flex().items_center().flex_wrap().gap_2();
+            if !active && state.deleting == Some(id) {
+                controls = controls
+                    .child(on_press_view(
+                        web_button(
+                            format!("environment-confirm-{id}"),
+                            WebButtonVariant::Destructive,
+                            WebButtonSize::Small,
+                            ButtonState::disabled_if(state.saving),
                         )
-                        .aria_label(format!("Remove {name}")),
+                        .child("Confirm removal"),
                         cx,
                         move |this, _, cx| {
-                            this.environments.deleting = Some(id);
+                            this.refresh_environments(Some(RemoteHostCommand::Delete { id }), cx)
+                        },
+                    ))
+                    .child(on_press_view(
+                        button(
+                            format!("environment-keep-{id}").into(),
+                            "Cancel",
+                            state.saving,
+                        ),
+                        cx,
+                        |this, _, cx| {
+                            this.environments.deleting = None;
                             cx.notify();
                         },
                     ));
-                }
+            } else {
+                controls = controls
+                    .child(on_press_view(
+                        button(
+                            format!("environment-connect-{id}").into(),
+                            action_label,
+                            state.saving || h.state == RemoteHostState::Disconnecting,
+                        )
+                        .aria_label(format!("{action_label} {name}")),
+                        cx,
+                        move |this, _, cx| {
+                            let action = if active {
+                                RemoteHostCommand::Disconnect { id }
+                            } else {
+                                RemoteHostCommand::Connect { id }
+                            };
+                            this.refresh_environments(Some(action), cx);
+                        },
+                    ))
+                    .children(self.remote_environment_menu(h, cx));
             }
-            let mut detail = format!("{}, {}, local port {}", status, p.host, p.local_port);
-            if let Some(message) = &h.error {
-                detail.push_str(", ");
-                detail.push_str(message);
-            }
-            rows.push(self.settings_row(
+            let connection = div()
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .gap_1p5()
+                .text_size(px(12.))
+                .text_color(theme::rambutan_400())
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_1p5()
+                        .text_color(status_color)
+                        .child(
+                            div()
+                                .size(px(6.))
+                                .flex_none()
+                                .rounded_full()
+                                .bg(status_color),
+                        )
+                        .child(status),
+                )
+                .child("·")
+                .child(p.host.clone());
+            remotes.push(self.settings_row_with_label_action(
                 format!("settings-environment-{id}"),
                 name,
-                detail,
+                h.error.clone().unwrap_or_default().into(),
+                connection.into_any_element(),
                 controls.into_any_element(),
             ));
         }
         if state.editing.is_some() {
-            let mut form = div().flex().flex_col().gap_2();
-            for (field, label) in state.fields.iter().zip(FIELDS) {
-                form = form.child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .gap_1()
-                        .child(label)
-                        .child(Input::new(field).aria_label(label)),
-                );
-            }
-            rows.push(
-                self.settings_row(
+            let fields = state.fields.iter().zip(FIELDS).map(|(field, label)| {
+                div()
+                    .w(px(270.))
+                    .max_w_full()
+                    .flex()
+                    .flex_col()
+                    .gap_1()
+                    .child(
+                        div()
+                            .text_size(px(12.))
+                            .text_color(theme::rambutan_300())
+                            .child(label),
+                    )
+                    .child(Input::new(field).aria_label(label))
+            });
+            let form = div()
+                .w_full()
+                .flex()
+                .flex_col()
+                .gap_3()
+                .child(div().flex().flex_wrap().gap_3().children(fields));
+            remotes.push(
+                self.stacked_settings_row(
                     "settings-environment-editor",
                     "SSH connection",
-                    "Use an existing OpenSSH alias or a host you already trust.",
-                    form.child(
+                    svg()
+                        .path(bruhs_ui::icons::TERMINAL)
+                        .size(px(14.))
+                        .text_color(theme::rambutan_400())
+                        .into_any_element(),
+                    "Use an OpenSSH alias or a user and host you trust.".into(),
+                    form.when_some(state.error.clone(), |form, error| {
+                        form.child(
+                            div()
+                                .id("environment-editor-error")
+                                .role(Role::Alert)
+                                .text_size(px(12.))
+                                .text_color(theme::lychee_300())
+                                .child(error),
+                        )
+                    })
+                    .child(
                         div()
                             .flex()
                             .gap_2()
@@ -491,25 +598,11 @@ impl Workspace {
                     .into_any_element(),
                 ),
             );
-        } else {
-            rows.push(
-                self.settings_row(
-                    "settings-remote-environments",
-                    "Remote environments",
-                    "Connect to a remote bruhs host over SSH.",
-                    on_press_view(
-                        button("environment-add".into(), "Add environment", state.saving),
-                        cx,
-                        |this, w, cx| this.edit_environment(None, w, cx),
-                    )
-                    .into_any_element(),
-                ),
-            );
         }
-        rows.push(self.settings_row(
+        let mut balancing = vec![self.settings_row(
             "settings-environment-load-balancing",
             "Load balancing",
-            "New threads in shared projects start on the machine with the most free CPU and memory, weighted by each machine's preference.",
+            "Send new shared-project threads to machines with spare CPU and memory.",
             settings_ui::switch(
                 "settings-toggle-load-balancing",
                 self.environment_sharing.load_balancing_enabled,
@@ -522,7 +615,7 @@ impl Workspace {
                     this.persist_and_notify(cx);
                 },
             ),
-        ));
+        )];
         if self.environment_sharing.load_balancing_enabled {
             let mut targets: Vec<(String, String)> = vec![("local".into(), "This computer".into())];
             for (id, name, _connected) in self.linked_projects.host_summaries() {
@@ -574,18 +667,18 @@ impl Workspace {
                             this.persist_and_notify(cx);
                         },
                     ));
-                rows.push(self.settings_row(
+                balancing.push(self.settings_row(
                     format!("settings-lb-weight-{key}"),
-                    format!("Preference weight: {label}"),
-                    "Relative preference when balancing new shared-project threads (10% to 200%).",
+                    label,
+                    "",
                     controls.into_any_element(),
                 ));
             }
         }
-        rows.push(self.settings_row(
+        let mut sharing = vec![self.settings_row(
             "settings-environment-pr-sharing",
             "Pull request sharing",
-            "Share pull request status, review guides, and branch links for shared repositories across linked environments.",
+            "Sync pull request status, review guides, and branch links.",
             settings_ui::switch(
                 "settings-toggle-pr-sharing",
                 self.environment_sharing.pull_request_sharing,
@@ -598,11 +691,11 @@ impl Workspace {
                     this.persist_and_notify(cx);
                 },
             ),
-        ));
-        rows.push(self.settings_row(
+        )];
+        sharing.push(self.settings_row(
             "settings-environment-share-favorites",
             "Share favorite models",
-            "Keep your starred models in sync across linked environments.",
+            "",
             settings_ui::switch(
                 "settings-toggle-share-favorites",
                 self.environment_sharing.share_favorite_models,
@@ -617,8 +710,33 @@ impl Workspace {
                 },
             ),
         ));
-        rows.extend(self.project_environment_rows(cx));
-        rows.extend(self.shortcut_environment_rows(cx));
-        rows
+        sharing.extend(self.project_environment_rows(cx));
+        sharing.extend(self.shortcut_environment_rows(cx));
+        let sharing_heading = div()
+            .flex()
+            .items_center()
+            .justify_between()
+            .pr_4()
+            .child(self.settings_heading("Sharing", ""))
+            .child(on_press_view(
+                button("manage-environment-access".into(), "Manage access", false),
+                cx,
+                |_, _, cx| {
+                    if let Ok(url) =
+                        crate::server_client::ServerClient::workbench_client().shortcut_access_url()
+                    {
+                        cx.open_url(url.as_str());
+                    }
+                },
+            ));
+        div()
+            .flex()
+            .flex_col()
+            .gap_4()
+            .child(self.settings_card("", "", vec![local, self.render_environment_icon_row(cx)]))
+            .child(self.settings_card("", "", remotes))
+            .child(self.settings_card_with_heading(sharing_heading.into_any_element(), sharing))
+            .child(self.settings_card("Thread placement", "", balancing))
+            .into_any_element()
     }
 }

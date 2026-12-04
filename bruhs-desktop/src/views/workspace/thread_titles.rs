@@ -84,41 +84,6 @@ impl PendingTitle {
 }
 
 impl Workspace {
-    pub(super) fn text_generation_model_row(&self, cx: &Context<'_, Self>) -> AnyElement {
-        let scope = &self.settings_project_scope;
-        let mut choices = Vec::new();
-        let selected = if scope.is_empty() {
-            self.text_generation_model.as_deref().unwrap_or("automatic")
-        } else {
-            choices.push(("inherit", "Use environment default"));
-            self.project_defaults
-                .get(scope)
-                .and_then(|p| p.text_generation_model.as_deref())
-                .unwrap_or("inherit")
-        };
-        let selected = if self.generator_unavailable(selected) {
-            "automatic"
-        } else {
-            selected
-        };
-        choices.extend([
-            ("automatic", "Automatic"),
-            ("local", "Local first-message text"),
-        ]);
-        self.settings_row(
-            "desktop-settings-row-text-generation-model",
-            "Text generation model",
-            "Model for thread titles and branch names.",
-            self.text_model_control(
-                "settings-text-generation-model",
-                "Text generation model",
-                selected,
-                &choices,
-                cx,
-            ),
-        )
-    }
-
     pub(super) fn choose_title_model(&mut self, value: &str, cx: &mut Context<'_, Self>) {
         if !matches!(value, "inherit" | "automatic" | "local")
             && !self.generator_model(value)

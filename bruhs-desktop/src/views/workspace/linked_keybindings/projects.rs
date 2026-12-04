@@ -734,21 +734,10 @@ impl Workspace {
                 |this, w, cx| this.open_project_link(None, w, cx),
             ));
         }
-        controls = controls.child(on_press_view(
-            button("manage-project-access", "Manage access", false),
-            cx,
-            |_, _, cx| {
-                if let Ok(url) =
-                    crate::server_client::ServerClient::workbench_client().shortcut_access_url()
-                {
-                    cx.open_url(url.as_str());
-                }
-            },
-        ));
         rows.push(self.settings_row(
             "settings-linked-projects",
             "Linked projects",
-            state.error.as_deref().unwrap_or("Link a Projects token from the host. Its access determines whether you can start conversations, rename checkouts, or view scheduled tasks."),
+            state.error.as_deref().unwrap_or_default(),
             controls.into_any_element(),
         ));
         rows
@@ -1691,7 +1680,7 @@ mod tests {
         click(win, "settings-project-defaults-scope");
         click(win, "settings-project-defaults-scope-option-");
         assert!(win.debug_bounds("all-project-environments").is_none());
-        assert!(win.debug_bounds("settings-project-action-add").is_some());
+        assert!(win.debug_bounds("settings-project-action-add").is_none());
         ws.read_with(win, |ws, _| assert!(ws.settings_project_scope.is_empty()));
 
         // A host selected from the dropdown exposes its own checkout list.

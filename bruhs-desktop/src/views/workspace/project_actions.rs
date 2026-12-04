@@ -47,6 +47,9 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
+        if self.settings_project_scope.is_empty() {
+            return;
+        }
         self.action_editor.id = action.as_ref().map(|a| a.id.clone());
         self.action_editor.name.update(cx, |field, cx| {
             field.set_value(action.as_ref().map_or("", |a| a.name.as_str()), window, cx);
@@ -88,6 +91,9 @@ impl Workspace {
     }
 
     fn save_project_action(&mut self, cx: &mut Context<'_, Self>) {
+        if self.settings_project_scope.is_empty() {
+            return;
+        }
         let name = self.action_editor.name.read(cx).value().trim().to_owned();
         let command = self
             .action_editor
@@ -127,9 +133,7 @@ impl Workspace {
                         .project_actions
                         .iter()
                         .filter(|(scope, _)| {
-                            self.settings_project_scope.is_empty()
-                                || scope.is_empty()
-                                || **scope == self.settings_project_scope
+                            scope.is_empty() || **scope == self.settings_project_scope
                         })
                         .flat_map(|(_, actions)| actions)
                         .any(|a| {
@@ -598,13 +602,152 @@ impl Workspace {
             .into_any_element()
     }
 
+    fn render_project_directory(&self, cx: &Context<'_, Self>) -> AnyElement {
+        let new_projects = vec![
+            self.settings_row(
+                "desktop-settings-row-project-start-folder",
+                "Default project folder",
+                "Where Add project opens.",
+                settings_ui::control_column(
+                    Input::new(&self.project_start_folder_input)
+                        .aria_label("Default project folder")
+                        .into_any_element(),
+                ),
+            ),
+            self.settings_row(
+                "desktop-settings-row-clone-host-folders",
+                "Clone into host folders",
+                "Group clones by host and owner.",
+                settings_ui::switch(
+                    "settings-clone-host-folders",
+                    self.clone_host_folders,
+                    false,
+                    "Clone into host folders",
+                    cx,
+                    |this, _, cx| {
+                        this.clone_host_folders = !this.clone_host_folders;
+                        this.persist_and_notify(cx);
+                    },
+                ),
+            ),
+        ];
+        let page = div().flex().flex_col().gap(px(24.));
+        let projects = self.settings_project_options(cx);
+        let project_count = projects.len();
+        let corner = px(settings_page_ui::SETTINGS_CARD_RADIUS_PX) - gpui::px(1.);
+        let manage = "project-checkout-groups";
+        let project_rows = if projects.is_empty() {
+            vec![div()
+                .p_4()
+                .text_sm()
+                .text_color(theme::rambutan_400())
+                .child("Add a project from the sidebar to manage it here.")
+                .into_any_element()]
+        } else {
+            projects
+                .into_iter()
+                .enumerate()
+                .map(|(index, project)| {
+                    let path = project.value;
+                    let key = element_key(path.as_ref());
+                    let row = web_button(
+                        SharedString::from(format!("project-settings-open-{key}")),
+                        WebButtonVariant::Ghost,
+                        WebButtonSize::Small,
+                        ButtonState::Enabled,
+                    )
+                    .debug_selector(move || format!("project-settings-open-{key}"))
+                    .aria_label(format!("Open settings for {}", project.label))
+                    .rounded(px(0.))
+                    .when(index == 0, |row| row.rounded_t(corner))
+                    .when(index + 1 == project_count, |row| row.rounded_b(corner))
+                    .w_full()
+                    .min_h(px(52.))
+                    .justify_start()
+                    .px_3()
+                    .gap_3()
+                    .child(self.project_icon(path.as_ref(), 27., cx))
+                    .child(
+                        div()
+                            .min_w_0()
+                            .flex_1()
+                            .flex()
+                            .flex_col()
+                            .items_start()
+                            .gap_1()
+                            .child(
+                                div()
+                                    .w_full()
+                                    .truncate()
+                                    .text_size(px(13.))
+                                    .child(project.label),
+                            )
+                            .child(
+                                div()
+                                    .w_full()
+                                    .truncate()
+                                    .text_size(px(11.))
+                                    .text_color(theme::rambutan_400())
+                                    .child(path.clone()),
+                            ),
+                    )
+                    .child(
+                        svg()
+                            .path(assets::CHEVRON_RIGHT_ICON_PATH)
+                            .size(px(14.))
+                            .flex_none()
+                            .text_color(theme::rambutan_400()),
+                    );
+                    on_press_view(row, cx, move |this, window, cx| {
+                        this.select_settings_option(
+                            "settings-project-defaults-scope",
+                            path.as_ref(),
+                            window,
+                            cx,
+                        );
+                        this.settings_scroll.set_offset(Default::default());
+                    })
+                    .into_any_element()
+                })
+                .collect()
+        };
+        let groups = self.linked_checkout_cards(cx);
+        page.when(!self.linked_projects.host_summaries().is_empty(), |page| {
+            page.child(self.settings_card("", "", vec![self.projects_scope_row(cx)]))
+        })
+        .child(self.settings_card("Project list", "", project_rows))
+        .child(self.settings_card("New projects", "", new_projects))
+        .when(!groups.is_empty(), |page| {
+            page.child(self.settings_card(
+                "",
+                "",
+                vec![self
+                            .settings_disclosure_button(
+                                manage,
+                                "Manage checkout groups",
+                                "Manage checkout groups",
+                                cx,
+                            )
+                            .into_any_element()],
+            ))
+            .when(
+                self.show_settings_advanced(manage) || self.removal_error().is_some(),
+                |page| page.children(groups),
+            )
+        })
+        .into_any_element()
+    }
+
     pub(super) fn render_project_actions(&self, cx: &Context<'_, Self>) -> AnyElement {
         if let Some(view) = self.project_inventory_view(cx) {
             return view;
         }
         let scope = &self.settings_project_scope;
+        if scope.is_empty() {
+            return self.render_project_directory(cx);
+        }
         let target = self.action_checkout(cx);
-        let button = |id: SharedString, label: &'static str, disabled: bool| {
+        let button = |id: SharedString, label: &'static str, disabled: bool, icon| {
             web_button(
                 id,
                 WebButtonVariant::Outline,
@@ -612,15 +755,22 @@ impl Workspace {
                 ButtonState::disabled_if(disabled),
             )
             .aria_label(label)
+            .when_some(icon, |button, path| {
+                button.child(
+                    svg()
+                        .path(path)
+                        .size(px(14.))
+                        .flex_none()
+                        .text_color(theme::rambutan_400()),
+                )
+            })
             .child(label)
         };
         if self.action_editor.open {
             return self.render_project_action_editor(cx);
         }
         let mut rows = Vec::new();
-        let inherited = (!scope.is_empty())
-            .then(|| self.project_actions.get(""))
-            .flatten();
+        let inherited = self.project_actions.get("");
         for (action, local) in self
             .project_actions
             .get(scope)
@@ -631,8 +781,13 @@ impl Workspace {
         {
             let action_to_run = action.clone();
             let mut actions = div().flex().flex_wrap().gap_2().child(on_press_view(
-                button(format!("run-{}", action.id).into(), "Run", target.is_none())
-                    .aria_label(format!("Run {}", action.name)),
+                button(
+                    format!("run-{}", action.id).into(),
+                    "Run",
+                    target.is_none(),
+                    Some(bruhs_ui::icons::IconName::Play.path()),
+                )
+                .aria_label(format!("Run {}", action.name)),
                 cx,
                 move |this, window, cx| this.run_project_action(&action_to_run, window, cx),
             ));
@@ -643,8 +798,13 @@ impl Workspace {
             {
                 let url = url.clone();
                 actions = actions.child(on_press_view(
-                    button(format!("preview-{}", action.id).into(), "Preview", false)
-                        .aria_label(format!("Preview {}", action.name)),
+                    button(
+                        format!("preview-{}", action.id).into(),
+                        "Preview",
+                        false,
+                        None,
+                    )
+                    .aria_label(format!("Preview {}", action.name)),
                     cx,
                     move |this, window, cx| this.show_action_preview(&url, window, cx),
                 ));
@@ -662,16 +822,26 @@ impl Workspace {
                 let id = action.id.clone();
                 actions = actions
                     .child(on_press_view(
-                        button(format!("edit-{}", id).into(), "Edit", false)
-                            .aria_label(format!("Edit {}", action.name)),
+                        button(
+                            format!("edit-{}", id).into(),
+                            "Edit",
+                            false,
+                            Some(bruhs_ui::icons::PENCIL),
+                        )
+                        .aria_label(format!("Edit {}", action.name)),
                         cx,
                         move |this, window, cx| {
                             this.edit_project_action(Some(edit.clone()), window, cx)
                         },
                     ))
                     .child(on_press_view(
-                        button(format!("remove-{}", id).into(), "Remove", false)
-                            .aria_label(format!("Remove {}", action.name)),
+                        button(
+                            format!("remove-{}", id).into(),
+                            "Remove",
+                            false,
+                            Some(bruhs_ui::icons::IconName::Trash.path()),
+                        )
+                        .aria_label(format!("Remove {}", action.name)),
                         cx,
                         move |this, _, cx| {
                             if let Some(actions) =
@@ -701,13 +871,14 @@ impl Workspace {
         rows.push(
             self.settings_row(
                 "settings-project-action-add",
-                "Add action",
-                "Save a command to run in a project checkout or worktree.",
+                "Save a command to run in a checkout or worktree.",
+                "",
                 on_press_view(
                     button(
                         "settings-project-action-add-button".into(),
                         "Add action",
                         false,
+                        None,
                     ),
                     cx,
                     |this, window, cx| this.edit_project_action(None, window, cx),
@@ -715,20 +886,20 @@ impl Workspace {
                 .into_any_element(),
             ),
         );
-        let mut overview = vec![self.projects_scope_row(cx)];
-        if !scope.is_empty() {
-            overview.push(self.checkout_name_row(cx));
-            overview.push(self.project_art_row(cx));
-            overview.push(self.project_grouping_override_row(cx));
-        }
+        let mut checkout = Vec::new();
         if let Some(path) = target {
-            overview.push(
+            checkout.push(
                 self.settings_row(
                     "desktop-settings-project-folder",
                     "Checkout folder",
                     path.clone(),
                     on_press_view(
-                        button("settings-project-terminal".into(), "Open terminal", false),
+                        button(
+                            "settings-project-terminal".into(),
+                            "Open terminal",
+                            false,
+                            None,
+                        ),
                         cx,
                         move |this, window, cx| {
                             this.close_transient_surfaces();
@@ -743,52 +914,75 @@ impl Workspace {
                 ),
             );
         }
-        let new_projects = vec![
-            self.settings_row(
-                "desktop-settings-row-project-start-folder",
-                "Add project starts in",
-                "Default folder for Add project.",
-                settings_ui::control_column(
-                    Input::new(&self.project_start_folder_input)
-                        .aria_label("Add project starts in")
-                        .into_any_element(),
-                ),
-            ),
-            self.settings_row(
-                "desktop-settings-row-clone-host-folders",
-                "Clone into host folders",
-                "Group clones by host and owner.",
-                settings_ui::switch(
-                    "settings-clone-host-folders",
-                    self.clone_host_folders,
-                    false,
-                    "Clone into host folders",
-                    cx,
-                    |this, _, cx| {
-                        this.clone_host_folders = !this.clone_host_folders;
-                        this.persist_and_notify(cx);
-                    },
-                ),
-            ),
-        ];
+        checkout.push(self.project_grouping_override_row(cx));
+        let label = self
+            .settings_project_options(cx)
+            .into_iter()
+            .find(|project| project.value.as_ref() == scope.as_str())
+            .map_or_else(
+                || project_picker_ui::path_display_name(Path::new(scope)),
+                |project| project.label,
+            );
+        let back = web_button(
+            "project-settings-back",
+            WebButtonVariant::Ghost,
+            WebButtonSize::Small,
+            ButtonState::Enabled,
+        )
+        .debug_selector(|| "project-settings-back".into())
+        .aria_label("Back to project list")
+        .child(
+            svg()
+                .path(bruhs_ui::icons::CHEVRON_LEFT)
+                .size(px(14.))
+                .text_color(theme::rambutan_400()),
+        )
+        .child("All projects");
         div()
             .flex()
             .flex_col()
-            .gap(px(24.0))
-            .child(self.settings_card("Project overview", "", overview))
-            .child(self.settings_card("New projects", "", new_projects))
-            .children(self.linked_checkout_cards(cx))
+            .gap(px(24.))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .items_start()
+                    .gap_2()
+                    .child(on_press_view(back, cx, |this, window, cx| {
+                        this.select_settings_option(
+                            "settings-project-defaults-scope",
+                            "",
+                            window,
+                            cx,
+                        );
+                        this.settings_scroll.set_offset(Default::default());
+                    }))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_3()
+                            .px_2()
+                            .child(self.project_icon(scope, 34., cx))
+                            .child(
+                                div()
+                                    .min_w_0()
+                                    .text_size(px(21.))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .child(label),
+                            ),
+                    ),
+            )
             .child(self.settings_card(
-                "New threads",
+                "Project",
                 "",
-                vec![
-                    self.new_thread_model_row(cx),
-                    self.new_thread_placement_row(cx),
-                ],
+                vec![self.checkout_name_row(cx), self.project_art_row(cx)],
             ))
             .child(self.settings_card("Actions", "", rows))
+            .child(self.settings_card("Checkout", "", checkout))
+            .children(self.linked_checkout_cards(cx))
             .when(
-                !scope.is_empty() && self.listed_projects().iter().any(|p| &p.path == scope),
+                self.listed_projects().iter().any(|p| &p.path == scope),
                 |view| {
                     let remove = self.remove_checkout_button(
                         "settings-remove-checkout".into(),
