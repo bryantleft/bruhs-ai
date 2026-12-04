@@ -65,7 +65,7 @@ pub struct KnowledgeAttachment {
     pub document_id: String,
     pub file_name: String,
     pub mime_type: String,
-    #[serde(with = "serde_bytes")]
+    #[serde(with = "crate::byte_buf")]
     pub bytes: Vec<u8>,
     pub created_at_ms: i64,
 }

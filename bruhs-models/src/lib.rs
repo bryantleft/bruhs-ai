@@ -20,6 +20,7 @@
 //!   original by `bench/dep-parity`:
 //!   - [`semver`]: semantic versions (was `semver`).
 //!   - [`ordered_map`]: an insertion-ordered map (was `indexmap`).
+//!   - [`byte_buf`]: `Vec<u8>` as serde bytes (was `serde_bytes`).
 
 pub mod agent;
 pub mod agent_extensions;
@@ -27,6 +28,7 @@ pub mod api;
 pub mod api_client;
 pub mod apps;
 pub mod backup;
+pub mod byte_buf;
 pub mod calendar;
 pub mod capture_auth;
 pub mod capture_recovery;
