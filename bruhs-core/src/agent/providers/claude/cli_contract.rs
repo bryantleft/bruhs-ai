@@ -40,8 +40,14 @@ fn options(directory: &Path, prompt: &str) -> QueryOptions {
         .env("PATH", directory.display().to_string())
 }
 
+/// The bound only catches a stream that never ends. It is not a speed
+/// check: each test writes a fresh fixture executable, and macOS assesses a
+/// new executable on its first launch (about 0.2 s alone, seconds when many
+/// tests launch at once on a loaded machine).
+const STREAM_END_LIMIT: Duration = Duration::from_secs(60);
+
 async fn collect(mut stream: super::query::QueryStream) -> Vec<QueryEvent> {
-    tokio::time::timeout(Duration::from_secs(5), async {
+    tokio::time::timeout(STREAM_END_LIMIT, async {
         let mut events = Vec::new();
         while let Some(event) = stream.next().await {
             events.push(event);
