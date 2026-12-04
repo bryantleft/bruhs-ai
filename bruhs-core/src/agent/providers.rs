@@ -24,6 +24,8 @@ pub use headless::health;
 pub(crate) use headless::metadata::claude_usage_metadata;
 pub(super) use headless::models::list as list_models;
 pub use headless::writer_catalog::{writer_catalog, writer_catalog_for_project};
+#[cfg(test)]
+pub(crate) use headless::writer_catalog::test_listings as writer_catalog_test_listings;
 pub use options::claude_uses_api_key;
 pub(super) use options::{
     apply_claude_autocompact, apply_effort, apply_lean_context, apply_workspace_trust,

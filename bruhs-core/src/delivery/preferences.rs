@@ -348,12 +348,27 @@ impl DeliveryService {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::agent::providers::writer_catalog_test_listings;
+    use bruhs_models::agent::AgentProvider;
+    use serde_json::json;
+
     #[tokio::test]
     async fn concurrent_writer_options_snapshot_the_inherited_model_and_reject_stale_edits() {
         use bruhs_models::delivery::{
             generation::{GenerationTarget, OptionKind},
             WriterModel,
         };
+        // Validate against a fixed Codex listing, not the host's installed CLI.
+        let _listings = writer_catalog_test_listings::install(vec![(
+            AgentProvider::Codex,
+            json!({"models":[
+                {"slug":"gpt-6.1-sol","visibility":"list",
+                 "supported_reasoning_levels":[{"effort":"medium"},{"effort":"high"},{"effort":"ultra"}],
+                 "service_tiers":[{"id":"priority","name":"Priority"}]},
+                {"slug":"gpt-6-luna","visibility":"list",
+                 "supported_reasoning_levels":[{"effort":"medium"},{"effort":"high"}]}
+            ]}),
+        )]);
         let root = tempfile::tempdir().unwrap();
         let project = root.path().join("project");
         let host = DeliveryService::open(root.path()).await.unwrap();
@@ -405,6 +420,11 @@ mod tests {
     #[tokio::test]
     async fn writer_settings_inherit_field_by_field_in_a_linked_checkout() {
         use bruhs_models::delivery::{WriterModel, WritingStyle};
+        // Validate against a fixed Claude listing, not the host's installed CLI.
+        let _listings = writer_catalog_test_listings::install(vec![(
+            AgentProvider::Claude,
+            json!({"models":[{"value":"claude-haiku-4-5","displayName":"Haiku 4.5"}]}),
+        )]);
         let root = tempfile::tempdir().unwrap();
         let project = root.path().join("project");
         let linked = root.path().join("linked");

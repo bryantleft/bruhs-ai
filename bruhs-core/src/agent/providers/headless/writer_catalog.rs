@@ -30,9 +30,7 @@ pub async fn writer_catalog() -> WriterCatalog {
 }
 
 pub async fn writer_catalog_for_project(project: &std::path::Path) -> WriterCatalog {
-    let Ok(prefs) =
-        crate::agent_extensions::availability::ProviderAvailability::load_for_project(project)
-    else {
+    let Ok(prefs) = availability(project) else {
         return WriterCatalog { models: Vec::new() };
     };
     let (claude, codex) = tokio::join!(
@@ -42,6 +40,16 @@ pub async fn writer_catalog_for_project(project: &std::path::Path) -> WriterCata
     let mut models = codex;
     models.extend(claude);
     WriterCatalog { models }
+}
+
+fn availability(
+    project: &std::path::Path,
+) -> std::io::Result<crate::agent_extensions::availability::ProviderAvailability> {
+    #[cfg(test)]
+    if test_listings::active() {
+        return Ok(Default::default());
+    }
+    crate::agent_extensions::availability::ProviderAvailability::load_for_project(project)
 }
 
 async fn listed_if_enabled(
@@ -60,6 +68,10 @@ pub(super) async fn listed_native_models(provider: AgentProvider) -> Listing {
         AgentProvider::Codex => &CODEX,
         _ => return Listing::default(),
     };
+    #[cfg(test)]
+    if let Some(listing) = test_listings::listing(provider) {
+        return listing;
+    }
     let mut state = state.lock().await;
     if state.next.is_none_or(|time| time <= Instant::now()) {
         let found = tokio::time::timeout(Duration::from_secs(6), probe(provider))
@@ -296,6 +308,56 @@ fn parse(provider: AgentProvider, data: &Value) -> Option<Vec<WriterCliModel>> {
         });
     }
     (!models.is_empty()).then_some(models)
+}
+
+/// Lets a test answer the catalog from fixed CLI listings instead of the CLIs
+/// installed on the host and the host's runtime switches. The override is per
+/// thread, so it covers one `#[tokio::test]` (a current-thread runtime) and
+/// leaves the process-wide listing cache alone.
+#[cfg(test)]
+pub(crate) mod test_listings {
+    use super::{parse, AgentProvider, Listing};
+    use serde_json::Value;
+    use std::cell::RefCell;
+
+    thread_local! {
+        static LISTINGS: RefCell<Option<Vec<(AgentProvider, Value)>>> = const { RefCell::new(None) };
+    }
+
+    /// Until the guard drops, this thread's catalog lists exactly these
+    /// `claude`/`codex` model listings (in each CLI's own JSON shape), with
+    /// every runtime enabled. A provider without a listing lists nothing.
+    pub(crate) fn install(listings: Vec<(AgentProvider, Value)>) -> Guard {
+        LISTINGS.with(|cell| *cell.borrow_mut() = Some(listings));
+        Guard(())
+    }
+
+    pub(crate) struct Guard(());
+
+    impl Drop for Guard {
+        fn drop(&mut self) {
+            LISTINGS.with(|cell| *cell.borrow_mut() = None);
+        }
+    }
+
+    pub(super) fn active() -> bool {
+        LISTINGS.with(|cell| cell.borrow().is_some())
+    }
+
+    pub(super) fn listing(provider: AgentProvider) -> Option<Listing> {
+        LISTINGS.with(|cell| {
+            let listings = cell.borrow();
+            let data = listings
+                .as_ref()?
+                .iter()
+                .find(|(listed, _)| *listed == provider)
+                .map(|(_, data)| data);
+            Some(Listing {
+                models: data.and_then(|data| parse(provider, data)).unwrap_or_default(),
+                ..Listing::default()
+            })
+        })
+    }
 }
 
 #[cfg(test)]
