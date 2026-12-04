@@ -39,6 +39,13 @@ pub struct Updates {
     pub loaded_at: EpochMs,
 }
 
+pub(crate) fn app_version(report: &Option<UpdatesReport>) -> &str {
+    report
+        .as_ref()
+        .and_then(UpdatesReport::installed_release)
+        .unwrap_or(env!("CARGO_PKG_VERSION"))
+}
+
 impl Updates {
     /// Provide the context and start checking.
     pub fn provide() -> Self {

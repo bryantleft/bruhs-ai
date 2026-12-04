@@ -621,9 +621,7 @@ fn AboutSettings() -> impl IntoView {
     let version = move || {
         updates
             .report
-            .get()
-            .and_then(|report| report.installed_release().map(str::to_owned))
-            .unwrap_or_else(|| env!("CARGO_PKG_VERSION").to_owned())
+            .with(|report| crate::updates::app_version(report).to_owned())
     };
     view! {
         <div data-testid="settings-about-version" class="flex items-center gap-4 px-4 py-3">
@@ -638,6 +636,18 @@ fn AboutSettings() -> impl IntoView {
             description="Configured via Claude Code."
         >
             <span class="text-label-sm text-rambutan-500">"Managed by Claude Code"</span>
+        </SettingsRow>
+        <SettingsRow title="Bug reports">
+            <a
+                href=move || updates.report.with(|report| {
+                    bruhs_models::logic::app_link::bug_report_url(crate::updates::app_version(report), "web")
+                })
+                target="_blank"
+                rel="noopener noreferrer"
+                class="inline-flex h-7 items-center rounded-grape px-2.5 text-label-sm text-rambutan-200 inset-ring inset-ring-white/10 transition-colors hover:bg-longan-800 hover:text-rambutan-100"
+            >
+                "Report a bug"
+            </a>
         </SettingsRow>
         <SettingsRow title="Design system">
             <a

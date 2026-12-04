@@ -490,6 +490,7 @@ pub fn CommandBar() -> impl IntoView {
     };
 
     let catalog = expect_context::<crate::thread_catalog::ThreadCatalog>();
+    let updates = crate::updates::Updates::get();
     let execute_action = move |id: ActionId| {
         match id {
             ActionId::FocusNextArea | ActionId::FocusPreviousArea => {
@@ -766,6 +767,21 @@ pub fn CommandBar() -> impl IntoView {
             ActionId::ToggleSidebar => set_sidebar_open.update(|v| *v = !*v),
             ActionId::ModelSelect => set_model_select_open.set(true),
             ActionId::Settings => set_active_view.set(AppView::Settings),
+            ActionId::ReportBug => {
+                if let Some(window) = web_sys::window() {
+                    let url = updates.report.with_untracked(|report| {
+                        bruhs_models::logic::app_link::bug_report_url(
+                            crate::updates::app_version(report),
+                            "web",
+                        )
+                    });
+                    let _ = window.open_with_url_and_target_and_features(
+                        &url,
+                        "_blank",
+                        "noopener,noreferrer",
+                    );
+                }
+            }
         }
         close();
     };

@@ -60,6 +60,7 @@ pub enum PaletteActionId {
     FocusNextArea,
     FocusPreviousArea,
     Settings,
+    ReportBug,
 }
 
 /// One row in the command palette: typed `action`, stable selector `id`,
@@ -439,6 +440,13 @@ pub const PALETTE_ACTIONS: &[PaletteAction] = &[
         group: "Actions",
         label: "Settings",
         hint: "preferences",
+    },
+    PaletteAction {
+        action: PaletteActionId::ReportBug,
+        id: "report-bug",
+        group: "Actions",
+        label: "Report a bug",
+        hint: "opens browser",
     },
     PaletteAction {
         action: PaletteActionId::FocusNextArea,

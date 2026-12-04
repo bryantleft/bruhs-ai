@@ -408,6 +408,10 @@ impl Workspace {
                 self.toggle_sidebar_for_window(window, cx);
             }
             "settings" => self.open_settings(&OpenSettings, window, cx),
+            "report-bug" => {
+                self.dismiss_palette_surface(window, cx);
+                self.open_bug_report(cx);
+            }
             "workspace.focusNext" | "workspace.focusPrevious" => {
                 self.top_layer = None;
                 if let Some((view, focus)) = self.palette_return_focus.take() {

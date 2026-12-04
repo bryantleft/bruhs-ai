@@ -21,6 +21,7 @@ describe("built pages", () => {
       const header = html.match(/<header class="nav"[^>]*>([\s\S]*?)<\/header>/)?.[1] ?? "";
       assert.match(header, /<nav\b[^>]*aria-label="Main"/);
       assert.match(header, /<a class="nav-link" href="\/privacy"[^>]*>Privacy<\/a>/);
+      assert.match(header, /<a class="nav-link" href="https:\/\/report\.bruhs\.dev\/bruhs-ai"[^>]*>Report a bug<\/a>/);
       assert.match(header, /<a class="btn btn-primary" href="\/download"[^>]*>Download<\/a>/);
       assert.doesNotMatch(html, /<footer\b/);
 

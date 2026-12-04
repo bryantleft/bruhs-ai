@@ -2458,11 +2458,9 @@ impl Workspace {
         .detach();
     }
 
-    fn render_about(&self, cx: &Context<'_, Self>) -> AnyElement {
-        // Web `AboutSettings`: the packaged release version (from the bundle,
-        // the one updates compare), else the crate version in a dev build.
-        let version = self
-            .updates
+    fn installed_app_version(&self, cx: &Context<'_, Self>) -> String {
+        // The packaged release version is the one updates compare.
+        self.updates
             .read(cx)
             .report
             .as_ref()
@@ -2475,7 +2473,19 @@ impl Workspace {
                     release
                 }
                 .to_owned()
-            });
+            })
+    }
+
+    pub(super) fn open_bug_report(&self, cx: &mut Context<'_, Self>) {
+        let url = bruhs_models::logic::app_link::bug_report_url(
+            &self.installed_app_version(cx),
+            std::env::consts::OS,
+        );
+        cx.open_url(&url);
+    }
+
+    fn render_about(&self, cx: &Context<'_, Self>) -> AnyElement {
+        let version = self.installed_app_version(cx);
         let muted = |text: &'static str| {
             div()
                 .text_size(px(SETTINGS_BODY_TEXT_SIZE_PX))
@@ -2608,6 +2618,17 @@ impl Workspace {
             ),
         ];
         let more = vec![
+            self.settings_row(
+                "settings-about-report-bug",
+                "Bug reports",
+                "",
+                on_press_view(
+                    action("about-report-bug", "Report a bug"),
+                    cx,
+                    |this, _, cx| this.open_bug_report(cx),
+                )
+                .into_any_element(),
+            ),
             self.settings_row(
                 "desktop-settings-about-mcp",
                 "MCP servers",

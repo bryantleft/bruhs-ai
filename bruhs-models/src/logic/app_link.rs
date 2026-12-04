@@ -100,6 +100,16 @@ pub fn new_prompt_link_with_context(
     prompt_link_with_route(NEW_PROMPT_LINK, text, Some(context))
 }
 
+/// Open the public Bruhs AI report form with release metadata only.
+#[must_use]
+pub fn bug_report_url(version: &str, platform: &str) -> String {
+    let query = form_urlencoded::Serializer::new(String::new())
+        .append_pair("version", version)
+        .append_pair("platform", platform)
+        .finish();
+    format!("https://report.bruhs.dev/bruhs-ai?{query}")
+}
+
 fn prompt_link_with_route(
     route: &str,
     text: &str,
@@ -283,6 +293,14 @@ pub fn parse_app_link(link: &str) -> Option<AppLink> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bug_report_url_encodes_version_and_platform_as_the_only_parameters() {
+        assert_eq!(
+            bug_report_url("1.2.3+beta", "web"),
+            "https://report.bruhs.dev/bruhs-ai?version=1.2.3%2Bbeta&platform=web"
+        );
+    }
 
     #[test]
     fn links_name_threads_and_views_by_their_web_routes() {
