@@ -1,0 +1,22 @@
+[package]
+name = "bruhs-async-parity"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Checks bruhs-stream and the futures-util replacements against async-stream and tokio-stream, the crates they replaced"
+
+# Not a workspace member: async-stream and tokio-stream stay out of the app's graph.
+[workspace]
+
+[dependencies]
+bruhs-stream = { path = "../../bruhs-stream" }
+# The exact versions the app used before.
+async-stream = "=0.3.6"
+tokio-stream = "=0.1.19"
+futures-util = { version = "0.3", default-features = false }
+futures-core = "0.3"
+tokio = { version = "1", features = ["sync"] }
+
+[profile.release]
+debug = false
+incremental = false
