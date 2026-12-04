@@ -72,7 +72,9 @@ pub use offset::Offset;
 pub use rfc::Precision;
 pub use span::Span;
 pub use timestamp::Timestamp;
-pub use zone::{zone_names, Abbreviation, Resolved, UnknownZone, Zone, Zoned, TZDATA_VERSION};
+pub use zone::{
+    local_zone_name, zone_names, Abbreviation, Resolved, UnknownZone, Zone, Zoned, TZDATA_VERSION,
+};
 
 use core::fmt as core_fmt;
 

@@ -13,8 +13,9 @@ workspace = true
 
 # Pure Rust with the IANA tz database embedded (data/tzdb.bin, see
 # scripts/update-tzdata.sh). The only I/O is reading the clock and, for the
-# machine's own zone, the TZ variable and the system zoneinfo files. It builds
-# for wasm32-unknown-unknown, where the local zone is UTC.
+# machine's own zone, the TZ variable, the system zoneinfo files and the
+# zone name the OS reports. It builds for wasm32-unknown-unknown, where the
+# local zone is UTC.
 
 [features]
 default = []
@@ -25,10 +26,11 @@ serde = ["dep:serde"]
 [dependencies]
 serde = { workspace = true, optional = true }
 
-[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-# The machine's zone name when neither TZ nor /etc/localtime gives the rules
-# (and on Windows, which has no zoneinfo files).
-iana-time-zone = "0.1"
+# The machine's zone name (`local_zone_name`) on Windows comes from the
+# system ICU, loaded at run time; macOS uses CoreFoundation, linked by
+# `#[link]`, and Linux reads files, so neither needs a crate.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_LibraryLoader"] }
 
 [dev-dependencies]
 serde_json = { workspace = true }

@@ -18,7 +18,7 @@ pub(super) fn zone(name: &str) -> Result<Zone, ReactiveError> {
 
 /// The machine's own zone name, for defaults.
 pub fn local_zone_name() -> String {
-    iana_time_zone::get_timezone().unwrap_or_else(|_| "UTC".into())
+    bruhs_time::local_zone_name().unwrap_or_else(|| "UTC".into())
 }
 
 fn instant(zone: Zone, date: Date, minute: u16) -> Option<i64> {

@@ -5,7 +5,7 @@
 //! directories; otherwise a POSIX TZ string), and without `TZ`,
 //! `/etc/localtime`. Rules come from the system's own files, so the machine
 //! zone follows OS tz updates. When none of that works, the zone named by
-//! the OS (`iana-time-zone`) is looked up in the system files and then in
+//! the OS ([`super::local_zone_name`]) is looked up in the system files and then in
 //! the embedded database, and failing that the zone is UTC.
 //!
 //! Windows has no zoneinfo files: the OS zone name is looked up in the
@@ -98,7 +98,7 @@ mod detect {
     }
 
     fn named_by_os() -> Option<&'static Rules> {
-        let name = iana_time_zone::get_timezone().ok()?;
+        let name = super::super::local_zone_name()?;
         read_system_zone(&name)
             .map(leaked)
             .or_else(|| super::super::db::lookup(&name).map(|(_, rules)| rules))

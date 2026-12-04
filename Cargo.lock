@@ -1081,7 +1081,6 @@ dependencies = [
  "http-body-util",
  "hyper",
  "hyper-util",
- "iana-time-zone",
  "image",
  "keyring",
  "libc",
@@ -1269,9 +1268,9 @@ dependencies = [
 name = "bruhs-time"
 version = "0.1.0"
 dependencies = [
- "iana-time-zone",
  "serde",
  "serde_json",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
