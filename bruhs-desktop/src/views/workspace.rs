@@ -45,9 +45,9 @@ use crate::views::{
 };
 use crate::{app_state::DesktopState, assets, theme};
 use bruhs_core::preview::LocalServer;
-use bruhs_models::agent::{model_info, AgentProvider, DEFAULT_AGENT_MODEL};
 #[cfg(test)]
 use bruhs_models::agent::MODEL_CATALOG;
+use bruhs_models::agent::{model_info, AgentProvider, DEFAULT_AGENT_MODEL};
 use bruhs_models::logic::compact::{autocompact_flag, IdleCompact};
 use bruhs_models::logic::pages::{page_from_key, page_key, PageHistory};
 use bruhs_models::logic::run_place::{RememberedWorktree, WorkspaceChoice};
@@ -2593,7 +2593,10 @@ impl Workspace {
             editor_id: persisted
                 .as_ref()
                 .and_then(|state| {
-                    state.editor_id.as_ref().or(state.thread_folder_opener.as_ref())
+                    state
+                        .editor_id
+                        .as_ref()
+                        .or(state.thread_folder_opener.as_ref())
                 })
                 .filter(|id| crate::editors::target_by_id(id).is_some())
                 .cloned(),
@@ -2793,8 +2796,12 @@ impl Workspace {
             details: {
                 let mut details = thread_details::DetailsUi::new(cx);
                 if let Some(state) = &persisted {
-                    details.folder_opener.clone_from(&state.thread_folder_opener);
-                    details.preferred_scripts.clone_from(&state.thread_preferred_scripts);
+                    details
+                        .folder_opener
+                        .clone_from(&state.thread_folder_opener);
+                    details
+                        .preferred_scripts
+                        .clone_from(&state.thread_preferred_scripts);
                     details
                         .hidden_inline
                         .clone_from(&state.hidden_inline_thread_details);
@@ -3021,7 +3028,10 @@ impl Workspace {
             current_model,
             explicit_model,
             favorite_models,
-            saved_prompts: persisted.as_mut().map(|state| std::mem::take(&mut state.saved_prompts)).unwrap_or_default(),
+            saved_prompts: persisted
+                .as_mut()
+                .map(|state| std::mem::take(&mut state.saved_prompts))
+                .unwrap_or_default(),
             permission_mode,
             run_choice,
             claude_effort,
@@ -4709,7 +4719,9 @@ impl Render for Workspace {
             .when_some(self.overlay.clone(), |el, overlay| {
                 el.child(match overlay {
                     Overlay::Capture => self.render_capture_dialog(window, cx),
-                    Overlay::OpenWith { editors, .. } => self.render_open_with(&editors, window, cx),
+                    Overlay::OpenWith { editors, .. } => {
+                        self.render_open_with(&editors, window, cx)
+                    }
                     Overlay::Usage { .. } => self.render_usage_overlay(window, cx),
                     Overlay::Welcome => self.render_welcome(window, cx),
                     Overlay::Settings { .. } => self.render_settings(window, cx),

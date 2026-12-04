@@ -14,7 +14,10 @@ fn saved_prompts_are_shared_and_serialized_with_the_workspace(cx: &mut gpui::Tes
     });
     cx.run_until_parked();
     workspace.read_with(cx, |workspace, cx| {
-        assert_eq!(workspace.threads[1].chat.read(cx).stash[0].text, "Summarize the changes");
+        assert_eq!(
+            workspace.threads[1].chat.read(cx).stash[0].text,
+            "Summarize the changes"
+        );
         let json = serde_json::to_value(workspace.snapshot(cx)).unwrap();
         assert_eq!(json["saved_prompts"][0]["text"], "Summarize the changes");
     });
@@ -2646,12 +2649,17 @@ fn rich_composer_preserves_draft_and_queues_markdown(cx: &mut gpui::TestAppConte
     let (workspace, cx, id, _) = thread_menu_workspace(cx);
     cx.simulate_resize(gpui::size(gpui::px(1040.), gpui::px(820.)));
     let chat = workspace.read_with(cx, |ws, _| ws.active_thread().unwrap().chat.clone());
-    chat.update_in(cx, |c, w, cx| c.set_composer_draft("猫 draft".into(), w, cx));
+    chat.update_in(cx, |c, w, cx| {
+        c.set_composer_draft("猫 draft".into(), w, cx)
+    });
     for enabled in [false, true] {
         workspace.update_in(cx, |ws, _, cx| {
             ws.composer_rich_text = enabled;
             ws.stamp_run_prefs_on_threads(cx);
-            assert_eq!(ws.snapshot(cx).composer_rich_text, (!enabled).then_some(false));
+            assert_eq!(
+                ws.snapshot(cx).composer_rich_text,
+                (!enabled).then_some(false)
+            );
         });
         chat.read_with(cx, |c, cx| {
             assert_eq!(c.input_state.read(cx).markdown_enabled(), enabled);
@@ -3370,14 +3378,23 @@ fn new_threads_use_the_last_model_to_start_a_turn(cx: &mut gpui::TestAppContext)
     workspace.update(cx, |ws, cx| ws.set_current_model("gpt-5.5", cx));
     workspace.read_with(cx, |ws, _| assert_eq!(ws.current_model, original));
     chat.update(cx, |_, cx| {
-        cx.emit(crate::views::chat::ChatViewEvent::TurnStarted { model_id: "gpt-5.5".into(), branch: None });
+        cx.emit(crate::views::chat::ChatViewEvent::TurnStarted {
+            model_id: "gpt-5.5".into(),
+            branch: None,
+        });
     });
     cx.run_until_parked();
     workspace.update_in(cx, |ws, window, cx| {
         assert_eq!(ws.snapshot(cx).current_model.as_deref(), Some("gpt-5.5"));
-        ws.project_defaults.entry("/tmp/project".into()).or_default().model = Some("sonnet".into());
+        ws.project_defaults
+            .entry("/tmp/project".into())
+            .or_default()
+            .model = Some("sonnet".into());
         ws.new_thread_in_project("Project".into(), "/tmp/project".into(), window, cx);
-        assert_eq!(ws.active_thread().unwrap().chat.read(cx).model_id, "gpt-5.5");
+        assert_eq!(
+            ws.active_thread().unwrap().chat.read(cx).model_id,
+            "gpt-5.5"
+        );
     });
 }
 

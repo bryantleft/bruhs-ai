@@ -2774,14 +2774,19 @@ fn thread_menu_messaging_changes_only_the_selected_card(cx: &mut gpui::TestAppCo
     use bruhs_models::thread_link::ThreadAccess;
 
     let (workspace, cx, active, target) = thread_menu_workspace(cx);
-    workspace.update_in(cx, |ws, window, cx| ws.toggle_thread_menu(&target, window, cx));
+    workspace.update_in(cx, |ws, window, cx| {
+        ws.toggle_thread_menu(&target, window, cx)
+    });
     cx.run_until_parked();
     click_debug_selector(cx, "desktop-thread-menu-messaging");
     cx.run_until_parked();
     workspace.read_with(cx, |ws, cx| {
         assert_eq!(ws.active_thread_id.as_deref(), Some(active.as_str()));
         assert_eq!(ws.threads[0].chat.read(cx).thread_access, ThreadAccess::Off);
-        assert_eq!(ws.threads[1].chat.read(cx).thread_access, ThreadAccess::Message);
+        assert_eq!(
+            ws.threads[1].chat.read(cx).thread_access,
+            ThreadAccess::Message
+        );
     });
 }
 

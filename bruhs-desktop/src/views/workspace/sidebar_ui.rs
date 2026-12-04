@@ -2137,7 +2137,8 @@ impl Workspace {
                         "Enable thread messaging"
                     } else {
                         "Disable thread messaging"
-                    }.into(),
+                    }
+                    .into(),
                     true,
                     menu_action(|this, id, _, cx| {
                         if let Some(thread) = this.threads.iter().find(|thread| thread.id == id) {

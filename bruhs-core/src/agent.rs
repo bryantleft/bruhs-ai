@@ -1080,24 +1080,26 @@ impl AgentOrchestrator {
                     return;
                 }
                 let whiteboards_only = thread_access == ThreadAccess::Off;
-                let _thread_broker =
-                    if unattended || !app_tools || (whiteboards_only && !whiteboards_without_threads) {
-                        None
-                    } else {
-                        match threads.start(threads_read_only, whiteboards_only).await {
-                            Ok(broker) => match broker.configure(&mut query_options) {
-                                Ok(()) => Some(broker),
-                                Err(error) => {
-                                    tracing::warn!("Thread tools could not be configured: {error}");
-                                    None
-                                }
-                            },
+                let _thread_broker = if unattended
+                    || !app_tools
+                    || (whiteboards_only && !whiteboards_without_threads)
+                {
+                    None
+                } else {
+                    match threads.start(threads_read_only, whiteboards_only).await {
+                        Ok(broker) => match broker.configure(&mut query_options) {
+                            Ok(()) => Some(broker),
                             Err(error) => {
-                                tracing::warn!("Thread broker could not start: {error}");
+                                tracing::warn!("Thread tools could not be configured: {error}");
                                 None
                             }
+                        },
+                        Err(error) => {
+                            tracing::warn!("Thread broker could not start: {error}");
+                            None
                         }
-                    };
+                    }
+                };
                 if let Err(error) = if unattended || !app_tools {
                     Ok(())
                 } else {

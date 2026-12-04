@@ -5,9 +5,8 @@ use bruhs_core::agent_extensions::dashboard;
 use bruhs_models::{
     agent::AgentProvider,
     agent_extensions::{
-        usage_provider_bit, UsageDashboardReport as HistoryData,
-        UsageDashboardRequest, UsageHistoryPeriod, UsageLimitSnapshot, ALL_USAGE_PROVIDERS,
-        THIS_COMPUTER as LOCAL,
+        usage_provider_bit, UsageDashboardReport as HistoryData, UsageDashboardRequest,
+        UsageHistoryPeriod, UsageLimitSnapshot, ALL_USAGE_PROVIDERS, THIS_COMPUTER as LOCAL,
     },
     logic::usage_dashboard::ModelKey,
 };

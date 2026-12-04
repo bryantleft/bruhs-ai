@@ -353,7 +353,9 @@ pub(crate) mod test_listings {
                 .find(|(listed, _)| *listed == provider)
                 .map(|(_, data)| data);
             Some(Listing {
-                models: data.and_then(|data| parse(provider, data)).unwrap_or_default(),
+                models: data
+                    .and_then(|data| parse(provider, data))
+                    .unwrap_or_default(),
                 ..Listing::default()
             })
         })

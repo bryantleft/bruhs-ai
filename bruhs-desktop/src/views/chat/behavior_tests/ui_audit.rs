@@ -703,7 +703,10 @@ fn compact_options_preserve_effort_and_saved_prompt_workflows(cx: &mut TestAppCo
     cx.run_until_parked();
     chat.read_with(cx, |chat, cx| {
         assert_eq!(chat.stash.len(), 1);
-        assert_eq!(chat.input_state.read(cx).value().as_ref(), "Saved local draft");
+        assert_eq!(
+            chat.input_state.read(cx).value().as_ref(),
+            "Saved local draft"
+        );
         assert!(!chat.context_menu_open);
     });
     let saved = cx.debug_bounds("desktop-stash-trigger").unwrap();
@@ -714,7 +717,9 @@ fn compact_options_preserve_effort_and_saved_prompt_workflows(cx: &mut TestAppCo
         assert!(!chat.context_menu_open);
     });
     assert!(cx.debug_bounds("desktop-stash-menu").is_some());
-    let key = chat.read_with(cx, |chat, _| crate::views::chat::element_key(&chat.stash[0].id));
+    let key = chat.read_with(cx, |chat, _| {
+        crate::views::chat::element_key(&chat.stash[0].id)
+    });
     let selector: &'static str = Box::leak(format!("desktop-stash-entry-{key}").into_boxed_str());
     for count in [2, 3] {
         let row = cx.debug_bounds(selector).unwrap();
