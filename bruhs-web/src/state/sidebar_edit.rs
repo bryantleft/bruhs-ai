@@ -306,8 +306,10 @@ mod tests {
 
     #[test]
     fn title_instructions_prefer_the_project_line() {
-        let mut instructions = super::super::TitleInstructions::default();
-        instructions.global = "max 12".into();
+        let mut instructions = super::super::TitleInstructions {
+            global: "max 12".into(),
+            ..Default::default()
+        };
         instructions
             .by_project
             .insert("bruhs".into(), "prefix: BR".into());

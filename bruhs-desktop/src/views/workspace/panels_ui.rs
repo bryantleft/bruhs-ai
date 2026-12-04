@@ -995,8 +995,7 @@ impl Workspace {
                     let path = PANEL_TOOLS
                         .iter()
                         .find(|(_, label, _, _)| *label == value)
-                        .map(|(_, _, path, _)| *path)
-                        .unwrap_or(assets::PLUS_ICON_PATH);
+                        .map_or(assets::PLUS_ICON_PATH, |(_, _, path, _)| *path);
                     svg()
                         .path(path)
                         .text_color(theme::rambutan_200())

@@ -1240,14 +1240,11 @@ impl Workspace {
                 }
                 if section == SettingsSection::Appearance {
                     for hit in &mut entries {
-                        match hit.selector.as_deref() {
-                            Some("desktop-settings-row-themes") => {
-                                let names = theme::ThemeFamily::ALL
-                                    .map(|family| family.label())
-                                    .join(" ");
-                                hit.keywords = format!("color scheme system light dark appearance mode themes palette create add import edit duplicate export remove {names}").into();
-                            }
-                            _ => {}
+                        if hit.selector.as_deref() == Some("desktop-settings-row-themes") {
+                            let names = theme::ThemeFamily::ALL
+                                .map(|family| family.label())
+                                .join(" ");
+                            hit.keywords = format!("color scheme system light dark appearance mode themes palette create add import edit duplicate export remove {names}").into();
                         }
                     }
                 }

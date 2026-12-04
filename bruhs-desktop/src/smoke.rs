@@ -404,7 +404,7 @@ pub(crate) fn schedule_desktop_threads_smoke(
             return;
         };
         let enabled = chat.clone();
-        let _ = enabled.update(cx, |chat, _| {
+        enabled.update(cx, |chat, _| {
             chat.thread_access = bruhs_models::thread_link::ThreadAccess::Message;
         });
         let enter = |text: &'static str, cx: &mut AsyncApp| {
