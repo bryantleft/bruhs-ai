@@ -91,14 +91,20 @@ fn from_one_password(entry: &VaultEntry) -> bool {
     match &entry.kind {
         VaultKind::OnePassword { .. } => true,
         VaultKind::Login(meta) => matches!(meta.fields, LoginFields::OnePassword { .. }),
-        VaultKind::Value | VaultKind::AppToken(_) | VaultKind::Other => false,
+        VaultKind::Value
+        | VaultKind::Bitwarden { .. }
+        | VaultKind::AppToken(_)
+        | VaultKind::Other => false,
     }
 }
 
 /// Whether a bruh may use `kind` as a key: a value or a 1Password
 /// reference, never a login, an app token (D8) or a newer Bruhs' kind.
 fn is_key(kind: &VaultKind) -> bool {
-    matches!(kind, VaultKind::Value | VaultKind::OnePassword { .. })
+    matches!(
+        kind,
+        VaultKind::Value | VaultKind::OnePassword { .. } | VaultKind::Bitwarden { .. }
+    )
 }
 
 /// The owner copy a failed value read ends the fill with.
@@ -108,6 +114,7 @@ fn unavailable(error: &SecretError) -> VaultRefusal {
         SecretError::OnePassword(OnePasswordError::Missing | OnePasswordError::NotFound) => {
             ONE_PASSWORD_UNAVAILABLE
         }
+        SecretError::Bitwarden(error) => error.attention().message(),
         SecretError::Storage => KEYCHAIN_NEEDS_OWNER,
         _ => VAULT_READ_FAILED,
     })

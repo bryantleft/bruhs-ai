@@ -1,17 +1,15 @@
-//! Settings, Vault: the service connections, then every vault entry's
-//! metadata from the server, and one inline form that creates or changes an
-//! entry. It matches the web's `components/vault_settings.rs`: the same
-//! fields in the same order, the same copy and states, and Delete asks
-//! first.
+//! Settings, Vault: credential metadata and an inline editor, with
+//! secret providers and service connections below the entries.
 //!
 //! The server owns every value (D21): the page lists and changes the vault
 //! through `/api/vault`, so the process that saves a value is the one that
 //! reads it later. Values are write-only. Their fields are masked, never
 //! filled, and emptied on submit, on cancel and when the form goes away.
-//! Every rule and line of copy is `bruhs_models::vault`'s.
+//! Credential rules and form copy come from `bruhs_models::vault`.
 use super::*;
 use crate::app_state::spawn_tokio;
 use crate::server_client::ServerError;
+use crate::views::dropdown::Dropdown;
 use bruhs_models::crew::ServiceNotice;
 use bruhs_models::vault::{
     bruh_choice_label, delete_question, fixed_hint_after, form_create, form_fields, form_for,
@@ -21,11 +19,12 @@ use bruhs_models::vault::{
     VaultUpdate, CANCEL, CHECK, CHOOSE_BRUH, DELETE, EDIT, EMPTY, FIELD_BRUH, FIELD_KIND,
     FIELD_NAME, FIELD_PASSWORD, FIELD_PASSWORD_REF, FIELD_PROJECT, FIELD_REFERENCE,
     FIELD_REMOVE_TOTP, FIELD_SIGN_IN, FIELD_STORED_IN, FIELD_TOTP, FIELD_TOTP_REF, FIELD_USED_BY,
-    FIELD_USERNAME, FIELD_USERNAME_REF, FIELD_VALUE, FIXED_HINT, KEEP, KEEP_HINT, KIND_OPTIONS,
-    LOADING, LOAD_RETRY, NEW_ENTRY, NO_BRUHS, NO_MATCH, OP_MISSING_HINT, REFERENCE_HINT, REFRESH,
+    FIELD_USERNAME, FIELD_USERNAME_REF, FIELD_VALUE, FIXED_HINT, KEEP, KIND_OPTIONS, LOADING,
+    LOAD_RETRY, NEW_ENTRY, NO_BRUHS, NO_MATCH, OP_MISSING_HINT, REFERENCE_HINT, REFRESH,
     SAVE_ENTRY, SCOPE_OPTIONS, SEARCH_PLACEHOLDER, SOURCE_OPTIONS, STATE_NEEDS_ATTENTION,
     TOTP_HINT,
 };
+use bruhs_ui::badge::{Badge, BadgeTone};
 use bruhs_ui::checkbox::Checkbox;
 use bruhs_ui::input::InputContentType;
 use std::collections::HashMap;
@@ -83,8 +82,7 @@ enum FormDropdown {
 
 /// One row's buttons that focus returns to.
 pub(super) struct RowFocus {
-    edit: FocusHandle,
-    delete: FocusHandle,
+    menu: FocusHandle,
     pub(super) keep: FocusHandle,
 }
 
@@ -192,6 +190,9 @@ pub(super) struct VaultSettings {
     pub(super) form: Option<(Open, VaultFormState)>,
     /// The row whose Delete is asking.
     asking: Option<String>,
+    row_menu: Option<String>,
+    sources_open: bool,
+    connections_open: bool,
     /// What a row's last Check said: whether it passed, and its message.
     checked: HashMap<String, (bool, String)>,
     /// A row's failed Check or Delete.
@@ -241,6 +242,9 @@ impl VaultSettings {
             _search_subscription: subscription,
             form: None,
             asking: None,
+            row_menu: None,
+            sources_open: false,
+            connections_open: false,
             checked: HashMap::new(),
             row_errors: HashMap::new(),
             new_focus: cx.focus_handle().tab_stop(true),
@@ -318,6 +322,7 @@ impl VaultSettings {
             .update(cx, |connections, cx| connections.refresh(cx));
         self.sources.update(cx, |sources, cx| sources.reload(cx));
         self.clear_editor(window, cx);
+        self.row_menu = None;
         self.notice = None;
         self.checked.clear();
         self.row_errors.clear();
@@ -426,8 +431,7 @@ impl VaultSettings {
         self.rows_focus
             .entry(id.to_owned())
             .or_insert_with(|| RowFocus {
-                edit: cx.focus_handle().tab_stop(true),
-                delete: cx.focus_handle().tab_stop(true),
+                menu: cx.focus_handle().tab_stop(true),
                 keep: cx.focus_handle().tab_stop(true),
             })
     }
@@ -613,7 +617,7 @@ impl VaultSettings {
     fn focus_after_close(&mut self, open: &Open, window: &mut Window, cx: &mut Context<'_, Self>) {
         let target = match open {
             Open::New => self.new_focus.clone(),
-            Open::Entry(id) => self.row_focus(id, cx).edit.clone(),
+            Open::Entry(id) => self.row_focus(id, cx).menu.clone(),
         };
         target.focus(window, cx);
     }
@@ -859,8 +863,8 @@ impl VaultSettings {
         let Some(id) = self.asking.take() else {
             return;
         };
-        let delete = self.row_focus(&id, cx).delete.clone();
-        delete.focus(window, cx);
+        let menu = self.row_focus(&id, cx).menu.clone();
+        menu.focus(window, cx);
         cx.notify();
     }
 
@@ -1230,6 +1234,12 @@ impl VaultSettings {
         cx: &Context<'_, Self>,
     ) -> AnyElement {
         let editing = form.editing();
+        let reference_hint =
+            if form.kind == FormKind::Bitwarden || form.source == FormSource::Bitwarden {
+                bruhs_models::vault::BITWARDEN_REFERENCE_HINT
+            } else {
+                REFERENCE_HINT
+            };
         match which {
             FormField::Kind if editing => {
                 labelled(FIELD_KIND, field(&form.kind_text, FIELD_KIND, true, None))
@@ -1395,7 +1405,7 @@ impl VaultSettings {
                     FIELD_TOTP_REF,
                     field(&form.totp_ref, FIELD_TOTP_REF, false, None),
                 ))
-                .child(small(REFERENCE_HINT, theme::rambutan_500()))
+                .child(small(reference_hint, theme::rambutan_500()))
                 .into_any_element(),
             FormField::Value => labelled(
                 FIELD_VALUE,
@@ -1415,7 +1425,7 @@ impl VaultSettings {
                     FIELD_REFERENCE,
                     field(&form.reference, FIELD_REFERENCE, false, None),
                 ))
-                .child(small(REFERENCE_HINT, theme::rambutan_500()))
+                .child(small(reference_hint, theme::rambutan_500()))
                 .into_any_element(),
         }
     }
@@ -1450,6 +1460,9 @@ impl VaultSettings {
                         drawn
                     }
                 })
+            })
+            .when(form.editing(), |el| {
+                el.child(small(bruhs_models::vault::KEEP_HINT, theme::rambutan_400()))
             })
             .when_some(form.error.clone(), |el, message| {
                 el.child(
@@ -1488,6 +1501,108 @@ impl VaultSettings {
             .into_any_element()
     }
 
+    fn entry_actions(
+        &self,
+        entry: &VaultEntry,
+        editable: bool,
+        checkable: bool,
+        cx: &Context<'_, Self>,
+    ) -> AnyElement {
+        let id = entry.id.clone();
+        let trigger = SharedString::from(format!("desktop-vault-actions-{id}"));
+        let label = format!("Actions for {}", entry.name);
+        let focus = self.rows_focus[&id].menu.clone();
+        if self.wait().is_some() {
+            return web_button(
+                trigger,
+                WebButtonVariant::Ghost,
+                WebButtonSize::IconSmall,
+                ButtonState::Disabled,
+            )
+            .aria_label(label)
+            .child(
+                svg()
+                    .path(bruhs_ui::icons::ELLIPSIS)
+                    .size(px(16.))
+                    .text_color(theme::rambutan_400()),
+            )
+            .into_any_element();
+        }
+
+        let options = [
+            ("edit", EDIT, editable),
+            ("check", CHECK, checkable),
+            ("delete", DELETE, true),
+        ]
+        .into_iter()
+        .filter(|(_, _, available)| *available)
+        .map(|(value, label, _)| DropdownOption {
+            value: value.into(),
+            label: label.into(),
+            description: None,
+        })
+        .collect();
+        let open = self.row_menu.as_deref() == Some(id.as_str());
+        let toggle_id = id.clone();
+        let entity = cx.entity().downgrade();
+        let toggle = entity.clone();
+        let on_toggle: ToggleHandler = Rc::new(move |_, cx| {
+            let _ = toggle.update(cx, |this, cx| {
+                this.row_menu = (this.row_menu.as_deref() != Some(toggle_id.as_str()))
+                    .then(|| toggle_id.clone());
+                cx.notify();
+            });
+        });
+        let on_select: SelectHandler = Rc::new(move |action, window, cx| {
+            let _ = entity.update(cx, |this, cx| {
+                this.row_menu = None;
+                match action {
+                    "edit" => this.open_edit(id.clone(), window, cx),
+                    "check" => this.check(id.clone(), window, cx),
+                    "delete" => this.ask_delete(id.clone(), window, cx),
+                    _ => {}
+                }
+                cx.notify();
+            });
+        });
+        Dropdown::new(
+            trigger,
+            &label,
+            "",
+            vec![DropdownGroup {
+                label: None,
+                mark: None,
+                options,
+            }],
+            if open {
+                Listbox::Popover
+            } else {
+                Listbox::Closed
+            },
+            on_toggle,
+            on_select,
+        )
+        .roving_focus(focus, true)
+        .action_menu(
+            bruhs_ui::icons::ELLIPSIS,
+            |action| {
+                let (icon, color) = match action {
+                    "edit" => (bruhs_ui::icons::PENCIL, theme::rambutan_400()),
+                    "delete" => (bruhs_ui::icons::IconName::Trash.path(), theme::lychee_300()),
+                    _ => (assets::CHECK_ICON_PATH, theme::rambutan_400()),
+                };
+                svg()
+                    .path(icon)
+                    .size(px(14.))
+                    .text_color(color)
+                    .into_any_element()
+            },
+            Some("delete"),
+        )
+        .end_aligned_popover(px(132.))
+        .into_any_element()
+    }
+
     fn render_row(&self, entry: &VaultEntry, cx: &Context<'_, Self>) -> AnyElement {
         let row = vault_row(entry, &self.listing.bruhs);
         let id = entry.id.clone();
@@ -1499,6 +1614,35 @@ impl VaultSettings {
         // An earlier Check's line stands in for the stored attention.
         let attention = row.attention.filter(|_| checked.is_none());
         let stuck = row.state == STATE_NEEDS_ATTENTION;
+        let kind_badge = Badge::new(row.kind, BadgeTone::Neutral);
+        let kind_badge = match &entry.kind {
+            VaultKind::Login(_) => kind_badge.icon(bruhs_ui::icons::LOG_IN),
+            VaultKind::Value => kind_badge.icon(bruhs_ui::icons::KEY_ROUND),
+            VaultKind::OnePassword { .. } => {
+                kind_badge.logo(if theme::Theme::global(cx).is_dark() {
+                    bruhs_ui::icons::ONE_PASSWORD_LIGHT
+                } else {
+                    bruhs_ui::icons::ONE_PASSWORD
+                })
+            }
+            VaultKind::Bitwarden { .. } => kind_badge.logo(bruhs_ui::icons::BITWARDEN),
+            _ => kind_badge,
+        };
+        let badge_label = match &entry.scope {
+            bruhs_models::vault::CredentialScope::Project { path } => {
+                bruhs_models::secrets::review_text(path)
+            }
+            _ => row.scope.clone(),
+        };
+        let mut scope_badge = Badge::new(badge_label, BadgeTone::Info);
+        if matches!(
+            &entry.scope,
+            bruhs_models::vault::CredentialScope::Global
+                | bruhs_models::vault::CredentialScope::Project { .. }
+        ) {
+            scope_badge = scope_badge.icon(assets::FOLDER_ICON_PATH);
+        }
+        let scope_label = row.scope.clone();
         let info = div()
             .flex_1()
             .min_w_0()
@@ -1514,21 +1658,35 @@ impl VaultSettings {
             .child(
                 div()
                     .flex()
-                    .gap_3()
-                    .child(small(row.kind, theme::rambutan_300()))
-                    .child(small(row.scope.clone(), theme::rambutan_300())),
+                    .flex_wrap()
+                    .items_center()
+                    .gap_1p5()
+                    .child(kind_badge)
+                    .child(
+                        div()
+                            .id("vault-entry-scope")
+                            .max_w_full()
+                            .overflow_hidden()
+                            .tooltip(move |window, cx| {
+                                bruhs_ui::tooltip::Tooltip::new(scope_label.clone())
+                                    .build(window, cx)
+                            })
+                            .child(scope_badge),
+                    ),
             )
-            .when_some(row.detail.clone(), |el, detail| {
-                el.child(small(detail, theme::rambutan_400()))
-            })
-            .child(small(
-                row.state,
-                if stuck {
-                    theme::durian_300()
-                } else {
-                    theme::rambutan_400()
+            .when(
+                matches!(&entry.kind, VaultKind::AppToken(_) | VaultKind::Other),
+                |el| {
+                    el.children(
+                        row.detail
+                            .clone()
+                            .map(|detail| small(detail, theme::rambutan_400())),
+                    )
                 },
-            ))
+            )
+            .when(stuck || matches!(&entry.kind, VaultKind::Other), |el| {
+                el.child(small(row.state, theme::durian_300()))
+            })
             .when_some(attention, |el, attention| {
                 let selector = format!("desktop-vault-attention-{id}");
                 el.child(small(attention, theme::durian_300()).debug_selector(move || selector))
@@ -1537,26 +1695,10 @@ impl VaultSettings {
                 let selector = format!("desktop-vault-hint-{id}");
                 el.child(small(hint, theme::rambutan_400()).debug_selector(move || selector))
             });
-        // An app token or a newer Bruhs' entry isn't edited here; its row
-        // says where.
-        let edit = row.editable.then(|| {
-            let id = id.clone();
-            let mut edit = button(
-                SharedString::from(format!("desktop-vault-edit-{id}")),
-                format!("desktop-vault-edit-{id}"),
-                EDIT,
-                WebButtonVariant::Outline,
-                waiting,
-            )
-            .aria_expanded(editing);
-            if let Some(focus) = focus {
-                edit = edit.track_focus(&focus.edit);
-            }
-            on_press_view(edit, cx, move |this, window, cx| {
-                this.open_edit(id.clone(), window, cx);
-            })
-        });
-        let check = row.checkable.then(|| {
+        let check_visible = !asking
+            && row.checkable
+            && (stuck || attention.is_some() || checked.as_ref().is_some_and(|(ok, _)| !ok));
+        let check = check_visible.then(|| {
             let id = id.clone();
             on_press_view(
                 button(
@@ -1570,22 +1712,8 @@ impl VaultSettings {
                 move |this, window, cx| this.check(id.clone(), window, cx),
             )
         });
-        let delete = (!asking).then(|| {
-            let id = id.clone();
-            let mut delete = button(
-                SharedString::from(format!("desktop-vault-delete-{id}")),
-                format!("desktop-vault-delete-{id}"),
-                DELETE,
-                WebButtonVariant::Outline,
-                waiting,
-            );
-            if let Some(focus) = focus {
-                delete = delete.track_focus(&focus.delete);
-            }
-            on_press_view(delete, cx, move |this, window, cx| {
-                this.ask_delete(id.clone(), window, cx);
-            })
-        });
+        let actions = (!asking)
+            .then(|| self.entry_actions(entry, row.editable, row.checkable && !check_visible, cx));
         let confirm = asking.then(|| {
             let mut keep = button(
                 "desktop-vault-keep",
@@ -1653,9 +1781,9 @@ impl VaultSettings {
                         .flex_shrink_0()
                         .flex()
                         .gap_2()
-                        .children(edit)
+                        .items_center()
                         .children(check)
-                        .children(delete),
+                        .children(actions),
                 ),
             )
             .children(confirm)
@@ -1691,6 +1819,48 @@ impl VaultSettings {
             })
             .into_any_element()
     }
+}
+
+fn vault_disclosure(
+    id: &'static str,
+    label: &'static str,
+    open: bool,
+    cx: &Context<'_, VaultSettings>,
+    toggle: impl Fn(&mut VaultSettings) + 'static,
+) -> Stateful<Div> {
+    on_press_view(
+        web_button(
+            id,
+            WebButtonVariant::Ghost,
+            WebButtonSize::Small,
+            ButtonState::Enabled,
+        )
+        .debug_selector(move || id.into())
+        .aria_label(label)
+        .aria_expanded(open)
+        .w_full()
+        .min_h(px(42.))
+        .px_3()
+        .justify_start()
+        .bg(theme::longan_900())
+        .border_color(theme::longan_800())
+        .child(
+            svg()
+                .path(if open {
+                    bruhs_ui::icons::CHEVRON_DOWN
+                } else {
+                    bruhs_ui::icons::CHEVRON_RIGHT
+                })
+                .size(px(14.))
+                .text_color(theme::rambutan_400()),
+        )
+        .child(label),
+        cx,
+        move |this, _, cx| {
+            toggle(this);
+            cx.notify();
+        },
+    )
 }
 
 /// A change on one of the Vault and Apps sections that the other shows:
@@ -1742,7 +1912,7 @@ impl Render for VaultSettings {
                 "desktop-vault-new",
                 "desktop-vault-new".into(),
                 NEW_ENTRY,
-                WebButtonVariant::Outline,
+                WebButtonVariant::Primary,
                 new_blocked,
             )
             .track_focus(&self.new_focus)
@@ -1751,12 +1921,20 @@ impl Render for VaultSettings {
             |this, window, cx| this.open_new(window, cx),
         );
         let refresh = on_press_view(
-            button(
+            web_button(
                 "desktop-vault-refresh",
-                "desktop-vault-refresh".into(),
-                REFRESH,
-                WebButtonVariant::Outline,
-                wait.is_some(),
+                WebButtonVariant::Ghost,
+                WebButtonSize::IconDefault,
+                ButtonState::disabled_if(wait.is_some()),
+            )
+            .debug_selector(|| "desktop-vault-refresh".into())
+            .aria_label(REFRESH)
+            .tooltip(|window, cx| bruhs_ui::tooltip::Tooltip::new(REFRESH).build(window, cx))
+            .child(
+                svg()
+                    .path(bruhs_ui::icons::REFRESH)
+                    .size(px(16.))
+                    .text_color(theme::rambutan_400()),
             ),
             cx,
             |this, window, cx| this.refresh(window, cx),
@@ -1772,26 +1950,20 @@ impl Render for VaultSettings {
             .flex()
             .flex_col()
             .gap_2()
-            .child(self.sources.clone())
-            .child(self.connections.clone())
             .child(
                 div()
                     .flex()
+                    .flex_wrap()
                     .items_center()
                     .gap_2()
-                    .child(div().flex_1().min_w_0().child(field(
+                    .child(div().flex_1().min_w(px(120.)).child(field(
                         &self.search,
                         SEARCH_PLACEHOLDER,
                         false,
                         None,
                     )))
-                    .child(new_entry)
-                    .child(refresh),
-            )
-            .child(small(KEEP_HINT, theme::rambutan_400()))
-            .when(
-                self.load == Load::Ready && !self.listing.one_password,
-                |el| el.child(small(OP_MISSING_HINT, theme::rambutan_400())),
+                    .child(refresh)
+                    .child(new_entry),
             )
             .children(status)
             // A load says so in the status line above.
@@ -1816,7 +1988,10 @@ impl Render for VaultSettings {
                 )
             })
             .when(new_open, |el| {
-                el.children(
+                el.when(!self.listing.one_password, |el| {
+                    el.child(small(OP_MISSING_HINT, theme::rambutan_400()))
+                })
+                .children(
                     self.form
                         .as_ref()
                         .map(|(_, form)| self.render_form(form, cx)),
@@ -1830,6 +2005,33 @@ impl Render for VaultSettings {
                     .children(rows)
                     .when(no_match, |el| {
                         el.child(small(NO_MATCH, theme::rambutan_400()).py_3())
+                    }),
+            )
+            .child(
+                div()
+                    .mt_3()
+                    .flex()
+                    .flex_col()
+                    .gap_2()
+                    .child(vault_disclosure(
+                        "desktop-vault-sources",
+                        "Secret providers",
+                        self.sources_open,
+                        cx,
+                        |this| this.sources_open = !this.sources_open,
+                    ))
+                    .when(self.sources_open, |el| {
+                        el.child(div().px_3().py_2().child(self.sources.clone()))
+                    })
+                    .child(vault_disclosure(
+                        "desktop-vault-connections",
+                        "Connected accounts",
+                        self.connections_open,
+                        cx,
+                        |this| this.connections_open = !this.connections_open,
+                    ))
+                    .when(self.connections_open, |el| {
+                        el.child(div().px_3().py_2().child(self.connections.clone()))
                     }),
             )
     }
@@ -1950,6 +2152,17 @@ mod tests {
         cx.run_until_parked();
     }
 
+    fn open_entry_actions(cx: &mut VisualTestContext, id: &str) -> String {
+        let menu = format!("desktop-vault-actions-{id}");
+        click(cx, &menu);
+        menu
+    }
+
+    fn entry_action(cx: &mut VisualTestContext, id: &str, action: &str) {
+        let menu = open_entry_actions(cx, id);
+        click(cx, &format!("{menu}-option-{action}"));
+    }
+
     /// A key press as the app gets it: gpui clicks a focused button on key up.
     fn press(cx: &mut VisualTestContext, key: &'static str) {
         let keystroke = gpui::Keystroke::parse(key).unwrap();
@@ -1996,8 +2209,13 @@ mod tests {
         let fixture = listing();
         for entry in &fixture.entries {
             assert!(rendered(cx, &format!("desktop-vault-row-{}", entry.id)));
-            assert!(rendered(cx, &format!("desktop-vault-check-{}", entry.id)));
-            assert!(rendered(cx, &format!("desktop-vault-delete-{}", entry.id)));
+            let menu = open_entry_actions(cx, &entry.id);
+            assert!(
+                rendered(cx, &format!("desktop-vault-check-{}", entry.id))
+                    || rendered(cx, &format!("{menu}-option-check"))
+            );
+            assert!(rendered(cx, &format!("{menu}-option-delete")));
+            press(cx, "escape");
         }
         let rows = view.read_with(cx, |view, _| view.rows());
         let expected: Vec<_> = fixture
@@ -2075,7 +2293,7 @@ mod tests {
     #[gpui::test]
     fn editing_keeps_name_kind_and_scope_fixed(cx: &mut TestAppContext) {
         let (view, cx) = page(cx, Some(listing()));
-        click(cx, "desktop-vault-edit-v1-shop");
+        entry_action(cx, "v1-shop", "edit");
         assert!(rendered(cx, "desktop-vault-form"));
         assert!(rendered(cx, "desktop-vault-fixed-hint"));
         view.read_with(cx, |view, _| {
@@ -2120,8 +2338,8 @@ mod tests {
         click(cx, "desktop-vault-cancel");
         assert!(cx.update(|_, cx| password.read(cx).value().is_empty()));
         assert!(!rendered(cx, "desktop-vault-form"));
-        let edit = view.read_with(cx, |view, _| view.rows_focus["v1-shop"].edit.clone());
-        assert_eq!(focused(cx), Some(edit), "Cancel returns to the row's Edit");
+        let edit = view.read_with(cx, |view, _| view.rows_focus["v1-shop"].menu.clone());
+        assert_eq!(focused(cx), Some(edit), "Cancel returns to the row’s menu");
         assert!(!requests(&view, cx)
             .iter()
             .any(|line| line.starts_with("PUT")));
@@ -2154,7 +2372,7 @@ mod tests {
             })
             .detach();
         });
-        click(cx, "desktop-vault-delete-v1-app");
+        entry_action(cx, "v1-app", "delete");
         assert_eq!(
             view.read_with(cx, |view, _| view.confirm_line()),
             Some(bruhs_models::apps::disconnect_confirm("GitHub octo"))
@@ -2200,13 +2418,18 @@ mod tests {
             .push(read_only("v1-newer", VaultKind::Other));
         let (view, cx) = page(cx, Some(fixture));
         for id in ["v1-app", "v1-newer"] {
-            assert!(!rendered(cx, &format!("desktop-vault-edit-{id}")), "{id}");
-            assert!(rendered(cx, &format!("desktop-vault-delete-{id}")), "{id}");
+            let menu = open_entry_actions(cx, id);
+            assert!(!rendered(cx, &format!("{menu}-option-edit")), "{id}");
+            assert!(rendered(cx, &format!("{menu}-option-delete")), "{id}");
+            assert_eq!(
+                rendered(cx, &format!("{menu}-option-check")),
+                id == "v1-app"
+            );
+            press(cx, "escape");
         }
-        assert!(rendered(cx, "desktop-vault-edit-v1-shop"));
-        // Check stays for a token: it runs the app's test call.
-        assert!(rendered(cx, "desktop-vault-check-v1-app"));
-        assert!(!rendered(cx, "desktop-vault-check-v1-newer"));
+        let menu = open_entry_actions(cx, "v1-shop");
+        assert!(rendered(cx, &format!("{menu}-option-edit")));
+        press(cx, "escape");
         assert!(rendered(cx, "desktop-vault-hint-v1-app"));
         assert!(!rendered(cx, "desktop-vault-hint-v1-newer"));
         let rows = view.read_with(cx, |view, _| view.rows());
@@ -2235,7 +2458,7 @@ mod tests {
     #[gpui::test]
     fn delete_asks_first(cx: &mut TestAppContext) {
         let (view, cx) = page(cx, Some(listing()));
-        click(cx, "desktop-vault-delete-v1-deploy");
+        entry_action(cx, "v1-deploy", "delete");
         assert!(rendered(cx, "desktop-vault-confirm"));
         assert_eq!(
             view.read_with(cx, |view, _| view.confirm_line()),
@@ -2245,14 +2468,14 @@ mod tests {
         assert_eq!(focused(cx), Some(keep), "Keep, the safe choice, has focus");
         click(cx, "desktop-vault-keep");
         assert!(!rendered(cx, "desktop-vault-confirm"));
-        let delete = view.read_with(cx, |view, _| view.rows_focus["v1-deploy"].delete.clone());
-        assert_eq!(focused(cx), Some(delete), "Keep returns to Delete");
+        let delete = view.read_with(cx, |view, _| view.rows_focus["v1-deploy"].menu.clone());
+        assert_eq!(focused(cx), Some(delete), "Keep returns to the row menu");
         assert_eq!(
             requests(&view, cx),
             ["GET /api/vault"],
             "Keep sends nothing"
         );
-        click(cx, "desktop-vault-delete-v1-deploy");
+        entry_action(cx, "v1-deploy", "delete");
         click(cx, "desktop-vault-confirm");
         assert_eq!(
             requests(&view, cx).last().map(String::as_str),
@@ -2312,7 +2535,7 @@ mod tests {
     #[gpui::test]
     fn a_late_save_lands_after_the_form_closed(cx: &mut TestAppContext) {
         let (view, cx) = page(cx, Some(listing()));
-        click(cx, "desktop-vault-edit-v1-deploy");
+        entry_action(cx, "v1-deploy", "edit");
         click(cx, "desktop-vault-save");
         assert_eq!(
             requests(&view, cx).last().map(String::as_str),
@@ -2382,7 +2605,7 @@ mod tests {
             assert_eq!(view.notice, Some(VaultNotice::MayHaveChanged));
         });
         // A delete with no answer reloads the same way, with no row error.
-        click(cx, "desktop-vault-delete-v1-deploy");
+        entry_action(cx, "v1-deploy", "delete");
         click(cx, "desktop-vault-confirm");
         let before = requests(&view, cx).len();
         deleted_answer(
@@ -2402,7 +2625,7 @@ mod tests {
         view.update(cx, |view, cx| view.show_listing_for_test(listing(), cx));
         cx.run_until_parked();
         // An answered refusal shows on its row and reloads nothing.
-        click(cx, "desktop-vault-delete-v1-deploy");
+        entry_action(cx, "v1-deploy", "delete");
         click(cx, "desktop-vault-confirm");
         let before = requests(&view, cx).len();
         let refused = ServerError::Status {
@@ -2473,7 +2696,7 @@ mod tests {
     #[gpui::test]
     fn remove_one_time_code_reaches_the_update(cx: &mut TestAppContext) {
         let (view, cx) = page(cx, Some(listing()));
-        click(cx, "desktop-vault-edit-v1-shop");
+        entry_action(cx, "v1-shop", "edit");
         click(cx, "desktop-vault-remove-totp");
         click(cx, "desktop-vault-save");
         assert_eq!(
@@ -2509,7 +2732,7 @@ mod tests {
         cx.update(|window, cx| {
             view.update(cx, |view, cx| view.saved(0, Ok(saved), window, cx));
         });
-        click(cx, "desktop-vault-delete-v1-token");
+        entry_action(cx, "v1-token", "delete");
         click(cx, "desktop-vault-confirm");
         // The pressed Confirm turns off; focus holds on the page meanwhile.
         let page_focus = view.read_with(cx, |view, _| view.page_focus.clone());
@@ -2560,7 +2783,7 @@ mod tests {
     #[gpui::test]
     fn a_late_delete_answer_leaves_focus_where_it_is(cx: &mut TestAppContext) {
         let (view, cx) = page(cx, Some(listing()));
-        click(cx, "desktop-vault-delete-v1-deploy");
+        entry_action(cx, "v1-deploy", "delete");
         click(cx, "desktop-vault-confirm");
         // Settings closes and focus leaves the page (the test window has
         // nothing else to hold it, so it holds none).
@@ -2583,7 +2806,7 @@ mod tests {
                 .any(|entry| entry.id == "v1-deploy"));
         });
         // On the page, the same answer moves focus to New entry.
-        click(cx, "desktop-vault-delete-v1-token");
+        entry_action(cx, "v1-token", "delete");
         click(cx, "desktop-vault-confirm");
         deleted_answer(&view, cx, "v1-token", Ok(()));
         assert_eq!(focused(cx), Some(new_entry));

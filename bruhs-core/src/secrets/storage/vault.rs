@@ -774,12 +774,12 @@ impl SecretStore {
             VaultSecretInput::Value { value } => Item::Write(Zeroizing::new(
                 value.ok_or(SecretError::Invalid(bruhs_models::vault::ENTER_VALUE))?,
             )),
-            VaultSecretInput::OnePassword { .. } => Item::Keep,
+            VaultSecretInput::OnePassword { .. } | VaultSecretInput::Bitwarden { .. } => Item::Keep,
             VaultSecretInput::AppToken {
                 app, token, key, ..
             } => new_app_blob(&app, token.map(Zeroizing::new), key.map(Zeroizing::new))?,
             VaultSecretInput::Login { fields, .. } => match fields {
-                LoginInput::OnePassword { .. } => Item::Keep,
+                LoginInput::OnePassword { .. } | LoginInput::Bitwarden { .. } => Item::Keep,
                 LoginInput::Saved { password, totp, .. } => {
                     let totp = TotpChange::from(totp);
                     let password = Zeroizing::new(
@@ -903,8 +903,9 @@ impl SecretStore {
                 value.map_or(Item::Keep, |value| Item::Write(Zeroizing::new(value))),
             ),
             VaultSecretInput::OnePassword { .. }
+            | VaultSecretInput::Bitwarden { .. }
             | VaultSecretInput::Login {
-                fields: LoginInput::OnePassword { .. },
+                fields: LoginInput::OnePassword { .. } | LoginInput::Bitwarden { .. },
                 ..
             } => (kind, removal(&existing)),
             VaultSecretInput::AppToken {
@@ -1006,10 +1007,18 @@ impl SecretStore {
             |entry: &&VaultEntry| entry.name == name && entry.state == SavedCredentialState::Saved;
         let project_reference = vault.entries.values().filter(usable).find(|entry| {
             matches!(&entry.scope, CredentialScope::Project { path } if path == project)
-                && matches!(entry.kind, VaultKind::OnePassword { .. })
+                && matches!(
+                    entry.kind,
+                    VaultKind::OnePassword { .. } | VaultKind::Bitwarden { .. }
+                )
         });
         if let Some(entry) = project_reference {
-            return Ok(Some((entry.id.clone(), SavedSource::OnePassword)));
+            let source = if matches!(entry.kind, VaultKind::Bitwarden { .. }) {
+                SavedSource::Bitwarden
+            } else {
+                SavedSource::OnePassword
+            };
+            return Ok(Some((entry.id.clone(), source)));
         }
         Ok(vault
             .entries
@@ -1019,6 +1028,7 @@ impl SecretStore {
             .find_map(|entry| match entry.kind {
                 VaultKind::Value => Some((entry.id.clone(), SavedSource::Global)),
                 VaultKind::OnePassword { .. } => Some((entry.id.clone(), SavedSource::OnePassword)),
+                VaultKind::Bitwarden { .. } => Some((entry.id.clone(), SavedSource::Bitwarden)),
                 // An app token serves only app calls (D8).
                 VaultKind::Login(_) | VaultKind::AppToken(_) | VaultKind::Other => None,
             }))
@@ -1075,11 +1085,13 @@ impl SecretStore {
                     totp: blob.totp,
                 }
             }
-            VaultKind::Value | VaultKind::OnePassword { .. } => VaultSecret {
-                value: Some(text),
-                password: None,
-                totp: None,
-            },
+            VaultKind::Value | VaultKind::OnePassword { .. } | VaultKind::Bitwarden { .. } => {
+                VaultSecret {
+                    value: Some(text),
+                    password: None,
+                    totp: None,
+                }
+            }
             VaultKind::AppToken(_) | VaultKind::Other => return Err(SecretError::NotSaved),
         }))
     }
@@ -1254,10 +1266,11 @@ pub(in crate::secrets) fn scrub(secret: VaultSecretInput) {
             drop(key.map(Zeroizing::new));
         }
         VaultSecretInput::Login {
-            fields: LoginInput::OnePassword { .. },
+            fields: LoginInput::OnePassword { .. } | LoginInput::Bitwarden { .. },
             ..
         }
-        | VaultSecretInput::OnePassword { .. } => {}
+        | VaultSecretInput::OnePassword { .. }
+        | VaultSecretInput::Bitwarden { .. } => {}
     }
 }
 

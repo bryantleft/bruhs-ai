@@ -54,9 +54,10 @@ pub(super) fn vault_error(error: SecretError) -> AppError {
         SecretError::NotSaved => AppError::NotFound(ENTRY_GONE.into()),
         SecretError::Invalid(message) => AppError::BadRequest(message.into()),
         SecretError::Conflict => AppError::Conflict(ENTRY_CHANGED.into()),
-        error @ (SecretError::Storage | SecretError::Catalog | SecretError::OnePassword(_)) => {
-            AppError::Unavailable(error.to_string())
-        }
+        error @ (SecretError::Storage
+        | SecretError::Catalog
+        | SecretError::OnePassword(_)
+        | SecretError::Bitwarden(_)) => AppError::Unavailable(error.to_string()),
         SecretError::Connection(_) | SecretError::NotPending | SecretError::Busy => {
             AppError::Unavailable(SecretError::Storage.to_string())
         }

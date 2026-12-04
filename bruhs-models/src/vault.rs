@@ -22,8 +22,7 @@ use std::collections::BTreeMap;
 
 // Page copy.
 pub const VAULT_TITLE: &str = "Vault";
-pub const VAULT_DESCRIPTION: &str =
-    "Logins, keys, and 1Password references stored in your OS keychain.";
+pub const VAULT_DESCRIPTION: &str = "Manage logins, keys, and linked password-manager items.";
 pub const NEW_ENTRY: &str = "New entry";
 pub const SAVE_ENTRY: &str = "Save entry";
 pub const CANCEL: &str = "Cancel";
@@ -35,6 +34,10 @@ pub const KEEP: &str = "Keep";
 // Kind, scope and source labels.
 pub const KIND_LOGIN: &str = "Login";
 pub const KIND_KEY: &str = "Key";
+pub const KIND_BITWARDEN: &str = "Bitwarden";
+pub const BITWARDEN_REFERENCE_HINT: &str =
+    "Use bw://ITEM-ID/username, bw://ITEM-ID/password, or bw://ITEM-ID/totp.";
+pub const STATE_IN_BITWARDEN: &str = "Read from Bitwarden when used.";
 pub const KIND_ONE_PASSWORD: &str = "1Password";
 /// An app token, kept for Settings, Apps (D8).
 pub const KIND_APP: &str = "App";
@@ -84,8 +87,7 @@ pub const STATE_IN_ONE_PASSWORD: &str = "Read from 1Password when used.";
 pub const STATE_NEEDS_ATTENTION: &str = "Needs attention. Replace or delete it to finish a change.";
 /// A newer Bruhs' entry: this build can't say where its value is.
 pub const STATE_UNKNOWN: &str = "This Bruhs can only delete it.";
-pub const EMPTY: &str =
-    "The vault is empty. Choose New entry to add a login, a key or a 1Password reference.";
+pub const EMPTY: &str = "No entries yet.";
 pub const NO_MATCH: &str = "Nothing in the vault matches your search.";
 pub const CHECK_OK: &str = "Ready.";
 pub const ENTRY_UPDATED: &str = "Saved.";
@@ -379,6 +381,12 @@ pub enum LoginFields {
         #[serde(default)]
         totp: Option<String>,
     },
+    Bitwarden {
+        username: String,
+        password: String,
+        #[serde(default)]
+        totp: Option<String>,
+    },
 }
 
 /// A login's metadata: its sign-in page and where its values live.
@@ -402,7 +410,9 @@ impl LoginMeta {
     pub fn fields(&self) -> Vec<SecretField> {
         let (username, totp) = match &self.fields {
             LoginFields::Saved { username, totp } => (!username.is_empty(), *totp),
-            LoginFields::OnePassword { totp, .. } => (true, totp.is_some()),
+            LoginFields::OnePassword { totp, .. } | LoginFields::Bitwarden { totp, .. } => {
+                (true, totp.is_some())
+            }
         };
         let mut fields = Vec::with_capacity(3);
         if username {
@@ -435,6 +445,9 @@ pub enum VaultKind {
     OnePassword {
         reference: String,
     },
+    Bitwarden {
+        reference: String,
+    },
     /// Serves `app_request` and app polls only: no fill, thread request or
     /// key use ever matches it (D8).
     AppToken(AppTokenMeta),
@@ -460,6 +473,9 @@ pub enum VaultAttention {
     OnePasswordNeedsYou,
     OnePasswordMissing,
     OnePasswordNotFound,
+    BitwardenMissing,
+    BitwardenLocked,
+    BitwardenReadFailed,
     KeychainNeedsYou,
     Failed,
 }
@@ -473,6 +489,13 @@ impl VaultAttention {
             }
             Self::OnePasswordMissing => "1Password CLI isn't installed.",
             Self::OnePasswordNotFound => "1Password has no item at that reference.",
+            Self::BitwardenMissing => "Install the Bitwarden Password Manager CLI on this host.",
+            Self::BitwardenLocked => {
+                "Unlock Bitwarden and make BW_SESSION available to this host’s Bruhs service."
+            }
+            Self::BitwardenReadFailed => {
+                "Could not read this Bitwarden field. Check the item ID and the unlocked session."
+            }
             Self::KeychainNeedsYou => {
                 "Your keychain needs you. Allow access on this computer, then check again."
             }
@@ -526,6 +549,7 @@ pub enum SavedSource {
     Project,
     Global,
     OnePassword,
+    Bitwarden,
 }
 
 /// `POST /api/vault`. Write-only: deliberately no `Debug` or `Clone`.
@@ -561,6 +585,9 @@ pub enum VaultSecretInput {
     OnePassword {
         reference: String,
     },
+    Bitwarden {
+        reference: String,
+    },
     /// An app token (D8). Only the Apps routes send it; `params` are the
     /// app's non-secret values, `key` Trello's API key.
     AppToken {
@@ -587,6 +614,12 @@ pub enum LoginInput {
         totp: TotpInput,
     },
     OnePassword {
+        username: String,
+        password: String,
+        #[serde(default)]
+        totp: Option<String>,
+    },
+    Bitwarden {
         username: String,
         password: String,
         #[serde(default)]
@@ -677,6 +710,10 @@ impl VaultUpdate {
                     VaultSecretInput::OnePassword { .. },
                     VaultKind::OnePassword { .. }
                 )
+                | (
+                    VaultSecretInput::Bitwarden { .. },
+                    VaultKind::Bitwarden { .. }
+                )
         ) || matches!(
             (&self.secret, existing),
             (VaultSecretInput::AppToken { app, .. }, VaultKind::AppToken(meta)) if *app == meta.app
@@ -706,6 +743,9 @@ impl VaultSecretInput {
             Self::OnePassword { reference } => Some(VaultKind::OnePassword {
                 reference: reference.clone(),
             }),
+            Self::Bitwarden { reference } => Some(VaultKind::Bitwarden {
+                reference: reference.clone(),
+            }),
             Self::AppToken {
                 app,
                 account,
@@ -731,6 +771,15 @@ impl VaultSecretInput {
                         password: password.clone(),
                         totp: totp.clone(),
                     },
+                    LoginInput::Bitwarden {
+                        username,
+                        password,
+                        totp,
+                    } => LoginFields::Bitwarden {
+                        username: username.clone(),
+                        password: password.clone(),
+                        totp: totp.clone(),
+                    },
                 };
                 Some(VaultKind::Login(LoginMeta {
                     url: url.clone(),
@@ -751,6 +800,7 @@ impl VaultSecretInput {
                 None => Err(ENTER_VALUE),
             },
             Self::OnePassword { reference } => validate_op_reference(reference),
+            Self::Bitwarden { reference } => bitwarden_reference(reference).map(|_| ()),
             Self::AppToken {
                 app,
                 account,
@@ -802,6 +852,20 @@ impl VaultSecretInput {
                         validate_op_reference(username)?;
                         validate_op_reference(password)?;
                         totp.as_deref().map_or(Ok(()), validate_op_reference)
+                    }
+                    LoginInput::Bitwarden {
+                        username,
+                        password,
+                        totp,
+                    } => {
+                        let expect = |reference, field| match bitwarden_reference(reference) {
+                            Ok((_, actual)) if actual == field => Ok(()),
+                            _ => Err(BITWARDEN_REFERENCE_HINT),
+                        };
+                        expect(username, SecretField::Username)?;
+                        expect(password, SecretField::Password)?;
+                        totp.as_deref()
+                            .map_or(Ok(()), |reference| expect(reference, SecretField::Totp))
                     }
                 }
             }
@@ -919,6 +983,26 @@ pub fn validate_entry_name(name: &str) -> Result<(), &'static str> {
         return Err(NAME_TOO_LONG);
     }
     Ok(())
+}
+
+/// A linked Bitwarden field uses an exact item UUID and a fixed CLI field.
+pub fn bitwarden_reference(reference: &str) -> Result<(uuid::Uuid, SecretField), &'static str> {
+    let invalid = BITWARDEN_REFERENCE_HINT;
+    let (item, field) = reference
+        .strip_prefix("bw://")
+        .and_then(|rest| rest.split_once('/'))
+        .ok_or(invalid)?;
+    if item.len() != 36 {
+        return Err(invalid);
+    }
+    let item = uuid::Uuid::parse_str(item).map_err(|_| invalid)?;
+    let field = match field {
+        "username" => SecretField::Username,
+        "password" => SecretField::Password,
+        "totp" => SecretField::Totp,
+        _ => return Err(invalid),
+    };
+    Ok((item, field))
 }
 
 /// A 1Password secret reference: `op://<vault>/<item>/<field>` or
@@ -1128,6 +1212,34 @@ mod tests {
     /// Rereview I1: the notice names `127.0.0.1` and the server's own port,
     /// whichever loopback name the client calls it by. Re-review M5: that
     /// host is the one the server binds, from one constant.
+    #[test]
+    fn bitwarden_references_require_an_exact_item_and_field() {
+        let item = "7ac9cae8-5067-4faf-b6ab-acfd00e2c328";
+        let reference = format!("bw://{item}/password");
+        let (parsed, field) = bitwarden_reference(&reference).unwrap();
+        assert_eq!(parsed.to_string(), item);
+        assert_eq!(field, SecretField::Password);
+        for input in [
+            format!("bw://{item}/item"),
+            format!("bw://{item}/password?session=other"),
+            "bw://--session/password".into(),
+        ] {
+            assert!(bitwarden_reference(&input).is_err());
+        }
+        let login = |username: String| VaultSecretInput::Login {
+            url: "https://example.test".into(),
+            fields: LoginInput::Bitwarden {
+                username,
+                password: reference.clone(),
+                totp: None,
+            },
+        };
+        assert!(login(format!("bw://{item}/username"))
+            .validate(None)
+            .is_ok());
+        assert!(login(reference.clone()).validate(None).is_err());
+    }
+
     #[test]
     fn the_own_address_notice_names_127_0_0_1_and_the_servers_port() {
         assert_eq!(crate::api::SERVER_BIND_HOST, "127.0.0.1");

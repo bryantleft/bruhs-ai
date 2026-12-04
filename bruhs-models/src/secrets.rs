@@ -131,6 +131,7 @@ pub fn saved_source_label(source: SavedSource) -> &'static str {
         SavedSource::Project => "Saved for this project",
         SavedSource::Global => "Saved for all projects",
         SavedSource::OnePassword => "From 1Password",
+        SavedSource::Bitwarden => "From Bitwarden",
     }
 }
 

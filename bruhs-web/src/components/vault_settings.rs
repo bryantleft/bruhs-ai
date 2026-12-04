@@ -13,12 +13,12 @@ use bruhs_models::crew::ServiceNotice;
 use bruhs_models::vault::{
     bruh_choice_label, delete_question, fixed_hint_after, form_create, form_fields, form_for,
     form_update, kind_label, matches_search, open_from_own_address, option_for, option_key,
-    row_label, vault_row, wait_reason, FormField, FormScope, LoginFields, LoginMeta, VaultBruh,
-    VaultBusy as Busy, VaultCreate, VaultEntry, VaultForm, VaultKind, VaultListing, VaultNotice,
-    VaultUpdate, CANCEL, CHECK, CHOOSE_BRUH, DELETE, EDIT, EMPTY, FIELD_BRUH, FIELD_KIND,
-    FIELD_NAME, FIELD_PASSWORD, FIELD_PASSWORD_REF, FIELD_PROJECT, FIELD_REFERENCE,
-    FIELD_REMOVE_TOTP, FIELD_SIGN_IN, FIELD_STORED_IN, FIELD_TOTP, FIELD_TOTP_REF, FIELD_USED_BY,
-    FIELD_USERNAME, FIELD_USERNAME_REF, FIELD_VALUE, FIXED_HINT, KEEP, KEEP_HINT,
+    row_label, vault_row, wait_reason, FormField, FormKind, FormScope, FormSource, LoginFields,
+    LoginMeta, VaultBruh, VaultBusy as Busy, VaultCreate, VaultEntry, VaultForm, VaultKind,
+    VaultListing, VaultNotice, VaultUpdate, CANCEL, CHECK, CHOOSE_BRUH, DELETE, EDIT, EMPTY,
+    FIELD_BRUH, FIELD_KIND, FIELD_NAME, FIELD_PASSWORD, FIELD_PASSWORD_REF, FIELD_PROJECT,
+    FIELD_REFERENCE, FIELD_REMOVE_TOTP, FIELD_SIGN_IN, FIELD_STORED_IN, FIELD_TOTP, FIELD_TOTP_REF,
+    FIELD_USED_BY, FIELD_USERNAME, FIELD_USERNAME_REF, FIELD_VALUE, FIXED_HINT, KEEP, KEEP_HINT,
     KIND_OPTIONS as KINDS, LOADING, LOAD_RETRY, NEW_ENTRY, NO_BRUHS, NO_MATCH, OP_MISSING_HINT,
     REFERENCE_HINT, REFRESH, SAVE_ENTRY, SCOPE_OPTIONS as SCOPES, SEARCH_PLACEHOLDER,
     SOURCE_OPTIONS as SOURCES, STATE_NEEDS_ATTENTION, TOTP_HINT,
@@ -828,14 +828,14 @@ fn VaultFormView(
             FormField::TotpRef => view! {
                 <div>
                     {text_field(FIELD_TOTP_REF, totp_ref, Some(reference_hint_id.clone()), "text")}
-                    <p id=reference_hint_id.clone() class=HINT>{REFERENCE_HINT}</p>
+                    <p id=reference_hint_id.clone() class=HINT>{move || if kind.get() == FormKind::Bitwarden || source.get() == FormSource::Bitwarden { bruhs_models::vault::BITWARDEN_REFERENCE_HINT } else { REFERENCE_HINT }}</p>
                 </div>
             }.into_any(),
             FormField::Value => view! { <SecretInput label=FIELD_VALUE node=value_node described_by=editing.then(|| KEEP_HINT_ID.to_owned()) on_escape=cancel /> }.into_any(),
             FormField::Reference => view! {
                 <div>
                     {text_field(FIELD_REFERENCE, reference, Some(reference_hint_id.clone()), "text")}
-                    <p id=reference_hint_id.clone() class=HINT>{REFERENCE_HINT}</p>
+                    <p id=reference_hint_id.clone() class=HINT>{move || if kind.get() == FormKind::Bitwarden || source.get() == FormSource::Bitwarden { bruhs_models::vault::BITWARDEN_REFERENCE_HINT } else { REFERENCE_HINT }}</p>
                 </div>
             }.into_any(),
         }

@@ -19,6 +19,7 @@ pub enum FormKind {
     Login,
     Value,
     OnePassword,
+    Bitwarden,
 }
 
 #[derive(Default, Clone, Copy, PartialEq, Eq, Debug)]
@@ -34,14 +35,16 @@ pub enum FormSource {
     #[default]
     Saved,
     OnePassword,
+    Bitwarden,
 }
 
 /// The Kind choices, in page order: the choice, its option key and its
 /// label.
-pub const KIND_OPTIONS: [(FormKind, &str, &str); 3] = [
+pub const KIND_OPTIONS: [(FormKind, &str, &str); 4] = [
     (FormKind::Login, "login", KIND_LOGIN),
     (FormKind::Value, "value", KIND_KEY),
     (FormKind::OnePassword, "one_password", KIND_ONE_PASSWORD),
+    (FormKind::Bitwarden, "bitwarden", super::KIND_BITWARDEN),
 ];
 /// The Used by choices, in page order.
 pub const SCOPE_OPTIONS: [(FormScope, &str, &str); 3] = [
@@ -50,9 +53,10 @@ pub const SCOPE_OPTIONS: [(FormScope, &str, &str); 3] = [
     (FormScope::Bruh, "bruh", SCOPE_BRUH),
 ];
 /// The Stored in choices, in page order.
-pub const SOURCE_OPTIONS: [(FormSource, &str, &str); 2] = [
+pub const SOURCE_OPTIONS: [(FormSource, &str, &str); 3] = [
     (FormSource::Saved, "saved", SOURCE_SAVED),
     (FormSource::OnePassword, "one_password", SOURCE_ONE_PASSWORD),
+    (FormSource::Bitwarden, "bitwarden", super::KIND_BITWARDEN),
 ];
 
 /// The option key for `choice` in `options`.
@@ -160,11 +164,11 @@ pub fn form_fields(kind: FormKind, source: FormSource) -> Vec<FormField> {
         (FormKind::Login, FormSource::Saved) => {
             fields.extend([SignIn, StoredIn, Username, Password, Totp]);
         }
-        (FormKind::Login, FormSource::OnePassword) => {
+        (FormKind::Login, FormSource::OnePassword | FormSource::Bitwarden) => {
             fields.extend([SignIn, StoredIn, UsernameRef, PasswordRef, TotpRef]);
         }
         (FormKind::Value, _) => fields.push(Value),
-        (FormKind::OnePassword, _) => fields.push(Reference),
+        (FormKind::OnePassword | FormKind::Bitwarden, _) => fields.push(Reference),
     }
     fields
 }
@@ -230,6 +234,7 @@ pub fn kind_label(kind: FormKind) -> &'static str {
         FormKind::Login => KIND_LOGIN,
         FormKind::Value => KIND_KEY,
         FormKind::OnePassword => KIND_ONE_PASSWORD,
+        FormKind::Bitwarden => super::KIND_BITWARDEN,
     }
 }
 
@@ -279,6 +284,9 @@ fn form_secret(form: &VaultForm, editing: bool) -> VaultSecretInput {
         FormKind::OnePassword => VaultSecretInput::OnePassword {
             reference: form.reference.trim().into(),
         },
+        FormKind::Bitwarden => VaultSecretInput::Bitwarden {
+            reference: form.reference.trim().into(),
+        },
         FormKind::Login => VaultSecretInput::Login {
             url: form.url.trim().into(),
             fields: match form.source {
@@ -296,6 +304,11 @@ fn form_secret(form: &VaultForm, editing: bool) -> VaultSecretInput {
                     },
                 },
                 FormSource::OnePassword => LoginInput::OnePassword {
+                    username: form.username_ref.trim().into(),
+                    password: form.password_ref.trim().into(),
+                    totp: given(form.totp_ref.trim()),
+                },
+                FormSource::Bitwarden => LoginInput::Bitwarden {
                     username: form.username_ref.trim().into(),
                     password: form.password_ref.trim().into(),
                     totp: given(form.totp_ref.trim()),
@@ -332,6 +345,10 @@ pub fn form_for(entry: &VaultEntry) -> VaultForm {
             form.kind = FormKind::OnePassword;
             form.reference.clone_from(reference);
         }
+        VaultKind::Bitwarden { reference } => {
+            form.kind = FormKind::Bitwarden;
+            form.reference.clone_from(reference);
+        }
         VaultKind::Login(LoginMeta { url, fields }) => {
             form.kind = FormKind::Login;
             form.url.clone_from(url);
@@ -346,6 +363,17 @@ pub fn form_for(entry: &VaultEntry) -> VaultForm {
                     totp,
                 } => {
                     form.source = FormSource::OnePassword;
+                    form.username_ref.clone_from(username);
+                    form.password_ref.clone_from(password);
+                    form.totp_ref = totp.clone().unwrap_or_default();
+                }
+
+                LoginFields::Bitwarden {
+                    username,
+                    password,
+                    totp,
+                } => {
+                    form.source = FormSource::Bitwarden;
                     form.username_ref.clone_from(username);
                     form.password_ref.clone_from(password);
                     form.totp_ref = totp.clone().unwrap_or_default();
@@ -403,11 +431,14 @@ fn detail_line(kind: &VaultKind) -> Option<String> {
             Some(format!("{app} as {}", review_text(&meta.account)))
         }
         VaultKind::Other => Some(FROM_NEWER.into()),
-        VaultKind::OnePassword { reference } => Some(review_text(reference)),
+        VaultKind::OnePassword { reference } | VaultKind::Bitwarden { reference } => {
+            Some(review_text(reference))
+        }
         VaultKind::Login(meta) => {
             let origin = meta.origin().unwrap_or_else(|| review_text(&meta.url));
             Some(match &meta.fields {
                 LoginFields::OnePassword { .. } => format!("{origin} from 1Password"),
+                LoginFields::Bitwarden { .. } => format!("{origin} from Bitwarden"),
                 LoginFields::Saved { username, totp } => {
                     let mut line = if username.is_empty() {
                         origin
@@ -431,6 +462,7 @@ pub fn vault_row(entry: &VaultEntry, bruhs: &[VaultBruh]) -> VaultRow {
         VaultKind::Value => KIND_KEY,
         VaultKind::Login(_) => KIND_LOGIN,
         VaultKind::OnePassword { .. } => KIND_ONE_PASSWORD,
+        VaultKind::Bitwarden { .. } => super::KIND_BITWARDEN,
         VaultKind::AppToken(_) => KIND_APP,
         VaultKind::Other => KIND_OTHER,
     };
@@ -444,8 +476,18 @@ pub fn vault_row(entry: &VaultEntry, bruhs: &[VaultBruh]) -> VaultRow {
                 ..
             })
     );
+    let from_bitwarden = matches!(
+        &entry.kind,
+        VaultKind::Bitwarden { .. }
+            | VaultKind::Login(LoginMeta {
+                fields: LoginFields::Bitwarden { .. },
+                ..
+            })
+    );
     let state = if matches!(entry.kind, VaultKind::Other) {
         STATE_UNKNOWN
+    } else if from_bitwarden {
+        super::STATE_IN_BITWARDEN
     } else if from_one_password {
         STATE_IN_ONE_PASSWORD
     } else {
@@ -1084,7 +1126,11 @@ mod tests {
         assert_eq!(option_for(&SOURCE_OPTIONS, "nope"), FormSource::Saved);
         assert_eq!(
             SOURCE_OPTIONS.map(|(_, _, label)| label),
-            [SOURCE_SAVED, SOURCE_ONE_PASSWORD]
+            [
+                SOURCE_SAVED,
+                SOURCE_ONE_PASSWORD,
+                super::super::KIND_BITWARDEN
+            ]
         );
     }
 

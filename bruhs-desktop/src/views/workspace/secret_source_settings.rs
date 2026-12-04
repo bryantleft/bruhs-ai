@@ -703,14 +703,8 @@ impl Render for SourceSettings {
                 div()
                     .flex()
                     .items_center()
-                    .justify_between()
+                    .justify_end()
                     .gap_2()
-                    .child(
-                        div()
-                            .text_sm()
-                            .text_color(theme::rambutan_100())
-                            .child("Secret providers"),
-                    )
                     .child(self.button(
                         "add-secret-provider".into(),
                         "Add a 1Password provider",
@@ -721,8 +715,12 @@ impl Render for SourceSettings {
                     )),
             );
         if self.data.sources.is_empty() && !self.busy {
-            body = body.child(div().text_sm().child("No secret providers configured."))
-                .child(div().text_xs().text_color(theme::rambutan_400()).child("Add a 1Password account to use its fields for provider variables and text generator API keys."));
+            body = body.child(
+                div()
+                    .text_xs()
+                    .text_color(theme::rambutan_400())
+                    .child("No secret providers configured."),
+            );
         }
         for (id, s) in &self.data.sources {
             body = body.child(

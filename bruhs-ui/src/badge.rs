@@ -6,7 +6,7 @@
 use crate::theme;
 use crate::zoom::px;
 use gpui::prelude::*;
-use gpui::{div, relative, svg, App, Div, Hsla, SharedString, Window};
+use gpui::{div, img, relative, svg, App, Div, Hsla, SharedString, Window};
 
 /// Semantic color tone for a [`Badge`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -46,12 +46,17 @@ pub fn badge(label: impl Into<SharedString>, tone: BadgeTone) -> Div {
         .child(label.into())
 }
 
+enum BadgeIcon {
+    Themed(&'static str),
+    Logo(&'static str),
+}
+
 /// Compact semantic status badge, optionally prefixed by a 12 px icon.
 #[derive(IntoElement)]
 pub struct Badge {
     label: SharedString,
     tone: BadgeTone,
-    icon: Option<&'static str>,
+    icon: Option<BadgeIcon>,
     inline: bool,
 }
 
@@ -66,7 +71,13 @@ impl Badge {
     }
 
     pub fn icon(mut self, path: &'static str) -> Self {
-        self.icon = Some(path);
+        self.icon = Some(BadgeIcon::Themed(path));
+        self
+    }
+
+    /// Preserve the asset's colors for a product mark.
+    pub fn logo(mut self, path: &'static str) -> Self {
+        self.icon = Some(BadgeIcon::Logo(path));
         self
     }
 
@@ -89,14 +100,17 @@ impl RenderOnce for Badge {
             .line_height(relative(1.5))
             .text_color(fg)
             .when(!self.inline, |el| el.px(px(6.0)).rounded(px(4.0)).bg(bg))
-            .when_some(self.icon, |el, path| {
-                el.child(
+            .when_some(self.icon, |el, icon| match icon {
+                BadgeIcon::Themed(path) => el.child(
                     svg()
                         .path(path)
                         .size(px(theme::ICON_INLINE_SM_PX))
                         .flex_shrink_0()
                         .text_color(fg),
-                )
+                ),
+                BadgeIcon::Logo(path) => {
+                    el.child(img(path).size(px(theme::ICON_INLINE_SM_PX)).flex_shrink_0())
+                }
             })
             .child(self.label)
     }

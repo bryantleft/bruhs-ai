@@ -1,6 +1,7 @@
 //! Private credential input and execution. Values never enter provider events.
 
 mod api_client;
+mod bitwarden;
 mod choice;
 mod database;
 mod items;
@@ -128,6 +129,8 @@ pub enum SecretError {
     Conflict,
     #[error("{0}")]
     OnePassword(#[from] OnePasswordError),
+    #[error(transparent)]
+    Bitwarden(#[from] bitwarden::BitwardenError),
 }
 
 impl SecretError {
@@ -135,6 +138,7 @@ impl SecretError {
     fn attention(&self) -> VaultAttention {
         match self {
             Self::OnePassword(error) => error.attention(),
+            Self::Bitwarden(error) => error.attention(),
             Self::Storage => VaultAttention::KeychainNeedsYou,
             _ => VaultAttention::Failed,
         }
@@ -224,6 +228,24 @@ pub struct SecretManager {
 enum Source {
     Keychain(Pick),
     OnePassword(String),
+    Bitwarden(String),
+}
+
+#[derive(Clone, Copy)]
+enum VaultReadSource {
+    Keychain,
+    OnePassword,
+    Bitwarden,
+}
+
+impl Source {
+    fn provider(&self) -> VaultReadSource {
+        match self {
+            Self::Keychain(_) => VaultReadSource::Keychain,
+            Self::OnePassword(_) => VaultReadSource::OnePassword,
+            Self::Bitwarden(_) => VaultReadSource::Bitwarden,
+        }
+    }
 }
 
 /// Which part of a keychain item to hand back.
@@ -321,8 +343,8 @@ impl SecretManager {
         // A kept password or setup key is read as a fill reads it: bounded
         // by the read wait, and joined to a read already waiting (ruling A1
         // M1).
-        let kept = || self.attended(id, self.keychain(id), false);
-        let kept_app = || self.attended(id, self.app_keychain(id), false);
+        let kept = || self.attended(id, self.keychain(id), VaultReadSource::Keychain);
+        let kept_app = || self.attended(id, self.app_keychain(id), VaultReadSource::Keychain);
         let entry = self
             .store
             .vault_update_keeping(id, update, kept, kept_app)
@@ -540,7 +562,7 @@ impl SecretManager {
             return Err(SecretError::NotSaved);
         }
         let left = self.read_wait.saturating_sub(started.elapsed());
-        self.attended_within(id, left, self.app_keychain(id), false)
+        self.attended_within(id, left, self.app_keychain(id), VaultReadSource::Keychain)
             .await
     }
 
@@ -563,11 +585,12 @@ impl SecretManager {
         let source = match entry.kind {
             VaultKind::Value => Source::Keychain(Pick::Value),
             VaultKind::OnePassword { reference } => Source::OnePassword(reference),
+            VaultKind::Bitwarden { reference } => Source::Bitwarden(reference),
             VaultKind::AppToken(_) => return Err(SecretError::Invalid(MANAGE_IN_APPS)),
             VaultKind::Login(_) | VaultKind::Other => return Err(SecretError::NotSaved),
         };
-        let one_password = matches!(source, Source::OnePassword(_));
-        self.attended(id, self.read(id, source), one_password).await
+        let provider = source.provider();
+        self.attended(id, self.read(id, source), provider).await
     }
 
     /// One field of a login. A Saved login's username is its metadata, its
@@ -602,9 +625,18 @@ impl SecretManager {
             (LoginFields::OnePassword { totp, .. }, SecretField::Totp) => {
                 Source::OnePassword(totp.ok_or(SecretError::NotSaved)?)
             }
+            (LoginFields::Bitwarden { username, .. }, SecretField::Username) => {
+                Source::Bitwarden(username)
+            }
+            (LoginFields::Bitwarden { password, .. }, SecretField::Password) => {
+                Source::Bitwarden(password)
+            }
+            (LoginFields::Bitwarden { totp, .. }, SecretField::Totp) => {
+                Source::Bitwarden(totp.ok_or(SecretError::NotSaved)?)
+            }
         };
-        let one_password = matches!(source, Source::OnePassword(_));
-        self.attended(id, self.read(id, source), one_password).await
+        let provider = source.provider();
+        self.attended(id, self.read(id, source), provider).await
     }
 
     /// Read every value of an entry once and drop it: whether that worked,
@@ -618,15 +650,16 @@ impl SecretManager {
             ok: false,
             message: message.into(),
         };
-        let references = match entry.kind {
+        let (references, bitwarden) = match entry.kind {
             VaultKind::AppToken(_) => return Ok(unread(MANAGE_IN_APPS)),
             VaultKind::Other => return Ok(unread(FROM_NEWER)),
             VaultKind::Value
             | VaultKind::Login(LoginMeta {
                 fields: LoginFields::Saved { .. },
                 ..
-            }) => None,
-            VaultKind::OnePassword { reference } => Some(vec![reference]),
+            }) => (None, false),
+            VaultKind::OnePassword { reference } => (Some(vec![reference]), false),
+            VaultKind::Bitwarden { reference } => (Some(vec![reference]), true),
             VaultKind::Login(LoginMeta {
                 fields:
                     LoginFields::OnePassword {
@@ -635,21 +668,46 @@ impl SecretManager {
                         totp,
                     },
                 ..
-            }) => Some([username, password].into_iter().chain(totp).collect()),
+            }) => (
+                Some([username, password].into_iter().chain(totp).collect()),
+                false,
+            ),
+            VaultKind::Login(LoginMeta {
+                fields:
+                    LoginFields::Bitwarden {
+                        username,
+                        password,
+                        totp,
+                    },
+                ..
+            }) => (
+                Some([username, password].into_iter().chain(totp).collect()),
+                true,
+            ),
         };
-        let one_password = references.is_some();
+        let provider = if bitwarden {
+            VaultReadSource::Bitwarden
+        } else if references.is_some() {
+            VaultReadSource::OnePassword
+        } else {
+            VaultReadSource::Keychain
+        };
         let read = async {
             match references {
                 None => drop(self.keychain(id).await?),
                 Some(references) => {
                     for reference in references {
-                        drop(self.one_password.read(&reference).await?);
+                        if bitwarden {
+                            drop(bitwarden::read(&reference).await?);
+                        } else {
+                            drop(self.one_password.read(&reference).await?);
+                        }
                     }
                 }
             }
             Ok(())
         };
-        Ok(match self.attended(id, read, one_password).await {
+        Ok(match self.attended(id, read, provider).await {
             Ok(()) => VaultCheck {
                 ok: true,
                 message: CHECK_OK.into(),
@@ -675,9 +733,9 @@ impl SecretManager {
         &self,
         id: &str,
         read: impl std::future::Future<Output = Result<T, SecretError>>,
-        one_password: bool,
+        provider: VaultReadSource,
     ) -> Result<T, SecretError> {
-        self.attended_within(id, self.read_wait, read, one_password)
+        self.attended_within(id, self.read_wait, read, provider)
             .await
     }
 
@@ -687,12 +745,15 @@ impl SecretManager {
         id: &str,
         wait: Duration,
         read: impl std::future::Future<Output = Result<T, SecretError>>,
-        one_password: bool,
+        provider: VaultReadSource,
     ) -> Result<T, SecretError> {
         let result = match tokio::time::timeout(wait, read).await {
             Ok(result) => result,
-            Err(_) if one_password => Err(OnePasswordError::NeedsOwner.into()),
-            Err(_) => Err(SecretError::Storage),
+            Err(_) => Err(match provider {
+                VaultReadSource::Keychain => SecretError::Storage,
+                VaultReadSource::OnePassword => OnePasswordError::NeedsOwner.into(),
+                VaultReadSource::Bitwarden => bitwarden::BitwardenError::Failed.into(),
+            }),
         };
         let mut attention = self
             .attention
@@ -711,6 +772,7 @@ impl SecretManager {
             Source::OnePassword(reference) => {
                 return Ok(self.one_password.read(&reference).await?);
             }
+            Source::Bitwarden(reference) => return Ok(bitwarden::read(&reference).await?),
             Source::Keychain(pick) => pick,
         };
         let secret = self.keychain(id).await?;

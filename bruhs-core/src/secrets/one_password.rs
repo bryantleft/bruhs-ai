@@ -27,7 +27,7 @@ const PATH_OVERRIDE: &str = "BRUHS_OP_PATH";
 /// Where Homebrew puts `op` when a launchd service's `PATH` lacks it.
 const FALLBACKS: [&str; 2] = ["/opt/homebrew/bin/op", "/usr/local/bin/op"];
 /// The only variables `op` gets, besides every `OP_*` one (ruling F14).
-const PASSED_ENV: [&str; 9] = [
+pub(super) const PASSED_ENV: [&str; 9] = [
     "PATH",
     "HOME",
     "USER",
@@ -118,51 +118,59 @@ impl OnePassword {
         command
             .args(["read", "--no-newline", "--", reference])
             .env_clear()
-            .envs(passed_env())
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .kill_on_drop(true);
-        // Its own process group, so a timeout stops anything it started too.
-        #[cfg(unix)]
-        command.process_group(0);
-        let mut child = command.spawn().map_err(|error| match error.kind() {
-            std::io::ErrorKind::NotFound => OnePasswordError::Missing,
-            _ => OnePasswordError::Failed,
-        })?;
-        #[cfg(unix)]
-        let _group = super::ProcessGroup(child.id().and_then(|id| i32::try_from(id).ok()));
-        let (Some(mut stdout), Some(mut stderr)) = (child.stdout.take(), child.stderr.take())
-        else {
-            return Err(OnePasswordError::Failed);
-        };
-        let outcome = tokio::time::timeout(self.wait, async {
-            // stderr is drained alongside, so `op` never blocks on it; a
-            // stdout past the cap ends the read at once.
-            let (output, errors) = tokio::try_join!(read_output(&mut stdout), async {
-                Ok(read_errors(&mut stderr).await)
-            })?;
-            let status = child.wait().await.map_err(|_| OnePasswordError::Failed)?;
-            Ok::<_, OnePasswordError>((status.success(), output, errors))
-        })
-        .await;
-        let (success, output, errors) = match outcome {
-            Ok(Ok(read)) => read,
-            Ok(Err(error)) => {
-                let _ = child.start_kill();
-                return Err(error);
-            }
-            Err(_) => {
-                let _ = child.start_kill();
-                return Err(OnePasswordError::NeedsOwner);
-            }
-        };
+            .envs(passed_env());
+        let (success, output, errors) = run_cli(command, self.wait).await?;
         if success {
             value(output)
         } else {
             Err(classify(&errors, reference))
         }
     }
+}
+
+pub(super) async fn run_cli(
+    mut command: tokio::process::Command,
+    wait: Duration,
+) -> Result<(bool, Zeroizing<Vec<u8>>, Zeroizing<Vec<u8>>), OnePasswordError> {
+    command
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .kill_on_drop(true);
+    // Its own process group, so a timeout stops anything it started too.
+    #[cfg(unix)]
+    command.process_group(0);
+    let mut child = command.spawn().map_err(|error| match error.kind() {
+        std::io::ErrorKind::NotFound => OnePasswordError::Missing,
+        _ => OnePasswordError::Failed,
+    })?;
+    #[cfg(unix)]
+    let _group = super::ProcessGroup(child.id().and_then(|id| i32::try_from(id).ok()));
+    let (Some(mut stdout), Some(mut stderr)) = (child.stdout.take(), child.stderr.take()) else {
+        return Err(OnePasswordError::Failed);
+    };
+    let outcome = tokio::time::timeout(wait, async {
+        // stderr is drained alongside, so `op` never blocks on it; a
+        // stdout past the cap ends the read at once.
+        let (output, errors) = tokio::try_join!(read_output(&mut stdout), async {
+            Ok(read_errors(&mut stderr).await)
+        })?;
+        let status = child.wait().await.map_err(|_| OnePasswordError::Failed)?;
+        Ok::<_, OnePasswordError>((status.success(), output, errors))
+    })
+    .await;
+    let (success, output, errors) = match outcome {
+        Ok(Ok(read)) => read,
+        Ok(Err(error)) => {
+            let _ = child.start_kill();
+            return Err(error);
+        }
+        Err(_) => {
+            let _ = child.start_kill();
+            return Err(OnePasswordError::NeedsOwner);
+        }
+    };
+    Ok((success, output, errors))
 }
 
 /// `op` on `PATH`, absolute folders only.
@@ -174,7 +182,7 @@ fn on_path(path: Option<OsString>) -> Option<PathBuf> {
 }
 
 /// A file that may be run.
-fn is_program(path: &Path) -> bool {
+pub(super) fn is_program(path: &Path) -> bool {
     let Ok(metadata) = std::fs::metadata(path) else {
         return false;
     };
@@ -244,7 +252,7 @@ async fn read_errors(reader: &mut (impl AsyncRead + Unpin)) -> Zeroizing<Vec<u8>
 }
 
 /// A successful read's value: one trailing newline off, never empty.
-fn value(mut output: Zeroizing<Vec<u8>>) -> Result<Zeroizing<String>, OnePasswordError> {
+pub(super) fn value(mut output: Zeroizing<Vec<u8>>) -> Result<Zeroizing<String>, OnePasswordError> {
     if output.last() == Some(&b'\n') {
         output.pop();
     }

@@ -212,6 +212,11 @@ impl ServiceConnections {
         )
         .min_h(px(theme::CONTROL_PX))
         .aria_label(format!("{label} {}", provider.name()))
+        .when(action == "connect" && self.scope.is_none(), |button| {
+            button.tooltip(move |window, cx| {
+                bruhs_ui::tooltip::Tooltip::new(provider.access_summary()).build(window, cx)
+            })
+        })
         .child(label)
         .map(|el| {
             on_press_view(el, cx, move |this, _, cx| match action {
@@ -237,6 +242,7 @@ impl ServiceConnections {
 
 impl Render for ServiceConnections {
     fn render(&mut self, _: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
+        let compact = self.scope.is_none();
         let rows: Vec<_> = self
             .providers
             .iter()
@@ -263,34 +269,40 @@ impl Render for ServiceConnections {
                         None => "Loading account…",
                     }
                 };
-                div()
-                    .id(SharedString::from(format!("service-{}", provider.id())))
-                    .py_3()
-                    .border_b_1()
-                    .border_color(theme::longan_800())
+                let details = div()
+                    .min_w_0()
+                    .flex_1()
                     .flex()
                     .flex_col()
-                    .gap_2()
+                    .gap_1()
                     .child(div().font_weight(FontWeight::MEDIUM).child(provider.name()))
-                    .child(
-                        div()
-                            .text_color(theme::rambutan_400())
-                            .child(format!("Requested access: {}", provider.access_summary())),
-                    )
-                    .child(
-                        div().text_color(theme::rambutan_400()).child(
-                            row.and_then(|r| r.account.clone())
-                                .unwrap_or_else(|| "No account connected".into()),
-                        ),
+                    .when(!compact, |el| {
+                        el.child(
+                            div()
+                                .text_color(theme::rambutan_400())
+                                .child(format!("Requested access: {}", provider.access_summary())),
+                        )
+                    })
+                    .when_some(
+                        row.and_then(|r| r.account.clone())
+                            .or_else(|| (!compact).then(|| "No account connected".into())),
+                        |el, account| {
+                            el.child(div().text_color(theme::rambutan_400()).child(account))
+                        },
                     )
                     .child(
                         div()
                             .id("service-account-status")
                             .role(Role::Status)
-                            .child(status),
+                            .text_color(theme::rambutan_400())
+                            .child(if compact && row.is_some_and(|r| !r.configured) {
+                                "Unavailable on this device"
+                            } else {
+                                status
+                            }),
                     )
                     .when_some(
-                        row.filter(|r| !r.scopes.is_empty())
+                        row.filter(|r| !compact && !r.scopes.is_empty())
                             .map(|r| r.scopes.join(", ")),
                         |element, scopes| {
                             element.child(
@@ -299,46 +311,93 @@ impl Render for ServiceConnections {
                                     .child(format!("Permissions: {scopes}")),
                             )
                         },
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .flex_wrap()
-                            .gap_2()
-                            .child(self.button(
-                                provider,
-                                "connect",
-                                if connected { "Reconnect" } else { "Connect" },
-                                self.work != Work::Idle || !configured,
-                                cx,
-                            ))
-                            .when(self.work == Work::SignIn(provider), |row| {
-                                row.child(self.button(provider, "cancel", "Cancel", false, cx))
-                            })
-                            .when(connected, |row| {
-                                row.child(self.button(
-                                    provider,
-                                    "disconnect",
-                                    "Disconnect",
-                                    self.work != Work::Idle,
-                                    cx,
-                                ))
-                            })
-                            .child(self.button(
-                                provider,
-                                "refresh",
-                                "Refresh",
-                                self.work != Work::Idle,
-                                cx,
-                            )),
-                    )
+                    );
+                let actions = div()
+                    .flex()
+                    .flex_wrap()
+                    .gap_2()
+                    .child(self.button(
+                        provider,
+                        "connect",
+                        if connected { "Reconnect" } else { "Connect" },
+                        self.work != Work::Idle || !configured,
+                        cx,
+                    ))
+                    .when(self.work == Work::SignIn(provider), |row| {
+                        row.child(self.button(provider, "cancel", "Cancel", false, cx))
+                    })
+                    .when(connected, |row| {
+                        row.child(self.button(
+                            provider,
+                            "disconnect",
+                            "Disconnect",
+                            self.work != Work::Idle,
+                            cx,
+                        ))
+                    })
+                    .when(!compact, |row| {
+                        row.child(self.button(
+                            provider,
+                            "refresh",
+                            "Refresh",
+                            self.work != Work::Idle,
+                            cx,
+                        ))
+                    });
+                div()
+                    .id(SharedString::from(format!("service-{}", provider.id())))
+                    .py_2()
+                    .border_b_1()
+                    .border_color(theme::longan_800())
+                    .flex()
+                    .gap_2()
+                    .when(compact, |el| el.flex_wrap().items_center())
+                    .when(!compact, |el| el.flex_col())
+                    .child(details)
+                    .when(!compact || configured || connected, |el| el.child(actions))
             })
             .collect();
-        div().id("service-connections").font_family(theme::UI_SMALL_FONT_FAMILY).text_size(px(12.0)).text_color(theme::rambutan_200()).flex().flex_col().gap_2()
-            .child(div().font_weight(FontWeight::MEDIUM).child("Connected accounts"))
-            .child("Connect in your browser to reuse an existing login. Your provider may still require consent or MFA. Each agent operation needs approval.")
+        div()
+            .id("service-connections")
+            .font_family(theme::UI_SMALL_FONT_FAMILY)
+            .text_size(px(12.0))
+            .text_color(theme::rambutan_200())
+            .flex()
+            .flex_col()
+            .gap_2()
+            .when(compact, |el| {
+                el.child(
+                    div().flex().justify_end().child(on_press_view(
+                        web_button(
+                            "service-refresh",
+                            WebButtonVariant::Outline,
+                            WebButtonSize::Small,
+                            ButtonState::disabled_if(self.work != Work::Idle),
+                        )
+                        .aria_label("Refresh connected accounts")
+                        .child("Refresh"),
+                        cx,
+                        |this, _, cx| this.refresh(cx),
+                    )),
+                )
+            })
+            .when(!compact, |el| {
+                el.child(div().font_weight(FontWeight::MEDIUM).child("Connected accounts"))
+                    .child("Connect in your browser to reuse an existing login. Your provider may still require consent or MFA. Each agent operation needs approval.")
+            })
             .children(rows)
-            .when_some(self.error.clone(), |element, error| element.child(div().id("service-connection-error").role(Role::Alert).text_color(theme::lychee_300()).child(error)))
-            .child(div().text_color(theme::rambutan_400()).child("Disconnect removes this local connection. It keeps your browser signed in and does not revoke access at the service."))
+            .when_some(self.error.clone(), |element, error| {
+                element.child(div().id("service-connection-error").role(Role::Alert)
+                    .text_color(theme::lychee_300()).child(error))
+            })
+            .when(!compact || self.rows.iter().any(|row| row.id.is_some()), |el| {
+                el.child(div().text_color(theme::rambutan_400()).child(
+                    if compact {
+                        "Disconnect only removes access from Bruhs. Manage service permissions with the provider."
+                    } else {
+                        "Disconnect removes this local connection. It keeps your browser signed in and does not revoke access at the service."
+                    }
+                ))
+            })
     }
 }

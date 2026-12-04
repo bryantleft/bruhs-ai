@@ -157,6 +157,7 @@ pub fn vault_choice_label(entry: &VaultEntry) -> String {
         VaultKind::Value => KIND_KEY,
         VaultKind::Login(_) => KIND_LOGIN,
         VaultKind::OnePassword { .. } => KIND_ONE_PASSWORD,
+        VaultKind::Bitwarden { .. } => crate::vault::KIND_BITWARDEN,
         VaultKind::AppToken(_) => KIND_APP,
         VaultKind::Other => KIND_OTHER,
     };
