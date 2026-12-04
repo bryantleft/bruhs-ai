@@ -28,6 +28,7 @@ members = [
     "bruhs-capture",
     "bruhs-backup",
     "bruhs-time",
+    "bruhs-sherpa",
 ]
 exclude = ["third_party/gpui-windows"]
 
@@ -47,6 +48,7 @@ rust-version = "1.98"
 bruhs-backup = { path = "bruhs-backup" }
 bruhs-core = { path = "bruhs-core" }
 bruhs-models = { path = "bruhs-models" }
+bruhs-sherpa = { path = "bruhs-sherpa" }
 bruhs-time = { path = "bruhs-time" }
 bruhs-ui = { path = "bruhs-ui" }
 

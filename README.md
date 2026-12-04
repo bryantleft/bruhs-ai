@@ -281,6 +281,7 @@ is down, **+ Record** is disabled.
 | [`bruhs-models/`](bruhs-models/) | Types, wire formats and pure logic shared by every surface (WASM-safe) |
 | [`bruhs-core/`](bruhs-core/) | Native app logic, including the [internal agent provider interface](bruhs-core/src/agent/providers.rs), threads, tasks, meetings, git, and terminal |
 | [`bruhs-capture/`](bruhs-capture/) | Capture daemon: audio, transcription, diarization |
+| [`bruhs-sherpa/`](bruhs-sherpa/) | Speaker embeddings for the capture daemon, from sherpa-onnx's C API (macOS) |
 | [`bruhs-desktop/`](bruhs-desktop/) | Native GPUI app |
 | [`bruhs-mcp/`](bruhs-mcp/) | MCP server over stdio |
 | [`bruhs-site/`](bruhs-site/) | The bruhs.ai landing page |
