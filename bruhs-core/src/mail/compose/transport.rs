@@ -7,6 +7,7 @@ use crate::mail::{
     SendState,
 };
 use bruhs_models::connections::ServiceProvider;
+use futures_util::future::BoxFuture;
 use std::fmt;
 
 pub use bruhs_models::mail::{MailSendProblem, MailSendProblemKind};
@@ -90,14 +91,17 @@ impl MailDispatch {
 /// Implementations validate the session and fixed provider origin, disable
 /// redirects and transport retries, and issue at most one provider send request.
 /// Profile reads are separate and never authorize a second send attempt.
-#[async_trait::async_trait]
 pub trait MailSendTransport: Send + Sync {
     fn provider(&self) -> ServiceProvider;
     /// Raw MIME budget, accounting for any outer encoding in the provider body.
     fn mime_limit_bytes(&self) -> usize;
-    async fn verified_sender(
-        &self,
-        session: &MailSession,
-    ) -> Result<VerifiedMailSender, MailSendProblem>;
-    async fn send(&self, session: &MailSession, dispatch: MailDispatch) -> ProviderSendOutcome;
+    fn verified_sender<'a>(
+        &'a self,
+        session: &'a MailSession,
+    ) -> BoxFuture<'a, Result<VerifiedMailSender, MailSendProblem>>;
+    fn send<'a>(
+        &'a self,
+        session: &'a MailSession,
+        dispatch: MailDispatch,
+    ) -> BoxFuture<'a, ProviderSendOutcome>;
 }

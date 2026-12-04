@@ -1,4 +1,5 @@
 use super::*;
+use futures_util::future::BoxFuture;
 use serde_json::Value;
 
 const FOLDER: &str = "sent-folder";
@@ -389,19 +390,20 @@ async fn a_foreign_host_target_is_rejected_before_any_network_read() {
         MailSentLookup, SentLookupOutcome, SentLookupTarget,
     };
     struct Capture(std::sync::Mutex<Option<Arc<SentLookupTarget>>>);
-    #[async_trait::async_trait]
     impl MailSentLookup for Capture {
         fn provider(&self) -> ServiceProvider {
             ServiceProvider::Outlook
         }
-        async fn find_sent(
-            &self,
-            session: &MailSession,
+        fn find_sent<'a>(
+            &'a self,
+            session: &'a MailSession,
             target: Arc<SentLookupTarget>,
-        ) -> Result<SentLookupOutcome, MailSendProblem> {
-            target.validate_session(session)?;
-            *self.0.lock().unwrap() = Some(target);
-            Ok(SentLookupOutcome::Unconfirmed)
+        ) -> BoxFuture<'a, Result<SentLookupOutcome, MailSendProblem>> {
+            Box::pin(async move {
+                target.validate_session(session)?;
+                *self.0.lock().unwrap() = Some(target);
+                Ok(SentLookupOutcome::Unconfirmed)
+            })
         }
     }
     let (fixture, request, _, _) = uncertain().await;

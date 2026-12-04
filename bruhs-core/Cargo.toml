@@ -26,7 +26,6 @@ tokio-stream = { workspace = true }
 tokio-tungstenite = "0.29"
 futures-core = { workspace = true }
 futures-util = { workspace = true }
-async-trait = "0.1"
 # ── Phase 1 (Calendar v1 Google Sync) ──
 reqwest = { workspace = true, features = ["stream", "multipart"] }
 axum = { workspace = true }

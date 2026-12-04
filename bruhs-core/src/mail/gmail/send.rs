@@ -4,6 +4,7 @@ use super::{forbidden, retry_after_seconds, GmailClient, GmailError};
 use crate::mail::{compose::*, MailSession, ProviderAcceptance};
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 use bruhs_models::{connections::ServiceProvider, mail::MAIL_PREPARED_MIME_MAX_BYTES};
+use futures_util::future::BoxFuture;
 use reqwest::StatusCode;
 use serde::{Deserialize, Serialize};
 
@@ -57,7 +58,6 @@ struct Receipt {
     thread_id: Option<String>,
 }
 
-#[async_trait::async_trait]
 impl MailSendTransport for GmailClient {
     fn provider(&self) -> ServiceProvider {
         ServiceProvider::Gmail
@@ -65,95 +65,104 @@ impl MailSendTransport for GmailClient {
     fn mime_limit_bytes(&self) -> usize {
         MAIL_PREPARED_MIME_MAX_BYTES
     }
-    async fn verified_sender(
-        &self,
-        session: &MailSession,
-    ) -> Result<VerifiedMailSender, MailSendProblem> {
-        self.sender(session).await.map_err(problem)
+    fn verified_sender<'a>(
+        &'a self,
+        session: &'a MailSession,
+    ) -> BoxFuture<'a, Result<VerifiedMailSender, MailSendProblem>> {
+        Box::pin(async move { self.sender(session).await.map_err(problem) })
     }
-    async fn send(&self, session: &MailSession, dispatch: MailDispatch) -> ProviderSendOutcome {
-        if let Err(problem) = dispatch.validate_session(session) {
-            return ProviderSendOutcome::Rejected(problem);
-        }
-        if session.authorization().mailbox().provider() != ServiceProvider::Gmail {
-            return rejected(MailSendProblemKind::AccountChanged);
-        }
-        if dispatch.mime().bytes().len() > self.mime_limit_bytes() {
-            return rejected(MailSendProblemKind::TooLarge);
-        }
-        let endpoint = match self.url(&["messages", "send"]) {
-            Ok(url) => url,
-            Err(_) => return rejected(MailSendProblemKind::InvalidMessage),
-        };
-        let body = SendBody {
-            raw: URL_SAFE_NO_PAD.encode(dispatch.mime().bytes()),
-            thread_id: dispatch.mime().reply_thread(),
-        };
-        // The client disables redirects and retry(never). Once .send() starts,
-        // a network error or unclassified response is ambiguous, never replayed.
-        let mut response = match self
-            .http
-            .post(endpoint)
-            .bearer_auth(session._access.value.as_str())
-            .json(&body)
-            .send()
-            .await
-        {
-            Ok(response) => response,
-            Err(_) => return uncertain(),
-        };
-        match response.status() {
-            StatusCode::UNAUTHORIZED => return rejected(MailSendProblemKind::SignIn),
-            StatusCode::FORBIDDEN => {
-                return ProviderSendOutcome::Rejected(problem(forbidden(response).await))
+    fn send<'a>(
+        &'a self,
+        session: &'a MailSession,
+        dispatch: MailDispatch,
+    ) -> BoxFuture<'a, ProviderSendOutcome> {
+        Box::pin(async move {
+            if let Err(problem) = dispatch.validate_session(session) {
+                return ProviderSendOutcome::Rejected(problem);
             }
-            StatusCode::TOO_MANY_REQUESTS => {
-                return ProviderSendOutcome::Rejected(MailSendProblem {
-                    kind: MailSendProblemKind::RateLimited,
-                    retry_after_seconds: retry_after_seconds(&response),
-                })
+            if session.authorization().mailbox().provider() != ServiceProvider::Gmail {
+                return rejected(MailSendProblemKind::AccountChanged);
             }
-            StatusCode::PAYLOAD_TOO_LARGE => return rejected(MailSendProblemKind::TooLarge),
-            StatusCode::BAD_REQUEST | StatusCode::NOT_FOUND => {
-                return rejected(MailSendProblemKind::InvalidMessage)
+            if dispatch.mime().bytes().len() > self.mime_limit_bytes() {
+                return rejected(MailSendProblemKind::TooLarge);
             }
-            status if !status.is_success() => return uncertain(),
-            _ => {}
-        }
-        if response
-            .content_length()
-            .is_some_and(|size| size > u64::try_from(RECEIPT_MAX_BYTES).unwrap_or(u64::MAX))
-        {
-            return uncertain();
-        }
-        let request_id = response
-            .headers()
-            .get("x-request-id")
-            .and_then(|value| value.to_str().ok())
-            .filter(|id| receipt_id(id))
-            .map(str::to_owned);
-        let mut bytes = Vec::new();
-        loop {
-            match response.chunk().await {
-                Ok(Some(chunk)) if bytes.len().saturating_add(chunk.len()) <= RECEIPT_MAX_BYTES => {
-                    bytes.extend_from_slice(&chunk)
+            let endpoint = match self.url(&["messages", "send"]) {
+                Ok(url) => url,
+                Err(_) => return rejected(MailSendProblemKind::InvalidMessage),
+            };
+            let body = SendBody {
+                raw: URL_SAFE_NO_PAD.encode(dispatch.mime().bytes()),
+                thread_id: dispatch.mime().reply_thread(),
+            };
+            // The client disables redirects and retry(never). Once .send() starts,
+            // a network error or unclassified response is ambiguous, never replayed.
+            let mut response = match self
+                .http
+                .post(endpoint)
+                .bearer_auth(session._access.value.as_str())
+                .json(&body)
+                .send()
+                .await
+            {
+                Ok(response) => response,
+                Err(_) => return uncertain(),
+            };
+            match response.status() {
+                StatusCode::UNAUTHORIZED => return rejected(MailSendProblemKind::SignIn),
+                StatusCode::FORBIDDEN => {
+                    return ProviderSendOutcome::Rejected(problem(forbidden(response).await))
                 }
-                Ok(None) => break,
-                _ => return uncertain(),
+                StatusCode::TOO_MANY_REQUESTS => {
+                    return ProviderSendOutcome::Rejected(MailSendProblem {
+                        kind: MailSendProblemKind::RateLimited,
+                        retry_after_seconds: retry_after_seconds(&response),
+                    })
+                }
+                StatusCode::PAYLOAD_TOO_LARGE => return rejected(MailSendProblemKind::TooLarge),
+                StatusCode::BAD_REQUEST | StatusCode::NOT_FOUND => {
+                    return rejected(MailSendProblemKind::InvalidMessage)
+                }
+                status if !status.is_success() => return uncertain(),
+                _ => {}
             }
-        }
-        let receipt: Receipt = match serde_json::from_slice(&bytes) {
-            Ok(receipt) => receipt,
-            Err(_) => return uncertain(),
-        };
-        if !receipt_id(&receipt.id) || receipt.thread_id.as_ref().is_some_and(|id| !receipt_id(id))
-        {
-            return uncertain();
-        }
-        ProviderSendOutcome::Accepted(ProviderAcceptance {
-            message_id: Some(receipt.id),
-            thread_id: receipt.thread_id,
-            request_id,
+            if response
+                .content_length()
+                .is_some_and(|size| size > u64::try_from(RECEIPT_MAX_BYTES).unwrap_or(u64::MAX))
+            {
+                return uncertain();
+            }
+            let request_id = response
+                .headers()
+                .get("x-request-id")
+                .and_then(|value| value.to_str().ok())
+                .filter(|id| receipt_id(id))
+                .map(str::to_owned);
+            let mut bytes = Vec::new();
+            loop {
+                match response.chunk().await {
+                    Ok(Some(chunk))
+                        if bytes.len().saturating_add(chunk.len()) <= RECEIPT_MAX_BYTES =>
+                    {
+                        bytes.extend_from_slice(&chunk)
+                    }
+                    Ok(None) => break,
+                    _ => return uncertain(),
+                }
+            }
+            let receipt: Receipt = match serde_json::from_slice(&bytes) {
+                Ok(receipt) => receipt,
+                Err(_) => return uncertain(),
+            };
+            if !receipt_id(&receipt.id)
+                || receipt.thread_id.as_ref().is_some_and(|id| !receipt_id(id))
+            {
+                return uncertain();
+            }
+            ProviderSendOutcome::Accepted(ProviderAcceptance {
+                message_id: Some(receipt.id),
+                thread_id: receipt.thread_id,
+                request_id,
+            })
         })
     }
 }
