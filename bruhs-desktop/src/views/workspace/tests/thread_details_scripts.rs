@@ -23,6 +23,9 @@ fn thread_details_scripts_open_the_project_editor_when_empty(cx: &mut gpui::Test
 
 #[gpui::test]
 fn thread_details_scripts_remember_the_selected_action_per_project(cx: &mut gpui::TestAppContext) {
+    // Running the script opens a real terminal: its PTY output reaches the
+    // view from the Tokio runtime's thread, outside the test scheduler.
+    cx.executor().allow_parking();
     let (workspace, cx, _, code) = thread_menu_workspace(cx);
     let checkout = tempfile::tempdir().unwrap();
     cx.simulate_resize(gpui::size(px(820.), px(720.)));
@@ -67,4 +70,14 @@ fn thread_details_scripts_remember_the_selected_action_per_project(cx: &mut gpui
             "lint"
         );
     });
+    // End the shell here, so its output pump is dropped on this thread
+    // instead of waking a task after the test has finished, which aborts
+    // the whole test binary.
+    let panel = workspace.read_with(cx, |ws, _| ws.terminal_panel.clone());
+    panel.update(cx, |panel, cx| {
+        for id in panel.session_ids(cx) {
+            panel.close(&id, cx);
+        }
+    });
+    cx.run_until_parked();
 }

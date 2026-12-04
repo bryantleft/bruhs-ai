@@ -1,6 +1,8 @@
 // bruhs-desktop — native desktop client using GPUI and the bruhs-ui toolkit.
-
-#![cfg_attr(all(windows, not(test)), windows_subsystem = "windows")]
+//
+// The performance harness binaries `include!` this file, so it cannot hold
+// crate-level inner attributes. build.rs links the app binary for the
+// Windows GUI subsystem instead of `#![windows_subsystem = "windows"]`.
 
 mod app_state;
 mod assets;

@@ -903,9 +903,22 @@ fn desktop_hero_long_project_name_stays_inside_composer(cx: &mut gpui::TestAppCo
 
 #[test]
 fn filter_models_matches_every_word() {
-    let catalog = bruhs_models::runtime_models::listed_models(&[]);
+    // Native models come from each CLI's listing, so give the picker a fixed
+    // one (the saved native models) alongside the external defaults.
+    let mut catalog: Vec<_> =
+        bruhs_models::delivery::writer_catalog::WriterCatalog::saved_model_metadata()
+            .models
+            .into_iter()
+            .map(|model| bruhs_models::runtime_models::ModelChoice {
+                id: model.id,
+                label: model.label,
+                provider: model.provider,
+            })
+            .collect();
+    catalog.extend(bruhs_models::runtime_models::listed_models(&[]));
+    assert!(catalog.len() > MODEL_CATALOG.len());
     let all = filter_models_like_web(&catalog, "");
-    assert_eq!(all.len(), MODEL_CATALOG.len());
+    assert_eq!(all.len(), catalog.len());
     let gpt = filter_models_like_web(&catalog, "gpt 5.4");
     assert_eq!(
         gpt.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(),

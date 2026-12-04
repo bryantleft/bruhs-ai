@@ -98,6 +98,7 @@ mod tests {
                 "Open project in editor",
                 "Model",
                 "Copy prompt link with repo and model",
+                "Report a bug",
                 "Focus next workspace area",
                 "Focus previous workspace area",
             ]

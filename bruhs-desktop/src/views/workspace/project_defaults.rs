@@ -104,7 +104,6 @@ impl Workspace {
         self.persist_and_notify(cx);
     }
 
-
     pub(super) fn new_thread_defaults(&self, path: &str) -> (String, PermissionMode) {
         let prefs = self.project_defaults.get(path);
         (
@@ -188,7 +187,10 @@ impl Workspace {
         let (title, description) = if self.settings_section == SettingsSection::ScheduledTasks {
             ("Scope", "Filter tasks by environment or project.")
         } else {
-            ("Scope", "Edit defaults for this environment or settings for one project.")
+            (
+                "Scope",
+                "Edit defaults for this environment or settings for one project.",
+            )
         };
         self.settings_row(
             "desktop-settings-row-defaults-scope",

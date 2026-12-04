@@ -103,10 +103,10 @@ mod workspace_trust_ui;
 use assistant_content::*;
 #[cfg(test)]
 use auth::*;
-pub use composer_ui::{StashEntry, CHAT_INPUT_PLACEHOLDER};
 use composer_ui::{
     ComposerPlacement, CHAT_COMPOSER_BOTTOM_PADDING_PX, CHAT_COMPOSER_PAGE_X_PADDING_PX,
 };
+pub use composer_ui::{StashEntry, CHAT_INPUT_PLACEHOLDER};
 use content_cache::{BoundedCache, PreparedBlock, PreparedSvg};
 #[cfg(test)]
 use git_ui::*;
@@ -1119,8 +1119,9 @@ impl ChatView {
                 }
             },
         );
-        let model_picker_query =
-            cx.new(|cx| InputState::new(window, cx).placeholder(crate::views::model_browser::SEARCH_HINT));
+        let model_picker_query = cx.new(|cx| {
+            InputState::new(window, cx).placeholder(crate::views::model_browser::SEARCH_HINT)
+        });
         let _model_picker_subscription = cx.subscribe_in(
             &model_picker_query,
             window,
@@ -1896,7 +1897,10 @@ impl ChatView {
             || self.placing
             || self.running_tasks_count > 0
             || self.pending_permission.is_some()
-            || self.stash.iter().any(|entry| entry.source_thread == self.thread_id)
+            || self
+                .stash
+                .iter()
+                .any(|entry| entry.source_thread == self.thread_id)
             || !self.prompt_queue.is_empty()
             || !self.input_state.read(cx).value().is_empty()
     }

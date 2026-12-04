@@ -12,7 +12,50 @@ use crate::{server_client::ServerClient, views::meetings_hub::MeetingsHub};
 use bruhs_models::meeting_suggestions::{Suggestion, SuggestionState, ThoughtKind};
 use bruhs_models::Meeting;
 use gpui::AppContext;
-use std::{cell::RefCell, rc::Rc, sync::Arc};
+use std::{
+    cell::RefCell,
+    rc::Rc,
+    sync::Arc,
+    time::{Duration, Instant},
+};
+
+/// Opening a meeting asks the port-0 server for its transcript. The failure
+/// comes back from a Tokio thread whenever it likes and raises the top-right
+/// notice, whose height follows how its error wraps; the error quotes the
+/// random meeting id, so in some runs the notice is a line taller and covers
+/// the task's source button, and a press there lands on the notice instead.
+/// Wait for the request to land, then dismiss the notice, so every press in
+/// this test reaches its target.
+fn settle_transcript_request(
+    cx: &mut gpui::VisualTestContext,
+    workspace: &gpui::Entity<Workspace>,
+) {
+    // A hang bound, not a timing budget: the refused request returns at once.
+    let deadline = Instant::now() + Duration::from_secs(30);
+    loop {
+        cx.run_until_parked();
+        let pending = workspace.update_in(cx, |workspace, _, cx| {
+            workspace
+                .meetings_hub
+                .read(cx)
+                .transcript_requests_in_flight()
+        });
+        if !pending {
+            break;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "the transcript request never returned"
+        );
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    workspace.update_in(cx, |workspace, _, cx| {
+        workspace
+            .meetings_hub
+            .update(cx, |hub, cx| hub.dismiss_notice(cx));
+    });
+    cx.run_until_parked();
+}
 
 #[gpui::test]
 fn a_kept_suggestion_preserves_its_own_meeting_through_restore_and_both_navigation_directions(
@@ -102,7 +145,7 @@ fn a_kept_suggestion_preserves_its_own_meeting_through_restore_and_both_navigati
         .debug_bounds("desktop-task-source-meeting")
         .expect("source action is visible");
     cx.simulate_click(bounds.center(), gpui::Modifiers::default());
-    cx.run_until_parked();
+    settle_transcript_request(cx, &workspace);
     workspace.update_in(cx, |workspace, _window, _cx| {
         assert_eq!(
             workspace.active_view,
@@ -141,7 +184,7 @@ fn a_kept_suggestion_preserves_its_own_meeting_through_restore_and_both_navigati
             assert_eq!(workspace.active_view, AppView::Tasks)
         });
         cx.simulate_keystrokes(key);
-        cx.run_until_parked();
+        settle_transcript_request(cx, &workspace);
         workspace.update_in(cx, |workspace, _, _| {
             assert_eq!(
                 workspace.active_view,

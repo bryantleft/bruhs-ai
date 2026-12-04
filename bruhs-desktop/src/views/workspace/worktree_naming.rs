@@ -290,12 +290,7 @@ impl Workspace {
                 .then(|| "The model chooses a prefix such as feat/, fix/ or refactor/.".into()),
             false,
             Some(settings_ui::control_column(mode)),
-            self.branch_source(
-                Field::Mode,
-                "worktree-naming-mode",
-                "Branch naming",
-                cx,
-            ),
+            self.branch_source(Field::Mode, "worktree-naming-mode", "Branch naming", cx),
         )];
         match naming.mode {
             Mode::Static => rows.push(
@@ -310,12 +305,7 @@ impl Workspace {
                             .aria_label("Prefix")
                             .into_any_element(),
                     )),
-                    self.branch_source(
-                        Field::Prefix,
-                        "worktree-naming-prefix",
-                        "Prefix",
-                        cx,
-                    ),
+                    self.branch_source(Field::Prefix, "worktree-naming-prefix", "Prefix", cx),
                 ),
             ),
             Mode::Custom => {

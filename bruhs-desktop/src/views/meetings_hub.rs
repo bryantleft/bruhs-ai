@@ -654,6 +654,12 @@ impl MeetingsHub {
         cx.notify();
     }
 
+    /// Whether a transcript request is still on its way back from the server.
+    #[cfg(test)]
+    pub(crate) fn transcript_requests_in_flight(&self) -> bool {
+        !self.segments_in_flight.is_empty()
+    }
+
     /// Web `App` mount: hydrate, subscribe to both streams, start the
     /// auto-record watcher. Idempotent.
     pub fn start(&mut self, cx: &mut Context<'_, Self>) {

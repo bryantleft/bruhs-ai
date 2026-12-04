@@ -446,7 +446,6 @@ fn settings_section_ids_are_stable() {
             "browser",
             "devices",
             "scheduled-tasks",
-            "archived",
             "projects",
             "source-control",
             "worktrees",
@@ -460,7 +459,8 @@ fn settings_section_ids_are_stable() {
             "backup",
             "diagnostics",
             "labs",
-            "about"
+            "about",
+            "archived"
         ]
     );
 }
@@ -2774,14 +2774,19 @@ fn thread_menu_messaging_changes_only_the_selected_card(cx: &mut gpui::TestAppCo
     use bruhs_models::thread_link::ThreadAccess;
 
     let (workspace, cx, active, target) = thread_menu_workspace(cx);
-    workspace.update_in(cx, |ws, window, cx| ws.toggle_thread_menu(&target, window, cx));
+    workspace.update_in(cx, |ws, window, cx| {
+        ws.toggle_thread_menu(&target, window, cx)
+    });
     cx.run_until_parked();
     click_debug_selector(cx, "desktop-thread-menu-messaging");
     cx.run_until_parked();
     workspace.read_with(cx, |ws, cx| {
         assert_eq!(ws.active_thread_id.as_deref(), Some(active.as_str()));
         assert_eq!(ws.threads[0].chat.read(cx).thread_access, ThreadAccess::Off);
-        assert_eq!(ws.threads[1].chat.read(cx).thread_access, ThreadAccess::Message);
+        assert_eq!(
+            ws.threads[1].chat.read(cx).thread_access,
+            ThreadAccess::Message
+        );
     });
 }
 
@@ -6623,6 +6628,7 @@ fn command_actions_should_match_web_reference() {
                 ""
             ),
             ("settings", "Actions", "Settings", "preferences"),
+            ("report-bug", "Actions", "Report a bug", "opens browser"),
             (
                 "workspace.focusNext",
                 "Actions",
@@ -6700,6 +6706,7 @@ fn command_action_filter_should_match_web_raw_query_behavior() {
             "Open project in editor",
             "Model",
             "Copy prompt link with repo and model",
+            "Report a bug",
             "Focus next workspace area",
             "Focus previous workspace area",
         ]

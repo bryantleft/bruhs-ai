@@ -31,6 +31,7 @@ const HELPERS: &[&str] = &[
     "dropdown_trigger",
     "stepper_side",
     // bruhs-ui widgets carry their own accessibility.
+    "focusable_control",
     "Checkbox::new",
     "Switch::new",
 ];

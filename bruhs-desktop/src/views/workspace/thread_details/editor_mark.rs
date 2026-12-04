@@ -46,6 +46,10 @@ impl gpui::Asset for AppIcon {
     type Source = SharedString;
     type Output = Option<Arc<gpui::Image>>;
 
+    #[expect(
+        clippy::manual_async_fn,
+        reason = "an `async fn` would capture the `&mut App` argument, and GPUI needs a `'static` future"
+    )]
     fn load(
         id: SharedString,
         _: &mut App,

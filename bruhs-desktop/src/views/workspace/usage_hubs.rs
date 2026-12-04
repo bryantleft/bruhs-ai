@@ -1078,11 +1078,7 @@ impl Workspace {
         );
         self.settings_card_with_heading(header, rows)
     }
-    fn render_hub_dialog(
-        &self,
-        w: &Window,
-        cx: &Context<'_, Self>,
-    ) -> Option<AnyElement> {
+    fn render_hub_dialog(&self, w: &Window, cx: &Context<'_, Self>) -> Option<AnyElement> {
         let state = &self.usage_hubs;
         let dialog = state.dialog.as_ref()?;
         let confirming_credit = matches!(dialog, Dialog::Redeem(_));

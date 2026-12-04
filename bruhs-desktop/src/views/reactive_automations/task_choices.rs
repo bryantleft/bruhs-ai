@@ -548,7 +548,8 @@ impl ReactiveAutomations {
         let mut extra = Vec::new();
         let selected_model = catalog.and_then(|c| c.model(&model));
         let model_key = selected_model.map_or(model.as_str(), |m| m.id.as_str());
-        let selected_label = selected_model.map_or_else(|| model_label(&model), |m| m.label.clone());
+        let selected_label =
+            selected_model.map_or_else(|| model_label(&model), |m| m.label.clone());
         let typed_provider = AgentProvider::for_model(query);
         let browser = Browser::new(
             models.iter().map(|m| m.id.as_str()),

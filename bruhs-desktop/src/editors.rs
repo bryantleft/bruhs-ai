@@ -21,7 +21,10 @@ pub(crate) fn app_path(editor: &EditorDefinition) -> Option<std::path::PathBuf> 
 
     let name = NSString::from_str(editor.mac_app?);
     // Resolve the same application name that the shared launcher passes to "open -a".
-    #[allow(deprecated)]
+    #[expect(
+        deprecated,
+        reason = "AppKit's replacement looks up bundle identifiers; this resolves an application by name, as `open -a` does"
+    )]
     NSWorkspace::sharedWorkspace()
         .fullPathForApplication(&name)
         .map(|path| std::path::PathBuf::from(path.to_string()))
