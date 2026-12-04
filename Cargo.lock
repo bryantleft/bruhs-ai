@@ -1161,7 +1161,6 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "simdutf8",
- "sys-locale",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",

@@ -31,7 +31,6 @@ bench = false
 workspace = true
 
 [dependencies]
-sys-locale = "0.3"
 # SIGTERM for the bundled helpers on quit: bruhs-server shuts down cleanly on
 # it; anything still running after 5 s is killed.
 libc = "0.2"
