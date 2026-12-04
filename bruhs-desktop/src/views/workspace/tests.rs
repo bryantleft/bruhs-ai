@@ -446,7 +446,6 @@ fn settings_section_ids_are_stable() {
             "browser",
             "devices",
             "scheduled-tasks",
-            "archived",
             "projects",
             "source-control",
             "worktrees",
@@ -460,7 +459,8 @@ fn settings_section_ids_are_stable() {
             "backup",
             "diagnostics",
             "labs",
-            "about"
+            "about",
+            "archived"
         ]
     );
 }
@@ -6623,6 +6623,7 @@ fn command_actions_should_match_web_reference() {
                 ""
             ),
             ("settings", "Actions", "Settings", "preferences"),
+            ("report-bug", "Actions", "Report a bug", "opens browser"),
             (
                 "workspace.focusNext",
                 "Actions",
@@ -6700,6 +6701,7 @@ fn command_action_filter_should_match_web_raw_query_behavior() {
             "Open project in editor",
             "Model",
             "Copy prompt link with repo and model",
+            "Report a bug",
             "Focus next workspace area",
             "Focus previous workspace area",
         ]
