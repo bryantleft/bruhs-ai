@@ -17,7 +17,7 @@ workspace = true
 # docs). Other targets build an empty crate, so `cargo build --workspace`
 # still works there; bruhs-capture depends on this crate on macOS only.
 
-[dependencies]
+[target.'cfg(target_os = "macos")'.dependencies]
 thiserror = { workspace = true }
 
 [build-dependencies]
