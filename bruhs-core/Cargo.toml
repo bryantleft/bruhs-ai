@@ -15,7 +15,6 @@ workspace = true
 test-support = []
 
 [dependencies]
-semver = "1"
 bruhs-models = { workspace = true }
 bruhs-backup = { workspace = true }
 serde = { workspace = true }

@@ -2,7 +2,7 @@
 use super::{catalog, prepare, Agent, Catalog, Prepared};
 use crate::agent_extensions::{instances, load_config};
 use bruhs_models::agent_extensions::{same_environment_name, AcpInstance, AcpVariable};
-use semver::Version;
+use bruhs_models::semver::Version;
 use std::{cmp::Ordering, io, path::Path};
 
 #[derive(Clone)]

@@ -16,6 +16,9 @@
 //! - [`syntax`], [`tex_math`], [`diagram`]: zero-dependency syntax highlighting,
 //!   TeX math → SVG, and 3-stage Mermaid diagram → SVG engines shared by
 //!   desktop and web.
+//! - Our own versions of small third-party crates, each checked against the
+//!   original by `bench/dep-parity`:
+//!   - [`semver`]: semantic versions (was `semver`).
 
 pub mod agent;
 pub mod agent_extensions;
@@ -49,6 +52,7 @@ pub mod remote_hosts;
 pub mod roles;
 pub mod runtime_models;
 pub mod secrets;
+pub mod semver;
 pub mod syntax;
 pub mod telemetry;
 pub mod tex_math;

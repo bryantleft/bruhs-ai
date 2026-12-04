@@ -183,7 +183,8 @@ fn package(spec: &str, m: Manager) -> Option<(String, String)> {
     } else if !identifier(name) {
         return None;
     }
-    let v = semver::Version::parse(version.strip_prefix('v').unwrap_or(version)).ok()?;
+    let v =
+        bruhs_models::semver::Version::parse(version.strip_prefix('v').unwrap_or(version)).ok()?;
     Some((name.to_owned(), v.to_string()))
 }
 
