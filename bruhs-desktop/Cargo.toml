@@ -57,7 +57,6 @@ pulldown-cmark = { workspace = true }
 reqwest = { workspace = true, features = ["stream", "multipart"] }
 serde = { workspace = true, features = ["rc"] }
 serde_json = { workspace = true }
-simdutf8 = "0.1.5"
 memchr = "2"
 sha2 = { workspace = true }
 keyring = { workspace = true }

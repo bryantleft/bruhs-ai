@@ -54,7 +54,7 @@ fn read_desktop_state_with<T>(
 }
 
 pub(super) fn decode_desktop_state(contents: &[u8]) -> serde_json::Result<PersistedWorkspaceState> {
-    match simdutf8::basic::from_utf8(contents) {
+    match std::str::from_utf8(contents) {
         Ok(text) => serde_json::from_str(text),
         // Keep serde's diagnostics and handling of unknown fields for invalid UTF-8.
         Err(_) => serde_json::from_slice(contents),
