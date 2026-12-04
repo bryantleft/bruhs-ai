@@ -235,6 +235,9 @@ fn compute_embedding(
     Ok(crate::subdiarize::l2_normalize(&raw))
 }
 
+#[cfg(all(test, target_os = "macos"))]
+mod speaker_parity;
+
 #[cfg(test)]
 mod tests {
     use super::*;
