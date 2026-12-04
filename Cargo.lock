@@ -1253,6 +1253,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "bruhs-time"
+version = "0.1.0"
+dependencies = [
+ "iana-time-zone",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "bruhs-ui"
 version = "0.1.0"
 dependencies = [
