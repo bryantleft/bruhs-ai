@@ -334,6 +334,11 @@ impl Zoned {
         Zoned::new(self.instant, *zone)
     }
 
+    /// The same instant in the machine's zone.
+    pub fn to_local(&self) -> Zoned {
+        self.with_zone(&Zone::local())
+    }
+
     /// The same instant at its current offset, as a fixed zone.
     pub fn fixed(&self) -> Zoned {
         Zoned {
