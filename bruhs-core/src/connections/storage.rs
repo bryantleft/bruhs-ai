@@ -38,6 +38,16 @@ pub(crate) enum Slot {
     Account(String),
 }
 
+/// 16 lowercase hex characters of SHA-256 over an account's stable subject.
+pub(crate) fn account_key(subject: &str) -> String {
+    use sha2::{Digest as _, Sha256};
+    let digest = Sha256::digest(subject.as_bytes());
+    digest[..8]
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
 fn is_account_key(key: &str) -> bool {
     key.len() == 16
         && key
@@ -46,6 +56,10 @@ fn is_account_key(key: &str) -> bool {
 }
 
 impl Slot {
+    pub fn for_subject(subject: &str) -> Self {
+        Self::Account(account_key(subject))
+    }
+
     /// File stem of the metadata and lock files.
     fn stem(&self, provider: ServiceProvider) -> String {
         match self {

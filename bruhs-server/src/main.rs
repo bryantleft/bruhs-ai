@@ -748,6 +748,7 @@ fn router_with_capture_daemon(
                 .layer(DefaultBodyLimit::max(routes::apps::MAX_BODY_BYTES)),
         )
         .route("/api/apps/accounts/{id}/test", post(routes::apps::test))
+        .route("/api/connections", get(routes::connections::list))
         .route("/api/connections/{provider}", get(routes::connections::get))
         .route("/api/import/thread", get(routes::import::get_thread))
         .merge(routes::import::router())

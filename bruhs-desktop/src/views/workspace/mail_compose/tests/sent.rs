@@ -113,7 +113,8 @@ impl Fixture {
                 let connection_path = match provider {ServiceProvider::Gmail=>"/api/connections/gmail",ServiceProvider::Outlook=>"/api/connections/outlook",_=>unreachable!()};
                 let (code,body) = if method == "GET" && path == "/api/mail" {
                     ("200 OK",serde_json::to_value(snapshot(provider)).unwrap())
-                } else if method == "GET" && path == connection_path {
+                } else if method == "GET" && path.split('?').next() == Some(connection_path) {
+                    assert!(path.ends_with("?mailbox_id=mailbox-a"), "look up the draft's own account: {path}");
                     if hold == Hold::Connection { arrived.notify_one(); resume.notified().await; }
                     ("200 OK",serde_json::to_value(ServiceConnection {id:Some("renewed-generation".into()),provider,configured:true,account:Some("you@example.test".into()),scopes:vec![],state:ConnectionState::Connected,mailbox_id:None}).unwrap())
                 } else if method == "GET" && path.contains("/sends/uncertain-operation?") {

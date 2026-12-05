@@ -8,9 +8,20 @@ use axum::{
 };
 use tokio::{net::TcpListener, sync::oneshot};
 
+/// Which account a login writes.
+#[derive(Clone)]
+enum Target {
+    /// Add an account: whichever account the browser signs in to. The same
+    /// account already saved is updated in place.
+    Add,
+    /// Sign in again to the account saved in this slot.
+    Slot(storage::Slot),
+}
+
 struct Login {
     manager: Connections,
     config: oauth::Config,
+    target: Target,
     id: String,
     state: String,
     redirect: String,
@@ -23,6 +34,10 @@ struct Login {
 }
 
 impl Connections {
+    /// Starts a browser login. Gmail and Outlook add an account: the browser
+    /// offers an account chooser and whichever account signs in is saved
+    /// beside the others (the same account already saved is updated in
+    /// place). Other providers keep one account, so this signs it in again.
     pub async fn start(
         &self,
         provider: ServiceProvider,
@@ -30,9 +45,37 @@ impl Connections {
         self.start_scoped(provider, None).await
     }
 
+    /// Signs in again to the account whose connection generation is `id`,
+    /// keeping today's checks: the same stable identity and registration.
+    pub async fn reconnect(
+        &self,
+        provider: ServiceProvider,
+        id: &str,
+    ) -> Result<ConnectionStart, ConnectionError> {
+        let slot = self
+            .slot_of(provider, id)
+            .await?
+            .ok_or(ConnectionError::Cancelled)?;
+        self.begin(provider, Target::Slot(slot), None).await
+    }
+
     pub(crate) async fn start_scoped(
         &self,
         provider: ServiceProvider,
+        turn: Option<watch::Receiver<bool>>,
+    ) -> Result<ConnectionStart, ConnectionError> {
+        let target = if provider.multi_account() {
+            Target::Add
+        } else {
+            Target::Slot(storage::Slot::Legacy)
+        };
+        self.begin(provider, target, turn).await
+    }
+
+    async fn begin(
+        &self,
+        provider: ServiceProvider,
+        target: Target,
         turn: Option<watch::Receiver<bool>>,
     ) -> Result<ConnectionStart, ConnectionError> {
         let config = self
@@ -58,11 +101,10 @@ impl Connections {
             bruhs_models::Uuid::new_v4().simple()
         );
         let (verifier, _) = crate::google_calendar::pkce::generate_verifier_and_challenge();
-        let saved = self
-            .0
-            .store
-            .metadata(provider, &storage::Slot::Legacy)
-            .await?;
+        let saved = match &target {
+            Target::Add => None,
+            Target::Slot(slot) => self.0.store.metadata(provider, slot).await?,
+        };
         if saved
             .as_ref()
             .is_some_and(|m| m.state != ConnectionState::Disconnected && m.account_id.is_none())
@@ -96,6 +138,24 @@ impl Connections {
             let mut url =
                 url::Url::parse(&auth_url).map_err(|_| ConnectionError::InvalidResponse)?;
             url.query_pairs_mut().append_pair("prompt", "consent");
+            auth_url = url.into();
+        }
+        if matches!(target, Target::Add) {
+            // Offer the account chooser so a further account can be added.
+            // Google returns a refresh token for a grant used before only on
+            // renewed consent; an account added before may be coming back.
+            let renew = matches!(provider, ServiceProvider::Google | ServiceProvider::Gmail)
+                && !self.0.store.slots(provider).await?.is_empty();
+            let mut url =
+                url::Url::parse(&auth_url).map_err(|_| ConnectionError::InvalidResponse)?;
+            url.query_pairs_mut().append_pair(
+                "prompt",
+                if renew {
+                    "select_account consent"
+                } else {
+                    "select_account"
+                },
+            );
             auth_url = url.into();
         }
         if let Some(account) = saved
@@ -149,6 +209,7 @@ impl Connections {
         let login = Arc::new(Login {
             manager: self.clone(),
             config,
+            target,
             id: id.clone(),
             state,
             redirect,
@@ -245,11 +306,18 @@ impl Login {
     }
 
     async fn exchange(&self, code: &str) -> Result<(), ConnectionError> {
+        match &self.target {
+            Target::Slot(slot) => self.exchange_into(slot.clone(), code).await,
+            Target::Add => self.exchange_add(code).await,
+        }
+    }
+
+    async fn exchange_into(&self, slot: storage::Slot, code: &str) -> Result<(), ConnectionError> {
         let lease = self
             .manager
             .0
             .store
-            .lease(self.config.provider, storage::Slot::Legacy)
+            .lease(self.config.provider, slot)
             .await?;
         if *self.cancel.borrow() {
             return Err(ConnectionError::Cancelled);
@@ -273,10 +341,57 @@ impl Login {
         {
             return Err(ConnectionError::AccountMismatch);
         }
+        self.commit(lease, previous, &tokens).await
+    }
+
+    /// Adds whichever account signed in, or updates its saved slot in place.
+    async fn exchange_add(&self, code: &str) -> Result<(), ConnectionError> {
         if *self.cancel.borrow() {
             return Err(ConnectionError::Cancelled);
         }
-        lease.write(&tokens).await?;
+        let mut tokens =
+            oauth::exchange(&self.config, code, &self.redirect, &self.verifier, None).await?;
+        let provider = self.config.provider;
+        let slot = self.manager.slot_for(provider, &tokens).await?;
+        let lease = self.manager.0.store.lease(provider, slot).await?;
+        // Another login or host may have used this slot meanwhile.
+        let current = lease
+            .metadata()
+            .await?
+            .filter(|m| m.state != ConnectionState::Disconnected);
+        if current
+            .as_ref()
+            .is_some_and(|m| m.account_id.as_deref() != Some(tokens.account_id.as_str()))
+        {
+            return Err(ConnectionError::Cancelled);
+        }
+        let previous = if current.is_some() {
+            lease.read().await?
+        } else {
+            None
+        };
+        // Keep the saved refresh token when the provider sends none.
+        if let Some(previous) = previous
+            .as_ref()
+            .filter(|p| p.registration == tokens.registration && p.account_id == tokens.account_id)
+        {
+            if tokens.refresh_token.is_none() {
+                tokens.refresh_token.clone_from(&previous.refresh_token);
+            }
+        }
+        self.commit(lease, previous, &tokens).await
+    }
+
+    async fn commit(
+        &self,
+        lease: storage::Lease,
+        previous: Option<Tokens>,
+        tokens: &Tokens,
+    ) -> Result<(), ConnectionError> {
+        if *self.cancel.borrow() {
+            return Err(ConnectionError::Cancelled);
+        }
+        lease.write(tokens).await?;
         if *self.cancel.borrow() {
             if let Some(previous) = previous {
                 lease.write(&previous).await?;
@@ -287,6 +402,44 @@ impl Login {
         }
         drop(lease);
         Ok(())
+    }
+}
+
+impl Connections {
+    /// The slot a newly signed-in account goes to: its own saved slot when
+    /// it is already connected, else the free legacy slot, else a slot named
+    /// by its stable subject.
+    async fn slot_for(
+        &self,
+        provider: ServiceProvider,
+        tokens: &Tokens,
+    ) -> Result<storage::Slot, ConnectionError> {
+        let saved = self.0.store.saved(provider).await?;
+        let live = |m: &storage::Metadata| m.state != ConnectionState::Disconnected;
+        if let Some((slot, metadata)) = saved
+            .iter()
+            .find(|(_, m)| live(m) && m.account_id.as_deref() == Some(tokens.account_id.as_str()))
+        {
+            if metadata.registration != tokens.registration {
+                return Err(ConnectionError::RegistrationChanged);
+            }
+            return Ok(slot.clone());
+        }
+        // A saved account without a stable identity can't be told apart.
+        if saved.iter().any(|(_, m)| {
+            live(m) && m.account_id.is_none() && m.account.eq_ignore_ascii_case(&tokens.account)
+        }) {
+            return Err(ConnectionError::IdentityUnavailable);
+        }
+        let legacy_free = saved
+            .iter()
+            .find(|(slot, _)| *slot == storage::Slot::Legacy)
+            .is_none_or(|(_, m)| !live(m));
+        Ok(if legacy_free {
+            storage::Slot::Legacy
+        } else {
+            storage::Slot::for_subject(&tokens.account_id)
+        })
     }
 }
 

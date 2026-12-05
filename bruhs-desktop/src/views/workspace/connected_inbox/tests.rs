@@ -1,6 +1,6 @@
 //! UI fixtures use real HTTP through ServerClient. The server integration suite
 //! separately exercises that client against the production router and mail store.
-use super::{element_key, Action};
+use super::{account_to_sync, element_key, Action};
 use crate::{app_state::DesktopState, server_client::ServerClient};
 use bruhs_models::{
     connections::{ConnectionState, ServiceConnection, ServiceProvider},
@@ -132,8 +132,12 @@ impl Server {
                     }
                     let (status, body) = if path == "/api/mail" {
                         ("200 OK", serde_json::to_value(MailboxesSnapshot { host_id: "host-a".into(), mailboxes: vec![MailboxSummary { mailbox_id: "mailbox-a".into(), provider, last_connection_id: "old-generation".into(), account_label: "you@example.test".into(), revision: 1, threads: 1, drafts: 0 }] }).unwrap())
-                    } else if path == format!("/api/connections/{}",provider.id()) {
-                        ("200 OK", serde_json::to_value(ServiceConnection { id: Some("current-generation".into()), provider, configured: true, account: Some("you@example.test".into()), scopes: vec![], state: ConnectionState::Connected, mailbox_id: None }).unwrap())
+                    } else if path.split('?').next() == Some(&format!("/api/connections/{}",provider.id())) {
+                        // Only the account that reads the cached mailbox answers for it.
+                        let current = !path.contains("mailbox_id=") || path.ends_with("?mailbox_id=mailbox-a");
+                        ("200 OK", serde_json::to_value(ServiceConnection { id: current.then(|| "current-generation".into()), provider, configured: true, account: current.then(|| "you@example.test".into()), scopes: vec![], state: if current { ConnectionState::Connected } else { ConnectionState::Disconnected }, mailbox_id: current.then(|| "mailbox-a".into()) }).unwrap())
+                    } else if path == "/api/connections" {
+                        ("200 OK", json!([ServiceConnection { id: Some("current-generation".into()), provider, configured: true, account: Some("you@example.test".into()), scopes: vec![], state: ConnectionState::Connected, mailbox_id: Some("mailbox-a".into()) }]))
                     } else if path == format!("/api/mail/{}/sync",provider.id()) {
                         let request: GmailSyncRequest = serde_json::from_slice(&bytes[header_end..header_end+length]).unwrap();
                         assert_eq!(request.connection_id, "current-generation", "Never reuse cached authorization metadata");
@@ -456,11 +460,60 @@ async fn native_outlook_control_uses_current_authorization_and_stops_off_route(
     let requests = server.requests.lock().unwrap();
     assert!(requests
         .iter()
-        .any(|request| request.starts_with("GET /api/connections/outlook ")));
+        .any(|request| request.starts_with("GET /api/connections/outlook?mailbox_id=mailbox-a ")));
     assert!(requests.iter().all(|request| !request.contains("/gmail")));
     drop(requests);
     mail.read_with(cx, |view, _| {
         assert!(view.rows.is_some());
         assert_eq!(view.mailbox.as_deref(), Some("mailbox-a"));
     });
+}
+
+#[test]
+fn a_sync_without_a_mailbox_prefers_a_newly_added_account() {
+    let row = |id: &str, provider, state, mailbox: Option<&str>| ServiceConnection {
+        id: Some(id.into()),
+        provider,
+        configured: true,
+        account: Some(format!("{id}@example.test")),
+        scopes: vec![],
+        state,
+        mailbox_id: mailbox.map(Into::into),
+    };
+    let rows = vec![
+        row(
+            "outlook",
+            ServiceProvider::Outlook,
+            ConnectionState::Connected,
+            Some("mailbox-o"),
+        ),
+        row(
+            "cached",
+            ServiceProvider::Gmail,
+            ConnectionState::Connected,
+            Some("mailbox-a"),
+        ),
+        row(
+            "stale",
+            ServiceProvider::Gmail,
+            ConnectionState::NeedsSignIn,
+            Some("mailbox-s"),
+        ),
+        row(
+            "added",
+            ServiceProvider::Gmail,
+            ConnectionState::Connected,
+            Some("mailbox-b"),
+        ),
+    ];
+    let known = ["mailbox-a".to_owned()];
+    let pick = |rows: Vec<ServiceConnection>, known: &[String]| {
+        account_to_sync(rows, ServiceProvider::Gmail, known).and_then(|row| row.id)
+    };
+    assert_eq!(pick(rows.clone(), &known).as_deref(), Some("added"));
+    // Every account cached: the first connected one.
+    let all = ["mailbox-a".to_owned(), "mailbox-b".to_owned()];
+    assert_eq!(pick(rows.clone(), &all).as_deref(), Some("cached"));
+    // No connected Gmail account: nothing to sync.
+    assert_eq!(pick(rows[..1].to_vec(), &known), None);
 }

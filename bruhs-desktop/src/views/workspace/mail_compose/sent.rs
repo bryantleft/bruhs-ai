@@ -58,7 +58,7 @@ async fn current_request(
         return Err(SENT_WRONG_ACCOUNT.into());
     }
     let connection = client
-        .mail_connection(target.provider)
+        .mail_connection(target.provider, Some(&target.mailbox))
         .await
         .map_err(lookup_error)?;
     target.request(&snapshot, connection)

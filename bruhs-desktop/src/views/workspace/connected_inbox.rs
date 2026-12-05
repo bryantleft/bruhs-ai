@@ -13,6 +13,33 @@ mod tests;
 
 /// Poll a Tokio job without entering a blocking runtime on a GPUI executor.
 /// Keeping its abort guard inside the GPUI task also cancels abandoned reads.
+/// The connected `provider` account a sync without a chosen mailbox uses:
+/// one whose mailbox isn't cached yet (a newly added account), else the
+/// first connected one.
+fn account_to_sync(
+    rows: Vec<bruhs_models::connections::ServiceConnection>,
+    provider: ServiceProvider,
+    known: &[String],
+) -> Option<bruhs_models::connections::ServiceConnection> {
+    let mut connected: Vec<_> = rows
+        .into_iter()
+        .filter(|row| {
+            row.provider == provider
+                && row.id.is_some()
+                && row.state == bruhs_models::connections::ConnectionState::Connected
+        })
+        .collect();
+    let index = connected
+        .iter()
+        .position(|row| {
+            row.mailbox_id
+                .as_ref()
+                .is_none_or(|mailbox| !known.contains(mailbox))
+        })
+        .unwrap_or(0);
+    (index < connected.len()).then(|| connected.swap_remove(index))
+}
+
 fn mail_request<T: Send + 'static>(
     cx: &App,
     future: impl Future<Output = Result<T, ServerError>> + Send + 'static,
@@ -391,6 +418,12 @@ impl ConnectedInbox {
                     .any(|row| row.mailbox_id == **id && row.provider == provider)
             })
             .cloned();
+        let known: Vec<String> = snapshot
+            .mailboxes
+            .iter()
+            .filter(|row| row.provider == provider)
+            .map(|row| row.mailbox_id.clone())
+            .collect();
         let client = self.client.clone();
         let stop = Arc::new(AtomicBool::new(false));
         self.sync_stop = Some(Arc::clone(&stop));
@@ -399,8 +432,21 @@ impl ConnectedInbox {
         self.notice = Some(format!("Connecting to {}…", provider.name()));
         self.sync_error = None;
         self.sync_task = Some(cx.spawn(async move |this, cx| {
+            let lookup = mailbox.clone();
             let operation = cx.update(|cx| {
-                mail_request(cx, async move { client.mail_connection(provider).await })
+                mail_request(cx, async move {
+                    match lookup {
+                        // A cached mailbox syncs with the account that reads it.
+                        Some(mailbox) => client
+                            .mail_connection(provider, Some(&mailbox))
+                            .await
+                            .map(Some),
+                        None => client
+                            .connections()
+                            .await
+                            .map(|rows| account_to_sync(rows, provider, &known)),
+                    }
+                })
             });
             let connection = operation.await;
             let connection = match connection {
@@ -412,8 +458,10 @@ impl ConnectedInbox {
                     return;
                 }
             };
-            let Some(connection_id) = connection.id.filter(|_| {
-                connection.state == bruhs_models::connections::ConnectionState::Connected
+            let Some(connection_id) = connection.and_then(|connection| {
+                connection.id.filter(|_| {
+                    connection.state == bruhs_models::connections::ConnectionState::Connected
+                })
             }) else {
                 let _ = this.update(cx, |this, cx| {
                     this.finish_sync(

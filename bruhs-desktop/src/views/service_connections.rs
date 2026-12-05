@@ -100,9 +100,17 @@ impl ServiceConnections {
         self.error = None;
         let manager = cx.global::<DesktopState>().app.secrets().clone();
         let scope = self.scope.clone();
+        // Reconnect signs in to the shown account again; Connect adds one.
+        let current = self.current(provider).and_then(|row| row.id.clone());
         let operation = spawn_tokio(cx, async move {
             let started = if let Some((thread, request)) = scope {
                 manager.connect_request(&thread, &request, provider).await
+            } else if let Some(id) = current {
+                manager
+                    .connections()
+                    .reconnect(provider, &id)
+                    .await
+                    .map_err(bruhs_core::secrets::SecretError::from)
             } else {
                 manager
                     .connections()

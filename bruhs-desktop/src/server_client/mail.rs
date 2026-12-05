@@ -3,23 +3,36 @@ use bruhs_models::connections::ServiceProvider;
 use bruhs_models::mail::*;
 
 impl ServerClient {
-    pub async fn gmail_connection(
+    /// Every saved account of every provider (several Gmail or Outlook
+    /// accounts each have a row), and an empty row for a provider with none.
+    pub async fn connections(
         &self,
-    ) -> Result<bruhs_models::connections::ServiceConnection, ServerError> {
-        self.get_json("/api/connections/gmail").await
+    ) -> Result<Vec<bruhs_models::connections::ServiceConnection>, ServerError> {
+        self.get_json("/api/connections").await
     }
 
+    /// The mail account that reads `mailbox`, or without one the provider's
+    /// first connected account. A mailbox no account reads gets an empty row.
     pub async fn mail_connection(
         &self,
         provider: ServiceProvider,
+        mailbox: Option<&str>,
     ) -> Result<bruhs_models::connections::ServiceConnection, ServerError> {
-        match provider {
-            ServiceProvider::Gmail => self.gmail_connection().await,
-            ServiceProvider::Outlook => self.get_json("/api/connections/outlook").await,
-            _ => Err(ServerError::Invalid(
+        if !matches!(provider, ServiceProvider::Gmail | ServiceProvider::Outlook) {
+            return Err(ServerError::Invalid(
                 "Choose a Gmail or Outlook Mail connection.",
-            )),
+            ));
         }
+        // Diagnostics use a static route label, never the mailbox.
+        let label = "GET /api/connections/{provider}";
+        let mut request = self
+            .http()?
+            .get(self.url(&format!("/api/connections/{}", provider.id())));
+        if let Some(mailbox) = mailbox {
+            request = request.query(&[("mailbox_id", mailbox)]);
+        }
+        let response = Self::check(request.send().await, label).await?;
+        Self::decode(response, label).await
     }
 
     pub async fn mailboxes(&self) -> Result<MailboxesSnapshot, ServerError> {
@@ -187,7 +200,7 @@ impl ServerClient {
                 "This attachment exceeds the mail download size limit.",
             ));
         }
-        let connection = self.mail_connection(provider).await?;
+        let connection = self.mail_connection(provider, Some(mailbox)).await?;
         let connection_id = connection
             .id
             .filter(|_| connection.state == ConnectionState::Connected)

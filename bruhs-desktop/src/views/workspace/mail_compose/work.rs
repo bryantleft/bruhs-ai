@@ -274,7 +274,7 @@ impl MailComposer {
         let client = self.client.clone();
         let work = operation(cx, async move {
             let connection = client
-                .mail_connection(value.provider)
+                .mail_connection(value.provider, Some(&value.scope.mailbox_id))
                 .await
                 .map_err(server_error)?;
             let id = connection

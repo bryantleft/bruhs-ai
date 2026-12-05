@@ -99,10 +99,17 @@ async fn all_services_complete_browser_authorization_without_leaking_tokens() {
     for provider in ServiceProvider::ALL {
         let (manager, _server) = setup(provider).await;
         let start = manager.start(provider).await.unwrap();
-        assert!(!url::Url::parse(&start.auth_url)
+        let prompt = url::Url::parse(&start.auth_url)
             .unwrap()
             .query_pairs()
-            .any(|(key, _)| key == "prompt"));
+            .find(|(key, _)| key == "prompt")
+            .map(|(_, value)| value.into_owned());
+        // Mail adds an account, so the first connection offers the chooser;
+        // the others reuse the browser session.
+        assert_eq!(
+            prompt.as_deref(),
+            provider.multi_account().then_some("select_account")
+        );
         let response = reqwest::get(callback(&start)).await.unwrap();
         assert!(response.status().is_success());
         let page = response.text().await.unwrap();
@@ -1054,4 +1061,235 @@ fn slot_names_keep_the_legacy_layout_and_reject_other_files() {
     assert!(Slot::is_keychain_account("gmail:0123456789abcdef"));
     assert!(Slot::is_keychain_account("github"));
     assert!(!Slot::is_keychain_account("gmail:0123"));
+}
+
+/// Points the synthetic provider at one account for the next login.
+async fn sign_in_as(server: &MockServer, provider: ServiceProvider, subject: &str, refresh: bool) {
+    server.reset().await;
+    let mut token = serde_json::json!({
+        "access_token": format!("{subject}-access"),
+        "expires_in": 3600,
+        "scope": config(provider, &server.uri()).scopes.join(" "),
+        "token_type": "Bearer",
+    });
+    if refresh {
+        token["refresh_token"] = format!("{subject}-refresh").into();
+    }
+    Mock::given(method("POST"))
+        .and(path("/token"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(token))
+        .mount(server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/identity"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(
+            serde_json::json!({"sub": subject, "email": format!("{subject}@Example.test")}),
+        ))
+        .mount(server)
+        .await;
+}
+
+async fn login(manager: &Connections, start: ConnectionStart) -> ConnectionAttempt {
+    assert!(reqwest::get(callback(&start))
+        .await
+        .unwrap()
+        .status()
+        .is_success());
+    manager.attempt(&start.id).unwrap()
+}
+
+#[tokio::test]
+async fn adding_mail_accounts_keeps_each_in_its_own_slot() {
+    let provider = ServiceProvider::Gmail;
+    let server = MockServer::builder().start().await;
+    let manager = manager(provider, &server.uri());
+
+    sign_in_as(&server, provider, "first", true).await;
+    let first = login(&manager, manager.start(provider).await.unwrap()).await;
+    assert_eq!(first.state, AttemptState::Connected, "{:?}", first.message);
+    // The first account keeps the legacy names.
+    let legacy = manager
+        .0
+        .store
+        .metadata(provider, &storage::Slot::Legacy)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(legacy.account_id.as_deref(), Some("first"));
+
+    sign_in_as(&server, provider, "second", true).await;
+    let start = manager.start(provider).await.unwrap();
+    let prompt = url::Url::parse(&start.auth_url)
+        .unwrap()
+        .query_pairs()
+        .find(|(key, _)| key == "prompt")
+        .map(|(_, value)| value.into_owned());
+    assert_eq!(prompt.as_deref(), Some("select_account consent"));
+    assert_eq!(login(&manager, start).await.state, AttemptState::Connected);
+    let accounts = manager.accounts(provider).await.unwrap();
+    assert_eq!(
+        accounts
+            .iter()
+            .map(|row| row.account.as_deref().unwrap())
+            .collect::<Vec<_>>(),
+        ["first@Example.test", "second@Example.test"]
+    );
+    let second = manager
+        .0
+        .store
+        .metadata(provider, &storage::Slot::for_subject("second"))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(second.account_id.as_deref(), Some("second"));
+    for row in &accounts {
+        let access = manager
+            .access(provider, row.id.as_deref().unwrap())
+            .await
+            .unwrap();
+        let subject = row.account.as_deref().unwrap().split('@').next().unwrap();
+        assert_eq!(access.value.as_str(), format!("{subject}-access"));
+        drop(access);
+    }
+
+    // Disconnecting the first leaves the second; adding the first again
+    // takes the free legacy slot back.
+    manager
+        .disconnect(provider, accounts[0].id.as_deref().unwrap())
+        .await
+        .unwrap();
+    assert_eq!(manager.accounts(provider).await.unwrap().len(), 1);
+    sign_in_as(&server, provider, "first", true).await;
+    assert_eq!(
+        login(&manager, manager.start(provider).await.unwrap())
+            .await
+            .state,
+        AttemptState::Connected
+    );
+    assert_eq!(
+        manager
+            .0
+            .store
+            .metadata(provider, &storage::Slot::Legacy)
+            .await
+            .unwrap()
+            .unwrap()
+            .account_id
+            .as_deref(),
+        Some("first")
+    );
+    assert_eq!(manager.accounts(provider).await.unwrap().len(), 2);
+}
+
+#[tokio::test]
+async fn re_adding_the_same_account_updates_its_slot_in_place() {
+    let provider = ServiceProvider::Outlook;
+    let server = MockServer::builder().start().await;
+    let manager = manager(provider, &server.uri());
+    sign_in_as(&server, provider, "first", true).await;
+    login(&manager, manager.start(provider).await.unwrap()).await;
+    sign_in_as(&server, provider, "second", true).await;
+    login(&manager, manager.start(provider).await.unwrap()).await;
+    let before = manager.accounts(provider).await.unwrap();
+    assert_eq!(before.len(), 2);
+
+    // The provider sends no refresh token this time: the saved one stays.
+    sign_in_as(&server, provider, "second", false).await;
+    let attempt = login(&manager, manager.start(provider).await.unwrap()).await;
+    assert_eq!(
+        attempt.state,
+        AttemptState::Connected,
+        "{:?}",
+        attempt.message
+    );
+    let after = manager.accounts(provider).await.unwrap();
+    assert_eq!(after.len(), 2, "no duplicate account");
+    assert_eq!(after[0].id, before[0].id, "the other account is untouched");
+    assert_ne!(after[1].id, before[1].id, "a new connection generation");
+    assert_eq!(
+        after[1].mailbox_id, before[1].mailbox_id,
+        "the same mailbox"
+    );
+    let lease = manager
+        .0
+        .store
+        .lease(provider, storage::Slot::for_subject("second"))
+        .await
+        .unwrap();
+    let saved = lease.read().await.unwrap().unwrap();
+    drop(lease);
+    assert_eq!(saved.refresh_token.as_deref(), Some("second-refresh"));
+    assert_eq!(saved.access_token, "second-access");
+}
+
+#[tokio::test]
+async fn reconnect_signs_in_one_account_and_refuses_another() {
+    let provider = ServiceProvider::Gmail;
+    let server = MockServer::builder().start().await;
+    let manager = manager(provider, &server.uri());
+    for subject in ["first", "second"] {
+        sign_in_as(&server, provider, subject, true).await;
+        login(&manager, manager.start(provider).await.unwrap()).await;
+    }
+    let accounts = manager.accounts(provider).await.unwrap();
+    let second = accounts[1].id.clone().unwrap();
+
+    let start = manager.reconnect(provider, &second).await.unwrap();
+    let auth = url::Url::parse(&start.auth_url).unwrap();
+    let params: HashMap<_, _> = auth.query_pairs().into_owned().collect();
+    assert_eq!(params["login_hint"], "second@Example.test");
+    assert!(!params.contains_key("prompt"));
+    // The browser signed in to the other account: refused, nothing changes.
+    sign_in_as(&server, provider, "first", true).await;
+    let attempt = login(&manager, start).await;
+    assert_eq!(attempt.state, AttemptState::Failed);
+    assert_eq!(
+        attempt.message.as_deref(),
+        Some(ConnectionError::AccountMismatch.to_string().as_str())
+    );
+    assert_eq!(manager.accounts(provider).await.unwrap(), accounts);
+
+    sign_in_as(&server, provider, "second", true).await;
+    let attempt = login(
+        &manager,
+        manager.reconnect(provider, &second).await.unwrap(),
+    )
+    .await;
+    assert_eq!(attempt.state, AttemptState::Connected);
+    let after = manager.accounts(provider).await.unwrap();
+    assert_eq!(after[0], accounts[0]);
+    assert_ne!(after[1].id, accounts[1].id);
+    assert_eq!(after[1].mailbox_id, accounts[1].mailbox_id);
+    // An id that is gone can't be reconnected.
+    assert!(matches!(
+        manager.reconnect(provider, &second).await,
+        Err(ConnectionError::Cancelled)
+    ));
+}
+
+#[tokio::test]
+async fn adding_an_account_whose_saved_identity_is_unknown_is_refused() {
+    let provider = ServiceProvider::Gmail;
+    let server = MockServer::builder().start().await;
+    let manager = manager(provider, &server.uri());
+    manager.0.store.metadata_only(
+        provider,
+        storage::Metadata {
+            id: "pre-identity".into(),
+            account: "first@example.test".into(),
+            account_id: None,
+            scopes: vec![],
+            state: ConnectionState::Connected,
+            registration: manager.0.configs[&provider].registration(),
+            expires_at_ms: None,
+            refresh_available: true,
+        },
+    );
+    sign_in_as(&server, provider, "first", true).await;
+    let attempt = login(&manager, manager.start(provider).await.unwrap()).await;
+    assert_eq!(
+        attempt.message.as_deref(),
+        Some(ConnectionError::IdentityUnavailable.to_string().as_str())
+    );
+    assert_eq!(manager.accounts(provider).await.unwrap().len(), 1);
 }
