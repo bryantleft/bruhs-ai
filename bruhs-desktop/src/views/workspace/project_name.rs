@@ -498,7 +498,7 @@ mod tests {
     ) {
         launch::init(cx);
         let mut second_launch = cx.clone();
-        let temp = tempfile::tempdir().unwrap();
+        let temp = bruhs_os::temp::tempdir().unwrap();
         let saved = temp.path().join("workspace.json");
         let (ws, win) = launch::launch(cx, &saved);
         win.update(|window, _| window.activate_window());

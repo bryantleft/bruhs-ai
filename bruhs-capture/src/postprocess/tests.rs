@@ -3,7 +3,7 @@ use bruhs_models::{MeetingEvent, WhisperModel};
 
 #[tokio::test]
 async fn mix_failure_retains_durable_attempt_without_entering_model_download() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let path = dir.path().join("recovery.sqlite3");
     let (_root, mut state) = crate::state::isolated_state();
     state.recovery = crate::recovery::RecoveryQueue::new(Some(path.clone()));
@@ -49,7 +49,7 @@ async fn mix_failure_retains_durable_attempt_without_entering_model_download() {
 
 #[tokio::test]
 async fn corrupt_final_transcript_is_not_rewritten_or_announced_as_complete() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let (_root, mut state) = crate::state::isolated_state();
     state.recovery = crate::recovery::RecoveryQueue::new(Some(dir.path().join("recovery.sqlite3")));
     let mut events = state.subscribe();

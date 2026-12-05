@@ -4,8 +4,8 @@ use crate::AppState;
 const BODY: &str =
     r#"{"to":["recipient@example.test"],"subject":"Synthetic","body":"PRIVATE-TEST-BODY"}"#;
 
-async fn fixture() -> (tempfile::TempDir, MailRuntime, Connections) {
-    let directory = tempfile::tempdir().unwrap();
+async fn fixture() -> (bruhs_os::temp::TempDir, MailRuntime, Connections) {
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let runtime = MailRuntime::open(directory.path().join("mail.sqlite3"))
         .await
         .unwrap();

@@ -50,7 +50,7 @@ async fn memory_resolves_chained_merges_and_rejects_invalid_batches() {
 
 #[tokio::test]
 async fn sqlite_resolves_chained_merges_and_rejects_invalid_batches() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let store = SqliteMeetingStore::open(directory.path().join("private.sqlite3"))
         .await
         .unwrap();

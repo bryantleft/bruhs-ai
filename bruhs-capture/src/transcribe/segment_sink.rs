@@ -64,7 +64,7 @@ mod tests {
     fn successful_segment_is_persisted_before_its_event() {
         let (_root, state) = crate::state::isolated_state();
         let mut receiver = state.subscribe();
-        let file = tempfile::NamedTempFile::new().unwrap();
+        let file = bruhs_os::temp::NamedTempFile::new().unwrap();
         let mut sink = SegmentSink::new(&state, file.path());
         sink.push(segment("saved"));
         let MeetingEvent::Segment {
@@ -86,7 +86,7 @@ mod tests {
     fn write_failure_is_sticky_and_unsaved_segments_are_not_published() {
         let (_root, state) = crate::state::isolated_state();
         let mut receiver = state.subscribe();
-        let dir = tempfile::tempdir().unwrap();
+        let dir = bruhs_os::temp::tempdir().unwrap();
         let path = dir.path().join("missing/segments.jsonl");
         let mut sink = SegmentSink::new(&state, &path);
         sink.push(segment("failed"));
@@ -104,7 +104,7 @@ mod tests {
     fn failed_later_segment_keeps_the_saved_prefix_and_reports_failure() {
         let (_root, state) = crate::state::isolated_state();
         let mut receiver = state.subscribe();
-        let dir = tempfile::tempdir().unwrap();
+        let dir = bruhs_os::temp::tempdir().unwrap();
         let path = dir.path().join("segments.jsonl");
         let saved = dir.path().join("saved-prefix.jsonl");
         let mut sink = SegmentSink::new(&state, &path);

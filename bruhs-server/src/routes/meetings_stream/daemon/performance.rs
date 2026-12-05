@@ -165,7 +165,7 @@ struct Network {
 }
 
 async fn network_rows(warmups: usize, samples: usize, reverse: bool) -> Network {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let token_file = directory.path().join("private-daemon-token");
     tokio::fs::write(&token_file, TOKEN).await.unwrap();
     let (send, receive) = tokio::sync::mpsc::unbounded_channel::<Vec<Bytes>>();

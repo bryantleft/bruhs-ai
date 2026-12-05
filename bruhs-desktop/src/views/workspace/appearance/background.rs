@@ -455,7 +455,7 @@ mod tests {
 
     #[test]
     fn companion_file_discovery_matches_reference_precedence_and_limit() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = bruhs_os::temp::tempdir().unwrap();
         let base = dir.path();
         assert!(discover(base, "missing").is_none());
         for ext in ["jpeg", "jpg", "png", "webp"] {

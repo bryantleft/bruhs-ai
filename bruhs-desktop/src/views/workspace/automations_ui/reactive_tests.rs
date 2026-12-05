@@ -22,7 +22,7 @@ fn reactive_draft_is_previewed_without_granting_write_or_starting_a_job(
         bruhs_ui::Root::new(workspace, window, cx)
     });
     let workspace = holder.borrow().clone().unwrap();
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let panel = workspace.update_in(cx, |workspace, _, _| {
         workspace.persistence_test_path = Some(directory.path().join("state.json"));
         workspace.automation_state = AutomationState::default();

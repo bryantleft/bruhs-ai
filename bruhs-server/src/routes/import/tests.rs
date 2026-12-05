@@ -50,7 +50,7 @@ struct Fixture {
     server: tokio::task::JoinHandle<()>,
     root: PathBuf,
     home: PathBuf,
-    _directory: tempfile::TempDir,
+    _directory: bruhs_os::temp::TempDir,
 }
 
 impl Drop for Fixture {
@@ -61,7 +61,7 @@ impl Drop for Fixture {
 
 impl Fixture {
     async fn new() -> Self {
-        let directory = tempfile::tempdir().unwrap();
+        let directory = bruhs_os::temp::tempdir().unwrap();
         let root = directory.path().join("core").join("imports");
         let home = directory.path().join("home");
         std::fs::create_dir_all(&home).unwrap();
@@ -583,7 +583,7 @@ async fn a_client_that_goes_away_leaves_nothing() {
 /// when the request is dropped mid-wait (M1).
 #[tokio::test]
 async fn a_dropped_request_frees_its_upload_off_the_async_workers() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let root = directory.path().join("imports");
     let host = ImportHost::new(root.clone()).with_limits(Limits::TEST);
     #[cfg(unix)]

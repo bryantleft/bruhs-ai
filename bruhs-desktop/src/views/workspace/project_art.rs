@@ -401,7 +401,7 @@ mod tests {
 
     #[test]
     fn project_mark_finds_local_artwork() {
-        let root = tempfile::tempdir().unwrap();
+        let root = bruhs_os::temp::tempdir().unwrap();
         assert!(super::discover_project_mark(root.path()).is_none());
         std::fs::create_dir(root.path().join("public")).unwrap();
         std::fs::write(root.path().join("public/favicon.svg"),
@@ -417,7 +417,7 @@ mod tests {
         cx: &mut gpui::TestAppContext,
     ) {
         let (w, cx, _, _) = super::super::tests::thread_menu_workspace(cx);
-        let d = tempfile::tempdir().unwrap();
+        let d = bruhs_os::temp::tempdir().unwrap();
         let selected = d.path().join("icon.png");
         image::RgbaImage::from_pixel(240, 120, image::Rgba([100u8, 42, 200, 255]))
             .save(&selected)

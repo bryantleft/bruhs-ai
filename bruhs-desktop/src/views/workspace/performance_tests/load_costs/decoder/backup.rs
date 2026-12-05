@@ -27,7 +27,7 @@ fn assert_recovery_matches(path: &Path) -> DiskVersion {
 
 #[test]
 fn unversioned_load_retains_full_state_and_primary_raw_byte_versions() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let path = dir.path().join("saved café.json");
     for label in [
         "thread-rich-small",
@@ -65,7 +65,7 @@ fn unversioned_load_retains_full_state_and_primary_raw_byte_versions() {
 
 #[test]
 fn backup_recovery_remains_untrusted_and_cannot_authorize_an_overwrite() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let path = dir.path().join("workspace.json");
     let backup = desktop_state_backup_path(&path);
     let bytes = fixture_bytes("thread-rich-small");
@@ -93,7 +93,7 @@ fn backup_recovery_remains_untrusted_and_cannot_authorize_an_overwrite() {
 
 #[test]
 fn state_readers_preserve_missing_primary_preference_and_combined_errors() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let path = dir.path().join("workspace.json");
     let backup = desktop_state_backup_path(&path);
     let bytes = fixture_bytes("thread-rich-small");
@@ -126,7 +126,7 @@ fn state_readers_preserve_missing_primary_preference_and_combined_errors() {
 
 #[test]
 fn state_readers_reject_directories_and_never_follow_recovery_symlinks() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let path = dir.path().join("workspace.json");
     let backup = desktop_state_backup_path(&path);
     let bytes = fixture_bytes("thread-rich-small");

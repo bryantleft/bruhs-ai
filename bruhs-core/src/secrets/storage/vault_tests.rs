@@ -470,7 +470,7 @@ async fn updates_keep_values_unless_given_and_kinds_fixed() {
 
 #[tokio::test]
 async fn older_readers_still_parse_the_catalog_after_vault_entries() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let store = SecretStore(Backend::FileTest(directory.path().into(), Arc::default()));
     let canaries = [canary("legacy"), canary("value"), canary("password")];
     store
@@ -528,7 +528,7 @@ async fn older_readers_still_parse_the_catalog_after_vault_entries() {
 
 #[tokio::test]
 async fn a_damaged_vault_file_fails_closed_for_vault_operations_only() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let store = SecretStore(Backend::FileTest(directory.path().into(), Arc::default()));
     let legacy = canary("legacy");
     store
@@ -667,7 +667,7 @@ async fn a_failed_keychain_write_leaves_needs_attention() {
             .await,
         Err(SecretError::Storage)
     ));
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let keys: MemoryKeys = Arc::default();
     keys.refuse_writes_after(Some(1));
     let store = SecretStore(Backend::FileTest(directory.path().into(), keys));
@@ -704,7 +704,7 @@ async fn a_failed_keychain_write_leaves_needs_attention() {
 
 #[tokio::test]
 async fn a_blocked_keychain_read_never_holds_the_catalog_lock() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let keys: MemoryKeys = Arc::default();
     let store = SecretStore(Backend::FileTest(directory.path().into(), keys.clone()));
     let global = store
@@ -1089,7 +1089,7 @@ fn newer_row(id: &str, name: &str, scope: serde_json::Value) -> serde_json::Valu
 /// and an app token never answers a thread's request.
 #[tokio::test]
 async fn older_kinds_and_app_tokens_round_trip_in_the_catalog() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let keys = MemoryKeys::default();
     let store = SecretStore(Backend::FileTest(directory.path().into(), keys.clone()));
     let passkey = format!("v1-{}", "a".repeat(32));
@@ -1277,7 +1277,7 @@ async fn app_values(store: &SecretStore, id: &str) -> (String, Option<String>) {
 /// path never gives it out.
 #[tokio::test]
 async fn app_tokens_round_trip_without_values() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let store = SecretStore(Backend::FileTest(
         directory.path().into(),
         MemoryKeys::default(),

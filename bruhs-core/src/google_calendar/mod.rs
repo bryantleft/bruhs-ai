@@ -284,7 +284,7 @@ mod tests {
 
     #[test]
     fn start_oauth_returns_url_and_state_when_configured() {
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = bruhs_os::temp::tempdir().unwrap();
         let handle = handle(Some(OAuthConfig::for_test("http://example")), tmp.path());
         let resp = handle.start_oauth().unwrap();
         assert!(resp.auth_url.contains("client_id=test-client-id"));
@@ -295,7 +295,7 @@ mod tests {
     /// the desktop app constructs it before entering one.
     #[test]
     fn constructing_a_configured_handle_needs_no_runtime() {
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = bruhs_os::temp::tempdir().unwrap();
         let handle = handle(Some(OAuthConfig::for_test("http://example")), tmp.path());
         assert!(!handle.started.load(Ordering::SeqCst));
     }
@@ -306,7 +306,7 @@ mod tests {
             .enable_all()
             .build()
             .unwrap();
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = bruhs_os::temp::tempdir().unwrap();
         let unconfigured = handle(None, tmp.path());
         unconfigured.start_background(runtime.handle());
         assert!(!unconfigured.started.load(Ordering::SeqCst));
@@ -322,7 +322,7 @@ mod tests {
 
     #[tokio::test]
     async fn state_reflects_stored_tokens() {
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = bruhs_os::temp::tempdir().unwrap();
         let handle = handle(None, tmp.path());
         assert!(!handle.state().await.is_connected());
         handle
@@ -347,7 +347,7 @@ mod tests {
 
     #[tokio::test]
     async fn patch_calendar_updates_and_reports_unknown_ids() {
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = bruhs_os::temp::tempdir().unwrap();
         let handle = handle(None, tmp.path());
         handle
             .engine
@@ -372,7 +372,7 @@ mod tests {
 
     #[tokio::test]
     async fn corrupt_calendar_list_surfaces_as_an_error() {
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = bruhs_os::temp::tempdir().unwrap();
         std::fs::write(tmp.path().join("calendars.json"), b"oops").unwrap();
         let handle = handle(None, tmp.path());
         assert!(matches!(
@@ -387,7 +387,7 @@ mod tests {
 
     #[tokio::test]
     async fn complete_oauth_rejects_unknown_state() {
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = bruhs_os::temp::tempdir().unwrap();
         let handle = handle(Some(OAuthConfig::for_test("http://example")), tmp.path());
         let err = handle
             .complete_oauth("any-code", "never-issued")

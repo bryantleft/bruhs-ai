@@ -1,7 +1,7 @@
 use super::*;
 
-async fn fixture() -> (tempfile::TempDir, DatabaseHost, DatabaseConnection) {
-    let directory = tempfile::tempdir().unwrap();
+async fn fixture() -> (bruhs_os::temp::TempDir, DatabaseHost, DatabaseConnection) {
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let path = directory.path().join("fixture.sqlite3");
     let database = Connection::open(&path).unwrap();
     database.execute_batch("CREATE TABLE customers(id INTEGER PRIMARY KEY, name TEXT, subscription TEXT); INSERT INTO customers VALUES(1,'Ada',NULL),(2,'Lin','pro');").unwrap();
@@ -325,7 +325,7 @@ async fn query_budget_and_cancellation_bound_work() {
 #[tokio::test]
 async fn project_isolation_and_stale_configuration_fail_closed() {
     let (_directory, host, connection) = fixture().await;
-    let other = tempfile::tempdir().unwrap();
+    let other = bruhs_os::temp::tempdir().unwrap();
     assert!(host
         .query(
             other.path().display().to_string(),
@@ -531,7 +531,7 @@ async fn live_postgres_readonly_boundary() {
         config.get("state").is_none_or(|state| state == "ready"),
         "Fixture startup is incomplete; stop the recovery fixture before retrying."
     );
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let secrets = crate::secrets::SecretStore::in_memory();
     let host = DatabaseHost::open(directory.path().join("catalog.sqlite3"), secrets.clone())
         .await

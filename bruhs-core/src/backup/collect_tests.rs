@@ -14,8 +14,8 @@ use super::*;
 
 /// A fresh temp folder and its resolved path (`/var` is a link on macOS,
 /// and the inventory names files under resolved roots).
-fn temp() -> (tempfile::TempDir, PathBuf) {
-    let dir = tempfile::tempdir().unwrap();
+fn temp() -> (bruhs_os::temp::TempDir, PathBuf) {
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let base = std::fs::canonicalize(dir.path()).unwrap();
     (dir, base)
 }

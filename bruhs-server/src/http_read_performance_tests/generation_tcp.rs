@@ -45,7 +45,7 @@ async fn fixture(
     samples: usize,
     reverse: bool,
 ) -> Value {
-    let directory = tempfile::tempdir().expect("private generation TCP fixture");
+    let directory = bruhs_os::temp::tempdir().expect("private generation TCP fixture");
     let database = directory.path().join("generations.sqlite3");
     let store: Arc<dyn MeetingStore> = match backend {
         "memory" => Arc::new(InMemoryMeetingStore::new()),

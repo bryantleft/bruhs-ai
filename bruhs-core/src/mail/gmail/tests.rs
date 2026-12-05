@@ -18,7 +18,7 @@ const API: &str = "/gmail/v1/users/me";
 const TOKEN: &str = "synthetic-gmail-token";
 
 struct Fixture {
-    directory: tempfile::TempDir,
+    directory: bruhs_os::temp::TempDir,
     runtime: MailRuntime,
     connections: Connections,
     client: GmailClient,
@@ -27,7 +27,7 @@ struct Fixture {
 
 impl Fixture {
     async fn new() -> Self {
-        let directory = tempfile::tempdir().unwrap();
+        let directory = bruhs_os::temp::tempdir().unwrap();
         let runtime = MailRuntime::open(directory.path().join("mail.sqlite3"))
             .await
             .unwrap();

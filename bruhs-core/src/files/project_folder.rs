@@ -60,7 +60,7 @@ mod tests {
 
     #[test]
     fn project_folder_creation_is_confined_to_home_and_can_be_retried() {
-        let fixture = tempfile::tempdir().unwrap();
+        let fixture = bruhs_os::temp::tempdir().unwrap();
         let home = fixture.path().join("home");
         fs::create_dir(&home).unwrap();
         let project = home.join("work/new-project");

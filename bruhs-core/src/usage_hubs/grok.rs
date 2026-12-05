@@ -383,7 +383,7 @@ mod tests {
 
     #[test]
     fn profile_requires_first_party_subscription() {
-        let base = tempfile::tempdir().unwrap();
+        let base = bruhs_os::temp::tempdir().unwrap();
         let home = base.path();
         let system = home.join("etc/grok");
         std::fs::create_dir_all(&system).unwrap();

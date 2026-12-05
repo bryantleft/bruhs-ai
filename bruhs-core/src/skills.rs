@@ -222,7 +222,7 @@ mod tests {
 
     #[test]
     fn home_wins_a_name_clash_and_the_query_is_a_contains_match() {
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = bruhs_os::temp::tempdir().unwrap();
         let home = tmp.path().join("home");
         let project = tmp.path().join("project");
         write_skill(
@@ -256,7 +256,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn symlinks_are_skipped_and_codex_reads_agents_skills() {
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = bruhs_os::temp::tempdir().unwrap();
         let home = tmp.path().join("home");
         let project = tmp.path().join("project");
         let outside = tmp.path().join("outside");
@@ -281,7 +281,7 @@ mod tests {
 
     #[test]
     fn a_missing_name_uses_the_directory() {
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = bruhs_os::temp::tempdir().unwrap();
         let home = tmp.path().join("home");
         write_skill(
             &home.join(".claude").join("skills"),

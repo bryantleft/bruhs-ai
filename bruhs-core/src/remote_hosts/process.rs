@@ -284,7 +284,7 @@ impl RemoteHostManager {
         if *cancelled.borrow() {
             return Ok(());
         }
-        let directory = tempfile::Builder::new()
+        let directory = bruhs_os::temp::Builder::new()
             .prefix("bruhs-ssh-")
             .tempdir()
             .map_err(|e| format!("Cannot create a private SSH control directory: {e}"))?;

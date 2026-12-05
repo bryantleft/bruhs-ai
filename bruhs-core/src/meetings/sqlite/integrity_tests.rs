@@ -5,7 +5,7 @@ use bruhs_models::{Meeting, PersonProfile};
 
 #[tokio::test]
 async fn cyclic_merge_receipt_fails_resolution_without_hanging_or_changing_originals() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let store = SqliteMeetingStore::open(directory.path().join("private.sqlite3"))
         .await
         .unwrap();
@@ -46,7 +46,7 @@ async fn cyclic_merge_receipt_fails_resolution_without_hanging_or_changing_origi
 #[tokio::test]
 async fn parent_symlink_works_but_database_symlink_and_public_file_are_refused() {
     use std::os::unix::fs::{symlink, PermissionsExt};
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let real = directory.path().join("real");
     std::fs::create_dir(&real).unwrap();
     let alias = directory.path().join("alias");
@@ -74,7 +74,7 @@ async fn parent_symlink_works_but_database_symlink_and_public_file_are_refused()
 
 #[tokio::test]
 async fn mismatched_contact_identity_cannot_be_listed_or_rewritten_by_cleanup() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let store = SqliteMeetingStore::open(directory.path().join("private.sqlite3"))
         .await
         .unwrap();
@@ -109,7 +109,7 @@ async fn mismatched_contact_identity_cannot_be_listed_or_rewritten_by_cleanup() 
 
 #[tokio::test]
 async fn exhausted_version_rejects_field_change_without_mutation() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let store = SqliteMeetingStore::open(directory.path().join("private.sqlite3"))
         .await
         .unwrap();
@@ -130,7 +130,7 @@ async fn exhausted_version_rejects_field_change_without_mutation() {
 
 #[tokio::test]
 async fn failed_merge_commit_preserves_linked_meeting_and_original_contacts() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let store = SqliteMeetingStore::open(directory.path().join("private.sqlite3"))
         .await
         .unwrap();

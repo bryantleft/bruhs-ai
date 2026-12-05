@@ -444,7 +444,7 @@ async fn request_resolves_the_token_and_calls_the_declared_host() {
 async fn the_listing_names_accounts_and_mailboxes_only() {
     let mail_token = canary();
     let connections = Connections::test_connected(ServiceProvider::Gmail, &mail_token).await;
-    let folder = tempfile::tempdir().unwrap();
+    let folder = bruhs_os::temp::tempdir().unwrap();
     let runtime = MailRuntime::open(folder.path().join("mail.sqlite3"))
         .await
         .unwrap();

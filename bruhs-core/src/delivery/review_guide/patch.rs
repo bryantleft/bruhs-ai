@@ -374,7 +374,7 @@ mod tests {
 
     #[test]
     fn pages_seek_across_a_large_replacement_and_read_both_sides_after_a_type_change() {
-        let mut file = tempfile::tempfile().unwrap();
+        let mut file = bruhs_os::temp::tempfile().unwrap();
         writeln!(file,"diff --git a/search b/search\ndeleted file mode 100644\n--- a/search\n+++ /dev/null\n@@ -1,6000 +0,0 @@").unwrap();
         for i in 1..=6000 {
             writeln!(file, "-old {i} {}", "a".repeat(100)).unwrap();
@@ -403,11 +403,11 @@ mod tests {
 
     #[test]
     fn incomplete_hunks_never_become_citable_and_minified_lines_can_be_paged_past() {
-        let mut incomplete = tempfile::tempfile().unwrap();
+        let mut incomplete = bruhs_os::temp::tempfile().unwrap();
         writeln!(incomplete, "diff --git a/a b/a\n@@ -0,0 +1,2 @@\n+first").unwrap();
         incomplete.rewind().unwrap();
         assert!(Patch::open(incomplete).is_err());
-        let mut file = tempfile::tempfile().unwrap();
+        let mut file = bruhs_os::temp::tempfile().unwrap();
         writeln!(
             file,
             "diff --git a/a b/a\n@@ -0,0 +1,2 @@\n+{}\n+last",

@@ -488,7 +488,7 @@ mod tests {
 
     #[tokio::test]
     async fn price_destinations_exclude_history_only_and_legacy_links() {
-        let root = tempfile::tempdir().unwrap();
+        let root = bruhs_os::temp::tempdir().unwrap();
         let file = root.path().join("desktop.json");
         let id = bruhs_models::Uuid::new_v4();
         let legacy = json!({"name":"Legacy","credential":bruhs_models::Uuid::new_v4(),
@@ -529,7 +529,7 @@ mod tests {
     #[cfg(unix)]
     #[tokio::test]
     async fn linked_usage_ignores_unshared_and_legacy_links_and_names_disconnected_hosts() {
-        let root = tempfile::tempdir().unwrap();
+        let root = bruhs_os::temp::tempdir().unwrap();
         let file = root.path().join("desktop.json");
         let id = bruhs_models::Uuid::new_v4();
         let legacy = json!({"name":"Legacy","credential":id,"destination":{"Https":"https://legacy.invalid"}});

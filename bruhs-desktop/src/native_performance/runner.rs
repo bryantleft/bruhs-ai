@@ -456,7 +456,7 @@ mod tests {
 
     #[test]
     fn refuses_an_existing_directory_containing_state() {
-        let temporary = tempfile::Builder::new()
+        let temporary = bruhs_os::temp::Builder::new()
             .prefix("bruhs-native-perf-")
             .tempdir()
             .expect("fixture directory");
@@ -469,7 +469,7 @@ mod tests {
 
     #[test]
     fn refuses_directories_outside_the_dedicated_temporary_namespace() {
-        let temporary = tempfile::Builder::new()
+        let temporary = bruhs_os::temp::Builder::new()
             .prefix("other-fixture-")
             .tempdir()
             .expect("fixture directory");
@@ -480,7 +480,7 @@ mod tests {
 
     #[test]
     fn refuses_an_unbounded_sample_count() {
-        let temporary = tempfile::Builder::new()
+        let temporary = bruhs_os::temp::Builder::new()
             .prefix("bruhs-native-perf-")
             .tempdir()
             .expect("fixture directory");

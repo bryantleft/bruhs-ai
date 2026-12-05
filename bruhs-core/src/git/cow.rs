@@ -365,7 +365,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn symlinked_parents_are_refused() {
-        let base = tempfile::tempdir().unwrap();
+        let base = bruhs_os::temp::tempdir().unwrap();
         std::fs::create_dir_all(base.path().join("real/node_modules")).unwrap();
         std::os::unix::fs::symlink("/tmp", base.path().join("web")).unwrap();
         assert!(inside_without_symlinks(base.path(), "real/node_modules"));
@@ -405,7 +405,10 @@ mod tests {
     /// no `node_modules`, so it never runs against stale dependencies.
     #[test]
     fn node_modules_needs_matching_manifest_and_lockfiles() {
-        let (root, dest) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let (root, dest) = (
+            bruhs_os::temp::tempdir().unwrap(),
+            bruhs_os::temp::tempdir().unwrap(),
+        );
         let write = |base: &Path, file: &str, text: &str| {
             let path = base.join(file);
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();

@@ -352,7 +352,7 @@ impl RemoteHostManager {
             let parent = path
                 .parent()
                 .ok_or_else(|| std::io::Error::other("SSH profiles need a parent directory."))?;
-            let mut file = tempfile::NamedTempFile::new_in(parent)?;
+            let mut file = bruhs_os::temp::NamedTempFile::new_in(parent)?;
             file.write_all(&bytes)?;
             file.as_file().sync_all()?;
             file.persist(&path).map_err(std::io::Error::other)?;

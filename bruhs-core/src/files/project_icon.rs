@@ -174,7 +174,7 @@ mod tests {
 
     #[test]
     fn finds_a_nested_ico_and_prefers_the_checkout_logo() {
-        let root = tempfile::tempdir().unwrap();
+        let root = bruhs_os::temp::tempdir().unwrap();
         let public = root.path().join("apps/fixture-web/public");
         fs::create_dir_all(&public).unwrap();
         image::RgbaImage::from_pixel(16, 16, image::Rgba([60u8, 30, 90, 255]))
@@ -195,8 +195,8 @@ mod tests {
 
     #[test]
     fn unusable_or_external_art_falls_through() {
-        let root = tempfile::tempdir().unwrap();
-        let outside = tempfile::tempdir().unwrap();
+        let root = bruhs_os::temp::tempdir().unwrap();
+        let outside = bruhs_os::temp::tempdir().unwrap();
         let png = outside.path().join("logo.png");
         image::RgbaImage::from_pixel(16, 16, image::Rgba([60u8, 30, 90, 255]))
             .save(&png)

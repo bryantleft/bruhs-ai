@@ -200,7 +200,7 @@ struct Fixture {
     tools: Arc<LocalToolsHost>,
     app: Arc<AppState>,
     control: Arc<FakeControl>,
-    _directory: tempfile::TempDir,
+    _directory: bruhs_os::temp::TempDir,
 }
 
 impl Drop for Fixture {
@@ -228,7 +228,7 @@ impl Fixture {
         service: Service,
         host: impl FnOnce(BackupHost) -> BackupHost,
     ) -> Self {
-        let directory = tempfile::tempdir().unwrap();
+        let directory = bruhs_os::temp::tempdir().unwrap();
         let base_dir = std::fs::canonicalize(directory.path()).unwrap();
         let home = base_dir.join("home");
         let roots = Roots {
@@ -1035,7 +1035,7 @@ async fn uploads_take_raw_bytes_only() {
 /// Home A, where a backup with a browser part is made: its file and the
 /// part's bytes.
 async fn backup_from_another_home(out: &Path) -> (PathBuf, Vec<u8>) {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let base = std::fs::canonicalize(directory.path()).unwrap();
     let home = base.join("home-a");
     let roots = Roots {

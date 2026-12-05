@@ -276,8 +276,8 @@ impl CaptureState {
 /// A state whose data root is a fresh temporary directory, so tests never
 /// write to the real application directory. Keep the `TempDir` alive.
 #[cfg(test)]
-pub fn isolated_state() -> (tempfile::TempDir, CaptureState) {
-    let dir = tempfile::tempdir().expect("temporary data root");
+pub fn isolated_state() -> (bruhs_os::temp::TempDir, CaptureState) {
+    let dir = bruhs_os::temp::tempdir().expect("temporary data root");
     let mut state = CaptureState::new(crate::paths::DataRoot::at(dir.path()));
     state.remote_transcription = crate::transcribe::remote::RemoteProvider::unconfigured();
     (dir, state)

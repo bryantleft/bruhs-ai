@@ -19,7 +19,7 @@ pub(super) fn close_fixture(
 #[gpui::test]
 fn workspace_fixture_cleanup_releases_entities_before_return(cx: &mut TestAppContext) {
     initialize(cx);
-    let temporary = tempfile::tempdir().unwrap();
+    let temporary = bruhs_os::temp::tempdir().unwrap();
     for (label, threads) in [("settings-control", 1), ("thread-many-small", 512)] {
         for recovery in [false, true] {
             let path = temporary.path().join(format!("{label}-{recovery}.json"));

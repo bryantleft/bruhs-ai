@@ -254,7 +254,7 @@ mod tests {
             tokio::runtime::Runtime::new().unwrap().block_on(exercise());
             return;
         }
-        let home = tempfile::tempdir().unwrap();
+        let home = bruhs_os::temp::tempdir().unwrap();
         let status = std::process::Command::new(std::env::current_exe().unwrap())
             .args(["--exact", name])
             .env("HOME", home.path())

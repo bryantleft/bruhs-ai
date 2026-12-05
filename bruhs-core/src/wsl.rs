@@ -298,7 +298,7 @@ mod tests {
 
     #[tokio::test]
     async fn wsl_manager_persists_config_and_reports_platform_cleanly() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = bruhs_os::temp::tempdir().unwrap();
         let path = dir.path().join("wsl.json");
         let mgr = WslManager::open(path.clone()).await.unwrap();
         let updated = mgr

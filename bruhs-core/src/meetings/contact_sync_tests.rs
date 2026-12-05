@@ -79,7 +79,7 @@ async fn memory_pages_versions_and_fetches_only_requested_profiles() {
 
 #[tokio::test]
 async fn sqlite_pages_versions_and_fetches_only_requested_profiles() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let store = SqliteMeetingStore::open(directory.path().join("private.sqlite3"))
         .await
         .unwrap();

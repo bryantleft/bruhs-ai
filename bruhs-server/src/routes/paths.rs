@@ -165,7 +165,7 @@ mod tests {
 
     #[tokio::test]
     async fn paths_resolve_only_inside_the_canonical_home() {
-        let root = tempfile::tempdir().unwrap();
+        let root = bruhs_os::temp::tempdir().unwrap();
         let home = root.path().join("home");
         let project = home.join("project");
         std::fs::create_dir_all(&project).unwrap();
@@ -218,7 +218,7 @@ mod tests {
     /// used to be skipped, which let every path through.
     #[tokio::test]
     async fn an_unknown_home_confines_everything() {
-        let root = tempfile::tempdir().unwrap();
+        let root = bruhs_os::temp::tempdir().unwrap();
         let path = root.path().to_str().unwrap();
 
         let error = HomePath::resolve_in(path, None).await.unwrap_err();

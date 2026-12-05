@@ -389,13 +389,13 @@ mod tests {
     use bruhs_core::backup::{apply_pending, ApplyOutcome, Holder};
 
     struct Fixture {
-        _dir: tempfile::TempDir,
+        _dir: bruhs_os::temp::TempDir,
         roots: Roots,
         store: SecretStore,
     }
 
     fn fixture() -> Fixture {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = bruhs_os::temp::tempdir().unwrap();
         let base = std::fs::canonicalize(dir.path()).unwrap();
         let home = base.join("home");
         let roots = Roots {
@@ -447,7 +447,7 @@ mod tests {
 
     #[test]
     fn the_service_starts_only_where_it_is_installed() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = bruhs_os::temp::tempdir().unwrap();
         let home = dir.path().to_path_buf();
         assert!(service_start(Some(home.clone()), None, 501).is_none());
         assert!(service_start(None, None, 501).is_none());
@@ -613,7 +613,7 @@ mod tests {
         }
         assert_eq!(note(&fixture.roots).as_deref(), Some(RESTORED));
         // A bundled server's try is stopped and waited for.
-        let dir = tempfile::tempdir().unwrap();
+        let dir = bruhs_os::temp::tempdir().unwrap();
         let server = |name: &str, body: &str| {
             let path = dir.path().join(name);
             std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();

@@ -314,7 +314,7 @@ mod tests {
     }
     #[test]
     fn claude_keeps_latest_complete_observation_from_older_journal() {
-        let root = tempfile::tempdir().unwrap();
+        let root = bruhs_os::temp::tempdir().unwrap();
         let entry = |pct, time| {
             json!({"kind":"limit","value":{"provider":"claude","account":"current","name":"five_hour","used_percent":pct,"observed_at":time,"resets_at":null}}).to_string()
         };

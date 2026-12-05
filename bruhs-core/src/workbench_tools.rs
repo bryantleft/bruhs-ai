@@ -805,9 +805,9 @@ mod tests {
             calls.lock().await.push((uri.path().into(), body));
             Json(json!({"id":"prepared-only"}))
         }
-        let project = tempfile::tempdir().unwrap();
-        let working = tempfile::tempdir().unwrap();
-        let outside = tempfile::tempdir().unwrap();
+        let project = bruhs_os::temp::tempdir().unwrap();
+        let working = bruhs_os::temp::tempdir().unwrap();
+        let outside = bruhs_os::temp::tempdir().unwrap();
         let snapshot = json!({"tasks":[{"id":"host-task","project_path":project.path(),"working_path":working.path()}]});
         let calls = Calls::default();
         let app = Router::new()
@@ -1317,9 +1317,9 @@ mod tests {
 
     #[test]
     fn delegation_scope_follows_lineage_across_worktrees_and_rejects_siblings() {
-        let root = tempfile::tempdir().unwrap();
-        let worktree = tempfile::tempdir().unwrap();
-        let child = tempfile::tempdir().unwrap();
+        let root = bruhs_os::temp::tempdir().unwrap();
+        let worktree = bruhs_os::temp::tempdir().unwrap();
+        let child = bruhs_os::temp::tempdir().unwrap();
         let scope = Scope {
             endpoint: "http://127.0.0.1:3001".into(),
             project: worktree.path().to_string_lossy().into(),

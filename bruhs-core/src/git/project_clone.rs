@@ -207,7 +207,7 @@ mod tests {
     }
     #[tokio::test]
     async fn clone_preserves_an_existing_checkout_and_returns_the_actual_path() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = bruhs_os::temp::tempdir().unwrap();
         let src = dir.path().join("source");
         tokio::fs::create_dir(&src).await.unwrap();
         assert!(GitCommand::new(&src, &["init", "-q"])
@@ -228,7 +228,7 @@ mod tests {
 
     #[tokio::test]
     async fn prompt_clone_retry_recovers_only_its_completed_checkout() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = bruhs_os::temp::tempdir().unwrap();
         let src = dir.path().join("source");
         tokio::fs::create_dir(&src).await.unwrap();
         assert!(git(&src, &["init", "-q"]).await.unwrap().success());

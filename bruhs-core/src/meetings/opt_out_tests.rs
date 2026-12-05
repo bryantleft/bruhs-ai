@@ -106,7 +106,7 @@ async fn memory_opt_out_survives_unicode_case_in_appended_observations() {
 
 #[tokio::test]
 async fn sqlite_opt_out_survives_unicode_case_in_appended_observations() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let store = SqliteMeetingStore::open(directory.path().join("opt-out.db"))
         .await
         .unwrap();
@@ -120,7 +120,7 @@ async fn memory_opt_out_survives_unicode_case_in_summary_observations() {
 
 #[tokio::test]
 async fn sqlite_opt_out_survives_unicode_case_in_summary_observations() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let store = SqliteMeetingStore::open(directory.path().join("opt-out.db"))
         .await
         .unwrap();
@@ -131,7 +131,7 @@ async fn sqlite_opt_out_survives_unicode_case_in_summary_observations() {
 /// Reopening must still match those contacts, or the opt-out silently lapses.
 #[tokio::test]
 async fn sqlite_reopen_rekeys_legacy_ascii_name_index() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let path = directory.path().join("legacy.db");
     let store = SqliteMeetingStore::open(&path).await.unwrap();
     let person = opted_out(&store, "ZOË").await;
@@ -209,7 +209,7 @@ async fn memory_named_speaker_links_opted_out_alias_without_new_profile() {
 
 #[tokio::test]
 async fn sqlite_named_speaker_links_opted_out_alias_without_new_profile() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let store = SqliteMeetingStore::open(directory.path().join("opt-out.db"))
         .await
         .unwrap();

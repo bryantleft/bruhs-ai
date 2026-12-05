@@ -438,7 +438,7 @@ fn kept_profiles_keep_their_cache_in_the_bruh_tree() {
 /// earlier window set; its other prefs stay.
 #[tokio::test]
 async fn kept_profiles_launch_without_the_password_manager() {
-    let home = tempfile::tempdir().unwrap();
+    let home = bruhs_os::temp::tempdir().unwrap();
     let profile = home.path().join("browser");
     let sealed = |prefs: &serde_json::Value| {
         prefs["credentials_enable_service"] == false
@@ -1453,7 +1453,7 @@ async fn live_bruh_profile_keeps_a_cookie_across_a_graceful_close() {
     let fixture = tokio::spawn(async move {
         axum::serve(listener, app).await.unwrap();
     });
-    let home = tempfile::tempdir().unwrap();
+    let home = bruhs_os::temp::tempdir().unwrap();
     let profile = home.path().join("bruhs").join("a").join("browser");
     let options = LaunchOptions {
         profile: Some(profile.clone()),
@@ -1521,7 +1521,7 @@ async fn live_bruh_profile_keeps_a_cookie_across_a_graceful_close() {
 async fn live_a_launch_whose_traffic_misses_the_guard_is_refused() {
     use browser::{Browser, LaunchOptions};
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
-    let home = tempfile::tempdir().unwrap();
+    let home = bruhs_os::temp::tempdir().unwrap();
     let client = reqwest::Client::builder().no_proxy().build().unwrap();
     let start = || BrowserStart {
         grant_id: "live".into(),
@@ -1581,7 +1581,7 @@ async fn live_a_launch_whose_traffic_misses_the_guard_is_refused() {
 #[ignore = "launches headless Chrome; run explicitly for local acceptance"]
 async fn live_a_page_that_closes_itself_is_known_gone() {
     use browser::{Browser, LaunchOptions};
-    let home = tempfile::tempdir().unwrap();
+    let home = bruhs_os::temp::tempdir().unwrap();
     let options = LaunchOptions {
         profile: Some(home.path().join("bruhs").join("a").join("browser")),
         headless: true,
@@ -1834,7 +1834,7 @@ async fn live_cookies_survive_opening_and_closing_a_window() {
     let fixture = tokio::spawn(async move {
         axum::serve(listener, app).await.unwrap();
     });
-    let home = tempfile::tempdir().unwrap();
+    let home = bruhs_os::temp::tempdir().unwrap();
     let profile = home.path().join("bruhs").join("a").join("browser");
     let options = |headless| LaunchOptions {
         profile: Some(profile.clone()),
@@ -2151,7 +2151,7 @@ async fn live_a_vault_fill_lands_and_a_navigation_mid_fill_types_nothing() {
     use bruhs_models::vault::SecretField;
     use serde_json::json;
     let (sites, seen, server) = vault_sites().await;
-    let home = tempfile::tempdir().unwrap();
+    let home = bruhs_os::temp::tempdir().unwrap();
     let client = reqwest::Client::builder().no_proxy().build().unwrap();
     let options = LaunchOptions {
         profile: Some(home.path().join("bruhs").join("a").join("browser")),

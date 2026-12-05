@@ -97,7 +97,7 @@ fn pick_window(
     target: Option<WindowTarget>,
 ) -> Result<Option<Capture>, String> {
     use std::process::Command;
-    let dir = tempfile::tempdir().map_err(|e| e.to_string())?;
+    let dir = bruhs_os::temp::tempdir().map_err(|e| e.to_string())?;
     let path = dir.path().join("selected-window.png");
     let mut picker = Command::new("/usr/sbin/screencapture");
     picker.args(["-o", "-t", "png"]);

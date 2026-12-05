@@ -3,7 +3,7 @@ use axum::{http::StatusCode, routing::get, Router};
 
 #[tokio::test]
 async fn scoped_assets_support_opaque_media_without_opening_other_apis() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let project = directory.path().join("project");
     std::fs::create_dir(&project).unwrap();
     std::fs::write(project.join("demo.mp4"), b"0123456789").unwrap();

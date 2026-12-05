@@ -51,7 +51,7 @@ fn bruh(agent_id: &str) -> CredentialScope {
 /// Claude bruhs `a` (Ask first) and `b`, a vault and an apps host on a
 /// wiremock upstream whose mail is a synthetic Gmail mailbox.
 struct Fixture {
-    _dir: tempfile::TempDir,
+    _dir: bruhs_os::temp::TempDir,
     _server: MockServer,
     runtime: ReactiveRuntime,
     host: AppsHost,

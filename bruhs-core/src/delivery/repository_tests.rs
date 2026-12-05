@@ -67,7 +67,7 @@ fn comment(path: &Path) -> PrepareRequest {
 
 #[tokio::test]
 async fn github_reads_pin_origin_and_host_despite_a_different_saved_gh_default() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let repository = tests::repository();
     git(
         repository.path(),
@@ -104,7 +104,7 @@ async fn github_reads_pin_origin_and_host_despite_a_different_saved_gh_default()
 
 #[tokio::test]
 async fn reviewed_execution_uses_frozen_origin_after_gh_default_changes() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let repository = tests::repository();
     let service = service(directory.path()).await;
     let prepared = service.prepare(comment(repository.path())).await.unwrap();
@@ -144,7 +144,7 @@ async fn reviewed_execution_uses_frozen_origin_after_gh_default_changes() {
 
 #[tokio::test]
 async fn missing_origin_refuses_github_read_and_proposal_without_starting_gh() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let repository = tests::repository();
     git(repository.path(), &["remote", "remove", "origin"]);
     let service = service(directory.path()).await;
@@ -165,7 +165,7 @@ async fn missing_origin_refuses_github_read_and_proposal_without_starting_gh() {
 
 #[tokio::test]
 async fn an_old_unscoped_receipt_cannot_start_a_github_write() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let repository = tests::repository();
     let service = service(directory.path()).await;
     let prepared = service.prepare(comment(repository.path())).await.unwrap();
@@ -185,7 +185,7 @@ async fn an_old_unscoped_receipt_cannot_start_a_github_write() {
 
 #[tokio::test]
 async fn an_old_unscoped_publish_is_refused_before_staging_committing_or_pushing() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let repository = tests::repository();
     git(repository.path(), &["switch", "-qc", "feature"]);
     std::fs::write(repository.path().join("sample.txt"), "pending change\n").unwrap();

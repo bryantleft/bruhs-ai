@@ -719,7 +719,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn prefilled_shell_waits_for_enter() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = bruhs_os::temp::tempdir().unwrap();
         let manager = TerminalManager::new();
         let spec = sh_spec(dir.path());
         assert!(manager

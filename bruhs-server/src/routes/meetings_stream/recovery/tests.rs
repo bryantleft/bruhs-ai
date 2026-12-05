@@ -102,7 +102,7 @@ async fn create(state: &AppState, id: &str) {
 
 #[tokio::test]
 async fn server_restart_discovers_completion_without_sse_or_browser() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let path = dir.path().join("server.sqlite3");
     let state = AppState::builder()
         .meetings(Arc::new(

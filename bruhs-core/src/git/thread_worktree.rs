@@ -261,7 +261,7 @@ mod tests {
     #[tokio::test]
     async fn generated_branches_disambiguate_without_replacing_refs_and_keep_their_owner() {
         let repo = Repo::new();
-        let area = tempfile::tempdir().unwrap();
+        let area = bruhs_os::temp::tempdir().unwrap();
         let path = area.path().join("bruhs-abc");
         add_worktree_inner(
             repo.path(),

@@ -4,8 +4,8 @@ use crate::meetings::{InMemoryMeetingStore, MeetingStore, SqliteMeetingStore};
 use bruhs_models::Meeting;
 use std::sync::Arc;
 
-async fn stores() -> (tempfile::TempDir, Vec<Arc<dyn MeetingStore>>) {
-    let dir = tempfile::tempdir().unwrap();
+async fn stores() -> (bruhs_os::temp::TempDir, Vec<Arc<dyn MeetingStore>>) {
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let sql = SqliteMeetingStore::open(dir.path().join("jobs.sqlite3"))
         .await
         .unwrap();
@@ -102,7 +102,7 @@ async fn deletion_removes_work_and_refuses_requeue_for_a_missing_recording() {
 
 #[tokio::test]
 async fn pending_and_backed_off_receipts_survive_database_reopen() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let path = dir.path().join("jobs.sqlite3");
     let store = SqliteMeetingStore::open(&path).await.unwrap();
     let meeting = store
@@ -167,7 +167,7 @@ async fn duplicate_capture_receipt_preserves_backoff_and_new_receipt_fences_old_
 
 #[tokio::test]
 async fn capture_receipt_backoff_survives_reopen_and_replay() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let path = dir.path().join("jobs.sqlite3");
     let store = SqliteMeetingStore::open(&path).await.unwrap();
     let meeting = store

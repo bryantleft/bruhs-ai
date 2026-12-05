@@ -989,7 +989,7 @@ mod tests {
         launch::init(cx);
         let mut next_launch = cx.clone();
         let host = HostFixture::new("Studio", "alt+6");
-        let dir = tempfile::tempdir().unwrap();
+        let dir = bruhs_os::temp::tempdir().unwrap();
         let path = dir.path().join("state.json");
         let (ws, win) = launch::launch(cx, &path);
         ws.update_in(win, |ws, w, cx| {
@@ -1111,7 +1111,7 @@ mod tests {
         launch::init(cx);
         let owner = HostFixture::new("Studio", "alt+6");
         let other = HostFixture::new("Build", "alt+5");
-        let dir = tempfile::tempdir().unwrap();
+        let dir = bruhs_os::temp::tempdir().unwrap();
         let (ws, win) = launch::launch(cx, &dir.path().join("state.json"));
         win.simulate_resize(gpui::size(px(820.), px(640.)));
         pair_schedule_fixture(&ws, win, &other, "b").await;
@@ -1284,7 +1284,7 @@ mod tests {
             HostFixture::new("Build", "alt+5"),
             HostFixture::new("Studio", "alt+6"),
         ];
-        let dir = tempfile::tempdir().unwrap();
+        let dir = bruhs_os::temp::tempdir().unwrap();
         let (ws, win) = launch::launch(cx, &dir.path().join("state.json"));
         ws.update_in(win, |ws, w, cx| {
             ws.open_settings(&OpenSettings, w, cx);
@@ -1369,7 +1369,7 @@ mod tests {
             HostFixture::new("Build", "alt+5"),
             HostFixture::new("Studio", "alt+6"),
         ];
-        let dir = tempfile::tempdir().unwrap();
+        let dir = bruhs_os::temp::tempdir().unwrap();
         let (ws, win) = launch::launch(cx, &dir.path().join("state.json"));
         ws.update_in(win, |ws, window, cx| {
             ws.open_settings(&OpenSettings, window, cx);
@@ -1447,7 +1447,7 @@ mod tests {
             HostFixture::new("Build", "alt+5"),
             HostFixture::new("Studio", "alt+6"),
         ];
-        let dir = tempfile::tempdir().unwrap();
+        let dir = bruhs_os::temp::tempdir().unwrap();
         let (ws, win) = launch::launch(cx, &dir.path().join("state.json"));
         ws.update_in(win, |ws, w, cx| {
             ws.open_settings(&OpenSettings, w, cx);
@@ -1574,7 +1574,7 @@ mod tests {
         launch::init(cx);
         let mut next_launch = cx.clone();
         let host = HostFixture::new("Development", "alt+8");
-        let state_dir = tempfile::tempdir().unwrap();
+        let state_dir = bruhs_os::temp::tempdir().unwrap();
         let path = state_dir.path().join("state.json");
         let (ws, win) = launch::launch(cx, &path);
         let token = "c".repeat(64);

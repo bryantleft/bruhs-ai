@@ -5,7 +5,7 @@ use bruhs_models::Meeting;
 
 #[tokio::test]
 async fn schema_two_upgrade_preserves_records_and_adds_jobs() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let path = dir.path().join("private.sqlite3");
     let store = SqliteMeetingStore::open(&path).await.unwrap();
     let meeting = store
@@ -41,7 +41,7 @@ async fn schema_two_upgrade_preserves_records_and_adds_jobs() {
 
 #[tokio::test]
 async fn failed_terminal_acknowledgment_preserves_the_receipt_after_reopen() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let path = dir.path().join("private.sqlite3");
     let store = SqliteMeetingStore::open(&path).await.unwrap();
     let meeting = store
@@ -64,7 +64,7 @@ async fn failed_terminal_acknowledgment_preserves_the_receipt_after_reopen() {
 
 #[tokio::test]
 async fn independent_connections_cannot_acknowledge_a_newer_enqueue() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let path = dir.path().join("private.sqlite3");
     let first = SqliteMeetingStore::open(&path).await.unwrap();
     let second = SqliteMeetingStore::open(&path).await.unwrap();

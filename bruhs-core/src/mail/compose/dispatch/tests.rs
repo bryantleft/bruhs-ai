@@ -15,7 +15,7 @@ struct Fixture {
     connections: Connections,
     mailbox: MailboxId,
     request: MailSendRequest,
-    folder: tempfile::TempDir,
+    folder: bruhs_os::temp::TempDir,
 }
 
 impl Fixture {

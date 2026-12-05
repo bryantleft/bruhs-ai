@@ -66,7 +66,7 @@ fn arguments(directory: &Path) -> Vec<String> {
 #[tokio::test]
 async fn reasoning_effort_is_a_quoted_config_override_on_new_and_resumed_turns() {
     for session in [Session::New, Session::Resume("thread-1".into())] {
-        let directory = tempfile::tempdir().unwrap();
+        let directory = bruhs_os::temp::tempdir().unwrap();
         recording_fixture(directory.path(), STARTED);
         let opts = options(directory.path(), "hi")
             .session(session)
@@ -83,7 +83,7 @@ async fn flag_like_prompts_are_sent_on_stdin_not_argv() {
     // `codex exec` reads the prompt from stdin when the operand is `-`, so a
     // literal `-` prompt cannot be passed as an argument at all.
     for prompt in ["--help", "-", "--dangerously-bypass-approvals-and-sandbox"] {
-        let directory = tempfile::tempdir().unwrap();
+        let directory = bruhs_os::temp::tempdir().unwrap();
         recording_fixture(directory.path(), STARTED);
         collect(query(options(directory.path(), prompt)).unwrap()).await;
         let args = arguments(directory.path());
@@ -98,7 +98,7 @@ async fn flag_like_prompts_are_sent_on_stdin_not_argv() {
 
 #[tokio::test]
 async fn dropping_receiver_kills_and_reaps_a_silent_owned_provider_process() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     fixture(directory.path(), "echo $$ > owned_pid\nexec /bin/sleep 30");
     let stream = query(options(directory.path(), "hi")).unwrap();
     let pid_path = directory.path().join("owned_pid");
@@ -135,7 +135,7 @@ async fn dropping_receiver_kills_and_reaps_a_silent_owned_provider_process() {
 
 #[tokio::test]
 async fn resume_passes_the_session_id_and_prompt_as_operands() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     recording_fixture(directory.path(), STARTED);
     let opts = options(directory.path(), "continue").resume("thread-1");
     let events = collect(query(opts).unwrap()).await;
@@ -148,7 +148,7 @@ async fn resume_passes_the_session_id_and_prompt_as_operands() {
 
 #[tokio::test]
 async fn flag_like_session_ids_are_rejected_before_spawning() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     recording_fixture(directory.path(), STARTED);
     let opts = options(directory.path(), "hi").resume("--last");
     let error = query(opts).expect_err("flag-like session id must be rejected");
@@ -164,7 +164,7 @@ async fn flag_like_session_ids_are_rejected_before_spawning() {
 
 #[tokio::test]
 async fn unsuccessful_exit_surfaces_exit_code_and_stderr_tail() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     fixture(
         directory.path(),
         "/bin/cat > /dev/null\necho 'Error: thread/resume failed: no rollout found' >&2\nexit 1",
@@ -185,7 +185,7 @@ async fn unsuccessful_exit_surfaces_exit_code_and_stderr_tail() {
 
 #[tokio::test]
 async fn closing_stdout_without_exiting_reports_forced_termination() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     fixture(
         directory.path(),
         &format!(
@@ -208,7 +208,7 @@ async fn closing_stdout_without_exiting_reports_forced_termination() {
 
 #[tokio::test]
 async fn error_events_and_clean_exit_stream_through() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     fixture(
         directory.path(),
         r#"/bin/cat > /dev/null
@@ -228,7 +228,7 @@ printf '%s\n' '{"type":"turn.failed","error":{"message":"stream disconnected"}}'
 
 #[tokio::test]
 async fn a_missing_cli_is_reported_as_not_found() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let error = query(options(directory.path(), "hi")).expect_err("no codex on PATH");
     assert!(matches!(error, super::Error::CliNotFound), "{error:?}");
 }
@@ -236,7 +236,7 @@ async fn a_missing_cli_is_reported_as_not_found() {
 #[tokio::test]
 async fn new_threads_are_saved_so_they_can_be_resumed_unless_ephemeral() {
     for (session, ephemeral) in [(Session::New, false), (Session::Ephemeral, true)] {
-        let directory = tempfile::tempdir().unwrap();
+        let directory = bruhs_os::temp::tempdir().unwrap();
         recording_fixture(directory.path(), STARTED);
         let opts = options(directory.path(), "hi").session(session.clone());
         collect(query(opts).unwrap()).await;
@@ -273,7 +273,7 @@ async fn access_maps_to_sandbox_and_approval_flags() {
         ),
     ];
     for (access, present, absent) in cases {
-        let directory = tempfile::tempdir().unwrap();
+        let directory = bruhs_os::temp::tempdir().unwrap();
         recording_fixture(directory.path(), STARTED);
         collect(query(options(directory.path(), "hi").access(access)).unwrap()).await;
         let args = arguments(directory.path());
@@ -289,7 +289,7 @@ async fn access_maps_to_sandbox_and_approval_flags() {
 
 #[tokio::test]
 async fn config_overrides_are_single_arguments_and_keys_are_validated() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     recording_fixture(directory.path(), STARTED);
     let entry = ConfigOverride::new("model_reasoning_effort", "-high").unwrap();
     collect(query(options(directory.path(), "hi").config(entry)).unwrap()).await;
@@ -314,7 +314,7 @@ async fn config_overrides_are_single_arguments_and_keys_are_validated() {
 /// would otherwise change type, and quotes or newlines would break parsing.
 #[tokio::test]
 async fn developer_instructions_are_one_quoted_toml_string() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     recording_fixture(directory.path(), STARTED);
     let text = "Say \"hi\"\n\\ok\t\u{7f}\u{1}";
     collect(query(options(directory.path(), "hi").developer_instructions(text)).unwrap()).await;
@@ -333,7 +333,7 @@ fn toml_string_override_round_trips_through_a_toml_parser_shape() {
 /// the SDK reads the rollout's totals before and after the turn.
 #[tokio::test]
 async fn resumed_usage_is_this_turns_share_of_the_running_total() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let home = directory.path().join("home");
     let day = home.join("sessions/2026/11/07");
     std::fs::create_dir_all(&day).unwrap();
@@ -377,7 +377,7 @@ async fn resumed_usage_is_this_turns_share_of_the_running_total() {
 /// Without a rollout the CLI's own numbers pass through unchanged.
 #[tokio::test]
 async fn usage_without_a_rollout_is_passed_through() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let completed = r#"{"type":"turn.completed","usage":{"input_tokens":7,"cached_input_tokens":3,"output_tokens":1}}"#;
     fixture(
         directory.path(),

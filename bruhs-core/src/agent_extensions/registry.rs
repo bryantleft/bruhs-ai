@@ -372,7 +372,7 @@ pub async fn catalog(refresh: bool) -> io::Result<Catalog> {
         let agents = parse_for_device(&bytes)?;
         let save_index = || -> io::Result<()> {
             super::private_directory(&dir)?;
-            let mut file = tempfile::NamedTempFile::new_in(&dir)?;
+            let mut file = bruhs_os::temp::NamedTempFile::new_in(&dir)?;
             std::io::Write::write_all(&mut file, &bytes)?;
             file.persist(&path)?;
             Ok(())

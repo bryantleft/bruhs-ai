@@ -563,7 +563,7 @@ mod tests {
     /// against the server's working directory and could be refused).
     #[tokio::test]
     async fn a_turn_without_a_project_runs_in_the_home_directory() {
-        let root = tempfile::tempdir().unwrap();
+        let root = bruhs_os::temp::tempdir().unwrap();
         let home = root.path().join("home");
         let project = home.join("project");
         std::fs::create_dir_all(&project).unwrap();

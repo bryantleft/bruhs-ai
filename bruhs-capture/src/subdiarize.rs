@@ -1015,7 +1015,7 @@ mod tests {
         assert_ne!(hints[0].cluster_id, hints[1].cluster_id);
         assert_eq!(hints[0].candidate_name, hints[1].candidate_name);
         assert_eq!(segs[2].speaker_id.as_deref(), Some("name:Manually chosen"));
-        let dir = tempfile::tempdir().unwrap();
+        let dir = bruhs_os::temp::tempdir().unwrap();
         let path = dir.path().join("segments.jsonl");
         crate::transcribe::segments_log::write_all(&path, &segs).unwrap();
         let restored = crate::transcribe::segments_log::load_snapshot(&path).unwrap();

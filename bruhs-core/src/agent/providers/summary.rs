@@ -157,7 +157,7 @@ mod tests {
 
     #[test]
     fn the_cli_runs_tool_free_in_the_given_directory() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = bruhs_os::temp::tempdir().unwrap();
         let options = summary_options("p", DEFAULT_SUMMARIZE_MODEL, dir.path());
         assert_eq!(options.cwd, dir.path());
         assert_eq!(options.tools, Tools::None);

@@ -126,7 +126,7 @@ mod tests {
 
     #[test]
     fn a_large_log_is_rotated_and_a_fresh_one_appended() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = bruhs_os::temp::tempdir().unwrap();
         let path = dir.path().join(LOG_FILE_NAME);
         fs::write(&path, vec![b'x'; 64]).unwrap();
 
@@ -149,7 +149,7 @@ mod tests {
 
     #[test]
     fn retention_only_removes_expired_rotations() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = bruhs_os::temp::tempdir().unwrap();
         let active = dir.path().join(LOG_FILE_NAME);
         let rotated = dir.path().join(format!("{LOG_FILE_NAME}.1"));
         fs::write(&active, "active").unwrap();
@@ -168,7 +168,7 @@ mod tests {
 
     #[test]
     fn a_small_log_is_kept() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = bruhs_os::temp::tempdir().unwrap();
         let path = dir.path().join(LOG_FILE_NAME);
         fs::write(&path, b"small").unwrap();
         rotate_if_large(&path, 32).unwrap();

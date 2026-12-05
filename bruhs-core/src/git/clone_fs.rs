@@ -214,7 +214,7 @@ mod tests {
 
     #[test]
     fn clones_a_tree_with_symlinks_and_refuses_an_existing_destination() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = bruhs_os::temp::tempdir().unwrap();
         if !clones_supported(dir.path()) {
             eprintln!("skipped: this filesystem cannot clone");
             return;
@@ -259,7 +259,7 @@ mod tests {
     #[test]
     fn partial_read_only_trees_are_removed() {
         use std::os::unix::fs::PermissionsExt;
-        let dir = tempfile::tempdir().unwrap();
+        let dir = bruhs_os::temp::tempdir().unwrap();
         let partial = dir.path().join("partial");
         std::fs::create_dir_all(partial.join("locked/inner")).unwrap();
         std::fs::write(partial.join("locked/inner/file"), b"x").unwrap();
@@ -273,7 +273,7 @@ mod tests {
 
     #[test]
     fn a_missing_source_leaves_nothing_behind() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = bruhs_os::temp::tempdir().unwrap();
         let dst = dir.path().join("dst");
         assert!(clone_path(&dir.path().join("missing"), &dst).is_err());
         assert!(dst.symlink_metadata().is_err());

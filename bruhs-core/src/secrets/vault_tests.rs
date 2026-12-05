@@ -97,7 +97,7 @@ async fn attention_of(manager: &SecretManager, id: &str) -> Option<VaultAttentio
 
 #[tokio::test]
 async fn logins_resolve_each_field_and_record_attention() {
-    let folder = tempfile::tempdir().unwrap();
+    let folder = bruhs_os::temp::tempdir().unwrap();
     let manager = manager(folder.path());
     let password = canary("password");
     let saved = manager
@@ -176,7 +176,7 @@ async fn logins_resolve_each_field_and_record_attention() {
 
 #[tokio::test]
 async fn values_resolve_from_the_keychain_or_1password() {
-    let folder = tempfile::tempdir().unwrap();
+    let folder = bruhs_os::temp::tempdir().unwrap();
     let manager = manager(folder.path());
     let value = canary("value");
     let stored = manager
@@ -250,7 +250,7 @@ async fn values_resolve_from_the_keychain_or_1password() {
 
 #[tokio::test]
 async fn checks_report_without_values() {
-    let folder = tempfile::tempdir().unwrap();
+    let folder = bruhs_os::temp::tempdir().unwrap();
     let manager = manager(folder.path());
     let password = canary("password");
     let saved = manager
@@ -305,7 +305,7 @@ async fn checks_report_without_values() {
 
 #[tokio::test]
 async fn a_damaged_code_setup_is_refused_not_used() {
-    let folder = tempfile::tempdir().unwrap();
+    let folder = bruhs_os::temp::tempdir().unwrap();
     let manager = manager(folder.path());
     let login = manager
         .vault_create(saved_login(
@@ -339,7 +339,7 @@ async fn a_damaged_code_setup_is_refused_not_used() {
 
 #[tokio::test]
 async fn a_stuck_keychain_read_is_not_stacked() {
-    let folder = tempfile::tempdir().unwrap();
+    let folder = bruhs_os::temp::tempdir().unwrap();
     let manager = manager(folder.path()).with_read_wait(Duration::from_millis(200));
     let password = canary("password");
     let login = manager
@@ -410,7 +410,7 @@ async fn a_stuck_keychain_read_is_not_stacked() {
 /// read wait, and parks no second read.
 #[tokio::test]
 async fn an_update_keeping_the_password_waits_no_longer_than_a_read() {
-    let folder = tempfile::tempdir().unwrap();
+    let folder = bruhs_os::temp::tempdir().unwrap();
     let manager = manager(folder.path()).with_read_wait(Duration::from_millis(200));
     let password = canary("password");
     let login = manager
@@ -496,7 +496,7 @@ async fn an_update_keeping_the_password_waits_no_longer_than_a_read() {
 
 #[tokio::test]
 async fn a_second_read_waits_for_the_first_instead_of_failing() {
-    let folder = tempfile::tempdir().unwrap();
+    let folder = bruhs_os::temp::tempdir().unwrap();
     let manager = manager(folder.path()).with_read_wait(Duration::from_secs(10));
     let password = canary("password");
     let login = manager
@@ -544,7 +544,7 @@ async fn a_second_read_waits_for_the_first_instead_of_failing() {
 
 #[tokio::test]
 async fn a_slow_1password_read_ends_at_the_read_wait() {
-    let folder = tempfile::tempdir().unwrap();
+    let folder = bruhs_os::temp::tempdir().unwrap();
     let slow = folder.path().join("slow-op");
     std::fs::write(&slow, "#!/bin/sh\n/bin/sleep 5\nprintf late\n").unwrap();
     std::fs::set_permissions(&slow, std::fs::Permissions::from_mode(0o755)).unwrap();
@@ -566,7 +566,7 @@ async fn a_slow_1password_read_ends_at_the_read_wait() {
 
 #[tokio::test]
 async fn the_app_state_builder_hands_op_to_the_manager() {
-    let folder = tempfile::tempdir().unwrap();
+    let folder = bruhs_os::temp::tempdir().unwrap();
     let state = crate::store::AppState::builder()
         .secret_store(SecretStore::in_memory())
         .one_password(OnePassword::at(stand_in(folder.path()), WAIT))
@@ -614,7 +614,7 @@ fn github_token(name: &str, token: &str) -> VaultCreate {
 /// listing of keys ever gives it out.
 #[tokio::test]
 async fn app_tokens_resolve_and_never_serve_other_uses() {
-    let folder = tempfile::tempdir().unwrap();
+    let folder = bruhs_os::temp::tempdir().unwrap();
     let manager = manager(folder.path());
     let token = canary("ghp");
     let app = manager
@@ -719,7 +719,7 @@ async fn app_tokens_resolve_and_never_serve_other_uses() {
 /// a key's does, and parks no second read.
 #[tokio::test]
 async fn a_stuck_app_token_read_ends_within_the_read_wait() {
-    let folder = tempfile::tempdir().unwrap();
+    let folder = bruhs_os::temp::tempdir().unwrap();
     let manager = manager(folder.path()).with_read_wait(Duration::from_millis(200));
     let token = canary("ghp");
     let app = manager

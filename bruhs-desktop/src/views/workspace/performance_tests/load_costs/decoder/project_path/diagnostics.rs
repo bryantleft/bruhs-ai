@@ -210,7 +210,7 @@ fn workspace_settling_cpu_diagnostic(cx: &mut TestAppContext) {
             other => panic!("invalid project path construction {other:?}"),
         };
     let selected = std::env::var("BRUHS_PERF_PROJECT_PATH_CASE").ok();
-    let root = tempfile::tempdir().unwrap();
+    let root = bruhs_os::temp::tempdir().unwrap();
     let mut measured = 0;
     for label in CASES {
         if selected

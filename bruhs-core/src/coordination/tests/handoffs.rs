@@ -21,7 +21,7 @@ fn request(root: &Path) -> WorkItemHandoffRequest {
 
 #[tokio::test]
 async fn work_item_prepare_reopen_deduplicate_and_discard_never_create_a_run() {
-    let root = tempfile::tempdir().unwrap();
+    let root = bruhs_os::temp::tempdir().unwrap();
     let runtime = runtime(root.path(), vec![]).await;
     let request = request(root.path());
     let handoff = runtime.prepare_work_item(request.clone()).await.unwrap();
@@ -68,7 +68,7 @@ async fn work_item_prepare_reopen_deduplicate_and_discard_never_create_a_run() {
 
 #[tokio::test]
 async fn work_item_start_is_one_durable_run_across_concurrency_retry_and_restart() {
-    let root = tempfile::tempdir().unwrap();
+    let root = bruhs_os::temp::tempdir().unwrap();
     let mut runtime = runtime(root.path(), vec![]).await;
     // Hold workers at admission: this checks real creation/persistence without
     // allowing a model or CLI to run inside this unit test.
@@ -156,7 +156,7 @@ async fn work_item_start_is_one_durable_run_across_concurrency_retry_and_restart
 
 #[tokio::test]
 async fn work_item_failed_start_cannot_consume_or_change_the_reviewed_source() {
-    let root = tempfile::tempdir().unwrap();
+    let root = bruhs_os::temp::tempdir().unwrap();
     let runtime = runtime(root.path(), vec![]).await;
     let handoff = runtime
         .prepare_work_item(request(root.path()))

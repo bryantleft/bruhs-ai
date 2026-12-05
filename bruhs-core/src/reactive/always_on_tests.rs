@@ -41,8 +41,8 @@ fn subscription(id: &str, agent_id: &str, auto_run: bool, on_busy: BusyPolicy) -
 async fn runtime_with(
     agents: &[&str],
     on_busy: BusyPolicy,
-) -> (tempfile::TempDir, ReactiveRuntime) {
-    let dir = tempfile::tempdir().unwrap();
+) -> (bruhs_os::temp::TempDir, ReactiveRuntime) {
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let runtime = ReactiveRuntime::open(dir.path().join("reactive.sqlite3"))
         .await
         .unwrap();

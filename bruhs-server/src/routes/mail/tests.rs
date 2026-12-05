@@ -10,7 +10,7 @@ use wiremock::{
 const TOKEN: &str = "synthetic-mail-api-token";
 
 struct Fixture {
-    _directory: tempfile::TempDir,
+    _directory: bruhs_os::temp::TempDir,
     runtime: MailRuntime,
     client: crate::desktop_server_client::ServerClient,
     http: reqwest::Client,
@@ -27,7 +27,7 @@ impl Drop for Fixture {
 
 impl Fixture {
     async fn new() -> Self {
-        let directory = tempfile::tempdir().unwrap();
+        let directory = bruhs_os::temp::tempdir().unwrap();
         let runtime = MailRuntime::open(directory.path().join("mail.sqlite3"))
             .await
             .unwrap();

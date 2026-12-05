@@ -32,7 +32,7 @@ fn unbounded_folder_batch(
 
 #[test]
 fn folder_reconciles_files_added_during_downtime_without_reemitting_completed_work() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let source = folder_source(directory.path(), 50);
     let initial = unbounded_folder_batch(None, scan(directory.path()), &source, 100, 50).unwrap();
     assert!(initial.events.is_empty());
@@ -74,7 +74,7 @@ fn folder_reconciles_files_added_during_downtime_without_reemitting_completed_wo
 
 #[test]
 fn folder_waits_for_growth_to_stop_and_preserves_settling_observation() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let path = directory.path().join("bill.pdf");
     let source = folder_source(directory.path(), 50);
     std::fs::write(&path, b"partial").unwrap();
@@ -112,7 +112,7 @@ fn folder_waits_for_growth_to_stop_and_preserves_settling_observation() {
 
 #[test]
 fn folder_reappearance_is_a_new_event_even_when_its_content_fingerprint_matches() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let source = folder_source(directory.path(), 0);
     let make_file = || ScannedFile {
         path: "/scans/bill.pdf".into(),
@@ -130,7 +130,7 @@ fn folder_reappearance_is_a_new_event_even_when_its_content_fingerprint_matches(
 
 #[test]
 fn folder_backlog_commits_only_available_capacity_and_drains_after_review() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let source = folder_source(directory.path(), 0);
     let files = || {
         (0..100)
@@ -163,8 +163,8 @@ fn folder_backlog_commits_only_available_capacity_and_drains_after_review() {
 #[cfg(unix)]
 #[test]
 fn folder_skips_symlinks_and_dependency_trees() {
-    let directory = tempfile::tempdir().unwrap();
-    let elsewhere = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
+    let elsewhere = bruhs_os::temp::tempdir().unwrap();
     std::fs::write(elsewhere.path().join("private.pdf"), b"private").unwrap();
     std::os::unix::fs::symlink(elsewhere.path(), directory.path().join("escape")).unwrap();
     std::os::unix::fs::symlink(
@@ -253,7 +253,7 @@ async fn http_failures_and_oversized_bodies_are_explicit_errors() {
 #[cfg(unix)]
 #[tokio::test]
 async fn command_returns_output_and_stops_a_timed_out_process_group() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     assert_eq!(
         read_command("printf '%s' '{\"sensor\":true}'", directory.path(), 1000)
             .await
@@ -303,7 +303,7 @@ async fn restarted_weekly_source_wakes_for_its_persisted_deadline() {
     use bruhs_models::{
         reactive::ReactiveChange, reactive::ReactiveCommand, weekly_reports::WEEK_MS,
     };
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let runtime = ReactiveRuntime::open(dir.path().join("weekly-clock.sqlite3"))
         .await
         .unwrap();
@@ -429,9 +429,9 @@ fn one_time_schedule_is_due_once_and_can_be_rescheduled_after_restart() {
 }
 
 /// A runtime with one enabled routine on `source`, so its polls are saved.
-async fn routine_on(source: &EventSource) -> (tempfile::TempDir, ReactiveRuntime) {
+async fn routine_on(source: &EventSource) -> (bruhs_os::temp::TempDir, ReactiveRuntime) {
     use bruhs_models::reactive::{ReactiveChange, ReactiveCommand};
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let runtime = ReactiveRuntime::open(dir.path().join("app-poll.sqlite3"))
         .await
         .unwrap();

@@ -369,7 +369,7 @@ mod tests {
                  "supported_reasoning_levels":[{"effort":"medium"},{"effort":"high"}]}
             ]}),
         )]);
-        let root = tempfile::tempdir().unwrap();
+        let root = bruhs_os::temp::tempdir().unwrap();
         let project = root.path().join("project");
         let host = DeliveryService::open(root.path()).await.unwrap();
         let legacy =
@@ -425,7 +425,7 @@ mod tests {
             AgentProvider::Claude,
             json!({"models":[{"value":"claude-haiku-4-5","displayName":"Haiku 4.5"}]}),
         )]);
-        let root = tempfile::tempdir().unwrap();
+        let root = bruhs_os::temp::tempdir().unwrap();
         let project = root.path().join("project");
         let linked = root.path().join("linked");
         let host = DeliveryService::open(root.path()).await.unwrap();
@@ -488,7 +488,7 @@ mod tests {
     }
     #[tokio::test]
     async fn repository_preferences_inherit_and_survive_reopening_the_host() {
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = bruhs_os::temp::tempdir().unwrap();
         let repo = tmp.path().join("checkout");
         let svc = DeliveryService::open(tmp.path()).await.unwrap();
         svc.set_preference(
@@ -519,8 +519,8 @@ mod tests {
     }
     #[tokio::test]
     async fn template_comes_from_a_tracked_blob_in_the_selected_checkout() {
-        let repo = tempfile::tempdir().unwrap();
-        let store = tempfile::tempdir().unwrap();
+        let repo = bruhs_os::temp::tempdir().unwrap();
+        let store = bruhs_os::temp::tempdir().unwrap();
         let git = |args: &[&str]| {
             assert!(std::process::Command::new("git")
                 .args(args)

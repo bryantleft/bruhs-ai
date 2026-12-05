@@ -8,7 +8,7 @@ const TEXT: &str = r#"{"type":"item.completed","item":{"type":"agent_message","i
 const USAGE: &str = r#"{"type":"turn.completed","usage":{"input_tokens":20,"cached_input_tokens":7,"output_tokens":3}}"#;
 
 async fn events(lines: &[&str], exit: i32, session: codex_sdk_rs::Session) -> Vec<QueryEvent> {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let executable = directory.path().join("codex");
     let output = lines
         .iter()

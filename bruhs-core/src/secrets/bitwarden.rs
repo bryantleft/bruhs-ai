@@ -94,7 +94,7 @@ mod tests {
 
     #[tokio::test]
     async fn cli_reads_only_the_selected_field_and_receives_the_session_through_env() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = bruhs_os::temp::tempdir().unwrap();
         let cli = dir.path().join("bw");
         fs::write(
             &cli,

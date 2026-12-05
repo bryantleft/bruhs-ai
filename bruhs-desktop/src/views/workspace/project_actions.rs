@@ -1053,7 +1053,7 @@ mod tests {
     #[gpui::test]
     fn project_actions_save_and_edit_in_the_selected_checkout(cx: &mut gpui::TestAppContext) {
         let (workspace, cx, _, _) = super::super::tests::thread_menu_workspace(cx);
-        let project = tempfile::tempdir().unwrap();
+        let project = bruhs_os::temp::tempdir().unwrap();
         let path = project.path().to_string_lossy().to_string();
         workspace.update_in(cx, |workspace, window, cx| {
             workspace.open_settings(&OpenSettings, window, cx);

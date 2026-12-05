@@ -9,7 +9,7 @@ use bruhs_models::{
 
 #[tokio::test]
 async fn receipt_write_failure_rolls_back_summary_and_observations_together() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let store = SqliteMeetingStore::open(dir.path().join("private.sqlite3"))
         .await
         .unwrap();
@@ -89,7 +89,7 @@ async fn receipt_write_failure_rolls_back_summary_and_observations_together() {
 
 #[tokio::test]
 async fn schema_one_upgrade_preserves_existing_records_and_adds_receipts() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let path = dir.path().join("private.sqlite3");
     let store = SqliteMeetingStore::open(&path).await.unwrap();
     let meeting = Meeting::new("Preserved", 0.0);
@@ -125,7 +125,7 @@ async fn schema_one_upgrade_preserves_existing_records_and_adds_receipts() {
 
 #[tokio::test]
 async fn corrupt_receipt_cannot_be_read_replayed_or_replaced() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let store = SqliteMeetingStore::open(dir.path().join("private.sqlite3"))
         .await
         .unwrap();
@@ -177,7 +177,7 @@ async fn corrupt_receipt_cannot_be_read_replayed_or_replaced() {
 
 #[tokio::test]
 async fn fence_tombstones_unsent_requests_and_never_downgrades_terminal_receipts() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let store = SqliteMeetingStore::open(dir.path().join("private.sqlite3"))
         .await
         .unwrap();

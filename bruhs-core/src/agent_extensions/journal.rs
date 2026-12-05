@@ -451,7 +451,7 @@ mod tests {
 
     #[test]
     fn warm_projection_tracks_appends_duplicates_and_atomic_replacement() {
-        let root = tempfile::tempdir().unwrap();
+        let root = bruhs_os::temp::tempdir().unwrap();
         let path = root.path();
         let now = bruhs_time::Timestamp::now().as_secs();
         record_at(path, receipt("first", now, 100)).unwrap();
@@ -466,7 +466,7 @@ mod tests {
         assert_eq!(fresh.by_model["gpt-fixture"].input, 150);
         assert_eq!(fresh.by_model["gpt-fixture"].turns, 2);
 
-        let mut replacement = tempfile::NamedTempFile::new_in(path).unwrap();
+        let mut replacement = bruhs_os::temp::NamedTempFile::new_in(path).unwrap();
         serde_json::to_writer(&mut replacement, &Entry::Turn(receipt("new", now, 30))).unwrap();
         replacement.persist(path.join(FILE)).unwrap();
         assert_eq!(snapshot_at(path).unwrap().by_model["gpt-fixture"].input, 30);
@@ -474,7 +474,7 @@ mod tests {
 
     #[test]
     fn warm_rolling_projection_expires_receipts_and_includes_late_writes() {
-        let root = tempfile::tempdir().unwrap();
+        let root = bruhs_os::temp::tempdir().unwrap();
         let path = root.path();
         let end = bruhs_time::Timestamp::now().as_secs();
         let read =

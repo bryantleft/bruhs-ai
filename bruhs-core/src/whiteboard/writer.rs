@@ -129,7 +129,7 @@ mod tests {
     use super::*;
     #[test]
     fn pending_edits_coalesce_to_the_latest_revision() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = bruhs_os::temp::tempdir().unwrap();
         let store = BoardStore::open(dir.path().to_owned()).unwrap();
         let mut board = benchmark_scene(1000).unwrap();
         let lease = Arc::new(store.lease(&board.id).unwrap());

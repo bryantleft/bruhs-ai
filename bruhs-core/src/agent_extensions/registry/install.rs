@@ -1,9 +1,9 @@
 use super::*;
+use bruhs_os::temp::TempDir;
 use futures_util::StreamExt;
 use sha2::{Digest, Sha256};
 use std::sync::Arc;
 use std::{fs, process::Stdio};
-use tempfile::TempDir;
 use tokio::io::AsyncWriteExt;
 
 pub(super) const MAX_ARCHIVE: u64 = 1024 * 1024 * 1024;
@@ -60,7 +60,7 @@ async fn prepare_at(agent: &Agent, root: &Path) -> io::Result<Prepared> {
         }
     }
     let stage = Arc::new(
-        tempfile::Builder::new()
+        bruhs_os::temp::Builder::new()
             .prefix("install-")
             .tempdir_in(&dir)?,
     );
@@ -81,7 +81,7 @@ async fn prepare_at(agent: &Agent, root: &Path) -> io::Result<Prepared> {
     let command = local_executable(stage.path(), &command)?;
     let stage =
         Arc::try_unwrap(stage).map_err(|_| io::Error::other("Installation is still in use."))?;
-    let mut tmp = tempfile::NamedTempFile::new_in(&dir)?;
+    let mut tmp = bruhs_os::temp::NamedTempFile::new_in(&dir)?;
     serde_json::to_writer(
         &mut tmp,
         command.strip_prefix(&dir).map_err(io::Error::other)?,
@@ -224,7 +224,7 @@ async fn install_binary(
     checksum: Option<&str>,
 ) -> io::Result<PathBuf> {
     let dir = stage.path();
-    let file = tempfile::NamedTempFile::new_in(dir)?;
+    let file = bruhs_os::temp::NamedTempFile::new_in(dir)?;
     let response = client(Duration::from_secs(1200))?
         .get(archive)
         .send()
@@ -298,12 +298,12 @@ mod tests {
     async fn downloaded_bytes_must_match_the_advertised_checksum() {
         let response = || reqwest::Response::from(hyper::Response::new(reqwest::Body::from("abc")));
         let good = format!("{:x}", Sha256::digest(b"abc"));
-        store_download(response(), tempfile::tempfile().unwrap(), Some(&good))
+        store_download(response(), bruhs_os::temp::tempfile().unwrap(), Some(&good))
             .await
             .unwrap();
         let err = store_download(
             response(),
-            tempfile::tempfile().unwrap(),
+            bruhs_os::temp::tempfile().unwrap(),
             Some(&"0".repeat(64)),
         )
         .await

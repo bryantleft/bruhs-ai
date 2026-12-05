@@ -237,7 +237,7 @@ mod tests {
 
     #[test]
     fn legacy_credentials_use_only_the_active_opencode_console_and_go_records() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = bruhs_os::temp::tempdir().unwrap();
         let path = dir.path().join("opencode.db");
         assert!(stored_keys(&path).unwrap().is_empty());
         assert!(!path.exists());

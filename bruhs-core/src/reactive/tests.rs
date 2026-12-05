@@ -44,8 +44,8 @@ fn subscription(auto_run: bool) -> Subscription {
     }
 }
 
-async fn configured(auto_run: bool) -> (tempfile::TempDir, ReactiveRuntime) {
-    let dir = tempfile::tempdir().unwrap();
+async fn configured(auto_run: bool) -> (bruhs_os::temp::TempDir, ReactiveRuntime) {
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let runtime = ReactiveRuntime::open(dir.path().join("reactive.sqlite3"))
         .await
         .unwrap();
@@ -958,7 +958,7 @@ async fn late_success_cannot_overwrite_cancellation() {
 
 #[tokio::test]
 async fn app_completion_markers_are_idempotent_persistent_and_independent_of_sources() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let path = dir.path().join("reactive.sqlite3");
     let runtime = ReactiveRuntime::open(&path).await.unwrap();
     let changes = runtime.watch_changes();
@@ -1529,7 +1529,7 @@ async fn full_webhook_queue_accepts_existing_windows_and_retries_failed_new_wind
 #[test]
 fn desktop_turn_recovery_can_only_claim_the_latest_interrupted_owner_once() {
     use std::io::{ErrorKind, Write};
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let path = dir.path().join("turn.lock");
     let id = bruhs_models::Uuid::new_v4();
     let mut owner = super::claim_turn_file(&path, None).unwrap();

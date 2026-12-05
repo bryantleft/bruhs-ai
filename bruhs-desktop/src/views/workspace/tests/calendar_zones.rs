@@ -178,7 +178,7 @@ fn holiday_on_its_date(cx: &mut gpui::VisualTestContext, zone: &str) {
 
 async fn in_zone(cx: &mut gpui::TestAppContext, zone: &str) {
     init(cx);
-    let files = tempfile::tempdir().expect("a temporary directory");
+    let files = bruhs_os::temp::tempdir().expect("a temporary directory");
     let path = files.path().join("state.json");
     let mut relaunch = cx.clone();
     let (workspace, cx) = launch(cx, &path);
@@ -347,7 +347,7 @@ fn saved_events(
 /// deleted after another restart.
 async fn local_events_in_zone(cx: &mut gpui::TestAppContext, zone: &str) {
     init(cx);
-    let files = tempfile::tempdir().expect("a temporary directory");
+    let files = bruhs_os::temp::tempdir().expect("a temporary directory");
     let path = files.path().join("state.json");
     let mut second_launch = cx.clone();
     let mut third_launch = cx.clone();

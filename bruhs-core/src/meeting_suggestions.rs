@@ -48,7 +48,7 @@ pub async fn suggest(
         if !usage_permits(info.provider).await {
             return Err(SuggestionError::UsageReserved);
         }
-        let workspace = tokio::task::spawn_blocking(tempfile::tempdir)
+        let workspace = tokio::task::spawn_blocking(bruhs_os::temp::tempdir)
             .await
             .map_err(|error| SuggestionError::Workspace(std::io::Error::other(error)))??;
         let prompt = prompt(&request)?;

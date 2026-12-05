@@ -40,7 +40,7 @@ fn hundred_bytes() -> String {
 }
 
 struct Fixture {
-    _dir: tempfile::TempDir,
+    _dir: bruhs_os::temp::TempDir,
     base: PathBuf,
     roots: Roots,
     store: SecretStore,
@@ -59,7 +59,7 @@ fn write(path: &Path, bytes: &[u8]) {
 /// runnable script, a long path, a 3 MiB attachment (so the backup has
 /// several chunks) and the desktop's state.
 fn fixture(same: bool) -> Fixture {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let base = std::fs::canonicalize(dir.path()).unwrap();
     let home = base.join("home");
     let core = home.join("core");

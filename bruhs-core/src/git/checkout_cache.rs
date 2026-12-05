@@ -62,7 +62,7 @@ impl Cache {
                     .flag
                     .parent()
                     .ok_or_else(|| io::Error::other("missing cache data directory"))?;
-                let mut pending = tempfile::NamedTempFile::new_in(parent)?;
+                let mut pending = bruhs_os::temp::NamedTempFile::new_in(parent)?;
                 pending.write_all(bruhs_models::Uuid::new_v4().to_string().as_bytes())?;
                 pending.as_file().sync_all()?;
                 pending.persist(&self.flag)?;
@@ -78,7 +78,7 @@ impl Cache {
                     .root
                     .parent()
                     .ok_or_else(|| io::Error::other("missing cache root parent directory"))?;
-                let retired = tempfile::Builder::new()
+                let retired = bruhs_os::temp::Builder::new()
                     .prefix("retired-checkouts-")
                     .tempdir_in(parent)?;
                 fs::rename(&self.root, retired.path().join("entries"))?;
@@ -448,7 +448,7 @@ async fn warm(cache: Cache, generation: String, repo: PathBuf) -> Option<()> {
             let _ = fs::remove_dir_all(child.path());
         }
     }
-    let stage = tempfile::Builder::new()
+    let stage = bruhs_os::temp::Builder::new()
         .prefix(".building-")
         .tempdir_in(&tree.bucket)
         .ok()?;
@@ -720,7 +720,7 @@ async fn use_cache(
     let Some(parent) = dest.parent() else {
         return Ok(false);
     };
-    let Ok(stage) = tempfile::Builder::new()
+    let Ok(stage) = bruhs_os::temp::Builder::new()
         .prefix(".bruhs-checkout-")
         .tempdir_in(parent)
     else {
@@ -755,7 +755,7 @@ mod tests {
     async fn mac_checkout_cache_matches_git_and_keeps_live_files_private() {
         const NAME: &str="git::checkout_cache::tests::mac_checkout_cache_matches_git_and_keeps_live_files_private";
         if std::env::var_os("BRUHS_CHECKOUT_CACHE_FIXTURE").is_none() {
-            let home = tempfile::tempdir().unwrap();
+            let home = bruhs_os::temp::tempdir().unwrap();
             let status = std::process::Command::new(std::env::current_exe().unwrap())
                 .args(["--exact", NAME, "--nocapture"])
                 .env("BRUHS_CHECKOUT_CACHE_FIXTURE", "1")
@@ -772,7 +772,7 @@ mod tests {
         assert!(cache.flag.starts_with(std::env::var_os("HOME").unwrap()));
         let repo = Repo::new();
         let project = repo.path();
-        let dests = tempfile::tempdir().unwrap();
+        let dests = bruhs_os::temp::tempdir().unwrap();
         fs::write(project.join("tracked.sh"), b"#!/bin/sh\n").unwrap();
         fs::set_permissions(
             project.join("tracked.sh"),
@@ -891,7 +891,7 @@ mod tests {
         );
         // A branch moving after the clone was prepared gets a stock checkout at
         // the new commit. Its hook still sees the final path exactly once.
-        let pending = tempfile::tempdir_in(dests.path()).unwrap();
+        let pending = bruhs_os::temp::tempdir_in(dests.path()).unwrap();
         let before = describe(&cache, project, "main").await.unwrap();
         prepare(project, &before, pending.path()).await.unwrap();
         fs::write(project.join("new"), "later").unwrap();

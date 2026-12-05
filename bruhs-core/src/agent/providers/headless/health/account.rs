@@ -460,7 +460,7 @@ impl Confirmation {
         use std::io::Write;
         let dir = self.path.parent().expect("auth directory");
         crate::agent_extensions::private_directory(dir)?;
-        let mut file = tempfile::NamedTempFile::new_in(dir)?;
+        let mut file = bruhs_os::temp::NamedTempFile::new_in(dir)?;
         file.write_all(self.binding.as_bytes())?;
         file.persist(&self.path)?;
         Ok(())
@@ -477,7 +477,7 @@ pub async fn run(id: &str, action: Action, events: mpsc::Sender<Event>) -> io::R
             "Enable this ACP provider before signing in.",
         ));
     }
-    let dir = tempfile::tempdir()?;
+    let dir = bruhs_os::temp::tempdir()?;
     let cwd = dir.path();
     let marker = Confirmation::new(&instance)?;
     let _lock = marker.lock()?;

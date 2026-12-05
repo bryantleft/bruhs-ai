@@ -1,8 +1,8 @@
 use super::*;
 use std::process::Command as Process;
 
-pub(super) fn repository() -> tempfile::TempDir {
-    let directory = tempfile::tempdir().unwrap();
+pub(super) fn repository() -> bruhs_os::temp::TempDir {
+    let directory = bruhs_os::temp::tempdir().unwrap();
     for arguments in [
         vec!["init", "-q", "--initial-branch=main"],
         vec!["config", "user.email", "fixture@example.invalid"],
@@ -48,7 +48,7 @@ fn request(repository: &Path, action: DeliveryAction) -> PrepareRequest {
 
 #[tokio::test]
 async fn an_unrepresentable_timeout_is_rejected_before_starting_any_process() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let service = DeliveryService::open(directory.path()).await.unwrap();
     let error = service
         .prepare(PrepareRequest {
@@ -65,7 +65,7 @@ async fn an_unrepresentable_timeout_is_rejected_before_starting_any_process() {
 
 #[tokio::test]
 async fn preparation_freezes_multiline_input_without_executing_it() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let repository = repository();
     let service = DeliveryService::open(directory.path()).await.unwrap();
     let body = "first line\n$(touch NEVER) `touch NEVER`\nlast line";
@@ -96,7 +96,7 @@ async fn preparation_freezes_multiline_input_without_executing_it() {
 
 #[tokio::test]
 async fn a_changed_checkout_prevents_the_reviewed_operation() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let repository = repository();
     let service = DeliveryService::open(directory.path()).await.unwrap();
     let prepared = service
@@ -129,7 +129,7 @@ async fn a_changed_checkout_prevents_the_reviewed_operation() {
 
 #[tokio::test]
 async fn scripts_are_frozen_and_do_not_run_during_discovery() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let repository = repository();
     std::fs::create_dir(repository.path().join(".bruhs")).unwrap();
     std::fs::write(
@@ -162,7 +162,7 @@ async fn scripts_are_frozen_and_do_not_run_during_discovery() {
 
 #[tokio::test]
 async fn selected_files_cannot_escape_the_repository_or_include_directories() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let repository = repository();
     let service = DeliveryService::open(directory.path()).await.unwrap();
     for file in ["../secret", "/etc/passwd", ".git/config", ".git"] {
@@ -188,7 +188,7 @@ async fn selected_files_cannot_escape_the_repository_or_include_directories() {
 
 #[tokio::test]
 async fn an_explicit_tracked_file_deletion_can_be_prepared_for_commit() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let repository = repository();
     let service = DeliveryService::open(directory.path()).await.unwrap();
     std::fs::remove_file(repository.path().join("sample.txt")).unwrap();
@@ -214,7 +214,7 @@ async fn an_explicit_tracked_file_deletion_can_be_prepared_for_commit() {
 
 #[tokio::test]
 async fn started_actions_are_never_replayed_after_reopening_the_store() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let repository = repository();
     let service = DeliveryService::open(directory.path()).await.unwrap();
     let prepared = service
@@ -294,7 +294,7 @@ fn own_comments_do_not_wake_watchers_and_new_failures_do() {
 
 #[tokio::test]
 async fn executing_a_reviewed_script_runs_once_and_saves_its_actual_result() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let repository = repository();
     std::fs::create_dir(repository.path().join(".bruhs")).unwrap();
     std::fs::write(

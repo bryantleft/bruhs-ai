@@ -335,7 +335,7 @@ mod tests {
     #[gpui::test]
     fn codex_setup_guides_installation_then_sign_in(cx: &mut TestAppContext) {
         cx.executor().allow_parking();
-        let dir = tempfile::tempdir().expect("fixture dir");
+        let dir = bruhs_os::temp::tempdir().expect("fixture dir");
         let program = dir.path().join("codex").to_string_lossy().into_owned();
         let (chat, visual) = super::super::behavior_tests::chat_window(cx);
         let terminal_request = std::rc::Rc::new(std::cell::Cell::new(None));
@@ -424,7 +424,7 @@ mod tests {
     #[gpui::test]
     fn restored_codex_chats_share_one_sign_in_check(cx: &mut TestAppContext) {
         cx.executor().allow_parking();
-        let dir = tempfile::tempdir().expect("fixture dir");
+        let dir = bruhs_os::temp::tempdir().expect("fixture dir");
         let program = fixture(dir.path());
         cx.update(|cx| {
             bruhs_ui::init(cx);
@@ -468,7 +468,7 @@ mod tests {
     fn missing_codex_banner_offers_switching_to_ready_provider(cx: &mut TestAppContext) {
         use bruhs_core::agent::health::{ProviderHealth, Status};
         cx.executor().allow_parking();
-        let dir = tempfile::tempdir().expect("fixture dir");
+        let dir = bruhs_os::temp::tempdir().expect("fixture dir");
         let missing = dir.path().join("codex").to_string_lossy().into_owned();
         let (chat, visual) = super::super::behavior_tests::chat_window(cx);
         let switched = std::rc::Rc::new(std::cell::RefCell::new(None::<String>));

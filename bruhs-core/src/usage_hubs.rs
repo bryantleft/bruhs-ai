@@ -114,7 +114,7 @@ fn read<T: for<'de> Deserialize<'de> + Default>(path: &Path) -> io::Result<T> {
     }
 }
 fn write<T: Serialize>(root: &Path, name: &str, value: &T) -> io::Result<()> {
-    let mut tmp = tempfile::NamedTempFile::new_in(root)?;
+    let mut tmp = bruhs_os::temp::NamedTempFile::new_in(root)?;
     serde_json::to_writer(&mut tmp, value)?;
     tmp.as_file().sync_all()?;
     tmp.persist(root.join(name))?;

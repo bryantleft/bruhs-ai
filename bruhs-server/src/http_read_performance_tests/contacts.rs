@@ -39,7 +39,7 @@ async fn measure_write(
     warmups: usize,
     samples: usize,
 ) -> WriteMeasurement {
-    let directory = tempfile::tempdir().expect("private contact write fixture");
+    let directory = bruhs_os::temp::tempdir().expect("private contact write fixture");
     let database = directory.path().join("meetings.sqlite3");
     let store: Arc<dyn MeetingStore> = match backend {
         "memory" => Arc::new(InMemoryMeetingStore::new()),

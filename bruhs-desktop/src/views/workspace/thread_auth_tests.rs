@@ -98,7 +98,7 @@ fn fresh_thread_actions_auth_process_counts(cx: &mut TestAppContext) {
     for action in ["palette", "dispatch"] {
         for model in ["claude-sonnet-4-6", "gpt-5.4"] {
             let (workspace, visual) = fixture(cx);
-            let directory = tempfile::tempdir().unwrap();
+            let directory = bruhs_os::temp::tempdir().unwrap();
             let completed = visual
                 .cx
                 .update(|cx| ChatView::install_auth_probe_for_test(cx, program(directory.path())));
@@ -156,7 +156,7 @@ fn fresh_thread_actions_auth_process_counts(cx: &mut TestAppContext) {
 #[gpui::test]
 fn provider_changes_keep_prefetched_account_state_and_still_check_fresh(cx: &mut TestAppContext) {
     let (workspace, visual) = fixture(cx);
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let completed = visual
         .cx
         .update(|cx| ChatView::install_auth_probe_for_test(cx, program(directory.path())));

@@ -142,7 +142,7 @@ fn process_lock(root: &Path) -> io::Result<HistoryLock> {
 }
 fn atomic<T: Serialize>(root: &Path, path: &Path, value: &T) -> io::Result<()> {
     private_directory(root)?;
-    let mut file = tempfile::NamedTempFile::new_in(root)?;
+    let mut file = bruhs_os::temp::NamedTempFile::new_in(root)?;
     {
         let mut bounded = BoundedWriter {
             inner: &mut file,

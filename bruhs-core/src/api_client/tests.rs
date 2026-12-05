@@ -8,7 +8,7 @@ use axum::{
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 struct Fixture {
-    directory: tempfile::TempDir,
+    directory: bruhs_os::temp::TempDir,
     host: ApiClientHost,
     url: String,
     hits: Arc<AtomicUsize>,
@@ -50,7 +50,7 @@ struct WebState {
     slow: Arc<tokio::sync::Notify>,
 }
 async fn fixture() -> Fixture {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let hits = Arc::new(AtomicUsize::new(0));
     let slow = Arc::new(tokio::sync::Notify::new());
     let state = WebState {
@@ -244,7 +244,7 @@ async fn api_client_proposals_are_immutable_project_and_turn_scoped_and_one_use(
         .proposal_result(f.project(), Uuid::new_v4(), "thread-a", proposal.id)
         .await
         .is_err());
-    let other = tempfile::tempdir().unwrap();
+    let other = bruhs_os::temp::tempdir().unwrap();
     assert!(f
         .host
         .proposal_result(
@@ -357,7 +357,7 @@ async fn api_client_collection_conflicts_and_malformed_files_preserve_external_c
 #[tokio::test]
 async fn api_client_collection_refuses_symlink_components_and_file_targets() {
     let f = fixture().await;
-    let external = tempfile::tempdir().unwrap();
+    let external = bruhs_os::temp::tempdir().unwrap();
     std::os::unix::fs::symlink(external.path(), f.directory.path().join(".bruhs")).unwrap();
     assert!(f.host.collection(f.project()).await.is_err());
     assert!(f

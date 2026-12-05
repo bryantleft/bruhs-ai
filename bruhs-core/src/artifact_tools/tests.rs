@@ -4,7 +4,7 @@ use crate::artifacts::PreviewState;
 
 #[tokio::test]
 async fn tool_publication_returns_a_display_fence_and_inspection_waits_for_real_feedback() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let store = ArtifactStore::at(directory.path().join("artifacts"));
     let project = directory.path().to_string_lossy().into_owned();
     std::fs::write(
@@ -59,7 +59,7 @@ async fn tool_publication_returns_a_display_fence_and_inspection_waits_for_real_
 
 #[tokio::test]
 async fn stdio_initializes_lists_tools_and_rejects_invalid_calls_without_stdout_noise() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let store = ArtifactStore::at(directory.path().join("artifacts"));
     let input = b"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\"}\n{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\"}\n{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"publish_artifact\",\"arguments\":{\"path\":\"missing.html\",\"project\":\"/\"}}}\n";
     let mut output = Vec::new();

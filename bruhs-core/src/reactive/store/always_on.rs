@@ -916,7 +916,7 @@ mod tests {
     /// run's JSON.
     #[test]
     fn the_last_run_change_reads_an_index() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = bruhs_os::temp::tempdir().unwrap();
         let (connection, _lock) = super::super::open(&dir.path().join("reactive.db")).unwrap();
         let plan: Vec<String> = connection
             .prepare(&format!("EXPLAIN QUERY PLAN {}", super::RUNS_AT))

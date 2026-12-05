@@ -30,7 +30,7 @@ pub(crate) async fn read() -> Option<AccountUsage> {
     }
     let program = crate::agent::opencode_executable().ok()?;
     let result = timeout(Duration::from_secs(15), async {
-        let dir = tempfile::tempdir().map_err(|_| error())?;
+        let dir = bruhs_os::temp::tempdir().map_err(|_| error())?;
         let mut version = command(&program, dir.path());
         let mut child = match version.arg("--version").spawn() {
             Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),

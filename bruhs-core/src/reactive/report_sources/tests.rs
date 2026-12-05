@@ -49,7 +49,7 @@ fn origin_links_do_not_keep_credentials_or_accept_unrelated_hosts() {
 
 #[tokio::test]
 async fn real_git_history_is_windowed_and_repository_text_is_inert() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let init = std::process::Command::new("git")
         .args(["init", "-q"])
         .current_dir(dir.path())
@@ -95,7 +95,7 @@ async fn real_git_history_is_windowed_and_repository_text_is_inert() {
 
 #[tokio::test]
 async fn missing_selected_repository_is_unavailable_not_zero_activity() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let coverage = collect(&fixture(dir.path())).await;
     assert!(
         matches!(&coverage[0],ReportCoverage::Unavailable {source,..} if source=="Local Git commits")

@@ -536,7 +536,7 @@ pub async fn download_package(
     tokio::fs::create_dir_all(directory)
         .await
         .map_err(|error| format!("The download folder could not be opened: {error}"))?;
-    let partial = tempfile::Builder::new()
+    let partial = bruhs_os::temp::Builder::new()
         .prefix(".bruhs-update-")
         .suffix(".part")
         .tempfile_in(directory)
@@ -781,7 +781,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_package_is_published_only_after_checksum_verification() {
-        let directory = tempfile::tempdir().unwrap();
+        let directory = bruhs_os::temp::tempdir().unwrap();
         let package = UpdatePackage::WindowsInstaller;
         let bytes = b"release artifact";
         let mut release = ReleaseUpdate {
@@ -897,7 +897,7 @@ mod tests {
     /// The swap really moves bundles and restores on failure.
     #[test]
     fn the_swap_script_moves_the_bundle() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = bruhs_os::temp::tempdir().unwrap();
         let app = dir.path().join("Bruhs.app");
         let stage = dir.path().join(".bruhs-update");
         let staged = stage.join("unpacked/Bruhs.app");
@@ -973,7 +973,7 @@ mod live {
         let version = std::env::var("BRUHS_TEST_VERSION").unwrap_or_else(|_| "0.1.0".into());
         let sha = std::env::var("BRUHS_TEST_ZIP_SHA").unwrap();
         // Stage beside a copy, so the build in dist/ stays as it is.
-        let dir = tempfile::tempdir().unwrap();
+        let dir = bruhs_os::temp::tempdir().unwrap();
         let current = dir.path().join("Bruhs.app");
         assert!(std::process::Command::new("ditto")
             .arg(&app)

@@ -7,7 +7,7 @@ struct Fixture {
     base: String,
     client: reqwest::Client,
     server: tokio::task::JoinHandle<()>,
-    directory: tempfile::TempDir,
+    directory: bruhs_os::temp::TempDir,
 }
 
 impl Drop for Fixture {
@@ -18,7 +18,7 @@ impl Drop for Fixture {
 
 impl Fixture {
     async fn new() -> Self {
-        let directory = tempfile::tempdir().unwrap();
+        let directory = bruhs_os::temp::tempdir().unwrap();
         let runtime = ReactiveRuntime::open(directory.path().join("automation.sqlite3"))
             .await
             .unwrap();
@@ -804,7 +804,7 @@ async fn webhook_history_keeps_recent_attempts_and_original_task_outcomes_across
             .await
             .unwrap();
     }
-    let db = tempfile::tempdir().unwrap();
+    let db = bruhs_os::temp::tempdir().unwrap();
     // A consistent copy of a live WAL database is also a fresh runtime with no in-memory history.
     let saved = db.path().join("reopened.sqlite3");
     let source =

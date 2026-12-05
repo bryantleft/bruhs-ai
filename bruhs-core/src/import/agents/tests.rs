@@ -22,8 +22,8 @@ fn canary() -> String {
 }
 
 /// A home in a temp folder, and the roots under it with no overrides.
-fn home() -> (tempfile::TempDir, AgentRoots) {
-    let dir = tempfile::tempdir().unwrap();
+fn home() -> (bruhs_os::temp::TempDir, AgentRoots) {
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let roots = AgentRoots::under(dir.path());
     (dir, roots)
 }

@@ -126,7 +126,7 @@ fn contains(run: &ReactiveRun, expected: &[&str]) -> Result<(), Error> {
 }
 
 async fn smoke(model: &str) -> Result<Value, Error> {
-    let directory = tempfile::tempdir()?;
+    let directory = bruhs_os::temp::tempdir()?;
     let workspace = directory.path().join("workspace");
     tokio::fs::create_dir(&workspace).await?;
     let db = directory.path().join("reactive.sqlite3");

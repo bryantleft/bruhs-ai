@@ -1,7 +1,7 @@
 [package]
 name = "bruhs-os"
 version = "0.1.0"
-description = "Per-user directories, PATH lookup and preferred languages for the native bruhs apps"
+description = "Per-user directories, PATH lookup, preferred languages and temporary files for the native bruhs apps"
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
@@ -16,6 +16,10 @@ workspace = true
 # functions of their inputs (`dirs::rules`), so they are tested for every OS
 # on any host. No wasm build: bruhs-web never links this crate.
 
+[dependencies]
+# Random temporary file and folder names.
+bruhs-random = { workspace = true }
+
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 
@@ -28,5 +32,3 @@ windows-sys = { version = "0.61", features = [
     "Win32_UI_Shell",
 ] }
 
-[dev-dependencies]
-tempfile = { workspace = true }

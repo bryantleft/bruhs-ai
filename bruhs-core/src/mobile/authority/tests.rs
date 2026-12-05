@@ -8,7 +8,7 @@ impl MobileClock for Clock {
     }
 }
 struct Fixture {
-    root: tempfile::TempDir,
+    root: bruhs_os::temp::TempDir,
     path: PathBuf,
     clock: Arc<Clock>,
     launch: MobileLaunch,
@@ -16,7 +16,7 @@ struct Fixture {
 }
 impl Fixture {
     async fn new() -> Self {
-        let root = tempfile::tempdir().unwrap();
+        let root = bruhs_os::temp::tempdir().unwrap();
         let path = root.path().join("private/devices.json");
         let clock = Arc::new(Clock(AtomicI64::new(1_000_000)));
         let launch = MobileLaunch::isolated();

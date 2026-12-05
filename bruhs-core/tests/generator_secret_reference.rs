@@ -26,7 +26,7 @@ fn reference() -> SecretReference {
 
 #[test]
 fn generator_resolves_rotated_keys_and_unsets_removed_sources() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     if let Some(root) = std::env::var_os("BRUHS_REFERENCE_FIXTURE") {
         tokio::runtime::Runtime::new()
             .unwrap()

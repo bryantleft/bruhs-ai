@@ -100,7 +100,8 @@ pub(super) fn save(path: &Path, catalog: &Catalog) -> MobileResult<()> {
     if bytes.len() > CATALOG_BYTES {
         return Err(MobileError::Storage);
     }
-    let mut file = tempfile::NamedTempFile::new_in(directory).map_err(|_| MobileError::Storage)?;
+    let mut file =
+        bruhs_os::temp::NamedTempFile::new_in(directory).map_err(|_| MobileError::Storage)?;
     file.write_all(&bytes)
         .and_then(|()| file.flush())
         .and_then(|()| file.as_file().sync_all())

@@ -598,7 +598,7 @@ mod tick_tests {
     use wiremock::{Mock, MockServer, ResponseTemplate};
 
     struct Fixture {
-        dir: tempfile::TempDir,
+        dir: bruhs_os::temp::TempDir,
         server: MockServer,
         engine: SyncEngine,
         cfg: OAuthConfig,
@@ -608,7 +608,7 @@ mod tick_tests {
     /// Engine with fresh in-memory tokens and a temp state directory; never
     /// touches the real keychain or `~/Library`.
     async fn fixture() -> Fixture {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = bruhs_os::temp::tempdir().unwrap();
         let tokens = TokenStore::in_memory();
         tokens
             .put(&TokenSet {
@@ -1146,7 +1146,7 @@ mod tick_tests {
 
     #[tokio::test]
     async fn without_tokens_a_tick_completes_quietly() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = bruhs_os::temp::tempdir().unwrap();
         let server = MockServer::start().await;
         let engine = SyncEngine::new(TokenStore::in_memory(), CalendarFiles::at(dir.path()));
         let mut rx = engine.subscribe();

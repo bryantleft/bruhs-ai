@@ -169,7 +169,7 @@ impl Catalog {
         let (path, configuration) = cache(instance)?;
         let directory = path.parent().expect("cache file has a parent");
         super::private_directory(directory)?;
-        let mut file = tempfile::NamedTempFile::new_in(directory)?;
+        let mut file = bruhs_os::temp::NamedTempFile::new_in(directory)?;
         serde_json::to_writer(
             &mut file,
             &Saved {

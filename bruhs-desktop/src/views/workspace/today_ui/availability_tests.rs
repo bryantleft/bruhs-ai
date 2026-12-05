@@ -107,7 +107,7 @@ fn native_availability_plan_apply_restore_undo_and_changed_hours_keep_the_meetin
     workspace.update_in(cx, |workspace, _, cx| {
         assert_eq!(workspace.calendar_events.len(), 1);
         assert_eq!(workspace.work_items[0].source, Some(source.clone()));
-        let directory = tempfile::tempdir().unwrap();
+        let directory = bruhs_os::temp::tempdir().unwrap();
         let path = directory.path().join("desktop-state.json");
         write_desktop_state_atomically(&path, &workspace.snapshot(cx), 1).unwrap();
         let mut restored = load_desktop_state_from_path(&path).unwrap().unwrap();

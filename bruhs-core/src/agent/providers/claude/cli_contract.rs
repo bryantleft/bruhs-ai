@@ -9,7 +9,7 @@ const SUCCESS: &str = r#"{"type":"result","subtype":"success","is_error":false,"
 
 #[tokio::test]
 async fn disposable_generation_does_not_persist_a_session() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     recording_fixture(directory.path(), SUCCESS);
     collect(query(options(directory.path(), "hi").persist_session(false)).unwrap()).await;
     assert!(arguments(directory.path()).contains(&"--no-session-persistence".to_string()));
@@ -69,7 +69,7 @@ fn arguments(directory: &Path) -> Vec<String> {
 #[tokio::test]
 async fn flag_like_prompts_are_passed_after_end_of_options() {
     for prompt in ["--help", "-", "--dangerously-skip-permissions"] {
-        let directory = tempfile::tempdir().unwrap();
+        let directory = bruhs_os::temp::tempdir().unwrap();
         recording_fixture(directory.path(), SUCCESS);
         collect(query(options(directory.path(), prompt)).unwrap()).await;
         let args = arguments(directory.path());
@@ -88,7 +88,7 @@ async fn flag_like_prompts_are_passed_after_end_of_options() {
 
 #[tokio::test]
 async fn allowed_tools_are_one_argument_so_the_variadic_flag_cannot_swallow_the_prompt() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     recording_fixture(directory.path(), SUCCESS);
     let opts = options(directory.path(), "hello")
         .tools(Tools::Allow(vec!["Read".into(), "Bash(git log:*)".into()]));
@@ -104,7 +104,7 @@ async fn allowed_tools_are_one_argument_so_the_variadic_flag_cannot_swallow_the_
 
 #[tokio::test]
 async fn flag_like_session_ids_are_rejected_before_spawning() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     recording_fixture(directory.path(), SUCCESS);
     let opts = options(directory.path(), "hi").resume("--dangerously-skip-permissions");
     let error = query(opts).expect_err("flag-like session id must be rejected");
@@ -121,7 +121,7 @@ async fn flag_like_session_ids_are_rejected_before_spawning() {
 #[tokio::test]
 async fn error_result_subtypes_end_an_interactive_turn_by_closing_stdin() {
     for subtype in ["error_max_turns", "error_during_execution"] {
-        let directory = tempfile::tempdir().unwrap();
+        let directory = bruhs_os::temp::tempdir().unwrap();
         // Streaming-input mode: the CLI keeps reading stdin after the result
         // and only exits once the SDK closes it.
         fixture(
@@ -161,7 +161,7 @@ fn process_failure(events: &[QueryEvent]) -> &super::super::process::ProcessFail
 
 #[tokio::test]
 async fn unsuccessful_exit_surfaces_exit_code_and_stderr_tail() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     fixture(
         directory.path(),
         "echo 'warming up' >&2\necho 'fatal: OAuth token expired' >&2\nexit 3",
@@ -178,7 +178,7 @@ async fn unsuccessful_exit_surfaces_exit_code_and_stderr_tail() {
 
 #[tokio::test]
 async fn a_stderr_flood_cannot_block_the_cli_and_only_its_tail_is_kept() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     // 1 MiB of stderr is far beyond a pipe buffer: an undrained pipe would
     // block the fixture before it ever prints its result.
     fixture(
@@ -207,7 +207,7 @@ async fn a_stderr_flood_cannot_block_the_cli_and_only_its_tail_is_kept() {
 
 #[tokio::test]
 async fn a_clean_exit_reports_no_failure() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     fixture(
         directory.path(),
         &format!("echo 'noise' >&2\nprintf '%s\\n' '{SUCCESS}'"),
@@ -219,7 +219,7 @@ async fn a_clean_exit_reports_no_failure() {
 
 #[tokio::test]
 async fn a_missing_cli_is_reported_as_not_found() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let error = query(options(directory.path(), "hi")).expect_err("no claude on PATH");
     assert!(matches!(error, super::Error::CliNotFound), "{error:?}");
 }
@@ -236,7 +236,7 @@ async fn typed_options_map_to_single_cli_arguments() {
         ),
     ];
     for (mode, expected) in cases {
-        let directory = tempfile::tempdir().unwrap();
+        let directory = bruhs_os::temp::tempdir().unwrap();
         recording_fixture(directory.path(), SUCCESS);
         let opts = options(directory.path(), "hi")
             .permission_mode(mode)
@@ -280,7 +280,7 @@ fn environment(directory: &Path) -> Vec<String> {
 
 #[tokio::test]
 async fn env_remove_drops_one_inherited_variable() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     env_fixture(directory.path());
     collect(query(options(directory.path(), "hi").env_remove("HOME")).unwrap()).await;
     assert_eq!(
@@ -291,7 +291,7 @@ async fn env_remove_drops_one_inherited_variable() {
 
 #[tokio::test]
 async fn without_inheritance_only_explicit_variables_reach_the_cli() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     env_fixture(directory.path());
     let opts = options(directory.path(), "hi")
         .inherit_env(false)

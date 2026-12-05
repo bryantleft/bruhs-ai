@@ -360,7 +360,7 @@ mod tests {
 
     #[test]
     fn reviewed_follow_resumes_counters_under_restart_and_ignores_partial_frames() {
-        let temp = tempfile::tempdir().unwrap();
+        let temp = bruhs_os::temp::tempdir().unwrap();
         let home = std::fs::canonicalize(temp.path()).unwrap();
         let store = home.join("workbench");
         let logs = home.join("cli/sessions");

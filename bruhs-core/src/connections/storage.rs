@@ -67,7 +67,7 @@ fn metadata(provider: ServiceProvider) -> Result<Option<Metadata>, Error> {
 
 fn persist(provider: ServiceProvider, metadata: &Metadata) -> Result<(), Error> {
     let directory = directory()?;
-    let mut file = tempfile::NamedTempFile::new_in(&directory).map_err(|_| Error::Storage)?;
+    let mut file = bruhs_os::temp::NamedTempFile::new_in(&directory).map_err(|_| Error::Storage)?;
     serde_json::to_writer(&mut file, metadata).map_err(|_| Error::Storage)?;
     file.flush()
         .and_then(|()| file.as_file().sync_all())

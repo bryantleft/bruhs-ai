@@ -16,7 +16,7 @@ fn centroid(label: &str, automatic: bool) -> CentroidsFile {
 
 #[tokio::test]
 async fn concurrent_and_reopened_manual_replays_do_not_create_orphan_profiles() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let path = directory.path().join("synthetic.sqlite");
     let app = AppState::builder()
         .meetings(Arc::new(SqliteMeetingStore::open(&path).await.unwrap()))

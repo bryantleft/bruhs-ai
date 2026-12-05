@@ -61,7 +61,7 @@ fn tunnel_args_keep_host_trust_and_literal_loopback_forwarding() {
 
 #[tokio::test]
 async fn restart_records_interruption_without_spawning_or_killing_a_saved_pid() {
-    let root = tempfile::tempdir().unwrap();
+    let root = bruhs_os::temp::tempdir().unwrap();
     let path = root.path().join("hosts.json");
     let profile = profile();
     let host = RemoteHost {
@@ -94,7 +94,7 @@ async fn restart_records_interruption_without_spawning_or_killing_a_saved_pid() 
 
 #[tokio::test]
 async fn failed_persistence_rolls_back_and_blocks_new_connections() {
-    let root = tempfile::tempdir().unwrap();
+    let root = bruhs_os::temp::tempdir().unwrap();
     let path = root.path().join("hosts.json");
     let manager = RemoteHostManager::open(path.clone()).await.unwrap();
     std::fs::remove_file(&path).unwrap();
@@ -118,7 +118,7 @@ async fn failed_persistence_rolls_back_and_blocks_new_connections() {
 #[cfg(unix)]
 #[tokio::test]
 async fn host_authority_unlocks_only_after_the_last_owner_even_with_an_inherited_descriptor() {
-    let root = tempfile::tempdir().unwrap();
+    let root = bruhs_os::temp::tempdir().unwrap();
     let path = root.path().join("hosts.json");
     let manager = RemoteHostManager::open(path.clone()).await.unwrap();
     let retained = manager.clone();
@@ -136,9 +136,9 @@ async fn host_authority_unlocks_only_after_the_last_owner_even_with_an_inherited
 }
 
 #[cfg(unix)]
-fn fixture() -> (tempfile::TempDir, PathBuf) {
+fn fixture() -> (bruhs_os::temp::TempDir, PathBuf) {
     use std::os::unix::fs::PermissionsExt as _;
-    let root = tempfile::tempdir().unwrap();
+    let root = bruhs_os::temp::tempdir().unwrap();
     let executable = root.path().join("ssh-fixture");
     std::fs::write(
         &executable,

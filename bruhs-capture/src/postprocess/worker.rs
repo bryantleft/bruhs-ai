@@ -84,8 +84,8 @@ mod tests {
     use super::*;
     use bruhs_models::MeetingEvent;
 
-    fn isolated_state() -> (tempfile::TempDir, CaptureState) {
-        let dir = tempfile::tempdir().unwrap();
+    fn isolated_state() -> (bruhs_os::temp::TempDir, CaptureState) {
+        let dir = bruhs_os::temp::tempdir().unwrap();
         let mut state = CaptureState::new(crate::paths::DataRoot::at(dir.path()));
         state.recovery =
             crate::recovery::RecoveryQueue::new(Some(dir.path().join("recovery.sqlite3")));

@@ -214,7 +214,7 @@ fn named_kiro_instances_authenticate_select_models_and_confirm_access() {
             .block_on(verify(Path::new(&root)));
         return;
     }
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let result = Command::new(std::env::current_exe().unwrap())
         .arg("--exact")
         .arg("named_kiro_instances_authenticate_select_models_and_confirm_access")

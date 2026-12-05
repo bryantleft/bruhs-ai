@@ -286,7 +286,7 @@ mod tests {
         if std::env::var_os(FIXTURE).is_none() {
             // Run a fixture CLI in a child process to avoid changing provider
             // settings for parallel tests or launching a real provider.
-            let root = tempfile::tempdir().unwrap();
+            let root = bruhs_os::temp::tempdir().unwrap();
             let cli = root.path().join("opencode");
             std::fs::write(&cli, r#"#!/bin/sh
 if [ "$1" = debug ]; then
@@ -317,7 +317,7 @@ fi
             return;
         }
 
-        let root = tempfile::tempdir_in(std::env::home_dir().unwrap()).unwrap();
+        let root = bruhs_os::temp::tempdir_in(std::env::home_dir().unwrap()).unwrap();
         let checkout = std::fs::canonicalize(root.path()).unwrap().join("checkout");
         std::fs::create_dir(&checkout).unwrap();
         assert!(std::process::Command::new("git")

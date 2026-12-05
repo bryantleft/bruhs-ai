@@ -347,7 +347,7 @@ mod tests {
     ) {
         launch::init(cx);
         let mut next = cx.clone();
-        let temp = tempfile::tempdir().unwrap();
+        let temp = bruhs_os::temp::tempdir().unwrap();
         let root = temp.path().join("editor");
         let sibling = temp.path().join("review");
         std::fs::create_dir(&root).unwrap();

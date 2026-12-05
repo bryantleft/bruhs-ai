@@ -1399,7 +1399,10 @@ mod tests {
 
     #[test]
     fn dangling_links_resolve_to_their_target() {
-        let (folder, outside) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let (folder, outside) = (
+            bruhs_os::temp::tempdir().unwrap(),
+            bruhs_os::temp::tempdir().unwrap(),
+        );
         let target = outside.path().join("later.txt");
         std::os::unix::fs::symlink(&target, folder.path().join("dangling")).unwrap();
         let real = std::fs::canonicalize(outside.path())
@@ -1420,7 +1423,7 @@ mod tests {
     /// absolute or a relative path, at any level of the tree.
     #[test]
     fn bruh_runs_are_kept_out_of_backups() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = bruhs_os::temp::tempdir().unwrap();
         // The tempdir path is not canonical on macOS (/var is a symlink),
         // and the roots are resolved like the paths the tools name.
         let base = std::fs::canonicalize(dir.path()).unwrap();

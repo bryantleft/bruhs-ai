@@ -308,7 +308,7 @@ async fn measure(
     samples: usize,
     rotate: bool,
 ) -> Value {
-    let directory = tempfile::tempdir().expect("private capture fixture");
+    let directory = bruhs_os::temp::tempdir().expect("private capture fixture");
     let token_path = directory.path().join("daemon-token");
     std::fs::write(&token_path, TOKEN).expect("synthetic private token");
     let daemon = Daemon::new(case).await;

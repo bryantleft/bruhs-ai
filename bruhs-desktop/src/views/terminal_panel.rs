@@ -952,7 +952,7 @@ mod tests {
         });
         let host = panel.clone();
         let (_, cx) = cx.add_window_view(|window, cx| bruhs_ui::Root::new(host, window, cx));
-        let directory = tempfile::tempdir().unwrap();
+        let directory = bruhs_os::temp::tempdir().unwrap();
         let missing = directory
             .path()
             .join("missing")
@@ -985,7 +985,7 @@ mod tests {
         });
         let host = panel.clone();
         let (_, cx) = cx.add_window_view(|window, cx| bruhs_ui::Root::new(host, window, cx));
-        let directory = tempfile::tempdir().unwrap();
+        let directory = bruhs_os::temp::tempdir().unwrap();
         let missing = directory
             .path()
             .join("missing")

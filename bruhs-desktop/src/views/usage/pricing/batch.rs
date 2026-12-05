@@ -378,7 +378,7 @@ mod tests {
 
     #[test]
     fn a_batch_keeps_mixed_rates_and_only_retries_the_failed_destination() {
-        let roots = std::array::from_fn::<_, 3, _>(|_| tempfile::tempdir().unwrap());
+        let roots = std::array::from_fn::<_, 3, _>(|_| bruhs_os::temp::tempdir().unwrap());
         for (index, original) in [price(2., 4., 0.5), price(3., 6., 1.), price(5., 8., 2.)]
             .into_iter()
             .enumerate()

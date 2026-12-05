@@ -894,7 +894,7 @@ impl Workspace {
             let result = match picker.await {
                 Ok(Ok(Some(path))) => cx
                     .background_spawn(async move {
-                        let mut file = tempfile::NamedTempFile::new_in(
+                        let mut file = bruhs_os::temp::NamedTempFile::new_in(
                             path.parent().unwrap_or(Path::new(".")),
                         )?;
                         file.write_all(t.json().as_bytes())?;

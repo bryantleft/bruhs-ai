@@ -14,7 +14,7 @@ pub(super) async fn run(
     warmups: usize,
     samples: usize,
 ) {
-    let directory = tempfile::tempdir().expect("private store read fixture");
+    let directory = bruhs_os::temp::tempdir().expect("private store read fixture");
     let store: Arc<dyn MeetingStore> = match backend {
         "sqlite" => Arc::new(
             SqliteMeetingStore::open(directory.path().join("meetings.sqlite3"))

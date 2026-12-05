@@ -57,7 +57,7 @@ impl Drop for Capture {
 struct Server {
     child: Child,
     url: String,
-    log: tempfile::NamedTempFile,
+    log: bruhs_os::temp::NamedTempFile,
 }
 
 impl Server {
@@ -80,7 +80,8 @@ impl Server {
         let binary = std::env::var_os("BRUHS_TEST_SERVER_BINARY")
             .unwrap_or_else(|| env!("CARGO_BIN_EXE_bruhs-server").into());
         let mut command = Command::new(binary);
-        let log = tempfile::NamedTempFile::new().expect("create private server diagnostic log");
+        let log =
+            bruhs_os::temp::NamedTempFile::new().expect("create private server diagnostic log");
         if let Some(directory) = provider_directory {
             command.env("PATH", directory);
         }
@@ -177,7 +178,7 @@ fn segment() -> TranscriptSegment {
 
 #[tokio::test]
 async fn foreign_browser_requests_cannot_read_or_mutate_the_local_workspace() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let database = directory.path().join("origin-boundary.sqlite3");
     let client = Client::builder()
         .no_proxy()
@@ -272,7 +273,7 @@ async fn foreign_browser_requests_cannot_read_or_mutate_the_local_workspace() {
 
 #[tokio::test]
 async fn failed_summary_regeneration_preserves_existing_observations() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let database = directory.path().join("summary.sqlite3");
     let store = SqliteMeetingStore::open(&database).await.unwrap();
     let meeting = Meeting::new("Summary recovery", 0.0);
@@ -304,7 +305,7 @@ async fn failed_summary_regeneration_preserves_existing_observations() {
 
 #[tokio::test]
 async fn saved_transcript_is_returned_after_restart_without_capture_daemon() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let database = directory.path().join("transcripts.sqlite3");
     let store = SqliteMeetingStore::open(&database).await.unwrap();
     let mut meeting = Meeting::new("Saved meeting", 1.0);
@@ -336,7 +337,7 @@ async fn saved_transcript_is_returned_after_restart_without_capture_daemon() {
 #[tokio::test]
 async fn captured_transcript_is_committed_before_http_success_and_survives_capture_and_server_restart(
 ) {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let database = directory.path().join("transcripts.sqlite3");
     let store = SqliteMeetingStore::open(&database).await.unwrap();
     let mut meeting = Meeting::new("Capture fixture", 1.0);
@@ -406,7 +407,7 @@ async fn captured_transcript_is_committed_before_http_success_and_survives_captu
 
 #[tokio::test]
 async fn unavailable_uncached_transcript_and_unknown_meeting_are_not_successful_empty_lists() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let database = directory.path().join("transcripts.sqlite3");
     let store = SqliteMeetingStore::open(&database).await.unwrap();
     let mut meeting = Meeting::new("Uncached fixture", 1.0);

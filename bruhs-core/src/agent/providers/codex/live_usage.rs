@@ -4,7 +4,7 @@ use futures_util::StreamExt;
 #[tokio::test]
 #[ignore = "uses the signed-in Codex CLI and spends tokens"]
 async fn live_usage() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let mut thread = None;
     for prompt in ["Reply with only: ok", "Reply with only: ok2"] {
         let mut options = QueryOptions::new(prompt)

@@ -915,7 +915,7 @@ mod tests {
     #[tokio::test]
     #[ignore = "requires installed OpenCode; creates an isolated local ACP session without a prompt or provider turn"]
     async fn installed_opencode_negotiates_modes_and_reload_without_a_model_turn() {
-        let directory = tempfile::tempdir().unwrap();
+        let directory = bruhs_os::temp::tempdir().unwrap();
         let sessions = std::sync::Arc::new(std::sync::Mutex::new(HashMap::new()));
         let registry = std::sync::Arc::new(crate::BackgroundTaskRegistry::new());
         let thread = bruhs_models::ids::ThreadId::new_v4();
@@ -1058,7 +1058,7 @@ mod tests {
     #[tokio::test]
     async fn registry_override_authenticates_only_when_challenged_and_retries_once() {
         use bruhs_models::agent_extensions::ExtensionConfig;
-        let directory = tempfile::tempdir().unwrap();
+        let directory = bruhs_os::temp::tempdir().unwrap();
         let script = directory.path().join("registry.py");
         std::fs::write(&script, r#"
 import json, sys
@@ -1161,7 +1161,7 @@ for line in sys.stdin:
 
     #[tokio::test]
     async fn modern_config_applies_model_then_confirms_access_before_the_prompt() {
-        let directory = tempfile::tempdir().unwrap();
+        let directory = bruhs_os::temp::tempdir().unwrap();
         let script = directory.path().join("config-agent.py");
         std::fs::write(&script,r#"import json,sys
 stage=0
@@ -1245,7 +1245,7 @@ for line in sys.stdin:
     #[cfg(unix)]
     #[tokio::test]
     async fn negotiates_real_rpc_streams_and_relays_owner_permission() {
-        let directory = tempfile::tempdir().unwrap();
+        let directory = bruhs_os::temp::tempdir().unwrap();
         let script = directory.path().join("agent.py");
         std::fs::write(&script,r#"import json,sys
 def send(message):

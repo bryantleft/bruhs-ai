@@ -130,7 +130,7 @@ fn configure_at(exe: &Path, bin: &Path, search: &[PathBuf], install: bool) -> io
     #[cfg(windows)]
     {
         use std::io::Write;
-        let mut file = tempfile::NamedTempFile::new_in(bin)?;
+        let mut file = bruhs_os::temp::NamedTempFile::new_in(bin)?;
         file.write_all(script(exe)?.as_bytes())?;
         file.persist_noclobber(&dest)?;
     }
@@ -165,7 +165,7 @@ mod tests {
     use super::*;
     #[test]
     fn installation_is_idempotent_and_preserves_an_existing_command() {
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = bruhs_os::temp::tempdir().unwrap();
         let exe = tmp.path().join("app");
         std::fs::write(&exe, b"fixture").unwrap();
         let exe = exe.canonicalize().unwrap();

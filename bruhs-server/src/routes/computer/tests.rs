@@ -38,7 +38,7 @@ struct Fixture {
     base: String,
     client: reqwest::Client,
     server: tokio::task::JoinHandle<()>,
-    _directory: tempfile::TempDir,
+    _directory: bruhs_os::temp::TempDir,
 }
 
 impl Drop for Fixture {
@@ -51,7 +51,7 @@ impl Fixture {
     /// The server with fake bruh browsers, and bruh `a`: a Full Claude
     /// bruh whose Computer is off.
     async fn new() -> Self {
-        let directory = tempfile::tempdir().unwrap();
+        let directory = bruhs_os::temp::tempdir().unwrap();
         let runtime = ReactiveRuntime::open(directory.path().join("automation.sqlite3"))
             .await
             .unwrap();

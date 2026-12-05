@@ -58,7 +58,7 @@ fn cleanup_uses_bounded_draft_and_retains_raw_speech_on_provider_failure() {
         });
         return;
     }
-    let root = tempfile::tempdir().unwrap();
+    let root = bruhs_os::temp::tempdir().unwrap();
     let cli = root.path().join("claude");
     std::fs::write(&cli, r#"#!/bin/sh
 printf '%s\n' "$@" > "$BRUHS_TEST_VOICE_CLEANUP_CHILD/args"

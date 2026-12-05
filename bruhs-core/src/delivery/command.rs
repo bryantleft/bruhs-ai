@@ -115,7 +115,8 @@ impl DeliveryService {
         repository: Option<&ForgeRepository>,
     ) -> DeliveryResult<std::fs::File> {
         use std::io::Seek;
-        let mut file = tempfile::tempfile().map_err(|e| DeliveryError::Storage(e.to_string()))?;
+        let mut file =
+            bruhs_os::temp::tempfile().map_err(|e| DeliveryError::Storage(e.to_string()))?;
         let output = file
             .try_clone()
             .map_err(|e| DeliveryError::Storage(e.to_string()))?;

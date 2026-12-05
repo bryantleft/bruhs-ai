@@ -235,13 +235,13 @@ mod tests {
     async fn setup(
         topic: &str,
     ) -> (
-        tempfile::TempDir,
+        bruhs_os::temp::TempDir,
         ReactiveRuntime,
         AppState,
         EventSource,
         Meeting,
     ) {
-        let directory = tempfile::tempdir().unwrap();
+        let directory = bruhs_os::temp::tempdir().unwrap();
         let runtime = ReactiveRuntime::open(directory.path().join("events.sqlite3"))
             .await
             .unwrap();
@@ -393,7 +393,7 @@ mod tests {
 
     #[tokio::test]
     async fn reconcile_recovers_missed_events_without_duplicate_or_audio_path() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = bruhs_os::temp::tempdir().unwrap();
         let runtime = ReactiveRuntime::open(dir.path().join("reactive.sqlite3"))
             .await
             .unwrap();

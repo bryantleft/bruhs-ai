@@ -35,12 +35,12 @@ pub struct ConnectedMail {
     pub runtime: MailRuntime,
     pub connections: Connections,
     pub mailbox: MailboxId,
-    pub folder: tempfile::TempDir,
+    pub folder: bruhs_os::temp::TempDir,
 }
 
 impl ConnectedMail {
     pub async fn gmail() -> Self {
-        let folder = tempfile::tempdir().expect("a test folder");
+        let folder = bruhs_os::temp::tempdir().expect("a test folder");
         let runtime = MailRuntime::open(folder.path().join("mail.sqlite3"))
             .await
             .expect("open the test mail cache");

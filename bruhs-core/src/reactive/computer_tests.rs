@@ -84,7 +84,7 @@ pub(super) async fn eventually<F: Future<Output = bool>>(mut check: impl FnMut()
     panic!("the condition never held");
 }
 
-fn home(dir: &tempfile::TempDir) -> std::path::PathBuf {
+fn home(dir: &bruhs_os::temp::TempDir) -> std::path::PathBuf {
     dir.path().canonicalize().unwrap()
 }
 
@@ -280,7 +280,7 @@ async fn a_live_bruhs_tree_stays() {
 
 #[tokio::test]
 async fn the_sweep_never_follows_a_symlink_or_touches_a_custom_folder() {
-    let outside = tempfile::tempdir().unwrap();
+    let outside = bruhs_os::temp::tempdir().unwrap();
     let outside = home(&outside);
     // A link inside `bruhs` to a marked folder elsewhere.
     let (dir, runtime) = runtime_with(&[]).await;
@@ -325,7 +325,7 @@ async fn the_sweep_never_follows_a_symlink_or_touches_a_custom_folder() {
     assert!(custom.join("notes").is_file());
     assert!(target.join("keep").is_file());
     // `<home>/bruhs` itself a link: the pass removes nothing.
-    let linked = tempfile::tempdir().unwrap();
+    let linked = bruhs_os::temp::tempdir().unwrap();
     let linked = home(&linked);
     let elsewhere = outside.join("elsewhere");
     tree(&elsewhere, "ghost", Some("ghost"));
@@ -336,7 +336,7 @@ async fn the_sweep_never_follows_a_symlink_or_touches_a_custom_folder() {
 
 #[tokio::test]
 async fn existing_work_folders_get_their_marker() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let home = home(&dir);
     let work = home.join("bruhs/a/work");
     std::fs::create_dir_all(&work).unwrap();
@@ -435,7 +435,7 @@ async fn the_sync_loop_ends_with_its_runtime() {
 
 #[test]
 fn a_hard_linked_marker_is_replaced_not_rewritten() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let home = home(&dir);
     let outside = home.join("outside");
     std::fs::write(&outside, "someone else's").unwrap();
@@ -455,7 +455,7 @@ fn a_hard_linked_marker_is_replaced_not_rewritten() {
 /// A Full Claude bruh `a` with Computer on, on an attached host, its
 /// browser open.
 async fn open_computer() -> (
-    tempfile::TempDir,
+    bruhs_os::temp::TempDir,
     ReactiveRuntime,
     Arc<LocalToolsHost>,
     FakePages,

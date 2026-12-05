@@ -1,7 +1,7 @@
 use super::*;
 
-fn fixture() -> (tempfile::TempDir, PathBuf, ArtifactStore) {
-    let directory = tempfile::tempdir().unwrap();
+fn fixture() -> (bruhs_os::temp::TempDir, PathBuf, ArtifactStore) {
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let project = directory.path().join("project");
     std::fs::create_dir(&project).unwrap();
     let store = ArtifactStore::at(directory.path().join("saved"));

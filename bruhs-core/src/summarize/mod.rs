@@ -65,7 +65,7 @@ pub async fn summarize_segments(
     // The CLI runs in a fresh, empty directory: with no tools and no project
     // files around, nothing the transcript says can make it read or touch
     // the user's files.
-    let workspace = tokio::task::spawn_blocking(tempfile::tempdir)
+    let workspace = tokio::task::spawn_blocking(bruhs_os::temp::tempdir)
         .await
         .map_err(|e| SummarizeError::Workspace(std::io::Error::other(e)))?
         .map_err(SummarizeError::Workspace)?;
@@ -80,7 +80,7 @@ pub async fn summarize_segments(
 }
 
 /// Delete the CLI's scratch directory off the async workers.
-fn remove_workspace(workspace: tempfile::TempDir) {
+fn remove_workspace(workspace: bruhs_os::temp::TempDir) {
     tokio::task::spawn_blocking(move || {
         if let Err(e) = workspace.close() {
             tracing::warn!("could not remove the summary working directory: {e}");

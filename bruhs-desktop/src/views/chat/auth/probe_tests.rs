@@ -160,7 +160,7 @@ fn close(
 #[gpui::test]
 fn original_restored_chat_auth_checks_spawn_one_fake_process_per_chat(cx: &mut TestAppContext) {
     for count in [1, 8, 32] {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = bruhs_os::temp::tempdir().unwrap();
         let completed = initialize(cx, fake_program(dir.path()), true);
         let (root, views, visual) = chats(cx, count);
         finish_probes(&completed, count, visual);
@@ -200,7 +200,7 @@ fn assert_authenticated(views: &[Entity<ChatView>], visual: &VisualTestContext) 
 #[gpui::test]
 fn restored_chats_share_one_initial_auth_process(cx: &mut TestAppContext) {
     for count in [1, 8, 32, 128] {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = bruhs_os::temp::tempdir().unwrap();
         let completed = initialize(cx, fake_program(dir.path()), false);
         let (root, views, visual) = chats(cx, count);
         finish_probes(&completed, 1, visual);
@@ -212,7 +212,7 @@ fn restored_chats_share_one_initial_auth_process(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn later_chats_check_again_instead_of_reusing_a_completed_auth_result(cx: &mut TestAppContext) {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let completed = initialize(cx, fake_program(dir.path()), false);
     for round in 1..=3 {
         let (root, views, visual) = chats(cx, 8);
@@ -225,7 +225,7 @@ fn later_chats_check_again_instead_of_reusing_a_completed_auth_result(cx: &mut T
 
 #[gpui::test]
 fn closing_the_first_chat_does_not_cancel_delivery_to_other_chats(cx: &mut TestAppContext) {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let program = fake_program_with(
         dir.path(),
         r#"{"loggedIn":true,"email":"fixture@example.invalid"}"#,
@@ -247,7 +247,7 @@ fn closing_the_first_chat_does_not_cancel_delivery_to_other_chats(cx: &mut TestA
 
 #[gpui::test]
 fn closing_all_chats_clears_the_flight_for_the_next_chat(cx: &mut TestAppContext) {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let completed = initialize(
         cx,
         fake_program_with(dir.path(), r#"{"loggedIn":false}"#, true),
@@ -274,8 +274,8 @@ fn fresh_manual_checks_win_over_a_late_initial_response(cx: &mut TestAppContext)
         r#"{"loggedIn":false}"#,
         r#"{"loggedIn":true,"email":"fresh@example.invalid"}"#,
     ] {
-        let initial = tempfile::tempdir().unwrap();
-        let fresh = tempfile::tempdir().unwrap();
+        let initial = bruhs_os::temp::tempdir().unwrap();
+        let fresh = bruhs_os::temp::tempdir().unwrap();
         let completed = initialize(
             cx,
             fake_program_with(
@@ -309,7 +309,7 @@ fn fresh_manual_checks_win_over_a_late_initial_response(cx: &mut TestAppContext)
 
 #[gpui::test]
 fn preparing_login_keeps_waiting_state_when_the_initial_check_finishes(cx: &mut TestAppContext) {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let completed = initialize(
         cx,
         fake_program_with(dir.path(), r#"{"loggedIn":true}"#, true),
@@ -335,7 +335,7 @@ fn preparing_login_keeps_waiting_state_when_the_initial_check_finishes(cx: &mut 
 
 #[gpui::test]
 fn failed_initial_checks_release_the_flight_so_later_chats_can_retry(cx: &mut TestAppContext) {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let missing = dir
         .path()
         .join("missing-claude")

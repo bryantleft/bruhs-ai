@@ -102,7 +102,7 @@ mod tests {
     /// worker can run again after.
     #[tokio::test]
     async fn a_halt_stops_the_worker_and_keeps_the_crew() {
-        let directory = tempfile::tempdir().unwrap();
+        let directory = bruhs_os::temp::tempdir().unwrap();
         let db = directory.path().join("reactive.sqlite3");
         let runtime = ReactiveRuntime::open(&db).await.unwrap();
         let work = directory.path().join("work");
@@ -179,7 +179,7 @@ mod tests {
     /// hasn't let go of the runtime yet, then runs it again.
     #[tokio::test]
     async fn a_resume_waits_for_the_stopped_worker() {
-        let directory = tempfile::tempdir().unwrap();
+        let directory = bruhs_os::temp::tempdir().unwrap();
         let runtime = ReactiveRuntime::open(&directory.path().join("reactive.sqlite3"))
             .await
             .unwrap();

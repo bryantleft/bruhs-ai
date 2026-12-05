@@ -34,8 +34,8 @@ const APP_TOKEN: &str = "ghp_restoredtoken1";
 
 /// Home A (one root) and home B (two roots), each with its own keychain.
 struct Homes {
-    _a: tempfile::TempDir,
-    _b: tempfile::TempDir,
+    _a: bruhs_os::temp::TempDir,
+    _b: bruhs_os::temp::TempDir,
     a: Roots,
     b: Roots,
     store_a: SecretStore,
@@ -45,8 +45,8 @@ struct Homes {
 }
 
 fn homes() -> Homes {
-    let a_dir = tempfile::tempdir().unwrap();
-    let b_dir = tempfile::tempdir().unwrap();
+    let a_dir = bruhs_os::temp::tempdir().unwrap();
+    let b_dir = bruhs_os::temp::tempdir().unwrap();
     let a_base = std::fs::canonicalize(a_dir.path()).unwrap();
     let b_base = std::fs::canonicalize(b_dir.path()).unwrap();
     let home_a = a_base.join("home-a");
@@ -584,7 +584,7 @@ async fn restored_bruhs_are_paused_with_new_sessions() {
     assert_eq!(preview.counts.bruhs, 1);
     let staged = staging_dir(&homes.b, RootKey::Core, &id).join("server/reactive.sqlite3");
     // Looked at in a copy, so the staging holds nothing a runtime adds.
-    let scratch = tempfile::tempdir().unwrap();
+    let scratch = bruhs_os::temp::tempdir().unwrap();
     let copy = scratch.path().join("reactive.sqlite3");
     std::fs::copy(&staged, &copy).unwrap();
     {
@@ -647,7 +647,7 @@ async fn restored_bruhs_are_paused_with_new_sessions() {
 /// database that fails its check is damaged.
 #[test]
 fn sqlite_rewrites_skip_virtual_tables() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let base = std::fs::canonicalize(dir.path()).unwrap();
     let rules = vec![PathRewrite {
         from: "/a/home".into(),
@@ -787,7 +787,7 @@ fn column(path: &Path, sql: &str) -> Vec<Option<String>> {
 /// row as it goes.)
 #[test]
 fn nested_rules_move_each_cell_once() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let path = std::fs::canonicalize(dir.path())
         .unwrap()
         .join("nested.sqlite3");
@@ -837,7 +837,7 @@ fn nested_rules_move_each_cell_once() {
 /// columns are rewritten as any other, and none is taken for the map.
 #[test]
 fn staged_names_never_meet_the_map() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let path = std::fs::canonicalize(dir.path())
         .unwrap()
         .join("names.sqlite3");
@@ -890,7 +890,7 @@ fn staged_names_never_meet_the_map() {
 /// B Task 9 I1: a large column is one pass, not one scan per value.
 #[test]
 fn a_large_table_rewrites_in_one_pass() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let path = std::fs::canonicalize(dir.path())
         .unwrap()
         .join("large.sqlite3");
@@ -935,7 +935,7 @@ fn a_large_table_rewrites_in_one_pass() {
 /// A cancelled job stops before the next table, and nothing is written.
 #[test]
 fn a_cancelled_rewrite_stops_between_tables() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let path = std::fs::canonicalize(dir.path())
         .unwrap()
         .join("cancel.sqlite3");

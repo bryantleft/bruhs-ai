@@ -24,13 +24,13 @@ const HOUR_MS: i64 = 60 * 60 * 1000;
 
 /// A temp folder whose `core/imports` is the host's root.
 struct Place {
-    dir: tempfile::TempDir,
+    dir: bruhs_os::temp::TempDir,
 }
 
 impl Place {
     fn new() -> Self {
         Self {
-            dir: tempfile::tempdir().unwrap(),
+            dir: bruhs_os::temp::tempdir().unwrap(),
         }
     }
 

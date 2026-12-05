@@ -175,7 +175,7 @@ async fn codex(
     // empty working directory until the provider has finished reading them.
     let _snapshots = match purpose {
         ReplyUse::Naming(images) if !images.is_empty() => {
-            let dir = tempfile::tempdir()?;
+            let dir = bruhs_os::temp::tempdir()?;
             for (index, image) in images.iter().enumerate() {
                 let extension = image
                     .mime

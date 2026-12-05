@@ -255,7 +255,7 @@ async fn renewing_outlook_profile_consent_keeps_mailbox_identity_and_saved_draft
     let start = manager.start(provider).await.unwrap();
     reqwest::get(callback(&start)).await.unwrap();
     let connection = manager.connection(provider).await.unwrap();
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let runtime = crate::mail::MailRuntime::open(directory.path().join("mail.sqlite3"))
         .await
         .unwrap();

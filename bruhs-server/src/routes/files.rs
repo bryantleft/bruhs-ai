@@ -92,7 +92,7 @@ mod tests {
 
     #[tokio::test]
     async fn project_icon_returns_a_png_or_an_empty_result() {
-        let folder = tempfile::tempdir_in(std::env::home_dir().unwrap()).unwrap();
+        let folder = bruhs_os::temp::tempdir_in(std::env::home_dir().unwrap()).unwrap();
         let request = || {
             Json(ProjectIconRequest {
                 path: folder.path().display().to_string(),
@@ -114,7 +114,7 @@ mod tests {
     /// directory, never in the server's working directory.
     #[tokio::test]
     async fn a_search_without_a_project_runs_in_the_home_directory() {
-        let root = tempfile::tempdir().unwrap();
+        let root = bruhs_os::temp::tempdir().unwrap();
         let home = root.path().join("home");
         std::fs::create_dir_all(home.join("notes")).unwrap();
         std::fs::write(home.join("notes/todo.md"), "x").unwrap();

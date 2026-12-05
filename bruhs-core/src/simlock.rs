@@ -317,7 +317,7 @@ mod tests {
 
     #[tokio::test]
     async fn simlock_pool_enforces_policy_capacity_conflicts_and_ttl() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = bruhs_os::temp::tempdir().unwrap();
         let path = dir.path().join("simlock.json");
         let pool = SimlockPool::open(path.clone()).await.unwrap();
 
@@ -439,7 +439,7 @@ mod tests {
             }
         });
 
-        let dir = tempfile::tempdir().unwrap();
+        let dir = bruhs_os::temp::tempdir().unwrap();
         let pool = SimlockPool::open(dir.path().join("simlock.json"))
             .await
             .unwrap();

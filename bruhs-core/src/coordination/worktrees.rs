@@ -363,7 +363,7 @@ mod tests {
     use crate::worktrees::STAGING_PREFIX;
 
     struct Fixture {
-        _dir: tempfile::TempDir,
+        _dir: bruhs_os::temp::TempDir,
         root: PathBuf,
         project: PathBuf,
         runtime: CoordinationRuntime,
@@ -435,7 +435,7 @@ mod tests {
     /// A project with one commit, and `tasks` built from its worktrees
     /// folder, opened in a runtime.
     async fn fixture(tasks: impl FnOnce(&Path, &Path) -> Vec<CoordinatedTask>) -> Fixture {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = bruhs_os::temp::tempdir().unwrap();
         let project = dir.path().join("project");
         let root = dir.path().join("worktrees");
         std::fs::create_dir_all(&project).unwrap();

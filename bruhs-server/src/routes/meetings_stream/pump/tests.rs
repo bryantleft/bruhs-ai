@@ -287,7 +287,7 @@ async fn transient_failure_retries_without_a_new_event_and_does_not_spin() {
 
 #[tokio::test]
 async fn restart_after_link_commit_before_ack_replays_without_duplicate_profiles() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let path = dir.path().join("private.sqlite3");
     let app = AppState::builder()
         .meetings(Arc::new(

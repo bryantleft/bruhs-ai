@@ -7,7 +7,7 @@ use axum::{
 
 #[tokio::test]
 async fn media_streams_ranges_and_head_without_buffering_the_whole_file() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     std::fs::write(directory.path().join("demo.mp4"), b"0123456789").unwrap();
     for (method, range, expected_status, expected_body) in [
         (
@@ -58,7 +58,7 @@ async fn media_streams_ranges_and_head_without_buffering_the_whole_file() {
 
 #[test]
 fn local_media_rejects_traversal_foreign_files_and_nonmedia() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let project = directory.path().join("project");
     std::fs::create_dir(&project).unwrap();
     std::fs::write(directory.path().join("outside.png"), b"outside").unwrap();
@@ -210,7 +210,7 @@ async fn media_shell_cannot_execute_an_interactive_html_fragment() {
 /// where it would pass the vault's owner check (ruling F26).
 #[tokio::test]
 async fn agent_written_svg_from_media_stays_sandboxed_behind_the_guard() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     std::fs::write(
         directory.path().join("chart.svg"),
         br#"<svg xmlns="http://www.w3.org/2000/svg"><script>fetch('/api/vault')</script></svg>"#,

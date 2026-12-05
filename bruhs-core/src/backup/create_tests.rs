@@ -30,7 +30,7 @@ const PASSWORD: &str = "correct horse 1";
 const GLOBAL_VALUE: &str = "v1-11111111111111111111111111111111";
 
 struct Fixture {
-    _dir: tempfile::TempDir,
+    _dir: bruhs_os::temp::TempDir,
     roots: Roots,
     store: SecretStore,
     runtime: ReactiveRuntime,
@@ -75,7 +75,7 @@ async fn hire(runtime: &ReactiveRuntime, id: &str, name: &str) {
 /// connection with their keychain items, meeting audio and a transcript,
 /// the bruh's browser profile and the desktop's state.
 async fn fixture() -> Fixture {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let base = std::fs::canonicalize(dir.path()).unwrap();
     let home = base.join("home");
     let core = home.join("core");
@@ -288,7 +288,7 @@ fn keychain_values(entries: &[Entry]) -> Vec<(String, String)> {
 
 /// A rows count read from a database entry.
 fn rows(bytes: &[u8], table: &str) -> i64 {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let path = dir.path().join("copy.sqlite3");
     std::fs::write(&path, bytes).unwrap();
     let copy = Connection::open_with_flags(&path, OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
@@ -626,7 +626,7 @@ async fn options_leave_out_what_the_owner_unticks() {
 
 #[test]
 fn destinations_are_checked() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let base = std::fs::canonicalize(dir.path()).unwrap();
     let core = base.join("core");
     let roots = Roots {

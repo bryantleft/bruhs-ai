@@ -90,8 +90,8 @@ fn commit(path: &Path, file: &str, contents: &str) {
 }
 
 struct Fixture {
-    repository: tempfile::TempDir,
-    directory: tempfile::TempDir,
+    repository: bruhs_os::temp::TempDir,
+    directory: bruhs_os::temp::TempDir,
     service: DeliveryService,
     pulls: Vec<GraphPull>,
 }
@@ -146,7 +146,7 @@ impl Fixture {
             node(1, "one", "main", &remote_one, &remote_root),
             node(2, "two", "one", &remote_two, &remote_one),
         ];
-        let directory = tempfile::tempdir().unwrap();
+        let directory = bruhs_os::temp::tempdir().unwrap();
         let files = directory.path();
         std::fs::write(files.join("repo"), "fixture/repo\n").unwrap();
         let graph = json!([pulls.iter().map(|pull| json!({"number":pull.number,"head":pull.head,"base":pull.base,

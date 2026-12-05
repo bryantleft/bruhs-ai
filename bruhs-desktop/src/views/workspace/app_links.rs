@@ -935,7 +935,7 @@ mod tests {
 
     #[gpui::test]
     async fn the_palette_adds_context_only_when_the_user_chooses_it(cx: &mut TestAppContext) {
-        let directory = tempfile::tempdir().unwrap();
+        let directory = bruhs_os::temp::tempdir().unwrap();
         for args in [
             &["init", "-q"][..],
             &["remote", "add", "origin", "git@github.com:Example/Docs.git"],

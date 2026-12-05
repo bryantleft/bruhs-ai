@@ -47,7 +47,7 @@ pub(super) fn save(root: &Path, project: &Path, id: &str, value: Option<bool>) -
     } else {
         return Ok(());
     }
-    let mut file = tempfile::NamedTempFile::new_in(root)?;
+    let mut file = bruhs_os::temp::NamedTempFile::new_in(root)?;
     serde_json::to_writer_pretty(&mut file, &settings)?;
     file.as_file().sync_all()?;
     file.persist(root.join("project-provider-settings.json"))?;
@@ -107,9 +107,9 @@ mod tests {
 
     #[test]
     fn overrides_are_independent_and_reset_to_the_current_environment() {
-        let store = tempfile::tempdir().unwrap();
-        let first = tempfile::tempdir().unwrap();
-        let other = tempfile::tempdir().unwrap();
+        let store = bruhs_os::temp::tempdir().unwrap();
+        let first = bruhs_os::temp::tempdir().unwrap();
+        let other = bruhs_os::temp::tempdir().unwrap();
         let (root, a, b) = (store.path(), first.path(), other.path());
         let provider = AgentProvider::Codex;
         ProviderAvailability::set_at(root, provider, false).unwrap();
@@ -148,7 +148,7 @@ mod tests {
 
     #[test]
     fn linked_checkout_inherits_registered_main_then_applies_its_own_switches() {
-        let temporary = tempfile::tempdir().unwrap();
+        let temporary = bruhs_os::temp::tempdir().unwrap();
         let dir = temporary.path().canonicalize().unwrap();
         let main = dir.join("repo");
         let linked = dir.join("feature");

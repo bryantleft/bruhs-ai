@@ -1038,7 +1038,7 @@ impl UpdateChecker {
         args: &[String],
         env: &[(&str, String)],
     ) -> Result<(), String> {
-        let log = tempfile::NamedTempFile::new()
+        let log = bruhs_os::temp::NamedTempFile::new()
             .map_err(|error| format!("The installer's log could not be created: {error}"))?;
         let open_error = |error: std::io::Error| format!("The installer's log failed: {error}");
         let stdout = log.as_file().try_clone().map_err(open_error)?;

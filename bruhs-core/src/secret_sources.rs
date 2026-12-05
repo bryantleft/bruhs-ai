@@ -124,7 +124,7 @@ fn persist(path: &Path, data: &SecretSources) -> io::Result<()> {
     let parent = path
         .parent()
         .ok_or_else(|| invalid("Invalid settings folder."))?;
-    let mut temp = tempfile::NamedTempFile::new_in(parent)?;
+    let mut temp = bruhs_os::temp::NamedTempFile::new_in(parent)?;
     serde_json::to_writer(&mut temp, data)?;
     temp.flush()?;
     temp.as_file().sync_all()?;
@@ -381,7 +381,7 @@ mod tests {
     }
     #[test]
     fn removal_replays_a_failed_generator_reset_before_reusing_the_source_id() {
-        let temp = tempfile::tempdir().unwrap();
+        let temp = bruhs_os::temp::tempdir().unwrap();
         let file = temp.path().join("sources.json");
         let save = || {
             Change::SaveSource(
@@ -456,7 +456,7 @@ mod tests {
 
     #[tokio::test]
     async fn owner_bindings_resolve_only_for_the_selected_runtime_and_remove_together() {
-        let temp = tempfile::tempdir().unwrap();
+        let temp = bruhs_os::temp::tempdir().unwrap();
         let file = temp.path().join("sources.json");
         let op = temp.path().join("op");
         let source = Source {

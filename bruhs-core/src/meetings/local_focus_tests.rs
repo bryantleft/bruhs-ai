@@ -62,7 +62,7 @@ async fn local_focus_memory_contract() {
 
 #[tokio::test]
 async fn local_focus_sqlite_contract_and_restart() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let path = directory.path().join("synthetic.sqlite3");
     let store = SqliteMeetingStore::open(&path).await.unwrap();
     exercise(&store).await;

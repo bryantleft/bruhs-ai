@@ -643,7 +643,8 @@ fn write_atomically(
     name: &str,
     value: &impl Serialize,
 ) -> Result<(), SecretError> {
-    let mut file = tempfile::NamedTempFile::new_in(directory).map_err(|_| SecretError::Catalog)?;
+    let mut file =
+        bruhs_os::temp::NamedTempFile::new_in(directory).map_err(|_| SecretError::Catalog)?;
     serde_json::to_writer(&mut file, value).map_err(|_| SecretError::Catalog)?;
     file.flush()
         .and_then(|()| file.as_file().sync_all())

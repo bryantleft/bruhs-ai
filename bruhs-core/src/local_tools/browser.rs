@@ -139,7 +139,7 @@ pub(super) fn launch_args(
 }
 
 enum Profile {
-    Temporary(tempfile::TempDir),
+    Temporary(bruhs_os::temp::TempDir),
     Kept(PathBuf),
 }
 
@@ -147,7 +147,7 @@ impl Profile {
     async fn open(kept: Option<&Path>) -> Result<Self, ToolError> {
         let Some(path) = kept else {
             return Ok(Self::Temporary(
-                tempfile::Builder::new()
+                bruhs_os::temp::Builder::new()
                     .prefix("bruhs-browser-")
                     .tempdir()?,
             ));

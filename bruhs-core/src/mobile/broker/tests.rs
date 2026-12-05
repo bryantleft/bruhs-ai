@@ -1,8 +1,8 @@
 use super::*;
 use bruhs_models::Uuid;
 use std::sync::atomic::{AtomicUsize, Ordering};
-async fn lease() -> (tempfile::TempDir, MobileLease) {
-    let root = tempfile::tempdir().unwrap();
+async fn lease() -> (bruhs_os::temp::TempDir, MobileLease) {
+    let root = bruhs_os::temp::tempdir().unwrap();
     let authority = MobileAuthority::open(
         root.path().join("private/devices.json"),
         MobileLaunch::isolated(),

@@ -236,7 +236,7 @@ async fn hostile_requests_never_reach_handlers_and_local_preflights_work() {
 
 #[tokio::test]
 async fn merged_workbench_services_preserve_the_local_origin_boundary() {
-    let root = tempfile::tempdir().unwrap();
+    let root = bruhs_os::temp::tempdir().unwrap();
     let delivery = bruhs_core::delivery::DeliveryService::open(root.path().join("delivery.json"))
         .await
         .unwrap();
@@ -410,7 +410,7 @@ fn owner_requests_are_the_native_client_the_own_page_or_a_configured_origin() {
 /// page. An uploaded SVG opened directly is sandboxed with no script.
 #[tokio::test]
 async fn files_and_api_responses_served_as_documents_are_inert() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let svg = directory.path().join("x.svg");
     std::fs::write(
         &svg,

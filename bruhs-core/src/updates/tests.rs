@@ -61,7 +61,7 @@ fn sh(dir: &Path, script: &str) -> String {
 /// checkout pulls (rebuild needed), then a branch build gets no pull.
 #[tokio::test]
 async fn the_app_check_follows_origin() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let dir = dir.path();
     sh(
         dir,
@@ -174,7 +174,7 @@ async fn wait(checker: &UpdateChecker, id: u64) -> ProviderRun {
 
 #[tokio::test]
 async fn an_outdated_cli_is_updated_and_verified() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let bin = dir.path().join("bin");
     std::fs::create_dir_all(&bin).unwrap();
     std::fs::write(bin.join("version"), "2.1.319").unwrap();
@@ -240,7 +240,7 @@ async fn an_outdated_cli_is_updated_and_verified() {
 
 #[tokio::test]
 async fn failed_and_unchanged_runs_say_why() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let bin = dir.path().join("bin");
     std::fs::create_dir_all(&bin).unwrap();
     std::fs::write(bin.join("version"), "2.1.319").unwrap();
@@ -266,7 +266,7 @@ async fn failed_and_unchanged_runs_say_why() {
 
 #[tokio::test]
 async fn up_to_date_and_manual_installs_do_not_run_anything() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let bin = dir.path().join("bin");
     std::fs::create_dir_all(&bin).unwrap();
     std::fs::write(bin.join("version"), "2.1.320").unwrap();
@@ -296,7 +296,7 @@ async fn up_to_date_and_manual_installs_do_not_run_anything() {
 /// Two bruhs processes (two checkers) never run one installer at once.
 #[tokio::test]
 async fn installer_runs_wait_for_each_other_across_checkers() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let bin = dir.path().join("bin");
     std::fs::create_dir_all(&bin).unwrap();
     std::fs::write(bin.join("version"), "2.1.319").unwrap();
@@ -334,7 +334,7 @@ async fn installer_runs_wait_for_each_other_across_checkers() {
 /// a run finds it current, not an hour later.
 #[tokio::test]
 async fn an_already_current_run_refreshes_the_cached_report() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let bin = dir.path().join("bin");
     std::fs::create_dir_all(&bin).unwrap();
     std::fs::write(bin.join("version"), "2.1.319").unwrap();
@@ -364,7 +364,7 @@ async fn an_already_current_run_refreshes_the_cached_report() {
 /// keep the run going once the installer itself has exited.
 #[tokio::test]
 async fn a_lingering_helper_does_not_hold_the_run() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let bin = dir.path().join("bin");
     std::fs::create_dir_all(&bin).unwrap();
     std::fs::write(bin.join("version"), "2.1.319").unwrap();

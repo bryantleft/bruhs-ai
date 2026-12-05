@@ -25,8 +25,8 @@ fn claude(output: u64) -> Value {
 }
 #[test]
 fn preview_is_metadata_only_and_commit_deduplicates_stream_updates_and_retries() {
-    let source = tempfile::tempdir().unwrap();
-    let store = tempfile::tempdir().unwrap();
+    let source = bruhs_os::temp::tempdir().unwrap();
+    let store = bruhs_os::temp::tempdir().unwrap();
     let path = source.path().join("projects/p/session.jsonl");
     write_rows(&path, &[claude(3), claude(7), claude(7)]);
     let preview = preview_at(
@@ -66,8 +66,8 @@ fn codex(input: u64, read: u64, output: u64) -> Value {
 }
 #[test]
 fn codex_cumulative_rows_count_only_new_usage_and_decreases_are_explicit() {
-    let source = tempfile::tempdir().unwrap();
-    let store = tempfile::tempdir().unwrap();
+    let source = bruhs_os::temp::tempdir().unwrap();
+    let store = bruhs_os::temp::tempdir().unwrap();
     let path = source
         .path()
         .join("sessions/2026/11/13/rollout-session.jsonl");
@@ -115,8 +115,8 @@ fn codex_cumulative_rows_count_only_new_usage_and_decreases_are_explicit() {
 
 #[test]
 fn overlapping_codex_logs_cannot_inflate_the_same_cumulative_identity() {
-    let source = tempfile::tempdir().unwrap();
-    let store = tempfile::tempdir().unwrap();
+    let source = bruhs_os::temp::tempdir().unwrap();
+    let store = bruhs_os::temp::tempdir().unwrap();
     let meta = json!({"type":"session_meta","payload":{"id":"session","cwd":"/project"}});
     let model = json!({"type":"turn_context","payload":{"model":"gpt-test"}});
     write_rows(
@@ -154,8 +154,8 @@ fn overlapping_codex_logs_cannot_inflate_the_same_cumulative_identity() {
 }
 #[test]
 fn malformed_logs_do_not_allocate_a_warning_for_each_row_and_forged_receipts_fail() {
-    let source = tempfile::tempdir().unwrap();
-    let store = tempfile::tempdir().unwrap();
+    let source = bruhs_os::temp::tempdir().unwrap();
+    let store = bruhs_os::temp::tempdir().unwrap();
     let path = source.path().join("projects/p/session.jsonl");
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     std::fs::write(&path, "not json\n".repeat(1000)).unwrap();
@@ -172,8 +172,8 @@ fn malformed_logs_do_not_allocate_a_warning_for_each_row_and_forged_receipts_fai
 
 #[test]
 fn byte_budget_never_silently_skips_the_remainder_of_a_file() {
-    let source = tempfile::tempdir().unwrap();
-    let store = tempfile::tempdir().unwrap();
+    let source = bruhs_os::temp::tempdir().unwrap();
+    let store = bruhs_os::temp::tempdir().unwrap();
     let path = source.path().join("projects/p/session.jsonl");
     write_rows(&path, &[claude(7), claude(12)]);
     let mut small = request(UsageHistorySource::Claude, source.path());
@@ -192,9 +192,9 @@ fn byte_budget_never_silently_skips_the_remainder_of_a_file() {
 #[cfg(unix)]
 #[test]
 fn symlinked_log_files_are_not_followed() {
-    let source = tempfile::tempdir().unwrap();
-    let store = tempfile::tempdir().unwrap();
-    let outside = tempfile::tempdir().unwrap();
+    let source = bruhs_os::temp::tempdir().unwrap();
+    let store = bruhs_os::temp::tempdir().unwrap();
+    let outside = bruhs_os::temp::tempdir().unwrap();
     let path = outside.path().join("session.jsonl");
     write_rows(&path, &[claude(7)]);
     let project = source.path().join("projects/p");
@@ -211,9 +211,9 @@ fn symlinked_log_files_are_not_followed() {
 #[cfg(unix)]
 #[test]
 fn escaping_log_root_and_special_files_cannot_be_opened() {
-    let source = tempfile::tempdir().unwrap();
-    let outside = tempfile::tempdir().unwrap();
-    let store = tempfile::tempdir().unwrap();
+    let source = bruhs_os::temp::tempdir().unwrap();
+    let outside = bruhs_os::temp::tempdir().unwrap();
+    let store = bruhs_os::temp::tempdir().unwrap();
     write_rows(&outside.path().join("session.jsonl"), &[claude(7)]);
     std::os::unix::fs::symlink(outside.path(), source.path().join("projects")).unwrap();
     let error = preview_at(
@@ -253,8 +253,8 @@ fn escaping_log_root_and_special_files_cannot_be_opened() {
 
 #[test]
 fn malformed_or_oversized_codex_context_excludes_the_file_instead_of_using_the_previous_model() {
-    let source = tempfile::tempdir().unwrap();
-    let store = tempfile::tempdir().unwrap();
+    let source = bruhs_os::temp::tempdir().unwrap();
+    let store = bruhs_os::temp::tempdir().unwrap();
     let path = source.path().join("sessions/session.jsonl");
     let first = [
         json!({"type":"session_meta","payload":{"id":"session","cwd":"/project"}}),
@@ -296,8 +296,8 @@ fn malformed_or_oversized_codex_context_excludes_the_file_instead_of_using_the_p
 
 #[test]
 fn later_pages_bind_to_the_first_inventory_and_replaced_previews_cannot_commit() {
-    let source = tempfile::tempdir().unwrap();
-    let store = tempfile::tempdir().unwrap();
+    let source = bruhs_os::temp::tempdir().unwrap();
+    let store = bruhs_os::temp::tempdir().unwrap();
     write_rows(&source.path().join("projects/b.jsonl"), &[claude(7)]);
     let mut other = claude(9);
     other["message"]["id"] = json!("second-message");
@@ -333,7 +333,7 @@ fn later_pages_bind_to_the_first_inventory_and_replaced_previews_cannot_commit()
 
 #[test]
 fn a_process_lock_prevents_a_second_companion_writer() {
-    let store = tempfile::tempdir().unwrap();
+    let store = bruhs_os::temp::tempdir().unwrap();
     let lock = process_lock(store.path()).unwrap();
     assert!(process_lock(store.path()).is_err());
     #[cfg(unix)]
@@ -348,8 +348,8 @@ fn a_process_lock_prevents_a_second_companion_writer() {
 #[cfg(unix)]
 #[test]
 fn a_directory_replaced_by_a_symlink_cannot_redirect_the_open_log_tree() {
-    let source = tempfile::tempdir().unwrap();
-    let outside = tempfile::tempdir().unwrap();
+    let source = bruhs_os::temp::tempdir().unwrap();
+    let outside = bruhs_os::temp::tempdir().unwrap();
     write_rows(
         &source.path().join("projects/p/session.jsonl"),
         &[claude(7)],
@@ -364,8 +364,8 @@ fn a_directory_replaced_by_a_symlink_cannot_redirect_the_open_log_tree() {
 
 #[test]
 fn committing_a_page_that_exceeds_the_cumulative_ledger_budget_preserves_both_inputs() {
-    let source = tempfile::tempdir().unwrap();
-    let store = tempfile::tempdir().unwrap();
+    let source = bruhs_os::temp::tempdir().unwrap();
+    let store = bruhs_os::temp::tempdir().unwrap();
     write_rows(&source.path().join("projects/source.jsonl"), &[claude(7)]);
     let mut preview = preview_at(
         store.path(),
@@ -432,7 +432,7 @@ fn committing_a_page_that_exceeds_the_cumulative_ledger_budget_preserves_both_in
 
 #[test]
 fn retained_metadata_is_bounded_before_publishing_a_new_ledger() {
-    let store = tempfile::tempdir().unwrap();
+    let store = bruhs_os::temp::tempdir().unwrap();
     let path = store.path().join(LEDGER);
     std::fs::write(&path, r#"{"records":{},"imported_at":null}"#).unwrap();
     struct Large<'a>(&'a str);

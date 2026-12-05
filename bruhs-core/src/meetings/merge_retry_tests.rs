@@ -141,7 +141,7 @@ async fn memory_observation_batches_fail_without_partial_changes() {
 
 #[tokio::test]
 async fn sqlite_observation_batches_fail_without_partial_changes() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let store = SqliteMeetingStore::open(directory.path().join("private.sqlite3"))
         .await
         .unwrap();

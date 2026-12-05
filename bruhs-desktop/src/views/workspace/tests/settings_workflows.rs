@@ -1329,7 +1329,7 @@ fn thread_details_popover_preserves_chat_layout_at_each_chat_width(cx: &mut gpui
 #[gpui::test]
 fn thread_details_measures_the_selected_checkout(cx: &mut gpui::TestAppContext) {
     let (workspace, cx, general, code) = thread_menu_workspace(cx);
-    let folder = tempfile::tempdir().unwrap();
+    let folder = bruhs_os::temp::tempdir().unwrap();
     std::fs::write(folder.path().join("fixture"), [1; 4096]).unwrap();
     cx.simulate_resize(gpui::size(px(820.), px(720.)));
     workspace.update_in(cx, |w, _, cx| {
@@ -1912,7 +1912,7 @@ async fn appearance_theme_halves_apply_independently_and_survive_restart(
     use bruhs_ui::ActiveTheme;
     use gpui::WindowAppearance;
     init(cx);
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let path = dir.path().join("state.json");
     let mut relaunch = cx.clone();
     let (workspace, cx) = launch(cx, &path);
@@ -1997,7 +1997,7 @@ async fn custom_theme_import_conflicts_export_and_restart(cx: &mut gpui::TestApp
     use serde_json::{json, Value};
 
     init(cx);
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let state = dir.path().join("state.json");
     let source = json!({"version": 1, "id":"aurora", "name":"Aurora", "appearance":"dark",
         "colors":{"canvas":"#123456","accent":"oklch(62% 0.2 280)","text":"#eee","terminalForeground":"#dae9fa","terminalBackground":"#112132","terminalCursor":"#ff7900","terminalSelection":"#267bc488"},
@@ -2092,7 +2092,7 @@ async fn custom_theme_import_conflicts_export_and_restart(cx: &mut gpui::TestApp
 fn custom_theme_editor_creates_edits_and_validates_colors(cx: &mut gpui::TestAppContext) {
     use super::launch::{init, launch};
     init(cx);
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let (workspace, cx) = launch(cx, &dir.path().join("state.json"));
     workspace.update_in(cx, |ws, w, cx| {
         ws.open_settings(&OpenSettings, w, cx);
@@ -2144,7 +2144,7 @@ async fn theme_editor_previews_filters_and_restores_the_saved_palette(
     use super::launch::{init, launch, quit, saved};
     use bruhs_ui::ActiveTheme;
     init(cx);
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let state = dir.path().join("theme-state.json");
     let mut relaunch = cx.clone();
     let (workspace, cx) = launch(cx, &state);
@@ -2271,7 +2271,7 @@ async fn vscode_theme_batch_pairs_files_keeps_valid_imports_and_restores_selecti
     use super::launch::{init, launch, quit, saved};
     use bruhs_ui::ActiveTheme;
     init(cx);
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let state = dir.path().join("state.json");
     let file = |name: &str, contents: &str| {
         let path = dir.path().join(name);
@@ -2364,7 +2364,7 @@ fn vscode_batch_installs_new_files_before_resolving_an_existing_theme(
     use super::launch::{init, launch};
     use serde_json::json;
     init(cx);
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let (workspace, cx) = launch(cx, &dir.path().join("state.json"));
     workspace.update_in(cx, |ws, w, cx| {
         ws.open_settings(&OpenSettings, w, cx);
@@ -2412,7 +2412,7 @@ mod community;
 async fn worktree_retention_commits_days_and_restores_scoped_rules(cx: &mut gpui::TestAppContext) {
     use super::launch::{init, launch, quit, saved};
     init(cx);
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let file = dir.path().join("state.json");
     let mut restart = cx.clone();
     let (ws, cx) = launch(cx, &file);
@@ -3068,7 +3068,7 @@ fn worktree_submodules_source_opens_advanced_project_and_resets_to_repo(
     use bruhs_models::logic::run_place::WorktreeSubmodules as Submodules;
     let (workspace, cx, _, _) = thread_menu_workspace(cx);
     cx.simulate_resize(gpui::size(px(1040.), px(820.)));
-    let repo = tempfile::tempdir().unwrap();
+    let repo = bruhs_os::temp::tempdir().unwrap();
     std::fs::write(
         repo.path().join("bruhs.json"),
         r#"{"worktreeSubmodules":"top-level"}"#,
@@ -3187,7 +3187,7 @@ fn worktree_submodule_defaults_preserve_existing_workspace_files(cx: &mut gpui::
     use bruhs_models::logic::run_place::WorktreeSubmodules;
 
     init(cx);
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let legacy = dir.path().join("existing.json");
     let mut upgrade = cx.clone();
     let (new, cx) = launch(cx, &dir.path().join("new.json"));
@@ -3212,7 +3212,7 @@ fn new_thread_workspace_uses_scoped_defaults_and_preserves_draft_selection(
 ) {
     use bruhs_models::logic::run_place::WorkspaceChoice::{Checkout, NewWorktree};
     let (workspace, cx, _, _) = thread_menu_workspace(cx);
-    let repo = tempfile::tempdir().unwrap();
+    let repo = bruhs_os::temp::tempdir().unwrap();
     std::fs::write(
         repo.path().join("bruhs.json"),
         r#"{"defaultThreadEnvMode":"worktree"}"#,
@@ -3310,7 +3310,7 @@ fn an_existing_environment_placement_survives_the_upgrade(cx: &mut gpui::TestApp
     use super::launch::{init, launch};
     use bruhs_models::logic::run_place::WorkspaceChoice;
     init(cx);
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let mut upgrade = cx.clone();
     let (fresh, cx) = launch(cx, &dir.path().join("fresh.json"));
     let mut state = fresh.update_in(cx, |ws, _, cx| {
@@ -3334,7 +3334,7 @@ fn default_model_automatic_prefers_a_ready_runtime_and_restores_an_explicit_mode
     use super::launch::{init, launch};
     use bruhs_core::agent::health::{ProviderHealth, Status};
     init(cx);
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let path = dir.path().join("workspace.json");
     let mut restart = cx.clone();
     let (fresh, cx) = launch(cx, &path);
@@ -3671,7 +3671,7 @@ fn settings_providers_card_offers_inline_install_and_sign_in_actions(
     use std::os::unix::fs::PermissionsExt;
 
     cx.executor().allow_parking();
-    let dir = tempfile::tempdir().expect("fixture dir");
+    let dir = bruhs_os::temp::tempdir().expect("fixture dir");
     let state = dir.path().join("signed-in");
     let script = dir.path().join("codex");
     std::fs::write(

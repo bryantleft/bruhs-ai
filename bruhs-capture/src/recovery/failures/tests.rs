@@ -12,7 +12,7 @@ async fn record(queue: Arc<RecoveryQueue>, start: f64) {
 
 #[tokio::test]
 async fn async_processing_and_blocking_stop_share_validation_and_attempt_fencing() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let path = dir.path().join("recovery.sqlite3");
     let queue = Arc::new(RecoveryQueue::new(Some(path.clone())));
     assert!(queue
@@ -42,7 +42,7 @@ async fn async_processing_and_blocking_stop_share_validation_and_attempt_fencing
 
 #[tokio::test]
 async fn failure_survives_reopen_and_stale_ack_cannot_erase_another_attempt() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let path = dir.path().join("recovery.sqlite3");
     let queue = Arc::new(RecoveryQueue::new(Some(path.clone())));
     record(queue.clone(), 10.0).await;
@@ -67,7 +67,7 @@ async fn failure_survives_reopen_and_stale_ack_cannot_erase_another_attempt() {
 
 #[tokio::test]
 async fn version_one_upgrade_preserves_completion_receipts() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let path = dir.path().join("recovery.sqlite3");
     // Use the production private file creator, then emulate the previous schema.
     let connection = schema::open(&path).unwrap();
@@ -82,7 +82,7 @@ async fn version_one_upgrade_preserves_completion_receipts() {
 
 #[tokio::test]
 async fn invalid_failure_ack_is_atomic_and_future_schema_is_retained() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let path = dir.path().join("recovery.sqlite3");
     let queue = Arc::new(RecoveryQueue::new(Some(path.clone())));
     record(queue.clone(), 10.0).await;

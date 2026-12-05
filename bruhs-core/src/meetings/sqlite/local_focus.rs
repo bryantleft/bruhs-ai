@@ -87,7 +87,7 @@ mod tests {
 
     #[tokio::test]
     async fn local_focus_schema_three_upgrade_and_quota_preserve_old_data() {
-        let directory = tempfile::tempdir().unwrap();
+        let directory = bruhs_os::temp::tempdir().unwrap();
         let path = directory.path().join("synthetic.sqlite3");
         let store = SqliteMeetingStore::open(&path).await.unwrap();
         let meeting = bruhs_models::Meeting::new("Retained meeting", 1.0);

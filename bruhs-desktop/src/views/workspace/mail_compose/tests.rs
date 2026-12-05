@@ -64,7 +64,7 @@ async fn native_compose_keeps_latest_device_text_off_route_after_server_failure(
 ) {
     let (workspace, cx) = setup(cx);
     cx.simulate_resize(size(px(640.0), px(480.0)));
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let store = workspace.read_with(cx, |_, cx| {
         cx.global::<DesktopState>()
             .runtime
@@ -182,7 +182,7 @@ async fn native_compose_keeps_latest_device_text_off_route_after_server_failure(
 async fn restored_pending_send_only_reads_status_and_never_posts_again(cx: &mut TestAppContext) {
     let (workspace, cx) = setup(cx);
     cx.simulate_resize(size(px(1280.0), px(800.0)));
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let requests = Arc::new(Mutex::new(Vec::<String>::new()));
     let (base,worker)=workspace.read_with(cx,|_,cx|{
         let listener=std::net::TcpListener::bind("127.0.0.1:0").unwrap();listener.set_nonblocking(true).unwrap();let base=format!("http://{}",listener.local_addr().unwrap());let seen=Arc::clone(&requests);
@@ -274,7 +274,7 @@ async fn graceful_shutdown_flushes_latest_text_and_selected_bytes_without_server
     cx: &mut TestAppContext,
 ) {
     let (workspace, cx) = setup(cx);
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let store = workspace.read_with(cx, |_, cx| {
         cx.global::<DesktopState>()
             .runtime
@@ -350,7 +350,7 @@ async fn pending_file_selection_blocks_review_and_survives_closing_a_clean_draft
     cx: &mut TestAppContext,
 ) {
     let (workspace, cx) = setup(cx);
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let store = workspace.read_with(cx, |_, cx| {
         cx.global::<DesktopState>()
             .runtime
@@ -573,8 +573,8 @@ async fn recovery_does_not_rebase_or_overwrite_an_external_edit() {
 async fn physical_ready_composer(
     workspace: &Entity<Workspace>,
     cx: &mut VisualTestContext,
-) -> (Entity<MailComposer>, tempfile::TempDir) {
-    let directory = tempfile::tempdir().unwrap();
+) -> (Entity<MailComposer>, bruhs_os::temp::TempDir) {
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let store = workspace.read_with(cx, |_, cx| {
         cx.global::<DesktopState>()
             .runtime

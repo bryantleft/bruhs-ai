@@ -362,7 +362,8 @@ mod tests {
     ) {
         cx.executor().allow_parking();
         let (ws, cx, _, _) = super::super::tests::thread_menu_workspace(cx);
-        let temp = tempfile::tempdir_in(project_picker_ui::project_picker_start_path()).unwrap();
+        let temp =
+            bruhs_os::temp::tempdir_in(project_picker_ui::project_picker_start_path()).unwrap();
         let mut paths = Vec::new();
         for (clone, remote) in [
             (

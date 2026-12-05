@@ -349,7 +349,7 @@ mod tests {
 
     #[test]
     fn startup_auth_rejects_repeated_restorations_before_writing_state() {
-        let directory = tempfile::Builder::new()
+        let directory = bruhs_os::temp::Builder::new()
             .prefix("bruhs-native-perf-")
             .tempdir()
             .unwrap();

@@ -18,7 +18,7 @@ fn centroids() -> CentroidsFile {
 
 #[tokio::test]
 async fn terminal_commit_failure_rolls_back_profiles_and_speaker_attachments() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let path = directory.path().join("synthetic.sqlite");
     let store = SqliteMeetingStore::open(&path).await.unwrap();
     let meeting = store
@@ -63,7 +63,7 @@ async fn terminal_commit_failure_rolls_back_profiles_and_speaker_attachments() {
 
 #[tokio::test]
 async fn separate_connections_select_and_attach_exactly_one_profile_on_replay() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let path = directory.path().join("synthetic.sqlite");
     let first = SqliteMeetingStore::open(&path).await.unwrap();
     let second = SqliteMeetingStore::open(&path).await.unwrap();
@@ -109,7 +109,7 @@ async fn separate_connections_select_and_attach_exactly_one_profile_on_replay() 
 #[tokio::test]
 async fn separate_connections_share_voice_matches_and_reserve_manual_numbers() {
     for automatic in [false, true] {
-        let directory = tempfile::tempdir().unwrap();
+        let directory = bruhs_os::temp::tempdir().unwrap();
         let path = directory.path().join("synthetic.sqlite");
         let first = SqliteMeetingStore::open(&path).await.unwrap();
         let second = SqliteMeetingStore::open(&path).await.unwrap();

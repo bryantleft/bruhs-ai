@@ -64,7 +64,7 @@ fn keys(config: &ExtensionConfig) -> BTreeSet<DeviceKey> {
 // Journal both newly staged and retired credentials before touching the keychain.
 // After a crash the committed configuration decides which keys are still live.
 fn journal(root: &Path, entries: &BTreeSet<DeviceKey>) -> io::Result<()> {
-    let mut temp = tempfile::NamedTempFile::new_in(root)?;
+    let mut temp = bruhs_os::temp::NamedTempFile::new_in(root)?;
     serde_json::to_writer(&mut temp, entries)?;
     temp.as_file().sync_all()?;
     temp.persist(root.join("acp-key-journal.json"))?;
@@ -254,7 +254,7 @@ mod tests {
 
     #[test]
     fn portable_config_cannot_copy_or_rename_a_saved_device_key() {
-        let root = tempfile::tempdir().unwrap();
+        let root = bruhs_os::temp::tempdir().unwrap();
         let mut original = instance();
         let key = AcpVariable::Device {
             revision: Uuid::new_v4(),
@@ -278,7 +278,7 @@ mod tests {
 
     #[test]
     fn removing_a_source_preserves_other_variables_and_drops_its_references() {
-        let root = tempfile::tempdir().unwrap();
+        let root = bruhs_os::temp::tempdir().unwrap();
         let mut agent = instance();
         let field = |id: &str| AcpVariable::OnePassword {
             source: id.into(),

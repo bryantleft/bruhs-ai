@@ -32,7 +32,7 @@ struct Manifest {
 pub async fn build(
     store: RichStore,
     request: ExportRequest,
-) -> Result<tempfile::NamedTempFile, RichError> {
+) -> Result<bruhs_os::temp::NamedTempFile, RichError> {
     let blocks = response_blocks(&request.markdown, false);
     let mut remote_urls = BTreeSet::new();
     // This visits images in tables/lists too without splitting containers.
@@ -73,8 +73,8 @@ fn write_bundle(
     request: ExportRequest,
     blocks: Vec<ResponseBlock>,
     remote: BTreeMap<String, String>,
-) -> Result<tempfile::NamedTempFile, RichError> {
-    let file = tempfile::NamedTempFile::new()?;
+) -> Result<bruhs_os::temp::NamedTempFile, RichError> {
+    let file = bruhs_os::temp::NamedTempFile::new()?;
     let mut archive = zip::ZipWriter::new(file.reopen()?);
     let options = zip::write::SimpleFileOptions::default()
         .compression_method(zip::CompressionMethod::Stored)
@@ -331,7 +331,7 @@ mod tests {
     use std::io::Read;
     #[tokio::test]
     async fn zip_bundles_local_files_and_works_after_project_deletion() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = bruhs_os::temp::tempdir().unwrap();
         let project = dir.path().join("project");
         std::fs::create_dir(&project).unwrap();
         std::fs::write(project.join("p.png"), b"image").unwrap();
@@ -371,7 +371,7 @@ mod snapshot_tests {
     use std::io::Read;
     #[tokio::test]
     async fn explicit_export_uses_latest_snapshot_without_waiting_for_a_state_put() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = bruhs_os::temp::tempdir().unwrap();
         let store = RichStore::at(dir.path());
         let key = widget_state_key("reply/0", "<button>Counter</button>\n");
         let old = WidgetState {
@@ -410,7 +410,7 @@ mod snapshot_tests {
     }
     #[tokio::test]
     async fn exports_never_embed_saved_values_without_explicit_opt_in() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = bruhs_os::temp::tempdir().unwrap();
         let key = widget_state_key("reply/0", "source");
         let state = WidgetState {
             custom: serde_json::json!({"private":"not opted in"}),

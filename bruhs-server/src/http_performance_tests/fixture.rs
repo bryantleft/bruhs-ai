@@ -23,12 +23,12 @@ pub(super) struct Fixture {
     base: String,
     server: Option<JoinHandle<()>>,
     shutdown: Option<tokio::sync::oneshot::Sender<()>>,
-    _directory: tempfile::TempDir,
+    _directory: bruhs_os::temp::TempDir,
 }
 
 impl Fixture {
     pub(super) async fn new(records: usize) -> Self {
-        let directory = tempfile::tempdir().expect("private HTTP fixture");
+        let directory = bruhs_os::temp::tempdir().expect("private HTTP fixture");
         let state = Arc::new(
             AppState::builder()
                 .secret_store(SecretStore::in_memory())

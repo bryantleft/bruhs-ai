@@ -4,14 +4,14 @@ use futures_util::StreamExt;
 use reqwest::Client;
 
 struct Fixture {
-    _root: tempfile::TempDir,
+    _root: bruhs_os::temp::TempDir,
     host: MobileHost,
     client: Client,
     url: String,
 }
 impl Fixture {
     async fn new() -> Self {
-        let root = tempfile::tempdir().unwrap();
+        let root = bruhs_os::temp::tempdir().unwrap();
         let authority = MobileAuthority::open(
             root.path().join("private/devices.json"),
             MobileLaunch::isolated(),

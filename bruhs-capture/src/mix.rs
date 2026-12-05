@@ -64,7 +64,7 @@ fn write_mixed(
         .filter(|parent| !parent.as_os_str().is_empty())
         .unwrap_or_else(|| Path::new("."));
     // Created 0600; an error before `persist` removes the partial file.
-    let mut temporary = tempfile::NamedTempFile::new_in(parent)?;
+    let mut temporary = bruhs_os::temp::NamedTempFile::new_in(parent)?;
     {
         let file = std::io::BufWriter::new(temporary.as_file_mut());
         let mut writer = WavWriter::new(file, spec)?;
@@ -209,7 +209,7 @@ impl Iterator for Resampled {
 mod tests {
     use super::*;
     use bruhs_models::num::ToFloatLossy;
-    use tempfile::TempDir;
+    use bruhs_os::temp::TempDir;
 
     // The whole-file implementation this streaming mixer replaced, kept as the
     // reference its output must match.

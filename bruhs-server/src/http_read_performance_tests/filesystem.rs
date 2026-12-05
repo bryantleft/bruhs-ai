@@ -13,7 +13,7 @@ pub(super) async fn run(
         .parent()
         .expect("workspace")
         .join("target");
-    let directory = tempfile::Builder::new()
+    let directory = bruhs_os::temp::Builder::new()
         .prefix("http-read-")
         .tempdir_in(target)
         .expect("private confined filesystem fixture");
@@ -238,7 +238,7 @@ async fn directory_and_path_validation_preserve_the_real_home_boundary() {
         .parent()
         .expect("workspace")
         .join("target");
-    let directory = tempfile::Builder::new()
+    let directory = bruhs_os::temp::Builder::new()
         .prefix("http-boundary-")
         .tempdir_in(target)
         .expect("private boundary fixture");

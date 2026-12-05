@@ -370,7 +370,7 @@ impl UpdateReceipt {
     fn save(&self, path: &Path) -> std::io::Result<()> {
         let parent = path.parent().expect("desktop state directory");
         std::fs::create_dir_all(parent)?;
-        let mut file = tempfile::NamedTempFile::new_in(parent)?;
+        let mut file = bruhs_os::temp::NamedTempFile::new_in(parent)?;
         serde_json::to_writer(&mut file, self)?;
         file.flush()?;
         file.persist(path)?;
@@ -381,7 +381,7 @@ impl UpdateReceipt {
         if !path.is_file() {
             return None;
         }
-        let claimed = tempfile::NamedTempFile::new_in(path.parent()?)
+        let claimed = bruhs_os::temp::NamedTempFile::new_in(path.parent()?)
             .ok()?
             .into_temp_path();
         std::fs::rename(path, &claimed).ok()?;
@@ -786,7 +786,7 @@ mod tests {
         assert!(receipt.warning);
         assert!(receipt.summary.contains("1 succeeded, 1 failed."));
         assert!(receipt.summary.contains("fixture: offline"));
-        let dir = tempfile::tempdir().unwrap();
+        let dir = bruhs_os::temp::tempdir().unwrap();
         let path = dir.path().join("receipt");
         receipt.save(&path).unwrap();
         let (message, warning) = UpdateReceipt::take(&path, "v0.2.0").unwrap();

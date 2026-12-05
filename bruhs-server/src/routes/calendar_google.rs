@@ -186,14 +186,14 @@ mod tests {
 
     #[tokio::test]
     async fn get_state_reports_disconnected_without_tokens() {
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = bruhs_os::temp::tempdir().unwrap();
         let json = get_state(State(hermetic_state(tmp.path()))).await;
         assert!(!json.0.is_connected());
     }
 
     #[tokio::test]
     async fn patching_an_unknown_calendar_is_not_found() {
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = bruhs_os::temp::tempdir().unwrap();
         let result = patch_calendar(
             State(hermetic_state(tmp.path())),
             axum::extract::Path("missing".to_string()),
@@ -205,7 +205,7 @@ mod tests {
 
     #[tokio::test]
     async fn corrupt_calendar_list_is_a_server_error_not_an_empty_list() {
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = bruhs_os::temp::tempdir().unwrap();
         std::fs::write(tmp.path().join("calendars.json"), b"oops").unwrap();
         let state = hermetic_state(tmp.path());
         assert!(matches!(

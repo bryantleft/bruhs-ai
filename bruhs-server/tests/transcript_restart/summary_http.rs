@@ -27,7 +27,7 @@ fn provider(directory: &Path, fail: bool) {
 
 #[tokio::test]
 async fn http_generation_commits_together_and_provider_failure_retains_exact_prior_state() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let database = directory.path().join("summary.db");
     let store = SqliteMeetingStore::open(&database).await.unwrap();
     let mut meeting = Meeting::new("HTTP summary", 0.0);

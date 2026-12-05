@@ -123,7 +123,7 @@ mod tests {
         let body = json_body(refused).await;
         assert!(body["error"].as_str().unwrap().contains("token"), "{body}");
 
-        let dir = tempfile::tempdir().unwrap();
+        let dir = bruhs_os::temp::tempdir().unwrap();
         let token_file = dir.path().join("daemon-token");
         std::fs::write(&token_file, TOKEN).unwrap();
         let ok = status(DaemonEndpoint::new(daemon, Some(token_file))).await;

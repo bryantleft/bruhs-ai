@@ -37,7 +37,8 @@ fn write(state: &Path, names: &Titles) -> io::Result<()> {
     if names.is_empty() {
         fs::remove_file(path)?;
     } else {
-        let mut file = tempfile::NamedTempFile::new_in(state.parent().unwrap_or(Path::new(".")))?;
+        let mut file =
+            bruhs_os::temp::NamedTempFile::new_in(state.parent().unwrap_or(Path::new(".")))?;
         serde_json::to_writer(&mut file, names)?;
         file.flush()?;
         file.as_file().sync_all()?;
@@ -153,7 +154,7 @@ mod tests {
 
     #[test]
     fn older_workspace_save_preserves_a_newer_pending_rename() {
-        let root = tempfile::tempdir().unwrap();
+        let root = bruhs_os::temp::tempdir().unwrap();
         let state = root.path().join("desktop.json");
         let checkout = root.path().join("repo").to_str().unwrap().to_owned();
         let snapshot = |title: Option<&str>| {

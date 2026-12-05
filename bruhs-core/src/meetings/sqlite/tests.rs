@@ -3,8 +3,8 @@ use crate::meetings::MeetingRecords;
 use crate::meetings::PeopleStore;
 use bruhs_models::{Meeting, ObservationKind, PersonObservation, PersonProfile, TranscriptSegment};
 
-async fn fixture() -> (tempfile::TempDir, SqliteMeetingStore) {
-    let directory = tempfile::tempdir().unwrap();
+async fn fixture() -> (bruhs_os::temp::TempDir, SqliteMeetingStore) {
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let store = SqliteMeetingStore::open(directory.path().join("meetings.sqlite3"))
         .await
         .unwrap();

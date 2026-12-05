@@ -1214,7 +1214,7 @@ impl CoordinationRuntime {
             let parent = path
                 .parent()
                 .ok_or_else(|| invalid("Task store needs a parent directory."))?;
-            let mut file = tempfile::NamedTempFile::new_in(parent).map_err(storage)?;
+            let mut file = bruhs_os::temp::NamedTempFile::new_in(parent).map_err(storage)?;
             file.write_all(&bytes).map_err(storage)?;
             file.as_file().sync_all().map_err(storage)?;
             file.persist(&path).map_err(storage)?;

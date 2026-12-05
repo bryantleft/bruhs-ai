@@ -74,7 +74,7 @@ pub async fn clean_in_project(
         if !usage_permits_in_project(info.provider, project).await {
             return Err(SuggestionError::UsageReserved);
         }
-        let workspace = tokio::task::spawn_blocking(tempfile::tempdir)
+        let workspace = tokio::task::spawn_blocking(bruhs_os::temp::tempdir)
             .await
             .map_err(std::io::Error::other)??;
         let result = isolated_reply(

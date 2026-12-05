@@ -143,7 +143,7 @@ fn account_discovery_sign_in_consent_terminal_and_logout() {
             .block_on(verify(Path::new(&root)));
         return;
     }
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let result = Command::new(std::env::current_exe().unwrap())
         .args([
             "--exact",

@@ -64,7 +64,6 @@ thiserror = { workspace = true }
 tokio = { workspace = true, features = ["macros", "process", "rt-multi-thread", "sync", "time"] }
 # The live view's socket; plain ws:// to the local server, so no TLS.
 tokio-tungstenite = "0.29"
-tempfile = { workspace = true }
 tracing = { workspace = true }
 tracing-subscriber = { workspace = true }
 # Wipes backup passwords once their request is sent.

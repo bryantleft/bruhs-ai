@@ -21,7 +21,7 @@ struct Fixture {
     base: String,
     client: reqwest::Client,
     server: tokio::task::JoinHandle<()>,
-    directory: tempfile::TempDir,
+    directory: bruhs_os::temp::TempDir,
 }
 
 impl Drop for Fixture {
@@ -49,7 +49,7 @@ fn canary(label: &str) -> String {
 
 impl Fixture {
     async fn new() -> Self {
-        let directory = tempfile::tempdir().unwrap();
+        let directory = bruhs_os::temp::tempdir().unwrap();
         let runtime = ReactiveRuntime::open(directory.path().join("automation.sqlite3"))
             .await
             .unwrap();

@@ -926,7 +926,7 @@ mod tests {
         use bruhs_models::agent_extensions::UsageModelPricing;
         use serde_json::json;
 
-        let root = tempfile::tempdir().unwrap();
+        let root = bruhs_os::temp::tempdir().unwrap();
         let workbench = root.path().join("workbench");
         let desktop = root.path().join("desktop.json");
         std::fs::write(&desktop, "{}").unwrap();
@@ -1044,7 +1044,7 @@ mod tests {
         reason = "test runtime stays alive until the server task is aborted"
     )]
     async fn paired_projects_only_return_saved_checkout_metadata() {
-        let root = tempfile::tempdir().unwrap();
+        let root = bruhs_os::temp::tempdir().unwrap();
         let checkout = root.path().join("source");
         let legacy = root.path().join("legacy");
         std::fs::create_dir(&checkout).unwrap();
@@ -1827,7 +1827,7 @@ mod tests {
     )]
     async fn paired_shortcut_grants_preserve_local_rules_and_enforce_access() {
         use bruhs_models::logic::keybindings::Keybinding;
-        let root = tempfile::tempdir().unwrap();
+        let root = bruhs_os::temp::tempdir().unwrap();
         let runtime = CoordinationRuntime::open(
             root.path().join("tasks.json"),
             Arc::new(bruhs_core::AppState::new()),
@@ -1958,7 +1958,7 @@ mod tests {
 
     #[tokio::test]
     async fn remote_task_api_requires_auth_and_has_no_personal_or_credential_routes() {
-        let root = tempfile::tempdir().unwrap();
+        let root = bruhs_os::temp::tempdir().unwrap();
         let runtime = CoordinationRuntime::open(
             root.path().join("tasks.json"),
             Arc::new(bruhs_core::AppState::new()),

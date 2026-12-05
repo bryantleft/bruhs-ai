@@ -751,8 +751,8 @@ mod git {
         assert!(status.success(), "git {args:?}");
     }
 
-    fn repo_with_unstaged_change() -> tempfile::TempDir {
-        let dir = tempfile::tempdir().expect("temp dir");
+    fn repo_with_unstaged_change() -> bruhs_os::temp::TempDir {
+        let dir = bruhs_os::temp::tempdir().expect("temp dir");
         git(dir.path(), &["init", "-q", "-b", "main"]);
         std::fs::write(dir.path().join("notes.txt"), "committed\n").unwrap();
         git(dir.path(), &["add", "."]);
@@ -958,7 +958,7 @@ mod claude_login {
 
     #[test]
     fn a_successful_poll_ends_the_wait_and_kills_the_login() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = bruhs_os::temp::tempdir().unwrap();
         let program = fake_claude(
             dir.path(),
             r#"{"loggedIn": true, "email": "dev@example.com"}"#,

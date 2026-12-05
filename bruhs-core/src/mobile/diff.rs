@@ -299,8 +299,8 @@ fn snapshot_metadata(
     shared: Option<&Path>,
     format: &str,
     head: Option<&str>,
-) -> MobileResult<tempfile::TempDir> {
-    let root = tempfile::tempdir().map_err(|_| unavailable())?;
+) -> MobileResult<bruhs_os::temp::TempDir> {
+    let root = bruhs_os::temp::tempdir().map_err(|_| unavailable())?;
     std::fs::create_dir_all(root.path().join("objects/info")).map_err(|_| unavailable())?;
     std::fs::create_dir(root.path().join("refs")).map_err(|_| unavailable())?;
     std::fs::create_dir(root.path().join("info")).map_err(|_| unavailable())?;

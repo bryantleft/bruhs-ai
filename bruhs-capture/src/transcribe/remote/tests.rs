@@ -227,7 +227,7 @@ async fn provider_failure_is_durable_and_keeps_original_audio_without_local_fall
 
 #[test]
 fn chunking_stays_within_upload_limit_and_preserves_source_time() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let path = dir.path().join("synthetic-long.wav");
     let first_frames = (MAX_UPLOAD_BYTES - WAV_HEADER_BYTES) / 2;
     wav(&path, first_frames + 16_000);

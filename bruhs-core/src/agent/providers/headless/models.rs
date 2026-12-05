@@ -217,7 +217,7 @@ async fn list_antigravity_acp(program: &OsStr, timeout: Duration) -> RuntimeMode
         models: Vec::new(),
         error: Some(error),
     };
-    let Ok(cwd) = tempfile::tempdir() else {
+    let Ok(cwd) = bruhs_os::temp::tempdir() else {
         return failed("Antigravity could not prepare a probe directory.".into());
     };
     let mut command = Command::new(program);
@@ -334,7 +334,7 @@ mod tests {
     use super::*;
     use std::os::unix::fs::PermissionsExt;
 
-    fn fixture(directory: &tempfile::TempDir, body: &str) -> std::path::PathBuf {
+    fn fixture(directory: &bruhs_os::temp::TempDir, body: &str) -> std::path::PathBuf {
         let path = directory.path().join("cursor-agent");
         std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).expect("write the fixture CLI");
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))
@@ -344,7 +344,7 @@ mod tests {
 
     #[tokio::test]
     async fn lists_models_from_a_successful_run() {
-        let directory = tempfile::tempdir().unwrap();
+        let directory = bruhs_os::temp::tempdir().unwrap();
         let program = fixture(
             &directory,
             r#"[ "$1" = "--list-models" ] || exit 9
@@ -362,7 +362,7 @@ printf 'Available models\n\nauto - Auto (current, default)\ngpt-5 - GPT-5\n\nTip
 
     #[tokio::test]
     async fn failures_report_the_cli_reason() {
-        let directory = tempfile::tempdir().unwrap();
+        let directory = bruhs_os::temp::tempdir().unwrap();
         let program = fixture(
             &directory,
             "echo \"error: unknown option '--list-models'\" >&2; exit 1",
@@ -381,7 +381,7 @@ printf 'Available models\n\nauto - Auto (current, default)\ngpt-5 - GPT-5\n\nTip
 
     #[tokio::test]
     async fn unrecognized_output_is_an_error_not_an_empty_list() {
-        let directory = tempfile::tempdir().unwrap();
+        let directory = bruhs_os::temp::tempdir().unwrap();
         let program = fixture(&directory, "echo 'Something new'");
         let listed = list_cursor(program.as_os_str(), LIST_TIMEOUT).await;
         assert!(listed.models.is_empty());
@@ -411,7 +411,7 @@ printf 'Available models\n\nauto - Auto (current, default)\ngpt-5 - GPT-5\n\nTip
     /// timeout kills the whole process group.
     #[tokio::test(start_paused = true)]
     async fn a_hung_listing_times_out_and_kills_what_it_started() {
-        let directory = tempfile::tempdir().unwrap();
+        let directory = bruhs_os::temp::tempdir().unwrap();
         let pid_file = directory.path().join("child.pid");
         let program = fixture(
             &directory,
@@ -484,7 +484,7 @@ printf 'Available models\n\nauto - Auto (current, default)\ngpt-5 - GPT-5\n\nTip
 
     #[tokio::test]
     async fn lists_antigravity_gemini_models_from_acp_session() {
-        let directory = tempfile::tempdir().unwrap();
+        let directory = bruhs_os::temp::tempdir().unwrap();
         let program = fixture(
             &directory,
             r#"[ "$1" = "acp" ] || exit 9

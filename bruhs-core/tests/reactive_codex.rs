@@ -18,7 +18,7 @@ fn codex_worker_requires_a_successful_completion_receipt() {
         return;
     }
     for mode in ["success", "failed_exit", "missing_receipt", "turn_failed"] {
-        let directory = tempfile::tempdir().unwrap();
+        let directory = bruhs_os::temp::tempdir().unwrap();
         let completion = if mode == "missing_receipt" {
             ""
         } else if mode == "turn_failed" {
@@ -67,7 +67,7 @@ fn codex_worker_requires_a_successful_completion_receipt() {
 }
 
 async fn receipt(mode: &str) {
-    let directory = tempfile::tempdir().expect("Create an isolated worker fixture");
+    let directory = bruhs_os::temp::tempdir().expect("Create an isolated worker fixture");
     let runtime = ReactiveRuntime::open(directory.path().join("reactive.sqlite3"))
         .await
         .expect("Open the fixture database");

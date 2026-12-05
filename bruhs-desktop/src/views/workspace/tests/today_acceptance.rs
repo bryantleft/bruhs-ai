@@ -119,7 +119,7 @@ async fn apply_a_plan(
 #[gpui::test]
 async fn an_applied_plan_and_its_undo_survive_a_restart(cx: &mut gpui::TestAppContext) {
     init(cx);
-    let files = tempfile::tempdir().expect("a temporary directory");
+    let files = bruhs_os::temp::tempdir().expect("a temporary directory");
     let path = files.path().join("state.json");
     let mut second_launch = cx.clone();
     let mut third_launch = cx.clone();
@@ -192,7 +192,7 @@ async fn an_applied_plan_and_its_undo_survive_a_restart(cx: &mut gpui::TestAppCo
 #[gpui::test]
 async fn a_replayed_apply_or_a_taken_block_id_adds_nothing(cx: &mut gpui::TestAppContext) {
     init(cx);
-    let files = tempfile::tempdir().expect("a temporary directory");
+    let files = bruhs_os::temp::tempdir().expect("a temporary directory");
     let path = files.path().join("state.json");
     let mut relaunch = cx.clone();
     let (workspace, cx) = launch(cx, &path);
@@ -314,7 +314,7 @@ async fn a_replayed_apply_or_a_taken_block_id_adds_nothing(cx: &mut gpui::TestAp
 #[gpui::test]
 async fn undo_refuses_a_changed_or_adopted_focus_block(cx: &mut gpui::TestAppContext) {
     init(cx);
-    let files = tempfile::tempdir().expect("a temporary directory");
+    let files = bruhs_os::temp::tempdir().expect("a temporary directory");
     let path = files.path().join("state.json");
     let (workspace, cx) = launch(cx, &path);
     apply_a_plan(

@@ -20,7 +20,7 @@ const CLIENT: &str = "draft-a";
 const REQUEST_ID: &str = "8c8ac9de-5937-49fd-bac9-849c84ef5e3a";
 
 struct Fixture {
-    _directory: tempfile::TempDir,
+    _directory: bruhs_os::temp::TempDir,
     runtime: MailRuntime,
     connections: Connections,
     mailbox: MailboxId,
@@ -30,7 +30,7 @@ struct Fixture {
 
 impl Fixture {
     async fn new() -> Self {
-        let directory = tempfile::tempdir().unwrap();
+        let directory = bruhs_os::temp::tempdir().unwrap();
         let runtime = MailRuntime::open(directory.path().join("mail.sqlite3"))
             .await
             .unwrap();
@@ -345,7 +345,7 @@ async fn wrong_host_capability_is_rejected_before_any_network_read_or_send() {
     // Dispatch owns its binding and frozen data. Release the exclusive broker
     // lease before acquiring the same connection through a different host.
     drop(session);
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let foreign = MailRuntime::open(directory.path().join("mail.sqlite3"))
         .await
         .unwrap();

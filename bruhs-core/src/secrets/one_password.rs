@@ -330,7 +330,7 @@ mod tests {
     }
 
     async fn read_with(body: &str, wait: Duration) -> Result<Zeroizing<String>, OnePasswordError> {
-        let folder = tempfile::tempdir().unwrap();
+        let folder = bruhs_os::temp::tempdir().unwrap();
         OnePassword::at(stand_in(folder.path(), body), wait)
             .read("op://P/I/password")
             .await
@@ -338,7 +338,7 @@ mod tests {
 
     #[tokio::test]
     async fn op_reads_a_reference_and_strips_one_newline() {
-        let folder = tempfile::tempdir().unwrap();
+        let folder = bruhs_os::temp::tempdir().unwrap();
         let names = folder.path().join("env-names");
         let body = format!(
             r#"/usr/bin/env | /usr/bin/cut -d= -f1 > '{names}'
@@ -411,7 +411,7 @@ printf 'op-canary\n'"#,
 
     #[tokio::test]
     async fn a_timed_out_read_kills_op_and_its_children() {
-        let folder = tempfile::tempdir().unwrap();
+        let folder = bruhs_os::temp::tempdir().unwrap();
         let started = folder.path().join("started");
         let finished = folder.path().join("finished");
         // A child of `op` that outlives it, as a helper would: the whole
@@ -436,7 +436,7 @@ printf 'op-canary\n'"#,
     fn a_missing_cli_is_reported_without_running_it() {
         assert!(!OnePassword::at("/nonexistent/op".into(), WAIT).installed());
         assert!(!OnePassword::default().installed());
-        let folder = tempfile::tempdir().unwrap();
+        let folder = bruhs_os::temp::tempdir().unwrap();
         let plain = folder.path().join("op");
         std::fs::write(&plain, "not a program").unwrap();
         assert!(!OnePassword::at(plain, WAIT).installed());

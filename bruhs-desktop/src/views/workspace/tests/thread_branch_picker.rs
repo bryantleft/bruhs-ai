@@ -2,7 +2,7 @@ use super::*;
 
 #[gpui::test]
 fn thread_details_branch_row_switches_the_active_checkout(cx: &mut gpui::TestAppContext) {
-    let fixture = tempfile::tempdir().unwrap();
+    let fixture = bruhs_os::temp::tempdir().unwrap();
     let git = |args: &[&str]| {
         let result = std::process::Command::new("git")
             .current_dir(fixture.path())

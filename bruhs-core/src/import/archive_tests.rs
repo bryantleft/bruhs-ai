@@ -92,12 +92,12 @@ fn read_all(
 /// A temp folder with `scratch/` made, and the export written under
 /// `in/`.
 struct Place {
-    root: tempfile::TempDir,
+    root: bruhs_os::temp::TempDir,
 }
 
 impl Place {
     fn new() -> Self {
-        let root = tempfile::tempdir().unwrap();
+        let root = bruhs_os::temp::tempdir().unwrap();
         std::fs::create_dir_all(root.path().join("scratch")).unwrap();
         std::fs::create_dir_all(root.path().join("in")).unwrap();
         Self { root }

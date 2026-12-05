@@ -72,7 +72,7 @@ async fn run(
     }
     // Decode before loading a model. Invalid or silent input does not download one.
     let samples = tokio::task::spawn_blocking(move || {
-        let mut wav = tempfile::NamedTempFile::new().map_err(|error| error.to_string())?;
+        let mut wav = bruhs_os::temp::NamedTempFile::new().map_err(|error| error.to_string())?;
         wav.write_all(&body).map_err(|error| error.to_string())?;
         crate::transcribe::decode::decode_wav_from_sample(wav.path(), 0)
             .map(|(samples, _)| samples)
@@ -170,7 +170,7 @@ mod tests {
 
     #[tokio::test]
     async fn silent_audio_returns_no_invented_text_and_creates_no_meeting() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = bruhs_os::temp::tempdir().unwrap();
         let state = crate::state::CaptureState::new(crate::paths::DataRoot::at(dir.path()));
         let bytes =
             bruhs_models::logic::wav::encode_wav_16bit_mono(&[0.0; 16_000], 16_000).unwrap();

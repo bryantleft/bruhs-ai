@@ -3,9 +3,15 @@
 use super::*;
 use crate::delivery::{tests::repository, ActionReceipt, Forge, PrepareRequest};
 
-async fn fixture(script: &str) -> (tempfile::TempDir, tempfile::TempDir, DeliveryService) {
+async fn fixture(
+    script: &str,
+) -> (
+    bruhs_os::temp::TempDir,
+    bruhs_os::temp::TempDir,
+    DeliveryService,
+) {
     let repository = tokio::task::spawn_blocking(repository).await.unwrap();
-    let state = tempfile::tempdir().unwrap();
+    let state = bruhs_os::temp::tempdir().unwrap();
     tokio::fs::create_dir(repository.path().join(".bruhs"))
         .await
         .unwrap();
@@ -483,7 +489,7 @@ async fn staged_new_files_have_the_same_payload_identity_as_unstaged_new_files()
 #[tokio::test]
 async fn actual_commit_tree_is_checked_before_push_and_remote_write_is_local_only() {
     let (repo, state, mut service) = fixture("test \"$(cat sample.txt)\" = after").await;
-    let bare = tempfile::tempdir().unwrap();
+    let bare = bruhs_os::temp::tempdir().unwrap();
     git(
         repo.path(),
         &["init", "--bare", bare.path().to_str().unwrap()],

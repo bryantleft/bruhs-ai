@@ -87,7 +87,7 @@ pub fn write_all(jsonl_path: &Path, segments: &[TranscriptSegment]) -> Result<()
         .parent()
         .filter(|parent| !parent.as_os_str().is_empty())
         .unwrap_or_else(|| Path::new("."));
-    let mut temporary = tempfile::NamedTempFile::new_in(parent)?;
+    let mut temporary = bruhs_os::temp::NamedTempFile::new_in(parent)?;
     let mut w = std::io::BufWriter::new(temporary.as_file_mut());
     for seg in segments {
         if !seg.confidence.is_finite()
@@ -145,7 +145,7 @@ mod tests {
 
     #[test]
     fn unknown_confidence_round_trips_through_the_capture_log_as_null() {
-        let file = tempfile::NamedTempFile::new().unwrap();
+        let file = bruhs_os::temp::NamedTempFile::new().unwrap();
         let mut segment = fixture("unknown");
         segment.confidence = TranscriptSegment::UNKNOWN_CONFIDENCE;
         append_segment(file.path(), &segment).unwrap();
@@ -167,7 +167,7 @@ mod tests {
 
     #[test]
     fn write_all_replaces_file() {
-        let tmp = tempfile::NamedTempFile::new().unwrap();
+        let tmp = bruhs_os::temp::NamedTempFile::new().unwrap();
         let path = tmp.path();
         append_segment(path, &fixture("a")).unwrap();
         append_segment(path, &fixture("b")).unwrap();
@@ -194,7 +194,7 @@ mod tests {
 
     #[test]
     fn synchronization_does_not_treat_a_damaged_line_as_a_smaller_transcript() {
-        let mut file = tempfile::NamedTempFile::new().unwrap();
+        let mut file = bruhs_os::temp::NamedTempFile::new().unwrap();
         append_segment(file.path(), &fixture("original")).unwrap();
         file.write_all(b"{incomplete\n").unwrap();
         let original = std::fs::read(file.path()).unwrap();
@@ -204,7 +204,7 @@ mod tests {
 
     #[test]
     fn failed_diarization_write_preserves_the_complete_original() {
-        let file = tempfile::NamedTempFile::new().unwrap();
+        let file = bruhs_os::temp::NamedTempFile::new().unwrap();
         append_segment(file.path(), &fixture("original")).unwrap();
         let original = std::fs::read(file.path()).unwrap();
         let mut invalid = fixture("bad");

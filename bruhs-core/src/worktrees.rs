@@ -190,7 +190,8 @@ async fn read_records(root: &Path) -> Result<BTreeMap<String, RemovedRecord>, St
 fn write_records(root: &Path, records: &BTreeMap<String, RemovedRecord>) -> Result<(), String> {
     use std::io::Write as _;
     let bytes = serde_json::to_vec_pretty(records).map_err(|error| error.to_string())?;
-    let mut file = tempfile::NamedTempFile::new_in(root).map_err(|error| error.to_string())?;
+    let mut file =
+        bruhs_os::temp::NamedTempFile::new_in(root).map_err(|error| error.to_string())?;
     file.write_all(&bytes)
         .and_then(|()| file.as_file().sync_all())
         .map_err(|error| error.to_string())?;

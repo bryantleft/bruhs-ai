@@ -431,7 +431,7 @@ fn pending_proposal_selection_preserves_owner_priority_through_history_mutations
 #[gpui::test]
 async fn workflow_performance_fixture_checks_all_tool_variants(cx: &mut TestAppContext) {
     let (workspace, cx) = fixture(cx);
-    let directory = tempfile::Builder::new()
+    let directory = bruhs_os::temp::Builder::new()
         .prefix("bruhs-workflow-fixture-")
         .tempdir()
         .unwrap();
@@ -500,7 +500,7 @@ async fn workflow_native_action_cost(cx: &mut TestAppContext) {
         .parent()
         .unwrap()
         .join("scripts/performance-mcp-native-workflows.py");
-    let directory = tempfile::Builder::new()
+    let directory = bruhs_os::temp::Builder::new()
         .prefix("bruhs-workflow-cost-")
         .tempdir()
         .unwrap();

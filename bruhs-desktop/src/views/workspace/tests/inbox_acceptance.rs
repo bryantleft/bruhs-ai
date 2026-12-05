@@ -86,7 +86,7 @@ fn input_handle<T: gpui::Focusable>(
 #[gpui::test]
 async fn a_reply_draft_survives_leaving_and_a_restart(cx: &mut gpui::TestAppContext) {
     init(cx);
-    let files = tempfile::tempdir().expect("a temporary directory");
+    let files = bruhs_os::temp::tempdir().expect("a temporary directory");
     let path = files.path().join("state.json");
     let mut second_launch = cx.clone();
     let mut third_launch = cx.clone();
@@ -173,7 +173,7 @@ async fn a_reply_draft_survives_a_failed_save_and_retry(cx: &mut gpui::TestAppCo
     use std::os::unix::fs::PermissionsExt;
 
     init(cx);
-    let files = tempfile::tempdir().expect("a temporary directory");
+    let files = bruhs_os::temp::tempdir().expect("a temporary directory");
     let folder = files.path().join("state");
     std::fs::create_dir(&folder).expect("the state folder");
     let path = folder.join("state.json");
@@ -268,7 +268,7 @@ async fn a_reply_draft_survives_a_failed_save_and_retry(cx: &mut gpui::TestAppCo
 async fn deleting_a_conversation_asks_first_and_stays_deleted(cx: &mut gpui::TestAppContext) {
     init(cx);
     cx.update(|cx| cx.bind_keys([gpui::KeyBinding::new("escape", CloseOverlays, None)]));
-    let files = tempfile::tempdir().expect("a temporary directory");
+    let files = bruhs_os::temp::tempdir().expect("a temporary directory");
     let path = files.path().join("state.json");
     let mut relaunch = cx.clone();
     let (workspace, cx) = launch(cx, &path);
@@ -345,7 +345,7 @@ async fn deleting_a_conversation_asks_first_and_stays_deleted(cx: &mut gpui::Tes
 async fn the_inbox_works_from_the_keyboard(cx: &mut gpui::TestAppContext) {
     init(cx);
     cx.update(|cx| cx.bind_keys([gpui::KeyBinding::new("escape", CloseOverlays, None)]));
-    let files = tempfile::tempdir().expect("a temporary directory");
+    let files = bruhs_os::temp::tempdir().expect("a temporary directory");
     let path = files.path().join("state.json");
     let (workspace, cx) = launch(cx, &path);
     show_inbox(&workspace, cx);
@@ -544,7 +544,7 @@ async fn the_inbox_works_from_the_keyboard(cx: &mut gpui::TestAppContext) {
 async fn closing_the_import_form_returns_focus_to_its_opener(cx: &mut gpui::TestAppContext) {
     init(cx);
     cx.update(|cx| cx.bind_keys([gpui::KeyBinding::new("escape", CloseOverlays, None)]));
-    let files = tempfile::tempdir().expect("a temporary directory");
+    let files = bruhs_os::temp::tempdir().expect("a temporary directory");
     let path = files.path().join("state.json");
     let (workspace, cx) = launch(cx, &path);
     show_inbox(&workspace, cx);
@@ -622,7 +622,7 @@ async fn opening_a_conversation_and_going_back_keep_the_keyboard_s_place(
     cx: &mut gpui::TestAppContext,
 ) {
     init(cx);
-    let files = tempfile::tempdir().expect("a temporary directory");
+    let files = bruhs_os::temp::tempdir().expect("a temporary directory");
     let path = files.path().join("state.json");
     let (workspace, cx) = launch(cx, &path);
     workspace.update(cx, |workspace, _| {
@@ -662,7 +662,7 @@ async fn opening_a_conversation_and_going_back_keep_the_keyboard_s_place(
 #[gpui::test]
 async fn empty_inbox_views_use_the_web_wording(cx: &mut gpui::TestAppContext) {
     init(cx);
-    let files = tempfile::tempdir().expect("a temporary directory");
+    let files = bruhs_os::temp::tempdir().expect("a temporary directory");
     let path = files.path().join("state.json");
     let (workspace, cx) = launch(cx, &path);
     show_inbox(&workspace, cx);
@@ -759,7 +759,7 @@ async fn empty_inbox_views_use_the_web_wording(cx: &mut gpui::TestAppContext) {
 #[gpui::test]
 async fn an_undecodable_state_file_reads_as_a_load_failure(cx: &mut gpui::TestAppContext) {
     init(cx);
-    let files = tempfile::tempdir().expect("a temporary directory");
+    let files = bruhs_os::temp::tempdir().expect("a temporary directory");
     let path = files.path().join("state.json");
     let original = b"{ \"inbox_conversations\": [ not json".to_vec();
     std::fs::write(&path, &original).expect("an undecodable state file");

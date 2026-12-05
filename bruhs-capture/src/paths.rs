@@ -230,7 +230,7 @@ pub fn write_private_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
         .filter(|parent| !parent.as_os_str().is_empty())
         .unwrap_or_else(|| Path::new("."));
     // NamedTempFile is created 0600 on unix and keeps that mode on rename.
-    let mut temporary = tempfile::NamedTempFile::new_in(parent)?;
+    let mut temporary = bruhs_os::temp::NamedTempFile::new_in(parent)?;
     temporary.write_all(bytes)?;
     temporary.as_file().sync_all()?;
     temporary.persist(path).map_err(|error| error.error)?;
@@ -294,7 +294,7 @@ mod tests {
 
     #[test]
     fn every_public_capture_path_rejects_traversal_before_filesystem_access() {
-        let root = tempfile::tempdir().unwrap();
+        let root = bruhs_os::temp::tempdir().unwrap();
         let data = DataRoot::at(root.path().join("data"));
         let outside = root.path().join("must-not-be-created");
         let absolute = outside.to_str().unwrap();
@@ -322,7 +322,7 @@ mod tests {
     /// tests (and `GET /ocr`, `GET /centroids`) littered the real audio dir.
     #[test]
     fn path_builders_are_pure() {
-        let root = tempfile::tempdir().unwrap();
+        let root = bruhs_os::temp::tempdir().unwrap();
         let data = DataRoot::at(root.path().join("data"));
         let id = "synthetic-meeting";
         let paths = [
@@ -390,7 +390,7 @@ mod tests {
     #[test]
     fn writers_create_private_directories_and_files() {
         use std::os::unix::fs::PermissionsExt;
-        let root = tempfile::tempdir().unwrap();
+        let root = bruhs_os::temp::tempdir().unwrap();
         let data = DataRoot::at(root.path());
         // An audio directory left world-readable by an earlier build is tightened.
         std::fs::create_dir(data.audio_dir()).unwrap();

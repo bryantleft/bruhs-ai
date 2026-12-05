@@ -241,7 +241,7 @@ mod tests {
 
     #[tokio::test]
     async fn relay_simlock_and_wsl_http_routes_work_end_to_end() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = bruhs_os::temp::tempdir().unwrap();
         let (base, server) = start_server(dir.path()).await;
         let client = reqwest::Client::builder().no_proxy().build().unwrap();
 

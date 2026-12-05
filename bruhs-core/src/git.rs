@@ -1605,7 +1605,8 @@ fn add_reported_nothing(stderr: &str) -> bool {
 /// [`ensure_bruhs_worktree`] first. This function itself accepts any
 /// repository so a test can use a temp dir.
 pub async fn snapshot_worktree(dir: &Path) -> Result<String, GitError> {
-    let index_dir = tempfile::tempdir().map_err(|error| GitError::Failed(error.to_string()))?;
+    let index_dir =
+        bruhs_os::temp::tempdir().map_err(|error| GitError::Failed(error.to_string()))?;
     let index_file = index_dir.path().join("index").into_os_string();
     let add = GitCommand::new(dir, &["add", "-A"])
         .env("GIT_INDEX_FILE", index_file.clone())
@@ -1698,7 +1699,7 @@ mod tests {
         source.git(&["update-ref", "refs/pull/42/head", "HEAD"]);
         let local = Repo::new();
         local.write("README.md", "local change\n");
-        let output = tempfile::tempdir().unwrap();
+        let output = bruhs_os::temp::tempdir().unwrap();
         let checkout = output.path().join("review");
         checkout_pull_head(
             local.path(),
@@ -1750,13 +1751,13 @@ mod tests {
     /// A throwaway repository with one commit on `main`. Git runs with an
     /// isolated config so the user's settings and hooks never apply.
     pub(super) struct Repo {
-        dir: tempfile::TempDir,
+        dir: bruhs_os::temp::TempDir,
     }
 
     impl Repo {
         pub(super) fn new() -> Self {
             let repo = Self {
-                dir: tempfile::tempdir().unwrap(),
+                dir: bruhs_os::temp::tempdir().unwrap(),
             };
             repo.git(&["init", "-q", "-b", "main"]);
             repo.write("README.md", "hello\n");
@@ -1898,7 +1899,7 @@ mod tests {
         remote.write("upstream.txt", "remote only");
         remote.git(&["add", "upstream.txt"]);
         remote.git(&["commit", "-qm", "upstream"]);
-        let output = tempfile::tempdir().unwrap();
+        let output = bruhs_os::temp::tempdir().unwrap();
         let dest = output.path().join("thread");
         add_worktree_with_preferences(
             repo.path(),
@@ -1949,7 +1950,7 @@ mod tests {
             "module",
         ]);
         repo.git(&["commit", "-qm", "submodule"]);
-        let output = tempfile::tempdir().unwrap();
+        let output = bruhs_os::temp::tempdir().unwrap();
         // An untrusted repository never initializes submodules automatically under FromProject.
         let untrusted_dest = output.path().join("untrusted");
         let prefs = WorktreePreferences {
@@ -2125,7 +2126,7 @@ mod tests {
 
     #[tokio::test]
     async fn diff_works_on_an_unborn_branch() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = bruhs_os::temp::tempdir().unwrap();
         std::process::Command::new("git")
             .args(["init", "-q", "-b", "main"])
             .current_dir(dir.path())
@@ -2165,7 +2166,7 @@ mod tests {
 
     #[tokio::test]
     async fn capped_reads_stop_the_child() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = bruhs_os::temp::tempdir().unwrap();
         // `git help -a` prints far more than 16 bytes.
         let out = GitCommand::new(dir.path(), &["help", "-a"])
             .cap_stdout(16)
@@ -2178,7 +2179,7 @@ mod tests {
 
     #[tokio::test]
     async fn errors_carry_git_stderr() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = bruhs_os::temp::tempdir().unwrap();
         match status(dir.path()).await {
             Err(GitError::Failed(msg)) => assert!(msg.contains("not a git repository"), "{msg}"),
             other => panic!("expected Failed, got {other:?}"),
@@ -2238,7 +2239,7 @@ mod tests {
     async fn add_worktree_keeps_the_checkout_and_is_idempotent() {
         let repo = Repo::new();
         repo.write("README.md", "dirty\n");
-        let dest_root = tempfile::tempdir().unwrap();
+        let dest_root = bruhs_os::temp::tempdir().unwrap();
         let dest = dest_root.path().join("wt");
 
         add_worktree(repo.path(), "main", &dest, "bruhs/abc123")
@@ -2325,7 +2326,7 @@ mod tests {
             ".bruhs/config.json",
             r#"{"worktree":{"build_dirs":["cache"]}}"#,
         );
-        let dest_root = tempfile::tempdir_in(repo.path().parent().unwrap()).unwrap();
+        let dest_root = bruhs_os::temp::tempdir_in(repo.path().parent().unwrap()).unwrap();
         let dest = dest_root.path().join("wt");
 
         add_worktree(repo.path(), "main", &dest, "bruhs/cow")
@@ -2356,7 +2357,7 @@ mod tests {
         repo.write("package-lock.json", "{\"upgraded\":true}\n");
         repo.git(&["commit", "-q", "-am", "upgrade"]);
         repo.git(&["switch", "-q", "main"]);
-        let dest_root = tempfile::tempdir_in(repo.path().parent().unwrap()).unwrap();
+        let dest_root = bruhs_os::temp::tempdir_in(repo.path().parent().unwrap()).unwrap();
         if !clone_fs::clones_supported(dest_root.path()) {
             eprintln!("skipped: this filesystem cannot clone");
             return;
@@ -2374,7 +2375,7 @@ mod tests {
     #[tokio::test]
     async fn add_worktree_respects_the_project_switch_and_a_running_build() {
         let repo = project_with_build_output();
-        let dest_root = tempfile::tempdir_in(repo.path().parent().unwrap()).unwrap();
+        let dest_root = bruhs_os::temp::tempdir_in(repo.path().parent().unwrap()).unwrap();
         if !clone_fs::clones_supported(dest_root.path()) {
             eprintln!("skipped: this filesystem cannot clone");
             return;
@@ -2477,7 +2478,7 @@ mod tests {
     async fn untrusted_repo_git_queries_and_checkouts_execute_no_repo_commands() {
         use std::os::unix::fs::PermissionsExt;
         let repo = Repo::new();
-        let marker_dir = tempfile::tempdir().unwrap();
+        let marker_dir = bruhs_os::temp::tempdir().unwrap();
         let marker = marker_dir.path().join("ran");
         let helper = marker_dir.path().join("probe.sh");
         std::fs::write(
@@ -2524,7 +2525,7 @@ mod tests {
 
         // Untrusted branch switch and worktree add must also not run hooks/filters.
         checkout(repo.path(), "other").await.unwrap();
-        let wt_root = tempfile::tempdir().unwrap();
+        let wt_root = bruhs_os::temp::tempdir().unwrap();
         add_worktree(
             repo.path(),
             "main",

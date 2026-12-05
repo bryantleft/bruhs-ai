@@ -10,13 +10,18 @@ use std::process::ExitCode;
 
 mod common;
 mod random;
+mod temp;
 mod uuid;
 
 use common::Tally;
 
 type Suite = (&'static str, fn() -> Vec<Tally>);
 
-const SUITES: &[Suite] = &[("rand random chacha", random::run), ("uuid", uuid::run)];
+const SUITES: &[Suite] = &[
+    ("rand random chacha", random::run),
+    ("uuid", uuid::run),
+    ("tempfile temp", temp::run),
+];
 
 fn main() -> ExitCode {
     let filters: Vec<String> = std::env::args().skip(1).collect();

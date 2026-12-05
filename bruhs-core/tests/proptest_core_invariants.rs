@@ -16,8 +16,8 @@ fn config() -> ProptestConfig {
 #[cfg(unix)]
 #[test]
 fn worktree_inside_rejects_dangling_symlink_escape_and_symlink_loop() {
-    let root = tempfile::tempdir().expect("root tempdir");
-    let outside = tempfile::tempdir().expect("outside tempdir");
+    let root = bruhs_os::temp::tempdir().expect("root tempdir");
+    let outside = bruhs_os::temp::tempdir().expect("outside tempdir");
 
     // A dangling symlink inside `root` pointing outside `root` must NEVER
     // pass `worktrees::inside`.
@@ -52,7 +52,7 @@ proptest! {
         segments in prop::collection::vec("[a-z0-9_-]{1,12}", 1..=4),
         dot_pos in 0usize..5,
     ) {
-        let root = tempfile::tempdir().expect("root tempdir");
+        let root = bruhs_os::temp::tempdir().expect("root tempdir");
         let mut clean = root.path().to_path_buf();
         let mut rel = PathBuf::from(".");
         for seg in &segments {

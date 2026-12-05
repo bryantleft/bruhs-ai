@@ -298,7 +298,7 @@ mod tests {
 
     #[tokio::test]
     async fn missing_cursor_is_default() {
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = bruhs_os::temp::tempdir().unwrap();
         let files = CalendarFiles::at(tmp.path());
         assert_eq!(
             files.load_cursor("primary").await.unwrap(),
@@ -308,7 +308,7 @@ mod tests {
 
     #[tokio::test]
     async fn cursor_round_trips_and_ids_do_not_collide() {
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = bruhs_os::temp::tempdir().unwrap();
         let files = CalendarFiles::at(tmp.path());
         let a = SyncCursor {
             sync_token: Some("tok-a".into()),
@@ -335,7 +335,7 @@ mod tests {
 
     #[tokio::test]
     async fn legacy_cursor_file_is_read_when_the_new_one_is_missing() {
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = bruhs_os::temp::tempdir().unwrap();
         let cursors = tmp.path().join(CURSORS_DIR);
         std::fs::create_dir_all(&cursors).unwrap();
         // Shape and name written by older builds.
@@ -367,7 +367,7 @@ mod tests {
 
     #[tokio::test]
     async fn calendars_round_trip_and_toggle() {
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = bruhs_os::temp::tempdir().unwrap();
         let files = CalendarFiles::at(tmp.path());
         assert!(files.load_calendars().await.unwrap().is_empty());
         files
@@ -388,7 +388,7 @@ mod tests {
     /// the user's toggles with defaults.
     #[tokio::test]
     async fn corrupt_calendar_list_is_an_error_and_is_not_overwritten() {
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = bruhs_os::temp::tempdir().unwrap();
         let path = tmp.path().join(CALENDARS_FILENAME);
         std::fs::write(&path, b"{ not json").unwrap();
         let files = CalendarFiles::at(tmp.path());
@@ -414,7 +414,7 @@ mod tests {
     /// Concurrent toggles must not lose each other's writes.
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
     async fn concurrent_toggles_are_serialized() {
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = bruhs_os::temp::tempdir().unwrap();
         let files = CalendarFiles::at(tmp.path());
         let ids: Vec<String> = (0..16).map(|i| format!("cal-{i}")).collect();
         let initial: Vec<Calendar> = ids.iter().map(|id| calendar(id, false)).collect();

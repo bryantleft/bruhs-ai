@@ -50,7 +50,7 @@ async fn eventually(mut check: impl FnMut() -> bool) {
 
 #[tokio::test]
 async fn sync_turns_computers_on_and_off() {
-    let home = tempfile::tempdir().unwrap();
+    let home = bruhs_os::temp::tempdir().unwrap();
     let (host, fake) = LocalToolsHost::with_fake_pages();
     host.sync_bruhs(vec![bruh_in(home.path(), "a")]).await;
     assert_eq!(host.computer_state("a").await.unwrap().session_id, None);
@@ -84,7 +84,7 @@ async fn sync_turns_computers_on_and_off() {
 #[tokio::test]
 async fn a_system_without_the_guard_opens_no_bruh_browser() {
     use bruhs_models::crew::COMPUTER_UNSUPPORTED;
-    let home = tempfile::tempdir().unwrap();
+    let home = bruhs_os::temp::tempdir().unwrap();
     let (host, fake) = LocalToolsHost::with_fake_pages_refusing(COMPUTER_UNSUPPORTED);
     host.sync_bruhs(vec![bruh_in(home.path(), "a")]).await;
     let state = host.computer_state("a").await.unwrap();
@@ -114,7 +114,7 @@ async fn a_system_without_the_guard_opens_no_bruh_browser() {
 
 #[tokio::test]
 async fn a_bruh_browser_starts_on_first_use_and_reopens_at_its_last_url() {
-    let home = tempfile::tempdir().unwrap();
+    let home = bruhs_os::temp::tempdir().unwrap();
     let (host, fake) = LocalToolsHost::with_fake_pages();
     host.sync_bruhs(vec![bruh_in(home.path(), "a")]).await;
     assert!(fake.launches().is_empty(), "syncing starts no browser");
@@ -143,7 +143,7 @@ async fn a_bruh_browser_starts_on_first_use_and_reopens_at_its_last_url() {
 
 #[tokio::test]
 async fn bruhs_cannot_script_read_logs_or_reach_this_computer() {
-    let home = tempfile::tempdir().unwrap();
+    let home = bruhs_os::temp::tempdir().unwrap();
     let (host, fake) = LocalToolsHost::with_fake_pages();
     host.sync_bruhs(vec![bruh_in(home.path(), "a")]).await;
     for action in [
@@ -178,7 +178,7 @@ async fn bruhs_cannot_script_read_logs_or_reach_this_computer() {
 
 #[tokio::test]
 async fn at_most_four_bruh_browsers_run_at_once() {
-    let home = tempfile::tempdir().unwrap();
+    let home = bruhs_os::temp::tempdir().unwrap();
     let (host, fake) = LocalToolsHost::with_fake_pages();
     let ids = ["a", "b", "c", "d", "e"];
     host.sync_bruhs(ids.iter().map(|id| bruh_in(home.path(), id)).collect())
@@ -204,7 +204,7 @@ async fn at_most_four_bruh_browsers_run_at_once() {
 
 #[tokio::test]
 async fn concurrent_first_uses_never_open_a_fifth_browser() {
-    let home = tempfile::tempdir().unwrap();
+    let home = bruhs_os::temp::tempdir().unwrap();
     let (host, fake) = LocalToolsHost::with_fake_pages();
     let ids = ["a", "b", "c", "d", "e", "f"];
     host.sync_bruhs(ids.iter().map(|id| bruh_in(home.path(), id)).collect())
@@ -220,7 +220,7 @@ async fn concurrent_first_uses_never_open_a_fifth_browser() {
 
 #[tokio::test(start_paused = true)]
 async fn an_idle_browser_closes_after_ten_minutes_unless_watched_or_held() {
-    let home = tempfile::tempdir().unwrap();
+    let home = bruhs_os::temp::tempdir().unwrap();
     let (host, fake) = LocalToolsHost::with_fake_pages();
     let reaper = host.start_idle_reaper();
     host.sync_bruhs(vec![bruh_in(home.path(), "a")]).await;
@@ -242,7 +242,7 @@ async fn an_idle_browser_closes_after_ten_minutes_unless_watched_or_held() {
 /// the page stays open for them.
 #[tokio::test(start_paused = true)]
 async fn the_reaper_never_closes_a_page_the_owner_just_took() {
-    let home = tempfile::tempdir().unwrap();
+    let home = bruhs_os::temp::tempdir().unwrap();
     let (host, fake) = LocalToolsHost::with_fake_pages();
     host.sync_bruhs(vec![bruh_in(home.path(), "a")]).await;
     host.bruh_command("a", BrowserAction::Snapshot)
@@ -264,7 +264,7 @@ async fn the_reaper_never_closes_a_page_the_owner_just_took() {
 /// browser from closing when idle.
 #[tokio::test(start_paused = true)]
 async fn a_failed_step_doesnt_keep_the_browser_awake() {
-    let home = tempfile::tempdir().unwrap();
+    let home = bruhs_os::temp::tempdir().unwrap();
     let (host, fake) = LocalToolsHost::with_fake_pages();
     host.sync_bruhs(vec![bruh_in(home.path(), "a")]).await;
     host.bruh_command("a", BrowserAction::Snapshot)
@@ -286,7 +286,7 @@ async fn a_failed_step_doesnt_keep_the_browser_awake() {
 #[tokio::test]
 async fn a_dead_page_reopens_on_the_next_step() {
     use bruhs_models::crew::BROWSER_PAGE_STOPPED;
-    let home = tempfile::tempdir().unwrap();
+    let home = bruhs_os::temp::tempdir().unwrap();
     let (host, fake) = LocalToolsHost::with_fake_pages();
     host.sync_bruhs(vec![bruh_in(home.path(), "a")]).await;
     host.bruh_command("a", navigate("https://a.test/x"))
@@ -321,7 +321,7 @@ async fn a_dead_page_reopens_on_the_next_step() {
 #[tokio::test]
 async fn a_page_that_dies_during_a_step_that_acts_says_it_may_have_run() {
     use bruhs_models::crew::{BROWSER_PAGE_CLOSED_DURING_STEP, BROWSER_PAGE_STOPPED};
-    let home = tempfile::tempdir().unwrap();
+    let home = bruhs_os::temp::tempdir().unwrap();
     let (host, fake) = LocalToolsHost::with_fake_pages();
     host.sync_bruhs(vec![bruh_in(home.path(), "a")]).await;
     host.bruh_command("a", navigate("https://a.test/x"))
@@ -363,7 +363,7 @@ async fn the_idle_reaper_ends_with_its_host() {
 
 #[tokio::test]
 async fn stop_interrupts_a_pending_action_and_keeps_the_browser() {
-    let home = tempfile::tempdir().unwrap();
+    let home = bruhs_os::temp::tempdir().unwrap();
     let (host, fake) = LocalToolsHost::with_fake_pages();
     host.sync_bruhs(vec![bruh_in(home.path(), "a")]).await;
     host.open_computer("a").await.unwrap();
@@ -405,7 +405,7 @@ async fn stop_interrupts_a_pending_action_and_keeps_the_browser() {
 
 #[tokio::test]
 async fn turning_computer_off_ends_a_pending_action_and_closes_the_browser() {
-    let home = tempfile::tempdir().unwrap();
+    let home = bruhs_os::temp::tempdir().unwrap();
     let (host, fake) = LocalToolsHost::with_fake_pages();
     host.sync_bruhs(vec![bruh_in(home.path(), "a")]).await;
     host.open_computer("a").await.unwrap();
@@ -427,7 +427,7 @@ async fn turning_computer_off_ends_a_pending_action_and_closes_the_browser() {
 
 #[tokio::test]
 async fn each_bruh_has_its_own_profile_and_bruh_grants_stay_out_of_verification() {
-    let home = tempfile::tempdir().unwrap();
+    let home = bruhs_os::temp::tempdir().unwrap();
     let (host, fake) = LocalToolsHost::with_fake_pages();
     host.sync_bruhs(vec![bruh_in(home.path(), "a"), bruh_in(home.path(), "b")])
         .await;
@@ -463,7 +463,7 @@ async fn each_bruh_has_its_own_profile_and_bruh_grants_stay_out_of_verification(
 
 #[tokio::test]
 async fn a_bruh_session_belongs_to_its_bruh_grant() {
-    let home = tempfile::tempdir().unwrap();
+    let home = bruhs_os::temp::tempdir().unwrap();
     let (host, fake) = LocalToolsHost::with_fake_pages();
     host.sync_bruhs(vec![bruh_in(home.path(), "a")]).await;
     let state = host.open_computer("a").await.unwrap();
@@ -483,7 +483,7 @@ async fn a_bruh_session_belongs_to_its_bruh_grant() {
 
 #[tokio::test]
 async fn the_page_url_comes_from_the_open_page() {
-    let home = tempfile::tempdir().unwrap();
+    let home = bruhs_os::temp::tempdir().unwrap();
     let (host, fake) = LocalToolsHost::with_fake_pages();
     assert_eq!(host.page_url("a").await, None);
     host.sync_bruhs(vec![bruh_in(home.path(), "a")]).await;
@@ -504,7 +504,7 @@ async fn the_page_url_comes_from_the_open_page() {
 
 #[tokio::test]
 async fn an_open_page_that_does_not_answer_is_on_an_unknown_page() {
-    let home = tempfile::tempdir().unwrap();
+    let home = bruhs_os::temp::tempdir().unwrap();
     let (host, fake) = LocalToolsHost::with_fake_pages();
     host.sync_bruhs(vec![bruh_in(home.path(), "a")]).await;
     host.bruh_command("a", navigate("https://a.test/1"))
@@ -517,7 +517,7 @@ async fn an_open_page_that_does_not_answer_is_on_an_unknown_page() {
 
 #[tokio::test]
 async fn bruh_input_runs_only_on_the_page_it_was_allowed_on() {
-    let home = tempfile::tempdir().unwrap();
+    let home = bruhs_os::temp::tempdir().unwrap();
     let (host, fake) = LocalToolsHost::with_fake_pages();
     host.sync_bruhs(vec![bruh_in(home.path(), "a")]).await;
     host.bruh_command("a", navigate("https://shop.test/cart"))
@@ -563,7 +563,7 @@ async fn bruh_input_runs_only_on_the_page_it_was_allowed_on() {
 
 #[tokio::test]
 async fn the_command_route_can_repeat_the_hosts_refusals() {
-    let home = tempfile::tempdir().unwrap();
+    let home = bruhs_os::temp::tempdir().unwrap();
     let (host, fake) = LocalToolsHost::with_fake_pages();
     let evaluate = BrowserAction::Evaluate {
         expression: "1".into(),
@@ -616,7 +616,7 @@ async fn the_command_route_can_repeat_the_hosts_refusals() {
 
 #[tokio::test]
 async fn a_proxy_the_guard_cannot_use_stops_the_launch() {
-    let home = tempfile::tempdir().unwrap();
+    let home = bruhs_os::temp::tempdir().unwrap();
     let (host, fake) = LocalToolsHost::with_fake_pages_and_network(|| {
         Err(ToolError::Unavailable(
             super::super::network::SOCKS_UNSUPPORTED.into(),
@@ -639,7 +639,7 @@ async fn a_proxy_the_guard_cannot_use_stops_the_launch() {
 
 #[tokio::test]
 async fn close_all_closes_every_bruh_browser() {
-    let home = tempfile::tempdir().unwrap();
+    let home = bruhs_os::temp::tempdir().unwrap();
     let (host, fake) = LocalToolsHost::with_fake_pages();
     host.sync_bruhs(vec![bruh_in(home.path(), "a"), bruh_in(home.path(), "b")])
         .await;
@@ -673,7 +673,7 @@ fn press(x: f64, y: f64) -> ComputerInput {
 
 #[tokio::test]
 async fn taking_control_refuses_the_bruh_until_hand_back() {
-    let home = tempfile::tempdir().unwrap();
+    let home = bruhs_os::temp::tempdir().unwrap();
     let (host, fake) = LocalToolsHost::with_fake_pages();
     host.sync_bruhs(vec![bruh_in(home.path(), "a")]).await;
     host.computer_request("a", ComputerRequest::Open)
@@ -717,7 +717,7 @@ async fn taking_control_refuses_the_bruh_until_hand_back() {
 
 #[tokio::test]
 async fn taking_control_lets_an_action_in_flight_finish() {
-    let home = tempfile::tempdir().unwrap();
+    let home = bruhs_os::temp::tempdir().unwrap();
     let (host, fake) = LocalToolsHost::with_fake_pages();
     host.sync_bruhs(vec![bruh_in(home.path(), "a")]).await;
     host.open_computer("a").await.unwrap();
@@ -738,7 +738,7 @@ async fn taking_control_lets_an_action_in_flight_finish() {
 
 #[tokio::test]
 async fn an_input_after_hand_back_is_refused_once_with_the_note() {
-    let home = tempfile::tempdir().unwrap();
+    let home = bruhs_os::temp::tempdir().unwrap();
     let (host, fake) = LocalToolsHost::with_fake_pages();
     host.sync_bruhs(vec![bruh_in(home.path(), "a")]).await;
     host.computer_request("a", ComputerRequest::Open)
@@ -796,7 +796,7 @@ async fn an_input_after_hand_back_is_refused_once_with_the_note() {
 
 #[tokio::test]
 async fn owner_input_needs_control_and_stays_in_bounds() {
-    let home = tempfile::tempdir().unwrap();
+    let home = bruhs_os::temp::tempdir().unwrap();
     let (host, fake) = LocalToolsHost::with_fake_pages();
     assert!(matches!(
         host.owner_input("a", press(1.0, 1.0)).await,
@@ -835,7 +835,7 @@ async fn owner_input_needs_control_and_stays_in_bounds() {
 
 #[tokio::test]
 async fn open_in_a_window_relaunches_headed_on_the_same_profile_and_back() {
-    let home = tempfile::tempdir().unwrap();
+    let home = bruhs_os::temp::tempdir().unwrap();
     let (host, fake) = LocalToolsHost::with_fake_pages();
     host.sync_bruhs(vec![bruh_in(home.path(), "a")]).await;
     host.bruh_command("a", navigate("https://a.test"))
@@ -891,7 +891,7 @@ async fn open_in_a_window_relaunches_headed_on_the_same_profile_and_back() {
 
 #[tokio::test]
 async fn a_failed_read_keeps_the_note_for_the_next_call() {
-    let home = tempfile::tempdir().unwrap();
+    let home = bruhs_os::temp::tempdir().unwrap();
     let (host, fake) = LocalToolsHost::with_fake_pages();
     host.sync_bruhs(vec![bruh_in(home.path(), "a")]).await;
     host.computer_request("a", ComputerRequest::TakeControl)
@@ -917,7 +917,7 @@ async fn a_failed_read_keeps_the_note_for_the_next_call() {
 
 #[tokio::test]
 async fn a_window_closed_by_hand_hands_back_where_the_owner_ended_up() {
-    let home = tempfile::tempdir().unwrap();
+    let home = bruhs_os::temp::tempdir().unwrap();
     let (host, fake) = LocalToolsHost::with_fake_pages();
     host.sync_bruhs(vec![bruh_in(home.path(), "a")]).await;
     host.bruh_command("a", navigate("https://a.test"))
@@ -978,7 +978,7 @@ async fn a_window_closed_by_hand_hands_back_where_the_owner_ended_up() {
 
 #[tokio::test]
 async fn a_failed_window_leaves_control_where_it_was() {
-    let home = tempfile::tempdir().unwrap();
+    let home = bruhs_os::temp::tempdir().unwrap();
     let (host, fake) = LocalToolsHost::with_fake_pages();
     host.sync_bruhs(vec![bruh_in(home.path(), "a")]).await;
     host.computer_request("a", ComputerRequest::TakeControl)
@@ -1018,7 +1018,7 @@ async fn a_failed_window_leaves_control_where_it_was() {
 
 #[tokio::test]
 async fn closing_while_held_hands_back_with_a_note() {
-    let home = tempfile::tempdir().unwrap();
+    let home = bruhs_os::temp::tempdir().unwrap();
     let (host, fake) = LocalToolsHost::with_fake_pages();
     host.sync_bruhs(vec![bruh_in(home.path(), "a")]).await;
     host.computer_request("a", ComputerRequest::TakeControl)
@@ -1042,7 +1042,7 @@ async fn closing_while_held_hands_back_with_a_note() {
 
 #[tokio::test(start_paused = true)]
 async fn a_held_computer_never_closes_for_idleness() {
-    let home = tempfile::tempdir().unwrap();
+    let home = bruhs_os::temp::tempdir().unwrap();
     let (host, fake) = LocalToolsHost::with_fake_pages();
     let reaper = host.start_idle_reaper();
     host.sync_bruhs(vec![bruh_in(home.path(), "a")]).await;
@@ -1075,7 +1075,7 @@ fn ended(watch: Result<ComputerWatch, ToolError>) -> bool {
 
 #[tokio::test(start_paused = true)]
 async fn a_watched_browser_never_closes_for_idleness() {
-    let home = tempfile::tempdir().unwrap();
+    let home = bruhs_os::temp::tempdir().unwrap();
     let (host, fake) = LocalToolsHost::with_fake_pages();
     let reaper = host.start_idle_reaper();
     host.sync_bruhs(vec![bruh_in(home.path(), "a")]).await;
@@ -1099,7 +1099,7 @@ async fn a_watched_browser_never_closes_for_idleness() {
 
 #[tokio::test]
 async fn watching_needs_a_bruh_session() {
-    let home = tempfile::tempdir().unwrap();
+    let home = bruhs_os::temp::tempdir().unwrap();
     let (host, fake) = LocalToolsHost::with_fake_pages();
     host.sync_bruhs(vec![bruh_in(home.path(), "a")]).await;
     assert!(ended(host.watch_computer("nope")));
@@ -1136,7 +1136,7 @@ async fn watching_needs_a_bruh_session() {
 
 #[tokio::test]
 async fn the_live_view_restarts_after_every_relaunch() {
-    let home = tempfile::tempdir().unwrap();
+    let home = bruhs_os::temp::tempdir().unwrap();
     let (host, fake) = LocalToolsHost::with_fake_pages();
     let mut chrome = FakeChrome::start().await;
     fake.set_page_socket("a", &chrome.url);
@@ -1247,7 +1247,7 @@ async fn stop_orphan(mut child: tokio::process::Child) {
 #[tokio::test]
 async fn a_chrome_left_by_a_crash_is_stopped_before_its_profile_reopens() {
     use super::super::browser::{release_profile, PROFILE_IN_USE};
-    let home = tempfile::tempdir().unwrap();
+    let home = bruhs_os::temp::tempdir().unwrap();
     let policy = crate::local_tools::ProcessPolicy::default();
     let profile = |id: &str| {
         let dir = home.path().join("bruhs").join(id).join("browser");
@@ -1299,7 +1299,7 @@ async fn a_chrome_left_by_a_crash_is_stopped_before_its_profile_reopens() {
 async fn a_stale_chrome_that_ignores_sigterm_is_killed_after_the_grace() {
     use super::super::browser::release_profile_within;
     use std::os::unix::process::ExitStatusExt;
-    let home = tempfile::tempdir().unwrap();
+    let home = bruhs_os::temp::tempdir().unwrap();
     let profile = home.path().join("bruhs").join("a").join("browser");
     std::fs::create_dir_all(&profile).unwrap();
     let pid_file = profile.with_file_name("browser.pid");
@@ -1363,8 +1363,8 @@ fn invalid_with(result: Result<ToolReply, ToolError>, expected: &str) -> bool {
 }
 
 /// A bruh `a` whose open page is on `url`.
-async fn bruh_on(url: &str) -> (tempfile::TempDir, Arc<LocalToolsHost>, FakePages) {
-    let home = tempfile::tempdir().unwrap();
+async fn bruh_on(url: &str) -> (bruhs_os::temp::TempDir, Arc<LocalToolsHost>, FakePages) {
+    let home = bruhs_os::temp::tempdir().unwrap();
     let (host, fake) = LocalToolsHost::with_fake_pages();
     host.sync_bruhs(vec![bruh_in(home.path(), "a")]).await;
     host.open_computer("a").await.unwrap();
@@ -1941,7 +1941,7 @@ async fn a_mismatched_field_or_plain_action_is_refused() {
 #[tokio::test]
 #[ignore = "launches headless Chrome on a temp profile; run explicitly for local acceptance"]
 async fn live_bruh_computer_runs_behind_the_guard_and_closes_cleanly() {
-    let home = tempfile::tempdir().unwrap();
+    let home = bruhs_os::temp::tempdir().unwrap();
     let host = LocalToolsHost::new().unwrap();
     let bruh = bruh_in(home.path(), "a");
     let pid_file = bruh.profile_dir.with_file_name("browser.pid");
@@ -1990,7 +1990,7 @@ async fn live_bruh_computer_runs_behind_the_guard_and_closes_cleanly() {
 #[tokio::test]
 #[ignore = "launches headless Chrome on a temp profile; run explicitly for local acceptance"]
 async fn live_bruh_computer_streams_jpeg_frames_to_its_viewers() {
-    let home = tempfile::tempdir().unwrap();
+    let home = bruhs_os::temp::tempdir().unwrap();
     let host = LocalToolsHost::new().unwrap();
     host.sync_bruhs(vec![bruh_in(home.path(), "a")]).await;
     let session = host.open_computer("a").await.unwrap().session_id.unwrap();
@@ -2066,7 +2066,7 @@ async fn live_a_filled_page_takes_no_screenshot_or_probe_even_after_back() {
         None,
     )
     .unwrap();
-    let home = tempfile::tempdir().unwrap();
+    let home = bruhs_os::temp::tempdir().unwrap();
     host.sync_bruhs(vec![bruh_in(home.path(), "a")]).await;
     let login = "http://shop.test/login";
     host.bruh_command("a", navigate(login)).await.unwrap();

@@ -71,8 +71,8 @@ async fn linked_meeting(
     store.create_meeting(meeting).await.unwrap()
 }
 
-async fn sqlite_store() -> (tempfile::TempDir, SqliteMeetingStore) {
-    let directory = tempfile::tempdir().unwrap();
+async fn sqlite_store() -> (bruhs_os::temp::TempDir, SqliteMeetingStore) {
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let store = SqliteMeetingStore::open(directory.path().join("people.sqlite3"))
         .await
         .unwrap();
@@ -602,7 +602,7 @@ async fn sqlite_meeting_delete_counts_derived_observations() {
 /// upgrades in place. Its legacy merges still undo, restoring profiles only.
 #[tokio::test]
 async fn sqlite_version_five_upgrades_and_legacy_merges_undo_profiles_only() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let path = directory.path().join("legacy.sqlite3");
     let store = SqliteMeetingStore::open(&path).await.unwrap();
     contact(&store, "source", "Sam", &[], Vec::new()).await;

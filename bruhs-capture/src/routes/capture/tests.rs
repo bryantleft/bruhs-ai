@@ -83,8 +83,8 @@ struct SyntheticSystemRecorder {
     release: mpsc::Receiver<()>,
 }
 
-fn isolated_state() -> (tempfile::TempDir, Arc<CaptureState>) {
-    let dir = tempfile::tempdir().unwrap();
+fn isolated_state() -> (bruhs_os::temp::TempDir, Arc<CaptureState>) {
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let mut state = CaptureState::new(crate::paths::DataRoot::at(dir.path()));
     state.remote_transcription = crate::transcribe::remote::RemoteProvider::unconfigured();
     state.recovery = crate::recovery::RecoveryQueue::new(Some(dir.path().join("recovery.sqlite3")));
@@ -374,7 +374,7 @@ async fn production_capture_boundaries_reject_paths_and_unsupported_privacy_opti
             .unwrap();
         assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{id:?}");
     }
-    let fixture_dir = tempfile::tempdir().unwrap();
+    let fixture_dir = bruhs_os::temp::tempdir().unwrap();
     let outside = fixture_dir.path().join("must-not-be-created");
     let encoded_path = outside.to_str().unwrap().replace('/', "%2F");
     for route in ["centroids", "ocr", "segments"] {

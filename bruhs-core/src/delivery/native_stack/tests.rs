@@ -3,8 +3,8 @@ use serde_json::{json, Value};
 use std::{path::PathBuf, process::Command as Process, sync::Arc};
 
 struct Fixture {
-    directory: tempfile::TempDir,
-    repository: tempfile::TempDir,
+    directory: bruhs_os::temp::TempDir,
+    repository: bruhs_os::temp::TempDir,
     service: DeliveryService,
     state: PathBuf,
     log: PathBuf,
@@ -12,7 +12,7 @@ struct Fixture {
 impl Fixture {
     async fn new(mode: &str) -> Self {
         use std::os::unix::fs::PermissionsExt as _;
-        let directory = tempfile::tempdir().unwrap();
+        let directory = bruhs_os::temp::tempdir().unwrap();
         let repository = crate::delivery::tests::repository();
         assert!(Process::new("git")
             .args([

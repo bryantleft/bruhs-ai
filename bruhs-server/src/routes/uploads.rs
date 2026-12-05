@@ -176,7 +176,7 @@ mod tests {
 
     #[tokio::test(flavor = "current_thread")]
     async fn viewer_keeps_relative_paths_and_missing_project_errors() {
-        let directory = tempfile::tempdir().unwrap();
+        let directory = bruhs_os::temp::tempdir().unwrap();
         tokio::fs::write(directory.path().join("file.txt"), b"project file")
             .await
             .unwrap();

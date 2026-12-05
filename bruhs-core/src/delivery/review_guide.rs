@@ -153,7 +153,7 @@ impl DeliveryService {
         tokio::task::spawn_blocking(move || -> std::io::Result<()> {
             use std::io::Write;
             std::fs::create_dir_all(&directory)?;
-            let mut f = tempfile::NamedTempFile::new_in(directory)?;
+            let mut f = bruhs_os::temp::NamedTempFile::new_in(directory)?;
             f.write_all(&bytes)?;
             f.as_file().sync_all()?;
             f.persist(cache)?;
@@ -191,7 +191,7 @@ struct ReviewSource<'a> {
     repository: &'a ForgeRepository,
     pull: &'a Pull,
     base_commit: tokio::sync::OnceCell<String>,
-    fetched: tokio::sync::OnceCell<tempfile::TempDir>,
+    fetched: tokio::sync::OnceCell<bruhs_os::temp::TempDir>,
 }
 impl ReviewSource<'_> {
     async fn local_patch(&self, cwd: &Path, base: &str) -> DeliveryResult<std::fs::File> {
@@ -304,7 +304,7 @@ impl ReviewSource<'_> {
         // Large changes can exceed the forge's own diff limit. Fetch only the
         // two trees into a private bare repository, never into the user's repo.
         let base = self.diff_base().await?;
-        let dir = tempfile::tempdir().map_err(storage)?;
+        let dir = bruhs_os::temp::tempdir().map_err(storage)?;
         let cwd = dir.path();
         let format = if base.len() == 64 {
             "--object-format=sha256"
@@ -621,7 +621,7 @@ async fn generate(
             "base":pull.base, "head":pull.head, "reviews":reviews, "stack":source.stack_context().await},
         "preferences":preferences.chars().take(4000).collect::<String>(), "total_files":paths.len(), "manifest":manifest, "reads":[]
     });
-    let cwd = tempfile::tempdir().map_err(storage)?;
+    let cwd = bruhs_os::temp::tempdir().map_err(storage)?;
     let mut has_read = false;
 
     for _ in 0..(12 + paths.len().div_ceil(patch::PAGE).min(128)) {
@@ -813,7 +813,7 @@ mod tests {
     use super::*;
     fn parse_unified(raw: &str) -> Patch {
         use std::io::{Seek, Write};
-        let mut file = tempfile::tempfile().unwrap();
+        let mut file = bruhs_os::temp::tempfile().unwrap();
         file.write_all(raw.as_bytes()).unwrap();
         file.rewind().unwrap();
         Patch::open(file).unwrap()

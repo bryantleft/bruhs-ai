@@ -56,7 +56,7 @@ const OTHER_PROJECT: &str = "/opt/b";
 /// A data root with the legacy catalog, `vault.json`, a connection and a
 /// calendar folder, as a backup sees them.
 struct Fixture {
-    _root: tempfile::TempDir,
+    _root: bruhs_os::temp::TempDir,
     credentials: PathBuf,
     connections: PathBuf,
     calendar: PathBuf,
@@ -94,7 +94,7 @@ fn saved_login() -> VaultKind {
 }
 
 fn fixture() -> Fixture {
-    let root = tempfile::tempdir().unwrap();
+    let root = bruhs_os::temp::tempdir().unwrap();
     let credentials = root.path().join("credentials");
     let connections = root.path().join("connections");
     fs::create_dir_all(&credentials).unwrap();
@@ -263,7 +263,7 @@ fn the_inventory_names_every_bruhs_item_and_nothing_else() {
     ));
 
     // A missing folder is an empty one; a damaged catalog is an error.
-    let empty = tempfile::tempdir().unwrap();
+    let empty = bruhs_os::temp::tempdir().unwrap();
     let nowhere = empty.path().join("missing");
     assert_eq!(
         keychain_inventory(&nowhere, &nowhere, &nowhere, &nowhere).unwrap(),
@@ -365,7 +365,7 @@ fn generator_keys_come_from_the_generators_database() {
     assert_eq!(catalogs(&fixture.generators).unwrap(), expected);
 
     // A database without the table names none.
-    let empty = tempfile::tempdir().unwrap();
+    let empty = bruhs_os::temp::tempdir().unwrap();
     let bare = empty.path().join("bare.sqlite3");
     rusqlite::Connection::open(&bare)
         .unwrap()

@@ -55,7 +55,7 @@ async fn runtime(root: &Path, tasks: Vec<CoordinatedTask>) -> CoordinationRuntim
 
 #[tokio::test]
 async fn settled_task_effort_is_durable_but_active_or_invalid_changes_are_refused() {
-    let root = tempfile::tempdir().unwrap();
+    let root = bruhs_os::temp::tempdir().unwrap();
     let original = fixture(None, TaskState::Completed);
     let id = original.id.clone();
     let runtime = runtime(root.path(), vec![original]).await;
@@ -127,7 +127,7 @@ async fn settled_task_effort_is_durable_but_active_or_invalid_changes_are_refuse
 
 #[tokio::test]
 async fn completion_is_durable_and_a_restart_never_replays_active_work() {
-    let root = tempfile::tempdir().unwrap();
+    let root = bruhs_os::temp::tempdir().unwrap();
     let first = fixture(None, TaskState::Completed);
     let interrupted = fixture(None, TaskState::Running);
     let task_id = first.id.clone();
@@ -164,7 +164,7 @@ async fn completion_is_durable_and_a_restart_never_replays_active_work() {
 
 #[tokio::test]
 async fn cancelling_a_parent_cancels_only_its_descendants_and_clears_schedules() {
-    let root = tempfile::tempdir().unwrap();
+    let root = bruhs_os::temp::tempdir().unwrap();
     let parent = fixture(None, TaskState::Completed);
     let child = fixture(Some(parent.id.clone()), TaskState::Completed);
     let unrelated = fixture(None, TaskState::Completed);
@@ -200,7 +200,7 @@ async fn cancelling_a_parent_cancels_only_its_descendants_and_clears_schedules()
 
 #[tokio::test]
 async fn guests_cannot_act_or_read_other_tasks_and_messages_wait_for_owner_review() {
-    let root = tempfile::tempdir().unwrap();
+    let root = bruhs_os::temp::tempdir().unwrap();
     let shared = fixture(None, TaskState::Completed);
     let other = fixture(None, TaskState::Completed);
     let shared_id = shared.id.clone();
@@ -239,7 +239,7 @@ async fn guests_cannot_act_or_read_other_tasks_and_messages_wait_for_owner_revie
 
 #[tokio::test]
 async fn a_second_process_cannot_take_over_an_open_task_store() {
-    let root = tempfile::tempdir().unwrap();
+    let root = bruhs_os::temp::tempdir().unwrap();
     let runtime = runtime(root.path(), vec![]).await;
     assert!(CoordinationRuntime::open(
         root.path().join("tasks.json"),
@@ -259,7 +259,7 @@ async fn a_second_process_cannot_take_over_an_open_task_store() {
 #[cfg(unix)]
 #[tokio::test]
 async fn task_authority_unlocks_only_after_the_last_owner_even_with_an_inherited_descriptor() {
-    let root = tempfile::tempdir().unwrap();
+    let root = bruhs_os::temp::tempdir().unwrap();
     let runtime = runtime(root.path(), vec![]).await;
     let retained = runtime.clone();
     // dup retains the same file description as fork inheritance, without an
@@ -292,7 +292,7 @@ async fn task_authority_unlocks_only_after_the_last_owner_even_with_an_inherited
 
 #[tokio::test]
 async fn stale_spec_revision_cannot_overwrite_a_newer_specification() {
-    let root = tempfile::tempdir().unwrap();
+    let root = bruhs_os::temp::tempdir().unwrap();
     let runtime = runtime(root.path(), vec![]).await;
     let project_path = root.path().to_string_lossy().into_owned();
     runtime
@@ -325,9 +325,9 @@ async fn stale_spec_revision_cannot_overwrite_a_newer_specification() {
 
 #[tokio::test]
 async fn a_side_chat_reads_the_parent_worktree_and_uses_a_frozen_source_point() {
-    let root = tempfile::tempdir().unwrap();
-    let project = tempfile::tempdir().unwrap();
-    let worktree = tempfile::tempdir().unwrap();
+    let root = bruhs_os::temp::tempdir().unwrap();
+    let project = bruhs_os::temp::tempdir().unwrap();
+    let worktree = bruhs_os::temp::tempdir().unwrap();
     let mut parent = fixture(None, TaskState::Completed);
     parent.project_path = project
         .path()
@@ -408,7 +408,7 @@ fn an_approval_answer_cannot_resurrect_a_task_that_completed_concurrently() {
 
 #[tokio::test]
 async fn nested_delegation_yields_slots_and_restores_each_parent_on_a_one_slot_host() {
-    let root = tempfile::tempdir().unwrap();
+    let root = bruhs_os::temp::tempdir().unwrap();
     let parent = fixture(None, TaskState::Completed);
     let child = fixture(Some(parent.id.clone()), TaskState::Completed);
     let grandchild = fixture(Some(child.id.clone()), TaskState::Completed);
@@ -492,7 +492,7 @@ async fn nested_delegation_yields_slots_and_restores_each_parent_on_a_one_slot_h
 
 #[tokio::test]
 async fn disconnecting_a_parked_wait_stops_the_parent_instead_of_losing_its_slot() {
-    let root = tempfile::tempdir().unwrap();
+    let root = bruhs_os::temp::tempdir().unwrap();
     let parent = fixture(None, TaskState::Completed);
     let child = fixture(Some(parent.id.clone()), TaskState::Completed);
     let parent_id = parent.id.clone();
@@ -546,7 +546,7 @@ async fn disconnecting_a_parked_wait_stops_the_parent_instead_of_losing_its_slot
 
 #[tokio::test]
 async fn archive_files_finished_work_away_durably_and_refuses_running_work() {
-    let root = tempfile::tempdir().unwrap();
+    let root = bruhs_os::temp::tempdir().unwrap();
     let done = fixture(None, TaskState::Completed);
     let running = fixture(None, TaskState::Completed);
     let (done_id, running_id) = (done.id.clone(), running.id.clone());
@@ -615,7 +615,7 @@ async fn archive_files_finished_work_away_durably_and_refuses_running_work() {
 
 #[tokio::test]
 async fn execution_budget_is_saved_without_starting_and_active_changes_are_refused() {
-    let root = tempfile::tempdir().unwrap();
+    let root = bruhs_os::temp::tempdir().unwrap();
     let task = fixture(None, TaskState::Completed);
     let id = task.id.clone();
     let runtime = runtime(root.path(), vec![task]).await;
@@ -700,7 +700,7 @@ async fn execution_budget_is_saved_without_starting_and_active_changes_are_refus
 
 #[tokio::test]
 async fn a_budget_stops_the_task_tree_preserves_partial_output_and_does_not_become_a_quota_retry() {
-    let root = tempfile::tempdir().unwrap();
+    let root = bruhs_os::temp::tempdir().unwrap();
     let parent = fixture(None, TaskState::Completed);
     let parent_id = parent.id.clone();
     let child = fixture(Some(parent_id.clone()), TaskState::Completed);

@@ -9,7 +9,7 @@ use wiremock::{
 
 #[tokio::test]
 async fn configured_endpoint_drives_titles_and_cleanup_through_its_saved_lifecycle() {
-    let temp = tempfile::tempdir().unwrap();
+    let temp = bruhs_os::temp::tempdir().unwrap();
     std::env::set_var(
         "BRUHS_GENERATORS_DB",
         temp.path().join("generators.sqlite3"),

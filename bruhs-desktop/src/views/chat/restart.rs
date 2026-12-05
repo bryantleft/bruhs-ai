@@ -105,7 +105,7 @@ mod tests {
 
     #[test]
     fn recovery_marker_tracks_acceptance_outstanding_requests_and_stop() {
-        let path = tempfile::NamedTempFile::new().unwrap();
+        let path = bruhs_os::temp::NamedTempFile::new().unwrap();
         let file = Arc::new(path.reopen().unwrap());
         let run = Run::new(0);
         assert!(run.attach(&file));

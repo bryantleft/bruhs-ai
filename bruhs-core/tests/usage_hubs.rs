@@ -8,7 +8,7 @@ use std::process::Command;
 #[test]
 fn hub_replacement_and_source_removal_survive_reopen() {
     if std::env::var_os("BRUHS_TEST_HUB_PROFILE").is_none() {
-        let temp = tempfile::tempdir().unwrap();
+        let temp = bruhs_os::temp::tempdir().unwrap();
         let profile = temp.path();
         let status = Command::new(std::env::current_exe().unwrap())
             .args([

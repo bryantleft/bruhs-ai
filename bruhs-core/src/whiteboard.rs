@@ -311,7 +311,7 @@ mod tests {
     use super::*;
     #[test]
     fn lease_cas_external_edits_and_reopen_preserve_the_original() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = bruhs_os::temp::tempdir().unwrap();
         let store = BoardStore::open(dir.path().join("boards")).unwrap();
         let mut board = benchmark_scene(1000).unwrap();
         let lease = store.lease(&board.id).unwrap();
@@ -342,7 +342,7 @@ mod tests {
     }
     #[test]
     fn invalid_board_does_not_replace_saved_bytes() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = bruhs_os::temp::tempdir().unwrap();
         let store = BoardStore::open(dir.path().to_owned()).unwrap();
         let mut board = benchmark_scene(1000).unwrap();
         let lease = store.lease(&board.id).unwrap();

@@ -2805,7 +2805,7 @@ async fn sidebar_file_drop_opens_target_and_keeps_drafts_separate(cx: &mut gpui:
         });
         (source, target)
     });
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let path = directory.path().join("sidebar-example.txt");
     std::fs::write(&path, b"File dropped on the conversation").unwrap();
     let position = rendered_bounds(cx, thread_row_debug_selector(&target_id)).center();
@@ -3396,7 +3396,7 @@ fn settings_new_keybinding_previews_conflicts_and_applies_only_on_save(
 ) {
     let (workspace, cx, _, code) = thread_menu_workspace(cx);
     cx.simulate_resize(gpui::size(gpui::px(1040.), gpui::px(820.)));
-    let checkout = tempfile::tempdir().unwrap();
+    let checkout = bruhs_os::temp::tempdir().unwrap();
     for args in [
         vec!["init", "-q", "-b", "main"],
         vec![
@@ -5391,7 +5391,7 @@ fn desktop_palette_picker_back_restores_search_and_focus(cx: &mut gpui::TestAppC
 fn desktop_new_project_and_thread_search_and_dismiss_on_backdrop(cx: &mut gpui::TestAppContext) {
     let (workspace, cx, _, _) = thread_menu_workspace(cx);
     cx.simulate_resize(gpui::size(px(640.0), px(480.0)));
-    let projects = tempfile::Builder::new()
+    let projects = bruhs_os::temp::Builder::new()
         .prefix("bruhs-picker-fixture")
         .tempdir_in(home_dir_path().expect("home directory"))
         .expect("project fixtures");
@@ -8649,7 +8649,7 @@ fn desktop_update_retries_on_demand_and_retains_a_staged_restart(cx: &mut gpui::
     use bruhs_models::updates::{AppUpdateState, ReleaseUpdate};
     cx.executor().allow_parking();
     let (workspace, cx, _, _) = thread_menu_workspace(cx);
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let bundle = dir.path().join("Unsigned.app");
     std::fs::create_dir(&bundle).unwrap();
     let updates = workspace.read_with(cx, |workspace, _| workspace.updates.clone());

@@ -1030,7 +1030,6 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
- "tempfile",
  "thiserror 2.0.21",
  "tokio",
  "tracing",
@@ -1077,7 +1076,6 @@ dependencies = [
  "sqlparser",
  "storage-scanner",
  "tar",
- "tempfile",
  "thiserror 2.0.21",
  "tokio",
  "tokio-postgres",
@@ -1129,7 +1127,6 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
- "tempfile",
  "thiserror 2.0.21",
  "tokio",
  "tokio-tungstenite",
@@ -1179,8 +1176,8 @@ dependencies = [
 name = "bruhs-os"
 version = "0.1.0"
 dependencies = [
+ "bruhs-random",
  "libc",
- "tempfile",
  "windows-sys 0.61.2",
 ]
 
@@ -1217,7 +1214,6 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "tar",
- "tempfile",
  "thiserror 2.0.21",
  "tokio",
  "tokio-tungstenite",

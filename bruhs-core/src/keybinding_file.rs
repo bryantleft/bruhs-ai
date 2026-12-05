@@ -107,7 +107,7 @@ pub fn sync(
     if bytes.len() > 128 * 1024 {
         return Err(io::Error::other("The keybindings file exceeds 128 KB."));
     }
-    let mut out = tempfile::NamedTempFile::new_in(parent)?;
+    let mut out = bruhs_os::temp::NamedTempFile::new_in(parent)?;
     out.write_all(&bytes)?;
     out.as_file().sync_all()?;
     out.persist(path)?;
@@ -201,7 +201,7 @@ mod tests {
     #[test]
     fn an_empty_file_keeps_all_shipped_keys_and_removal_survives_reload() {
         use bruhs_models::logic::keybindings::{default_keybindings, KeybindingEdit};
-        let folder = tempfile::tempdir().unwrap();
+        let folder = bruhs_os::temp::tempdir().unwrap();
         let state = folder.path().join("desktop-state.json");
         std::fs::write(folder.path().join("keybindings.json"), "[]").unwrap();
         let rules = super::environment_rules(&state, None).unwrap();
@@ -237,7 +237,7 @@ mod tests {
 
     #[test]
     fn external_edits_survive_races_and_invalid_json() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = bruhs_os::temp::tempdir().unwrap();
         let file = dir.path().join("keybindings.json");
         let rule = |key: &str| Keybinding {
             command: "settings.open".into(),

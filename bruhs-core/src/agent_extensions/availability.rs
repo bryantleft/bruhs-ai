@@ -149,7 +149,7 @@ mod tests {
             );
             return;
         }
-        let root = tempfile::tempdir().unwrap();
+        let root = bruhs_os::temp::tempdir().unwrap();
         ProviderAvailability::set_at(root.path(), AgentProvider::Grok, false).unwrap();
         let result = std::process::Command::new(std::env::current_exe().unwrap())
             .args([
@@ -165,7 +165,7 @@ mod tests {
 
     #[test]
     fn switches_survive_reload_and_independent_updates() {
-        let root = tempfile::tempdir().unwrap();
+        let root = bruhs_os::temp::tempdir().unwrap();
         let root = root.path();
         let (a, b) = (AgentProvider::Claude, AgentProvider::Codex);
         assert!(ProviderAvailability::load_at(root).unwrap().enabled(a));

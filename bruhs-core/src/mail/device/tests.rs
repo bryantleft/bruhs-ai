@@ -21,7 +21,7 @@ fn draft() -> DeviceDraft {
 
 #[tokio::test]
 async fn text_and_file_commit_together_survive_reopen_and_reject_stale_instance() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let path = directory.path().join("device.sqlite3");
     let store = MailDeviceStore::open(&path).await.unwrap();
     let mut value = draft();
@@ -114,7 +114,7 @@ async fn text_and_file_commit_together_survive_reopen_and_reject_stale_instance(
 
 #[tokio::test]
 async fn missing_or_changed_file_rolls_back_the_entire_text_transaction() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let store = MailDeviceStore::open(directory.path().join("device.sqlite3"))
         .await
         .unwrap();
@@ -177,7 +177,7 @@ async fn missing_or_changed_file_rolls_back_the_entire_text_transaction() {
 
 #[tokio::test]
 async fn list_is_thin_and_removed_files_and_accepted_work_disappear_atomically() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let store = MailDeviceStore::open(directory.path().join("device.sqlite3"))
         .await
         .unwrap();
@@ -227,7 +227,7 @@ async fn list_is_thin_and_removed_files_and_accepted_work_disappear_atomically()
 
 #[tokio::test]
 async fn clean_online_refresh_preserves_original_device_file_bytes() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let store = MailDeviceStore::open(directory.path().join("device.sqlite3"))
         .await
         .unwrap();
@@ -287,7 +287,7 @@ async fn clean_online_refresh_preserves_original_device_file_bytes() {
 
 #[tokio::test]
 async fn final_shutdown_snapshot_cannot_interleave_with_an_older_queued_writer() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let store = MailDeviceStore::open(directory.path().join("device.sqlite3"))
         .await
         .unwrap();

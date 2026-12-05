@@ -319,7 +319,7 @@ mod tests {
     #[test]
     fn finds_only_executable_files() {
         use std::os::unix::fs::PermissionsExt;
-        let dir = tempfile::tempdir().unwrap();
+        let dir = crate::temp::tempdir().unwrap();
         let plain = dir.path().join("plain");
         std::fs::write(&plain, "").unwrap();
         let tool = dir.path().join("tool");

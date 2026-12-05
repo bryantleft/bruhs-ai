@@ -291,7 +291,7 @@ fn the_pair_check_waits_for_the_owner() {
 /// it.
 #[test]
 fn only_the_file_the_dialog_asked_about_is_replaced() {
-    let folder = tempfile::tempdir().unwrap();
+    let folder = bruhs_os::temp::tempdir().unwrap();
     let at = |name: &str| folder.path().join(name);
     let text = |name: &str| at(name).to_str().unwrap().to_owned();
     // Nothing there: the final name, nothing replaced.
@@ -318,7 +318,7 @@ fn only_the_file_the_dialog_asked_about_is_replaced() {
 #[gpui::test]
 fn a_name_that_would_replace_another_file_sends_nothing(cx: &mut TestAppContext) {
     let (view, cx) = page(cx, true);
-    let folder = tempfile::tempdir().unwrap();
+    let folder = bruhs_os::temp::tempdir().unwrap();
     std::fs::write(folder.path().join("x"), b"notes").unwrap();
     std::fs::write(folder.path().join("x.bruhsbak"), b"older backup").unwrap();
     start_make(&view, cx);
@@ -512,7 +512,7 @@ fn the_keyboard_reaches_every_control_in_order(cx: &mut TestAppContext) {
     assert_eq!(focused(cx).as_ref(), order.get(6));
     press(cx, "enter");
     assert!(cx.did_prompt_for_new_path());
-    let downloads = tempfile::tempdir().unwrap();
+    let downloads = bruhs_os::temp::tempdir().unwrap();
     let chosen = downloads.path().join("bruhs-backup");
     cx.simulate_new_path_selection(move |_| Some(chosen));
     cx.run_until_parked();
@@ -539,7 +539,7 @@ fn an_existing_file_is_replaced_only_after_the_dialog_asked(cx: &mut TestAppCont
     let (view, cx) = page(cx, true);
     click(cx, super::option_selector(OptionKind::Browsers));
     start_make(&view, cx);
-    let folder = tempfile::tempdir().unwrap();
+    let folder = bruhs_os::temp::tempdir().unwrap();
     let file = folder.path().join("kept.bruhsbak");
     std::fs::write(&file, b"older backup").unwrap();
     let target = file.clone();
@@ -578,7 +578,7 @@ fn a_made_backup_is_followed_to_the_saved_file(cx: &mut TestAppContext) {
         JobState::Created { file: file.clone() },
     ]);
     start_make(&view, cx);
-    let folder = tempfile::tempdir().unwrap();
+    let folder = bruhs_os::temp::tempdir().unwrap();
     let target = folder.path().join("b.bruhsbak");
     cx.simulate_new_path_selection(move |_| Some(target));
     cx.run_until_parked();
@@ -631,7 +631,7 @@ fn a_stopped_backup_reads_as_a_note(cx: &mut TestAppContext) {
             message: BACKUP_STOPPED.into(),
         });
     start_make(&view, cx);
-    let folder = tempfile::tempdir().unwrap();
+    let folder = bruhs_os::temp::tempdir().unwrap();
     let target = folder.path().join("b.bruhsbak");
     cx.simulate_new_path_selection(move |_| Some(target));
     cx.run_until_parked();

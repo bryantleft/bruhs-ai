@@ -157,7 +157,7 @@ async fn measure(
     warmups: usize,
     samples: usize,
 ) -> Measurement {
-    let directory = tempfile::tempdir().expect("private native focus fixture");
+    let directory = bruhs_os::temp::tempdir().expect("private native focus fixture");
     let database = directory.path().join("focus.sqlite3");
     let store: Arc<dyn MeetingStore> = match backend {
         "memory" => Arc::new(InMemoryMeetingStore::new()),
@@ -365,7 +365,7 @@ async fn actual_native_focus_caller_preserves_state_and_errors() {
 
 #[tokio::test]
 async fn actual_native_focus_transport_is_shared_across_clones() {
-    let directory = tempfile::tempdir().expect("private clone fixture");
+    let directory = bruhs_os::temp::tempdir().expect("private clone fixture");
     let peers = Arc::new(Mutex::new(Vec::new()));
     let store: Arc<dyn MeetingStore> = Arc::new(InMemoryMeetingStore::new());
     let mut meeting = Meeting::new("clone", 42.0);

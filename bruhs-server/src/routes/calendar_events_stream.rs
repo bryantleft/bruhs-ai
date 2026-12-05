@@ -57,7 +57,7 @@ mod tests {
     /// replays them; it used to get a bogus `Disconnected` instead.
     #[tokio::test]
     async fn lagged_subscriber_requests_a_full_resync() {
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = bruhs_os::temp::tempdir().unwrap();
         let files = CalendarFiles::at(tmp.path());
         files
             .merge_calendars(|_| {

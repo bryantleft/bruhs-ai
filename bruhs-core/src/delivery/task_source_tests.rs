@@ -56,7 +56,7 @@ fn task(project: &Path, working: &Path) -> CoordinatedTask {
 #[tokio::test]
 async fn task_delivery_uses_the_actual_worktree_and_persists_only_source_identity() {
     let project = tests::repository();
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let worktree = directory.path().join("task-worktree");
     let added = std::process::Command::new("git")
         .args(["worktree", "add", "-b", "bruhs/delivery-test"])
@@ -154,7 +154,7 @@ async fn task_delivery_uses_the_actual_worktree_and_persists_only_source_identit
 #[tokio::test]
 async fn source_removal_refuses_a_running_action_and_legacy_proposals_remain_readable() {
     let repository = tests::repository();
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let service = DeliveryService::open(directory.path()).await.unwrap();
     let task = task(repository.path(), repository.path());
     let prepared = service

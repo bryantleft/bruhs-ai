@@ -31,9 +31,6 @@ reqwest = { workspace = true, features = ["stream", "multipart"] }
 thiserror = { workspace = true }
 rusqlite = { workspace = true }
 sha2 = { workspace = true }
-# Used outside tests too (atomic temp-file writes in transcribe/segments_log.rs),
-# so this stays a normal dependency rather than a dev-dependency.
-tempfile = { workspace = true }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 whisper-rs = { version = "0.12", default-features = false, features = ["metal"] }

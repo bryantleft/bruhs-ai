@@ -859,7 +859,7 @@ async fn check_insert_person_if_absent(store: std::sync::Arc<dyn super::MeetingS
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn insert_person_if_absent_is_atomic_on_both_backends() {
     check_insert_person_if_absent(std::sync::Arc::new(InMemoryMeetingStore::new())).await;
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let sqlite = super::SqliteMeetingStore::open(dir.path().join("people.sqlite3"))
         .await
         .unwrap();

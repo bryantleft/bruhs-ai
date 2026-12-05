@@ -162,7 +162,7 @@ impl Options {
                 )));
             }
         }
-        let files = tempfile::tempdir()?;
+        let files = bruhs_os::temp::tempdir()?;
         let mut command = Command::new(executable(self.provider)?);
         command.current_dir(&self.cwd).stdin(Stdio::piped());
         process::apply_env(
@@ -278,7 +278,7 @@ impl Options {
 struct Prepared {
     command: Command,
     input: Vec<u8>,
-    _files: tempfile::TempDir,
+    _files: bruhs_os::temp::TempDir,
 }
 
 pub(super) fn executable(provider: AgentProvider) -> io::Result<PathBuf> {
@@ -554,11 +554,11 @@ async fn opencode_agent_defaults(
     turn: &TurnContext,
 ) -> io::Result<(Value, Value)> {
     let neutral = (!options.workspace_trusted)
-        .then(tempfile::tempdir)
+        .then(bruhs_os::temp::tempdir)
         .transpose()?;
     let config_cwd = neutral
         .as_ref()
-        .map_or(options.cwd.as_path(), tempfile::TempDir::path);
+        .map_or(options.cwd.as_path(), bruhs_os::temp::TempDir::path);
     let mut command = Command::new(executable(AgentProvider::OpenCode)?);
     command
         .args(["debug", "config"])

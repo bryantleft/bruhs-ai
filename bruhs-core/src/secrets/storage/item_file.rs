@@ -87,7 +87,8 @@ pub(super) fn change(file: &Path, edit: impl FnOnce(&mut Items)) -> Result<(), S
     );
     // A private temp file (0600), synced, renamed over the old one, then
     // the folder synced so the rename lasts.
-    let mut temp = tempfile::NamedTempFile::new_in(folder).map_err(|_| SecretError::Storage)?;
+    let mut temp =
+        bruhs_os::temp::NamedTempFile::new_in(folder).map_err(|_| SecretError::Storage)?;
     temp.write_all(&text)
         .and_then(|()| temp.as_file().sync_all())
         .map_err(|_| SecretError::Storage)?;

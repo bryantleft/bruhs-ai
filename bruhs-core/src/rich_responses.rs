@@ -199,7 +199,7 @@ impl RichStore {
             }
         }
         private_directory(&self.media)?;
-        let mut temp = tempfile::NamedTempFile::new_in(&self.media)?;
+        let mut temp = bruhs_os::temp::NamedTempFile::new_in(&self.media)?;
         let mut digest = Sha256::new();
         {
             let mut writer = HashWriter {
@@ -275,7 +275,7 @@ impl RichStore {
         let path = self.root.join("asset-signing-key");
         if !path.exists() {
             let key: [u8; 32] = bruhs_random::array();
-            let mut file = tempfile::NamedTempFile::new_in(&self.root)?;
+            let mut file = bruhs_os::temp::NamedTempFile::new_in(&self.root)?;
             file.write_all(&key)?;
             file.as_file().sync_all()?;
             match file.persist_noclobber(&path) {
@@ -354,7 +354,7 @@ fn atomic_json(path: &Path, value: &impl Serialize) -> Result<(), RichError> {
         .parent()
         .ok_or_else(|| RichError::Invalid("Invalid response storage path.".into()))?;
     private_directory(parent)?;
-    let mut file = tempfile::NamedTempFile::new_in(parent)?;
+    let mut file = bruhs_os::temp::NamedTempFile::new_in(parent)?;
     serde_json::to_writer(file.as_file_mut(), value)?;
     file.as_file().sync_all()?;
     file.persist(path).map_err(|error| error.error)?;

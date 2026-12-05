@@ -3,7 +3,7 @@ use crate::{connections::Connections, mail::CacheError};
 use bruhs_models::connections::ServiceProvider;
 
 struct Fixture {
-    folder: tempfile::TempDir,
+    folder: bruhs_os::temp::TempDir,
     runtime: MailRuntime,
     connections: Connections,
     session: MailSession,
@@ -13,7 +13,7 @@ struct Fixture {
 }
 
 struct OfflineFixture {
-    folder: tempfile::TempDir,
+    folder: bruhs_os::temp::TempDir,
     runtime: MailRuntime,
     connections: Connections,
     mailbox: String,
@@ -33,7 +33,7 @@ impl Fixture {
         }
     }
     async fn new() -> Self {
-        let folder = tempfile::tempdir().unwrap();
+        let folder = bruhs_os::temp::tempdir().unwrap();
         let runtime = MailRuntime::open(folder.path().join("mail.sqlite3"))
             .await
             .unwrap();

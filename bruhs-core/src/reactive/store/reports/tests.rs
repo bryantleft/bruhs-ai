@@ -1,12 +1,12 @@
 use super::*;
 
 fn fixture() -> (
-    tempfile::TempDir,
+    bruhs_os::temp::TempDir,
     Connection,
     super::super::RuntimeLock,
     WeeklyReportPreset,
 ) {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let (mut connection, lock) = super::super::open(&dir.path().join("reactive.sqlite3")).unwrap();
     let preset = WeeklyReportPreset {
         id: bruhs_models::Uuid::new_v4().to_string(),
@@ -208,7 +208,7 @@ fn delayed_schedule_uses_the_due_window_not_execution_time() {
 #[ignore = "explicit live provider replay on synthetic repository data only"]
 async fn live_weekly_report_delivery() {
     use std::sync::Arc;
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let project = dir.path().join("project");
     std::fs::create_dir(&project).unwrap();
     assert!(std::process::Command::new("git")

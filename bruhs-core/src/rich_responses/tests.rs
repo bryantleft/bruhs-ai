@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn captured_media_survives_deleted_projects_and_signatures_are_asset_scoped() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let project = directory.path().join("project");
     std::fs::create_dir(&project).unwrap();
     std::fs::write(project.join("image.png"), b"image bytes").unwrap();
@@ -24,7 +24,7 @@ fn captured_media_survives_deleted_projects_and_signatures_are_asset_scoped() {
 
 #[test]
 fn state_reopens_and_refuses_path_keys_or_oversized_values() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let store = RichStore::at(directory.path());
     let key = widget_state_key("thread/message/0", "source");
     let mut state = WidgetState {
@@ -43,7 +43,7 @@ fn state_reopens_and_refuses_path_keys_or_oversized_values() {
 
 #[test]
 fn capture_rejects_foreign_paths_and_preserves_valid_vtt() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let store = RichStore::at(directory.path().join("responses"));
     let project = directory.path().join("project");
     std::fs::create_dir(&project).unwrap();
@@ -67,7 +67,7 @@ fn saved_replies_keep_distinct_bytes_when_a_project_filename_is_reused() {
     use bruhs_models::logic::rich_response::{
         response_blocks, rewrite_response_media, ResponseBlock,
     };
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let project = dir.path().join("project");
     std::fs::create_dir(&project).unwrap();
     let store = RichStore::at(dir.path().join("responses"));

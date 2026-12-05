@@ -35,7 +35,7 @@ fn limited_thread(
 async fn recovery_restores_and_a_stale_timer_or_receipt_cannot_dispatch(
     cx: &mut gpui::TestAppContext,
 ) {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let file = dir.path().join("workspace.json");
     launch::init(cx);
     let mut next = cx.clone();
@@ -78,7 +78,7 @@ async fn recovery_restores_and_a_stale_timer_or_receipt_cannot_dispatch(
 async fn recovery_requires_the_original_failed_session_and_enabled_setting(
     cx: &mut gpui::TestAppContext,
 ) {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     launch::init(cx);
     let (ws, win) = launch::launch(cx, &dir.path().join("state.json"));
     ws.update_in(win, |ws, window, cx| {
@@ -100,7 +100,7 @@ async fn recovery_requires_the_original_failed_session_and_enabled_setting(
 #[gpui::test]
 async fn recovery_does_not_dispatch_when_another_writer_claimed_it(cx: &mut gpui::TestAppContext) {
     use crate::views::workspace::save_status::SaveStatus;
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let file = dir.path().join("state.json");
     launch::init(cx);
     let mut next = cx.clone();

@@ -173,7 +173,7 @@ mod tests {
 
     #[tokio::test]
     async fn listeners_get_a_baseline_and_changes_written_by_another_process() {
-        let root = tempfile::tempdir().unwrap();
+        let root = bruhs_os::temp::tempdir().unwrap();
         let mut first = watch_usage_at(root.path().to_path_buf());
         let initial = first.next().await.unwrap();
         let mut second = watch_usage_at(root.path().to_path_buf());

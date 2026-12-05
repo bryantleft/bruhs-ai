@@ -171,7 +171,7 @@ fn assistant_thread_load_preserves_conversation_roles_tools_and_held_queues(
     cx: &mut TestAppContext,
 ) {
     initialize(cx);
-    let root = tempfile::tempdir().unwrap();
+    let root = bruhs_os::temp::tempdir().unwrap();
     let path = root.path().join("assistant-threads.json");
     let state = thread_state("thread-assistant-history");
     let second = thread_state("thread-assistant-history");
@@ -202,7 +202,7 @@ fn saved_thread_load_preserves_metadata_queues_permissions_and_provider_policy(
     cx: &mut TestAppContext,
 ) {
     initialize(cx);
-    let root = tempfile::tempdir().unwrap();
+    let root = bruhs_os::temp::tempdir().unwrap();
     let path = root.path().join("threads.json");
     for (provider, session) in [
         (Some("claude"), Some("claude-session")),
@@ -248,7 +248,7 @@ fn saved_thread_load_preserves_metadata_queues_permissions_and_provider_policy(
 #[gpui::test]
 fn saved_thread_project_paths_match_original_construction(cx: &mut TestAppContext) {
     initialize(cx);
-    let root = tempfile::tempdir().unwrap();
+    let root = bruhs_os::temp::tempdir().unwrap();
     let path = root.path().join("project-context.json");
     for saved_path in [
         Some("/synthetic/saved café 日本語"),
@@ -467,7 +467,7 @@ fn complete_thread_restore_load_cost(cx: &mut TestAppContext) {
             Ok("owned") | Err(_) => ("owned", current_threads),
             other => panic!("invalid thread restore selection {other:?}"),
         };
-    let root = tempfile::tempdir().unwrap();
+    let root = bruhs_os::temp::tempdir().unwrap();
     let selected_case = std::env::var("BRUHS_PERF_THREAD_CASE").ok();
     let mut measured = 0;
     for (label, documents, records, messages) in [

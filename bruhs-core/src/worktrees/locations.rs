@@ -142,7 +142,7 @@ fn choose_in(default: &Path, parent: Option<&Path>) -> io::Result<PathBuf> {
         None
     };
     reg.active = selected.clone();
-    let mut temp = tempfile::NamedTempFile::new_in(data)?;
+    let mut temp = bruhs_os::temp::NamedTempFile::new_in(data)?;
     serde_json::to_writer(&mut temp, &reg)?;
     temp.flush()?;
     temp.as_file().sync_all()?;
@@ -154,7 +154,7 @@ mod tests {
     use super::*;
     #[test]
     fn changing_locations_preserves_old_checkouts_and_rejects_unowned_folders() {
-        let fixture = tempfile::tempdir().unwrap();
+        let fixture = bruhs_os::temp::tempdir().unwrap();
         let original = fixture.path().join("data/worktrees");
         let target = fixture.path().join("custom");
         fs::create_dir(&target).unwrap();

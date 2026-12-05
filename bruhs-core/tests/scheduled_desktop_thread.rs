@@ -16,7 +16,7 @@ fn scheduled_tasks_bind_only_the_selected_desktop_conversation() {
             .block_on(check(Path::new(&directory)));
         return;
     }
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let status = std::process::Command::new(std::env::current_exe().unwrap())
         .args([
             "--exact",

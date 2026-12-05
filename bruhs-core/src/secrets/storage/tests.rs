@@ -2,7 +2,7 @@ use super::*;
 
 #[tokio::test]
 async fn metadata_listing_does_not_wait_for_a_keychain_writer_prompt() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let store = SecretStore(Backend::FileTest(directory.path().into(), Arc::default()));
     store
         .save("/project", "Key", Zeroizing::new("private".into()))
@@ -54,7 +54,7 @@ async fn an_older_hashed_entry_is_registered_without_resaving_or_exposing_its_va
 
 #[tokio::test]
 async fn failed_keychain_write_leaves_a_manageable_recovery_entry() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let path = directory.path().to_owned();
     let failed = tokio::task::spawn_blocking(move || {
         with_catalog(&path, Keys::Unavailable, |vault| {
@@ -142,7 +142,7 @@ async fn unknown_ids_and_invalid_replacements_do_not_modify_saved_values() {
 
 #[tokio::test]
 async fn disk_catalog_survives_reopen_serializes_writers_and_never_contains_values() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let keys: MemoryKeys = Arc::default();
     let store = SecretStore(Backend::FileTest(directory.path().into(), keys.clone()));
     let other = SecretStore(Backend::FileTest(directory.path().into(), keys.clone()));
@@ -180,7 +180,7 @@ async fn disk_catalog_survives_reopen_serializes_writers_and_never_contains_valu
 
 #[tokio::test]
 async fn damaged_catalog_fails_closed_instead_of_reporting_an_empty_vault() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     fs::write(directory.path().join("catalog.json"), "broken").unwrap();
     let store = SecretStore(Backend::FileTest(directory.path().into(), Arc::default()));
     assert!(matches!(store.list().await, Err(SecretError::Catalog)));
@@ -200,7 +200,7 @@ async fn damaged_catalog_fails_closed_instead_of_reporting_an_empty_vault() {
 /// reach another store (another process) on the same file.
 #[tokio::test]
 async fn test_file_items_are_shared_and_private() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let catalogs = directory.path().join("credentials");
     let items = directory.path().join("keys");
     let store = |keys: &Path| {

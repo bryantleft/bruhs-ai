@@ -40,7 +40,7 @@ fn event() -> WatchEvent {
 
 #[tokio::test]
 async fn a_pr_wake_requires_explicit_current_identity_and_event_approval() {
-    let root = tempfile::tempdir().unwrap();
+    let root = bruhs_os::temp::tempdir().unwrap();
     let task = project_task(root.path(), TaskState::Completed);
     let id = task.id.clone();
     let runtime = runtime(root.path(), vec![task]).await;
@@ -80,7 +80,7 @@ async fn a_pr_wake_requires_explicit_current_identity_and_event_approval() {
 
 #[tokio::test]
 async fn busy_tasks_queue_then_reserve_one_durable_untrusted_reference() {
-    let root = tempfile::tempdir().unwrap();
+    let root = bruhs_os::temp::tempdir().unwrap();
     let task = project_task(root.path(), TaskState::Completed);
     let id = task.id.clone();
     let model = task.model.clone();
@@ -146,7 +146,7 @@ async fn busy_tasks_queue_then_reserve_one_durable_untrusted_reference() {
 
 #[tokio::test]
 async fn a_reserved_pr_wake_is_unconfirmed_after_restart_and_never_replayed() {
-    let root = tempfile::tempdir().unwrap();
+    let root = bruhs_os::temp::tempdir().unwrap();
     let task = project_task(root.path(), TaskState::Completed);
     let id = task.id.clone();
     let runtime = runtime(root.path(), vec![task]).await;
@@ -190,9 +190,9 @@ async fn a_reserved_pr_wake_is_unconfirmed_after_restart_and_never_replayed() {
 
 #[tokio::test]
 async fn pr_events_accept_only_the_pinned_project_or_that_tasks_own_worktree_alias() {
-    let root = tempfile::tempdir().unwrap();
-    let checkout = tempfile::tempdir().unwrap();
-    let other = tempfile::tempdir().unwrap();
+    let root = bruhs_os::temp::tempdir().unwrap();
+    let checkout = bruhs_os::temp::tempdir().unwrap();
+    let other = bruhs_os::temp::tempdir().unwrap();
     let mut task = project_task(root.path(), TaskState::Completed);
     task.working_path = checkout
         .path()
@@ -245,7 +245,7 @@ async fn pr_events_accept_only_the_pinned_project_or_that_tasks_own_worktree_ali
 
 #[tokio::test]
 async fn revising_or_stopping_a_subscription_dismisses_older_queued_events() {
-    let root = tempfile::tempdir().unwrap();
+    let root = bruhs_os::temp::tempdir().unwrap();
     let task = project_task(root.path(), TaskState::Completed);
     let id = task.id.clone();
     let runtime = runtime(root.path(), vec![task]).await;
@@ -283,7 +283,7 @@ async fn revising_or_stopping_a_subscription_dismisses_older_queued_events() {
 
 #[tokio::test]
 async fn oversized_or_unstored_wakes_never_append_or_reserve_a_turn() {
-    let root = tempfile::tempdir().unwrap();
+    let root = bruhs_os::temp::tempdir().unwrap();
     let task = project_task(root.path(), TaskState::Completed);
     let id = task.id.clone();
     let runtime = runtime(root.path(), vec![task]).await;
@@ -309,7 +309,7 @@ async fn oversized_or_unstored_wakes_never_append_or_reserve_a_turn() {
 
 #[tokio::test]
 async fn guest_task_links_cannot_read_or_approve_automated_wakes() {
-    let root = tempfile::tempdir().unwrap();
+    let root = bruhs_os::temp::tempdir().unwrap();
     let task = project_task(root.path(), TaskState::Completed);
     let id = task.id.clone();
     let runtime = runtime(root.path(), vec![task]).await;
@@ -342,7 +342,7 @@ async fn guest_task_links_cannot_read_or_approve_automated_wakes() {
 
 #[tokio::test]
 async fn failed_wake_reservations_stop_loudly_for_the_owner_without_guest_details_or_dispatch() {
-    let root = tempfile::tempdir().unwrap();
+    let root = bruhs_os::temp::tempdir().unwrap();
     let task = project_task(root.path(), TaskState::Completed);
     let id = task.id.clone();
     let runtime = runtime(root.path(), vec![task]).await;

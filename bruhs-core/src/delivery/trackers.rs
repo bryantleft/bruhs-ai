@@ -184,7 +184,7 @@ impl DeliveryService {
         let destination = self.tracker_file(&project);
         let directory = self.root.clone();
         tokio::task::spawn_blocking(move || -> DeliveryResult<()> {
-            let mut file = tempfile::NamedTempFile::new_in(directory.as_path())
+            let mut file = bruhs_os::temp::NamedTempFile::new_in(directory.as_path())
                 .map_err(|error| DeliveryError::Storage(error.to_string()))?;
             serde_json::to_writer(&mut file, &configs)
                 .map_err(|error| DeliveryError::Storage(error.to_string()))?;

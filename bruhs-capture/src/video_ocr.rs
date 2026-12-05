@@ -335,7 +335,7 @@ mod tests {
     /// `/capture/stop` hung while it still held the frame sender alive.
     #[test]
     fn stop_never_waits_for_a_frame() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = bruhs_os::temp::tempdir().unwrap();
         let output = dir.path().join("m.ocr.json");
         // The fake SCK delegate stays alive and never sends.
         let (_delegate, channel) = frame_channel::<u32>(1);
@@ -348,7 +348,7 @@ mod tests {
 
     #[test]
     fn frames_before_stop_are_recognized_and_persisted_privately() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = bruhs_os::temp::tempdir().unwrap();
         let output = dir.path().join("m.ocr.json");
         let (delegate, channel) = frame_channel::<&'static str>(4);
         let worker = OcrWorker::spawn(channel, output.clone(), Instant::now(), |name, _| {
@@ -373,7 +373,7 @@ mod tests {
 
     #[test]
     fn worker_ends_when_the_frame_source_goes_away() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = bruhs_os::temp::tempdir().unwrap();
         let (delegate, channel) = frame_channel::<u32>(1);
         let worker = OcrWorker::spawn(
             channel,

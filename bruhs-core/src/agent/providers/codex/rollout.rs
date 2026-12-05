@@ -196,7 +196,7 @@ mod tests {
 
     #[test]
     fn rollouts_are_found_by_thread_id_newest_day_first() {
-        let home = tempfile::tempdir().unwrap();
+        let home = bruhs_os::temp::tempdir().unwrap();
         let old = home.path().join("sessions/2026/10/01");
         let new = home.path().join("sessions/2026/11/07");
         std::fs::create_dir_all(&old).unwrap();

@@ -612,7 +612,7 @@ mod tests {
     /// When linking the meeting fails, no thread may be left behind.
     #[tokio::test]
     async fn a_failed_meeting_link_leaves_no_orphan_thread() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = bruhs_os::temp::tempdir().unwrap();
         let path = dir.path().join("meetings.sqlite3");
         let store = SqliteMeetingStore::open(&path).await.unwrap();
         let meeting = store

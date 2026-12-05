@@ -249,7 +249,7 @@ mod tests {
 #[tokio::test]
 async fn forge_messages_are_cleaned_only_for_the_reviewed_head_and_frozen_in_the_plan() {
     use std::os::unix::fs::PermissionsExt;
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let repo = crate::delivery::tests::repository();
     let path = repo.path().canonicalize().unwrap();
     let storage = dir.path().join("delivery");

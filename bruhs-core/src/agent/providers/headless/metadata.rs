@@ -33,7 +33,7 @@ async fn read(request: Request) -> Option<(Value, ClaudeAccount)> {
         Request::ClaudeUsage => AgentProvider::Claude,
     };
 
-    let cwd = tempfile::tempdir().ok()?;
+    let cwd = bruhs_os::temp::tempdir().ok()?;
     let cli = crate::updates::find_on_path(provider.as_str(), std::env::var_os("PATH").as_ref())?;
     let mut cmd = crate::process::background_tokio_command(cli);
     cmd.current_dir(cwd.path())

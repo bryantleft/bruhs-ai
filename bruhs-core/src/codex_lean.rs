@@ -92,7 +92,7 @@ fn prune(file: &Path, dir: &Path) -> std::io::Result<()> {
         return Ok(());
     }
     let kept = ids[ids.len() - MAX_IDS..].join("\n") + "\n";
-    let mut temp = tempfile::NamedTempFile::new_in(dir)?;
+    let mut temp = bruhs_os::temp::NamedTempFile::new_in(dir)?;
     temp.write_all(kept.as_bytes())?;
     temp.persist(file).map_err(|error| error.error)?;
     Ok(())
@@ -104,7 +104,7 @@ mod tests {
 
     #[test]
     fn a_resumed_session_keeps_the_mode_it_started_with() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = bruhs_os::temp::tempdir().unwrap();
         let file = dir.path().join("nested").join(FILE_NAME);
         assert!(turn_is_lean(Some(&file), None, true), "new: follows lean");
         assert!(!turn_is_lean(Some(&file), None, false));
@@ -132,7 +132,7 @@ mod tests {
     /// id may be lost (unlocked, 2 of 400 were).
     #[test]
     fn concurrent_records_keep_every_id() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = bruhs_os::temp::tempdir().unwrap();
         let file = dir.path().join(FILE_NAME);
         let old: String = (0..MAX_IDS).map(|i| format!("old-{i}\n")).collect();
         std::fs::write(&file, old).unwrap();
@@ -162,7 +162,7 @@ mod tests {
 
     #[test]
     fn the_list_keeps_the_newest_ids() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = bruhs_os::temp::tempdir().unwrap();
         let file = dir.path().join(FILE_NAME);
         let old: String = (0..MAX_IDS).map(|i| format!("id-{i}\n")).collect();
         std::fs::write(&file, old).unwrap();

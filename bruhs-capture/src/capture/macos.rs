@@ -796,7 +796,7 @@ mod tests {
     #[test]
     #[ignore = "requires Screen Recording permission; manual only"]
     fn round_trip_writes_wav() {
-        let tmp = tempfile::NamedTempFile::with_suffix(".wav").unwrap();
+        let tmp = bruhs_os::temp::NamedTempFile::with_suffix(".wav").unwrap();
         let path = tmp.path().to_owned();
         let recorder = MacSystemRecorder::start(&path, false).unwrap();
         std::thread::sleep(Duration::from_millis(500));

@@ -12,7 +12,7 @@ fn connection() -> Connection {
 
 #[tokio::test]
 async fn copied_configuration_round_trips_and_removal_disables_the_next_load() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let path = directory.path().join("pith-mcp.json");
     assert!(Connection::load(&path).await.unwrap().is_none());
     connection().save(&path).unwrap();
@@ -31,7 +31,7 @@ async fn copied_configuration_round_trips_and_removal_disables_the_next_load() {
 
 #[tokio::test]
 async fn malformed_oversized_or_command_widening_configuration_fails_closed() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let path = directory.path().join("pith-mcp.json");
     for config in [
         json!({"mcpServers":{"pith":{"command":"relative-scanner","args":["mcp","--root","/Users/person"]}}}),

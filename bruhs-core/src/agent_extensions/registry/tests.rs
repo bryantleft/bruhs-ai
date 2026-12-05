@@ -24,7 +24,7 @@ fn search_ranks_identity_authors_and_descriptions_and_offers_only_compatible_ins
 }
 
 fn tar_file(path: &str, target: Option<&str>) -> std::fs::File {
-    let file = tempfile::tempfile().unwrap();
+    let file = bruhs_os::temp::tempfile().unwrap();
     let encoder = flate2::write::GzEncoder::new(file, flate2::Compression::fast());
     let mut tar = tar::Builder::new(encoder);
     let mut header = tar::Header::new_gnu();
@@ -48,7 +48,7 @@ fn tar_file(path: &str, target: Option<&str>) -> std::fs::File {
 #[cfg(unix)]
 #[test]
 fn binary_install_keeps_internal_links_and_rejects_external_targets() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     archive::unpack(
         &tar_file("lib/agent", Some("../lib/agent")),
         "agent.tgz",
@@ -60,7 +60,7 @@ fn binary_install_keeps_internal_links_and_rejects_external_targets() {
         std::fs::read(dir.path().join("bin/entry")).unwrap(),
         b"test"
     );
-    let other = tempfile::tempdir().unwrap();
+    let other = bruhs_os::temp::tempdir().unwrap();
     assert!(archive::unpack(
         &tar_file("lib/agent", Some("../../outside")),
         "agent.tgz",
@@ -73,8 +73,8 @@ fn binary_install_keeps_internal_links_and_rejects_external_targets() {
 
 #[test]
 fn zip_raw_and_bzip2_install_at_the_declared_command_path() {
-    let dir = tempfile::tempdir().unwrap();
-    let file = tempfile::tempfile().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
+    let file = bruhs_os::temp::tempfile().unwrap();
     let mut zip = zip::ZipWriter::new(file);
     zip.start_file(
         "payload/agent",
@@ -86,13 +86,15 @@ fn zip_raw_and_bzip2_install_at_the_declared_command_path() {
     let mut file = zip.finish().unwrap();
     file.rewind().unwrap();
     archive::unpack(&file, "agent.zip", dir.path(), Path::new("payload/agent")).unwrap();
-    let mut raw = tempfile::tempfile().unwrap();
+    let mut raw = bruhs_os::temp::tempfile().unwrap();
     raw.write_all(b"raw").unwrap();
     raw.rewind().unwrap();
     archive::unpack(&raw, "download", dir.path(), Path::new("nested/raw")).unwrap();
     let tar = flate2::read::GzDecoder::new(tar_file("lib/binary", None));
-    let mut compressed =
-        bzip2::write::BzEncoder::new(tempfile::tempfile().unwrap(), bzip2::Compression::fast());
+    let mut compressed = bzip2::write::BzEncoder::new(
+        bruhs_os::temp::tempfile().unwrap(),
+        bzip2::Compression::fast(),
+    );
     std::io::copy(&mut std::io::BufReader::new(tar), &mut compressed).unwrap();
     let mut file = compressed.finish().unwrap();
     file.rewind().unwrap();

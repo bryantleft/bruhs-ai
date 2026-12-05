@@ -270,7 +270,7 @@ impl Directory {
     fn replace(&self, bytes: &[u8]) -> ApiResult<()> {
         let path = self.checked_file("collection.json")?;
         let mut temporary =
-            tempfile::NamedTempFile::new_in(&self.path).map_err(|_| storage_error())?;
+            bruhs_os::temp::NamedTempFile::new_in(&self.path).map_err(|_| storage_error())?;
         temporary
             .write_all(bytes)
             .and_then(|()| temporary.flush())

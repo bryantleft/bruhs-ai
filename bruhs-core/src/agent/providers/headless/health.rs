@@ -365,7 +365,7 @@ async fn probe_kiro(
     row: &mut ProviderHealth,
 ) -> io::Result<Status> {
     use crate::agent_extensions::{environment, kiro::Catalog};
-    let directory = tempfile::tempdir()?;
+    let directory = bruhs_os::temp::tempdir()?;
     let managed = crate::secret_sources::for_target(&format!("acp/{}", instance.id)).await?;
     let invoke = async |args: &[&str]| -> io::Result<(bool, String, String)> {
         let mut cmd = command(Path::new(&instance.command), directory.path());
@@ -426,7 +426,7 @@ fn version(output: &str) -> Option<String> {
 }
 pub async fn native_cli_version(program: &Path) -> Result<Option<String>, Status> {
     let check = async {
-        let cwd = tempfile::tempdir()?;
+        let cwd = bruhs_os::temp::tempdir()?;
         let (ok, text) = run(program, &["--version"], cwd.path()).await?;
         if !ok {
             return Err(io::Error::other("Version check failed"));
@@ -469,7 +469,7 @@ fn sign_in_status(success: bool, text: &str) -> Status {
 }
 
 async fn probe_cli(program: &Path, row: &mut ProviderHealth) -> io::Result<Status> {
-    let cwd = tempfile::tempdir()?;
+    let cwd = bruhs_os::temp::tempdir()?;
     let (ok, version_output) = run(program, &["--version"], cwd.path()).await?;
     if !ok {
         return Ok(Status::Failed);
@@ -573,7 +573,7 @@ async fn probe_acp(
     instance: Option<&bruhs_models::agent_extensions::AcpInstance>,
     row: &mut ProviderHealth,
 ) -> io::Result<Status> {
-    let cwd = tempfile::tempdir()?;
+    let cwd = bruhs_os::temp::tempdir()?;
     let mut cmd = command(program, cwd.path());
     if let Some(instance) = instance {
         let managed = crate::secret_sources::for_target(&format!("acp/{}", instance.id)).await?;

@@ -73,7 +73,7 @@ fn builtin_headless_providers_stream_and_resume_through_the_turn_api() {
 
     // Each executable override belongs to this test process only. The fake
     // CLIs never use the host's account or provider configuration.
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let root = directory.path();
     let mut child = Command::new(std::env::current_exe().unwrap());
     child

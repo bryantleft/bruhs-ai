@@ -218,7 +218,7 @@ mod tests {
     async fn proxy_attaches_the_daemon_token_and_relays_replies() {
         const TOKEN: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
         let (daemon_url, seen) = fake_daemon(TOKEN).await;
-        let dir = tempfile::tempdir().unwrap();
+        let dir = bruhs_os::temp::tempdir().unwrap();
         let token_file = dir.path().join("daemon-token");
         std::fs::write(&token_file, TOKEN).unwrap();
         let server = serve(app(DaemonEndpoint::new(daemon_url, Some(token_file)))).await;

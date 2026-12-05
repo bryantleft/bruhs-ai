@@ -410,8 +410,8 @@ mod tests {
 
     /// A git repository with `files` staged (no commit, so no user
     /// configuration is needed).
-    async fn repo(files: &[&str]) -> tempfile::TempDir {
-        let dir = tempfile::tempdir().unwrap();
+    async fn repo(files: &[&str]) -> bruhs_os::temp::TempDir {
+        let dir = bruhs_os::temp::tempdir().unwrap();
         git_in(dir.path(), &["init", "-q"]).await;
         add(dir.path(), files).await;
         dir
@@ -485,7 +485,7 @@ mod tests {
     #[tokio::test]
     async fn failures_are_reported() {
         let search = FileSearch::default();
-        let plain = tempfile::tempdir().unwrap();
+        let plain = bruhs_os::temp::tempdir().unwrap();
         assert!(matches!(
             search.search(plain.path(), "x").await,
             Err(FileSearchError::NotARepository(_))
@@ -552,7 +552,7 @@ mod tests {
 
     #[tokio::test]
     async fn list_children_skips_hidden_and_heavy_directories() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = bruhs_os::temp::tempdir().unwrap();
         let root = dir.path();
         tokio::fs::create_dir_all(root.join("src")).await.unwrap();
         tokio::fs::write(root.join("src/lib.rs"), b"x")

@@ -205,7 +205,7 @@ async fn a_silent_tab_times_out_and_a_full_queue_is_busy() {
 async fn serve() -> (String, tokio::task::JoinHandle<()>) {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port().to_string();
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let config = crate::config::Config::from_settings(crate::config::Settings {
         port: Some(&port),
         web_dist: directory.path().join("missing").to_str(),

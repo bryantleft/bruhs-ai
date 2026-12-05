@@ -16,7 +16,7 @@ fn receipt(id: &str) -> CaptureFailureReceipt {
 
 #[tokio::test]
 async fn postprocessing_failure_preserves_successful_stop_time_and_existing_content() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let stores: Vec<Arc<dyn MeetingStore>> = vec![
         Arc::new(InMemoryMeetingStore::new()),
         Arc::new(
@@ -56,7 +56,7 @@ async fn postprocessing_failure_preserves_successful_stop_time_and_existing_cont
 
 #[tokio::test]
 async fn failure_is_durable_idempotent_and_survives_a_late_successful_stop() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let path = dir.path().join("failures.sqlite3");
     let stores: Vec<Arc<dyn MeetingStore>> = vec![
         Arc::new(InMemoryMeetingStore::new()),
@@ -111,7 +111,7 @@ async fn failure_is_durable_idempotent_and_survives_a_late_successful_stop() {
 
 #[tokio::test]
 async fn stale_invalid_and_deleted_attempts_cannot_modify_a_meeting() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let stores: Vec<Arc<dyn MeetingStore>> = vec![
         Arc::new(InMemoryMeetingStore::new()),
         Arc::new(
@@ -145,7 +145,7 @@ async fn stale_invalid_and_deleted_attempts_cannot_modify_a_meeting() {
 
 #[tokio::test]
 async fn failed_status_commit_rolls_back_without_losing_original_meeting() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let path = dir.path().join("failure.sqlite3");
     let store = SqliteMeetingStore::open(&path).await.unwrap();
     let meeting = store

@@ -279,7 +279,7 @@ struct Fixture {
     events: mpsc::Receiver<OrchestratorEvent>,
     broker: SecretBroker,
     _sender: mpsc::Sender<OrchestratorEvent>,
-    _directory: tempfile::TempDir,
+    _directory: bruhs_os::temp::TempDir,
 }
 
 impl Fixture {
@@ -296,7 +296,7 @@ impl Fixture {
     }
 
     async fn with_manager(manager: SecretManager) -> Self {
-        let directory = tempfile::tempdir().unwrap();
+        let directory = bruhs_os::temp::tempdir().unwrap();
         let (tx, events) = mpsc::channel(32);
         let scope = manager.turn(
             ThreadId::new_v4(),
@@ -702,7 +702,7 @@ esac
 
     /// The Global key scenario. Returns its canary and every event text.
     async fn global_key(seen: &mut Vec<String>) -> String {
-        let op = tempfile::tempdir().unwrap();
+        let op = bruhs_os::temp::tempdir().unwrap();
         let mut fixture = fixture(op.path()).await;
         let secret = canary("deploy");
         let shared = fixture
@@ -737,7 +737,7 @@ esac
 
     /// The 1Password scenario. Returns its canary and every event text.
     async fn one_password_key(seen: &mut Vec<String>) -> String {
-        let op = tempfile::tempdir().unwrap();
+        let op = bruhs_os::temp::tempdir().unwrap();
         let mut fixture = fixture(op.path()).await;
         let secret = canary("token");
         std::fs::write(op.path().join("value"), &secret).unwrap();
@@ -795,7 +795,7 @@ esac
 
     #[tokio::test]
     async fn logins_and_bruh_entries_never_answer_a_thread() {
-        let op = tempfile::tempdir().unwrap();
+        let op = bruhs_os::temp::tempdir().unwrap();
         let mut fixture = fixture(op.path()).await;
         let mut seen = Vec::new();
         fixture
@@ -842,7 +842,7 @@ esac
 
     #[tokio::test]
     async fn the_project_answers_first_and_vault_changes_refresh_open_forms() {
-        let op = tempfile::tempdir().unwrap();
+        let op = bruhs_os::temp::tempdir().unwrap();
         let mut fixture = fixture(op.path()).await;
         let mut seen = Vec::new();
         let (shared_value, project_value) = (canary("shared"), canary("project"));
@@ -927,7 +927,7 @@ esac
     /// hear of the change only when the page tells its manager (D20).
     #[tokio::test]
     async fn a_change_made_by_another_process_refreshes_forms_once_told() {
-        let op = tempfile::tempdir().unwrap();
+        let op = bruhs_os::temp::tempdir().unwrap();
         let store = SecretStore::in_memory();
         let mut desktop = Fixture::with_manager(
             SecretManager::new(store.clone())
@@ -973,7 +973,7 @@ esac
 
     #[tokio::test]
     async fn a_project_key_is_its_own_and_forgetting_it_falls_back_to_the_shared_one() {
-        let op = tempfile::tempdir().unwrap();
+        let op = bruhs_os::temp::tempdir().unwrap();
         let mut fixture = fixture(op.path()).await;
         let mut seen = Vec::new();
         fixture
@@ -1015,7 +1015,7 @@ esac
 
     #[tokio::test]
     async fn save_securely_never_doubles_a_project_1password_entry() {
-        let op = tempfile::tempdir().unwrap();
+        let op = bruhs_os::temp::tempdir().unwrap();
         let mut fixture = fixture(op.path()).await;
         let mut seen = Vec::new();
         let project = fixture
@@ -1065,7 +1065,7 @@ esac
 
     #[tokio::test]
     async fn deleting_entries_drops_their_attention() {
-        let op = tempfile::tempdir().unwrap();
+        let op = bruhs_os::temp::tempdir().unwrap();
         let fixture = fixture(op.path()).await;
         let shared = fixture
             .manager

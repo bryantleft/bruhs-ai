@@ -76,7 +76,7 @@ pub fn set_days(days: u16) -> io::Result<u16> {
         .parent()
         .ok_or_else(|| io::Error::other("Missing browser storage folder."))?;
     fs::create_dir_all(parent)?;
-    let mut file = tempfile::NamedTempFile::new_in(parent)?;
+    let mut file = bruhs_os::temp::NamedTempFile::new_in(parent)?;
     writeln!(file, "{days}")?;
     file.as_file().sync_all()?;
     file.persist(path)?;
@@ -139,7 +139,7 @@ mod tests {
     use super::*;
     #[test]
     fn only_expired_browser_captures_are_pruned() {
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = bruhs_os::temp::tempdir().unwrap();
         let folder = directory(tmp.path(), true).unwrap();
         let old = folder.join("1234-ab-verification.png");
         let fresh = folder.join("1235-cd-verification.png");

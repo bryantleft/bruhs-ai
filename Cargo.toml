@@ -103,7 +103,6 @@ gpui_platform = { git = "https://github.com/zed-industries/zed", rev = "d2a4fb6d
 
 # Dev-only
 proptest = { version = "1.12.0", default-features = false, features = ["std"] }
-tempfile = "3"
 
 [patch."https://github.com/zed-industries/zed"]
 # zed's `ztracing` (and through it `zlog`, `ztracing_macro`) is GPL-3.0; gpui's

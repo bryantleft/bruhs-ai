@@ -137,7 +137,7 @@ mod tests {
 
     #[tokio::test]
     async fn auto_pull_advances_only_the_clean_default_checkout() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = bruhs_os::temp::tempdir().unwrap();
         let origin = dir.path().join("origin");
         fs::create_dir(&origin).unwrap();
         git(&origin, &["init", "-b", "main"]);

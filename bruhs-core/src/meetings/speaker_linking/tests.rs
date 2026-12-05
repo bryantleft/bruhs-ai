@@ -3,8 +3,8 @@ use crate::meetings::{InMemoryMeetingStore, MeetingStore, SqliteMeetingStore};
 use bruhs_models::ClusterCentroid;
 use std::sync::Arc;
 
-async fn stores() -> (tempfile::TempDir, Vec<Arc<dyn MeetingStore>>) {
-    let directory = tempfile::tempdir().unwrap();
+async fn stores() -> (bruhs_os::temp::TempDir, Vec<Arc<dyn MeetingStore>>) {
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let sqlite = SqliteMeetingStore::open(directory.path().join("synthetic.sqlite"))
         .await
         .unwrap();

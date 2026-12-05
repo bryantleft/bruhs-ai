@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 #[tokio::test]
 async fn database_native_http_and_agent_grants_share_the_readonly_boundary() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let database = directory.path().join("fixture.sqlite3");
     let raw = rusqlite::Connection::open(&database).unwrap();
     raw.execute_batch("CREATE TABLE customers(id INTEGER PRIMARY KEY,name TEXT); INSERT INTO customers VALUES(1,'Ada'),(2,'Lin');").unwrap();

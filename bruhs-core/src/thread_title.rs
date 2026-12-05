@@ -260,7 +260,7 @@ async fn run_text(
         if !usage_permits_in_project(provider, project).await {
             return Err(SuggestionError::UsageReserved);
         }
-        let workspace = tokio::task::spawn_blocking(tempfile::tempdir)
+        let workspace = tokio::task::spawn_blocking(bruhs_os::temp::tempdir)
             .await
             .map_err(std::io::Error::other)??;
         isolated_agent_reply(
@@ -305,7 +305,7 @@ mod tests {
     use super::*;
     #[test]
     fn deleted_and_foreign_transcript_uploads_keep_only_their_labels() {
-        let foreign = tempfile::NamedTempFile::new().unwrap();
+        let foreign = bruhs_os::temp::NamedTempFile::new().unwrap();
         let files = [
             foreign.path().to_owned(),
             foreign.path().with_extension("missing"),

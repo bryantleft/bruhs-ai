@@ -604,7 +604,7 @@ mod tests {
         ));
     }
 
-    fn token_file(dir: &tempfile::TempDir, contents: &str) -> PathBuf {
+    fn token_file(dir: &bruhs_os::temp::TempDir, contents: &str) -> PathBuf {
         let path = dir.path().join("daemon-token");
         std::fs::write(&path, contents).unwrap();
         path
@@ -629,7 +629,7 @@ mod tests {
 
     #[tokio::test]
     async fn token_is_read_fresh_and_must_have_the_daemon_shape() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = bruhs_os::temp::tempdir().unwrap();
         let first = "a".repeat(64);
         let path = token_file(&dir, &format!("{first}\n"));
         let daemon = DaemonEndpoint::new("http://127.0.0.1:1", Some(path.clone()));
@@ -664,7 +664,7 @@ mod tests {
             .expect(1)
             .mount(&server)
             .await;
-        let dir = tempfile::tempdir().unwrap();
+        let dir = bruhs_os::temp::tempdir().unwrap();
         let daemon = DaemonEndpoint::new(server.uri(), Some(token_file(&dir, &token)));
         let reply = proxy(
             &daemon,

@@ -211,7 +211,7 @@ mod tests {
 
     #[test]
     fn a_legacy_attachment_is_deleted_with_its_document() {
-        let temp = tempfile::tempdir().unwrap();
+        let temp = bruhs_os::temp::tempdir().unwrap();
         let dir = temp.path().join("attachments");
         fs::create_dir(&dir).unwrap();
         let legacy = format!("{ID}.jpg_large");
@@ -233,7 +233,7 @@ mod tests {
 
     #[test]
     fn stored_attachments_are_private_copies() {
-        let temp = tempfile::tempdir().unwrap();
+        let temp = bruhs_os::temp::tempdir().unwrap();
         let source = temp.path().join("report.pdf");
         fs::write(&source, b"%PDF-1.7").unwrap();
         let dir = temp.path().join("attachments");
@@ -259,7 +259,7 @@ mod tests {
 
     #[test]
     fn oversized_files_are_refused_before_they_are_read() {
-        let temp = tempfile::tempdir().unwrap();
+        let temp = bruhs_os::temp::tempdir().unwrap();
         let source = temp.path().join("huge.bin");
         let file = fs::File::create(&source).unwrap();
         // Sparse: the size check must not need the bytes.
@@ -274,7 +274,7 @@ mod tests {
 
     #[test]
     fn removal_skips_invalid_ids_and_missing_files() {
-        let temp = tempfile::tempdir().unwrap();
+        let temp = bruhs_os::temp::tempdir().unwrap();
         let outside = temp.path().join("keep.txt");
         fs::write(&outside, b"keep").unwrap();
         let dir = temp.path().join("attachments");

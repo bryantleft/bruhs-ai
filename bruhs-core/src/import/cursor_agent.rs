@@ -259,7 +259,7 @@ mod tests {
 
     #[test]
     fn a_folder_name_finds_its_directory_when_only_one_matches() {
-        let root = tempfile::tempdir().unwrap();
+        let root = bruhs_os::temp::tempdir().unwrap();
         std::fs::create_dir_all(root.path().join("Users/me/my-app")).unwrap();
         std::fs::create_dir_all(root.path().join("Users/me/my_app.v2")).unwrap();
         let found = folder_path_in(root.path(), "Users-me-my-app").unwrap();

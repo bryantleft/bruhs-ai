@@ -107,7 +107,7 @@ mod tests {
 
     #[tokio::test]
     async fn project_identity_matches_worktrees_and_local_clones_without_an_origin_on_the_source() {
-        let temp = tempfile::tempdir().unwrap();
+        let temp = bruhs_os::temp::tempdir().unwrap();
         let main = temp.path().join("main");
         let worktree = temp.path().join("topic");
         let clone = temp.path().join("copy");

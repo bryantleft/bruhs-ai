@@ -152,7 +152,7 @@ fn update_store(store_path: &Path, update: impl FnOnce(&mut TrustStore)) -> io::
     lock.lock()?;
     let mut store = load_store(store_path)?;
     update(&mut store);
-    let mut pending = tempfile::NamedTempFile::new_in(dir)?;
+    let mut pending = bruhs_os::temp::NamedTempFile::new_in(dir)?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -563,7 +563,7 @@ mod tests {
 
     #[test]
     fn trust_store_round_trips_and_defaults_untrusted() {
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = bruhs_os::temp::tempdir().unwrap();
         let store = tmp.path().join("trusted-workspaces.json");
         let project = tmp.path().join("repo");
         fs::create_dir_all(&project).unwrap();
@@ -580,7 +580,7 @@ mod tests {
 
     #[test]
     fn revoking_a_missing_folder_removes_only_its_exact_entry() {
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = bruhs_os::temp::tempdir().unwrap();
         let store = tmp.path().join("trusted-workspaces.json");
         let missing = tmp.path().join("missing");
         let kept = tmp.path().join("kept");
@@ -600,7 +600,7 @@ mod tests {
 
     #[test]
     fn passive_scan_detects_git_and_agent_risks_without_executing_anything() {
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = bruhs_os::temp::tempdir().unwrap();
         let store = tmp.path().join("trusted-workspaces.json");
         let repo = tmp.path().join("untrusted");
         fs::create_dir_all(repo.join(".git/hooks")).unwrap();
@@ -631,7 +631,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn linked_worktree_inherits_trust_only_with_reciprocal_registration() {
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = bruhs_os::temp::tempdir().unwrap();
         let root = tmp.path().canonicalize().unwrap();
         let store = root.join("trusted-workspaces.json");
         let main = root.join("main");
@@ -687,7 +687,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn symlink_configs_are_not_followed_by_scanner() {
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = bruhs_os::temp::tempdir().unwrap();
         let store = tmp.path().join("trusted-workspaces.json");
         let outside = tmp.path().join("outside.json");
         fs::write(&outside, "{}").unwrap();

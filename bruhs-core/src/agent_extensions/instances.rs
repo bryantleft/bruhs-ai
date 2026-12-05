@@ -88,7 +88,7 @@ mod tests {
 
     #[test]
     fn two_registry_additions_with_different_instance_ids_share_one_origin() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = bruhs_os::temp::tempdir().unwrap();
         let first: AcpInstance=serde_json::from_value(serde_json::json!({"id":"one","name":"One","command":"agent","registry":{"agent_id":"example","version":"1.0.0","distribution":"npm"}})).unwrap();
         let second = AcpInstance {
             id: "two".into(),
@@ -105,7 +105,7 @@ mod tests {
 
     #[test]
     fn stale_editor_cannot_overwrite_variable_order() {
-        let root = tempfile::tempdir().unwrap();
+        let root = bruhs_os::temp::tempdir().unwrap();
         let original: AcpInstance=serde_json::from_str(r#"{"id":"work","name":"Work","command":"agent","environment":{"B":{"kind":"plain","value":""},"A":{"kind":"plain","value":""}}}"#).unwrap();
         let mut changed = original.clone();
         changed.environment.swap_indices(0, 1);
@@ -127,7 +127,7 @@ mod tests {
 
     #[test]
     fn edits_preserve_peers_and_reject_stale_or_conflicting_changes() {
-        let root = tempfile::tempdir().unwrap();
+        let root = bruhs_os::temp::tempdir().unwrap();
         let root = root.path();
         let instance = |id: &str| {
             serde_json::from_value::<AcpInstance>(serde_json::json!({

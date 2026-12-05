@@ -114,7 +114,7 @@ fn open_on_a_control(
 #[gpui::test]
 async fn the_delete_dialog_opens_on_cancel(cx: &mut gpui::TestAppContext) {
     init(cx);
-    let files = tempfile::tempdir().expect("a temporary directory");
+    let files = bruhs_os::temp::tempdir().expect("a temporary directory");
     let path = files.path().join("state.json");
     let (workspace, cx) = launch(cx, &path);
     workspace.update_in(cx, |workspace, _window, cx| {
@@ -176,7 +176,7 @@ async fn the_delete_dialog_opens_on_cancel(cx: &mut gpui::TestAppContext) {
 #[gpui::test]
 async fn dialogs_open_on_their_first_control(cx: &mut gpui::TestAppContext) {
     init(cx);
-    let files = tempfile::tempdir().expect("a temporary directory");
+    let files = bruhs_os::temp::tempdir().expect("a temporary directory");
     let path = files.path().join("state.json");
     let (workspace, cx) = launch(cx, &path);
     let date = Date::new(2026, 5, 12).expect("a date");

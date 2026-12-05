@@ -628,7 +628,7 @@ mod tests {
 
     #[test]
     fn only_related_idle_chats_share_a_cleanup_candidate() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = bruhs_os::temp::tempdir().unwrap();
         let path = dir.path().join("tree");
         let member = |id: &str| {
             json!({"id":id,"worktree_path":path,"project_path":dir.path(),
@@ -663,7 +663,7 @@ mod tests {
 
     #[test]
     fn a_registered_project_inside_a_checkout_keeps_it_after_it_leaves_recents() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = bruhs_os::temp::tempdir().unwrap();
         let tree = dir.path().join("tree");
         let ws: Workspace = serde_json::from_value(json!({
             "threads":[{"id":"owner","branch":"topic","project_path":dir.path(),"worktree_path":tree,"updated_at_ms":DAY}],
@@ -675,7 +675,7 @@ mod tests {
 
     #[test]
     fn inactive_uses_the_last_activity_and_unchanged_requires_settlement_or_archive() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = bruhs_os::temp::tempdir().unwrap();
         let t = json!({"id":"t","worktree_path":dir.path().join("checkout"),"project_path":dir.path(),
             "branch":"topic","updated_at_ms":DAY});
         let mut state = json!({"threads":[t],"worktree_retention":{"inactive_days":2,"unchanged":true,"merged":true}});

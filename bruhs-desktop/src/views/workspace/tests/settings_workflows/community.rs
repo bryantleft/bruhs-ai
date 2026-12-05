@@ -116,7 +116,7 @@ impl Drop for RegistryFixture {
 #[gpui::test]
 async fn community_theme_search_install_update_and_restart(cx: &mut gpui::TestAppContext) {
     init(cx);
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let state = dir.path().join("state.json");
     let registry = RegistryFixture::new();
     let origin = format!("http://{}", registry.address);
@@ -197,7 +197,7 @@ async fn community_theme_search_install_update_and_restart(cx: &mut gpui::TestAp
 #[gpui::test]
 async fn settings_collection_swatches_actions_and_variant_removal(cx: &mut gpui::TestAppContext) {
     init(cx);
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let state = dir.path().join("state.json");
     let mut relaunch = cx.clone();
     let (workspace, cx) = launch(cx, &state);

@@ -156,7 +156,7 @@ async fn main() -> Result<(), Error> {
 }
 
 async fn run_scenario(model: &str, scenario: &Scenario) -> Result<Value, Error> {
-    let directory = tempfile::tempdir()?;
+    let directory = bruhs_os::temp::tempdir()?;
     let runtime = ReactiveRuntime::open(directory.path().join("reactive.sqlite3")).await?;
     runtime.set_notifier(Arc::new(|_: &str, _: &str| Ok(())));
     let automation = AutomationSetup {

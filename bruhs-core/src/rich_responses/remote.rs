@@ -155,7 +155,7 @@ pub async fn download(store: &RichStore, raw: &str) -> Result<super::CapturedMed
     let media = store.media.clone();
     let temp = tokio::task::spawn_blocking(move || {
         private_directory(&media)?;
-        tempfile::Builder::new()
+        bruhs_os::temp::Builder::new()
             .prefix("download-")
             .suffix(&format!(".{suffix}"))
             .tempfile_in(media)

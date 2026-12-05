@@ -250,7 +250,7 @@ mod tests {
 
     #[tokio::test]
     async fn holds_dedupes_expires_and_persists_offline_webhooks() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = bruhs_os::temp::tempdir().unwrap();
         let path = dir.path().join("relay.json");
         let mailbox = RelayMailbox::open(path.clone()).await.unwrap();
 

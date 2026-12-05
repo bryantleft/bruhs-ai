@@ -169,7 +169,7 @@ async fn ios(
     bruhs_models::Uuid::parse_str(id)
         .map_err(|_| ToolError::Invalid("Invalid iOS simulator identifier.".into()))?;
     if matches!(action, DeviceAction::Screenshot) {
-        let dir = tempfile::tempdir()?;
+        let dir = bruhs_os::temp::tempdir()?;
         let path = dir.path().join("screenshot.png");
         process::run(
             "xcrun",

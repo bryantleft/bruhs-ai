@@ -32,7 +32,7 @@ fn claude_session(roots: &ImportRoots, id: &str, cwd: &str, entrypoint: &str) {
 
 #[test]
 fn a_claude_code_session_imports_as_a_resumable_thread() {
-    let home = tempfile::tempdir().unwrap();
+    let home = bruhs_os::temp::tempdir().unwrap();
     let roots = ImportRoots::under(home.path());
     claude_session(&roots, "sess-1", "/work/shop", "cli");
 
@@ -94,7 +94,7 @@ fn codex_rollout(roots: &ImportRoots, id: &str, originator: &str, rows: &[serde_
 
 #[test]
 fn codex_rollouts_of_both_layouts_import() {
-    let home = tempfile::tempdir().unwrap();
+    let home = bruhs_os::temp::tempdir().unwrap();
     let roots = ImportRoots::under(home.path());
     // Newer layout: the prompt is a response_item, after injected context.
     codex_rollout(
@@ -151,7 +151,7 @@ fn codex_rollouts_of_both_layouts_import() {
 
 #[test]
 fn a_cursor_chat_imports_as_a_transcript() {
-    let home = tempfile::tempdir().unwrap();
+    let home = bruhs_os::temp::tempdir().unwrap();
     let roots = ImportRoots::under(home.path());
     let db = roots.cursor.join("globalStorage/state.vscdb");
     std::fs::create_dir_all(db.parent().unwrap()).unwrap();
@@ -221,7 +221,7 @@ fn a_cursor_chat_imports_as_a_transcript() {
 
 #[test]
 fn a_tool_that_is_not_installed_has_no_threads() {
-    let home = tempfile::tempdir().unwrap();
+    let home = bruhs_os::temp::tempdir().unwrap();
     let roots = ImportRoots::under(home.path());
     for source in ImportSource::LOCAL {
         assert!(
@@ -291,7 +291,7 @@ fn injected_blocks_are_not_part_of_the_prompt() {
 /// One line that is not UTF-8 is skipped, not the whole transcript.
 #[test]
 fn a_line_that_is_not_utf8_is_skipped() {
-    let home = tempfile::tempdir().unwrap();
+    let home = bruhs_os::temp::tempdir().unwrap();
     let roots = ImportRoots::under(home.path());
     claude_session(&roots, "sess-1", "/work/shop", "cli");
     let path = roots.claude.join("projects/-work-shop/sess-1.jsonl");
@@ -314,7 +314,7 @@ fn a_line_that_is_not_utf8_is_skipped() {
 /// twice. Without Cursor's editor installed, the transcripts still are.
 #[test]
 fn cursor_agent_transcripts_import_without_the_editor() {
-    let home = tempfile::tempdir().unwrap();
+    let home = bruhs_os::temp::tempdir().unwrap();
     let roots = ImportRoots::under(home.path());
     // The chat's directory, encoded the way Cursor names its folder.
     let project = home.path().join("work/my_app");
@@ -391,7 +391,7 @@ fn cursor_agent_transcripts_import_without_the_editor() {
 /// Claude Code repeats near the end of the transcript.
 #[test]
 fn a_renamed_claude_session_lists_under_its_newest_title() {
-    let home = tempfile::tempdir().unwrap();
+    let home = bruhs_os::temp::tempdir().unwrap();
     let roots = ImportRoots::under(home.path());
     claude_session(&roots, "sess-1", "/work/shop", "cli");
     let path = roots.claude.join("projects/-work-shop/sess-1.jsonl");

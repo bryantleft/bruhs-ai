@@ -9,7 +9,7 @@ fn cli_turn_renders_activity_and_measures_resources(cx: &mut gpui::TestAppContex
     // Run only this test in a child so PATH never changes for sibling tests.
     const FIXTURE: &str = "BRUHS_TEST_THREAD_RESOURCE_FOLDER";
     let Some(folder) = std::env::var_os(FIXTURE) else {
-        let temp = tempfile::tempdir().unwrap();
+        let temp = bruhs_os::temp::tempdir().unwrap();
         let bin = temp.path().join("bin");
         let checkout = temp.path().join("checkout");
         std::fs::create_dir(&bin).unwrap();

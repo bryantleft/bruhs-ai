@@ -40,8 +40,8 @@ fn setup() -> AutomationSetup {
     }
 }
 
-async fn empty_runtime() -> (tempfile::TempDir, ReactiveRuntime) {
-    let dir = tempfile::tempdir().unwrap();
+async fn empty_runtime() -> (bruhs_os::temp::TempDir, ReactiveRuntime) {
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let runtime = ReactiveRuntime::open(dir.path().join("reactive.sqlite3"))
         .await
         .unwrap();
@@ -173,7 +173,7 @@ async fn invalid_members_and_a_disappeared_folder_leave_the_whole_setup_unapplie
             .await,
         Err(ReactiveError::Invalid(_))
     ));
-    let folder = tempfile::tempdir().unwrap();
+    let folder = bruhs_os::temp::tempdir().unwrap();
     let mut automation = setup();
     automation.source.kind = SourceKind::Folder {
         path: folder.path().to_string_lossy().into_owned(),

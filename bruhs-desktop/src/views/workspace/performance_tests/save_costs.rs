@@ -57,7 +57,7 @@ fn life(count: usize) -> LifeContext {
 #[ignore = "manual optimized snapshot and acknowledged filesystem timing; cargo test -p bruhs-desktop --bin bruhs-desktop --release acknowledged_save_action_cost -- --ignored --nocapture"]
 fn acknowledged_save_action_cost(cx: &mut TestAppContext) {
     let (workspace, cx) = fixture(cx);
-    let root = tempfile::tempdir().unwrap();
+    let root = bruhs_os::temp::tempdir().unwrap();
     for (label, contacts, transactions) in [
         ("people-1000", 1_000, 0),
         ("people-5000", 5_000, 0),

@@ -89,7 +89,7 @@ pub(crate) struct Fixture {
     pub(crate) base: String,
     client: reqwest::Client,
     server: tokio::task::JoinHandle<()>,
-    _directory: tempfile::TempDir,
+    _directory: bruhs_os::temp::TempDir,
 }
 
 impl Drop for Fixture {
@@ -107,7 +107,7 @@ impl Fixture {
     /// With `mail`, a synthetic Gmail mailbox whose email goes through its
     /// transport.
     pub(crate) async fn with_mail(mail: Option<MailSetup>) -> Self {
-        let directory = tempfile::tempdir().unwrap();
+        let directory = bruhs_os::temp::tempdir().unwrap();
         let runtime = ReactiveRuntime::open(directory.path().join("automation.sqlite3"))
             .await
             .unwrap();

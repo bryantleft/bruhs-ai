@@ -394,7 +394,7 @@ mod tests {
 
     #[tokio::test]
     async fn repository_reads_and_actions_reject_paths_outside_home_before_running_clis() {
-        let directory = tempfile::tempdir().unwrap();
+        let directory = bruhs_os::temp::tempdir().unwrap();
         let service = DeliveryService::open(directory.path()).await.unwrap();
         let error = read(
             State(service.clone()),
@@ -427,7 +427,7 @@ mod tests {
 
     #[tokio::test]
     async fn an_unknown_or_client_invented_action_id_cannot_execute() {
-        let directory = tempfile::tempdir().unwrap();
+        let directory = bruhs_os::temp::tempdir().unwrap();
         let service = DeliveryService::open(directory.path()).await.unwrap();
         let error = execute(
             State(service),

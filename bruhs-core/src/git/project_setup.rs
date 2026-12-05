@@ -166,7 +166,7 @@ mod tests {
 
     #[test]
     fn saved_setup_loads_only_waiting_actions_for_global_and_matching_project() {
-        let fixture = tempfile::tempdir().unwrap();
+        let fixture = bruhs_os::temp::tempdir().unwrap();
         let project = fixture.path().join("project");
         std::fs::create_dir(&project).unwrap();
         let alias = fixture.path().join("alias");
@@ -204,7 +204,7 @@ mod tests {
 
     #[tokio::test]
     async fn successful_steps_run_once_and_a_failed_step_can_be_retried() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = bruhs_os::temp::tempdir().unwrap();
         let cwd = dir.path();
         assert!(Command::new("git")
             .arg("init")

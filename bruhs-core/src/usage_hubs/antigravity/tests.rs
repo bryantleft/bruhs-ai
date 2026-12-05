@@ -28,7 +28,7 @@ fn summary_handles_rolling_resets_duplicate_buckets_and_shared_labels() {
 }
 #[test]
 fn uses_the_active_acp_profile_and_skips_non_subscription_auth() {
-    let root = tempfile::tempdir().unwrap();
+    let root = bruhs_os::temp::tempdir().unwrap();
     let dir = root.path().join("antigravity-acp");
     std::fs::create_dir(&dir).unwrap();
     let settings = dir.join("settings.json");
@@ -173,7 +173,7 @@ async fn redirect_cannot_forward_the_oauth_exchange_to_another_host() {
 
 #[test]
 fn reads_os_keyring_only_sign_ins_and_falls_back_to_file() {
-    let root = tempfile::tempdir().unwrap();
+    let root = bruhs_os::temp::tempdir().unwrap();
     let dir = root.path().join("antigravity-acp");
     std::fs::create_dir(&dir).unwrap();
     std::fs::write(

@@ -16,7 +16,7 @@ mod reconciliation;
 
 const TOKEN: &str = "synthetic-compose-http-token";
 struct Fixture {
-    _directory: tempfile::TempDir,
+    _directory: bruhs_os::temp::TempDir,
     runtime: bruhs_core::mail::MailRuntime,
     connections: bruhs_core::connections::Connections,
     mailbox: String,
@@ -33,7 +33,7 @@ impl Drop for Fixture {
 }
 impl Fixture {
     async fn new(provider: ServiceProvider) -> Self {
-        let directory = tempfile::tempdir().unwrap();
+        let directory = bruhs_os::temp::tempdir().unwrap();
         let runtime = bruhs_core::mail::MailRuntime::open(directory.path().join("mail.sqlite3"))
             .await
             .unwrap();

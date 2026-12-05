@@ -141,7 +141,7 @@ fn write(path: &Path, values: &[String; 3]) -> std::io::Result<()> {
         .parent()
         .ok_or_else(|| std::io::Error::other("Missing settings directory"))?;
     std::fs::create_dir_all(parent)?;
-    let mut temp = tempfile::NamedTempFile::new_in(parent)?;
+    let mut temp = bruhs_os::temp::NamedTempFile::new_in(parent)?;
     serde_json::to_writer(temp.as_file_mut(), values)?;
     temp.as_file().sync_all()?;
     temp.persist(path)?;

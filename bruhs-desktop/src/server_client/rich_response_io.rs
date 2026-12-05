@@ -241,7 +241,7 @@ mod tests {
     #[tokio::test]
     async fn explicit_remote_download_uses_the_public_download_proxy() {
         let (client, request) = mock_client("image bytes").await;
-        let directory = tempfile::tempdir().unwrap();
+        let directory = bruhs_os::temp::tempdir().unwrap();
         let path = directory.path().join("image.png");
         client
             .save_rich_media("https://example.com/image.png", "/project", &path)
@@ -256,7 +256,7 @@ mod tests {
     #[tokio::test]
     async fn reply_export_explicitly_controls_widget_state() {
         let (client, request) = mock_client("zip bytes").await;
-        let directory = tempfile::tempdir().unwrap();
+        let directory = bruhs_os::temp::tempdir().unwrap();
         client
             .export_rich_reply(
                 "Reply",
@@ -287,7 +287,7 @@ mod tests {
                 .unwrap();
         });
         let client = ServerClient::new(base, "http://127.0.0.1:9").unwrap();
-        let directory = tempfile::tempdir().unwrap();
+        let directory = bruhs_os::temp::tempdir().unwrap();
         let path = directory.path().join("existing.png");
         std::fs::write(&path, b"keep existing").unwrap();
         assert!(client

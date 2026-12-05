@@ -4,7 +4,7 @@ use super::*;
 use std::os::unix::fs::PermissionsExt;
 
 async fn events(result: bool, exit: i32) -> Vec<QueryEvent> {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let executable = directory.path().join("claude");
     let output = if result {
         r#"printf '%s\n' '{"type":"result","subtype":"success","is_error":false,"result":"Final answer","session_id":"fixture-session","usage":{"input_tokens":10,"output_tokens":2}}'"#

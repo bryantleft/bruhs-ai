@@ -41,7 +41,7 @@ fn listing_a_directory_does_not_block_the_ui_thread(cx: &mut TestAppContext) {
         assert!(workspace.project_picker_error.is_none());
     });
 
-    let scratch = tempfile::tempdir_in(&home).expect("project folder");
+    let scratch = bruhs_os::temp::tempdir_in(&home).expect("project folder");
     let name = scratch.path().file_name().unwrap().to_str().unwrap();
     let preference = format!("~/{name}");
     workspace.update_in(cx, |workspace, window, cx| {
@@ -208,7 +208,7 @@ fn project_attachment_preserves_conversation_permissions_and_draft(cx: &mut Test
 #[gpui::test]
 fn hero_project_actions_keep_the_current_draft(cx: &mut TestAppContext) {
     let (workspace, cx, _, _) = super::tests::thread_menu_workspace(cx);
-    let folder = tempfile::Builder::new()
+    let folder = bruhs_os::temp::Builder::new()
         .prefix("hero-project-")
         .tempdir_in(std::env::home_dir().expect("home directory"))
         .expect("project directory");

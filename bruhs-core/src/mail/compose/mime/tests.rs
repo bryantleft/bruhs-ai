@@ -22,12 +22,12 @@ fn prepare(
 }
 
 async fn fixture() -> (
-    tempfile::TempDir,
+    bruhs_os::temp::TempDir,
     MailSession,
     VerifiedMailSender,
     MailDraftRef,
 ) {
-    let folder = tempfile::tempdir().unwrap();
+    let folder = bruhs_os::temp::tempdir().unwrap();
     let runtime = MailRuntime::open(folder.path().join("mail.sqlite3"))
         .await
         .unwrap();

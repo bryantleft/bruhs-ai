@@ -114,7 +114,7 @@ async fn vault_runtime(
     vault: SecretManager,
     wait: Option<Duration>,
 ) -> (
-    tempfile::TempDir,
+    bruhs_os::temp::TempDir,
     ReactiveRuntime,
     Arc<LocalToolsHost>,
     FakePages,
@@ -200,7 +200,7 @@ fn secret(login_id: &str, field: SecretField) -> SecretRef {
 
 #[tokio::test]
 async fn a_granted_shared_login_is_allowed_on_its_origin_without_a_card() {
-    let folder = tempfile::tempdir().unwrap();
+    let folder = bruhs_os::temp::tempdir().unwrap();
     let vault = manager(folder.path(), 0);
     let login = vault
         .vault_create(saved_login("Shop", CredentialScope::Global, &canary("pw")))
@@ -241,7 +241,7 @@ async fn a_granted_shared_login_is_allowed_on_its_origin_without_a_card() {
 
 #[tokio::test]
 async fn an_ungranted_or_other_bruhs_login_is_refused() {
-    let folder = tempfile::tempdir().unwrap();
+    let folder = bruhs_os::temp::tempdir().unwrap();
     let vault = manager(folder.path(), 0);
     let shared = vault
         .vault_create(saved_login("Shop", CredentialScope::Global, &canary("pw")))
@@ -334,7 +334,7 @@ async fn a_vault_lookup_that_never_answers_fails_closed() {
 
 #[tokio::test]
 async fn fill_value_rechecks_and_resolves() {
-    let folder = tempfile::tempdir().unwrap();
+    let folder = bruhs_os::temp::tempdir().unwrap();
     let vault = manager(folder.path(), 0);
     let pw = canary("pw");
     let login = vault
@@ -398,7 +398,7 @@ async fn fill_value_rechecks_and_resolves() {
 
 #[tokio::test]
 async fn a_slow_vault_read_ends_the_fill_with_owner_copy() {
-    let folder = tempfile::tempdir().unwrap();
+    let folder = bruhs_os::temp::tempdir().unwrap();
     let wait = Duration::from_millis(200);
     let vault = manager(folder.path(), 5).with_read_wait(wait);
     let login = vault.vault_create(op_login("Op shop")).await.unwrap();
@@ -428,7 +428,7 @@ async fn a_slow_vault_read_ends_the_fill_with_owner_copy() {
 
 #[tokio::test]
 async fn logins_list_names_origins_and_fields_only() {
-    let folder = tempfile::tempdir().unwrap();
+    let folder = bruhs_os::temp::tempdir().unwrap();
     let vault = manager(folder.path(), 0);
     let pw = canary("pw");
     let shared = vault
@@ -481,7 +481,7 @@ async fn logins_list_names_origins_and_fields_only() {
 
 #[tokio::test]
 async fn deleting_a_bruh_deletes_its_own_vault_entries() {
-    let folder = tempfile::tempdir().unwrap();
+    let folder = bruhs_os::temp::tempdir().unwrap();
     let vault = manager(folder.path(), 0);
     let pw = canary("pw");
     vault
@@ -525,7 +525,7 @@ async fn deleting_a_bruh_deletes_its_own_vault_entries() {
 /// of a bruh that still exists stays.
 #[tokio::test]
 async fn an_own_entry_made_while_its_bruh_was_deleted_goes_too() {
-    let folder = tempfile::tempdir().unwrap();
+    let folder = bruhs_os::temp::tempdir().unwrap();
     let vault = manager(folder.path(), 0);
     let (_dir, runtime, _host, _fake) = vault_runtime(vault.clone(), None).await;
     runtime
@@ -774,7 +774,7 @@ async fn changing_a_bruhs_memory_is_the_owners() {
 
 #[tokio::test]
 async fn the_preamble_mentions_logins_only_when_usable() {
-    let folder = tempfile::tempdir().unwrap();
+    let folder = bruhs_os::temp::tempdir().unwrap();
     let vault = manager(folder.path(), 0);
     let login = vault
         .vault_create(saved_login("Shop", CredentialScope::Global, &canary("pw")))
@@ -819,7 +819,7 @@ fn key(name: &str, scope: CredentialScope) -> VaultCreate {
 
 #[tokio::test]
 async fn keys_are_listed_by_name_and_matched_own_first() {
-    let folder = tempfile::tempdir().unwrap();
+    let folder = bruhs_os::temp::tempdir().unwrap();
     let vault = manager(folder.path(), 0);
     let shared = vault
         .vault_create(key("DEPLOY_TOKEN", CredentialScope::Global))
@@ -863,7 +863,7 @@ async fn keys_are_listed_by_name_and_matched_own_first() {
 /// D8: an app token is never a key, granted as one or as an app.
 #[tokio::test]
 async fn app_tokens_never_list_or_match_as_keys() {
-    let folder = tempfile::tempdir().unwrap();
+    let folder = bruhs_os::temp::tempdir().unwrap();
     let vault = manager(folder.path(), 0);
     let token = |name: &str, scope: CredentialScope| VaultCreate {
         name: name.into(),
@@ -907,7 +907,7 @@ async fn app_tokens_never_list_or_match_as_keys() {
 
 #[tokio::test]
 async fn a_hanging_vault_refuses_the_fill_within_the_wait() {
-    let folder = tempfile::tempdir().unwrap();
+    let folder = bruhs_os::temp::tempdir().unwrap();
     let vault = manager(folder.path(), 0);
     let login = vault
         .vault_create(saved_login("Shop", CredentialScope::Global, &canary("pw")))
@@ -962,7 +962,7 @@ async fn a_hanging_vault_refuses_the_fill_within_the_wait() {
 
 #[tokio::test]
 async fn a_forget_that_fails_keeps_its_record_and_tries_again() {
-    let folder = tempfile::tempdir().unwrap();
+    let folder = bruhs_os::temp::tempdir().unwrap();
     let vault = manager(folder.path(), 0);
     vault
         .vault_create(saved_login("Its own", bruh("a"), &canary("pw")))
@@ -1026,7 +1026,7 @@ async fn a_new_agent_cannot_take_a_deleted_bruhs_id_until_its_entries_go() {
         .await
         .unwrap();
     // Once the vault has deleted its entries, the id is free.
-    let folder = tempfile::tempdir().unwrap();
+    let folder = bruhs_os::temp::tempdir().unwrap();
     runtime.attach_vault(manager(folder.path(), 0)).unwrap();
     eventually(|| async { runtime.vault_forgets_for_tests().await.is_empty() }).await;
     runtime.command(create()).await.unwrap();
@@ -1034,7 +1034,7 @@ async fn a_new_agent_cannot_take_a_deleted_bruhs_id_until_its_entries_go() {
 
 #[tokio::test]
 async fn a_grant_revoked_or_login_deleted_during_the_read_types_nothing() {
-    let folder = tempfile::tempdir().unwrap();
+    let folder = bruhs_os::temp::tempdir().unwrap();
     let vault = manager(folder.path(), 1);
     let login = vault.vault_create(op_login("Op shop")).await.unwrap();
     let (_dir, runtime, _host, _fake) = vault_runtime(vault.clone(), None).await;
@@ -1133,7 +1133,7 @@ fn full() -> BruhAccess {
 /// `DEPLOY_KEY`, a running chat of `a`, and a broker for that run's thread
 /// like the one its turn starts.
 struct Keys {
-    _dir: tempfile::TempDir,
+    _dir: bruhs_os::temp::TempDir,
     runtime: ReactiveRuntime,
     app: Arc<crate::AppState>,
     claim: super::store::Claim,
@@ -1141,7 +1141,7 @@ struct Keys {
     events: tokio::sync::mpsc::Receiver<crate::OrchestratorEvent>,
     _sender: tokio::sync::mpsc::Sender<crate::OrchestratorEvent>,
     scope: Option<crate::secrets::SecretGuard>,
-    work: tempfile::TempDir,
+    work: bruhs_os::temp::TempDir,
     value: String,
 }
 
@@ -1186,7 +1186,7 @@ impl Keys {
             .await
             .unwrap();
         let claim = claim_one(&runtime).await.unwrap();
-        let work = tempfile::tempdir().unwrap();
+        let work = bruhs_os::temp::tempdir().unwrap();
         let (sender, events) = tokio::sync::mpsc::channel(32);
         let scope = app.secrets().turn(
             claim.run.thread_id.clone(),

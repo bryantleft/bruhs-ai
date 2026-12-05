@@ -95,7 +95,7 @@ async fn create(client: &Client, server: &Server, id: &str, name: &str) -> Value
 
 #[tokio::test]
 async fn acknowledged_merge_survives_process_kill_and_replay_without_resurrecting_source() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let database = directory.path().join("server.sqlite3");
     let client = Client::builder()
         .no_proxy()

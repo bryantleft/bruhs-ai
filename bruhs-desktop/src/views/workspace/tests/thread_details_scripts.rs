@@ -27,7 +27,7 @@ fn thread_details_scripts_remember_the_selected_action_per_project(cx: &mut gpui
     // view from the Tokio runtime's thread, outside the test scheduler.
     cx.executor().allow_parking();
     let (workspace, cx, _, code) = thread_menu_workspace(cx);
-    let checkout = tempfile::tempdir().unwrap();
+    let checkout = bruhs_os::temp::tempdir().unwrap();
     cx.simulate_resize(gpui::size(px(820.), px(720.)));
     let action = |id: &str| ProjectAction {
         id: id.into(),

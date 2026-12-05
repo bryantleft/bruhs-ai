@@ -1,12 +1,12 @@
 use super::*;
 
-fn queue(dir: &tempfile::TempDir) -> RecoveryQueue {
+fn queue(dir: &bruhs_os::temp::TempDir) -> RecoveryQueue {
     RecoveryQueue::new(Some(dir.path().join("recovery.sqlite3")))
 }
 
 #[tokio::test]
 async fn committed_completion_survives_reopen_and_ack_survives_reopen() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let original = queue(&dir);
     original.enqueue("synthetic".into()).await.unwrap();
     let receipts = original.page(0).await.unwrap();
@@ -20,7 +20,7 @@ async fn committed_completion_survives_reopen_and_ack_survives_reopen() {
 
 #[tokio::test]
 async fn production_completion_publisher_retains_work_without_subscribers() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let (_root, mut state) = crate::state::isolated_state();
     state.recovery = queue(&dir);
     announce_speakers_assigned(&state, "no-subscribers".into()).await;
@@ -38,7 +38,7 @@ async fn production_completion_publisher_retains_work_without_subscribers() {
 
 #[tokio::test]
 async fn failed_completion_persistence_warns_without_losing_live_notification() {
-    let file = tempfile::NamedTempFile::new().unwrap();
+    let file = bruhs_os::temp::NamedTempFile::new().unwrap();
     let (_root, mut state) = crate::state::isolated_state();
     state.recovery = RecoveryQueue::new(Some(file.path().join("unavailable")));
     let mut receiver = state.subscribe();
@@ -53,7 +53,7 @@ async fn failed_completion_persistence_warns_without_losing_live_notification() 
 
 #[tokio::test]
 async fn stale_and_repeated_ack_cannot_erase_newer_completion() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let first = queue(&dir);
     let second = queue(&dir);
     first.enqueue("same-meeting".into()).await.unwrap();
@@ -68,7 +68,7 @@ async fn stale_and_repeated_ack_cannot_erase_newer_completion() {
 
 #[tokio::test]
 async fn pages_reach_pending_meetings_beyond_unknown_first_page() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let queue = queue(&dir);
     for number in 0..139 {
         queue.enqueue(format!("synthetic-{number}")).await.unwrap();
@@ -88,7 +88,7 @@ async fn pages_reach_pending_meetings_beyond_unknown_first_page() {
 
 #[tokio::test]
 async fn invalid_request_does_not_open_storage_or_ack_valid_prefix() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let queue = queue(&dir);
     assert!(queue.enqueue("../escape".into()).await.is_err());
     assert!(queue.page(-1).await.is_err());
@@ -110,7 +110,7 @@ async fn invalid_request_does_not_open_storage_or_ack_valid_prefix() {
 
 #[tokio::test]
 async fn failed_enqueue_and_ack_transactions_preserve_pending_work() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let queue = queue(&dir);
     queue.enqueue("synthetic".into()).await.unwrap();
     let original = queue.page(0).await.unwrap();
@@ -124,7 +124,7 @@ async fn failed_enqueue_and_ack_transactions_preserve_pending_work() {
 
 #[tokio::test]
 async fn late_ack_failure_rolls_back_an_already_deleted_prefix() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let queue = queue(&dir);
     queue.enqueue("first".into()).await.unwrap();
     queue.enqueue("second".into()).await.unwrap();
@@ -137,7 +137,7 @@ async fn late_ack_failure_rolls_back_an_already_deleted_prefix() {
 
 #[tokio::test]
 async fn storage_failure_is_not_reported_as_an_empty_queue() {
-    let file = tempfile::NamedTempFile::new().unwrap();
+    let file = bruhs_os::temp::NamedTempFile::new().unwrap();
     let queue = RecoveryQueue::new(Some(file.path().join("not-a-directory.sqlite3")));
     assert!(queue.page(0).await.is_err());
     assert!(queue.enqueue("synthetic".into()).await.is_err());
@@ -145,7 +145,7 @@ async fn storage_failure_is_not_reported_as_an_empty_queue() {
 
 #[tokio::test]
 async fn foreign_database_is_preserved_without_adding_recovery_tables() {
-    let file = tempfile::NamedTempFile::new().unwrap();
+    let file = bruhs_os::temp::NamedTempFile::new().unwrap();
     let connection = Connection::open(file.path()).unwrap();
     connection
         .execute_batch("CREATE TABLE unrelated(value TEXT); INSERT INTO unrelated VALUES('keep');")
@@ -176,7 +176,7 @@ async fn foreign_database_is_preserved_without_adding_recovery_tables() {
 #[tokio::test]
 async fn recovery_storage_is_private_and_rejects_symlinks() {
     use std::os::unix::fs::{symlink, PermissionsExt};
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let path = dir.path().join("private/recovery.sqlite3");
     let queue = RecoveryQueue::new(Some(path.clone()));
     queue.enqueue("synthetic".into()).await.unwrap();
@@ -200,7 +200,7 @@ async fn recovery_storage_is_private_and_rejects_symlinks() {
 
 #[tokio::test]
 async fn committed_completion_survives_abrupt_process_exit() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let path = dir.path().join("recovery.sqlite3");
     let status = tokio::process::Command::new(std::env::current_exe().unwrap())
         .args([
@@ -233,7 +233,7 @@ async fn synthetic_process_fixture() {
 
 #[tokio::test]
 async fn http_recovery_uses_guard_and_never_starts_capture() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let (_root, mut state) = crate::state::isolated_state();
     state.recovery = queue(&dir);
     state.recovery.enqueue("http-fixture".into()).await.unwrap();

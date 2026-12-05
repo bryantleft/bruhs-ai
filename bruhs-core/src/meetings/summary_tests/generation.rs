@@ -121,7 +121,7 @@ async fn in_memory_generation_reservations_fence_cancelled_results_and_replay_co
 
 #[tokio::test]
 async fn sqlite_generation_reservations_fence_cancelled_results_and_replay_commits() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let store = SqliteMeetingStore::open(dir.path().join("private.sqlite3"))
         .await
         .unwrap();
@@ -130,7 +130,7 @@ async fn sqlite_generation_reservations_fence_cancelled_results_and_replay_commi
 
 #[tokio::test]
 async fn pending_and_succeeded_receipts_survive_reopen_without_automatic_replay() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let path = dir.path().join("private.sqlite3");
     let store = SqliteMeetingStore::open(&path).await.unwrap();
     let (meeting, transcript, _) = fixture(&store).await;
@@ -163,7 +163,7 @@ async fn pending_and_succeeded_receipts_survive_reopen_without_automatic_replay(
 
 #[tokio::test]
 async fn independent_sqlite_connections_reserve_only_one_generation_per_meeting() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let path = dir.path().join("private.sqlite3");
     let a = SqliteMeetingStore::open(&path).await.unwrap();
     let b = SqliteMeetingStore::open(&path).await.unwrap();

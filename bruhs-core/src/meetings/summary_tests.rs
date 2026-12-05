@@ -127,7 +127,7 @@ async fn memory_summary_commit_is_atomic_and_rejects_stale_generation() {
 }
 #[tokio::test]
 async fn sqlite_summary_commit_is_atomic_and_rejects_stale_generation() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let store = SqliteMeetingStore::open(directory.path().join("summary.db"))
         .await
         .unwrap();
@@ -135,7 +135,7 @@ async fn sqlite_summary_commit_is_atomic_and_rejects_stale_generation() {
 }
 #[tokio::test]
 async fn sqlite_late_summary_write_failure_rolls_back_observation_replacement_and_reopens() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let path = directory.path().join("summary.db");
     let store = SqliteMeetingStore::open(&path).await.unwrap();
     let (meeting, transcript, person) = fixture(&store).await;
@@ -184,7 +184,7 @@ async fn memory_summary_respects_current_tracking_and_meeting_opt_out() {
 }
 #[tokio::test]
 async fn sqlite_summary_respects_current_tracking_and_meeting_opt_out() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     tracking_contract(
         &SqliteMeetingStore::open(directory.path().join("summary.db"))
             .await
@@ -210,7 +210,7 @@ async fn memory_participant_change_during_generation_preserves_newer_contact() {
 }
 #[tokio::test]
 async fn sqlite_participant_change_during_generation_preserves_newer_contact() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     participant_conflict(
         &SqliteMeetingStore::open(directory.path().join("summary.db"))
             .await

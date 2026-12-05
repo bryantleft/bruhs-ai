@@ -7,8 +7,8 @@ pub(super) fn authorization(subject: &str, generation: &str) -> MailAuthorizatio
     MailAuthorizationRef::from_broker_access(mailbox, generation).unwrap()
 }
 
-pub(super) fn cache() -> (tempfile::TempDir, MailCache) {
-    let folder = tempfile::tempdir().unwrap();
+pub(super) fn cache() -> (bruhs_os::temp::TempDir, MailCache) {
+    let folder = bruhs_os::temp::tempdir().unwrap();
     let cache = MailCache::open(
         &folder.path().join("mail.sqlite3"),
         &MailCacheHostId::from_host_record("host-a").unwrap(),
@@ -297,7 +297,7 @@ fn outlook_folder_cursors_are_separate_and_case_sensitive() {
 #[test]
 fn future_or_unrelated_databases_are_not_reset() {
     for version in [0, 99] {
-        let folder = tempfile::tempdir().unwrap();
+        let folder = bruhs_os::temp::tempdir().unwrap();
         let path = folder.path().join("existing.sqlite3");
         let connection = Connection::open(&path).unwrap();
         connection

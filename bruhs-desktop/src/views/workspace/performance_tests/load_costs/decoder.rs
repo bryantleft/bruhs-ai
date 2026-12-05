@@ -185,7 +185,7 @@ fn saved_state_decoder_preserves_full_rich_state_and_reproducible_inputs() {
 
 #[test]
 fn saved_file_decoder_preserves_versions_errors_and_backup_recovery() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let path = dir.path().join("saved café.json");
     let backup = desktop_state_backup_path(&path);
     let valid = fixture_bytes("thread-rich-small");
@@ -278,7 +278,7 @@ fn measure_load_cases_with_threads(
     selected: Option<&str>,
     marker: &str,
 ) {
-    let root = tempfile::tempdir().unwrap();
+    let root = bruhs_os::temp::tempdir().unwrap();
     let mut measured = 0;
     for label in CASES {
         if selected.is_some_and(|selected| selected != label) {

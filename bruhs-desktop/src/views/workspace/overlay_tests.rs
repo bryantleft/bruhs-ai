@@ -489,7 +489,7 @@ fn command_palette_suppresses_native_blur_over_a_form(cx: &mut TestAppContext) {
 #[gpui::test]
 fn closing_project_selection_cannot_open_a_thread_later(cx: &mut TestAppContext) {
     let (workspace, cx) = workspace(cx);
-    let directory = tempfile::tempdir().expect("project fixture");
+    let directory = bruhs_os::temp::tempdir().expect("project fixture");
     let count = workspace.read_with(cx, |workspace, _| workspace.threads.len());
     workspace.update_in(cx, |workspace, window, cx| {
         workspace.open_project_picker(&super::OpenProjectPicker, window, cx);

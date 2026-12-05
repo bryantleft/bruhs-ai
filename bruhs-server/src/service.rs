@@ -1743,7 +1743,7 @@ mod tests {
 
     #[test]
     fn a_release_is_an_independent_verified_executable_copy() {
-        let temp = tempfile::tempdir().unwrap();
+        let temp = bruhs_os::temp::tempdir().unwrap();
         let home = temp.path().join("app-data/service");
         let (binary, dist) = source(temp.path(), b"server v1");
         let release = stage_release(&lock(&home), &home, &binary, &dist).unwrap();
@@ -1767,7 +1767,7 @@ mod tests {
 
     #[test]
     fn a_manifest_without_the_protocol_reads_as_zero() {
-        let temp = tempfile::tempdir().unwrap();
+        let temp = bruhs_os::temp::tempdir().unwrap();
         let home = temp.path().join("service");
         let (binary, dist) = source(temp.path(), b"server v1");
         let release = stage_release(&lock(&home), &home, &binary, &dist).unwrap();
@@ -1781,7 +1781,7 @@ mod tests {
 
     #[test]
     fn the_same_files_reuse_the_release_and_leave_no_staging() {
-        let temp = tempfile::tempdir().unwrap();
+        let temp = bruhs_os::temp::tempdir().unwrap();
         let home = temp.path().join("service");
         let (binary, dist) = source(temp.path(), b"server v1");
         let held = lock(&home);
@@ -1793,7 +1793,7 @@ mod tests {
 
     #[test]
     fn an_owned_release_that_no_longer_verifies_is_replaced() {
-        let temp = tempfile::tempdir().unwrap();
+        let temp = bruhs_os::temp::tempdir().unwrap();
         let home = temp.path().join("service");
         let (binary, dist) = source(temp.path(), b"server v1");
         let held = lock(&home);
@@ -1810,7 +1810,7 @@ mod tests {
     #[test]
     fn a_non_executable_or_linked_release_boundary_is_not_trusted() {
         use std::os::unix::fs::PermissionsExt;
-        let temp = tempfile::tempdir().unwrap();
+        let temp = bruhs_os::temp::tempdir().unwrap();
         let home = temp.path().join("service");
         let (binary, dist) = source(temp.path(), b"server v1");
         let held = lock(&home);
@@ -1846,7 +1846,7 @@ mod tests {
 
     #[test]
     fn a_foreign_directory_at_the_release_name_stays_byte_exact() {
-        let temp = tempfile::tempdir().unwrap();
+        let temp = bruhs_os::temp::tempdir().unwrap();
         let home = temp.path().join("service");
         let (binary, dist) = source(temp.path(), b"server v1");
         let held = lock(&home);
@@ -1870,7 +1870,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_linked_web_root_or_child_is_refused() {
-        let temp = tempfile::tempdir().unwrap();
+        let temp = bruhs_os::temp::tempdir().unwrap();
         let home = temp.path().join("service");
         let (binary, dist) = source(temp.path(), b"server v1");
         std::os::unix::fs::symlink(temp.path(), dist.join("escape")).unwrap();
@@ -1888,7 +1888,7 @@ mod tests {
 
     #[test]
     fn a_failed_stage_leaves_nothing_behind() {
-        let temp = tempfile::tempdir().unwrap();
+        let temp = bruhs_os::temp::tempdir().unwrap();
         let home = temp.path().join("service");
         let missing = temp.path().join("no-such-binary");
         assert!(stage_release(&lock(&home), &home, &missing, temp.path()).is_err());
@@ -1898,7 +1898,7 @@ mod tests {
 
     #[test]
     fn pruning_uses_markers_not_names_and_spares_live_staging() {
-        let temp = tempfile::tempdir().unwrap();
+        let temp = bruhs_os::temp::tempdir().unwrap();
         let home = temp.path().join("service");
         let (binary, dist) = source(temp.path(), b"server v1");
         let held = lock(&home);
@@ -1952,7 +1952,7 @@ mod tests {
 
     #[test]
     fn a_second_installer_waits_for_the_home_lock_and_then_gives_up() {
-        let temp = tempfile::tempdir().unwrap();
+        let temp = bruhs_os::temp::tempdir().unwrap();
         let home = temp.path().join("service");
         let held = lock(&home);
         let started = std::time::Instant::now();
@@ -1970,7 +1970,7 @@ mod tests {
 
     #[test]
     fn only_a_definition_pointing_into_an_owned_release_counts_for_rollback() {
-        let temp = tempfile::tempdir().unwrap();
+        let temp = bruhs_os::temp::tempdir().unwrap();
         let home = temp.path().join("service");
         let (binary, dist) = source(temp.path(), b"server v1");
         let release = stage_release(&lock(&home), &home, &binary, &dist).unwrap();
@@ -2381,7 +2381,7 @@ mod tests {
     #[test]
     fn an_unreadable_definition_is_an_error_not_an_absent_one() {
         use std::os::unix::fs::PermissionsExt;
-        let temp = tempfile::tempdir().unwrap();
+        let temp = bruhs_os::temp::tempdir().unwrap();
         assert_eq!(
             read_definition(&temp.path().join("missing.plist")).unwrap(),
             None
@@ -2418,7 +2418,7 @@ mod tests {
 
     #[test]
     fn a_definition_switch_loads_the_new_definition() {
-        let temp = tempfile::tempdir().unwrap();
+        let temp = bruhs_os::temp::tempdir().unwrap();
         let path = temp.path().join("agents/dev.bruhs.server.plist");
         let manager = FakeManager::default();
         switch_definition(&manager, &path, b"new", None, &replace_durably).unwrap();
@@ -2440,7 +2440,7 @@ mod tests {
 
     #[test]
     fn a_write_that_fails_before_switching_keeps_the_old_definition_loaded() {
-        let temp = tempfile::tempdir().unwrap();
+        let temp = bruhs_os::temp::tempdir().unwrap();
         let path = temp.path().join("dev.bruhs.server.plist");
         std::fs::write(&path, b"old").unwrap();
         let manager = FakeManager::default();
@@ -2463,7 +2463,7 @@ mod tests {
 
     #[test]
     fn a_write_that_switches_then_fails_is_restored_before_any_manager_change() {
-        let temp = tempfile::tempdir().unwrap();
+        let temp = bruhs_os::temp::tempdir().unwrap();
         let path = temp.path().join("dev.bruhs.server.plist");
         std::fs::write(&path, b"old").unwrap();
         let manager = FakeManager::default();
@@ -2500,7 +2500,7 @@ mod tests {
 
     #[test]
     fn a_mutating_write_whose_restore_also_fails_reports_both() {
-        let temp = tempfile::tempdir().unwrap();
+        let temp = bruhs_os::temp::tempdir().unwrap();
         let path = temp.path().join("dev.bruhs.server.plist");
         std::fs::write(&path, b"old").unwrap();
         let manager = FakeManager::default();
@@ -2526,7 +2526,7 @@ mod tests {
 
     #[test]
     fn an_unconfirmed_unload_keeps_the_old_definition_and_loads_nothing() {
-        let temp = tempfile::tempdir().unwrap();
+        let temp = bruhs_os::temp::tempdir().unwrap();
         let path = temp.path().join("dev.bruhs.server.plist");
         std::fs::write(&path, b"old").unwrap();
         let manager = FakeManager::default().with_unloads(vec![Err("still loaded.")]);
@@ -2543,7 +2543,7 @@ mod tests {
 
     #[test]
     fn an_unconfirmed_unload_whose_restore_fails_reports_both() {
-        let temp = tempfile::tempdir().unwrap();
+        let temp = bruhs_os::temp::tempdir().unwrap();
         let path = temp.path().join("dev.bruhs.server.plist");
         std::fs::write(&path, b"old").unwrap();
         let manager = FakeManager::default().with_unloads(vec![Err("still loaded.")]);
@@ -2569,7 +2569,7 @@ mod tests {
 
     #[test]
     fn a_failed_load_restores_and_reloads_the_previous_definition() {
-        let temp = tempfile::tempdir().unwrap();
+        let temp = bruhs_os::temp::tempdir().unwrap();
         let path = temp.path().join("dev.bruhs.server.plist");
         std::fs::write(&path, b"old").unwrap();
         let manager = FakeManager::failing_loads(1);
@@ -2589,7 +2589,7 @@ mod tests {
 
     #[test]
     fn a_failed_load_that_cannot_be_confirmed_stopped_is_left_and_reported() {
-        let temp = tempfile::tempdir().unwrap();
+        let temp = bruhs_os::temp::tempdir().unwrap();
         let path = temp.path().join("dev.bruhs.server.plist");
         std::fs::write(&path, b"old").unwrap();
         let manager = FakeManager::failing_loads(1)
@@ -2607,7 +2607,7 @@ mod tests {
 
     #[test]
     fn a_failed_first_install_removes_its_definition() {
-        let temp = tempfile::tempdir().unwrap();
+        let temp = bruhs_os::temp::tempdir().unwrap();
         let path = temp.path().join("dev.bruhs.server.plist");
         let manager = FakeManager::failing_loads(1).with_unloads(vec![Ok(Unloaded::WasAbsent)]);
         assert!(switch_definition(&manager, &path, b"new", None, &replace_durably).is_err());
@@ -2616,7 +2616,7 @@ mod tests {
 
     #[test]
     fn a_failed_rollback_is_reported_with_the_original_error() {
-        let temp = tempfile::tempdir().unwrap();
+        let temp = bruhs_os::temp::tempdir().unwrap();
         let path = temp.path().join("dev.bruhs.server.plist");
         std::fs::write(&path, b"old").unwrap();
         let manager = FakeManager::failing_loads(2);
@@ -2834,7 +2834,7 @@ mod tests {
 
     #[test]
     fn a_reinstall_whose_old_job_stopped_late_reloads_the_restored_definition() {
-        let temp = tempfile::tempdir().unwrap();
+        let temp = bruhs_os::temp::tempdir().unwrap();
         let path = temp.path().join("dev.bruhs.server.plist");
         std::fs::write(&path, b"old").unwrap();
         // Unload is unconfirmed, but after the restore the job is confirmed gone.
@@ -2865,7 +2865,7 @@ mod tests {
             JobState::Running,
             JobState::Indeterminate("exit 1: denied".into()),
         ] {
-            let temp = tempfile::tempdir().unwrap();
+            let temp = bruhs_os::temp::tempdir().unwrap();
             let path = temp.path().join("dev.bruhs.server.plist");
             std::fs::write(&path, b"old").unwrap();
             let manager = FakeManager::default()
@@ -2889,7 +2889,7 @@ mod tests {
 
     #[test]
     fn a_failed_reload_after_late_teardown_is_reported_with_both_errors() {
-        let temp = tempfile::tempdir().unwrap();
+        let temp = bruhs_os::temp::tempdir().unwrap();
         let path = temp.path().join("dev.bruhs.server.plist");
         std::fs::write(&path, b"old").unwrap();
         let manager = FakeManager::failing_loads(1)
@@ -2909,7 +2909,7 @@ mod tests {
 
     #[test]
     fn recovery_never_queries_or_loads_without_a_restored_previous_definition() {
-        let temp = tempfile::tempdir().unwrap();
+        let temp = bruhs_os::temp::tempdir().unwrap();
         // First install: there is nothing to reload; the new definition is removed.
         let fresh = temp.path().join("fresh.plist");
         let manager = FakeManager::default()
@@ -2941,7 +2941,7 @@ mod tests {
 
     #[test]
     fn uninstall_confirms_a_late_teardown_before_removing_anything() {
-        let temp = tempfile::tempdir().unwrap();
+        let temp = bruhs_os::temp::tempdir().unwrap();
         let home = temp.path().join("service");
         let path = temp.path().join("dev.bruhs.server.plist");
         let (binary, dist) = source(temp.path(), b"server v1");
@@ -2977,7 +2977,7 @@ mod tests {
 
     #[test]
     fn uninstall_keeps_the_definition_and_releases_unless_the_stop_is_confirmed() {
-        let temp = tempfile::tempdir().unwrap();
+        let temp = bruhs_os::temp::tempdir().unwrap();
         let home = temp.path().join("service");
         let path = temp.path().join("dev.bruhs.server.plist");
         let (binary, dist) = source(temp.path(), b"server v1");

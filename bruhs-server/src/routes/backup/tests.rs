@@ -116,7 +116,7 @@ struct Fixture {
     server: tokio::task::JoinHandle<()>,
     host: BackupHost,
     roots: Roots,
-    _directory: tempfile::TempDir,
+    _directory: bruhs_os::temp::TempDir,
 }
 
 impl Drop for Fixture {
@@ -132,7 +132,7 @@ impl Fixture {
 
     /// With the `BRUHS_*` overrides `env` names.
     async fn with_env(env: Env) -> Self {
-        let directory = tempfile::tempdir().unwrap();
+        let directory = bruhs_os::temp::tempdir().unwrap();
         let home = directory.path().join("home");
         let roots = Roots {
             core: home.join("core"),
@@ -314,7 +314,7 @@ async fn pages_can_not_make_or_restore_backups() {
 /// only: 503 with the fixed copy.
 #[tokio::test]
 async fn elsewhere_every_route_answers_unsupported_platform() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let app = axum::Router::new()
         .merge(crate::routes::backup_unsupported::router())
         .with_state(server_state(directory.path()));
@@ -685,7 +685,7 @@ async fn ids_are_checked() {
 
 #[tokio::test]
 async fn the_overview_names_sizes_and_overrides() {
-    let outside = tempfile::tempdir().unwrap();
+    let outside = bruhs_os::temp::tempdir().unwrap();
     let db: OsString = outside.path().join("reactive.sqlite3").into();
     let fixture = Fixture::with_env(Arc::new(move |name| {
         (name == "BRUHS_REACTIVE_DB").then(|| db.clone())
@@ -803,7 +803,7 @@ fn the_manifest_names_the_release_health_reports() {
 
 #[tokio::test]
 async fn start_sweeps_before_it_answers() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let tmp = directory.path().join("core/backups/tmp");
     write(&tmp.join("left.sqlite3"), b"snapshot");
     let roots = Roots {
@@ -834,7 +834,7 @@ async fn start_sweeps_before_it_answers() {
 /// serving; until it ends, no backup or restore starts.
 #[tokio::test]
 async fn a_slow_sweep_never_holds_up_the_start() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let roots = Roots {
         home: directory.path().to_path_buf(),
         core: directory.path().join("core"),

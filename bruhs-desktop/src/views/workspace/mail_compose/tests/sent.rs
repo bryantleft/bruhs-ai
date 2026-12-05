@@ -149,9 +149,9 @@ fn install(
     Entity<MailComposer>,
     MailDeviceStore,
     String,
-    tempfile::TempDir,
+    bruhs_os::temp::TempDir,
 ) {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let mut value = DeviceDraft::new(
         scope(&fixture.base),
         fixture.provider,

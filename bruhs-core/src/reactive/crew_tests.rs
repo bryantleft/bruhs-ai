@@ -20,8 +20,10 @@ pub(super) fn agent(id: &str) -> ReactiveAgent {
     }
 }
 
-pub(super) async fn runtime_with(agents: &[ReactiveAgent]) -> (tempfile::TempDir, ReactiveRuntime) {
-    let dir = tempfile::tempdir().unwrap();
+pub(super) async fn runtime_with(
+    agents: &[ReactiveAgent],
+) -> (bruhs_os::temp::TempDir, ReactiveRuntime) {
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let runtime = ReactiveRuntime::open(dir.path().join("reactive.sqlite3"))
         .await
         .unwrap();
@@ -1880,7 +1882,7 @@ async fn cancelling_a_waiting_run_closes_its_approval() {
 #[tokio::test]
 async fn full_access_allows_in_folder_writes_without_an_item() {
     let (_dir, runtime) = runtime_with(&[agent("a")]).await;
-    let folder = tempfile::tempdir().unwrap();
+    let folder = bruhs_os::temp::tempdir().unwrap();
     let project_path = folder.path().to_string_lossy().into_owned();
     let run = claimed(&runtime, "a").await;
     let decide = |level, tool: &str, input| {
@@ -1924,7 +1926,10 @@ async fn full_access_allows_in_folder_writes_without_an_item() {
 #[tokio::test]
 async fn a_symlink_out_of_the_folder_or_a_network_host_still_asks() {
     let (_dir, runtime) = runtime_with(&[agent("a")]).await;
-    let (folder, outside) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (folder, outside) = (
+        bruhs_os::temp::tempdir().unwrap(),
+        bruhs_os::temp::tempdir().unwrap(),
+    );
     std::os::unix::fs::symlink(outside.path(), folder.path().join("link")).unwrap();
     std::fs::write(outside.path().join("existing.txt"), "x").unwrap();
     let project_path = folder.path().to_string_lossy().into_owned();

@@ -124,7 +124,7 @@ mod tests {
     #[test]
     fn token_file_is_owner_only_and_replaced_on_relaunch() {
         use std::os::unix::fs::PermissionsExt;
-        let root = tempfile::tempdir().unwrap();
+        let root = bruhs_os::temp::tempdir().unwrap();
         let data = DataRoot::at(root.path());
         let path = data.token_path();
         let first = DaemonToken::generate();
@@ -144,7 +144,7 @@ mod tests {
     #[test]
     fn token_file_in_an_existing_foreign_directory_leaves_its_mode() {
         use std::os::unix::fs::PermissionsExt;
-        let root = tempfile::tempdir().unwrap();
+        let root = bruhs_os::temp::tempdir().unwrap();
         let data = DataRoot::at(root.path().join("app"));
         let home = root.path().join("home");
         std::fs::create_dir(&home).unwrap();
@@ -171,7 +171,7 @@ mod tests {
     #[test]
     fn default_token_directory_is_tightened() {
         use std::os::unix::fs::PermissionsExt;
-        let root = tempfile::tempdir().unwrap();
+        let root = bruhs_os::temp::tempdir().unwrap();
         let data = DataRoot::at(root.path());
         let path = data.token_path();
         let dir = path.parent().unwrap();

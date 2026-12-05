@@ -25,8 +25,8 @@ fn command(root: &Path, args: &[&str]) -> Vec<u8> {
     );
     output.stdout
 }
-fn repo() -> tempfile::TempDir {
-    let root = tempfile::tempdir().unwrap();
+fn repo() -> bruhs_os::temp::TempDir {
+    let root = bruhs_os::temp::tempdir().unwrap();
     command(root.path(), &["init", "--quiet"]);
     root
 }
@@ -58,7 +58,7 @@ async fn mobile_diff_pages_real_changes_without_helpers_index_writes_or_symlink_
     .unwrap();
     std::fs::write(dir.join("untracked.txt"), "new untracked content\n").unwrap();
     #[cfg(unix)]
-    let outside = tempfile::tempdir().unwrap();
+    let outside = bruhs_os::temp::tempdir().unwrap();
     #[cfg(unix)]
     {
         use std::os::unix::fs::symlink;
@@ -108,7 +108,7 @@ async fn mobile_diff_supports_unborn_repositories_and_linked_worktrees() {
         .text
         .contains("+unborn staged line"));
     command(dir, &["commit", "--quiet", "-m", "Synthetic initial"]);
-    let sibling = tempfile::tempdir().unwrap();
+    let sibling = bruhs_os::temp::tempdir().unwrap();
     let path = sibling.path().join("checkout");
     command(
         dir,
@@ -145,7 +145,7 @@ async fn mobile_diff_supports_unborn_repositories_and_linked_worktrees() {
 async fn mobile_diff_keeps_repository_and_custom_exclusions_and_reads_split_indexes() {
     let root = repo();
     let dir = root.path();
-    let global = tempfile::tempdir().unwrap();
+    let global = bruhs_os::temp::tempdir().unwrap();
     let ignore = global.path().join("global-ignore");
     std::fs::write(&ignore, "custom-global-secret.key\n").unwrap();
     command(
@@ -180,7 +180,7 @@ async fn mobile_diff_keeps_repository_and_custom_exclusions_and_reads_split_inde
 async fn mobile_diff_respects_custom_global_ignore_in_an_isolated_process() {
     let root = repo();
     let dir = root.path();
-    let home = tempfile::tempdir().unwrap();
+    let home = bruhs_os::temp::tempdir().unwrap();
     let ignore = home.path().join("global-ignore");
     std::fs::write(&ignore, "global-only-secret.key\n").unwrap();
     let status = std::process::Command::new("git")

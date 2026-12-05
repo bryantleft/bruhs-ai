@@ -505,7 +505,7 @@ mod tests {
     async fn stdio_cancel_and_eof_withdraw_pending_input_without_ending_the_turn() {
         for eof in [false, true] {
             let manager = SecretManager::new(SecretStore::in_memory());
-            let directory = tempfile::tempdir().unwrap();
+            let directory = bruhs_os::temp::tempdir().unwrap();
             let (tx, mut events) = mpsc::channel(16);
             let scope = manager.turn(
                 ThreadId::new_v4(),
@@ -590,7 +590,7 @@ mod tests {
         let scope = manager.turn(ThreadId::new_v4(), PathBuf::from("/tmp"), tx, true);
         let mut broker = scope.start().await.unwrap();
         let token = broker.connection.token.clone();
-        let home = tempfile::tempdir().unwrap();
+        let home = bruhs_os::temp::tempdir().unwrap();
         let folder = home.path().join("credentials").join("brokers");
         let mut claude = claude_sdk_rs::QueryOptions::new("hello");
         claude.tools = claude_sdk_rs::Tools::Allow(vec!["Read".into()]);

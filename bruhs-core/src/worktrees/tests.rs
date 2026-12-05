@@ -33,14 +33,14 @@ fn git(dir: &Path, args: &[&str]) -> String {
 /// A project with one commit and a worktrees folder holding one chat
 /// worktree with a commit of its own.
 struct Host {
-    _dir: tempfile::TempDir,
+    _dir: bruhs_os::temp::TempDir,
     root: PathBuf,
     project: PathBuf,
     chat: PathBuf,
 }
 
 fn host() -> Host {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let project = dir.path().join("project");
     let root = dir.path().join("worktrees");
     std::fs::create_dir_all(&project).unwrap();
@@ -212,7 +212,7 @@ async fn a_program_working_in_the_folder_keeps_it() {
 
 #[test]
 fn a_folder_resolves_the_same_before_and_after_it_is_gone() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let folder = dir.path().join("w");
     std::fs::create_dir(&folder).unwrap();
     let present = resolve(&folder);
@@ -223,7 +223,7 @@ fn a_folder_resolves_the_same_before_and_after_it_is_gone() {
 
 #[test]
 fn only_folders_inside_the_root_qualify() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let root = dir.path().join("worktrees");
     std::fs::create_dir_all(root.join("p")).unwrap();
     assert!(inside(&root, &root.join("p/w")));

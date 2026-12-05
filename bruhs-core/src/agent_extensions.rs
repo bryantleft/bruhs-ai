@@ -197,7 +197,7 @@ pub fn edit_usage_model_prices_at(
 }
 
 fn write_config(root: &Path, config: &ExtensionConfig) -> std::io::Result<()> {
-    let mut temporary = tempfile::NamedTempFile::new_in(root)?;
+    let mut temporary = bruhs_os::temp::NamedTempFile::new_in(root)?;
     serde_json::to_writer_pretty(&mut temporary, config).map_err(std::io::Error::other)?;
     temporary.as_file().sync_all()?;
     temporary
@@ -417,7 +417,7 @@ mod tests {
 
     #[test]
     fn usage_price_batch_checks_every_row_and_validates_final_mappings() {
-        let root = tempfile::tempdir().unwrap();
+        let root = bruhs_os::temp::tempdir().unwrap();
         let path = root.path();
         let change = |model: &str, expected: Option<&str>, alias: Option<&str>| {
             let mapped = |target: Option<&str>| UsageModelPricing {
@@ -460,7 +460,7 @@ mod tests {
     fn usage_price_edits_apply_to_history_without_overwriting_other_model_settings() {
         use bruhs_models::agent_extensions::ModelPrice;
 
-        let root = tempfile::tempdir().unwrap();
+        let root = bruhs_os::temp::tempdir().unwrap();
         let path = root.path();
         std::fs::write(
             path.join(CONFIG_FILE),
@@ -545,7 +545,7 @@ mod tests {
     }
     #[test]
     fn journal_deduplicates_a_reconnected_completion_and_retains_unknown_price() {
-        let root = tempfile::tempdir().unwrap();
+        let root = bruhs_os::temp::tempdir().unwrap();
         for _ in 0..2 {
             record_at(
                 root.path(),
@@ -576,7 +576,7 @@ mod tests {
     fn period_breakdown_preserves_priced_costs_and_legacy_speed_across_environments() {
         use bruhs_models::agent_extensions::UsageSpeed;
 
-        let root = tempfile::tempdir().unwrap();
+        let root = bruhs_os::temp::tempdir().unwrap();
         let today = bruhs_time::Timestamp::now();
         let since = today.date();
         let day = since.to_string();
@@ -663,7 +663,7 @@ mod tests {
     fn fast_rates_keep_the_premium_and_coverage_separate_from_usage_cost() {
         use bruhs_models::agent_extensions::UsageSpeed;
 
-        let root = tempfile::tempdir().unwrap();
+        let root = bruhs_os::temp::tempdir().unwrap();
         let now = bruhs_time::Timestamp::now();
         std::fs::write(root.path().join(CONFIG_FILE), r#"{"prices": {
             "gpt-5.5": {"input_per_million": 1, "output_per_million": 2, "cache_read_per_million": 0.5, "cache_write_per_million": 0.75,
@@ -728,7 +728,7 @@ mod tests {
 
     #[test]
     fn rolling_history_filters_exact_boundaries_before_aggregating_hours() {
-        let root = tempfile::tempdir().unwrap();
+        let root = bruhs_os::temp::tempdir().unwrap();
         let end = bruhs_time::Timestamp::now().as_secs().div_euclid(3600) * 3600 + 234;
         let start = end - 86_400;
         for (input, at) in [(8, start - 1), (1, start), (2, end - 1), (4, end)] {

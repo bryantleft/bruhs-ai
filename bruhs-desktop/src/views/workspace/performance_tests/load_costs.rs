@@ -344,7 +344,7 @@ fn workspace_load_fixture_inputs_are_reproducible() {
 #[gpui::test]
 fn complete_workspace_load_preserves_original_state_and_backup_recovery(cx: &mut TestAppContext) {
     initialize(cx);
-    let root = tempfile::tempdir().unwrap();
+    let root = bruhs_os::temp::tempdir().unwrap();
     let path = root.path().join("workspace.json");
     let mut state = saved_state("mixed", 3, 3, 5);
     let mut invalid = state.calendar_events[0].clone();
@@ -425,7 +425,7 @@ fn complete_workspace_load_cost(cx: &mut TestAppContext) {
             Ok("current") | Err(_) => ("current", current),
             other => panic!("invalid restore selection: {other:?}"),
         };
-    let root = tempfile::tempdir().unwrap();
+    let root = bruhs_os::temp::tempdir().unwrap();
     for (label, documents, records, messages) in [
         ("settings-control", 0, 0, 0),
         ("knowledge-small", 256, 0, 0),

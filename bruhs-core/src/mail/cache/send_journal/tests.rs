@@ -14,12 +14,12 @@ fn auth(subject: &str, generation: &str) -> MailAuthorizationRef {
 }
 struct Fixture {
     cache: MailCache,
-    folder: tempfile::TempDir,
+    folder: bruhs_os::temp::TempDir,
     auth: MailAuthorizationRef,
     draft: MailDraftRef,
 }
 fn fixture() -> Fixture {
-    let folder = tempfile::tempdir().unwrap();
+    let folder = bruhs_os::temp::tempdir().unwrap();
     let mut cache = MailCache::open(
         &folder.path().join("mail.sqlite3"),
         &MailCacheHostId::from_host_record("host-a").unwrap(),
@@ -303,7 +303,7 @@ fn acceptance_of_the_reviewed_revision_preserves_a_newer_draft_edit() {
 fn host_account_and_reauthorization_fences_refuse_dispatch() {
     let mut f = fixture();
     let review = queued(&mut f);
-    let folder = tempfile::tempdir().unwrap();
+    let folder = bruhs_os::temp::tempdir().unwrap();
     let mut foreign = MailCache::open(
         &folder.path().join("other.sqlite3"),
         &MailCacheHostId::from_host_record("host-b").unwrap(),

@@ -19,7 +19,7 @@ fn options(directory: &Path) -> QueryOptions {
 }
 #[tokio::test]
 async fn empty_tool_inventory_disables_inherited_mcp_and_bypass_permissions() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     fixture(directory.path(), "printf '%s\\n' \"$@\" > arguments\nprintf '%s\\n' '{\"type\":\"result\",\"subtype\":\"success\",\"result\":\"fixture result\"}'");
     let mut stream = query(options(directory.path())).unwrap();
     let event = tokio::time::timeout(Duration::from_secs(3), stream.next())
@@ -43,7 +43,7 @@ async fn empty_tool_inventory_disables_inherited_mcp_and_bypass_permissions() {
 }
 #[tokio::test]
 async fn dropping_receiver_kills_and_reaps_a_silent_owned_provider_process() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     fixture(directory.path(), "echo $$ > owned_pid\nexec /bin/sleep 30");
     let stream = query(options(directory.path())).unwrap();
     let pid_path = directory.path().join("owned_pid");

@@ -414,7 +414,7 @@ mod tests {
 
     #[tokio::test]
     async fn config_defaults_per_platform_and_rejects_typos() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = bruhs_os::temp::tempdir().unwrap();
         let file = dir.path().join("worktree-meter.json");
         assert_eq!(load(Some(&file)).await.unwrap(), MeterConfig::default());
         assert_eq!(
@@ -457,7 +457,7 @@ mod tests {
     #[tokio::test]
     async fn a_command_meter_reads_the_last_line_and_its_failures_are_reported() {
         use std::os::unix::fs::PermissionsExt;
-        let dir = tempfile::tempdir().unwrap();
+        let dir = bruhs_os::temp::tempdir().unwrap();
         let script = dir.path().join("meter");
         std::fs::write(
             &script,
@@ -491,7 +491,7 @@ mod tests {
     #[cfg(target_os = "macos")]
     #[tokio::test]
     async fn pith_counts_clones_as_shared() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = bruhs_os::temp::tempdir().unwrap();
         let (checkout, worktree) = (dir.path().join("checkout"), dir.path().join("worktree"));
         std::fs::create_dir_all(&checkout).unwrap();
         std::fs::write(checkout.join("big.bin"), vec![7u8; 4 * 1024 * 1024]).unwrap();
@@ -538,7 +538,7 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[tokio::test]
     async fn allocated_counts_each_inode_once() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = bruhs_os::temp::tempdir().unwrap();
         let (folder, outside) = (dir.path().join("wt"), dir.path().join("outside"));
         std::fs::create_dir_all(&folder).unwrap();
         std::fs::write(folder.join("a"), vec![1u8; 1 << 20]).unwrap();
@@ -560,7 +560,7 @@ mod tests {
     #[tokio::test]
     async fn a_timed_out_meter_takes_its_children_with_it() {
         use std::os::unix::fs::PermissionsExt;
-        let dir = tempfile::tempdir().unwrap();
+        let dir = bruhs_os::temp::tempdir().unwrap();
         let pid_file = dir.path().join("child.pid");
         let script = dir.path().join("meter");
         std::fs::write(

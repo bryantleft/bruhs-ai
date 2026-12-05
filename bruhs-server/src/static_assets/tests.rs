@@ -90,7 +90,7 @@ fn fixture(directory: &Path) -> (Vec<u8>, Vec<u8>) {
 
 #[tokio::test]
 async fn negotiation_keeps_mime_validators_and_identity_fallback() {
-    let directory = tempfile::tempdir().expect("fixture directory");
+    let directory = bruhs_os::temp::tempdir().expect("fixture directory");
     let (raw, gzip) = fixture(directory.path());
     let server = Server::start(directory.path()).await;
     let response = server
@@ -154,7 +154,7 @@ async fn negotiation_keeps_mime_validators_and_identity_fallback() {
 
 #[tokio::test]
 async fn ranges_and_conditionals_apply_to_the_selected_representation() {
-    let directory = tempfile::tempdir().expect("fixture directory");
+    let directory = bruhs_os::temp::tempdir().expect("fixture directory");
     let (raw, gzip) = fixture(directory.path());
     let server = Server::start(directory.path()).await;
     let response = server
@@ -213,7 +213,7 @@ async fn ranges_and_conditionals_apply_to_the_selected_representation() {
 
 #[tokio::test]
 async fn api_and_live_stream_bypass_static_asset_encoding() {
-    let directory = tempfile::tempdir().expect("fixture directory");
+    let directory = bruhs_os::temp::tempdir().expect("fixture directory");
     let server = Server::start(directory.path()).await;
     let response = server
         .get("/api/terminal/sessions")

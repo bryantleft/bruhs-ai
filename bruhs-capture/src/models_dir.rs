@@ -204,7 +204,7 @@ impl ModelStore {
             }
             let dir = dest.parent().expect("model cache directory");
             std::fs::create_dir_all(dir)?;
-            let mut staged = tempfile::NamedTempFile::new_in(dir)?;
+            let mut staged = bruhs_os::temp::NamedTempFile::new_in(dir)?;
             let mut input = std::fs::File::open(source)?.take(artifact.len + 1);
             let mut hasher = Sha256::new();
             let mut buffer = vec![0; HASH_BUFFER_BYTES];
@@ -382,7 +382,7 @@ pub async fn download_verified(
         .unwrap_or_else(|| Path::new("."))
         .to_path_buf();
     let (file, temp_path) =
-        tokio::task::spawn_blocking(move || tempfile::NamedTempFile::new_in(dir))
+        tokio::task::spawn_blocking(move || bruhs_os::temp::NamedTempFile::new_in(dir))
             .await??
             .into_parts();
     let mut file = tokio::fs::File::from_std(file);
@@ -458,7 +458,7 @@ mod tests {
     #[tokio::test]
     #[ignore = "network: downloads the 30 MB speaker model; cargo test -p bruhs-capture fresh_install_downloads_the_pinned_speaker_model -- --ignored"]
     async fn fresh_install_downloads_the_pinned_speaker_model() {
-        let root = tempfile::tempdir().unwrap();
+        let root = bruhs_os::temp::tempdir().unwrap();
         let store = ModelStore::new(root.path().to_path_buf());
         let path = store.ensure_sherpa_speaker(|_, _| {}).await.unwrap();
         assert_eq!(
@@ -471,7 +471,7 @@ mod tests {
     #[ignore = "manual optimized cached-model verification timing; cargo test -p bruhs-capture --release --locked model_checksum_action_cost -- --ignored --nocapture"]
     async fn model_checksum_action_cost() {
         use std::io::{Seek, SeekFrom, Write};
-        let root = tempfile::tempdir().unwrap();
+        let root = bruhs_os::temp::tempdir().unwrap();
         let path = root.path().join("synthetic-model.bin");
         let bytes = vec![b'A'; 64 * 1024 * 1024];
         let len = u64::try_from(bytes.len()).unwrap();
@@ -583,7 +583,7 @@ mod tests {
 
     #[test]
     fn model_paths_live_under_the_store_directory() {
-        let root = tempfile::tempdir().unwrap();
+        let root = bruhs_os::temp::tempdir().unwrap();
         let store = ModelStore::new(root.path().join("models"));
         let base = store.path(&ModelArtifact::whisper(WhisperModel::BaseEn));
         assert_eq!(base, root.path().join("models/ggml-base.en.bin"));
@@ -602,7 +602,7 @@ mod tests {
     async fn verified_download_is_installed_atomically() {
         let body = b"synthetic model weights".to_vec();
         let host = host(body.clone(), usize::MAX >> 4).await;
-        let root = tempfile::tempdir().unwrap();
+        let root = bruhs_os::temp::tempdir().unwrap();
         let store = ModelStore::with_client(root.path().to_path_buf(), client());
         let progress = Arc::new(AtomicUsize::new(0));
         let seen = progress.clone();
@@ -628,7 +628,7 @@ mod tests {
     async fn checksum_or_length_mismatch_never_installs_the_file() {
         let body = b"tampered model weights".to_vec();
         let host = host(body.clone(), usize::MAX >> 4).await;
-        let root = tempfile::tempdir().unwrap();
+        let root = bruhs_os::temp::tempdir().unwrap();
         let store = ModelStore::with_client(root.path().to_path_buf(), client());
 
         let mut wrong_hash = artifact(&host.url, &body);
@@ -649,7 +649,7 @@ mod tests {
     async fn corrupt_cached_model_is_replaced() {
         let body = b"good weights".to_vec();
         let host = host(body.clone(), usize::MAX >> 4).await;
-        let root = tempfile::tempdir().unwrap();
+        let root = bruhs_os::temp::tempdir().unwrap();
         let store = ModelStore::with_client(root.path().to_path_buf(), client());
         let artifact = artifact(&host.url, &body);
         let path = store.path(&artifact);
@@ -665,7 +665,7 @@ mod tests {
     async fn concurrent_ensures_download_once() {
         let body = b"shared weights".to_vec();
         let host = host(body.clone(), 0).await;
-        let root = tempfile::tempdir().unwrap();
+        let root = bruhs_os::temp::tempdir().unwrap();
         let store = Arc::new(ModelStore::with_client(root.path().to_path_buf(), client()));
         let artifact = artifact(&host.url, &body);
         let first = tokio::spawn({

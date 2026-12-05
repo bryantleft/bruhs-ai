@@ -111,7 +111,7 @@ fn client() -> reqwest::Client {
 
 #[tokio::test]
 async fn disconnected_failure_is_saved_before_ack_and_survives_server_restart() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let path = dir.path().join("server.sqlite3");
     let state = AppState::builder()
         .meetings(Arc::new(

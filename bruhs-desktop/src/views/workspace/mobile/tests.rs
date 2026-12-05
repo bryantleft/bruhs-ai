@@ -205,7 +205,7 @@ async fn mobile_real_https_broker_uses_native_messages_queue_and_exact_permissio
 ) {
     let (workspace, cx) = super::super::performance_tests::fixture(cx);
     cx.executor().allow_parking();
-    let root = tempfile::tempdir().unwrap();
+    let root = bruhs_os::temp::tempdir().unwrap();
     let (id, _) = seed(&workspace, cx, root.path());
     let (origin, authority, client) = connect(&workspace, cx, root.path()).await;
     let offer = authority
@@ -375,7 +375,7 @@ fn mobile_native_projection_pages_live_text_and_rejects_local_racing_or_incomple
     cx: &mut TestAppContext,
 ) {
     let (workspace, cx) = super::super::performance_tests::fixture(cx);
-    let root = tempfile::tempdir().unwrap();
+    let root = bruhs_os::temp::tempdir().unwrap();
     let (id, _) = seed(&workspace, cx, root.path());
     workspace.update_in(cx, |w, _, cx| {
         let summary = Workspace::mobile_summary(&w.threads[0], cx);
@@ -479,7 +479,7 @@ fn mobile_native_projection_pages_live_text_and_rejects_local_racing_or_incomple
 async fn mobile_phone_browser_drives_actual_native_workspace_over_https(cx: &mut TestAppContext) {
     let (workspace, cx) = super::super::performance_tests::fixture(cx);
     cx.executor().allow_parking();
-    let root = tempfile::tempdir().unwrap();
+    let root = bruhs_os::temp::tempdir().unwrap();
     let project = root.path().join("checkout");
     std::fs::create_dir(&project).unwrap();
     let git = |args: &[&str]| {
@@ -636,7 +636,7 @@ async fn mobile_phone_browser_delivers_a_structured_answer(cx: &mut TestAppConte
     );
     let (workspace, cx) = super::super::performance_tests::fixture(cx);
     cx.executor().allow_parking();
-    let root = tempfile::tempdir().unwrap();
+    let root = bruhs_os::temp::tempdir().unwrap();
     std::fs::write(
         root.path().join("answer-example.md"),
         format!(
@@ -803,7 +803,7 @@ async fn paired_link_resolves_project_reuses_pull_and_limits_scratch_to_its_devi
 ) {
     cx.executor().allow_parking();
     let (workspace, cx) = super::super::performance_tests::fixture(cx);
-    let root = tempfile::tempdir().unwrap();
+    let root = bruhs_os::temp::tempdir().unwrap();
     let (thread_id, _) = seed(&workspace, cx, root.path());
     let active_before = workspace.read_with(cx, |w, _| w.active_thread_id.clone());
     let git = |args: &[&str]| {

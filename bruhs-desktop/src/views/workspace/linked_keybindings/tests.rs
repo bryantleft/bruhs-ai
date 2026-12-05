@@ -22,7 +22,7 @@ pub(super) struct HostFixture {
     pub(super) thread_uploads: ThreadUploads,
     pub(super) run_attempts: Arc<std::sync::Mutex<Vec<String>>>,
     pub(super) schedule_attempts: Arc<std::sync::atomic::AtomicUsize>,
-    directory: tempfile::TempDir,
+    directory: bruhs_os::temp::TempDir,
     deny: Arc<AtomicBool>,
     pub(super) revoked: Arc<AtomicBool>,
     opened: Arc<AtomicBool>,
@@ -31,7 +31,7 @@ pub(super) struct HostFixture {
 }
 impl HostFixture {
     pub(super) fn new(name: &str, key: &str) -> Self {
-        let directory = tempfile::tempdir_in("/tmp").unwrap();
+        let directory = bruhs_os::temp::tempdir_in("/tmp").unwrap();
         let state = directory.path().join("state.json");
         let socket = directory.path().join("api");
         let listener = UnixListener::bind(&socket).unwrap();
@@ -437,7 +437,7 @@ async fn linked_keybindings_restore_and_refresh_from_the_selected_host(
     launch::init(cx);
     let clock = cx.executor();
     let mut next_launch = cx.clone();
-    let state_dir = tempfile::tempdir().unwrap();
+    let state_dir = bruhs_os::temp::tempdir().unwrap();
     let path = state_dir.path().join("desktop-state.json");
     let host = HostFixture::new("Development", "alt+8");
     let token = "a".repeat(64);

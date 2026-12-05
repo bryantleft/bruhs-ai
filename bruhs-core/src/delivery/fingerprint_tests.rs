@@ -2,11 +2,15 @@ use super::*;
 
 const CANARY: &str = "UNREVIEWED_ACTION_RAN";
 
-async fn fixture() -> (tempfile::TempDir, tempfile::TempDir, DeliveryService) {
+async fn fixture() -> (
+    bruhs_os::temp::TempDir,
+    bruhs_os::temp::TempDir,
+    DeliveryService,
+) {
     let repository = tokio::task::spawn_blocking(tests::repository)
         .await
         .unwrap();
-    let state = tempfile::tempdir().unwrap();
+    let state = bruhs_os::temp::tempdir().unwrap();
     let service = DeliveryService::open(state.path()).await.unwrap();
     (repository, state, service)
 }
@@ -202,7 +206,7 @@ async fn changing_untracked_executable_permissions_invalidates_review() {
 #[tokio::test]
 async fn a_replaced_parent_directory_cannot_redirect_selected_file_reads() {
     let (repository, _state, service) = fixture().await;
-    let outside = tempfile::tempdir().unwrap();
+    let outside = bruhs_os::temp::tempdir().unwrap();
     tokio::fs::create_dir(repository.path().join("nested"))
         .await
         .unwrap();

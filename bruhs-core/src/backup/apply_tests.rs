@@ -44,7 +44,7 @@ const NEVER: [&str; 6] = [
 ];
 
 struct Fixture {
-    _dir: tempfile::TempDir,
+    _dir: bruhs_os::temp::TempDir,
     base: PathBuf,
     roots: Roots,
     store: SecretStore,
@@ -55,7 +55,7 @@ struct Fixture {
 /// Empty roots under a resolved temp home: two folders unless `same`, and
 /// a config root of its own (as on Linux) when `config`.
 fn fixture(same: bool, config: bool) -> Fixture {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = bruhs_os::temp::tempdir().unwrap();
     let base = std::fs::canonicalize(dir.path()).unwrap();
     let home = base.join("home");
     let core = home.join("core");

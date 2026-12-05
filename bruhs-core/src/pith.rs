@@ -143,7 +143,7 @@ impl Connection {
             .parent()
             .ok_or_else(|| invalid("The Pith connection file needs a parent folder."))?;
         std::fs::create_dir_all(parent)?;
-        let mut file = tempfile::NamedTempFile::new_in(parent)?;
+        let mut file = bruhs_os::temp::NamedTempFile::new_in(parent)?;
         serde_json::to_writer_pretty(
             &mut file,
             &Configuration {

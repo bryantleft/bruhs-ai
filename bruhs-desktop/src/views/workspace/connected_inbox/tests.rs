@@ -260,7 +260,7 @@ async fn native_mail_navigation_reads_searches_and_stops_between_committed_pages
             .any(|request| request.contains("/attachments/")),
         "Canceling the native destination review reads no provider bytes"
     );
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let destination = directory.path().join("selected.bin");
     cx.run_until_parked();
     let save_button = cx.debug_bounds(save_selector).unwrap();

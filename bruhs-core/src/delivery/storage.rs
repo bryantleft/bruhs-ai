@@ -44,7 +44,7 @@ pub(super) fn open(root: &Path) -> DeliveryResult<(Journal, File)> {
 }
 
 pub(super) fn save(root: &Path, journal: &Journal) -> DeliveryResult<()> {
-    let mut temporary = tempfile::NamedTempFile::new_in(root).map_err(storage_error)?;
+    let mut temporary = bruhs_os::temp::NamedTempFile::new_in(root).map_err(storage_error)?;
     serde_json::to_writer(&mut temporary, journal)
         .map_err(|error| DeliveryError::Storage(error.to_string()))?;
     temporary.flush().map_err(storage_error)?;

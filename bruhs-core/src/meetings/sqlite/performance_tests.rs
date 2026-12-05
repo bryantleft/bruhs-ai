@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 #[tokio::test(flavor = "current_thread")]
 async fn held_database_worker_does_not_block_async_timers_or_queued_requests() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let store = Arc::new(
         SqliteMeetingStore::open(directory.path().join("private.sqlite3"))
             .await
@@ -47,7 +47,7 @@ async fn held_database_worker_does_not_block_async_timers_or_queued_requests() {
 #[tokio::test]
 #[ignore = "manual local timing fixture; not a hardware-independent performance assertion"]
 async fn indexed_contact_operations_with_twenty_thousand_voice_profiles() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let store = SqliteMeetingStore::open(directory.path().join("private.sqlite3"))
         .await
         .unwrap();

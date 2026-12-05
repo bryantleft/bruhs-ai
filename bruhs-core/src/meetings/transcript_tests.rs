@@ -179,7 +179,7 @@ async fn removal_contract(store: &dyn MeetingStore) {
 #[tokio::test]
 async fn removed_transcript_chunks_stay_hidden_from_replays_and_snapshots() {
     removal_contract(&InMemoryMeetingStore::new()).await;
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let store = SqliteMeetingStore::open(directory.path().join("transcripts.sqlite3"))
         .await
         .unwrap();
@@ -193,7 +193,7 @@ async fn memory_transcript_snapshots_preserve_final_words_and_reject_stale_or_ma
 
 #[tokio::test]
 async fn sqlite_transcript_snapshots_preserve_final_words_and_reject_stale_or_malformed_replies() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let store = SqliteMeetingStore::open(directory.path().join("transcripts.sqlite3"))
         .await
         .unwrap();
@@ -202,7 +202,7 @@ async fn sqlite_transcript_snapshots_preserve_final_words_and_reject_stale_or_ma
 
 #[tokio::test]
 async fn sqlite_transcript_confidence_stays_unknown_after_reopening() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let path = directory.path().join("unknown-confidence.sqlite3");
     let store = SqliteMeetingStore::open(&path).await.unwrap();
     meeting(&store, "meeting").await;
@@ -218,7 +218,7 @@ async fn sqlite_transcript_confidence_stays_unknown_after_reopening() {
 
 #[tokio::test]
 async fn sqlite_failed_snapshot_rolls_back_every_annotation_and_new_segment() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = bruhs_os::temp::tempdir().unwrap();
     let path = directory.path().join("transcripts.sqlite3");
     let store = SqliteMeetingStore::open(&path).await.unwrap();
     meeting(&store, "meeting").await;
@@ -245,7 +245,7 @@ async fn sqlite_failed_snapshot_rolls_back_every_annotation_and_new_segment() {
 #[tokio::test]
 async fn canonical_snapshot_can_replace_temporary_partial_id_without_losing_final_segments() {
     for sqlite in [false, true] {
-        let directory = tempfile::tempdir().unwrap();
+        let directory = bruhs_os::temp::tempdir().unwrap();
         let store: Box<dyn MeetingStore> = if sqlite {
             Box::new(
                 SqliteMeetingStore::open(directory.path().join("transcripts.sqlite3"))

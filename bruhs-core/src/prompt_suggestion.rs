@@ -75,7 +75,7 @@ pub async fn suggest_in_project(
                 suggestion: String::new(),
             });
         }
-        let workspace = tokio::task::spawn_blocking(tempfile::tempdir)
+        let workspace = tokio::task::spawn_blocking(bruhs_os::temp::tempdir)
             .await
             .map_err(|error| SuggestionError::Workspace(std::io::Error::other(error)))??;
         let prompt = serde_json::to_string(&request.messages)

@@ -539,13 +539,13 @@ mod tests {
     use std::time::{Duration, Instant};
 
     struct Fixture {
-        _dir: tempfile::TempDir,
+        _dir: bruhs_os::temp::TempDir,
         roots: Roots,
         store: SecretStore,
     }
 
     fn fixture() -> Fixture {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = bruhs_os::temp::tempdir().unwrap();
         let base = std::fs::canonicalize(dir.path()).unwrap();
         let home = base.join("home");
         let core = home.join("core");
@@ -624,7 +624,7 @@ mod tests {
 
     #[test]
     fn the_applier_leaves_the_parents_lifetime() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = bruhs_os::temp::tempdir().unwrap();
         let base = std::fs::canonicalize(dir.path()).unwrap();
         let log = base.join("logs/restore.log");
         let open_log = || bruhs_core::backup::open_restore_log(&base).unwrap();
@@ -796,7 +796,7 @@ mod tests {
 
     #[tokio::test]
     async fn exit_soon_stops_the_server_the_usual_way() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = bruhs_os::temp::tempdir().unwrap();
         let host = bruhs_core::backup::BackupHost::new(
             Roots {
                 home: dir.path().to_path_buf(),
