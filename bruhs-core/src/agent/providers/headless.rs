@@ -163,7 +163,7 @@ impl Options {
             }
         }
         let files = tempfile::tempdir()?;
-        let mut command = Command::new(executable(self.provider)?);
+        let mut command = crate::process::background_tokio_command(executable(self.provider)?);
         command.current_dir(&self.cwd).stdin(Stdio::piped());
         process::apply_env(
             &mut command,
@@ -559,7 +559,8 @@ async fn opencode_agent_defaults(
     let config_cwd = neutral
         .as_ref()
         .map_or(options.cwd.as_path(), tempfile::TempDir::path);
-    let mut command = Command::new(executable(AgentProvider::OpenCode)?);
+    let mut command =
+        crate::process::background_tokio_command(executable(AgentProvider::OpenCode)?);
     command
         .args(["debug", "config"])
         .current_dir(config_cwd)

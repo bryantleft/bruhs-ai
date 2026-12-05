@@ -87,7 +87,7 @@ pub fn query(options: QueryOptions) -> Result<QueryStream> {
 /// come last, after `--`: `[SESSION_ID] -`, where `-` makes codex read the
 /// prompt from stdin.
 fn command(options: &QueryOptions) -> Command {
-    let mut cmd = Command::new("codex");
+    let mut cmd = crate::process::background_tokio_command("codex");
 
     for entry in &options.config {
         cmd.arg(format!("--config={}={}", entry.key(), entry.value()));

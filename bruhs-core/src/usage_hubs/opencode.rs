@@ -75,7 +75,7 @@ pub(crate) async fn read() -> Option<AccountUsage> {
 }
 
 fn command(program: &Path, dir: &Path) -> Command {
-    let mut command = Command::new(program);
+    let mut command = crate::process::background_tokio_command(program);
     command
         .current_dir(dir)
         .stdin(Stdio::null())

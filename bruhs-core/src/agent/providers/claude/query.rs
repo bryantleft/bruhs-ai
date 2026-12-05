@@ -128,7 +128,7 @@ async fn pump(
 /// otherwise swallow the arguments after them, and a value starting with `-`
 /// could be read as another flag. The prompt comes last, after `--`.
 fn command(options: &QueryOptions) -> Command {
-    let mut cmd = Command::new("claude");
+    let mut cmd = crate::process::background_tokio_command("claude");
     let streaming =
         options.permission_prompts || options.accept_input || !options.images.is_empty();
 

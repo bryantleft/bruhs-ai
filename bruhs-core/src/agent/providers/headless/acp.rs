@@ -203,7 +203,7 @@ async fn run_config(
             "Kiro supports Default (Supervised) and Full access. Choose one of those access modes.",
         ));
     }
-    let mut command = tokio::process::Command::new(instance.executable());
+    let mut command = crate::process::background_tokio_command(instance.executable());
     command
         .args(&instance.args)
         .current_dir(&options.cwd)
