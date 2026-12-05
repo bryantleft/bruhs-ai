@@ -853,6 +853,122 @@ impl ChatView {
         } else {
             theme::rambutan_400()
         };
+        // Without a command to show, the buttons sit beside the text.
+        let inline_actions = command.is_none();
+        let actions = div()
+            .flex()
+            .flex_wrap()
+            .max_w_full()
+            .gap_1()
+            .when(
+                matches!(step, CliSetupStep::Install | CliSetupStep::TerminalSetup),
+                |el| {
+                    el.child(setup_button(
+                        "desktop-cli-open-terminal",
+                        if step == CliSetupStep::Install {
+                            "Install"
+                        } else {
+                            "Open Terminal"
+                        },
+                        WebButtonVariant::Primary,
+                        false,
+                        cx,
+                        move |this, _, cx| {
+                            let sign_in = step == CliSetupStep::TerminalSetup;
+                            cx.emit(ChatViewEvent::OpenCliSetupTerminal(provider, sign_in));
+                            if !sign_in {
+                                this.watch_cli_install(provider, cx);
+                            }
+                        },
+                    ))
+                },
+            )
+            .when(step == CliSetupStep::ConfigureAcp, |el| {
+                el.child(setup_button(
+                    "desktop-acp-configure",
+                    "Configure agent",
+                    WebButtonVariant::Primary,
+                    false,
+                    cx,
+                    |_, _, cx| cx.emit(ChatViewEvent::OpenAcpSetup),
+                ))
+            })
+            .when(
+                matches!(step, CliSetupStep::SignIn | CliSetupStep::SignInIncomplete),
+                |el| {
+                    let label = if step == CliSetupStep::SignIn {
+                        "Sign in"
+                    } else {
+                        "Try sign-in again"
+                    };
+                    el.child(setup_button(
+                        "desktop-cli-sign-in",
+                        label,
+                        WebButtonVariant::Primary,
+                        checking,
+                        cx,
+                        move |this, _, cx| this.start_cli_login(provider, cx),
+                    ))
+                },
+            )
+            .child({
+                let variant = if step == CliSetupStep::CheckFailed {
+                    WebButtonVariant::Primary
+                } else {
+                    WebButtonVariant::Ghost
+                };
+                setup_button_with_icon(
+                    "desktop-cli-check",
+                    Some(bruhs_ui::icons::refresh_icon(
+                        px(theme::ICON_XS_PX),
+                        theme::rambutan_300(),
+                        rechecking,
+                        cx,
+                    )),
+                    if rechecking {
+                        "Checking…"
+                    } else {
+                        "Check again"
+                    },
+                    variant,
+                    rechecking || step == CliSetupStep::SigningIn,
+                    cx,
+                    move |this, _, cx| this.recheck_cli_setup(provider, cx),
+                )
+            })
+            .when_some(alternative, |el, alt| {
+                let model_id = alt.model_id.clone();
+                el.child(setup_button(
+                    "desktop-cli-switch-provider",
+                    alt.button_label(),
+                    WebButtonVariant::Ghost,
+                    false,
+                    cx,
+                    move |this, _, cx| this.switch_to_ready_model(model_id.clone(), cx),
+                ))
+            })
+            .when(step == CliSetupStep::InstallGuide, |el| {
+                el.child(
+                    setup_button(
+                        "desktop-cli-install-guide",
+                        "Install guide",
+                        WebButtonVariant::Primary,
+                        false,
+                        cx,
+                        move |_, _, cx| cx.open_url(setup.install_guide),
+                    )
+                    .child(
+                        svg()
+                            .path(bruhs_ui::icons::EXTERNAL_LINK)
+                            .size(px(theme::ICON_XS_PX)),
+                    ),
+                )
+            });
+        let (inline, below) = if inline_actions {
+            (Some(actions), None)
+        } else {
+            (None, Some(actions))
+        };
         div()
             .id("desktop-auth-banner")
             .debug_selector(|| "desktop-auth-banner".into())
@@ -870,7 +986,8 @@ impl ChatView {
             .child(
                 div()
                     .flex()
-                    .items_start()
+                    .when(inline_actions, |el| el.items_center())
+                    .when(!inline_actions, |el| el.items_start())
                     .gap_2p5()
                     .child(
                         div()
@@ -971,142 +1088,28 @@ impl ChatView {
                                     .text_color(theme::rambutan_400()),
                             ),
                         )
-                    }),
-            )
-            .child(
-                div()
-                    .flex()
-                    .flex_wrap()
-                    .items_center()
-                    .gap_2()
-                    .when_some(command, |row, command| {
-                        row.child(
-                            div()
-                                .min_w_0()
-                                .flex_grow(1.)
-                                .flex_basis(px(240.))
-                                .child(self.render_setup_command(provider, command, cx)),
-                        )
                     })
-                    .child(
-                        div()
-                            .flex()
-                            .flex_wrap()
-                            .max_w_full()
-                            .gap_1()
-                            .when(
-                                matches!(step, CliSetupStep::Install | CliSetupStep::TerminalSetup),
-                                |el| {
-                                    el.child(setup_button(
-                                        "desktop-cli-open-terminal",
-                                        if step == CliSetupStep::Install {
-                                            "Install"
-                                        } else {
-                                            "Open Terminal"
-                                        },
-                                        WebButtonVariant::Primary,
-                                        false,
-                                        cx,
-                                        move |this, _, cx| {
-                                            let sign_in = step == CliSetupStep::TerminalSetup;
-                                            cx.emit(ChatViewEvent::OpenCliSetupTerminal(
-                                                provider, sign_in,
-                                            ));
-                                            if !sign_in {
-                                                this.watch_cli_install(provider, cx);
-                                            }
-                                        },
-                                    ))
-                                },
-                            )
-                            .when(step == CliSetupStep::ConfigureAcp, |el| {
-                                el.child(setup_button(
-                                    "desktop-acp-configure",
-                                    "Configure agent",
-                                    WebButtonVariant::Primary,
-                                    false,
-                                    cx,
-                                    |_, _, cx| cx.emit(ChatViewEvent::OpenAcpSetup),
-                                ))
-                            })
-                            .when(
-                                matches!(
-                                    step,
-                                    CliSetupStep::SignIn | CliSetupStep::SignInIncomplete
-                                ),
-                                |el| {
-                                    let label = if step == CliSetupStep::SignIn {
-                                        "Sign in"
-                                    } else {
-                                        "Try sign-in again"
-                                    };
-                                    el.child(setup_button(
-                                        "desktop-cli-sign-in",
-                                        label,
-                                        WebButtonVariant::Primary,
-                                        checking,
-                                        cx,
-                                        move |this, _, cx| this.start_cli_login(provider, cx),
-                                    ))
-                                },
-                            )
-                            .child({
-                                let variant = if step == CliSetupStep::CheckFailed {
-                                    WebButtonVariant::Primary
-                                } else {
-                                    WebButtonVariant::Ghost
-                                };
-                                setup_button_with_icon(
-                                    "desktop-cli-check",
-                                    Some(bruhs_ui::icons::refresh_icon(
-                                        px(theme::ICON_XS_PX),
-                                        theme::rambutan_300(),
-                                        rechecking,
-                                        cx,
-                                    )),
-                                    if rechecking {
-                                        "Checking…"
-                                    } else {
-                                        "Check again"
-                                    },
-                                    variant,
-                                    rechecking || step == CliSetupStep::SigningIn,
-                                    cx,
-                                    move |this, _, cx| this.recheck_cli_setup(provider, cx),
-                                )
-                            })
-                            .when_some(alternative, |el, alt| {
-                                let model_id = alt.model_id.clone();
-                                el.child(setup_button(
-                                    "desktop-cli-switch-provider",
-                                    alt.button_label(),
-                                    WebButtonVariant::Ghost,
-                                    false,
-                                    cx,
-                                    move |this, _, cx| {
-                                        this.switch_to_ready_model(model_id.clone(), cx)
-                                    },
-                                ))
-                            })
-                            .when(step == CliSetupStep::InstallGuide, |el| {
-                                el.child(
-                                    setup_button(
-                                        "desktop-cli-install-guide",
-                                        "Install guide",
-                                        WebButtonVariant::Primary,
-                                        false,
-                                        cx,
-                                        move |_, _, cx| cx.open_url(setup.install_guide),
-                                    )
-                                    .child(
-                                        svg()
-                                            .path(bruhs_ui::icons::EXTERNAL_LINK)
-                                            .size(px(theme::ICON_XS_PX)),
-                                    ),
-                                )
-                            }),
-                    ),
+                    .when_some(inline, |el, actions| el.child(actions.flex_shrink_0())),
             )
+            .when_some(below, |el, actions| {
+                el.child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .items_center()
+                        .gap_2()
+                        .when_some(command, |row, command| {
+                            row.child(
+                                div()
+                                    .min_w_0()
+                                    .flex_grow(1.)
+                                    .flex_basis(px(240.))
+                                    .child(self.render_setup_command(provider, command, cx)),
+                            )
+                        })
+                        .child(actions),
+                )
+            })
             .into_any_element()
     }
 
