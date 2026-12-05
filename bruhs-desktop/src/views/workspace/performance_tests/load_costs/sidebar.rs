@@ -390,7 +390,11 @@ fn native_sidebar_viewport_scrolls_and_tabs_through_offscreen_cards(cx: &mut Tes
     let first_bounds = visual.debug_bounds(first).unwrap();
     let list_bounds = visual.debug_bounds("desktop-sidebar-threads").unwrap();
     assert_eq!(first_bounds.left(), list_bounds.left() + px(8.0));
-    assert_eq!(first_bounds.right(), list_bounds.right() - px(8.0));
+    // The cards stop short of the scrollbar's thumb.
+    assert_eq!(
+        first_bounds.right(),
+        list_bounds.right() - px(bruhs_ui::scroll::SCROLLBAR_REACH_PX + 2.0)
+    );
     assert!(
         visual.debug_bounds(last).is_none(),
         "offscreen cards must not be constructed"

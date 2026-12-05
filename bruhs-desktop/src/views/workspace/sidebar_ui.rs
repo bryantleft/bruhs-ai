@@ -138,6 +138,9 @@ const SIDEBAR_RADIUS_GRAPE_PX: f32 = 8.0;
 const SIDEBAR_RADIUS_LYCHEE_PX: f32 = 14.0;
 const SIDEBAR_RADIUS_SEED_PX: f32 = 4.0;
 const SIDEBAR_LIST_X_PADDING_PX: f32 = SIDEBAR_CONTROLS_X_PADDING_PX;
+/// Right padding of the thread list: the scrollbar's thumb sits in it with a
+/// 2px gap before the cards.
+const SIDEBAR_LIST_SCROLLBAR_PADDING_PX: f32 = bruhs_ui::scroll::SCROLLBAR_REACH_PX + 2.0;
 const SIDEBAR_LIST_BOTTOM_PADDING_PX: f32 = 8.0;
 const SIDEBAR_LIST_GAP_PX: f32 = 4.0;
 const SIDEBAR_EMPTY_Y_PADDING_PX: f32 = 24.0;
@@ -1066,6 +1069,12 @@ impl Workspace {
             cx,
         );
         let (start, end) = self.sidebar_viewport.borrow().boundaries();
+        // The list runs to the sidebar's edge and keeps a scrollbar gutter
+        // on the right. It stays when nothing overflows: a width that changed
+        // with the overflow would re-lay out every card and move the scroll.
+        let card_width = (card_width
+            - px(SIDEBAR_LIST_SCROLLBAR_PADDING_PX - SIDEBAR_LIST_X_PADDING_PX))
+        .max(px(0.));
         let drag_layout = self.sidebar_drag_layout(cx);
         let drag_overlays = drag_layout.map_or_else(Vec::new, |layout| {
             self.sidebar_drag_overlays(layout, window, cx)
@@ -1180,6 +1189,7 @@ impl Workspace {
             }),
         )
         .size_full()
+        .pr(px(SIDEBAR_LIST_SCROLLBAR_PADDING_PX))
         .pb(px(SIDEBAR_LIST_BOTTOM_PADDING_PX)
             + drag_layout.map_or(px(0.), drag::DragLayout::bottom_padding));
         div()
@@ -1200,7 +1210,8 @@ impl Workspace {
             .flex_1()
             .min_h_0()
             .relative()
-            .px(px(SIDEBAR_LIST_X_PADDING_PX))
+            .pl(px(SIDEBAR_LIST_X_PADDING_PX))
+            .when(empty, |el| el.pr(px(SIDEBAR_LIST_X_PADDING_PX)))
             .overflow_hidden()
             .flex()
             .flex_col()

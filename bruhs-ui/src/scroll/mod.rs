@@ -12,5 +12,5 @@ mod scrollbar;
 pub use scrollable::{Scrollable, ScrollableElement};
 pub use scrollbar::{
     scrollbar_style, set_scrollbar_style, Scrollbar, ScrollbarAxis, ScrollbarHandle, ScrollbarMode,
-    ScrollbarStyle,
+    ScrollbarStyle, SCROLLBAR_REACH_PX,
 };

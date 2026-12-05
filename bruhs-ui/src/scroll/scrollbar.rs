@@ -24,6 +24,9 @@ const THUMB_ACTIVE_PX: f32 = 8.0;
 /// The gap between the thumb and the viewport's edge.
 const THUMB_INSET_PX: f32 = 4.0;
 const MIN_THUMB_PX: f32 = 48.0;
+/// How far a vertical bar's thumb reaches in from the viewport's right edge
+/// at its widest. Content that must stay clear of the bar pads this much.
+pub const SCROLLBAR_REACH_PX: f32 = THUMB_INSET_PX + THUMB_ACTIVE_PX;
 /// How long a [`ScrollbarMode::Scrolling`] bar stays after the content moves.
 const SCROLLING_LINGER: Duration = Duration::from_secs(2);
 
