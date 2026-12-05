@@ -2,7 +2,6 @@
 //! exports and local agent personas.
 //! See `bruhs_core::import`.
 //!
-//! - `GET /api/import/sessions?source=&q=&limit=`: a local tool's threads.
 //! - `GET /api/import/thread?source=&id=&upload=`: one thread with its
 //!   messages, from a local tool, or from the export batch `upload`.
 //! - `POST /api/import/uploads` (multipart, one or more `file` fields) and
@@ -44,9 +43,7 @@ use bruhs_models::imports::{
     IMPORT_BUSY, IMPORT_CHAT_GONE, IMPORT_FAILED, IMPORT_GONE, IMPORT_INVALID, MAX_PATHS_BODY,
     OWNER_ONLY_IMPORT, TOO_MANY_FILES,
 };
-use bruhs_models::logic::portable::{
-    ImportCandidate, ImportListQuery, ImportSource, ImportThreadQuery, ImportedThread,
-};
+use bruhs_models::logic::portable::{ImportSource, ImportThreadQuery, ImportedThread};
 use futures_util::StreamExt as _;
 
 use crate::config::{Config, ServerState};
@@ -204,27 +201,6 @@ async fn blocking<T: Send + 'static>(
         .await
         .map_err(|_| Refusal::App(failed()))?
         .map_err(import_error)
-}
-
-/// `GET /api/import/sessions`: a local tool's threads, newest first.
-pub async fn get_sessions(
-    State(config): State<Arc<Config>>,
-    headers: HeaderMap,
-    query: Result<Query<ImportListQuery>, QueryRejection>,
-) -> Result<Json<Vec<ImportCandidate>>, Refusal> {
-    owner_only_import(&config.access, &headers)?;
-    let Query(query) = query.map_err(|_| invalid())?;
-    let source = source(query.source.as_deref().unwrap_or_default())?;
-    let found = blocking(move || {
-        import::list(
-            &ImportRoots::from_env(),
-            source,
-            query.q.as_deref(),
-            query.limit,
-        )
-    })
-    .await?;
-    Ok(Json(found))
 }
 
 /// `GET /api/import/thread`: from the export batch `upload` when it is

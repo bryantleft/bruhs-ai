@@ -2,8 +2,7 @@
 //! tracks, ranked by recent change frequency, or a directory listing when
 //! the query names a directory (`src/`, `src/ma`).
 //!
-//! Runs in-process for any surface (bruhs-server's `/api/agent/files`, the
-//! desktop composer). The git file list and the change ranking are cached
+//! Runs in-process in the desktop composer. The git file list and the change ranking are cached
 //! per repository for a few seconds, so a search per keystroke does not
 //! start two `git` processes per keystroke.
 

@@ -99,15 +99,6 @@ pub struct ConnectionAttempt {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct ConnectionLogin {
-    #[serde(default)]
-    pub thread_id: Option<crate::ids::ThreadId>,
-    #[serde(default)]
-    pub request_id: Option<String>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct ServiceOperation {
     pub provider: ServiceProvider,
     pub reason: String,

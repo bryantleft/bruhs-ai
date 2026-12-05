@@ -1,6 +1,6 @@
 use axum::{
     body::Bytes,
-    extract::{Path, Query, State},
+    extract::{Path, State},
     http::StatusCode,
     Json,
 };
@@ -12,12 +12,6 @@ use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
 use crate::error::AppError;
-
-#[derive(Deserialize)]
-pub struct PatchPersonRequest {
-    #[serde(default)]
-    pub display_name: Option<String>,
-}
 
 #[derive(Deserialize)]
 pub struct PatchPersonTrackedBody {
@@ -33,33 +27,6 @@ pub struct RenamePersonBody {
 #[serde(deny_unknown_fields)]
 pub struct ResolveMergesRequest {
     pub ids: Vec<String>,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct VersionPageQuery {
-    pub after: Option<String>,
-}
-
-/// GET /api/people/versions — bounded identity/version metadata, never voice or notes.
-pub async fn person_versions(
-    State(state): State<Arc<AppState>>,
-    Query(query): Query<VersionPageQuery>,
-) -> Result<Json<bruhs_models::PersonVersionPage>, AppError> {
-    Ok(Json(
-        state
-            .meetings()
-            .person_versions(query.after.as_deref())
-            .await?,
-    ))
-}
-
-/// POST /api/people/profiles — read-only batch lookup, not a contact mutation.
-pub async fn get_profiles(
-    State(state): State<Arc<AppState>>,
-    Json(body): Json<ResolveMergesRequest>,
-) -> Result<Json<Vec<PersonProfile>>, AppError> {
-    Ok(Json(state.meetings().get_people(&body.ids).await?))
 }
 
 /// POST /api/people/resolve-merges — read-only, bounded reconciliation lookup.
@@ -127,19 +94,6 @@ fn emit_person_changed(state: &AppState, person: &PersonProfile) {
     });
 }
 
-/// GET /api/people/:id — indexed lookup for narrow live-update reconciliation.
-pub async fn get_person(
-    State(state): State<Arc<AppState>>,
-    Path(id): Path<PersonId>,
-) -> Result<Json<PersonProfile>, AppError> {
-    state
-        .meetings()
-        .get_person(id.as_str())
-        .await?
-        .map(Json)
-        .ok_or_else(|| person_not_found(&id))
-}
-
 fn person_not_found(id: &PersonId) -> AppError {
     AppError::NotFound(format!("person not found: {id}"))
 }
@@ -156,23 +110,6 @@ pub async fn patch_person_tracked(
         .await?;
     emit_person_changed(&state, &person);
     Ok(Json(person))
-}
-
-/// PATCH /api/people/:id
-pub async fn patch_person(
-    State(state): State<Arc<AppState>>,
-    Path(id): Path<PersonId>,
-    Json(body): Json<PatchPersonRequest>,
-) -> Result<Json<PersonProfile>, AppError> {
-    if let Some(name) = body.display_name {
-        return rename_person(
-            State(state),
-            Path(id),
-            Json(RenamePersonBody { display_name: name }),
-        )
-        .await;
-    }
-    get_person(State(state), Path(id)).await
 }
 
 /// PATCH /api/people/:id/rename — rename a profile's display_name.
@@ -321,16 +258,8 @@ mod tests {
         .await
         .unwrap();
         assert_changed(events.try_recv().unwrap(), &tracked);
-        let Json(fetched) = get_person(State(state.clone()), Path(created.id.parse().unwrap()))
-            .await
-            .unwrap();
-        assert_eq!(fetched, tracked);
-        assert!(matches!(
-            get_person(State(state.clone()), Path("missing".parse().unwrap()))
-                .await
-                .unwrap_err(),
-            AppError::NotFound(_)
-        ));
+        let fetched = state.meetings().get_person(&created.id).await.unwrap();
+        assert_eq!(fetched, Some(tracked));
         assert!(matches!(
             rename_person(
                 State(state.clone()),
@@ -382,18 +311,10 @@ mod tests {
             serde_json::to_value(events.try_recv().unwrap()).unwrap(),
             serde_json::json!({"kind":"person_merged", "source_id":source.id})
         );
-        assert!(matches!(
-            get_person(State(state.clone()), Path(source.id.parse().unwrap()))
-                .await
-                .unwrap_err(),
-            AppError::NotFound(_)
-        ));
+        assert_eq!(state.meetings().get_person(&source.id).await.unwrap(), None);
         assert_eq!(
-            get_person(State(state.clone()), Path(target.id.parse().unwrap()))
-                .await
-                .unwrap()
-                .0,
-            merged
+            state.meetings().get_person(&target.id).await.unwrap(),
+            Some(merged)
         );
         assert!(matches!(
             events.try_recv(),

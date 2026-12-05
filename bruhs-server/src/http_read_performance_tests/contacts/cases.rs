@@ -11,9 +11,6 @@ pub(super) enum Case {
     Create,
     CreateRetry,
     CreateEmpty,
-    Patch,
-    PatchEmpty,
-    PatchMissing,
     Tracked,
     TrackedMissing,
     TrackedExhausted,
@@ -31,13 +28,10 @@ pub(super) enum Case {
 }
 
 impl Case {
-    pub(super) const ALL: [Self; 20] = [
+    pub(super) const ALL: [Self; 17] = [
         Self::Create,
         Self::CreateRetry,
         Self::CreateEmpty,
-        Self::Patch,
-        Self::PatchEmpty,
-        Self::PatchMissing,
         Self::Tracked,
         Self::TrackedMissing,
         Self::TrackedExhausted,
@@ -59,9 +53,6 @@ impl Case {
             Self::Create => "create-fresh",
             Self::CreateRetry => "create-retry",
             Self::CreateEmpty => "create-empty",
-            Self::Patch => "patch-name",
-            Self::PatchEmpty => "patch-empty",
-            Self::PatchMissing => "patch-missing",
             Self::Tracked => "tracked-toggle",
             Self::TrackedMissing => "tracked-missing",
             Self::TrackedExhausted => "tracked-exhausted",
@@ -82,7 +73,6 @@ impl Case {
     pub(super) fn action(self) -> &'static str {
         match self {
             Self::Create | Self::CreateRetry | Self::CreateEmpty => "POST /api/people",
-            Self::Patch | Self::PatchEmpty | Self::PatchMissing => "PATCH /api/people/{id}",
             Self::Tracked | Self::TrackedMissing | Self::TrackedExhausted => {
                 "PATCH /api/people/{id}/tracked"
             }
@@ -340,13 +330,12 @@ impl Model {
                 result.status = 404;
                 result.response = json!({"error":missing});
             }
-            Case::PatchMissing | Case::TrackedMissing | Case::RenameMissing => {
+            Case::TrackedMissing | Case::RenameMissing => {
                 result.path = format!(
                     "/api/people/missing{}",
                     match case {
                         Case::TrackedMissing => "/tracked",
-                        Case::RenameMissing => "/rename",
-                        _ => "",
+                        _ => "/rename",
                     }
                 );
                 result.body = match case {
@@ -382,31 +371,27 @@ impl Model {
                 result.status = 409;
                 result.response = exhausted;
             }
-            Case::Patch | Case::PatchEmpty | Case::Tracked | Case::Rename => {
+            Case::Tracked | Case::Rename => {
                 let person = self.people.get_mut("target").expect("known target");
-                if !matches!(case, Case::PatchEmpty) {
-                    person.updated_at += 1;
-                    if matches!(case, Case::Tracked) {
-                        result.path.push_str("/tracked");
-                        person.tracked = !index.is_multiple_of(2);
-                        result.body = json!({"tracked":person.tracked});
+                person.updated_at += 1;
+                if matches!(case, Case::Tracked) {
+                    result.path.push_str("/tracked");
+                    person.tracked = !index.is_multiple_of(2);
+                    result.body = json!({"tracked":person.tracked});
+                } else {
+                    result.path.push_str("/rename");
+                    person.display_name = if index.is_multiple_of(2) {
+                        "Renamed Ω"
                     } else {
-                        if matches!(case, Case::Rename) {
-                            result.path.push_str("/rename");
-                        }
-                        person.display_name = if index.is_multiple_of(2) {
-                            "Renamed Ω"
-                        } else {
-                            "Renamed 😀"
-                        }
-                        .into();
-                        result.body = json!({"display_name":format!("  {}  ",person.display_name)});
+                        "Renamed 😀"
                     }
-                    result.event = Some(MeetingEvent::PersonChanged {
-                        person_id: person.id.clone(),
-                        updated_at: person.updated_at,
-                    });
+                    .into();
+                    result.body = json!({"display_name":format!("  {}  ",person.display_name)});
                 }
+                result.event = Some(MeetingEvent::PersonChanged {
+                    person_id: person.id.clone(),
+                    updated_at: person.updated_at,
+                });
                 result.response = json!(person);
             }
         }

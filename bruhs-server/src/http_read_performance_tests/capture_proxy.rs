@@ -1,4 +1,4 @@
-//! Browser-to-server-to-daemon transport, with private owned TCP peers at both hops.
+//! Client-to-server-to-daemon capture status, with private owned TCP peers at both hops.
 
 use super::*;
 use axum::{
@@ -7,7 +7,7 @@ use axum::{
     http::{header, HeaderMap, StatusCode, Uri},
     response::IntoResponse,
 };
-use bruhs_core::capture_client::{DaemonEndpoint, PROXY_REPLY_LIMIT};
+use bruhs_core::capture_client::DaemonEndpoint;
 use std::{collections::BTreeSet, net::SocketAddr, sync::Mutex};
 
 const TOKEN: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
@@ -40,109 +40,6 @@ fn gateway(message: &str) -> Bytes {
 
 fn scenarios() -> Vec<Scenario> {
     let mut cases = Vec::new();
-    for (name, method, path, upstream_path, request) in [
-        (
-            "start",
-            Method::POST,
-            "/api/capture/start",
-            "/capture/start",
-            br#"{"meeting_id":"meeting","started_at_ms":42.0}"#.as_slice(),
-        ),
-        (
-            "stop",
-            Method::POST,
-            "/api/capture/stop",
-            "/capture/stop",
-            b"".as_slice(),
-        ),
-        (
-            "monitor-read",
-            Method::GET,
-            "/api/capture/activity-monitor",
-            "/activity-monitor",
-            b"".as_slice(),
-        ),
-        (
-            "monitor-command",
-            Method::POST,
-            "/api/capture/activity-monitor",
-            "/activity-monitor",
-            br#"{"operation":"disable","epoch":"fixture"}"#.as_slice(),
-        ),
-    ] {
-        for shape in ["ordinary", "refused", "reply-limit", "oversized-reply"] {
-            let reply = match shape {
-                "ordinary" => Bytes::from_static(br#"{"ok":true,"fixture":"daemon-transport"}"#),
-                "refused" => Bytes::from_static(b"private daemon refusal"),
-                "reply-limit" => Bytes::from(vec![0x85; PROXY_REPLY_LIMIT]),
-                "oversized-reply" => Bytes::from(vec![0x85; PROXY_REPLY_LIMIT + 1]),
-                _ => unreachable!(),
-            };
-            let (expected_status, expected, expected_type) = match shape {
-                "refused" => (502, gateway("capture daemon rejected the server's token; restart the capture daemon or check BRUHS_CAPTURE_TOKEN_FILE"), "application/json"),
-                "oversized-reply" => (502, gateway("capture daemon request failed"), "application/json"),
-                _ => (200, reply.clone(), if shape == "reply-limit" { "application/octet-stream" } else { "application/json" }),
-            };
-            cases.push(Scenario {
-                name: format!("{name}/{shape}"),
-                method: method.clone(),
-                path,
-                upstream_path,
-                request: Bytes::copy_from_slice(request),
-                request_type: None,
-                reply,
-                reply_type: if shape == "ordinary" {
-                    "application/json"
-                } else {
-                    "application/octet-stream"
-                },
-                reply_status: if shape == "refused" { 401 } else { 200 },
-                expected_status,
-                expected,
-                expected_type,
-                upstream_requests: true,
-                down: false,
-            });
-        }
-        if matches!(name, "start" | "monitor-command") {
-            for size in [64 * 1024, crate::MAX_BODY_BYTES] {
-                let reply = Bytes::from_static(b"invalid request payload");
-                cases.push(Scenario {
-                    name: format!("{name}/rejected-{size}"),
-                    method: method.clone(),
-                    path,
-                    upstream_path,
-                    request: Bytes::from(vec![b'x'; size]),
-                    request_type: Some("application/octet-stream"),
-                    reply: reply.clone(),
-                    reply_type: "text/plain; charset=utf-8",
-                    reply_status: 422,
-                    expected_status: 422,
-                    expected: reply,
-                    expected_type: "text/plain; charset=utf-8",
-                    upstream_requests: true,
-                    down: false,
-                });
-            }
-        }
-    }
-    let over = Scenario {
-        name: "start/request-over-limit".into(),
-        method: Method::POST,
-        path: "/api/capture/start",
-        upstream_path: "/capture/start",
-        request: Bytes::from(vec![b'x'; crate::MAX_BODY_BYTES + 1]),
-        request_type: Some("application/json"),
-        reply: Bytes::new(),
-        reply_type: "application/json",
-        reply_status: 200,
-        expected_status: 413,
-        expected: Bytes::from_static(b"Failed to buffer the request body: length limit exceeded"),
-        expected_type: "text/plain; charset=utf-8",
-        upstream_requests: false,
-        down: false,
-    };
-    cases.push(over);
     let status = json!({"recording":false,"meeting_id":null,"started_at_ms":null,
         "system_audio_permission":"granted","system_audio_capturing":false});
     for shape in ["idle", "recording", "malformed", "refused", "unreachable"] {
@@ -182,7 +79,7 @@ fn scenarios() -> Vec<Scenario> {
             down: shape == "unreachable",
         });
     }
-    assert_eq!(cases.len(), 26);
+    assert_eq!(cases.len(), 5);
     cases
 }
 
@@ -515,7 +412,7 @@ async fn run(
 
 #[tokio::test]
 async fn two_hop_capture_transport_preserves_payloads_errors_limits_and_rotated_tokens() {
-    assert_eq!(run(0, 2, false, true, ScenarioSet::All).await.len(), 52);
+    assert_eq!(run(0, 2, false, true, ScenarioSet::All).await.len(), 10);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -532,11 +429,11 @@ async fn capture_proxy_network_cost() {
         ScenarioSet::ListeningDaemon,
     )
     .await;
-    assert_eq!(rows.len(), 50);
+    assert_eq!(rows.len(), 8);
     let output =
         std::env::var_os("BRUHS_PERF_CAPTURE_PROXY_OUTPUT").expect("capture fixture output path");
     std::fs::write(output, serde_json::to_vec_pretty(&json!({"schema":1,"smoke":smoke,"reverse":reverse,
         "cases":rows,"runtime":{"flavor":"multi_thread","workers":2,"requests":"serial"},
         "omitted_latency_cases":["status/unreachable"],
-        "scope":"Actual production router, real private browser-server-daemon TCP hops. Synthetic private token file re-read by actual shared daemon client. Fake daemon records complete requests and supplies deterministic status/opaque reply bodies; no capture hardware, real recording, provider, DNS/TLS or remote network. 25 listening-daemon scenarios x pooled/fresh incoming transport. The unchanged unavailable deadline remains in the full26-scenario correctness test and prior capture-proxy1 raw evidence; it is excluded only from this copy-latency cohort. Public execute-through-complete-response bytes clock includes both network hops, token read, request/response buffering. Request building, fresh incoming client construction, full checks/hashes and cleanup excluded. Full response and forwarded bytes, headers/status, unchanged empty meetings/people and no events checked every call. 1MiB input cap and64KiB reply cap cases explicit. Default daemon proxy/redirect/timeout policy unchanged; no numerical or concurrent/impaired/remote acceptance."})).expect("capture results JSON")).expect("write capture results");
+        "scope":"Actual production router, real private client-server-daemon TCP hops. Synthetic private token file re-read by actual shared daemon client. Fake daemon records complete requests and supplies deterministic status reply bodies; no capture hardware, real recording, provider, DNS/TLS or remote network. 4 listening-daemon status scenarios x pooled/fresh incoming transport. The unchanged unavailable deadline remains in the full 5-scenario correctness test; it is excluded only from this copy-latency cohort. Public execute-through-complete-response bytes clock includes both network hops, token read, request/response buffering. Request building, fresh incoming client construction, full checks/hashes and cleanup excluded. Full response and forwarded bytes, headers/status, unchanged empty meetings/people and no events checked every call. Default daemon proxy/redirect/timeout policy unchanged; no numerical or concurrent/impaired/remote acceptance."})).expect("capture results JSON")).expect("write capture results");
 }

@@ -137,24 +137,10 @@ impl Model {
             );
             people.insert(person.id.clone(), person);
         }
-        let mut meetings = BTreeMap::from([(
+        let meetings = BTreeMap::from([(
             "meeting".into(),
             meeting("meeting", 1000, shape, references),
         )]);
-        if matches!(case, Case::Delete) {
-            for index in 0..iterations {
-                let id = format!("delete-{index:06}");
-                meetings.insert(
-                    id.clone(),
-                    meeting(
-                        &id,
-                        2000 + u32::try_from(index).expect("fixture index"),
-                        shape,
-                        references,
-                    ),
-                );
-            }
-        }
         let mut model = Self {
             meetings,
             people,
@@ -353,14 +339,6 @@ impl Model {
                 self.meetings.insert(id.into(), created);
                 response
             }
-            Case::Delete => {
-                let id = format!("delete-{index:06}");
-                assert!(self.meetings.remove(&id).is_some());
-                self.segments.get_mut(&id).expect("seeded child").clear();
-                self.removals.get_mut(&id).expect("seeded child").clear();
-                self.focus.get_mut(&id).expect("seeded child").clear();
-                None
-            }
             Case::Remove | Case::RemoveRepeat => {
                 let id = if matches!(case, Case::Remove) {
                     format!("chunk-{index:06}")
@@ -395,18 +373,10 @@ impl Model {
                 }
                 None
             }
-            Case::Patch
-            | Case::PatchEmpty
-            | Case::Stop
-            | Case::Speaker
-            | Case::Link
-            | Case::LinkNew
-            | Case::Skip => {
+            Case::Stop | Case::Speaker | Case::Link | Case::LinkNew | Case::Skip => {
                 let person_name = self.people["p000000"].display_name.clone();
                 let meeting = self.meetings.get_mut("meeting").expect("subject meeting");
                 match case {
-                    Case::Patch => meeting.title = format!("Renamed {index:06} Ω"),
-                    Case::PatchEmpty => {}
                     Case::Stop => {
                         meeting.status = MeetingStatus::Ended;
                         meeting.ended_at_ms = Some(f64::from(

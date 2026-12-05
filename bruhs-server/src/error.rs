@@ -12,7 +12,7 @@ use axum::{
     response::{IntoResponse, Response},
     Json,
 };
-use serde_json::{json, Value};
+use serde_json::json;
 
 /// The error that caused a server-side failure.
 pub type ErrorSource = Box<dyn std::error::Error + Send + Sync + 'static>;
@@ -117,17 +117,6 @@ impl AppError {
             );
         }
     }
-
-    /// The response body, with `extra` fields merged in.
-    fn into_response_with(self, extra: Option<(&str, Value)>) -> Response {
-        self.report();
-        let status = self.status();
-        let mut body = json!({ "error": self.to_string() });
-        if let Some((key, value)) = extra {
-            body[key] = value;
-        }
-        (status, Json(body)).into_response()
-    }
 }
 
 /// `source → source → …` of `error`, or `-` when it has none.
@@ -147,35 +136,9 @@ fn cause_chain(error: &dyn std::error::Error) -> String {
 
 impl IntoResponse for AppError {
     fn into_response(self) -> Response {
-        self.into_response_with(None)
-    }
-}
-
-/// An [`AppError`] for the routes whose clients read
-/// `{"success": false, "error": …}` (login and branch checkout); the status
-/// and logging are the same.
-#[derive(Debug)]
-pub struct WithSuccessFlag(pub AppError);
-
-impl From<AppError> for WithSuccessFlag {
-    fn from(error: AppError) -> Self {
-        Self(error)
-    }
-}
-
-impl IntoResponse for WithSuccessFlag {
-    fn into_response(self) -> Response {
-        self.0
-            .into_response_with(Some(("success", Value::Bool(false))))
-    }
-}
-
-impl From<bruhs_core::SteerError> for AppError {
-    fn from(error: bruhs_core::SteerError) -> Self {
-        match error {
-            bruhs_core::SteerError::NoTurn => AppError::Conflict(error.to_string()),
-            _ => AppError::internal(error),
-        }
+        self.report();
+        let status = self.status();
+        (status, Json(json!({ "error": self.to_string() }))).into_response()
     }
 }
 
@@ -212,6 +175,7 @@ impl From<bruhs_core::MeetingStoreError> for AppError {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::Value;
 
     async fn body(response: Response) -> Value {
         let bytes = axum::body::to_bytes(response.into_body(), 1 << 16)
@@ -225,13 +189,6 @@ mod tests {
         let response = AppError::NotFound("meeting m".into()).into_response();
         assert_eq!(response.status(), StatusCode::NOT_FOUND);
         assert_eq!(body(response).await, json!({ "error": "meeting m" }));
-
-        let flagged = WithSuccessFlag(AppError::BadRequest("Invalid path".into())).into_response();
-        assert_eq!(flagged.status(), StatusCode::BAD_REQUEST);
-        assert_eq!(
-            body(flagged).await,
-            json!({ "success": false, "error": "Invalid path" })
-        );
     }
 
     /// The cause of a 500 is kept for the log instead of being discarded.

@@ -278,15 +278,6 @@ impl ThreadReply {
     }
 }
 
-/// Body of the app's answer to a [`ThreadRequest`].
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct ThreadReplySubmission {
-    pub thread_id: ThreadId,
-    pub request_id: String,
-    pub reply: ThreadReply,
-}
-
 /// One thread as the app knows it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ThreadCard<'a> {

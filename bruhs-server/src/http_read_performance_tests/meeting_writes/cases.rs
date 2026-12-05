@@ -4,9 +4,6 @@ use super::*;
 pub(super) enum Case {
     Create,
     CreateEmpty,
-    Patch,
-    PatchEmpty,
-    PatchMissing,
     Stop,
     StopMissing,
     Speaker,
@@ -18,8 +15,6 @@ pub(super) enum Case {
     LinkMeetingMissing,
     Skip,
     SkipMissing,
-    Delete,
-    DeleteMissing,
     Remove,
     RemoveRepeat,
     RemoveMissing,
@@ -45,12 +40,9 @@ pub(super) struct Request {
 }
 
 impl Case {
-    pub(super) const ALL: [Self; 31] = [
+    pub(super) const ALL: [Self; 26] = [
         Self::Create,
         Self::CreateEmpty,
-        Self::Patch,
-        Self::PatchEmpty,
-        Self::PatchMissing,
         Self::Stop,
         Self::StopMissing,
         Self::Speaker,
@@ -62,8 +54,6 @@ impl Case {
         Self::LinkMeetingMissing,
         Self::Skip,
         Self::SkipMissing,
-        Self::Delete,
-        Self::DeleteMissing,
         Self::Remove,
         Self::RemoveRepeat,
         Self::RemoveMissing,
@@ -83,9 +73,6 @@ impl Case {
         match self {
             Self::Create => "create-fresh",
             Self::CreateEmpty => "create-empty",
-            Self::Patch => "patch-title",
-            Self::PatchEmpty => "patch-empty",
-            Self::PatchMissing => "patch-missing",
             Self::Stop => "stop",
             Self::StopMissing => "stop-missing",
             Self::Speaker => "speaker-label",
@@ -97,8 +84,6 @@ impl Case {
             Self::LinkMeetingMissing => "link-meeting-missing",
             Self::Skip => "skip-toggle",
             Self::SkipMissing => "skip-missing",
-            Self::Delete => "delete-fresh",
-            Self::DeleteMissing => "delete-missing",
             Self::Remove => "remove-fresh",
             Self::RemoveRepeat => "remove-retry",
             Self::RemoveMissing => "remove-missing",
@@ -118,7 +103,6 @@ impl Case {
     pub(super) fn action(self) -> &'static str {
         match self {
             Self::Create | Self::CreateEmpty => "POST /api/meetings",
-            Self::Patch | Self::PatchEmpty | Self::PatchMissing => "PATCH /api/meetings/{id}",
             Self::Stop | Self::StopMissing => "POST /api/meetings/{id}/stop",
             Self::Speaker | Self::SpeakerMissing | Self::SpeakerMeetingMissing => {
                 "PATCH /api/meetings/{id}/speakers/{speaker_id}"
@@ -127,7 +111,6 @@ impl Case {
                 "POST /api/meetings/{id}/speakers/{speaker_id}/link/{person_id}"
             }
             Self::Skip | Self::SkipMissing => "PATCH /api/meetings/{id}/skip_observations",
-            Self::Delete | Self::DeleteMissing => "DELETE /api/meetings/{id}",
             Self::Remove | Self::RemoveRepeat | Self::RemoveMissing | Self::RemoveInvalid => {
                 "DELETE /api/meetings/{id}/segments/{segment_id}"
             }
@@ -160,16 +143,6 @@ impl Case {
                 if matches!(self, Self::CreateEmpty) {
                     request.status = 400;
                     request.error = Some("title must not be empty");
-                }
-            }
-            Self::Patch | Self::PatchEmpty | Self::PatchMissing => {
-                request.body = Some(if matches!(self, Self::PatchEmpty) {
-                    json!({})
-                } else {
-                    json!({"title":format!("Renamed {index:06} Ω")})
-                });
-                if matches!(self, Self::PatchMissing) {
-                    request.path = "/api/meetings/missing".into();
                 }
             }
             Self::Stop | Self::StopMissing => {
@@ -239,18 +212,6 @@ impl Case {
                     }
                 );
                 request.body = Some(json!({"skip":index.is_multiple_of(2)}));
-            }
-            Self::Delete | Self::DeleteMissing => {
-                request.method = Method::DELETE;
-                request.path = format!(
-                    "/api/meetings/{}",
-                    if matches!(self, Self::Delete) {
-                        format!("delete-{index:06}")
-                    } else {
-                        "missing".into()
-                    }
-                );
-                request.status = 204;
             }
             Self::Remove | Self::RemoveRepeat | Self::RemoveMissing | Self::RemoveInvalid => {
                 request.method = Method::DELETE;
@@ -329,12 +290,10 @@ impl Case {
         }
         if matches!(
             self,
-            Self::PatchMissing
-                | Self::StopMissing
+            Self::StopMissing
                 | Self::SpeakerMeetingMissing
                 | Self::LinkMeetingMissing
                 | Self::SkipMissing
-                | Self::DeleteMissing
                 | Self::RemoveMissing
                 | Self::RemovalsMissing
                 | Self::FocusMissing

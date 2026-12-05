@@ -46,7 +46,7 @@ pub struct AgentRequest {
     /// Pasted text written to temp files before the turn. The prompt names them.
     #[serde(default)]
     pub text_attachments: Vec<bruhs_models::logic::composer_text::TextAttachment>,
-    /// Files already stored by `POST /api/agent/uploads`.
+    /// Files already stored in the app's upload directory.
     #[serde(default)]
     pub file_attachments: Vec<bruhs_models::logic::attachments::UploadedFile>,
     /// Claude `--effort` or Codex `model_reasoning_effort`.
@@ -348,35 +348,6 @@ pub async fn post_second_opinion(
             usage: None,
         },
     }))
-}
-
-/// `POST /api/agent/thread-reply`. The web app's answer to a
-/// `thread_request` event: it owns the threads, so it lists, reads and
-/// queues; this only hands the answer back to the waiting tool call.
-pub async fn post_thread_reply(
-    State(state): State<Arc<AppState>>,
-    body: Result<Json<bruhs_models::thread_link::ThreadReplySubmission>, JsonRejection>,
-) -> Result<impl IntoResponse, AppError> {
-    let Json(body) = body.map_err(|rejection| AppError::BadRequest(rejection.body_text()))?;
-    state
-        .thread_links()
-        .resolve(&body.thread_id, &body.request_id, body.reply)
-        .map_err(|error| AppError::NotFound(error.to_string()))?;
-    Ok(Json(json!({ "success": true })))
-}
-
-/// `POST /api/agent/steer`. Writes one user message into the running Claude turn.
-pub async fn post_steer(
-    State(state): State<Arc<AppState>>,
-    body: Result<Json<bruhs_models::api::SteerRequest>, JsonRejection>,
-) -> Result<impl IntoResponse, AppError> {
-    let Json(body) = body.map_err(|rejection| AppError::BadRequest(rejection.body_text()))?;
-    let prompt = body.prompt.trim();
-    if prompt.is_empty() {
-        return Err(AppError::BadRequest("a steer needs a message".into()));
-    }
-    state.steer(&body.thread_id, prompt).await?;
-    Ok(Json(json!({ "success": true })))
 }
 
 #[cfg(test)]

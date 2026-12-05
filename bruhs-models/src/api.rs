@@ -25,32 +25,17 @@ pub const SERVER_BIND_HOST: &str = "127.0.0.1";
 
 // ── Live events ────────────────────────────────────────────────────────────
 
-/// `GET /api/events/stream`: the web app's one live connection. Each frame's
-/// SSE `event:` name says which source it comes from; its data is the JSON
-/// that source's own stream sends.
+/// `GET /api/events/stream`: saved usage revisions for the server's own
+/// usage page, as SSE frames named [`live_events::USAGE`].
 pub mod live_events {
-    /// Path of the combined stream.
+    /// Path of the stream.
     pub const PATH: &str = "/api/events/stream";
-    /// Query a client adds when it reopens the stream: it may have missed
-    /// calendar events, so the server replays the calendar sync window.
-    pub const RESUME_QUERY: &str = "resume=true";
-    /// Full task list snapshot (`Vec<BackgroundTask>`), as `/api/tasks/stream`.
-    pub const TASKS: &str = "tasks";
-    /// `CalendarSyncEvent`, as `/api/calendar/events/stream`.
-    pub const CALENDAR: &str = "calendar";
-    /// `MeetingEvent`, as `/api/meetings/stream`.
-    pub const MEETINGS: &str = "meetings";
-    /// `reactive::OutboxSignal` whenever agent updates change.
-    pub const REACTIVE: &str = "reactive";
     /// Opaque usage revision on open and whenever saved usage changes.
     pub const USAGE: &str = "usage";
     /// Said once per outage when the stream drops while a meeting records,
     /// on both apps, until the stream opens again.
     pub const LIVE_TRANSCRIPT_DISCONNECTED: &str = "Live transcript disconnected. Reconnecting…";
 }
-
-/// Metadata-only check when the live usage stream is unavailable.
-pub const USAGE_REVISION_PATH: &str = "/api/agent-extensions/usage/revision";
 
 // ── Background service ─────────────────────────────────────────────────────
 
@@ -476,9 +461,8 @@ impl TaskStatus {
     }
 }
 
-/// A background shell the agent started (`GET /api/tasks`, the
-/// `/api/tasks/stream` snapshots, and `background_task_registered` stream
-/// events).
+/// A background shell the agent started (task snapshots and
+/// `background_task_registered` stream events).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct BackgroundTask {
     pub id: String,
@@ -530,7 +514,7 @@ pub struct AgentRequest {
     /// Pasted text the server writes beside the prompt. Empty stays off the wire.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub text_attachments: Vec<TextAttachment>,
-    /// Files already stored by `POST /api/agent/uploads`. Empty stays off the wire.
+    /// Files already stored in the app's upload directory. Empty stays off the wire.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub file_attachments: Vec<crate::logic::attachments::UploadedFile>,
     /// Claude `--effort`. Omitted for Codex and when the CLI default should stand.
@@ -589,13 +573,6 @@ pub struct SecondOpinionResponse {
     pub usage: Option<UsageInfo>,
 }
 
-/// `POST /api/agent/steer`: write one user message into the running Claude turn.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct SteerRequest {
-    pub thread_id: ThreadId,
-    pub prompt: String,
-}
-
 fn skip_false(value: &bool) -> bool {
     !*value
 }
@@ -614,15 +591,6 @@ pub struct ApproveRequest {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ApproveResponse {
     pub success: bool,
-}
-
-/// `POST /api/agent/answer-question`: answer a structured request on its thread.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct AnswerQuestionRequest {
-    pub thread_id: ThreadId,
-    pub request_id: String,
-    pub reply: crate::logic::user_question::QuestionReply,
 }
 
 /// Identity of one staged file in a pending manual answer.
@@ -678,7 +646,7 @@ pub enum AgentStreamEvent {
         id: String,
     },
     /// The turn's agent asks about, or writes to, another thread. The app
-    /// that owns the threads answers at `/api/agent/thread-reply`.
+    /// that owns the threads answers it.
     ThreadRequest(crate::thread_link::ThreadRequest),
     /// The provider session started.
     Init {

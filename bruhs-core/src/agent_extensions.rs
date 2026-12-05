@@ -73,19 +73,6 @@ pub fn load_config() -> std::io::Result<ExtensionConfig> {
     load_config_at(&directory()?)
 }
 
-pub fn save_config_at(root: &Path, config: &ExtensionConfig) -> std::io::Result<()> {
-    config.validate().map_err(std::io::Error::other)?;
-    let _lock = lock_config(root)?;
-    // Workbench can replace a damaged config. A device handle must still
-    // belong to a readable prior configuration or be supplied by the editor.
-    let previous = match load_config_at(root) {
-        Ok(config) => config,
-        Err(e) if e.kind() == std::io::ErrorKind::InvalidData => ExtensionConfig::default(),
-        Err(e) => return Err(e),
-    };
-    environment::persist(root, &previous, config, Default::default())
-}
-
 fn lock_config(root: &Path) -> std::io::Result<std::fs::File> {
     private_directory(root)?;
     let lock = OpenOptions::new()

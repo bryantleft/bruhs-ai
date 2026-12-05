@@ -29,7 +29,6 @@ const NO_BATCH: &str = "0123456789abcdef0123456789abcdef";
 
 /// Every import route is restricted to the owner.
 const ROUTES: &[(&str, &str)] = &[
-    ("GET", "/api/import/sessions"),
     ("GET", "/api/import/thread"),
     ("POST", "/api/import/uploads"),
     (
@@ -720,17 +719,6 @@ async fn bodies_never_echo() {
         (StatusCode::BAD_REQUEST, error(FOLDER_MISSING))
     );
 
-    for query in [
-        vec![("source", secret.as_str())],
-        vec![("source", "chatgpt"), ("q", secret.as_str())],
-    ] {
-        let (status, text) =
-            Fixture::send(fixture.request("GET", "/api/import/sessions").query(&query)).await;
-        assert_eq!(
-            (status, text),
-            (StatusCode::BAD_REQUEST, error(IMPORT_INVALID))
-        );
-    }
     let (status, text) = Fixture::send(
         fixture
             .request("GET", "/api/import/thread")

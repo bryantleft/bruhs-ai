@@ -161,14 +161,6 @@ pub enum SecretDecision {
     Decline,
 }
 
-#[derive(Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct SecretSubmission {
-    pub thread_id: ThreadId,
-    pub request_id: String,
-    pub decision: SecretDecision,
-}
-
 /// Metadata only. Neither listings nor mutation responses include a credential value.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SavedCredential {

@@ -44,14 +44,8 @@ pub(crate) use providers::{
 };
 pub use providers::{claude_uses_api_key, health, writer_catalog, writer_catalog_for_project};
 
-/// The models `provider`'s CLI reports, cached for a few minutes. Runtimes
-/// that cannot list models return an empty list.
-pub async fn list_runtime_models(
-    provider: AgentProvider,
-) -> bruhs_models::runtime_models::RuntimeModels {
-    list_runtime_models_for_project(provider, std::path::Path::new("")).await
-}
-
+/// The models `provider`'s CLI reports for `project`, cached for a few
+/// minutes. Runtimes that cannot list models return an empty list.
 pub async fn list_runtime_models_for_project(
     provider: AgentProvider,
     project: &std::path::Path,

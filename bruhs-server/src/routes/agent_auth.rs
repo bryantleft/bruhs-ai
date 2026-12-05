@@ -1,15 +1,12 @@
 use std::time::Duration;
 
-use axum::extract::{rejection::PathRejection, Path, Query};
 use axum::Json;
 use bruhs_models::agent::AgentProvider;
 use bruhs_models::logic::cli_login::{
     codex_login_status, says_logged_out, unrecognized_status, AuthStatus, CliLogin,
 };
-use bruhs_models::runtime_models::RuntimeModels;
 use serde_json::Value;
 
-use crate::error::AppError;
 use crate::routes::cli;
 
 /// `claude auth status` / `codex login status` answer at once; a CLI that
@@ -19,50 +16,6 @@ const STATUS_TIMEOUT: Duration = Duration::from_secs(15);
 /// GET /api/agent/auth — Claude status (kept for backward compatibility).
 pub async fn get_auth() -> Json<AuthStatus> {
     Json(auth_status(AgentProvider::Claude).await)
-}
-
-/// GET /api/agent/auth/{provider}.
-pub async fn get_auth_for_provider(
-    provider: Result<Path<AgentProvider>, PathRejection>,
-) -> Result<Json<AuthStatus>, AppError> {
-    Ok(Json(auth_status(cli::provider(provider)?).await))
-}
-
-#[derive(serde::Deserialize)]
-pub struct SetupSelection {
-    model: Option<String>,
-    project: Option<String>,
-}
-
-/// GET /api/agent/setup/{provider}, restricted to the app's own origin.
-/// The probe can launch a user-configured ACP executable.
-pub async fn get_external_setup(
-    provider: Result<Path<AgentProvider>, PathRejection>,
-    Query(selection): Query<SetupSelection>,
-) -> Result<Json<AuthStatus>, AppError> {
-    let provider = cli::provider(provider)?;
-    if !provider.is_external() {
-        return Err(AppError::BadRequest(
-            "Check this CLI through its sign-in status.".into(),
-        ));
-    }
-    Ok(Json(
-        bruhs_core::agent::health::external_setup_status(
-            provider,
-            selection.model.as_deref(),
-            std::path::Path::new(selection.project.as_deref().unwrap_or_default()),
-        )
-        .await,
-    ))
-}
-
-/// GET /api/agent/models/{provider}: the models the runtime's CLI reports.
-/// Runtimes without discovery answer with an empty list.
-pub async fn get_models_for_provider(
-    provider: Result<Path<AgentProvider>, PathRejection>,
-) -> Result<Json<RuntimeModels>, AppError> {
-    let provider = cli::provider(provider)?;
-    Ok(Json(bruhs_core::agent::list_runtime_models(provider).await))
 }
 
 async fn auth_status(provider: AgentProvider) -> AuthStatus {
@@ -285,43 +238,5 @@ mod tests {
             assert!(message.contains(provider.label()));
             assert!(message.contains("terminal"));
         }
-    }
-
-    #[tokio::test]
-    async fn runtimes_that_cannot_list_models_answer_with_none() {
-        for provider in [
-            AgentProvider::Grok,
-            AgentProvider::Acp,
-            AgentProvider::OpenCode,
-        ] {
-            let Json(models) = get_models_for_provider(Ok(Path(provider))).await.unwrap();
-            assert_eq!(models, RuntimeModels::default());
-        }
-    }
-
-    #[tokio::test]
-    async fn unknown_providers_are_rejected() {
-        let app = axum::Router::new().route(
-            "/api/agent/auth/{provider}",
-            axum::routing::get(get_auth_for_provider),
-        );
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let url = format!(
-            "http://{}/api/agent/auth/gateway",
-            listener.local_addr().unwrap()
-        );
-        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
-        let response = reqwest::Client::builder()
-            .no_proxy()
-            .build()
-            .unwrap()
-            .get(url)
-            .send()
-            .await
-            .unwrap();
-        assert_eq!(response.status(), reqwest::StatusCode::BAD_REQUEST);
-        let body: Value = response.json().await.unwrap();
-        assert!(body["error"].as_str().unwrap().contains("unknown provider"));
-        server.abort();
     }
 }

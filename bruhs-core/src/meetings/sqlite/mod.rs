@@ -10,7 +10,6 @@ use std::{
 use tokio::sync::Mutex;
 
 mod adapter;
-mod contact_sync;
 mod contacts;
 mod generation;
 #[cfg(test)]

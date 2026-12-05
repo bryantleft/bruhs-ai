@@ -174,7 +174,7 @@ async fn run(
 
 #[tokio::test]
 async fn contact_routes_preserve_replies_versions_events_and_reopened_state() {
-    assert_eq!(run(0, 2, 3, false).await.len(), 160);
+    assert_eq!(run(0, 2, 3, false).await.len(), 136);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -184,7 +184,7 @@ async fn contact_write_cost() {
     let reverse = std::env::var("BRUHS_PERF_CONTACT_HTTP_ORDER").is_ok_and(|v| v == "reverse");
     let (warmups, samples) = if smoke { (1, 2) } else { (5, 30) };
     let rows = run(warmups, samples, 1001, reverse).await;
-    assert_eq!(rows.len(), 160);
+    assert_eq!(rows.len(), 136);
     let output =
         std::env::var_os("BRUHS_PERF_CONTACT_HTTP_OUTPUT").expect("explicit contact results path");
     std::fs::write(output, serde_json::to_vec_pretty(&json!({
@@ -193,5 +193,5 @@ async fn contact_write_cost() {
         "scope": "Actual production router and pooled private loopback client; private memory/disk SQLite stores. Client execute through full body only. Setup/seeding/request construction, exact response/header/event/full-state checks, SQLite reopen, hashing and cleanup excluded. Each variant owns a fresh store. Validation reads between requests warm the store. Fresh creates grow the store; disjoint fresh merges shrink it; seeded/final counts and every response length are recorded. One direct event subscriber; no live SSE fan-out, concurrency, cold storage, UI, provider or capture claim.",
         "versions": "Fixed client seed version 4000000000000 is ahead of the real clock; existing monotonic version logic increments it exactly. No clock replacement or response normalization. Exhaustion uses i64::MAX. Hashes cover all warmup plus measured complete ordered response/event sequences and complete final state; smoke and primary hashes are compared only within their own sample-count cohorts."
     })).expect("contact measurement JSON")).expect("write contact measurements");
-    println!("CONTACT_HTTP_COST 160 variants; full replies, committed events, complete state, reopen and cleanup passed");
+    println!("CONTACT_HTTP_COST 136 variants; full replies, committed events, complete state, reopen and cleanup passed");
 }

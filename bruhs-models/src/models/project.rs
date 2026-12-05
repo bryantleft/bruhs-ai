@@ -17,16 +17,3 @@ impl Project {
         }
     }
 }
-
-pub const PROJECT_ICON_PATH: &str = "/api/agent/project-icon";
-
-#[derive(Serialize, Deserialize)]
-pub struct ProjectIconRequest {
-    pub path: String,
-}
-
-#[derive(Serialize, Deserialize)]
-pub struct ProjectIconResponse {
-    /// A small PNG data URL, or no image when the folder has no usable artwork.
-    pub icon: Option<String>,
-}

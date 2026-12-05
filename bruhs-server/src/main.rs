@@ -11,9 +11,6 @@ pub(crate) mod sse;
 mod telemetry;
 
 #[cfg(test)]
-mod http_performance_tests;
-
-#[cfg(test)]
 mod http_read_performance_tests;
 
 // Exercise the desktop's production HTTP caller through this router without GPUI.
@@ -259,8 +256,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let simlock_pool =
         bruhs_core::simlock::SimlockPool::open(bruhs_core::simlock::SimlockPool::default_path()?)
             .await?;
-    let wsl_manager =
-        bruhs_core::wsl::WslManager::open(bruhs_core::wsl::WslManager::default_path()?).await?;
     let app = app
         .merge(workbench_services(
             delivery,
@@ -270,7 +265,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .layer(axum::Extension(remote_hosts.clone()))
         .layer(axum::Extension(relay_mailbox))
         .layer(axum::Extension(simlock_pool))
-        .layer(axum::Extension(wsl_manager))
         .layer(axum::Extension(retention))
         .layer(axum::Extension(coordination.clone()))
         .layer(axum::Extension(board_links.clone()))
@@ -433,7 +427,7 @@ fn router_with_capture_daemon(
         )
         .route(
             "/api/agent-extensions/config",
-            get(routes::agent_extensions::config).post(routes::agent_extensions::save),
+            get(routes::agent_extensions::config),
         )
         .route(
             "/api/agent-extensions/config/agent",
@@ -462,22 +456,6 @@ fn router_with_capture_daemon(
         .route(
             "/api/agent-extensions/usage",
             get(routes::agent_extensions::usage),
-        )
-        .route(
-            bruhs_models::api::USAGE_REVISION_PATH,
-            get(routes::agent_extensions::usage_revision),
-        )
-        .route(
-            routes::agent_extensions::USAGE_HISTORY_PATH,
-            post(routes::agent_extensions::usage_history),
-        )
-        .route(
-            routes::agent_extensions::LINKED_USAGE_HISTORY_PATH,
-            post(routes::agent_extensions::linked_usage_history),
-        )
-        .route(
-            "/api/agent-extensions/usage/model-pricing",
-            post(routes::agent_extensions::edit_usage_model_pricing),
         )
         .route(
             "/api/agent-extensions/usage/model-prices",
@@ -591,10 +569,6 @@ fn router_with_capture_daemon(
             get(routes::local_tools::device_video),
         )
         .route(
-            "/api/local-tools/devices/simlock",
-            get(routes::environment_parity::simlock_snapshot),
-        )
-        .route(
             "/api/local-tools/devices/policy",
             put(routes::environment_parity::simlock_set_policy),
         )
@@ -611,34 +585,13 @@ fn router_with_capture_daemon(
             post(routes::environment_parity::simlock_probe_host),
         )
         .route(
-            "/api/local-tools/devices/simlock/leases",
-            post(routes::environment_parity::simlock_acquire_lease),
-        )
-        .route(
             "/api/local-tools/devices/simlock/leases/{id}",
             delete(routes::environment_parity::simlock_release_lease),
         )
-        .route(
-            "/api/relay",
-            get(routes::environment_parity::relay_snapshot)
-                .put(routes::environment_parity::relay_update),
-        )
-        .route(
-            "/api/relay/webhooks/hold",
-            post(routes::environment_parity::relay_hold_webhook),
-        )
+        .route("/api/relay", put(routes::environment_parity::relay_update))
         .route(
             "/api/relay/webhooks/flush",
             post(routes::environment_parity::relay_flush_webhooks),
-        )
-        .route(
-            "/api/environment/wsl",
-            get(routes::environment_parity::wsl_status)
-                .put(routes::environment_parity::wsl_update_config),
-        )
-        .route(
-            "/api/environment/wsl/control",
-            post(routes::environment_parity::wsl_control),
         )
         .route(
             "/api/local-tools/browser/{session}/screencast",
@@ -707,10 +660,6 @@ fn router_with_capture_daemon(
         )
         .route("/api/api-client/send", post(routes::api_client::send))
         .route(
-            "/api/whiteboards/source-fingerprint",
-            post(routes::whiteboard::fingerprint),
-        )
-        .route(
             "/api/api-client/credential",
             post(routes::api_client::credential),
         )
@@ -739,7 +688,6 @@ fn router_with_capture_daemon(
             post(routes::database::agent_describe),
         )
         .route("/api/databases/cancel/{id}", post(routes::database::cancel))
-        .route("/api/databases/{id}", delete(routes::database::remove))
         .route("/api/databases/{id}/tables", get(routes::database::tables))
         .route("/api/databases/agent", get(routes::database::agent_list))
         .route(
@@ -778,58 +726,16 @@ fn router_with_capture_daemon(
         )
         .route("/api/agent", post(routes::agent::post_agent))
         .route(
-            "/api/agent/prompt-suggestion",
-            post(routes::prompt_suggestion::post_suggestion)
-                .layer(DefaultBodyLimit::max(96 * 1024)),
-        )
-        .route(
             "/api/agent/meeting-suggestions",
             post(routes::meeting_suggestions::post_round).layer(DefaultBodyLimit::max(64 * 1024)),
         )
-        .route("/api/agent/steer", post(routes::agent::post_steer))
         .route(
             "/api/agent/second-opinion",
             post(routes::agent::post_second_opinion),
         )
         .route("/api/agent/auth", get(routes::agent_auth::get_auth))
-        .route(
-            "/api/agent/auth/{provider}",
-            get(routes::agent_auth::get_auth_for_provider),
-        )
-        .route(
-            "/api/agent/setup/{provider}",
-            get(routes::agent_auth::get_external_setup),
-        )
-        .route(
-            "/api/agent/models/{provider}",
-            get(routes::agent_auth::get_models_for_provider),
-        )
         .route("/api/health", get(routes::health::get_health))
-        .route("/api/updates", get(routes::updates::get_updates))
-        .route(
-            "/api/updates/providers/{provider}",
-            post(routes::updates::post_provider_update),
-        )
         .route("/api/agent/approve", post(routes::approve::post_approve))
-        .route(
-            "/api/agent/answer-question",
-            post(routes::approve::post_answer_question),
-        )
-        .route(
-            "/api/agent/question-files",
-            post(routes::approve::post_question_file)
-                .layer(DefaultBodyLimit::max(UPLOAD_BODY_BYTES))
-                .delete(routes::approve::delete_question_file),
-        )
-        .route("/api/agent/secret", post(routes::secrets::submit))
-        .route(
-            bruhs_models::logic::attachments::RETIRE_QUESTION_FILES_PATH,
-            post(routes::approve::retire_question_files),
-        )
-        .route(
-            "/api/agent/thread-reply",
-            post(routes::agent::post_thread_reply),
-        )
         .merge(routes::backup::router())
         .route(
             "/api/vault",
@@ -855,63 +761,9 @@ fn router_with_capture_daemon(
                 .layer(DefaultBodyLimit::max(routes::apps::MAX_BODY_BYTES)),
         )
         .route("/api/apps/accounts/{id}/test", post(routes::apps::test))
-        .route("/api/connections", get(routes::connections::list))
-        .route(
-            "/api/connections/{provider}/start",
-            post(routes::connections::start),
-        )
-        .route(
-            "/api/connections/{provider}",
-            get(routes::connections::get).delete(routes::connections::disconnect),
-        )
-        .route(
-            "/api/connections/attempts/{id}",
-            get(routes::connections::attempt).delete(routes::connections::cancel),
-        )
-        .route(
-            "/api/open-in-editor",
-            post(routes::editor::post_open_in_editor),
-        )
-        .route(
-            "/api/open-in-terminal",
-            post(routes::editor::post_open_in_terminal),
-        )
-        .route("/api/terminal/ws", get(routes::terminal::ws_terminal))
-        .route(
-            "/api/terminal/sessions",
-            get(routes::terminal::list_sessions).post(routes::terminal::create_session),
-        )
-        .route(
-            "/api/terminal/sessions/{id}",
-            delete(routes::terminal::delete_session),
-        )
-        .route(
-            "/api/preview/servers",
-            get(routes::preview::get_local_servers),
-        )
-        .route("/api/import/sessions", get(routes::import::get_sessions))
+        .route("/api/connections/{provider}", get(routes::connections::get))
         .route("/api/import/thread", get(routes::import::get_thread))
         .merge(routes::import::router())
-        .route(
-            bruhs_models::PROJECT_ICON_PATH,
-            post(routes::files::post_project_icon),
-        )
-        .route("/api/agent/files", post(routes::files::post_files))
-        .route(
-            "/api/agent/files/children",
-            post(routes::files::post_children),
-        )
-        .route("/api/agent/pulls", post(routes::pulls::post_pulls))
-        .route(
-            "/api/agent/branch-pull",
-            post(routes::pulls::post_branch_pull),
-        )
-        .route("/api/agent/skills", post(routes::skills::post_skills))
-        .route(
-            "/api/agent/uploads",
-            post(routes::uploads::post_upload).layer(DefaultBodyLimit::max(UPLOAD_BODY_BYTES)),
-        )
-        .route("/api/agent/uploads/open", get(routes::uploads::get_open))
         .route(
             "/api/maintenance/browser-captures",
             get(routes::uploads::capture_retention).post(routes::uploads::set_capture_retention),
@@ -925,12 +777,8 @@ fn router_with_capture_daemon(
             get(routes::artifacts::get_artifact),
         )
         .route(
-            "/api/agent/artifacts/{id}/preview",
-            get(routes::artifacts::get_preview),
-        )
-        .route(
             "/api/agent/artifacts/{id}/diagnostics",
-            get(routes::artifacts::get_diagnostics).post(routes::artifacts::post_diagnostics),
+            post(routes::artifacts::post_diagnostics),
         )
         .route("/api/agent/media", get(routes::rich_response::get_media))
         .route(
@@ -967,63 +815,10 @@ fn router_with_capture_daemon(
             get(routes::rich_response::get_media_host),
         )
         .route("/api/agent/git-branches", post(routes::git::get_branches))
-        .route("/api/agent/git-checkout", post(routes::git::post_checkout))
-        .route("/api/agent/worktree", post(routes::git::post_worktree))
-        .route(
-            "/api/agent/worktree-snapshot",
-            post(routes::git::post_snapshot),
-        )
-        .route(
-            "/api/agent/worktree-restore",
-            post(routes::git::post_restore),
-        )
-        .route("/api/agent/git-status", post(routes::git::get_status))
-        .route(
-            "/api/agent/prompt-repository",
-            post(routes::git::prompt_repository_matches),
-        )
-        .route(
-            "/api/agent/prompt-share-repository",
-            post(routes::git::prompt_share_repository),
-        )
-        .route(
-            "/api/agent/prompt-pull-checkout",
-            post(routes::git::post_pull_checkout),
-        )
-        .route(
-            "/api/agent/prompt-clone",
-            post(routes::git::post_prompt_clone),
-        )
-        .route("/api/agent/git-diff", post(routes::git::get_diff))
-        .route("/api/agent/list-dir", post(routes::list_dir::post_list_dir))
-        .route(
-            "/api/agent/project-folder",
-            post(routes::list_dir::post_create_project_folder),
-        )
-        .route(
-            "/api/agent/validate-path",
-            post(routes::validate_path::post_validate),
-        )
-        .route(
-            bruhs_models::workspace_trust::PATH,
-            get(routes::workspace_trust::get_trusted)
-                .post(routes::workspace_trust::post_inspect)
-                .put(routes::workspace_trust::put_trust)
-                .delete(routes::workspace_trust::delete_trusted),
-        )
-        .route("/api/agent/login", post(routes::login::post_login))
-        .route(
-            "/api/agent/login/{provider}",
-            post(routes::login::post_login_for_provider),
-        )
-        .route("/api/tasks", get(routes::tasks::get_tasks))
         .route(
             bruhs_models::api::live_events::PATH,
             get(routes::events_stream::get_events_stream),
         )
-        .route("/api/tasks/stream", get(routes::tasks::get_tasks_stream))
-        .route("/api/tasks/{id}", delete(routes::tasks::delete_task))
-        .route("/api/tasks/{id}/stop", post(routes::tasks::stop_task))
         .route("/api/meetings", get(routes::meetings::list_meetings))
         .route(
             "/api/meetings/{id}/local-focus",
@@ -1031,11 +826,6 @@ fn router_with_capture_daemon(
         )
         .route("/api/meetings", post(routes::meetings::create_meeting))
         .route("/api/meetings/{id}", get(routes::meetings::get_meeting))
-        .route("/api/meetings/{id}", patch(routes::meetings::patch_meeting))
-        .route(
-            "/api/meetings/{id}",
-            delete(routes::meetings::delete_meeting),
-        )
         .route(
             "/api/meetings/{id}/stop",
             post(routes::meetings::stop_meeting),
@@ -1089,12 +879,7 @@ fn router_with_capture_daemon(
             "/api/people",
             get(routes::people::list_people).post(routes::people::create_person),
         )
-        .route(
-            "/api/people/{id}",
-            get(routes::people::get_person)
-                .patch(routes::people::patch_person)
-                .delete(routes::people::delete_person),
-        )
+        .route("/api/people/{id}", delete(routes::people::delete_person))
         .route(
             "/api/people/{id}/restore",
             post(routes::people::restore_person),
@@ -1111,8 +896,6 @@ fn router_with_capture_daemon(
             "/api/people/resolve-merges",
             post(routes::people::resolve_merges),
         )
-        .route("/api/people/versions", get(routes::people::person_versions))
-        .route("/api/people/profiles", post(routes::people::get_profiles))
         .route(
             "/api/people/{id}/tracked",
             axum::routing::patch(routes::people::patch_person_tracked),
@@ -1164,15 +947,6 @@ fn router_with_capture_daemon(
         .route(
             "/api/capture/status",
             get(routes::capture_status::get_capture_status),
-        )
-        // The browser drives the capture daemon only through these; the
-        // server attaches the daemon's bearer token.
-        .route("/api/capture/start", post(routes::capture_proxy::start))
-        .route("/api/capture/stop", post(routes::capture_proxy::stop))
-        .route(
-            "/api/capture/activity-monitor",
-            get(routes::capture_proxy::activity_monitor_status)
-                .post(routes::capture_proxy::activity_monitor_command),
         )
         .layer(axum::extract::Extension(std::sync::Arc::new(
             capture_daemon,

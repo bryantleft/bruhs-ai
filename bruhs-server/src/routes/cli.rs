@@ -5,10 +5,7 @@
 use std::process::{Output, Stdio};
 use std::time::Duration;
 
-use axum::extract::{rejection::PathRejection, Path};
 use bruhs_models::agent::AgentProvider;
-
-use crate::error::AppError;
 
 /// Why a CLI produced no output.
 #[derive(Debug, thiserror::Error)]
@@ -61,15 +58,6 @@ pub fn setup_hint(provider: AgentProvider) -> Option<&'static str> {
         }
         AgentProvider::Acp => Some("Configure the installed ACP command in Workbench → Providers and sign in with its own CLI."),
     }
-}
-
-/// The `{provider}` path segment; unknown names are a 400 with the usual JSON error body.
-pub fn provider(
-    path: Result<Path<AgentProvider>, PathRejection>,
-) -> Result<AgentProvider, AppError> {
-    path.map(|Path(provider)| provider).map_err(|rejection| {
-        AppError::BadRequest(format!("unknown provider: {}", rejection.body_text()))
-    })
 }
 
 #[cfg(all(test, unix))]

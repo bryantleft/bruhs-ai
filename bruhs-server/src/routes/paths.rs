@@ -126,16 +126,6 @@ impl HomePath {
     pub fn is_home(&self) -> bool {
         self.path == self.home
     }
-
-    /// The parent directory, unless this is the home directory (browsing
-    /// never leaves it).
-    pub fn parent(&self) -> Option<&Path> {
-        if self.is_home() {
-            None
-        } else {
-            self.path.parent()
-        }
-    }
 }
 
 impl AsRef<Path> for HomePath {
@@ -176,16 +166,11 @@ mod tests {
             .unwrap();
         assert_eq!(inside.as_path(), project.canonicalize().unwrap());
         assert!(!inside.is_home());
-        assert_eq!(
-            inside.parent(),
-            Some(home.canonicalize().unwrap().as_path())
-        );
 
         let at_home = HomePath::resolve_in(home.to_str().unwrap(), Some(&home))
             .await
             .unwrap();
         assert!(at_home.is_home());
-        assert_eq!(at_home.parent(), None);
 
         // `..` and symlinks are resolved before the check.
         let escape = project.join("../../elsewhere");
