@@ -196,11 +196,8 @@ fn server_state() -> crate::config::ServerState {
             .connections(bruhs_core::connections::Connections::in_memory())
             .build(),
     );
-    let config = crate::config::Config::from_settings(crate::config::Settings {
-        port: Some("0"),
-        ..Default::default()
-    })
-    .unwrap();
+    let config =
+        crate::config::Config::from_settings(crate::config::Settings { port: Some("0") }).unwrap();
     crate::config::ServerState {
         app: state,
         config: Arc::new(config),

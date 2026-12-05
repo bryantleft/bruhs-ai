@@ -50,11 +50,9 @@ impl Fixture {
         );
         state.attach_mail(runtime.clone()).unwrap();
         let origin = MockServer::builder().start().await;
-        let config = crate::config::Config::from_settings(crate::config::Settings {
-            port: Some("0"),
-            ..Default::default()
-        })
-        .unwrap();
+        let config =
+            crate::config::Config::from_settings(crate::config::Settings { port: Some("0") })
+                .unwrap();
         let app = crate::router(crate::config::ServerState {
             app: state,
             config: Arc::new(config),

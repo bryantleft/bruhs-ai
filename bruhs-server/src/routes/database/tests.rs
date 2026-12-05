@@ -15,11 +15,8 @@ async fn database_native_http_and_agent_grants_share_the_readonly_boundary() {
     )
     .await
     .unwrap();
-    let config = crate::config::Config::from_settings(crate::config::Settings {
-        port: Some("0"),
-        ..Default::default()
-    })
-    .unwrap();
+    let config =
+        crate::config::Config::from_settings(crate::config::Settings { port: Some("0") }).unwrap();
     let app = crate::router(crate::config::ServerState {
         app: Arc::new(
             bruhs_core::AppState::builder()

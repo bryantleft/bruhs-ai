@@ -1405,7 +1405,7 @@ mod tests {
     #[test]
     fn definitions_escape_values_and_restart_only_on_failure() {
         let env = vec![
-            ("BRUHS_API_URL".to_owned(), "/Apps/<b&r>/web".to_owned()),
+            ("BRUHS_MEETING_DB".to_owned(), "/Apps/<b&r>/web".to_owned()),
             ("PATH".to_owned(), "/usr/bin:/opt/100%".to_owned()),
         ];
         let plist = launchd_plist(
@@ -2916,7 +2916,7 @@ mod tests {
     fn the_installer_never_carries_in_memory_secrets() {
         assert!(!carried("BRUHS_SECRET_STORE"));
         assert!(!carried("BRUHS_EXIT_WITH_PARENT"));
-        assert!(carried("BRUHS_WEB_ORIGIN"));
+        assert!(carried("BRUHS_MEETING_DB"));
         assert!(carried("PATH"));
         assert!(!carried("HOME"));
     }

@@ -171,13 +171,10 @@ pub fn attach(app: Router, policy: crate::local_access::Policy) -> Router {
             )
         }
     };
-    app.merge(
-        api.layer(policy.cors())
-            .layer(axum::middleware::from_fn_with_state(
-                policy,
-                crate::local_access::guard,
-            )),
-    )
+    app.merge(api.layer(axum::middleware::from_fn_with_state(
+        policy,
+        crate::local_access::guard,
+    )))
 }
 
 pub fn routes(host: Telemetry) -> Router {

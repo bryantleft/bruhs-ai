@@ -1,14 +1,12 @@
-//! Browser-origin checks run before API handlers, not just on CORS preflights.
-//! This is a loopback browser boundary, not authentication against local code.
+//! Browser-origin checks run before API handlers. This is a loopback
+//! browser boundary, not authentication against local code.
+use crate::error::AppError;
 use axum::{
     extract::{Request, State},
     http::{header, HeaderMap, HeaderValue, Method, Uri},
     middleware::Next,
     response::Response,
 };
-use tower_http::cors::{AllowOrigin, Any, CorsLayer};
-
-use crate::error::AppError;
 
 const OAUTH_CALLBACK: &str = "/api/calendar/google/oauth/callback";
 /// The policy of every API response that brings none of its own: opened as
@@ -21,76 +19,31 @@ const INERT_CSP: &str = "sandbox; default-src 'none'; style-src 'unsafe-inline'"
 /// App-owned pages that run their own script against this API, besides
 /// the framed ones in `inline_response`.
 const APP_PAGES: [&str; 1] = ["/api/worktrees/ui"];
+/// Who may frame an `inline_response` page: only this server's own pages.
+const FRAME_ANCESTORS: &str = "frame-ancestors 'self'";
 
-#[derive(Debug, Clone, Default)]
-pub struct Policy {
-    /// Exact browser origins allowed besides the loopback literals.
-    configured_origins: Vec<HeaderValue>,
-}
-
-/// The settings that name an extra allowed browser origin.
-#[derive(Clone, Copy)]
-enum OriginSetting {
-    ApiUrl,
-    WebOrigin,
-}
-
-impl OriginSetting {
-    /// Parse an explicitly configured origin: HTTP(S), no credentials, path
-    /// or query (a trailing `/` is ignored).
-    fn parse(self, value: &str) -> Result<HeaderValue, &'static str> {
-        let value = value.trim().trim_end_matches('/');
-        let malformed = match self {
-            Self::ApiUrl => {
-                "BRUHS_API_URL must be an HTTP(S) origin without credentials, path or query"
-            }
-            Self::WebOrigin => {
-                "BRUHS_WEB_ORIGIN must be an HTTP(S) origin without credentials, path or query"
-            }
-        };
-        if origin_authority(value).is_none() {
-            return Err(malformed);
-        }
-        HeaderValue::from_str(value).map_err(|_| malformed)
-    }
-}
+/// The browser-origin rules: only loopback pages pass, and the API sends
+/// no CORS headers, so a page on another origin can't read what it
+/// answers. The desktop's native client sends no `Origin`; its webviews
+/// load the API's own pages.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Policy;
 
 impl Policy {
-    /// Built once at startup from [`crate::config::Config`]. Browser origins
-    /// allowed besides `http(s)://{localhost,127.0.0.1,[::1]}`:
-    /// the runtime `BRUHS_API_URL` origin and the web app's origin
-    /// (`BRUHS_WEB_ORIGIN`, e.g. `https://bruhs.localhost` behind portless).
-    /// Other `*.localhost` names are not trusted implicitly: any local dev
-    /// site can use one, and this API drives the capture daemon.
-    pub fn from_config(
-        api_url: Option<&str>,
-        web_origin: Option<&str>,
-    ) -> Result<Self, &'static str> {
-        let mut configured_origins = Vec::new();
-        for (setting, value) in [
-            (OriginSetting::ApiUrl, api_url),
-            (OriginSetting::WebOrigin, web_origin),
-        ] {
-            if let Some(value) = value.filter(|value| !value.trim().is_empty()) {
-                configured_origins.push(setting.parse(value)?);
-            }
-        }
-        Ok(Self { configured_origins })
-    }
-
+    /// Browser origins allowed: `http(s)://{localhost,127.0.0.1,[::1]}`
+    /// with any port. Other `*.localhost` names are not trusted: any local
+    /// dev site can use one, and this API drives the capture daemon.
     pub fn allows_origin(&self, value: &HeaderValue) -> bool {
         value.to_str().ok().is_some_and(|origin| {
-            origin_authority(origin).is_some_and(|authority| {
-                loopback_literal(&authority) || self.configured_origins.contains(value)
-            })
+            origin_authority(origin).is_some_and(|authority| loopback_literal(&authority))
         })
     }
 
     /// Whether a request may change owner-only state, the vault and a
     /// bruh's grants (ruling F26), which the shared guard's every-loopback
-    /// trust is too wide for: no `Origin` (the desktop's native client), an
-    /// `http` `Origin` naming this request's own `Host` (the web app this
-    /// server serves), or one of the configured origins.
+    /// trust is too wide for: no `Origin` (the desktop's native client), or
+    /// an `http` `Origin` naming this request's own `Host` (a page this
+    /// server serves).
     pub fn owner_request(&self, headers: &HeaderMap) -> bool {
         let mut origins = headers.get_all(header::ORIGIN).iter();
         let Some(origin) = origins.next() else {
@@ -98,9 +51,6 @@ impl Policy {
         };
         if origins.next().is_some() {
             return false;
-        }
-        if self.configured_origins.contains(origin) {
-            return true;
         }
         let mut hosts = headers.get_all(header::HOST).iter();
         let (Some(host), None) = (hosts.next(), hosts.next()) else {
@@ -112,34 +62,6 @@ impl Policy {
         origin.starts_with("http://")
             && origin_authority(origin)
                 .is_some_and(|authority| authority.as_str().eq_ignore_ascii_case(host))
-    }
-
-    pub fn cors(&self) -> CorsLayer {
-        let policy = self.clone();
-        CorsLayer::new()
-            .allow_origin(AllowOrigin::predicate(move |origin, _| {
-                policy.allows_origin(origin)
-            }))
-            .allow_methods(Any)
-            .allow_headers(Any)
-            .expose_headers([
-                header::CONTENT_DISPOSITION,
-                header::CONTENT_LENGTH,
-                header::CONTENT_RANGE,
-            ])
-    }
-
-    fn frame_ancestors(&self) -> HeaderValue {
-        let mut policy = String::from("frame-ancestors 'self' http://localhost:* https://localhost:* http://127.0.0.1:* https://127.0.0.1:*");
-        for origin in &self.configured_origins {
-            if let Ok(origin) = origin.to_str() {
-                policy.push(' ');
-                policy.push_str(origin);
-            }
-        }
-        // Configured origins were validated as HTTP header values at startup.
-        HeaderValue::from_str(&policy)
-            .unwrap_or_else(|_| HeaderValue::from_static("frame-ancestors 'none'"))
     }
 }
 
@@ -230,8 +152,9 @@ pub async fn guard(
             | "/api/agent-extensions/ui"
     );
     // This one read-only route verifies an immutable asset capability before
-    // opening any file. Opaque media frames need CORS for subtitle tracks;
-    // their grants do not authorize any other API or state operation.
+    // opening any file. Opaque media frames need CORS for subtitle tracks,
+    // which its handler answers itself; the grants authorize no other API
+    // or state operation.
     let scoped_asset = matches!(*request.method(), Method::GET | Method::HEAD)
         && request
             .uri()
@@ -292,9 +215,10 @@ pub async fn guard(
     } else if inline_response {
         // Only the inert shell and scoped media can be framed. Every other
         // API retains DENY; the exact same origin guard still runs above.
-        response
-            .headers_mut()
-            .append(header::CONTENT_SECURITY_POLICY, policy.frame_ancestors());
+        response.headers_mut().append(
+            header::CONTENT_SECURITY_POLICY,
+            HeaderValue::from_static(FRAME_ANCESTORS),
+        );
     } else {
         response
             .headers_mut()

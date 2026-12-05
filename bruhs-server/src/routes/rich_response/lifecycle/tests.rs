@@ -11,8 +11,7 @@ async fn scoped_assets_support_opaque_media_without_opening_other_apis() {
     let store = RichStore::at(directory.path().join("responses"));
     let asset = store.capture("demo.mp4", project.to_str()).unwrap();
     let other = store.capture("other.mp4", project.to_str()).unwrap();
-    let policy = crate::local_access::Policy::default();
-    let cors = policy.cors();
+    let policy = crate::local_access::Policy;
     let app = Router::new()
         .route(
             "/api/agent/rich-response/asset/{name}",
@@ -29,7 +28,6 @@ async fn scoped_assets_support_opaque_media_without_opening_other_apis() {
             "/api/agent/rich-response/state",
             get(|| async { "private" }),
         )
-        .layer(cors)
         .layer(axum::middleware::from_fn_with_state(
             policy,
             crate::local_access::guard,

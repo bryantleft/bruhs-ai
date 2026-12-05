@@ -280,11 +280,9 @@ impl Fixture {
                 .connections(bruhs_core::connections::Connections::in_memory())
                 .build(),
         );
-        let config = crate::config::Config::from_settings(crate::config::Settings {
-            port: Some("0"),
-            ..Default::default()
-        })
-        .unwrap();
+        let config =
+            crate::config::Config::from_settings(crate::config::Settings { port: Some("0") })
+                .unwrap();
         let as_control: Control = control.clone();
         let app = crate::router(crate::config::ServerState {
             app: Arc::clone(&state),

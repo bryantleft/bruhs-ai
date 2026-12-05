@@ -62,11 +62,8 @@ impl Host {
                 )))
                 .build(),
         );
-        let config = Config::from_settings(Settings {
-            port: Some("0"),
-            ..Settings::default()
-        })
-        .expect("explicit read fixture config");
+        let config = Config::from_settings(Settings { port: Some("0") })
+            .expect("explicit read fixture config");
         let server_state =
             ServerState {
                 app: state.clone(),

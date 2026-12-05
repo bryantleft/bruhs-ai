@@ -22,11 +22,9 @@ impl Fixture {
         let runtime = ReactiveRuntime::open(directory.path().join("automation.sqlite3"))
             .await
             .unwrap();
-        let config = crate::config::Config::from_settings(crate::config::Settings {
-            port: Some("0"),
-            ..Default::default()
-        })
-        .unwrap();
+        let config =
+            crate::config::Config::from_settings(crate::config::Settings { port: Some("0") })
+                .unwrap();
         let app = crate::router(crate::config::ServerState {
             app: Arc::new(
                 bruhs_core::AppState::builder()

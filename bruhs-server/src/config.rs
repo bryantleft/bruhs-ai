@@ -16,8 +16,7 @@ pub const DEFAULT_PORT: u16 = 3001;
 pub struct Config {
     /// Loopback port to listen on (`BRUHS_SERVER_PORT`).
     pub port: u16,
-    /// Which browser origins may call the API (`BRUHS_API_URL`,
-    /// `BRUHS_WEB_ORIGIN`).
+    /// Which browser origins may call the API: loopback pages only.
     pub access: Policy,
 }
 
@@ -25,8 +24,6 @@ pub struct Config {
 #[derive(Debug, Default, Clone, Copy)]
 pub struct Settings<'a> {
     pub port: Option<&'a str>,
-    pub api_url: Option<&'a str>,
-    pub web_origin: Option<&'a str>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -37,23 +34,14 @@ pub enum ConfigError {
         #[source]
         source: std::num::ParseIntError,
     },
-    #[error("{0}")]
-    Access(&'static str),
 }
 
 impl Config {
     pub fn from_env() -> Result<Self, ConfigError> {
         // Unset (or not UTF-8) reads as "use the default".
-        let var = |name| std::env::var(name).ok();
-        let (port, api_url, web_origin) = (
-            var("BRUHS_SERVER_PORT"),
-            var("BRUHS_API_URL"),
-            var("BRUHS_WEB_ORIGIN"),
-        );
+        let port = std::env::var("BRUHS_SERVER_PORT").ok();
         Self::from_settings(Settings {
             port: port.as_deref(),
-            api_url: api_url.as_deref(),
-            web_origin: web_origin.as_deref(),
         })
     }
 
@@ -65,9 +53,10 @@ impl Config {
             })?,
             None => DEFAULT_PORT,
         };
-        let access = Policy::from_config(settings.api_url, settings.web_origin)
-            .map_err(ConfigError::Access)?;
-        Ok(Self { port, access })
+        Ok(Self {
+            port,
+            access: Policy,
+        })
     }
 }
 
@@ -107,35 +96,17 @@ mod tests {
         let config = Config::from_settings(Settings::default()).unwrap();
         assert_eq!(config.port, DEFAULT_PORT);
 
-        let config = Config::from_settings(Settings {
-            port: Some("4100"),
-            web_origin: Some("https://bruhs.localhost"),
-            ..Settings::default()
-        })
-        .unwrap();
+        let config = Config::from_settings(Settings { port: Some("4100") }).unwrap();
         assert_eq!(config.port, 4100);
-        assert!(config
-            .access
-            .allows_origin(&"https://bruhs.localhost".parse().unwrap()));
     }
 
     #[test]
     fn invalid_settings_are_errors() {
         for port in ["http", "70000", "-1"] {
             assert!(matches!(
-                Config::from_settings(Settings {
-                    port: Some(port),
-                    ..Settings::default()
-                }),
+                Config::from_settings(Settings { port: Some(port) }),
                 Err(ConfigError::Port { .. })
             ));
         }
-        assert!(matches!(
-            Config::from_settings(Settings {
-                api_url: Some("not an origin"),
-                ..Settings::default()
-            }),
-            Err(ConfigError::Access(_))
-        ));
     }
 }

@@ -102,8 +102,6 @@ impl Server {
                 "BRUHS_CAPTURE_TOKEN_FILE",
                 database.with_extension("no-daemon-token"),
             )
-            .env_remove("BRUHS_WEB_ORIGIN")
-            .env_remove("BRUHS_API_URL")
             .env_remove("BRUHS_GOOGLE_CLIENT_ID")
             .env_remove("BRUHS_GOOGLE_CLIENT_SECRET")
             .stdin(Stdio::null())
@@ -228,12 +226,11 @@ async fn foreign_browser_requests_cannot_read_or_mutate_the_local_workspace() {
         .await
         .unwrap();
     assert_eq!(local.status(), StatusCode::OK);
-    assert_eq!(
-        local.headers()["access-control-allow-origin"],
-        "http://localhost:8088"
-    );
-    // A `*.localhost` dev name is trusted only when configured
-    // (BRUHS_WEB_ORIGIN): any local site can use one.
+    // The API sends no CORS headers: a page on another origin reads
+    // nothing it answers.
+    assert!(!local.headers().contains_key("access-control-allow-origin"));
+    // A `*.localhost` dev name is never trusted: any local site can use
+    // one.
     let unconfigured = client
         .get(&endpoint)
         .header("origin", "http://bruhs.localhost:8088")

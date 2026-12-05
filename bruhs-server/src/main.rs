@@ -236,14 +236,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     .and_then(|url| url.port_or_known_default()),
             )
             .collect(),
-        [
-            std::env::var("BRUHS_API_URL").ok(),
-            std::env::var("BRUHS_WEB_ORIGIN").ok(),
-            Some(bruhs_core::capture_client::daemon_base_url().into()),
-        ]
-        .into_iter()
-        .flatten()
-        .collect(),
+        vec![bruhs_core::capture_client::daemon_base_url().into()],
     )?;
     let remote_hosts = bruhs_core::remote_hosts::RemoteHostManager::open(
         bruhs_core::remote_hosts::RemoteHostManager::default_path()?,
@@ -260,7 +253,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .merge(workbench_services(
             delivery,
             remote_hosts.clone(),
-            config.access.clone(),
+            config.access,
         ))
         .layer(axum::Extension(remote_hosts.clone()))
         .layer(axum::Extension(relay_mailbox))
@@ -271,7 +264,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .layer(axum::Extension(tools.clone()))
         .layer(axum::Extension(databases))
         .layer(axum::Extension(api_client));
-    let app = telemetry::attach(app, config.access.clone());
+    let app = telemetry::attach(app, config.access);
     if let Ok(bind) = std::env::var("BRUHS_TASK_BIND") {
         let address: std::net::SocketAddr = bind.parse()?;
         let remote = tokio::net::TcpListener::bind(address).await?;
@@ -304,7 +297,6 @@ fn workbench_services(
 ) -> Router {
     routes::delivery::router(delivery)
         .merge(routes::remote_hosts::router(hosts))
-        .layer(policy.cors())
         .layer(axum::middleware::from_fn_with_state(
             policy,
             local_access::guard,
@@ -395,12 +387,7 @@ fn router_with_capture_daemon(
     state: ServerState,
     capture_daemon: bruhs_core::capture_client::DaemonEndpoint,
 ) -> Router {
-    let access = state.config.access.clone();
-    let cors = access.cors().expose_headers([
-        axum::http::HeaderName::from_static("x-bruhs-transcript-source"),
-        axum::http::HeaderName::from_static("x-bruhs-transcript-refresh"),
-        axum::http::HeaderName::from_static("x-bruhs-mail-export-size"),
-    ]);
+    let access = state.config.access;
 
     let router = Router::new()
         .merge(routes::mail::router())
@@ -953,7 +940,6 @@ fn router_with_capture_daemon(
         )));
     router
         .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
-        .layer(cors)
         .layer(axum::middleware::from_fn_with_state(
             access,
             local_access::guard,

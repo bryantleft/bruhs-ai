@@ -40,11 +40,9 @@ impl Fixture {
         );
         app.attach_mail(runtime.clone()).unwrap();
         let provider = MockServer::builder().start().await;
-        let config = crate::config::Config::from_settings(crate::config::Settings {
-            port: Some("0"),
-            ..Default::default()
-        })
-        .unwrap();
+        let config =
+            crate::config::Config::from_settings(crate::config::Settings { port: Some("0") })
+                .unwrap();
         let router = crate::router(crate::config::ServerState {
             app,
             config: Arc::new(config),
@@ -392,18 +390,5 @@ async fn outlook_item_exports_use_explicit_bounded_size_receipt_through_native_s
         response.headers().get("x-bruhs-mail-export-size").unwrap(),
         "4"
     );
-    let exposed = response
-        .headers()
-        .get("access-control-expose-headers")
-        .unwrap()
-        .to_str()
-        .unwrap();
-    for name in [
-        "x-bruhs-transcript-source",
-        "x-bruhs-transcript-refresh",
-        "x-bruhs-mail-export-size",
-    ] {
-        assert!(exposed.split(',').any(|value| value.trim() == name));
-    }
     assert_eq!(response.bytes().await.unwrap().as_ref(), b"MIME");
 }

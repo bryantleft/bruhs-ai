@@ -109,8 +109,7 @@ fn local_media_rejects_traversal_foreign_files_and_nonmedia() {
 
 #[tokio::test]
 async fn only_rich_documents_can_be_framed_and_origin_guards_still_apply() {
-    let policy =
-        crate::local_access::Policy::from_config(None, Some("https://bruhs.localhost")).unwrap();
+    let policy = crate::local_access::Policy;
     let app = Router::new()
         .route("/api/agent/rich-response", axum::routing::get(get_host))
         .route("/api/private", axum::routing::get(|| async { "private" }))
@@ -142,9 +141,7 @@ async fn only_rich_documents_can_be_framed_and_origin_guards_still_apply() {
         .map(|h| h.to_str().unwrap().to_string())
         .collect();
     assert!(policies.iter().any(|p| p.contains("connect-src 'none'")));
-    assert!(policies
-        .iter()
-        .any(|p| p.contains("frame-ancestors") && p.contains("https://bruhs.localhost")));
+    assert!(policies.iter().any(|p| p == "frame-ancestors 'self'"));
     assert!(response
         .text()
         .await
@@ -219,7 +216,7 @@ async fn agent_written_svg_from_media_stays_sandboxed_behind_the_guard() {
     let app = Router::new()
         .route("/api/agent/media", axum::routing::get(get_media))
         .layer(axum::middleware::from_fn_with_state(
-            crate::local_access::Policy::default(),
+            crate::local_access::Policy,
             crate::local_access::guard,
         ));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();

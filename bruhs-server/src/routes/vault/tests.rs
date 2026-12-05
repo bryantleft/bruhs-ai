@@ -64,11 +64,9 @@ impl Fixture {
                 .build(),
         );
         runtime.attach_vault(state.secrets().clone()).unwrap();
-        let config = crate::config::Config::from_settings(crate::config::Settings {
-            port: Some("0"),
-            ..Default::default()
-        })
-        .unwrap();
+        let config =
+            crate::config::Config::from_settings(crate::config::Settings { port: Some("0") })
+                .unwrap();
         let app = crate::router(crate::config::ServerState {
             app: Arc::clone(&state),
             config: Arc::new(config),

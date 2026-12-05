@@ -144,8 +144,7 @@ When the server or daemon move, point the others at them:
   a private SQLite file (`server/meetings.sqlite3` in the app data
   directory, or `BRUHS_MEETING_DB`). Back it up with a SQLite-aware tool.
 - **The local server only answers local pages.** It checks Host and Origin
-  before routing and accepts loopback origins plus the ones you configure
-  (`BRUHS_API_URL`, `BRUHS_WEB_ORIGIN`).
+  before routing, accepts loopback origins only and sends no CORS headers.
 - **The capture daemon needs a token.** It writes a fresh bearer token at
   every launch (`capture/daemon-token` in the app data directory,
   owner-only); only the server and the desktop read it.

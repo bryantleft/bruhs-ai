@@ -85,11 +85,9 @@ mod tests {
     /// A connection opens with the saved usage revision under its name.
     #[tokio::test]
     async fn a_connection_opens_with_the_usage_revision() {
-        let config = crate::config::Config::from_settings(crate::config::Settings {
-            port: Some("0"),
-            ..Default::default()
-        })
-        .unwrap();
+        let config =
+            crate::config::Config::from_settings(crate::config::Settings { port: Some("0") })
+                .unwrap();
         let mut body = get_events_stream(State(Arc::new(config)), HeaderMap::new())
             .await
             .into_response()

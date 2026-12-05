@@ -17,7 +17,7 @@ axum = { workspace = true, features = ["json", "ws", "multipart"] }
 tokio = { workspace = true, features = ["full"] }
 serde = { workspace = true }
 serde_json = { workspace = true }
-tower-http = { workspace = true, features = ["cors", "fs", "trace", "set-header", "compression-gzip"] }
+tower-http = { workspace = true, features = ["fs", "trace", "set-header", "compression-gzip"] }
 thiserror = { workspace = true }
 bruhs-os = { workspace = true }
 tracing = { workspace = true }

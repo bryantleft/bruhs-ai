@@ -3,7 +3,7 @@ use axum::http::StatusCode;
 
 #[test]
 fn loopback_origins_require_valid_origin_syntax() {
-    let policy = Policy::default();
+    let policy = Policy;
     for value in [
         "http://localhost:8088",
         "https://127.0.0.1:3001",
@@ -12,8 +12,7 @@ fn loopback_origins_require_valid_origin_syntax() {
         assert!(policy.allows_origin(&value.parse().unwrap()), "{value}");
     }
     for value in [
-        // Any local dev site can use a `*.localhost` name; only configured
-        // ones are trusted.
+        // Any local dev site can use a `*.localhost` name.
         "http://bruhs.localhost",
         "https://bruhs.localhost:1355",
         "null",
@@ -35,56 +34,11 @@ fn loopback_origins_require_valid_origin_syntax() {
     }
 }
 
-#[test]
-fn configured_origin_is_exact_and_malformed_configuration_is_rejected() {
-    let policy = Policy::from_config(Some("https://app.example/"), None).unwrap();
-    assert!(policy.allows_origin(&"https://app.example".parse().unwrap()));
-    for value in [
-        "https://app.example:444",
-        "http://app.example",
-        "https://app.example.foreign.example",
-    ] {
-        assert!(!policy.allows_origin(&value.parse().unwrap()), "{value}");
-    }
-    for value in [
-        "null",
-        "https://user:secret@app.example",
-        "https://app.example/path",
-        "https://app.example?token",
-        "https://app.example#fragment",
-        "https://app.example:99999",
-    ] {
-        assert!(Policy::from_config(Some(value), None).is_err(), "{value}");
-    }
-    assert!(Policy::from_config(Some(""), None).is_ok());
-}
-
-#[test]
-fn configured_web_origin_is_exact() {
-    let policy = Policy::from_config(
-        Some("https://api.bruhs.localhost"),
-        Some("https://bruhs.localhost/"),
-    )
-    .unwrap();
-    for value in ["https://bruhs.localhost", "https://api.bruhs.localhost"] {
-        assert!(policy.allows_origin(&value.parse().unwrap()), "{value}");
-    }
-    for value in [
-        "http://bruhs.localhost",
-        "https://bruhs.localhost:1355",
-        "https://other.localhost",
-    ] {
-        assert!(!policy.allows_origin(&value.parse().unwrap()), "{value}");
-    }
-    assert!(Policy::from_config(None, Some("https://bruhs.localhost/path")).is_err());
-    assert!(Policy::from_config(None, Some("  ")).is_ok());
-}
-
 /// Requests through a local proxy keep a `*.localhost` Host; only the Origin
 /// policy narrowed.
 #[tokio::test]
 async fn localhost_host_names_still_pass_the_rebinding_check() {
-    let policy = Policy::default();
+    let policy = Policy;
     let app = axum::Router::new()
         .route(
             "/api/x",
@@ -119,7 +73,7 @@ async fn localhost_host_names_still_pass_the_rebinding_check() {
 }
 
 #[tokio::test]
-async fn hostile_requests_never_reach_handlers_and_local_preflights_work() {
+async fn hostile_requests_never_reach_handlers_and_nothing_answers_cors() {
     use std::sync::{
         atomic::{AtomicUsize, Ordering},
         Arc,
@@ -133,12 +87,11 @@ async fn hostile_requests_never_reach_handlers_and_local_preflights_work() {
             StatusCode::NO_CONTENT
         }
     });
-    let policy = Policy::default();
+    let policy = Policy;
     let app = axum::Router::new()
         .route("/api/private", handler.clone())
         .route(OAUTH_CALLBACK, handler.clone())
         .route("/", handler)
-        .layer(policy.cors())
         .layer(axum::middleware::from_fn_with_state(policy, guard));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
@@ -189,20 +142,8 @@ async fn hostile_requests_never_reach_handlers_and_local_preflights_work() {
             .contains_key("access-control-allow-origin"));
     }
     assert_eq!(calls.load(Ordering::SeqCst), 0);
-    let preflight = client
-        .request(reqwest::Method::OPTIONS, &endpoint)
-        .header("origin", "http://localhost:8088")
-        .header("access-control-request-method", "POST")
-        .header("access-control-request-headers", "content-type")
-        .send()
-        .await
-        .unwrap();
-    assert!(preflight.status().is_success());
-    assert_eq!(
-        preflight.headers()["access-control-allow-origin"],
-        "http://localhost:8088"
-    );
-    assert_eq!(calls.load(Ordering::SeqCst), 0);
+    // A loopback page passes the guard but gets no CORS answer, so a
+    // browser shows it nothing the API says.
     for origin in [None, Some("http://localhost:8088")] {
         let mut request = client.post(&endpoint);
         if let Some(origin) = origin {
@@ -213,6 +154,9 @@ async fn hostile_requests_never_reach_handlers_and_local_preflights_work() {
         assert_eq!(response.headers()["cache-control"], "no-store");
         assert_eq!(response.headers()["x-frame-options"], "DENY");
         assert_eq!(response.headers()["x-content-type-options"], "nosniff");
+        assert!(!response
+            .headers()
+            .contains_key("access-control-allow-origin"));
     }
     // An external link can open the app. Only the exact OAuth GET callback
     // permits a cross-site API navigation without Origin; state is checked by
@@ -243,7 +187,7 @@ async fn merged_workbench_services_preserve_the_local_origin_boundary() {
     let hosts = bruhs_core::remote_hosts::RemoteHostManager::open(root.path().join("hosts.json"))
         .await
         .unwrap();
-    let app = crate::workbench_services(delivery, hosts, Policy::default());
+    let app = crate::workbench_services(delivery, hosts, Policy);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
     let server = tokio::spawn(async move {
@@ -330,11 +274,11 @@ fn headers(pairs: &[(&'static str, &str)]) -> axum::http::HeaderMap {
     headers
 }
 
-/// Ruling F26 and the V Task 10 minors: only no `Origin`, the request's own
-/// `http` Host origin, or a configured one is the owner's app.
+/// Ruling F26 and the V Task 10 minors: only no `Origin` or the request's
+/// own `http` Host origin is the owner's app.
 #[test]
-fn owner_requests_are_the_native_client_the_own_page_or_a_configured_origin() {
-    let policy = Policy::from_config(None, Some("https://bruhs.localhost")).unwrap();
+fn owner_requests_are_the_native_client_or_the_own_page() {
+    let policy = Policy;
     let host = ("host", "127.0.0.1:3001");
     for allowed in [
         headers(&[host]),
@@ -343,7 +287,6 @@ fn owner_requests_are_the_native_client_the_own_page_or_a_configured_origin() {
             ("host", "LOCALHOST:3001"),
             ("origin", "http://localhost:3001"),
         ]),
-        headers(&[host, ("origin", "https://bruhs.localhost")]),
     ] {
         assert!(policy.owner_request(&allowed), "{allowed:?}");
     }
@@ -388,6 +331,7 @@ fn owner_requests_are_the_native_client_the_own_page_or_a_configured_origin() {
         headers(&[("origin", "http://127.0.0.1:3001")]),
         headers(&[host, host, ("origin", "http://127.0.0.1:3001")]),
         headers(&[host, ("origin", "https://other.localhost")]),
+        headers(&[host, ("origin", "https://bruhs.localhost")]),
     ] {
         assert!(!policy.owner_request(&refused), "{refused:?}");
     }
@@ -397,11 +341,8 @@ fn owner_requests_are_the_native_client_the_own_page_or_a_configured_origin() {
 /// own page. JSON, errors and plain pages are sandboxed with no script.
 #[tokio::test]
 async fn api_responses_served_as_documents_are_inert() {
-    let config = crate::config::Config::from_settings(crate::config::Settings {
-        port: Some("0"),
-        ..Default::default()
-    })
-    .unwrap();
+    let config =
+        crate::config::Config::from_settings(crate::config::Settings { port: Some("0") }).unwrap();
     let app = crate::router(crate::config::ServerState {
         app: std::sync::Arc::new(
             bruhs_core::AppState::builder()

@@ -27,8 +27,6 @@ type Socket =
     tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
 
 const APP_ORIGIN: &str = "http://127.0.0.1:3001";
-/// The web app's origin as `BRUHS_WEB_ORIGIN` names it.
-const CONFIGURED_ORIGIN: &str = "https://bruhs.localhost";
 const SHOP: &str = "https://shop.test/in";
 
 struct Fixture {
@@ -74,12 +72,9 @@ impl Fixture {
                 .build(),
         );
         runtime.attach_vault(state.secrets().clone()).unwrap();
-        let config = crate::config::Config::from_settings(crate::config::Settings {
-            port: Some("0"),
-            web_origin: Some(CONFIGURED_ORIGIN),
-            ..Default::default()
-        })
-        .unwrap();
+        let config =
+            crate::config::Config::from_settings(crate::config::Settings { port: Some("0") })
+                .unwrap();
         let app = crate::router(crate::config::ServerState {
             app: state,
             config: Arc::new(config),
@@ -558,7 +553,7 @@ async fn the_computer_answers_only_bruhs_own_pages() {
     let (_, state) = fixture.get(path).await;
     assert_eq!(state["session_id"], Value::Null);
     let own = fixture.base.clone();
-    for origin in [None, Some(own.as_str()), Some(CONFIGURED_ORIGIN)] {
+    for origin in [None, Some(own.as_str())] {
         for action in ["open", "take_control", "hand_back"] {
             let (status, body) = fixture
                 .post_with(path, json!({ "action": action }), origin)
@@ -845,9 +840,9 @@ async fn a_request_with_an_origin_never_fills() {
     assert_eq!(fixture.fake.secret_fills("a").len(), 1);
 }
 
-/// Ruling F26: only the desktop's native client (no `Origin`), the page
-/// this server serves (its own `Host`) and the configured origins change
-/// the vault or a bruh's grants. Other loopback pages may still read the
+/// Ruling F26: only the desktop's native client (no `Origin`) and the
+/// page this server serves (its own `Host`) change the vault or a bruh's
+/// grants. Other loopback pages may still read the
 /// listing and send other commands.
 #[tokio::test]
 async fn vault_changes_come_only_from_bruhs_own_pages() {
@@ -881,11 +876,7 @@ async fn vault_changes_come_only_from_bruhs_own_pages() {
         );
     }
     let mut ids = Vec::new();
-    for (name, origin) in [
-        ("Native", None),
-        ("Own page", Some(own.as_str())),
-        ("Configured", Some(CONFIGURED_ORIGIN)),
-    ] {
+    for (name, origin) in [("Native", None), ("Own page", Some(own.as_str()))] {
         let (status, body) = fixture
             .send(Method::POST, "/api/vault", Some(key(name, &value)), origin)
             .await;
@@ -907,12 +898,12 @@ async fn vault_changes_come_only_from_bruhs_own_pages() {
             )
         );
     }
-    for origin in [None, Some(own.as_str()), Some(CONFIGURED_ORIGIN)] {
+    for origin in [None, Some(own.as_str())] {
         let (status, body) = fixture.send(Method::GET, "/api/vault", None, origin).await;
         assert_eq!(status, StatusCode::OK, "{origin:?}: {body}");
         assert!(!body.contains(&value));
         let listing: Value = serde_json::from_str(&body).unwrap();
-        assert_eq!(listing["entries"].as_array().unwrap().len(), 3);
+        assert_eq!(listing["entries"].as_array().unwrap().len(), 2);
     }
 
     let path = format!("/api/vault/{}", ids[0]);
@@ -967,7 +958,7 @@ async fn vault_changes_come_only_from_bruhs_own_pages() {
         text.contains(bruhs_models::crew::OWNER_ONLY_ACCESS),
         "{text}"
     );
-    for origin in [None, Some(own.as_str()), Some(CONFIGURED_ORIGIN)] {
+    for origin in [None, Some(own.as_str())] {
         let (status, text) = fixture
             .send(
                 Method::POST,
