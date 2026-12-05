@@ -99,7 +99,7 @@ impl Default for LoginTiming {
 }
 
 pub(super) async fn fetch_auth_status_with(program: &str) -> DesktopAuthStatus {
-    let output = TokioCommand::new(program)
+    let output = bruhs_core::process::background_tokio_command(program)
         .args(CLAUDE_AUTH_STATUS_ARGS)
         .kill_on_drop(true)
         .output();
@@ -159,7 +159,7 @@ pub(super) async fn run_login_and_fetch_status_with(
 ) -> DesktopAuthStatus {
     let login = timeout(
         timing.login_timeout,
-        TokioCommand::new(program)
+        bruhs_core::process::background_tokio_command(program)
             .args(["auth", "login"])
             .kill_on_drop(true)
             .output(),

@@ -34,7 +34,7 @@ fn codex_command_error(error: &std::io::Error) -> String {
 }
 
 pub(super) async fn fetch_codex_status_with(program: &str) -> DesktopAuthStatus {
-    let output = TokioCommand::new(program)
+    let output = bruhs_core::process::background_tokio_command(program)
         .args(CODEX_STATUS_ARGS)
         .kill_on_drop(true)
         .output();
@@ -71,7 +71,7 @@ async fn poll_codex_until_signed_in(
 pub(super) async fn run_codex_login_with(program: &str, timing: LoginTiming) -> DesktopAuthStatus {
     let login = timeout(
         timing.login_timeout,
-        TokioCommand::new(program)
+        bruhs_core::process::background_tokio_command(program)
             .args(CODEX_LOGIN_ARGS)
             .kill_on_drop(true)
             .output(),
