@@ -1,5 +1,4 @@
-//! Desktop twin of the web `PageHeader` (`bruhs-web/src/ui/page_header.rs`):
-//! the page title, an optional one-line subtitle, and room for actions on the
+//! Page header: the page title, an optional one-line subtitle, and room for actions on the
 //! right, on a bar above the page's scrolling content.
 
 use crate::theme;

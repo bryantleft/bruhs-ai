@@ -1,5 +1,4 @@
-//! Shared run-card copy, source labels, and interval formatting used by both
-//! `bruhs-web` and `bruhs-desktop`.
+//! Run-card copy, source labels, and interval formatting.
 use super::{ReactiveRun, RunOutcome, RunStatus, RunTrigger, SourceKind};
 use crate::apps::{SOURCE_KIND_APP, SOURCE_KIND_OTHER};
 

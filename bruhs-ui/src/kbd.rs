@@ -1,5 +1,4 @@
 //! Display a keyboard shortcut keycap, e.g. `kbd("/")` or `kbd("⌘K")`.
-//! Desktop twin of `bruhs-web/src/ui/kbd.rs`.
 
 use crate::theme::{self, FontFace};
 use crate::zoom::px;

@@ -1,5 +1,5 @@
 //! Shared mail-compose phase, status copy, dispatch copy, and address
-//! formatting used by both `bruhs-web` and `bruhs-desktop`.
+//! formatting.
 
 use super::{MailAddress, MailDispatchState, MailSendStatus};
 

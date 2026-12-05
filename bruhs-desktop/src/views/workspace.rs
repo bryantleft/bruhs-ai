@@ -4115,7 +4115,7 @@ impl Workspace {
         }
     }
 
-    /// Placeholder for AppView variants implemented only in bruhs-web
+    /// Placeholder for AppView variants the desktop doesn't draw yet
     /// (Meetings, Settings page, MeetingDetail, Search). Mirrors the
     /// no-active-thread empty-state styling.
     fn render_web_only_view(&self, cx: &Context<'_, Self>) -> Div {

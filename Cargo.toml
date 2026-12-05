@@ -10,15 +10,12 @@
 #     cargo build -p bruhs-server
 #     cargo run -p bruhs-mcp
 #
-# To build everything natively (bruhs-web included: it compiles for the host
-# too, which is how its unit tests run; the browser bundle is
-# `cd bruhs-web && trunk build`):
+# To build everything:
 #     cargo build --workspace
 
 [workspace]
 resolver = "2"
 members = [
-    "bruhs-web",
     "bruhs-server",
     "bruhs-core",
     "bruhs-models",
@@ -59,8 +56,8 @@ bruhs-ui = { path = "bruhs-ui" }
 # Async runtime and futures
 tokio = "1"
 futures-core = "0.3"
-# Members choose their own feature set; `default-features = false` keeps the
-# wasm build (bruhs-web) and the server from pulling in more than they use.
+# Members choose their own feature set; `default-features = false` keeps
+# each one from pulling in more than it uses.
 futures-util = { version = "0.3", default-features = false }
 
 # Serialization and data
@@ -150,15 +147,14 @@ cast-possible-wrap = "warn"
 cast-precision-loss = "warn"
 cast-lossless = "warn"
 
-# Profile tuning common to all members, including the wasm bundle:
-# `trunk build --release` builds bruhs-web with this cargo profile.
+# Profile tuning common to all members.
 [profile.release]
 lto = true
 codegen-units = 1
 
 # Backup keys come from Argon2id at 64 to 256 MiB, which unoptimized code
-# runs 10 to 50 times slower. Debug builds (tests, `trunk build` without
-# --release) therefore optimize the KDF and AES-GCM crates.
+# runs 10 to 50 times slower. Debug builds (tests) therefore optimize the KDF
+# and AES-GCM crates.
 [profile.dev.package.argon2]
 opt-level = 3
 [profile.dev.package.blake2]
@@ -175,10 +171,3 @@ opt-level = 3
 opt-level = 3
 [profile.dev.package.ctr]
 opt-level = 3
-
-# Leptos view macros emit deeply nested generic types whose full DWARF
-# (`debug = 2`) pushes `bruhs-web`'s wasm32 debug objects past 3 GiB and
-# crashes `rust-lld` in `lld::wasm::CustomSection::writeTo`. Line tables keep
-# stack traces and source locations while keeping wasm debug links healthy.
-[profile.dev.package.bruhs-web]
-debug = "line-tables-only"

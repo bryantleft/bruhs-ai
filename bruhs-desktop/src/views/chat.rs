@@ -2417,7 +2417,7 @@ pub fn fold_duration_label(ms: u64) -> String {
     }
 }
 
-/// Label of a settled turn's fold, matching bruhs-web's `fold_settled_turn`.
+/// Label of a settled turn's fold.
 pub fn turn_fold_label(duration_ms: Option<u64>, stopped: bool) -> String {
     match (stopped, duration_ms) {
         (true, Some(d)) => format!("You stopped after {}", fold_duration_label(d)),

@@ -1,4 +1,4 @@
-//! Sidebar ordering shared with bruhs-web. The shelf rules live in
+//! Sidebar ordering. The shelf rules live in
 //! `bruhs_models::logic::sidebar`. This module adapts desktop thread facts
 //! onto that API.
 

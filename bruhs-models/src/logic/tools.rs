@@ -1,7 +1,5 @@
 //! How the chat timeline names tool calls: kinds, states, present/past-tense
-//! labels and one-line group summaries. Moved from bruhs-web
-//! `components/timeline.rs` (the reference) and bruhs-desktop
-//! `views/chat/timeline_ui.rs` (identical logic over its own call type).
+//! labels and one-line group summaries.
 //!
 //! Each surface keeps its own tool-call struct and implements
 //! [`ToolCallView`] for it.

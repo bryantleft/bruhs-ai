@@ -37,8 +37,7 @@ const MIN_ROWS: usize = 1;
 const FALLBACK_CELL_WIDTH_PX: f32 = 7.2;
 const CURSOR_BAR_PX: f32 = 2.0;
 
-// bruhs tones for the 16 ANSI slots, mirroring the xterm theme in
-// bruhs-web/index.html.
+// bruhs tones for the 16 ANSI slots.
 const ANSI_NORMAL: [u32; 8] = [
     0x2a241d, 0xe57373, 0x8fcf8f, 0xe9c46a, 0x7fa7ff, 0xc99be0, 0x7fd1d1, 0xd9cdb9,
 ];

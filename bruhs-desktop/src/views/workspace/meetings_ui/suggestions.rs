@@ -1,6 +1,4 @@
-//! Live meeting suggestions on the desktop, 1:1 with
-//! `bruhs-web/src/meeting_suggestions.rs` and
-//! `bruhs-web/src/components/meeting_suggestions_panel.rs`. The shared rules
+//! Live meeting suggestions on the desktop. The shared rules
 //! live in `bruhs_models::meeting_suggestions`.
 
 use bruhs_ui::zoom::px;

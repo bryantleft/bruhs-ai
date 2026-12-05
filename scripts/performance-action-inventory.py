@@ -219,7 +219,6 @@ if 'routes::coordination::remote_router' in router_calls:
     registered_function('bruhs-server/src/routes/coordination.rs', 'remote_router', handler_prefix='routes::coordination::', listener='paired_task', enabled_by='BRUHS_TASK_BIND', registration_source=path, registration_line=text.count('\n',0,guard.start())+1)
 
 for path, constructor, surface in [
-    ("bruhs-web/src/components/command_bar.rs", "Action", "web"),
     ("bruhs-desktop/src/views/workspace/palette_ui.rs", "CommandAction", "desktop"),
 ]:
     text = source(path)
@@ -264,7 +263,7 @@ body = balanced(text, start, "{", "}")
 for match in re.finditer(r'^[ \t]*"([^\"]+)"\s*=>', body, re.M):
     add("mcp_method", match[1], path, text, start + match.start(), transport="stdio")
 
-paths = subprocess.check_output(["rg", "--files", "bruhs-web/src", "bruhs-desktop/src"], cwd=ROOT, text=True).splitlines()
+paths = subprocess.check_output(["rg", "--files", "bruhs-desktop/src"], cwd=ROOT, text=True).splitlines()
 for path in paths:
     if not path.endswith(".rs") or "/tests/" in path or path.endswith(("tests.rs", "performance_tests.rs")):
         continue
@@ -272,7 +271,7 @@ for path in paths:
     # Inline test modules are not necessarily the last item in a Rust file.
     # Keep all search candidates rather than dropping later production controls.
     # Test-only references are resolved during semantic review, not guessed here.
-    pattern = r'\bon:([A-Za-z_]\w*)\s*=' if path.startswith("bruhs-web") else r'\.on_(\w+)\s*\('
+    pattern = r'\.on_(\w+)\s*\('
     for match in re.finditer(pattern, text):
         line = text.count("\n", 0, match.start()) + 1
         column = match.start() - text.rfind("\n", 0, match.start())
@@ -283,8 +282,6 @@ for path in paths:
 for surface, path, marker, pattern in [
     ("desktop", "bruhs-desktop/src/views/workspace/palette_ui.rs", "match action_id {",
      r'^[ \t]*("[^"]+"|_)[ \t]*=>'),
-    ("web", "bruhs-web/src/components/command_bar.rs", "let execute_action = move |id: ActionId| {",
-     r'^[ \t]*(ActionId::\w+(?:\s*\|\s*ActionId::\w+)*)[ \t]*=>'),
 ]:
     text = source(path)
     start = text.index("{", text.index(marker))

@@ -1,5 +1,5 @@
-//! Zero-dependency, line-stateful Rust syntax highlighter shared by desktop
-//! (`bruhs-ui`) and web (`bruhs-web`).
+//! Zero-dependency, line-stateful Rust syntax highlighter for the desktop
+//! (`bruhs-ui`).
 //!
 //! Replaces `two-face` (`syntect` + Sublime grammar blobs),
 //! `tree-sitter-highlight`, and `highlight.js` with a lean, single-pass
@@ -21,7 +21,7 @@ pub enum TokenKind {
 }
 
 impl TokenKind {
-    /// CSS class name matching `.hljs-*` token rules in `bruhs-web`.
+    /// highlight.js's `.hljs-*` CSS class name for this token.
     #[must_use]
     pub const fn hljs_class(self) -> &'static str {
         match self {

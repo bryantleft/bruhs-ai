@@ -36,9 +36,9 @@ step() {
 
 step fmt cargo fmt --all --check
 step clippy cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
-step clippy-wasm cargo clippy -p bruhs-web --target wasm32-unknown-unknown --locked -- -D warnings
 step test cargo test --workspace --locked
-step web-assets python3 -m unittest discover -s bruhs-web/tests -p 'test_precompress.py'
+# The shared types stay buildable for the browser.
+step wasm-check cargo check -p bruhs-models -p bruhs-backup --target wasm32-unknown-unknown --locked
 
 # The landing page has its own local Node checks.
 if command -v node >/dev/null 2>&1; then
@@ -87,19 +87,13 @@ print(next(item["executable"] for item in artifacts
 
 if [ "$quick" -eq 0 ]; then
   step workbench-flow workbench_checks
-  step wasm-build cargo build -p bruhs-web --target wasm32-unknown-unknown --locked
   step desktop-release cargo check -p bruhs-desktop --release --locked
   step rustdoc env RUSTDOCFLAGS="-D warnings" \
-    cargo doc --workspace --exclude bruhs-web --no-deps --locked
+    cargo doc --workspace --no-deps --locked
   if command -v cargo-deny >/dev/null 2>&1; then
     step deny cargo deny check
   else
     printf '%-16s skipped (install with `cargo install cargo-deny`)\n' deny
-  fi
-  if command -v trunk >/dev/null 2>&1; then
-    step trunk-build sh -c 'cd bruhs-web && trunk build --release --dist ../target/gate/dist'
-  else
-    printf '%-16s skipped (trunk not installed)\n' trunk-build
   fi
 fi
 

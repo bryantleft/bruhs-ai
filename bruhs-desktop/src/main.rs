@@ -96,7 +96,7 @@ const DESKTOP_GLOBAL_SHORTCUTS: &[&str] = &[
 ];
 /// Offset of `cmd-1` in `DESKTOP_GLOBAL_SHORTCUTS`.
 const JUMP_THREAD_FIRST_INDEX: usize = 31;
-/// Window title, matching bruhs-web's `<title>`.
+/// Window title; VoiceOver reads it as the window name.
 const DESKTOP_WINDOW_TITLE: &str = "bruhs.ai";
 
 actions!(bruhs, [Quit]);

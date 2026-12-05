@@ -1,10 +1,9 @@
 //! Shared calendar primitives — constants and the lane-assignment
-//! algorithm used by every timegrid renderer (web, desktop).
+//! algorithm used by every timegrid renderer.
 //!
-//! Time units stay per-surface: bruhs-web works in `f64` ms (JS Date
-//! native), bruhs-desktop works in `bruhs_time::DateTime`. The greedy
-//! algorithm below is generic over any monotonic `i64` so each side can
-//! convert into a common scratch unit (typically seconds) at the call site.
+//! The greedy algorithm below is generic over any monotonic `i64`, so a
+//! renderer converts into a common scratch unit (typically seconds) at the
+//! call site.
 
 use crate::num::{ToFloatLossy, ToIntSaturating};
 use std::{cmp::Reverse, collections::BinaryHeap};

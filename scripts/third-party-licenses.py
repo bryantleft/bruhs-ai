@@ -60,14 +60,6 @@ def generate(destination):
             "https://github.com/k2-fsa/sherpa-onnx", "1.12.9")
     section("ONNX Runtime", "MIT", "Capture", "packaging/licenses/onnxruntime-LICENSE",
             "https://github.com/microsoft/onnxruntime")
-    web = {
-        "addon-fit": ("MIT", "https://github.com/xtermjs/xterm.js"),
-        "xterm": ("MIT", "https://github.com/xtermjs/xterm.js"),
-    }
-    for file in sorted(Path("bruhs-web/vendor/lib").glob("*/LICENSE")):
-        name, _, version = file.parent.name.rpartition("-")
-        license_id, source = web.get(name, ("License notice", None))
-        section(name, license_id, "Web", file, source, version)
 
     sections.append("\nBundled composer syntax definitions\n------------------------------------\n")
     syntaxes = json.loads(output("cargo", "run", "--quiet", "--locked", "-p", "bruhs-ui",
@@ -80,7 +72,7 @@ def generate(destination):
         record(name, None, syntax_ids.get(syntax["ty"], syntax["ty"]), "Composer syntaxes", None, text)
         sections.append(f"<details>\n<summary>{name}</summary>\n\n````text\n{text}\n````\n</details>\n\n")
 
-    section("Bruhs design tokens", "MIT", "Web", "bruhs-web/vendor/BRUHS-LICENSE")
+    section("Bruhs design tokens", "MIT", "Assets", "bruhs-ui/assets/BRUHS-LICENSE")
     section("Lucide icons", "ISC / MIT", "Assets", "bruhs-ui/assets/icons/LICENSE-LUCIDE")
     section("Monaspace fonts", "OFL-1.1", "Assets", "bruhs-desktop/assets/fonts/LICENSE",
             "https://github.com/githubnext/monaspace")

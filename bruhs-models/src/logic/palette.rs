@@ -1,5 +1,5 @@
 //! Shared command-palette action catalog, filtering, grouping, and selection
-//! navigation used by both `bruhs-web` and `bruhs-desktop`.
+//! navigation.
 
 use crate::logic::app_link::THREAD_LINK_PREFIX;
 

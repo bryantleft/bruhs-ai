@@ -23,8 +23,7 @@ pub const CODE_FONT_FAMILY: &str = "Monaspace Neon";
 pub const HEADING_FONT_FAMILY: &str = "Monaspace Xenon";
 
 // Shared size scale (docs/ui-standards.md), from shadcn's dense Sidebar and
-// menu sizes. Web defines the same values as CSS variables in
-// bruhs-web/tailwind.css. Call sites use these names, never raw numbers, so an
+// menu sizes. Call sites use these names, never raw numbers, so an
 // interface density setting can change them in one place.
 /// Default control: buttons, inputs in bars and menus, menu and list rows
 /// (shadcn `h-8`).

@@ -1,7 +1,6 @@
 //! Shared card, floating popover, and menu row primitives.
 //!
-//! Uses tone-and-ring elevation (no drop shadows) matching `bruhs-web/src/ui/card.rs`
-//! and `docs/ui-standards.md`.
+//! Uses tone-and-ring elevation (no drop shadows), per `docs/ui-standards.md`.
 
 use crate::button::{web_button, ButtonState, WebButtonSize, WebButtonVariant};
 use crate::theme;
