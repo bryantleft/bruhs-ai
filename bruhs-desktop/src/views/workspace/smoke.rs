@@ -772,12 +772,14 @@ impl Workspace {
                         sync_enabled: primary,
                         primary,
                         last_synced_at: None,
+                        account: None,
                     };
-                    hub.google_sync.connection = bruhs_models::GoogleConnection::Connected {
-                        email: Some("sample@example.com".into()),
-                    };
-                    hub.google_sync.last_synced_at =
-                        Some(EpochMs::now().as_millis().saturating_sub(120_000));
+                    hub.google_accounts = vec![bruhs_models::GoogleCalendarSyncState {
+                        last_synced_at: Some(EpochMs::now().as_millis().saturating_sub(120_000)),
+                        ..bruhs_models::GoogleCalendarSyncState::connected(Some(
+                            "sample@example.com".into(),
+                        ))
+                    }];
                     hub.calendars = vec![
                         calendar("primary", "sample@example.com", true),
                         calendar("team", "Team", false),

@@ -373,7 +373,10 @@ pub struct MeetingsHub {
     pub live_meeting_id: Option<String>,
     /// Live input levels; updated without notifying the hub.
     pub audio_meter: Entity<audio_meter::AudioLevelMeter>,
-    pub google_sync: GoogleCalendarSyncState,
+    /// One state per connected Google Calendar account, in the server's
+    /// order (the first, legacy account first).
+    pub google_accounts: Vec<GoogleCalendarSyncState>,
+    /// Every account's calendars; each names its account.
     pub calendars: Vec<Calendar>,
     pub google_events: Vec<CalendarEvent>,
     pub prefs: MeetingPrefs,
@@ -484,7 +487,7 @@ impl MeetingsHub {
             capture_status: CaptureStatus::default(),
             live_meeting_id: None,
             audio_meter: cx.new(|_| audio_meter::AudioLevelMeter::default()),
-            google_sync: GoogleCalendarSyncState::default(),
+            google_accounts: Vec::new(),
             calendars: Vec::new(),
             google_events: Vec::new(),
             prefs,
@@ -797,7 +800,7 @@ impl MeetingsHub {
             },
             |hub, (state, calendars), cx| {
                 if let Ok(state) = state {
-                    hub.google_sync = state;
+                    hub.google_accounts = state;
                 }
                 if let Ok(calendars) = calendars {
                     hub.calendars = calendars;
@@ -990,10 +993,33 @@ impl MeetingsHub {
         }
     }
 
-    /// Web `calendar_sync_stream.rs` reducer.
+    /// The calendar sync stream's reducer. Status frames go to the account
+    /// they name (an account-less frame, from an older server, to every
+    /// account); events are keyed by calendar and Google id, so the same
+    /// invitation seen through two accounts is kept once per account.
     pub fn apply_calendar_event(&mut self, event: CalendarSyncEvent, cx: &mut Context<'_, Self>) {
-        // Shared with the web: only a completed sync advances the sync time.
-        if self.google_sync.apply_status(&event) {
+        if event.is_status() {
+            match event.account() {
+                Some(account) if matches!(event, CalendarSyncEvent::Disconnected { .. }) => {
+                    let account = account.to_owned();
+                    self.forget_google_account(&account, cx);
+                }
+                Some(account) if self.google_account(account).is_none() => {
+                    // An account this hub has not fetched yet (just added):
+                    // its state, sync time and calendars come with a fetch.
+                    self.refresh_google(cx);
+                }
+                // Shared reducer: only a completed sync advances the sync
+                // time.
+                _ => {
+                    for state in &mut self.google_accounts {
+                        state.apply_status(&event);
+                    }
+                    if matches!(event, CalendarSyncEvent::Disconnected { account: None }) {
+                        self.google_accounts.clear();
+                    }
+                }
+            }
             cx.notify();
             return;
         }
@@ -1002,23 +1028,23 @@ impl MeetingsHub {
             | CalendarSyncEvent::SyncStarted { .. }
             | CalendarSyncEvent::SyncCompleted { .. }
             | CalendarSyncEvent::SyncFailed { .. }
-            | CalendarSyncEvent::Disconnected => {}
+            | CalendarSyncEvent::Disconnected { .. } => {}
             CalendarSyncEvent::EventUpserted { event } => {
                 let mut remote = *event;
                 // Provider dates arrive as UTC midnights; keep local ones.
                 remote.normalize_provider_all_day(local_offset_minutes_east);
-                let existing = remote.google_event_id.as_ref().and_then(|google_id| {
-                    self.google_events
-                        .iter()
-                        .find(|event| event.google_event_id.as_ref() == Some(google_id))
-                        .cloned()
-                });
-                let locally_changed = existing.filter(|local| {
-                    bruhs_models::should_defer_remote_event(
-                        local,
-                        &remote,
-                        self.google_sync.last_synced_at,
+                let existing = remote.google_event_id.as_deref().and_then(|google_id| {
+                    google_event_position(
+                        &self.google_events,
+                        &self.calendars,
+                        remote.calendar_id.as_deref(),
+                        google_id,
                     )
+                    .map(|ix| self.google_events[ix].clone())
+                });
+                let last_synced_at = self.google_last_synced_at(remote.calendar_id.as_deref());
+                let locally_changed = existing.filter(|local| {
+                    bruhs_models::should_defer_remote_event(local, &remote, last_synced_at)
                 });
                 if let Some(local) = locally_changed {
                     cx.emit(HubEvent::CalendarConflict {
@@ -1027,19 +1053,87 @@ impl MeetingsHub {
                     });
                     return;
                 }
-                upsert_google_event(&mut self.google_events, remote);
+                upsert_google_event(&mut self.google_events, &self.calendars, remote);
                 self.bump_search_revision();
                 cx.emit(HubEvent::GoogleEventsChanged);
             }
-            CalendarSyncEvent::EventDeleted { google_event_id } => {
-                self.google_events
-                    .retain(|e| e.google_event_id.as_deref() != Some(google_event_id.as_str()));
+            CalendarSyncEvent::EventDeleted {
+                google_event_id,
+                calendar_id,
+            } => {
+                delete_google_event(
+                    &mut self.google_events,
+                    &self.calendars,
+                    &google_event_id,
+                    calendar_id.as_deref(),
+                );
                 self.bump_search_revision();
                 cx.emit(HubEvent::GoogleEventsChanged);
             }
-            CalendarSyncEvent::CalendarsRefreshed { calendars } => {
-                self.calendars = calendars;
+            CalendarSyncEvent::CalendarsRefreshed { calendars, account } => {
+                merge_google_calendars(&mut self.calendars, calendars, account.as_deref());
             }
+        }
+        cx.notify();
+    }
+
+    /// The last completed sync of the account that reads `calendar_id`.
+    fn google_last_synced_at(&self, calendar_id: Option<&str>) -> Option<i64> {
+        let account = google_account_of_calendar(&self.calendars, calendar_id);
+        self.google_account(account)
+            .and_then(|state| state.last_synced_at)
+    }
+
+    /// The connected Google Calendar account `account`.
+    pub fn google_account(&self, account: &str) -> Option<&GoogleCalendarSyncState> {
+        self.google_accounts
+            .iter()
+            .find(|state| state.account_id() == account)
+    }
+
+    /// Whether any Google Calendar account is connected.
+    pub fn google_connected(&self) -> bool {
+        self.google_accounts
+            .iter()
+            .any(GoogleCalendarSyncState::is_connected)
+    }
+
+    /// The first account's sync error, or any account's.
+    pub fn google_last_error(&self) -> Option<&str> {
+        self.google_accounts
+            .iter()
+            .find_map(|state| state.last_error.as_deref())
+    }
+
+    /// The Google events to draw: one per Google event id, so an invitation
+    /// seen through two accounts shows once (the first account's copy).
+    pub fn distinct_google_events(&self) -> impl Iterator<Item = &CalendarEvent> {
+        let mut seen = HashSet::new();
+        self.google_events.iter().filter(move |event| {
+            event
+                .google_event_id
+                .as_deref()
+                .is_none_or(|google_id| seen.insert(google_id))
+        })
+    }
+
+    /// Drop `account`'s state, calendars and events (after it was
+    /// disconnected). The workspace saves the events that remain.
+    fn forget_google_account(&mut self, account: &str, cx: &mut Context<'_, Self>) {
+        self.google_accounts
+            .retain(|state| state.account_id() != account);
+        let calendars = std::mem::take(&mut self.calendars);
+        let before = self.google_events.len();
+        self.google_events.retain(|event| {
+            google_account_of_calendar(&calendars, event.calendar_id.as_deref()) != account
+        });
+        self.calendars = calendars
+            .into_iter()
+            .filter(|c| bruhs_models::google_account(c.account.as_deref()) != account)
+            .collect();
+        if self.google_events.len() != before {
+            self.bump_search_revision();
+            cx.emit(HubEvent::GoogleEventsChanged);
         }
         cx.notify();
     }
@@ -1525,8 +1619,10 @@ impl MeetingsHub {
 
     // ── Google Calendar actions ─────────────────────────────────────────
 
-    /// Web `on_connect`: start OAuth, open the consent URL, poll the state.
-    pub fn connect_google(&mut self, cx: &mut Context<'_, Self>) {
+    /// Add a Google Calendar account: start OAuth (Google's chooser with
+    /// `login_hint` preselected), open the consent URL, and poll the state
+    /// until an account is added or one signs in again.
+    pub fn connect_google(&mut self, login_hint: Option<String>, cx: &mut Context<'_, Self>) {
         if self.google_busy {
             return;
         }
@@ -1535,10 +1631,15 @@ impl MeetingsHub {
         cx.notify();
         let client = self.client.clone();
         let jobs = self.jobs.clone();
+        let before: Vec<(String, Option<i64>)> = self
+            .google_accounts
+            .iter()
+            .map(|state| (state.account_id().to_owned(), state.last_synced_at))
+            .collect();
         self.run(
             async move {
                 let started = client
-                    .start_google_oauth()
+                    .start_google_oauth(login_hint.as_deref())
                     .await
                     .map_err(|error| error.to_string())?;
                 let _ = jobs.send(Box::new({
@@ -1549,15 +1650,15 @@ impl MeetingsHub {
                 }));
                 for _ in 0..OAUTH_POLL_ATTEMPTS {
                     tokio::time::sleep(OAUTH_POLL_INTERVAL).await;
-                    if let Ok(state) = client.fetch_google_sync_state().await {
-                        let connected = state.is_connected();
+                    if let Ok(states) = client.fetch_google_sync_state().await {
+                        let changed = google_accounts_changed(&before, &states);
                         let _ = jobs.send(Box::new(
                             move |hub: &mut MeetingsHub, cx: &mut Context<'_, MeetingsHub>| {
-                                hub.google_sync = state;
+                                hub.google_accounts = states;
                                 cx.notify();
                             },
                         ));
-                        if connected {
+                        if changed {
                             break;
                         }
                     }
@@ -1575,7 +1676,9 @@ impl MeetingsHub {
         );
     }
 
-    pub fn disconnect_google(&mut self, cx: &mut Context<'_, Self>) {
+    /// Disconnect one Google Calendar account. Its calendars and the events
+    /// it imported go; the other accounts' stay.
+    pub fn disconnect_google(&mut self, account: String, cx: &mut Context<'_, Self>) {
         if self.google_busy {
             return;
         }
@@ -1584,11 +1687,14 @@ impl MeetingsHub {
         cx.notify();
         let client = self.client.clone();
         self.run(
-            async move { client.disconnect_google().await },
-            |hub, result, cx| {
+            {
+                let account = account.clone();
+                async move { client.disconnect_google(&account).await }
+            },
+            move |hub, result, cx| {
                 hub.google_busy = false;
                 match result {
-                    Ok(()) => hub.google_sync = GoogleCalendarSyncState::default(),
+                    Ok(()) => hub.forget_google_account(&account, cx),
                     Err(e) => hub.google_error = Some(format!("Disconnect failed: {e}")),
                 }
                 cx.notify();
@@ -2153,15 +2259,123 @@ pub fn local_offset_minutes_east(ms: i64) -> i32 {
     bruhs_time::Timestamp::from_millis(ms).map_or(0, |at| at.to_local().offset().seconds() / 60)
 }
 
-pub fn upsert_google_event(list: &mut Vec<CalendarEvent>, event: CalendarEvent) {
-    let existing = event.google_event_id.as_ref().and_then(|gid| {
-        list.iter()
-            .position(|e| e.google_event_id.as_ref() == Some(gid))
-    });
+/// The Google Calendar account that reads `calendar_id`: the listed
+/// calendar's account; for an unlisted id, the further account a
+/// `primary:{key}` stand-in names, else the legacy account (all an older
+/// build knew).
+pub fn google_account_of_calendar<'a>(
+    calendars: &'a [Calendar],
+    calendar_id: Option<&'a str>,
+) -> &'a str {
+    let Some(id) = calendar_id else {
+        return bruhs_models::LEGACY_GOOGLE_ACCOUNT;
+    };
+    match calendars.iter().find(|c| c.id == id) {
+        Some(calendar) => bruhs_models::google_account(calendar.account.as_deref()),
+        None => id
+            .strip_prefix("primary:")
+            .unwrap_or(bruhs_models::LEGACY_GOOGLE_ACCOUNT),
+    }
+}
+
+/// Where the copy of Google event `google_id` from `calendar_id` sits: the
+/// same calendar's copy, else (a record saved under another calendar id of
+/// the same account, such as the first sync's stand-in) the same
+/// account's. Without a calendar, any copy.
+fn google_event_position(
+    list: &[CalendarEvent],
+    calendars: &[Calendar],
+    calendar_id: Option<&str>,
+    google_id: &str,
+) -> Option<usize> {
+    let same_id = |e: &CalendarEvent| e.google_event_id.as_deref() == Some(google_id);
+    let Some(calendar_id) = calendar_id else {
+        return list.iter().position(same_id);
+    };
+    list.iter()
+        .position(|e| same_id(e) && e.calendar_id.as_deref() == Some(calendar_id))
+        .or_else(|| {
+            let account = google_account_of_calendar(calendars, Some(calendar_id));
+            list.iter().position(|e| {
+                same_id(e)
+                    && google_account_of_calendar(calendars, e.calendar_id.as_deref()) == account
+            })
+        })
+}
+
+/// Replace the event's copy from its calendar (or account), or add it.
+pub fn upsert_google_event(
+    list: &mut Vec<CalendarEvent>,
+    calendars: &[Calendar],
+    event: CalendarEvent,
+) {
+    let existing = event
+        .google_event_id
+        .as_deref()
+        .and_then(|gid| google_event_position(list, calendars, event.calendar_id.as_deref(), gid));
     match existing {
         Some(idx) => list[idx] = event,
         None => list.push(event),
     }
+}
+
+/// Remove Google event `google_id` from `calendar_id` (falling back to the
+/// same account's copies, as upsert does). A delete without a calendar (an
+/// older server's) removes every copy.
+pub fn delete_google_event(
+    list: &mut Vec<CalendarEvent>,
+    calendars: &[Calendar],
+    google_id: &str,
+    calendar_id: Option<&str>,
+) {
+    let same_id = |e: &CalendarEvent| e.google_event_id.as_deref() == Some(google_id);
+    let Some(calendar_id) = calendar_id else {
+        list.retain(|e| !same_id(e));
+        return;
+    };
+    let before = list.len();
+    list.retain(|e| !(same_id(e) && e.calendar_id.as_deref() == Some(calendar_id)));
+    if list.len() == before {
+        let account = google_account_of_calendar(calendars, Some(calendar_id));
+        list.retain(|e| {
+            !(same_id(e)
+                && google_account_of_calendar(calendars, e.calendar_id.as_deref()) == account)
+        });
+    }
+}
+
+/// Merge one account's refreshed calendar list: that account's calendars
+/// are replaced, the others' kept. A list without an account (an older
+/// server's) replaces every calendar.
+pub fn merge_google_calendars(
+    current: &mut Vec<Calendar>,
+    refreshed: Vec<Calendar>,
+    account: Option<&str>,
+) {
+    match account {
+        Some(account) => {
+            current.retain(|c| bruhs_models::google_account(c.account.as_deref()) != account);
+            current.extend(refreshed.into_iter().map(|mut c| {
+                c.account.get_or_insert_with(|| account.to_owned());
+                c
+            }));
+        }
+        None => *current = refreshed,
+    }
+}
+
+/// Whether the polled accounts differ from `before`: an account was added
+/// or removed, or one synced again (it signed in again).
+fn google_accounts_changed(
+    before: &[(String, Option<i64>)],
+    now: &[GoogleCalendarSyncState],
+) -> bool {
+    before.len() != now.len()
+        || now.iter().any(|state| {
+            !before.iter().any(|(account, synced)| {
+                account == state.account_id() && *synced >= state.last_synced_at
+            })
+        })
 }
 
 #[cfg(test)]
@@ -2471,10 +2685,106 @@ mod tests {
         let mut list = vec![make_event("g-1", 0.0, 1.0, 0)];
         let mut updated = make_event("g-1", 5.0, 6.0, 0);
         updated.title = "New".into();
-        upsert_google_event(&mut list, updated);
+        upsert_google_event(&mut list, &[], updated);
         assert_eq!(list.len(), 1);
         assert_eq!(list[0].title, "New");
-        upsert_google_event(&mut list, make_event("g-2", 0.0, 1.0, 0));
+        upsert_google_event(&mut list, &[], make_event("g-2", 0.0, 1.0, 0));
         assert_eq!(list.len(), 2);
+    }
+
+    fn in_calendar(google_id: &str, calendar: &str) -> CalendarEvent {
+        CalendarEvent {
+            calendar_id: Some(calendar.into()),
+            ..make_event(google_id, 0.0, 1.0, 0)
+        }
+    }
+
+    fn account_calendar(id: &str, account: Option<&str>) -> Calendar {
+        Calendar {
+            id: id.into(),
+            account: account.map(str::to_owned),
+            ..Calendar::new_google("primary", id, true)
+        }
+    }
+
+    /// Two accounts' "primary" calendars with the same invitation keep a
+    /// copy each; a further account's stand-in calendar id
+    /// (`primary:{key}`) resolves to that account.
+    #[test]
+    fn google_events_are_keyed_by_calendar_within_each_account() {
+        let calendars = vec![
+            account_calendar("home", None),
+            account_calendar("work", Some("aaaaaaaaaaaaaaaa")),
+        ];
+        let mut list = Vec::new();
+        upsert_google_event(&mut list, &calendars, in_calendar("g", "home"));
+        upsert_google_event(&mut list, &calendars, in_calendar("g", "work"));
+        assert_eq!(list.len(), 2);
+        assert_eq!(
+            google_account_of_calendar(&calendars, Some("primary:bbbbbbbbbbbbbbbb")),
+            "bbbbbbbbbbbbbbbb"
+        );
+        assert_eq!(
+            google_account_of_calendar(&calendars, Some("primary")),
+            "default"
+        );
+        // A copy saved under the work account's stand-in id is replaced by
+        // the same account's real calendar, not doubled.
+        let mut saved = vec![in_calendar("s", "primary:aaaaaaaaaaaaaaaa")];
+        upsert_google_event(&mut saved, &calendars, in_calendar("s", "work"));
+        assert_eq!(saved.len(), 1);
+        assert_eq!(saved[0].calendar_id.as_deref(), Some("work"));
+
+        delete_google_event(&mut list, &calendars, "g", Some("work"));
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].calendar_id.as_deref(), Some("home"));
+        delete_google_event(&mut list, &calendars, "g", None);
+        assert!(list.is_empty());
+    }
+
+    #[test]
+    fn a_calendar_refresh_replaces_only_its_accounts_calendars() {
+        let mut calendars = vec![
+            account_calendar("home", None),
+            account_calendar("work", Some("aaaaaaaaaaaaaaaa")),
+        ];
+        merge_google_calendars(
+            &mut calendars,
+            vec![account_calendar("work-2", None)],
+            Some("aaaaaaaaaaaaaaaa"),
+        );
+        let ids: Vec<(&str, Option<&str>)> = calendars
+            .iter()
+            .map(|c| (c.id.as_str(), c.account.as_deref()))
+            .collect();
+        assert_eq!(
+            ids,
+            vec![("home", None), ("work-2", Some("aaaaaaaaaaaaaaaa"))]
+        );
+        // An older server's list replaces everything.
+        merge_google_calendars(&mut calendars, vec![account_calendar("only", None)], None);
+        assert_eq!(calendars.len(), 1);
+    }
+
+    #[test]
+    fn polling_notices_an_added_account_or_a_new_sync() {
+        let state = |account: &str, synced: Option<i64>| GoogleCalendarSyncState {
+            last_synced_at: synced,
+            ..GoogleCalendarSyncState::connected(None).with_account(account)
+        };
+        let before = vec![("default".to_owned(), Some(5))];
+        assert!(!google_accounts_changed(
+            &before,
+            &[state("default", Some(5))]
+        ));
+        assert!(google_accounts_changed(
+            &before,
+            &[state("default", Some(6))]
+        ));
+        assert!(google_accounts_changed(
+            &before,
+            &[state("default", Some(5)), state("aaaaaaaaaaaaaaaa", None)]
+        ));
+        assert!(google_accounts_changed(&[], &[state("default", None)]));
     }
 }

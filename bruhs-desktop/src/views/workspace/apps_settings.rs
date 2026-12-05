@@ -335,9 +335,9 @@ impl AppsSettings {
             return CalendarLink::Off;
         };
         let hub = hub.read(cx);
-        if hub.google_error.is_some() || hub.google_sync.last_error.is_some() {
+        if hub.google_error.is_some() || hub.google_last_error().is_some() {
             CalendarLink::Trouble
-        } else if hub.google_sync.is_connected() {
+        } else if hub.google_connected() {
             CalendarLink::On
         } else {
             CalendarLink::Off
@@ -1161,16 +1161,24 @@ impl AppsSettings {
             .into_any_element()
     }
 
-    /// Google Calendar: Connect, or once connected whose it is, a menu
-    /// that refreshes or disconnects it, and which calendars sync. Events
-    /// it imported stay after a disconnect until Remove all.
+    /// Google Calendar: Connect, or once connected whose it is (the first
+    /// account), a menu that refreshes or disconnects it, and which
+    /// calendars sync. Disconnecting an account removes the events it
+    /// imported; events left from before stay until Remove all.
     fn render_calendar(&self, cx: &Context<'_, Self>) -> Option<AnyElement> {
         let (hub_entity, _) = self.calendar.as_ref()?;
         let hub = hub_entity.read(cx);
         let busy = hub.google_busy;
-        let connected = hub.google_sync.is_connected();
+        let first = hub
+            .google_accounts
+            .iter()
+            .find(|state| state.is_connected())
+            .cloned()
+            .unwrap_or_default();
+        let connected = first.is_connected();
         let control = if connected {
             let hub = hub_entity.clone();
+            let account = first.account_id().to_owned();
             self.actions_menu(
                 CALENDAR_ROW,
                 format!("Actions for {CALENDAR_PLUGIN}"),
@@ -1178,7 +1186,10 @@ impl AppsSettings {
                 busy,
                 move |_, action, _, cx| match action {
                     "refresh" => hub.update(cx, |hub, cx| hub.refresh_google_sync(cx)),
-                    "disconnect" => hub.update(cx, |hub, cx| hub.disconnect_google(cx)),
+                    "disconnect" => {
+                        let account = account.clone();
+                        hub.update(cx, |hub, cx| hub.disconnect_google(account, cx));
+                    }
                     _ => {}
                 },
                 cx,
@@ -1195,14 +1206,14 @@ impl AppsSettings {
                 )
                 .aria_label(format!("{CONNECT}: {CALENDAR_PLUGIN}")),
                 cx,
-                move |_, _, cx| hub.update(cx, |hub, cx| hub.connect_google(cx)),
+                move |_, _, cx| hub.update(cx, |hub, cx| hub.connect_google(None, cx)),
             )
             .into_any_element()
         };
         let error = hub
             .google_error
             .clone()
-            .or_else(|| hub.google_sync.last_error.clone())
+            .or_else(|| hub.google_last_error().map(str::to_owned))
             .map(|error| {
                 line(
                     "desktop-apps-calendar-error".into(),
@@ -1273,7 +1284,7 @@ impl AppsSettings {
                     move |_, _, cx| hub.update(cx, |hub, cx| hub.clear_google_events(cx)),
                 ))
         });
-        let detail = super::settings_ui::calendar_detail(&hub.google_sync, EpochMs::now());
+        let detail = super::settings_ui::calendar_detail(&first, EpochMs::now());
         Some(
             div()
                 .id("desktop-apps-google-calendar")
@@ -1742,7 +1753,7 @@ impl Render for AppsSettings {
             .chain(
                 self.calendar
                     .as_ref()
-                    .filter(|(hub, _)| hub.read(cx).google_sync.is_connected())
+                    .filter(|(hub, _)| hub.read(cx).google_connected())
                     .map(|_| CALENDAR_ROW.to_owned()),
             )
             .collect();

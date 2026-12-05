@@ -730,7 +730,9 @@ impl Workspace {
             .map(|event| event.id.as_str())
             .collect::<HashSet<_>>();
         let mut events = self.calendar_events.clone();
-        for event in &hub.google_events {
+        // One copy per Google event: the same invitation can arrive through
+        // two accounts.
+        for event in hub.distinct_google_events() {
             if seen.contains(event.id.as_str()) {
                 continue;
             }

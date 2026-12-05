@@ -722,3 +722,164 @@ fn compact_tasks_switch_project_from_the_projects_dialog(cx: &mut gpui::TestAppC
     assert_rendered_bounds(cx, "desktop-project-sidebar");
     assert_no_rendered_bounds(cx, "desktop-task-open-projects");
 }
+
+/// Two Google Calendar accounts side by side, both with a "primary"
+/// calendar and the same invitation. Each keeps its copy (drawn once), an
+/// older server's account-less delete still applies, one account's list
+/// refresh keeps the other's calendars, and disconnecting one account drops
+/// only its calendars and events, which stays so after a restart. Events
+/// saved before accounts existed keep resolving to the first account.
+#[gpui::test]
+async fn one_calendar_accounts_disconnect_keeps_the_others_events(cx: &mut gpui::TestAppContext) {
+    use bruhs_models::{Calendar, CalendarSyncEvent, GoogleCalendarSyncState};
+    const WORK: &str = "0123456789abcdef";
+    let (workspace, cx) = parity_workspace(cx);
+    let dir = std::env::temp_dir().join(format!(
+        "bruhs-google-accounts-{}",
+        bruhs_models::Uuid::new_v4()
+    ));
+    let path = dir.join("state.json");
+    let start_ms = EpochMs::now().as_millis() + 3_600_000;
+    let calendar = |id: &str, account: Option<&str>| Calendar {
+        account: account.map(str::to_owned),
+        ..Calendar::new_google("primary", id, true)
+    };
+    let in_calendar = |id: &str, google_id: &str, calendar: &str| bruhs_models::CalendarEvent {
+        google_event_id: Some(google_id.into()),
+        calendar_id: Some(calendar.into()),
+        ..google_event(id, "Standup", start_ms)
+    };
+    workspace.update_in(cx, |workspace, _window, cx| {
+        workspace.persistence_test_path = Some(path.clone());
+        workspace.meetings_hub.update(cx, |hub, cx| {
+            hub.google_accounts = vec![
+                GoogleCalendarSyncState::connected(Some("home@example.com".into())),
+                GoogleCalendarSyncState::connected(Some("work@example.com".into()))
+                    .with_account(WORK),
+            ];
+            // The home calendar was saved by an older build: no account.
+            hub.calendars = vec![
+                Calendar {
+                    id: "home-cal".into(),
+                    ..calendar("Home", None)
+                },
+                Calendar {
+                    id: "work-cal".into(),
+                    ..calendar("Work", Some(WORK))
+                },
+            ];
+            // An event saved before accounts existed, under the first
+            // sync's stand-in calendar id.
+            hub.restore_google_events(vec![in_calendar("old", "g-old", "primary")]);
+            for event in [
+                in_calendar("home-invite", "g-invite", "home-cal"),
+                in_calendar("work-invite", "g-invite", "work-cal"),
+                // The old event again, now under its real calendar: it
+                // replaces the saved copy instead of doubling it.
+                in_calendar("old-again", "g-old", "home-cal"),
+            ] {
+                hub.apply_calendar_event(
+                    CalendarSyncEvent::EventUpserted {
+                        event: Box::new(event),
+                    },
+                    cx,
+                );
+            }
+            let ids: Vec<&str> = hub.google_events.iter().map(|e| e.id.as_str()).collect();
+            assert_eq!(ids, vec!["old-again", "home-invite", "work-invite"]);
+            assert_eq!(
+                hub.distinct_google_events().count(),
+                2,
+                "the shared invitation is drawn once"
+            );
+
+            // One account's status frame leaves the other alone.
+            hub.apply_calendar_event(
+                CalendarSyncEvent::SyncFailed {
+                    at_ms: 1.0,
+                    message: "offline".into(),
+                    account: Some(WORK.into()),
+                },
+                cx,
+            );
+            assert_eq!(hub.google_account("default").unwrap().last_error, None);
+            assert_eq!(
+                hub.google_account(WORK).unwrap().last_error.as_deref(),
+                Some("offline")
+            );
+
+            // A refreshed work list keeps the home calendar.
+            hub.apply_calendar_event(
+                CalendarSyncEvent::CalendarsRefreshed {
+                    calendars: vec![Calendar {
+                        id: "work-cal".into(),
+                        name: "Work (renamed)".into(),
+                        ..calendar("Work", None)
+                    }],
+                    account: Some(WORK.into()),
+                },
+                cx,
+            );
+            let names: Vec<(&str, Option<&str>)> = hub
+                .calendars
+                .iter()
+                .map(|c| (c.name.as_str(), c.account.as_deref()))
+                .collect();
+            assert_eq!(names, vec![("Home", None), ("Work (renamed)", Some(WORK))]);
+
+            // A delete names its calendar: only the work copy goes...
+            hub.apply_calendar_event(
+                CalendarSyncEvent::EventDeleted {
+                    google_event_id: "g-invite".into(),
+                    calendar_id: Some("work-cal".into()),
+                },
+                cx,
+            );
+            assert_eq!(hub.google_events.len(), 2);
+            // ...and an older server's delete (no calendar) still applies.
+            hub.apply_calendar_event(
+                CalendarSyncEvent::EventDeleted {
+                    google_event_id: "g-old".into(),
+                    calendar_id: None,
+                },
+                cx,
+            );
+            let ids: Vec<&str> = hub.google_events.iter().map(|e| e.id.as_str()).collect();
+            assert_eq!(ids, vec!["home-invite"]);
+
+            hub.apply_calendar_event(
+                CalendarSyncEvent::EventUpserted {
+                    event: Box::new(in_calendar("work-invite", "g-invite", "work-cal")),
+                },
+                cx,
+            );
+            assert_eq!(hub.google_events.len(), 2);
+            // The work account is disconnected: its state, calendar and
+            // event go; the home account's stay.
+            hub.apply_calendar_event(
+                CalendarSyncEvent::Disconnected {
+                    account: Some(WORK.into()),
+                },
+                cx,
+            );
+            assert!(hub.google_account(WORK).is_none());
+            assert!(hub.google_account("default").is_some());
+            let calendars: Vec<&str> = hub.calendars.iter().map(|c| c.id.as_str()).collect();
+            assert_eq!(calendars, vec!["home-cal"]);
+            let ids: Vec<&str> = hub.google_events.iter().map(|e| e.id.as_str()).collect();
+            assert_eq!(ids, vec!["home-invite"]);
+        });
+    });
+    cx.condition(&workspace, |workspace, _| workspace.save_status.is_saved())
+        .await;
+    let saved = load_desktop_state_from_path(&path).unwrap().unwrap();
+    let ids: Vec<&str> = saved.google_events.iter().map(|e| e.id.as_str()).collect();
+    assert_eq!(ids, vec!["home-invite"], "the disconnect is saved");
+    let restarted = restart_from(&workspace, cx, &path);
+    restarted.update_in(cx, |restarted, _window, cx| {
+        assert!(restarted
+            .visible_calendar_events(cx)
+            .iter()
+            .any(|event| event.id == "home-invite"));
+    });
+}
