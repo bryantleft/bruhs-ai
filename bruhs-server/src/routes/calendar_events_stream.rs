@@ -70,6 +70,7 @@ mod tests {
                     sync_enabled: false,
                     primary: false,
                     last_synced_at: None,
+                    account: None,
                 }]
             })
             .await

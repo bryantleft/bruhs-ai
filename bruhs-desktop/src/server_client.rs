@@ -884,23 +884,59 @@ impl ServerClient {
 
     // ── Google Calendar ─────────────────────────────────────────────────
 
-    pub async fn fetch_google_sync_state(&self) -> Result<GoogleCalendarSyncState, ServerError> {
-        self.get_json("/api/calendar/google/state").await
+    /// Every connected Google Calendar account's state (`[]` when none).
+    /// An older server's single object reads as that one account.
+    pub async fn fetch_google_sync_state(
+        &self,
+    ) -> Result<Vec<GoogleCalendarSyncState>, ServerError> {
+        #[derive(serde::Deserialize)]
+        #[serde(untagged)]
+        enum States {
+            Many(Vec<GoogleCalendarSyncState>),
+            One(GoogleCalendarSyncState),
+        }
+        Ok(
+            match self
+                .get_json::<States>("/api/calendar/google/state")
+                .await?
+            {
+                States::Many(states) => states,
+                States::One(state) if state.is_connected() => vec![state],
+                States::One(_) => Vec::new(),
+            },
+        )
     }
 
-    pub async fn start_google_oauth(&self) -> Result<StartOAuthResponse, ServerError> {
-        self.send_json::<StartOAuthResponse, ()>(
+    /// Start adding a Google Calendar account; `login_hint` preselects an
+    /// address in Google's account chooser.
+    pub async fn start_google_oauth(
+        &self,
+        login_hint: Option<&str>,
+    ) -> Result<StartOAuthResponse, ServerError> {
+        let body = bruhs_models::api::StartOAuthRequest {
+            login_hint: login_hint.map(str::to_owned),
+        };
+        self.send_json(
             reqwest::Method::POST,
             "/api/calendar/google/oauth/start",
-            None,
+            Some(&body),
         )
         .await
     }
 
-    pub async fn disconnect_google(&self) -> Result<(), ServerError> {
+    /// Disconnect one Google Calendar account; the others stay.
+    pub async fn disconnect_google(&self, account: &str) -> Result<(), ServerError> {
+        if !account
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+        {
+            return Err(ServerError::Invalid(
+                "That calendar account id is not valid.",
+            ));
+        }
         self.send_empty::<()>(
             reqwest::Method::POST,
-            "/api/calendar/google/disconnect",
+            &format!("/api/calendar/google/accounts/{account}/disconnect"),
             None,
         )
         .await

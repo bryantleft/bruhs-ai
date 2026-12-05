@@ -909,8 +909,8 @@ fn router_with_capture_daemon(
             get(routes::calendar_google::oauth_callback),
         )
         .route(
-            "/api/calendar/google/disconnect",
-            post(routes::calendar_google::disconnect),
+            "/api/calendar/google/accounts/{account}/disconnect",
+            post(routes::calendar_google::disconnect_account),
         )
         .route(
             "/api/calendar/google/state",

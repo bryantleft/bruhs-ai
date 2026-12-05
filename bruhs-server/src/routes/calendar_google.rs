@@ -1,22 +1,27 @@
 use axum::{
-    extract::{Query, State},
+    extract::{Path, Query, State},
     response::{Html, IntoResponse},
     Json,
 };
 use bruhs_core::{AppState, GoogleCalendarHandleError, StartOAuthResponse};
+use bruhs_models::api::StartOAuthRequest;
 use bruhs_models::GoogleCalendarSyncState;
 use serde::Deserialize;
 use std::sync::Arc;
 
 use crate::error::AppError;
 
-/// POST /api/calendar/google/oauth/start
+/// POST /api/calendar/google/oauth/start — add a Google Calendar account.
+/// The optional body's `login_hint` preselects an address in Google's
+/// account chooser; whichever account signs in is added (or updated).
 pub async fn oauth_start(
     State(state): State<Arc<AppState>>,
+    body: Option<Json<StartOAuthRequest>>,
 ) -> Result<Json<StartOAuthResponse>, AppError> {
+    let request = body.map(|Json(body)| body).unwrap_or_default();
     state
         .google_calendar()
-        .start_oauth()
+        .start_oauth(request.login_hint.as_deref())
         .map(Json)
         .map_err(handle_err_to_app)
 }
@@ -45,7 +50,7 @@ pub async fn oauth_callback(
         .complete_oauth(&code, &state_token)
         .await
     {
-        Ok(()) => Html(success_page()).into_response(),
+        Ok(_account) => Html(success_page()).into_response(),
         Err(GoogleCalendarHandleError::InvalidState) => Html(error_page(
             "OAuth state expired or unrecognized — try Connect again.",
         ))
@@ -54,17 +59,22 @@ pub async fn oauth_callback(
     }
 }
 
-/// POST /api/calendar/google/disconnect
-pub async fn disconnect(State(state): State<Arc<AppState>>) -> Result<(), AppError> {
+/// POST /api/calendar/google/accounts/{account}/disconnect — disconnect one
+/// account (its tokens, calendars and sync state); the others stay.
+pub async fn disconnect_account(
+    State(state): State<Arc<AppState>>,
+    Path(account): Path<String>,
+) -> Result<(), AppError> {
     state
         .google_calendar()
-        .disconnect()
+        .disconnect(&account)
         .await
         .map_err(handle_err_to_app)
 }
 
-/// GET /api/calendar/google/state
-pub async fn get_state(State(state): State<Arc<AppState>>) -> Json<GoogleCalendarSyncState> {
+/// GET /api/calendar/google/state — one entry per connected account; `[]`
+/// when none is connected.
+pub async fn get_state(State(state): State<Arc<AppState>>) -> Json<Vec<GoogleCalendarSyncState>> {
     Json(state.google_calendar().state().await)
 }
 
@@ -74,7 +84,8 @@ pub async fn force_sync(State(state): State<Arc<AppState>>) -> Result<(), AppErr
     Ok(())
 }
 
-/// GET /api/calendar/google/calendars
+/// GET /api/calendar/google/calendars — every account's calendars, each
+/// naming its account.
 pub async fn list_calendars(
     State(state): State<Arc<AppState>>,
 ) -> Result<Json<Vec<bruhs_models::Calendar>>, AppError> {
@@ -113,6 +124,9 @@ fn handle_err_to_app(e: GoogleCalendarHandleError) -> AppError {
         GoogleCalendarHandleError::NotConfigured(inner) => AppError::BadRequest(format!("{inner}")),
         GoogleCalendarHandleError::InvalidState => {
             AppError::BadRequest("invalid or expired OAuth state".into())
+        }
+        GoogleCalendarHandleError::UnknownAccount(account) => {
+            AppError::NotFound(format!("unknown Google Calendar account: {account}"))
         }
         other => AppError::internal(other),
     }
@@ -185,10 +199,106 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn get_state_reports_disconnected_without_tokens() {
+    async fn get_state_lists_no_accounts_without_tokens() {
         let tmp = bruhs_os::temp::tempdir().unwrap();
         let json = get_state(State(hermetic_state(tmp.path()))).await;
-        assert!(!json.0.is_connected());
+        assert!(json.0.is_empty());
+    }
+
+    /// Two accounts: the legacy one and a registry one. Disconnecting the
+    /// registry one through the route leaves the legacy one, and their
+    /// calendars (both "primary") are listed side by side until then.
+    #[tokio::test]
+    async fn disconnecting_one_account_leaves_the_other() {
+        use bruhs_core::google_calendar::accounts::{AccountRecord, AccountSlot};
+        use bruhs_core::google_calendar::tokens::TokenSet;
+        let tmp = bruhs_os::temp::tempdir().unwrap();
+        let tokens = TokenStore::in_memory();
+        let files = CalendarFiles::at(tmp.path());
+        let work = AccountSlot::for_subject("sub-work");
+        let token = |email: &str, subject: Option<&str>| TokenSet {
+            access_token: "a".into(),
+            refresh_token: "r".into(),
+            expires_at_ms: 0,
+            email: Some(email.into()),
+            obtained_at_ms: 0,
+            subject: subject.map(str::to_owned),
+        };
+        tokens.put(&token("home@example.com", None)).await.unwrap();
+        tokens
+            .for_slot(&work)
+            .put(&token("work@example.com", Some("sub-work")))
+            .await
+            .unwrap();
+        files
+            .upsert_account(AccountRecord {
+                key: work.id().to_owned(),
+                subject: "sub-work".into(),
+                email: Some("work@example.com".into()),
+            })
+            .await
+            .unwrap();
+        let primary = |id: &str| {
+            let calendar = bruhs_models::Calendar {
+                primary: true,
+                ..bruhs_models::Calendar::new_google("primary", id, true)
+            };
+            move |_| vec![calendar]
+        };
+        files.merge_calendars(primary("Home")).await.unwrap();
+        files
+            .for_slot(&work)
+            .merge_calendars(primary("Work"))
+            .await
+            .unwrap();
+        let app = Arc::new(
+            AppState::builder()
+                .google_calendar(Arc::new(GoogleCalendarHandle::new(None, tokens, files)))
+                .build(),
+        );
+
+        let state = get_state(State(app.clone())).await.0;
+        let accounts: Vec<&str> = state.iter().map(|s| s.account_id()).collect();
+        assert_eq!(accounts, vec!["default", work.id()]);
+        let calendars = list_calendars(State(app.clone())).await.unwrap().0;
+        assert_eq!(calendars.len(), 2);
+        assert_ne!(calendars[0].id, calendars[1].id);
+
+        disconnect_account(State(app.clone()), Path(work.id().to_owned()))
+            .await
+            .unwrap();
+        let state = get_state(State(app.clone())).await.0;
+        assert_eq!(state.len(), 1);
+        assert_eq!(state[0].email(), Some("home@example.com"));
+        assert_eq!(list_calendars(State(app.clone())).await.unwrap().0.len(), 1);
+        assert!(matches!(
+            disconnect_account(State(app.clone()), Path(work.id().to_owned())).await,
+            Err(AppError::NotFound(_))
+        ));
+        assert!(matches!(
+            disconnect_account(State(app), Path("../etc".to_owned())).await,
+            Err(AppError::NotFound(_))
+        ));
+    }
+
+    #[tokio::test]
+    async fn oauth_start_needs_configuration_with_or_without_a_body() {
+        let tmp = bruhs_os::temp::tempdir().unwrap();
+        let state = hermetic_state(tmp.path());
+        assert!(matches!(
+            oauth_start(State(state.clone()), None).await,
+            Err(AppError::BadRequest(_))
+        ));
+        assert!(matches!(
+            oauth_start(
+                State(state),
+                Some(Json(StartOAuthRequest {
+                    login_hint: Some("me@example.com".into())
+                }))
+            )
+            .await,
+            Err(AppError::BadRequest(_))
+        ));
     }
 
     #[tokio::test]
