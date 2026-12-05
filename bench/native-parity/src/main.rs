@@ -9,6 +9,8 @@
 use std::process::ExitCode;
 
 mod base64;
+mod byte_search;
+mod byte_search_candidate;
 mod common;
 mod random;
 mod temp;
@@ -23,10 +25,14 @@ const SUITES: &[Suite] = &[
     ("uuid", uuid::run),
     ("tempfile temp", temp::run),
     ("base64", base64::run),
+    ("memchr byte_search", byte_search::run),
 ];
 
 /// Timing tables, printed after the parity table (or alone with `bench`).
-const BENCHES: &[(&str, fn())] = &[("base64", base64::bench)];
+const BENCHES: &[(&str, fn())] = &[
+    ("base64", base64::bench),
+    ("memchr byte_search", byte_search::bench),
+];
 
 fn main() -> ExitCode {
     let filters: Vec<String> = std::env::args().skip(1).collect();

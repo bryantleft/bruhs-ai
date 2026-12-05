@@ -19,6 +19,7 @@ sha1 = "0.10"
 
 # The exact versions the workspace lockfile had before the replacements.
 base64 = "=0.22.1"
+memchr = "=2.8.3"
 rand = "=0.9.4"
 tempfile = "=3.27.0"
 uuid = { version = "=1.29.3", features = ["v4", "v5", "serde"] }

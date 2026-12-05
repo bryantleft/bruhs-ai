@@ -58,6 +58,7 @@ dependencies = [
  "bruhs-models",
  "bruhs-os",
  "bruhs-random",
+ "memchr",
  "rand",
  "serde",
  "serde_json",
