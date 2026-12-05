@@ -1,13 +1,11 @@
-//! Settings sections backed by the meetings hub — the web's Calendar,
-//! Recording, Transcription, Speakers and People panels
-//! (`google_calendar_settings.rs`, `calendar_picker.rs`,
-//! `auto_record_settings.rs`, `whisper_model_settings.rs`,
+//! Settings sections backed by the meetings hub — the web's Recording,
+//! Transcription, Speakers and People panels
+//! (`auto_record_settings.rs`, `whisper_model_settings.rs`,
 //! `diarize_settings.rs`, `personality_settings.rs`) — plus the web
 //! `Switch`, `Stepper` and `Slider` widgets they are built from.
 
 use bruhs_models::num::{ToFloatLossy, ToIntSaturating};
-use bruhs_models::{Calendar, GoogleCalendarSyncState, WhisperModel};
-use bruhs_ui::checkbox::Checkbox;
+use bruhs_models::{GoogleCalendarSyncState, WhisperModel};
 use bruhs_ui::input::Input;
 use bruhs_ui::press::focus_ring;
 #[cfg(test)]
@@ -25,7 +23,6 @@ use super::{Workspace, SETTINGS_ROW_CONTROL_WIDTH_PX};
 use crate::theme;
 use crate::views::dropdown::{dropdown, DropdownGroup, DropdownOption};
 use crate::views::meetings_hub::MeetingPrefs;
-use crate::views::web_button::{web_button, ButtonState, WebButtonSize, WebButtonVariant};
 use bruhs_models::time::{format_relative_ms, RelativeTimeStyle};
 use bruhs_models::EpochMs;
 use bruhs_ui::input::{InputEvent, InputState};
@@ -37,9 +34,7 @@ pub(super) const SETTINGS_TRANSCRIPTION_PROVIDER_DROPDOWN_ID: &str =
 pub(super) const SETTINGS_LIVE_WHISPER_DROPDOWN_ID: &str = "desktop-live-whisper-model";
 /// Web whisper dropdowns: `sm:w-80`.
 const WHISPER_DROPDOWN_WIDTH_PX: f32 = 320.0;
-/// bruhs type scale: `text-label` 14 / `text-label-sm` 12 (Argon 500),
-/// `text-body-sm` 14 / `text-code-sm` 12 (Neon 400).
-const LABEL_PX: f32 = 14.0;
+/// bruhs type scale: `text-label-sm` 12 (Argon 500).
 const LABEL_SM_PX: f32 = 12.0;
 const CODE_SM_PX: f32 = 12.0;
 const GRAPE_RADIUS_PX: f32 = 8.0;
@@ -61,26 +56,23 @@ pub(super) fn friendly_server_error(error: &impl std::fmt::Display) -> String {
 }
 
 /// Web `GoogleCalendarSettings::status_text`.
-pub fn google_status_text(state: &GoogleCalendarSyncState, now: EpochMs) -> String {
+/// Google Calendar's line under its Plugins row once connected: whose it
+/// is and when it last synced. A sync error shows on its own line.
+pub fn calendar_detail(state: &GoogleCalendarSyncState, now: EpochMs) -> Option<String> {
     if !state.is_connected() {
-        return "Not connected. Connect to import events and enable automatic recording."
-            .to_string();
+        return None;
     }
-    let who = match state.email() {
-        Some(email) => format!("Connected as {email}"),
-        None => "Connected".to_string(),
-    };
-    if let Some(err) = &state.last_error {
-        return format!("{who}. {err}");
-    }
+    let who = state.email().unwrap_or("Connected");
     // A sync time no clock could produce reads as never synced.
-    match state.last_synced_at.and_then(|ms| EpochMs::new(ms).ok()) {
-        Some(synced) => format!(
-            "{who}. Last synced {}.",
-            format_relative_ms(synced, now, RelativeTimeStyle::Ago)
-        ),
-        None => who,
-    }
+    Some(
+        match state.last_synced_at.and_then(|ms| EpochMs::new(ms).ok()) {
+            Some(synced) => format!(
+                "{who}, synced {}",
+                format_relative_ms(synced, now, RelativeTimeStyle::Ago)
+            ),
+            None => who.to_owned(),
+        },
+    )
 }
 
 pub(super) fn whisper_model_for_key(key: &str) -> Option<WhisperModel> {
@@ -501,185 +493,6 @@ impl Workspace {
                     .child(label_text(high_label, LABEL_SM_PX, theme::rambutan_500())),
             )
             .into_any_element()
-    }
-
-    // ── Calendar ────────────────────────────────────────────────────────
-
-    /// Web `GoogleCalendarSettings`.
-    pub(super) fn render_settings_calendar_rows(&self, cx: &Context<'_, Self>) -> Vec<AnyElement> {
-        let hub = self.meetings_hub.read(cx);
-        let sync = hub.google_sync.clone();
-        let busy = hub.google_busy;
-        let error = hub.google_error.clone();
-        let calendars = hub.calendars.clone();
-        let has_google_events = hub.has_google_events();
-        let status = google_status_text(&sync, EpochMs::now());
-
-        let controls: AnyElement = if sync.is_connected() {
-            div()
-                .flex()
-                .items_center()
-                .gap_2()
-                .child(activate(
-                    web_button(
-                        "desktop-settings-google-refresh",
-                        WebButtonVariant::Ghost,
-                        WebButtonSize::Small,
-                        ButtonState::disabled_if(busy),
-                    )
-                    .debug_selector(|| "desktop-settings-google-refresh".to_string())
-                    .aria_label("Refresh Google Calendar")
-                    .child("Refresh"),
-                    cx,
-                    |this, _window, cx| {
-                        this.meetings_hub
-                            .update(cx, |hub, cx| hub.refresh_google_sync(cx))
-                    },
-                ))
-                .child(activate(
-                    web_button(
-                        "desktop-settings-google-disconnect",
-                        WebButtonVariant::Outline,
-                        WebButtonSize::Small,
-                        ButtonState::disabled_if(busy),
-                    )
-                    .debug_selector(|| "desktop-settings-google-disconnect".to_string())
-                    .aria_label("Disconnect Google Calendar")
-                    .child("Disconnect"),
-                    cx,
-                    |this, _window, cx| {
-                        this.meetings_hub
-                            .update(cx, |hub, cx| hub.disconnect_google(cx))
-                    },
-                ))
-                .into_any_element()
-        } else {
-            activate(
-                web_button(
-                    "desktop-settings-google-connect",
-                    WebButtonVariant::Primary,
-                    WebButtonSize::Small,
-                    ButtonState::disabled_if(busy),
-                )
-                .debug_selector(|| "desktop-settings-google-connect".to_string())
-                .aria_label("Connect Google Calendar")
-                .child(if busy { "Connecting…" } else { "Connect" }),
-                cx,
-                |this, _window, cx| {
-                    this.meetings_hub
-                        .update(cx, |hub, cx| hub.connect_google(cx))
-                },
-            )
-            .into_any_element()
-        };
-
-        let mut rows = vec![self.settings_row_opts(
-            "desktop-settings-row-google",
-            "Google Calendar",
-            "",
-            Some(status.into()),
-            false,
-            controls,
-        )];
-        if let Some(error) = error {
-            rows.push(
-                div()
-                    .debug_selector(|| "desktop-settings-google-error".to_string())
-                    .px_4()
-                    .py_2()
-                    .child(label_text(error, LABEL_SM_PX, theme::lychee_300()))
-                    .into_any_element(),
-            );
-        }
-        if sync.is_connected() {
-            rows.push(self.render_calendar_picker(&calendars));
-        }
-        if !sync.is_connected() && has_google_events {
-            rows.push(
-                self.settings_row(
-                    "desktop-settings-row-imported-events",
-                    "Imported events",
-                    "Events that came from Google Calendar before it was disconnected.",
-                    activate(
-                        web_button(
-                            "desktop-settings-google-clear",
-                            WebButtonVariant::Ghost,
-                            WebButtonSize::Small,
-                            ButtonState::Enabled,
-                        )
-                        .debug_selector(|| "desktop-settings-google-clear".to_string())
-                        .child("Remove all"),
-                        cx,
-                        |this, _window, cx| {
-                            this.meetings_hub
-                                .update(cx, |hub, cx| hub.clear_google_events(cx))
-                        },
-                    )
-                    .into_any_element(),
-                ),
-            );
-        }
-        rows
-    }
-
-    /// Web `CalendarPicker`: per-calendar sync checkboxes.
-    fn render_calendar_picker(&self, calendars: &[Calendar]) -> AnyElement {
-        let mut body = div()
-            .debug_selector(|| "desktop-settings-calendar-picker".to_string())
-            .px_4()
-            .pb_4()
-            .flex()
-            .flex_col()
-            .gap_1()
-            .child(label_text("Calendars", LABEL_PX, theme::rambutan_500()));
-        if calendars.is_empty() {
-            body = body.child(
-                label_text(
-                    "No calendars yet. Wait for the next sync.",
-                    LABEL_PX,
-                    theme::rambutan_500(),
-                )
-                .italic(),
-            );
-            return body.into_any_element();
-        }
-        let mut list = div().flex().flex_col().gap(px(2.0));
-        for (ix, calendar) in calendars.iter().enumerate() {
-            let id = calendar.id.clone();
-            let enabled = calendar.sync_enabled;
-            let hub = self.meetings_hub.clone();
-            list = list.child(
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .gap_2()
-                    .child(
-                        div()
-                            .min_w_0()
-                            .flex()
-                            .items_center()
-                            .gap(px(6.0))
-                            .when(calendar.primary, |el| {
-                                el.child(label_text("PRIMARY", LABEL_SM_PX, theme::persimmon_400()))
-                            })
-                            .child(label_text(
-                                calendar.name.clone(),
-                                LABEL_PX,
-                                theme::rambutan_300(),
-                            )),
-                    )
-                    .child(
-                        Checkbox::new(("desktop-settings-calendar-sync", ix))
-                            .checked(enabled)
-                            .on_click(move |_checked, _window, cx| {
-                                let id = id.clone();
-                                hub.update(cx, |hub, cx| hub.set_calendar_sync(id, !enabled, cx));
-                            }),
-                    ),
-            );
-        }
-        body.child(list).into_any_element()
     }
 
     // ── Recording ───────────────────────────────────────────────────────
@@ -1165,7 +978,7 @@ impl Workspace {
 #[cfg(test)]
 mod tests {
     use super::{
-        format_value, google_status_text, slider_fraction, slider_value_at, snap,
+        calendar_detail, format_value, slider_fraction, slider_value_at, snap,
         whisper_model_for_key, whisper_options, EpochMs,
     };
     use ::core::prelude::v1::test;
@@ -1206,26 +1019,21 @@ mod tests {
     }
 
     #[test]
-    fn google_status_text_matches_web_copy() {
+    fn calendar_detail_names_the_account_and_its_last_sync() {
         let mut state = GoogleCalendarSyncState::default();
-        assert_eq!(
-            google_status_text(&state, EpochMs::UNIX_EPOCH),
-            "Not connected. Connect to import events and enable automatic recording."
-        );
+        assert_eq!(calendar_detail(&state, EpochMs::UNIX_EPOCH), None);
         state.connection = GoogleConnection::Connected { email: None };
-        assert_eq!(google_status_text(&state, EpochMs::UNIX_EPOCH), "Connected");
+        assert_eq!(
+            calendar_detail(&state, EpochMs::UNIX_EPOCH).as_deref(),
+            Some("Connected")
+        );
         state.connection = GoogleConnection::Connected {
             email: Some("me@example.com".into()),
         };
         state.last_synced_at = Some(0);
         assert_eq!(
-            google_status_text(&state, EpochMs::new(90_000).unwrap()),
-            "Connected as me@example.com. Last synced 1m ago."
-        );
-        state.last_error = Some("token expired".into());
-        assert_eq!(
-            google_status_text(&state, EpochMs::new(90_000).unwrap()),
-            "Connected as me@example.com. token expired"
+            calendar_detail(&state, EpochMs::new(90_000).unwrap()).as_deref(),
+            Some("me@example.com, synced 1m ago")
         );
     }
 

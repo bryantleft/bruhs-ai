@@ -453,7 +453,6 @@ fn settings_section_ids_are_stable() {
             "access",
             "vault",
             "apps",
-            "calendar",
             "meetings",
             "maintenance",
             "backup",

@@ -759,6 +759,32 @@ impl Workspace {
                 self.apps_settings
                     .update(cx, |apps, cx| apps.smoke_fixture(cx));
             }
+            // Settings, Plugins' Google Calendar connected with two sample
+            // calendars (run after `settings-apps`).
+            "calendar-fixture" => {
+                self.meetings_hub.update(cx, |hub, cx| {
+                    let calendar = |id: &str, name: &str, primary: bool| bruhs_models::Calendar {
+                        id: id.into(),
+                        source: bruhs_models::EventSource::Google,
+                        provider_id: Some(id.into()),
+                        name: name.into(),
+                        color: None,
+                        sync_enabled: primary,
+                        primary,
+                        last_synced_at: None,
+                    };
+                    hub.google_sync.connection = bruhs_models::GoogleConnection::Connected {
+                        email: Some("sample@example.com".into()),
+                    };
+                    hub.google_sync.last_synced_at =
+                        Some(EpochMs::now().as_millis().saturating_sub(120_000));
+                    hub.calendars = vec![
+                        calendar("primary", "sample@example.com", true),
+                        calendar("team", "Team", false),
+                    ];
+                    cx.notify();
+                });
+            }
             // Settings, Apps with an app's Connect form open (run after
             // `settings-apps`, once the listing is in).
             scene if scene.starts_with("apps-connect:") => {

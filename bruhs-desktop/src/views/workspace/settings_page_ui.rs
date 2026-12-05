@@ -10,7 +10,7 @@ use bruhs_ui::zoom::px;
 pub(super) const SETTINGS_CARD_RADIUS_PX: f32 = 14.;
 
 impl SettingsSection {
-    pub(super) const ALL: [SettingsSection; 23] = [
+    pub(super) const ALL: [SettingsSection; 22] = [
         Self::Notifications,
         Self::Appearance,
         Self::Keyboard,
@@ -26,7 +26,6 @@ impl SettingsSection {
         Self::Access,
         Self::Vault,
         Self::Apps,
-        Self::Calendar,
         Self::Meetings,
         Self::Maintenance,
         Self::Backup,
@@ -80,7 +79,6 @@ impl SettingsSection {
             Self::Labs => "labs",
             Self::Access => "access",
             Self::Archived => "archived",
-            Self::Calendar => "calendar",
             Self::Meetings => "meetings",
             Self::Keyboard => "keyboard",
             Self::About => "about",
@@ -92,6 +90,7 @@ impl SettingsSection {
         match id {
             "general" | "beta" => return Some(Self::Notifications),
             "providers" => return Some(Self::Updates),
+            "calendar" => return Some(Self::Apps),
             "recording" | "transcription" | "speakers" | "people" => return Some(Self::Meetings),
             _ => {}
         }
@@ -121,7 +120,6 @@ impl SettingsSection {
             Self::Labs => assets::BRAIN_ICON_PATH,
             Self::Access => bruhs_ui::icons::SHIELD_CHECK,
             Self::Archived => assets::INBOX_ICON_PATH,
-            Self::Calendar => assets::CALENDAR_ICON_PATH,
             Self::Meetings => assets::MIC_ICON_PATH,
             Self::Keyboard => assets::KEYBOARD_ICON_PATH,
             Self::About => assets::HELP_CIRCLE_ICON_PATH,
@@ -149,7 +147,6 @@ impl SettingsSection {
             Self::Labs => "Labs",
             Self::Access => "Sharing & access",
             Self::Archived => "Archive",
-            Self::Calendar => "Calendar",
             Self::Meetings => "Meetings",
             Self::Keyboard => "Keyboard Shortcuts",
             Self::About => "About",
@@ -186,7 +183,6 @@ impl SettingsSection {
             Self::Labs => "desktop-settings-nav-labs",
             Self::Access => "desktop-settings-nav-access",
             Self::Archived => "desktop-settings-nav-archived",
-            Self::Calendar => "desktop-settings-nav-calendar",
             Self::Meetings => "desktop-settings-nav-meetings",
             Self::Keyboard => "desktop-settings-nav-keyboard",
             Self::About => "desktop-settings-nav-about",
@@ -1314,7 +1310,11 @@ impl Workspace {
                             "recording transcription speakers people whisper diarize".into()
                         }
                         // Not drawn on the page, but search still finds it.
-                        SettingsSection::Apps => bruhs_models::apps::APPS_DESCRIPTION.into(),
+                        SettingsSection::Apps => format!(
+                            "{} google calendar events sync",
+                            bruhs_models::apps::APPS_DESCRIPTION
+                        )
+                        .into(),
                         _ => section.description().into(),
                     },
                     selector: None,
@@ -2506,7 +2506,6 @@ impl Workspace {
                     .child(self.render_appearance(width, cx))
                     .into_any_element()
             }
-            SettingsSection::Calendar => self.render_settings_calendar_rows(cx),
             SettingsSection::Meetings => {
                 return container
                     .child(

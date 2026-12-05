@@ -26,10 +26,11 @@ use bruhs_models::apps::{
     account_trouble, app_account_line, app_logo_rgb, apps_wait_reason, bruh_access_more,
     bruh_access_names, connected_as, connector, disconnect_confirm, open_apps_from_own_address,
     plugin_groups, plugin_matches, AccountFix, AppAccount, AppConnector, AppMailbox, AppsBruh,
-    AppsListing, PluginRow, ACTIVE_GROUP, ADD_ACCOUNT, APPS_LOADING, APPS_SEARCH, ATTENTION_GROUP,
-    BRUH_ACCESS_SHOWN, CONNECT, CONNECTORS, DISCONNECT, GRANTS_LABEL, INACTIVE_GROUP, MAIL_GROUP,
-    MAIL_HINT, MAIL_PROVIDERS, NO_APPS_MATCH, NO_BRUHS_FOR_APPS, NO_BRUH_ACCESS, OPEN_VAULT,
-    REPLACE_TOKEN, TEST,
+    AppsListing, CalendarLink, PluginRow, ACTIVE_GROUP, ADD_ACCOUNT, APPS_LOADING, APPS_SEARCH,
+    ATTENTION_GROUP, BRUH_ACCESS_SHOWN, CALENDARS_HEADING, CALENDAR_HINT, CALENDAR_PLUGIN,
+    CALENDAR_REFRESH, CONNECT, CONNECTORS, DISCONNECT, GRANTS_LABEL, IMPORTED_EVENTS,
+    INACTIVE_GROUP, MAIL_GROUP, MAIL_HINT, MAIL_PROVIDERS, NO_APPS_MATCH, NO_BRUHS_FOR_APPS,
+    NO_BRUH_ACCESS, NO_CALENDARS_YET, OPEN_VAULT, REMOVE_IMPORTED, REPLACE_TOKEN, TEST,
 };
 use bruhs_models::crew::{
     apps_ready, apps_reason, grant_switch_on, set_listing_grant, AppGrant, ServiceNotice,
@@ -39,9 +40,12 @@ use bruhs_models::secrets::{review_text, SavedCredentialState};
 use bruhs_models::vault::{
     CredentialScope, VaultBusy, VaultNotice, KEEP, REFRESH, STATE_NEEDS_ATTENTION,
 };
-use bruhs_ui::{press::Interactivity, switch::switch};
+use bruhs_ui::{checkbox::Checkbox, press::Interactivity, switch::switch};
 use form::AppFormState;
 use std::collections::HashMap;
+
+/// Google Calendar's row, for its actions menu's focus.
+const CALENDAR_ROW: &str = "google-calendar";
 
 /// A row's logo, and the column the lines under it indent past.
 const LOGO_PX: f32 = 24.0;
@@ -260,6 +264,8 @@ pub(super) struct AppsSettings {
     task: Option<Task<()>>,
     /// A quiet listing read for the other section's change (BC M4).
     reread_task: Option<Task<()>>,
+    /// Google Calendar's connection, which the meetings hub owns.
+    calendar: Option<(Entity<MeetingsHub>, Subscription)>,
     /// Every request, as `METHOD path`; tests never reach a server.
     #[cfg(test)]
     apps_requests: Vec<String>,
@@ -309,10 +315,32 @@ impl AppsSettings {
             next_serial: 0,
             task: None,
             reread_task: None,
+            calendar: None,
             #[cfg(test)]
             apps_requests: Vec::new(),
             #[cfg(test)]
             last_grant: None,
+        }
+    }
+
+    /// Show Google Calendar's row from `hub`, redrawn as it changes.
+    pub(super) fn show_calendar(&mut self, hub: Entity<MeetingsHub>, cx: &mut Context<'_, Self>) {
+        let redraw = cx.observe(&hub, |_, _, cx| cx.notify());
+        self.calendar = Some((hub, redraw));
+    }
+
+    /// Google Calendar's group, by its connection and any error.
+    fn calendar_link(&self, cx: &App) -> CalendarLink {
+        let Some((hub, _)) = &self.calendar else {
+            return CalendarLink::Off;
+        };
+        let hub = hub.read(cx);
+        if hub.google_error.is_some() || hub.google_sync.last_error.is_some() {
+            CalendarLink::Trouble
+        } else if hub.google_sync.is_connected() {
+            CalendarLink::On
+        } else {
+            CalendarLink::Off
         }
     }
 
@@ -1133,6 +1161,152 @@ impl AppsSettings {
             .into_any_element()
     }
 
+    /// Google Calendar: Connect, or once connected whose it is, a menu
+    /// that refreshes or disconnects it, and which calendars sync. Events
+    /// it imported stay after a disconnect until Remove all.
+    fn render_calendar(&self, cx: &Context<'_, Self>) -> Option<AnyElement> {
+        let (hub_entity, _) = self.calendar.as_ref()?;
+        let hub = hub_entity.read(cx);
+        let busy = hub.google_busy;
+        let connected = hub.google_sync.is_connected();
+        let control = if connected {
+            let hub = hub_entity.clone();
+            self.actions_menu(
+                CALENDAR_ROW,
+                format!("Actions for {CALENDAR_PLUGIN}"),
+                &[("refresh", CALENDAR_REFRESH), ("disconnect", DISCONNECT)],
+                busy,
+                move |_, action, _, cx| match action {
+                    "refresh" => hub.update(cx, |hub, cx| hub.refresh_google_sync(cx)),
+                    "disconnect" => hub.update(cx, |hub, cx| hub.disconnect_google(cx)),
+                    _ => {}
+                },
+                cx,
+            )
+        } else {
+            let hub = hub_entity.clone();
+            on_press_view(
+                row_button(
+                    "desktop-apps-connect-google-calendar",
+                    "desktop-apps-connect-google-calendar".into(),
+                    if busy { "Connecting…" } else { CONNECT },
+                    WebButtonVariant::Outline,
+                    busy,
+                )
+                .aria_label(format!("{CONNECT}: {CALENDAR_PLUGIN}")),
+                cx,
+                move |_, _, cx| hub.update(cx, |hub, cx| hub.connect_google(cx)),
+            )
+            .into_any_element()
+        };
+        let error = hub
+            .google_error
+            .clone()
+            .or_else(|| hub.google_sync.last_error.clone())
+            .map(|error| {
+                line(
+                    "desktop-apps-calendar-error".into(),
+                    error,
+                    theme::lychee_300(),
+                    Role::Alert,
+                )
+            });
+        let calendars = connected.then(|| {
+            let mut list = div()
+                .id("desktop-apps-calendars")
+                .debug_selector(|| "desktop-apps-calendars".into())
+                .role(Role::Group)
+                .aria_label(CALENDARS_HEADING)
+                .mt_1()
+                .flex()
+                .flex_col()
+                .gap_1();
+            if hub.calendars.is_empty() {
+                list = list.child(note(NO_CALENDARS_YET));
+            }
+            for (ix, calendar) in hub.calendars.iter().enumerate() {
+                let id = calendar.id.clone();
+                let enabled = calendar.sync_enabled;
+                let hub = hub_entity.clone();
+                list = list.child(
+                    div()
+                        .min_h(px(ROW_PX))
+                        .flex()
+                        .items_center()
+                        .gap_2()
+                        .child(
+                            Checkbox::new(("desktop-apps-calendar-sync", ix))
+                                .checked(enabled)
+                                .on_click(move |_, _, cx| {
+                                    let id = id.clone();
+                                    hub.update(cx, |hub, cx| {
+                                        hub.set_calendar_sync(id, !enabled, cx);
+                                    });
+                                }),
+                        )
+                        .child(small(calendar.name.clone(), theme::rambutan_200()))
+                        .when(calendar.primary, |el| {
+                            el.child(small("Primary", theme::rambutan_400()))
+                        }),
+                );
+            }
+            list
+        });
+        let imported = (!connected && hub.has_google_events()).then(|| {
+            let hub = hub_entity.clone();
+            div()
+                .min_h(px(ROW_PX))
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap_2()
+                .child(small(IMPORTED_EVENTS, theme::rambutan_400()))
+                .child(on_press_view(
+                    row_button(
+                        "desktop-apps-calendar-clear",
+                        "desktop-apps-calendar-clear".into(),
+                        REMOVE_IMPORTED,
+                        WebButtonVariant::Ghost,
+                        false,
+                    ),
+                    cx,
+                    move |_, _, cx| hub.update(cx, |hub, cx| hub.clear_google_events(cx)),
+                ))
+        });
+        let detail = super::settings_ui::calendar_detail(&hub.google_sync, EpochMs::now());
+        Some(
+            div()
+                .id("desktop-apps-google-calendar")
+                .debug_selector(|| "desktop-apps-google-calendar".into())
+                .role(Role::Group)
+                .aria_label(CALENDAR_PLUGIN)
+                .tooltip(|window, cx| {
+                    bruhs_ui::tooltip::Tooltip::new(CALENDAR_HINT).build(window, cx)
+                })
+                .min_w_0()
+                .flex()
+                .flex_col()
+                .child(entry_row(
+                    mark(assets::CALENDAR_ICON_PATH, theme::rambutan_300()),
+                    CALENDAR_PLUGIN,
+                    detail,
+                    vec![control],
+                ))
+                .when(
+                    error.is_some() || calendars.is_some() || imported.is_some(),
+                    |el| {
+                        el.child(
+                            under()
+                                .children(error)
+                                .children(calendars)
+                                .children(imported),
+                        )
+                    },
+                )
+                .into_any_element(),
+        )
+    }
+
     /// A connected mailbox: its provider, its address, a menu that opens the
     /// Vault, and which bruhs may send from it.
     fn render_mailbox(&self, mailbox: &AppMailbox, cx: &Context<'_, Self>) -> AnyElement {
@@ -1520,7 +1694,7 @@ impl AppsSettings {
     fn render_groups(&self, cx: &Context<'_, Self>) -> [Vec<AnyElement>; 3] {
         let query = self.search.read(cx).value();
         let tested = |id: &str| self.tested.get(id).map(|(passed, _)| *passed);
-        plugin_groups(&self.listing, &query, tested).map(|rows| {
+        plugin_groups(&self.listing, self.calendar_link(cx), &query, tested).map(|rows| {
             rows.into_iter()
                 .filter_map(|row| self.render_row(row, cx))
                 .collect()
@@ -1535,6 +1709,7 @@ impl AppsSettings {
             }
             PluginRow::App(app) => self.render_app(connector(app)?, cx),
             PluginRow::Mail => self.render_mail(cx),
+            PluginRow::Calendar => self.render_calendar(cx)?,
             PluginRow::Mailbox(id) => {
                 let mailboxes = &self.listing.mailboxes;
                 self.render_mailbox(mailboxes.iter().find(|m| m.mailbox_id == id)?, cx)
@@ -1563,6 +1738,12 @@ impl Render for AppsSettings {
                     .mailboxes
                     .iter()
                     .map(|mailbox| mailbox.mailbox_id.clone()),
+            )
+            .chain(
+                self.calendar
+                    .as_ref()
+                    .filter(|(hub, _)| hub.read(cx).google_sync.is_connected())
+                    .map(|_| CALENDAR_ROW.to_owned()),
             )
             .collect();
         self.rows_focus.retain(|id, _| ids.contains(id));

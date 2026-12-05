@@ -479,16 +479,16 @@ async fn google_events_survive_a_restart_until_removed(cx: &mut gpui::TestAppCon
         workspace.open_settings(&OpenSettings, window, cx);
     });
     cx.run_until_parked();
-    click_debug_selector(cx, "desktop-settings-nav-calendar");
+    click_debug_selector(cx, "desktop-settings-nav-apps");
     cx.run_until_parked();
-    click_debug_selector(cx, "desktop-settings-google-clear");
+    click_debug_selector(cx, "desktop-apps-calendar-clear");
     cx.run_until_parked();
     cx.condition(&workspace, |workspace, _| workspace.save_status.is_saved())
         .await;
     workspace.update_in(cx, |workspace, _window, cx| {
         assert!(workspace.meetings_hub.read(cx).google_events.is_empty());
     });
-    assert_no_rendered_bounds(cx, "desktop-settings-google-clear");
+    assert_no_rendered_bounds(cx, "desktop-apps-calendar-clear");
     let saved = load_desktop_state_from_path(&path).unwrap().unwrap();
     assert!(saved.google_events.is_empty(), "Remove all is saved");
     let restarted = restart_from(&workspace, cx, &path);

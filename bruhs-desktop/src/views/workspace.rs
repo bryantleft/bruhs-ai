@@ -866,7 +866,6 @@ enum SettingsSection {
     Vault,
     Apps,
     Backup,
-    Calendar,
     Meetings,
     Keyboard,
     About,
@@ -2820,8 +2819,11 @@ impl Workspace {
             license_trigger: cx.focus_handle(),
             license_forward: false,
             vault_settings,
-            apps_settings: cx
-                .new(|cx| apps_settings::AppsSettings::new(meetings_client(), window, cx)),
+            apps_settings: cx.new(|cx| {
+                let mut apps = apps_settings::AppsSettings::new(meetings_client(), window, cx);
+                apps.show_calendar(meetings_hub.clone(), cx);
+                apps
+            }),
             backup_settings: cx
                 .new(|cx| backup_settings::BackupSettings::new(meetings_client(), window, cx)),
             updates: {

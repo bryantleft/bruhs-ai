@@ -55,6 +55,16 @@ pub const NO_APPS_MATCH: &str = "No plugins match.";
 /// A mailbox row's menu: its account connects in Settings, Vault.
 pub const OPEN_VAULT: &str = "Open Vault";
 pub const MAIL_PROVIDERS: &str = "Gmail and Outlook";
+/// Google Calendar's row: it imports events, so meetings can record on
+/// their own.
+pub const CALENDAR_PLUGIN: &str = "Google Calendar";
+pub const CALENDAR_HINT: &str =
+    "Imports your events, so meetings can record when they start (Settings, Meetings).";
+pub const CALENDAR_REFRESH: &str = "Refresh";
+pub const CALENDARS_HEADING: &str = "Calendars";
+pub const NO_CALENDARS_YET: &str = "No calendars yet. Wait for the next sync.";
+pub const IMPORTED_EVENTS: &str = "Events imported before it was disconnected";
+pub const REMOVE_IMPORTED: &str = "Remove all";
 pub const APPS_LOADING: &str = "Loading plugins.";
 /// Under a connect form's Name.
 pub const APP_NAME_HINT: &str = "Leave it empty to name it after the plugin and account.";
@@ -174,6 +184,19 @@ pub enum PluginRow {
     Mail,
     /// A connected mailbox, by id.
     Mailbox(String),
+    /// Google Calendar, in whichever group its [`CalendarLink`] puts it.
+    Calendar,
+}
+
+/// Where Google Calendar stands, for its row's group.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CalendarLink {
+    /// Not connected: Available.
+    Off,
+    /// Connected: Connected.
+    On,
+    /// Connected, or trying to, with an error: Needs attention.
+    Trouble,
 }
 
 /// The page's groups, in order, as [`plugin_groups`] fills them.
@@ -194,11 +217,20 @@ pub fn plugin_matches(query: &str, names: &[&str]) -> bool {
 #[must_use]
 pub fn plugin_groups(
     listing: &AppsListing,
+    calendar: CalendarLink,
     query: &str,
     tested: impl Fn(&str) -> Option<bool>,
 ) -> [Vec<PluginRow>; 3] {
     let mut groups: [Vec<(&str, PluginRow)>; 3] = Default::default();
     let [attention, active, inactive] = &mut groups;
+    if plugin_matches(query, &[CALENDAR_PLUGIN, "events"]) {
+        let group = match calendar {
+            CalendarLink::Off => &mut *inactive,
+            CalendarLink::On => &mut *active,
+            CalendarLink::Trouble => &mut *attention,
+        };
+        group.push((CALENDAR_PLUGIN, PluginRow::Calendar));
+    }
     if plugin_matches(query, &[MAIL_GROUP, MAIL_PROVIDERS]) {
         if listing.mailboxes.is_empty() {
             inactive.push((MAIL_GROUP, PluginRow::Mail));
@@ -1032,7 +1064,8 @@ mod tests {
             accounts: vec![account("v1", "slack"), account("v2", "github")],
             ..AppsListing::default()
         };
-        let [attention, active, inactive] = plugin_groups(&listing, "", |id| Some(id != "v1"));
+        let [attention, active, inactive] =
+            plugin_groups(&listing, CalendarLink::Off, "", |id| Some(id != "v1"));
         assert_eq!(
             attention,
             [PluginRow::Account {
@@ -1047,17 +1080,23 @@ mod tests {
                 id: "v2".into()
             }]
         );
-        assert_eq!(inactive.len(), CONNECTORS.len() - 2 + 1);
+        assert_eq!(inactive.len(), CONNECTORS.len() - 2 + 2);
         assert_eq!(inactive.first(), Some(&PluginRow::App("airtable")));
         assert!(inactive.contains(&PluginRow::Mail));
+        assert!(inactive.contains(&PluginRow::Calendar));
 
         listing.mailboxes.push(AppMailbox {
             mailbox_id: "m1".into(),
             provider: ServiceProvider::Gmail,
             account: "sample@example.com".into(),
         });
-        let [_, active, inactive] = plugin_groups(&listing, " mail ", |_| None);
+        let [_, active, inactive] = plugin_groups(&listing, CalendarLink::On, " mail ", |_| None);
         assert_eq!(active, [PluginRow::Mailbox("m1".into())]);
         assert!(inactive.is_empty());
+
+        let groups = |link| plugin_groups(&listing, link, "calendar", |_| None);
+        assert_eq!(groups(CalendarLink::On)[1], [PluginRow::Calendar]);
+        assert_eq!(groups(CalendarLink::Trouble)[0], [PluginRow::Calendar]);
+        assert_eq!(groups(CalendarLink::Off)[2], [PluginRow::Calendar]);
     }
 }
