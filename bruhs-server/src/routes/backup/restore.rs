@@ -55,7 +55,6 @@ use bruhs_models::backup::{
     SERVICE_TOO_OLD, SOURCE_MISSING, UPLOAD_TYPE, WEB_PART_TYPE,
 };
 use tokio::io::AsyncReadExt as _;
-use tokio_util::io::ReaderStream;
 use zeroize::Zeroizing;
 
 use super::{
@@ -448,8 +447,7 @@ pub async fn web_part(
         Ok((file, metadata.len()))
     })
     .await?;
-    let chunks =
-        ReaderStream::with_capacity(tokio::fs::File::from_std(file).take(bytes), READ_BYTES);
+    let chunks = bruhs_stream::read_chunks(tokio::fs::File::from_std(file).take(bytes), READ_BYTES);
     Response::builder()
         .status(StatusCode::OK)
         .header(header::CONTENT_TYPE, "application/octet-stream")

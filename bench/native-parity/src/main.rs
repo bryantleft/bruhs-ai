@@ -13,6 +13,7 @@ mod byte_search;
 mod byte_search_candidate;
 mod common;
 mod random;
+mod reader_stream;
 mod temp;
 mod uuid;
 
@@ -26,6 +27,7 @@ const SUITES: &[Suite] = &[
     ("tempfile temp", temp::run),
     ("base64", base64::run),
     ("memchr byte_search", byte_search::run),
+    ("tokio-util reader_stream", reader_stream::run),
 ];
 
 /// Timing tables, printed after the parity table (or alone with `bench`).

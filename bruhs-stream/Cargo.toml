@@ -13,10 +13,17 @@ workspace = true
 
 # Runtime-agnostic and I/O-free (std only, no tokio), so any crate can use it.
 # bench/async-parity checks it against async-stream, the crate it replaced.
+# The `tokio-io` feature adds `read_chunks` (a tokio reader as a stream of
+# Bytes, replacing tokio-util's ReaderStream; bench/native-parity checks it).
+
+[features]
+tokio-io = ["dep:bytes", "dep:tokio"]
 
 [dependencies]
 futures-core = { workspace = true }
+bytes = { version = "1", optional = true }
+tokio = { workspace = true, optional = true, features = ["io-util"] }
 
 [dev-dependencies]
 futures-util = { workspace = true }
-tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }
+tokio = { workspace = true, features = ["io-util", "macros", "rt", "sync", "time"] }

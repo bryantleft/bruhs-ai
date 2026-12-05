@@ -184,5 +184,10 @@ impl<T> Slot<T> {
     }
 }
 
+#[cfg(feature = "tokio-io")]
+mod read_chunks;
+#[cfg(feature = "tokio-io")]
+pub use read_chunks::read_chunks;
+
 #[cfg(test)]
 mod tests;

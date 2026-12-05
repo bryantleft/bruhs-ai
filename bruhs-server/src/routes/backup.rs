@@ -48,7 +48,6 @@ use bruhs_models::backup::{
 };
 use futures_util::StreamExt as _;
 use tokio::io::AsyncReadExt as _;
-use tokio_util::io::ReaderStream;
 use zeroize::Zeroizing;
 
 use crate::config::{Config, ServerState};
@@ -438,7 +437,7 @@ pub async fn download(
             sent: 0,
         };
         let mut chunks =
-            ReaderStream::with_capacity(tokio::fs::File::from_std(file).take(bytes), READ_BYTES);
+            bruhs_stream::read_chunks(tokio::fs::File::from_std(file).take(bytes), READ_BYTES);
         while let Some(chunk) = chunks.next().await {
             match chunk {
                 Ok(chunk) => {
