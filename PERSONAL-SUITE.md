@@ -1,6 +1,6 @@
 # Personal suite
 
-Product decisions recorded November 19, 2026. The milestones below are open. Verify each milestone on web and desktop, including accessibility, persistence, and privacy.
+Product decisions recorded November 19, 2026. The milestones below are open. Verify each milestone on the desktop, including accessibility, persistence, and privacy.
 
 ## Ideas for recalling work
 
@@ -33,11 +33,11 @@ The proposed starting point is an opportunity page. Returning to a role before a
 
 ## Build milestones
 
-Suggested slices can proceed independently except where a dependency is stated. The existing [web Life page](bruhs-web/src/components/life_page.rs) and [native Life view](bruhs-desktop/src/views/workspace/life_ui.rs) provide the manual ledger and health journal foundation.
+Suggested slices can proceed independently except where a dependency is stated. The existing [Life view](bruhs-desktop/src/views/workspace/life_ui.rs) provides the manual ledger and health journal foundation.
 
 | Workstream | First user-visible slice | Acceptance example |
 | --- | --- | --- |
-| [Finance overview](https://linear.app/bnle/issue/BNLE-71/finance-overview) | Give Finance a direct entry, period selector, spending total, category breakdown, and transaction detail. Keep manual entry and CSV import accessible. Use Origin’s published spending designs as the visual reference. | With dated sample purchases in two periods, switch months, identify the largest category, and open its exact purchases in one click. Compare populated web and native renders at the same viewport; also inspect empty and narrow layouts. [Origin spending designs](https://useorigin.com/products/spending) |
+| [Finance overview](https://linear.app/bnle/issue/BNLE-71/finance-overview) | Give Finance a direct entry, period selector, spending total, category breakdown, and transaction detail. Keep manual entry and CSV import accessible. Use Origin’s published spending designs as the visual reference. | With dated sample purchases in two periods, switch months, identify the largest category, and open its exact purchases in one click. Inspect populated, empty and narrow layouts. [Origin spending designs](https://useorigin.com/products/spending) |
 | [Life Admin](https://linear.app/bnle/issue/BNLE-72/life-admin) | Start with tax season and document renewals. Group supporting files, missing items, deadlines, and completion evidence around an obligation. Surface the next action in Today. | Create a tax-year checklist, attach a received form, see what is missing, and save a filing confirmation. Separately, renew a registration and verify that Today shows the new due date after reopening. |
 | [Health](https://linear.app/bnle/issue/BNLE-73/health) | Give Health a direct entry and a dated history. Extend the existing journal first with appointments and linked health records, then deliver the other health domains listed above. | From a scheduled visit, open the appointment, attach a visit summary, and find it later by date. Existing journal entries survive the change. Agent access remains opt-in independently of connecting Ditz or enabling Weekly Review. |
 | [Today and Weekly Review](https://linear.app/bnle/issue/BNLE-74/today-and-weekly-review) | Make Finance, Health, Life Admin, and quick capture reachable from the personal home screen. Add a weekly review of goals, planned work, completed work, and outstanding commitments. | From a week containing a missed goal, inspect the underlying task and calendar block, record a private reflection, and choose a next-week action. Review works with Finance and Health access turned off. |
@@ -72,4 +72,4 @@ Recommended design, pending implementation. Obsidian lets people enable built-in
 - **Turning a pillar off** retains its records and stops its commands, search results, Today cards, reminders, background jobs, and agent reads and writes. Before applying a change that interrupts an active reminder or workflow, identify what will pause. A saved link offers to enable the pillar without exposing record details. Re-enabling restores the records and preferences. Missed jobs and external writes require review before replay.
 - **Permissions and connections** keep their own controls. Enabling Health grants no agent access. Enabling Finance grants no access to exact amounts. Enabling travel features never connects Ditz automatically. Disconnect and delete remain explicit actions.
 - **First build slice:** use Finance as the first end-to-end toggle and give its Today card a separate pin control. Define effective availability once in the shared model and enforce it at execution and read boundaries as well as navigation. Existing workspaces retain current availability on upgrade. Newly introduced optional pillars can be discovered in Settings and enabled when wanted.
-- **Acceptance:** unpin Finance and find a purchase through search. Disable Finance and verify that search, deep links, scheduled actions, and agent requests respect the switch. Restart, re-enable, and recover the same records, pin choice, and privacy settings. Repeat on web and native desktop, including keyboard and screen-reader operation.
+- **Acceptance:** unpin Finance and find a purchase through search. Disable Finance and verify that search, deep links, scheduled actions, and agent requests respect the switch. Restart, re-enable, and recover the same records, pin choice, and privacy settings. Include keyboard and screen-reader operation.
