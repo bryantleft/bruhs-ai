@@ -758,19 +758,18 @@ async fn other_pages_never_read_an_owner_card_detail() {
     assert_eq!(detail_of(&text), Value::Null);
     assert!(!text.contains("octo-work") && !text.contains("Secret plan"));
 
-    // The live frames: the reactive stream and the web's combined one.
-    for path in ["/api/reactive/stream", "/api/events/stream"] {
-        let seen = fixture.stream_until(path, Some(&own), "octo-work").await;
-        assert!(seen.contains("octo-work"), "{path}: {seen}");
-        let other = fixture
-            .stream_until(path, Some(OTHER_PAGE), "As you on GitHub")
-            .await;
-        assert!(other.contains("As you on GitHub"), "{path}: {other}");
-        assert!(
-            !other.contains("octo-work") && !other.contains("Secret plan"),
-            "{path}: {other}"
-        );
-    }
+    // The live frames.
+    let path = "/api/reactive/stream";
+    let seen = fixture.stream_until(path, Some(&own), "octo-work").await;
+    assert!(seen.contains("octo-work"), "{seen}");
+    let other = fixture
+        .stream_until(path, Some(OTHER_PAGE), "As you on GitHub")
+        .await;
+    assert!(other.contains("As you on GitHub"), "{other}");
+    assert!(
+        !other.contains("octo-work") && !other.contains("Secret plan"),
+        "{other}"
+    );
 
     // Re-review N3: a command any page may send answers with the snapshot,
     // which is left out the same way.

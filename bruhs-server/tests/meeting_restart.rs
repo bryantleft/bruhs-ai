@@ -170,7 +170,7 @@ async fn acknowledged_merge_survives_process_kill_and_replay_without_resurrectin
         .send().await.unwrap();
     assert_eq!(resurrect.status(), StatusCode::CONFLICT);
     let renamed = client
-        .patch(format!("{}/api/people/target", reopened.url))
+        .patch(format!("{}/api/people/target/rename", reopened.url))
         .json(&json!({"display_name":"  Renamed target  "}))
         .send()
         .await
