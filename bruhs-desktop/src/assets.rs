@@ -4,7 +4,7 @@ use gpui::{AssetSource, SharedString};
 use std::borrow::Cow;
 
 pub const BRAND_LOGO_PATH: &str = "bruhs.svg";
-pub const BRAND_LOGO_BYTES: &[u8] = include_bytes!("../../bruhs-web/bruhs.svg");
+pub const BRAND_LOGO_BYTES: &[u8] = include_bytes!("../assets/bruhs.svg");
 pub const PROVIDER_LOGO_SIZE_PX: f32 = 12.0;
 pub const PROVIDER_LOGO_OPACITY: f32 = 0.6;
 
@@ -131,31 +131,31 @@ impl AssetSource for DesktopAssets {
         match path {
             BRAND_LOGO_PATH => Ok(Some(Cow::Borrowed(BRAND_LOGO_BYTES))),
             "logos/claude.svg" => Ok(Some(Cow::Borrowed(
-                &include_bytes!("../../bruhs-web/logos/claude.svg")[..],
+                &include_bytes!("../assets/logos/claude.svg")[..],
             ))),
             "logos/openai.svg" => Ok(Some(Cow::Borrowed(
-                &include_bytes!("../../bruhs-web/logos/openai.svg")[..],
+                &include_bytes!("../assets/logos/openai.svg")[..],
             ))),
             "logos/cursor.svg" => Ok(Some(Cow::Borrowed(include_bytes!(
-                "../../bruhs-web/logos/cursor.svg"
+                "../assets/logos/cursor.svg"
             )))),
             "logos/antigravity-color.svg" => Ok(Some(Cow::Borrowed(include_bytes!(
-                "../../bruhs-web/logos/antigravity-color.svg"
+                "../assets/logos/antigravity-color.svg"
             )))),
             "logos/antigravity.svg" => Ok(Some(Cow::Borrowed(include_bytes!(
-                "../../bruhs-web/logos/antigravity.svg"
+                "../assets/logos/antigravity.svg"
             )))),
             "logos/google.svg" => Ok(Some(Cow::Borrowed(include_bytes!(
-                "../../bruhs-web/logos/google.svg"
+                "../assets/logos/google.svg"
             )))),
             "logos/grok.svg" => Ok(Some(Cow::Borrowed(include_bytes!(
-                "../../bruhs-web/logos/grok.svg"
+                "../assets/logos/grok.svg"
             )))),
             "logos/opencode.svg" => Ok(Some(Cow::Borrowed(include_bytes!(
-                "../../bruhs-web/logos/opencode.svg"
+                "../assets/logos/opencode.svg"
             )))),
             "logos/vercel.svg" => Ok(Some(Cow::Borrowed(
-                &include_bytes!("../../bruhs-web/logos/vercel.svg")[..],
+                &include_bytes!("../assets/logos/vercel.svg")[..],
             ))),
             "icons/kiro.svg" => Ok(Some(Cow::Borrowed(include_bytes!(
                 "../assets/icons/kiro.svg"

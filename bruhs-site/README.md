@@ -22,7 +22,7 @@ it has the grid the site would draw there. The app uses it too: sidebar, web
 favicon and Mac icon.
 
 ```
-node brand/logo.mjs             # site logo/favicon, bruhs-web bruhs.svg/favicon.svg, Mac AppIcon{,-small}.svg
+node brand/logo.mjs             # site logo/favicon, desktop bruhs.svg, Mac AppIcon{,-small}.svg
 brand/render.sh                 # public/og.png, apple-touch-icon.png and the Mac disk image background, via Chrome
 packaging/macos/make-icon.sh    # (repo root) AppIcon.icns, plus the server's tasks icon and the mobile icon
 ```

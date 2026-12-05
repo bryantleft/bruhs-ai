@@ -85,13 +85,12 @@ function svg(r, tile) {
 }
 
 const site = new URL("../public/", import.meta.url);
-const app = new URL("../../bruhs-web/", import.meta.url);
+const app = new URL("../../bruhs-desktop/assets/", import.meta.url);
 const mac = new URL("../../packaging/macos/", import.meta.url);
 const files = [
   [new URL("logo.svg", site), svg(SMALL, false)],
   [new URL("favicon.svg", site), svg(SMALL, false)],
   [new URL("bruhs.svg", app), svg(SMALL, false)],
-  [new URL("favicon.svg", app), svg(SMALL, false)],
   [new URL("AppIcon-small.svg", mac), svg(SMALL, true)],
   [new URL("AppIcon.svg", mac), svg(LARGE, true)],
 ];

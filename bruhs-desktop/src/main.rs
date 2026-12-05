@@ -522,20 +522,6 @@ fn open_app_links(
 
 #[cfg(test)]
 mod tests {
-    use super::DESKTOP_WINDOW_TITLE;
-
-    /// The web's `<title>`; VoiceOver reads it as the window name.
-    #[test]
-    fn window_title_should_match_web_document_title() {
-        let index = include_str!("../../bruhs-web/index.html");
-        let web_title = index
-            .split_once("<title>")
-            .and_then(|(_, rest)| rest.split_once("</title>"))
-            .map(|(title, _)| title.trim())
-            .expect("bruhs-web/index.html should have a <title>");
-        assert_eq!(DESKTOP_WINDOW_TITLE, web_title);
-    }
-
     #[cfg(debug_assertions)]
     use super::smoke::{
         desktop_window_smoke_value_enabled, DESKTOP_WINDOW_SMOKE_DONE, DESKTOP_WINDOW_SMOKE_ENV,
