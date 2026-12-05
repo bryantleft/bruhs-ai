@@ -114,6 +114,14 @@ fn start_oauth_response() {
 }
 
 #[test]
+fn start_oauth_request_takes_an_optional_login_hint() {
+    let hinted = round_trips::<StartOAuthRequest>(json!({"login_hint":"me@example.com"}));
+    assert_eq!(hinted.login_hint.as_deref(), Some("me@example.com"));
+    let plain = round_trips::<StartOAuthRequest>(json!({}));
+    assert_eq!(plain, StartOAuthRequest::default());
+}
+
+#[test]
 fn capture_status_reads_and_writes_the_flat_server_shape() {
     // Server `WebCaptureStatus` when the daemon is down.
     let down = round_trips::<CaptureStatus>(json!({

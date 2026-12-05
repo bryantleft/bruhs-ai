@@ -42,11 +42,19 @@ impl OAuthError {
     }
 }
 
-/// Build the authorization URL the user opens in their browser.
-pub fn build_auth_url(cfg: &OAuthConfig, state: &str, verifier: &str) -> String {
+/// Build the authorization URL the user opens in their browser. Google
+/// always shows its account chooser (so a second account can be added) and
+/// the consent screen (so a refresh token is granted). `login_hint`
+/// preselects an address in the chooser.
+pub fn build_auth_url(
+    cfg: &OAuthConfig,
+    state: &str,
+    verifier: &str,
+    login_hint: Option<&str>,
+) -> String {
     let challenge = challenge_for_verifier(verifier);
     let scope = SCOPES.join(" ");
-    let pairs = [
+    let mut pairs = vec![
         ("client_id", cfg.client_id.as_str()),
         ("redirect_uri", cfg.redirect_uri.as_str()),
         ("response_type", "code"),
@@ -55,8 +63,11 @@ pub fn build_auth_url(cfg: &OAuthConfig, state: &str, verifier: &str) -> String 
         ("code_challenge", challenge.as_str()),
         ("code_challenge_method", "S256"),
         ("access_type", "offline"),
-        ("prompt", "consent"),
+        ("prompt", "consent select_account"),
     ];
+    if let Some(hint) = login_hint.map(str::trim).filter(|hint| !hint.is_empty()) {
+        pairs.push(("login_hint", hint));
+    }
     let query = url::form_urlencoded::Serializer::new(String::new())
         .extend_pairs(pairs.iter().copied())
         .finish();
@@ -155,15 +166,16 @@ pub async fn refresh_access_token(
     })
 }
 
-#[derive(Debug, Deserialize)]
-struct UserInfo {
-    email: Option<String>,
+/// Who signed in: Google's stable `sub` and the account's address.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+pub struct UserInfo {
+    #[serde(default)]
+    pub sub: Option<String>,
+    #[serde(default)]
+    pub email: Option<String>,
 }
 
-pub async fn fetch_userinfo_email(
-    cfg: &OAuthConfig,
-    access_token: &str,
-) -> Result<Option<String>, OAuthError> {
+pub async fn fetch_userinfo(cfg: &OAuthConfig, access_token: &str) -> Result<UserInfo, OAuthError> {
     let resp = client()?
         .get(&cfg.userinfo_endpoint)
         .bearer_auth(access_token)
@@ -177,26 +189,7 @@ pub async fn fetch_userinfo_email(
             body,
         });
     }
-    let parsed: UserInfo = serde_json::from_str(&body).map_err(OAuthError::json("userinfo"))?;
-    Ok(parsed.email)
-}
-
-/// Best-effort revoke. We don't bubble errors — callers will clear local
-/// state regardless.
-pub async fn revoke_refresh_token(cfg: &OAuthConfig, refresh_token: &str) {
-    let result = match client() {
-        Ok(client) => client
-            .post(&cfg.revoke_endpoint)
-            .form(&[("token", refresh_token)])
-            .send()
-            .await
-            .map(drop)
-            .map_err(OAuthError::from),
-        Err(e) => Err(e),
-    };
-    if let Err(e) = result {
-        tracing::warn!("google token revoke failed (continuing): {e}");
-    }
+    serde_json::from_str(&body).map_err(OAuthError::json("userinfo"))
 }
 
 #[cfg(test)]
@@ -208,7 +201,7 @@ mod tests {
     #[test]
     fn build_auth_url_includes_required_params() {
         let cfg = OAuthConfig::for_test("http://example");
-        let url = build_auth_url(&cfg, "state-xyz", "verifier-abc");
+        let url = build_auth_url(&cfg, "state-xyz", "verifier-abc", None);
         assert!(url.starts_with("http://example/auth?"));
         assert!(url.contains("client_id=test-client-id"));
         assert!(url.contains("redirect_uri="));
@@ -218,6 +211,14 @@ mod tests {
         assert!(url.contains("code_challenge_method=S256"));
         assert!(url.contains("access_type=offline"));
         assert!(url.contains("scope=https"));
+        assert!(url.contains("prompt=consent+select_account"));
+        assert!(!url.contains("login_hint"));
+        let hinted = build_auth_url(&cfg, "s", "v", Some("me+cal@example.com"));
+        assert!(
+            hinted.contains("login_hint=me%2Bcal%40example.com"),
+            "{hinted}"
+        );
+        assert!(!build_auth_url(&cfg, "s", "v", Some("  ")).contains("login_hint"));
     }
 
     #[tokio::test]
@@ -298,7 +299,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn fetch_userinfo_returns_email() {
+    async fn fetch_userinfo_returns_subject_and_email() {
         let server = MockServer::start().await;
         Mock::given(method("GET"))
             .and(path("/userinfo"))
@@ -309,7 +310,8 @@ mod tests {
             .mount(&server)
             .await;
         let cfg = OAuthConfig::for_test(&server.uri());
-        let email = fetch_userinfo_email(&cfg, "at").await.unwrap();
-        assert_eq!(email, Some("you@example.com".to_string()));
+        let info = fetch_userinfo(&cfg, "at").await.unwrap();
+        assert_eq!(info.email.as_deref(), Some("you@example.com"));
+        assert_eq!(info.sub.as_deref(), Some("abc"));
     }
 }

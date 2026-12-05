@@ -3,6 +3,18 @@ use serde::{Deserialize, Serialize};
 use crate::models::calendar::Calendar;
 use crate::models::calendar_event::CalendarEvent;
 
+/// The id of the Google Calendar account that keeps the names a single
+/// account has always used (keychain `google-calendar`, state files at the
+/// root of `calendar/google`). Every further account is named by 16 hex
+/// characters of a hash of its stable subject. A record or frame without an
+/// account belongs to this one: that is all an older build wrote.
+pub const LEGACY_GOOGLE_ACCOUNT: &str = "default";
+
+/// The account `account` names, [`LEGACY_GOOGLE_ACCOUNT`] when it names none.
+pub fn google_account(account: Option<&str>) -> &str {
+    account.unwrap_or(LEGACY_GOOGLE_ACCOUNT)
+}
+
 /// Whether bruhs holds Google tokens, and for which account. Only a
 /// connection has an account, so "disconnected as you@example.com" cannot
 /// be represented.
@@ -23,14 +35,18 @@ pub enum GoogleConnection {
 /// times from the event stream before they fetch the connection.
 ///
 /// On the wire this is the flat object it has always been:
-/// `{connected, email, last_synced_at, last_error, calendars}`. Reading a
-/// disconnected object that still names an email drops the email.
+/// `{connected, email, last_synced_at, last_error, calendars}`, plus
+/// `account` when it names one. Reading a disconnected object that still
+/// names an email drops the email.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(
     from = "GoogleCalendarSyncStateWire",
     into = "GoogleCalendarSyncStateWire"
 )]
 pub struct GoogleCalendarSyncState {
+    /// Which Google Calendar account this is; `None` reads as
+    /// [`LEGACY_GOOGLE_ACCOUNT`].
+    pub account: Option<String>,
     pub connection: GoogleConnection,
     pub last_synced_at: Option<i64>,
     pub last_error: Option<String>,
@@ -44,6 +60,18 @@ impl GoogleCalendarSyncState {
             connection: GoogleConnection::Connected { email },
             ..Self::default()
         }
+    }
+
+    /// This state with its account set.
+    #[must_use]
+    pub fn with_account(mut self, account: impl Into<String>) -> Self {
+        self.account = Some(account.into());
+        self
+    }
+
+    /// The account this state belongs to.
+    pub fn account_id(&self) -> &str {
+        google_account(self.account.as_deref())
     }
 
     pub fn is_connected(&self) -> bool {
@@ -67,7 +95,20 @@ impl GoogleCalendarSyncState {
     /// local edits after it as local intent. A failure keeps the previous
     /// sync time and records the error, so the settings never show a failed
     /// attempt as a fresh sync.
+    ///
+    /// A status frame that names another account is still a status frame
+    /// but leaves this state alone; one that names no account (an older
+    /// server's) applies to every account.
     pub fn apply_status(&mut self, event: &CalendarSyncEvent) -> bool {
+        if !event.is_status() {
+            return false;
+        }
+        if event
+            .account()
+            .is_some_and(|account| account != self.account_id())
+        {
+            return true;
+        }
         match event {
             CalendarSyncEvent::StreamOpened => {}
             CalendarSyncEvent::SyncStarted { .. } => self.last_error = None,
@@ -78,7 +119,7 @@ impl GoogleCalendarSyncState {
             CalendarSyncEvent::SyncFailed { message, .. } => {
                 self.last_error = Some(message.clone());
             }
-            CalendarSyncEvent::Disconnected => *self = Self::default(),
+            CalendarSyncEvent::Disconnected { .. } => *self = Self::default(),
             CalendarSyncEvent::EventUpserted { .. }
             | CalendarSyncEvent::EventDeleted { .. }
             | CalendarSyncEvent::CalendarsRefreshed { .. } => return false,
@@ -89,6 +130,8 @@ impl GoogleCalendarSyncState {
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 struct GoogleCalendarSyncStateWire {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    account: Option<String>,
     #[serde(default)]
     connected: bool,
     #[serde(default)]
@@ -104,6 +147,7 @@ struct GoogleCalendarSyncStateWire {
 impl From<GoogleCalendarSyncStateWire> for GoogleCalendarSyncState {
     fn from(wire: GoogleCalendarSyncStateWire) -> Self {
         Self {
+            account: wire.account,
             connection: if wire.connected {
                 GoogleConnection::Connected { email: wire.email }
             } else {
@@ -123,6 +167,7 @@ impl From<GoogleCalendarSyncState> for GoogleCalendarSyncStateWire {
             GoogleConnection::Disconnected => (false, None),
         };
         Self {
+            account: state.account,
             connected,
             email,
             last_synced_at: state.last_synced_at,
@@ -136,32 +181,77 @@ impl From<GoogleCalendarSyncState> for GoogleCalendarSyncStateWire {
 /// clients over `GET /api/calendar/events/stream`. All variants are
 /// idempotent — replaying the stream from the beginning produces the
 /// same local state.
+///
+/// Status and calendar-list frames name the Google Calendar account they
+/// belong to; a frame without one (an older server's) is about every
+/// account. A delete names the calendar its event was in, so the same
+/// invitation seen through two accounts is removed only from one.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum CalendarSyncEvent {
     StreamOpened,
     SyncStarted {
         at_ms: f64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        account: Option<String>,
     },
     EventUpserted {
         event: Box<CalendarEvent>,
     },
     EventDeleted {
         google_event_id: String,
+        /// The local id of the calendar the event was deleted from.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        calendar_id: Option<String>,
     },
     CalendarsRefreshed {
         calendars: Vec<Calendar>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        account: Option<String>,
     },
     SyncCompleted {
         at_ms: f64,
         upserted: usize,
         deleted: usize,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        account: Option<String>,
     },
     SyncFailed {
         at_ms: f64,
         message: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        account: Option<String>,
     },
-    Disconnected,
+    Disconnected {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        account: Option<String>,
+    },
+}
+
+impl CalendarSyncEvent {
+    /// The account a status or calendar-list frame names.
+    pub fn account(&self) -> Option<&str> {
+        match self {
+            Self::SyncStarted { account, .. }
+            | Self::CalendarsRefreshed { account, .. }
+            | Self::SyncCompleted { account, .. }
+            | Self::SyncFailed { account, .. }
+            | Self::Disconnected { account } => account.as_deref(),
+            Self::StreamOpened | Self::EventUpserted { .. } | Self::EventDeleted { .. } => None,
+        }
+    }
+
+    /// Whether this frame only reports sync status (no events, no list).
+    pub fn is_status(&self) -> bool {
+        matches!(
+            self,
+            Self::StreamOpened
+                | Self::SyncStarted { .. }
+                | Self::SyncCompleted { .. }
+                | Self::SyncFailed { .. }
+                | Self::Disconnected { .. }
+        )
+    }
 }
 
 #[cfg(test)]
@@ -240,6 +330,7 @@ mod tests {
     #[test]
     fn sync_state_roundtrip() {
         let s = GoogleCalendarSyncState {
+            account: Some("0123456789abcdef".into()),
             connection: GoogleConnection::Connected {
                 email: Some("you@example.com".into()),
             },
@@ -254,6 +345,7 @@ mod tests {
                 sync_enabled: true,
                 primary: true,
                 last_synced_at: Some(1_700_000_000_000),
+                account: Some("0123456789abcdef".into()),
             }],
         };
         let json = serde_json::to_string(&s).unwrap();
@@ -263,18 +355,22 @@ mod tests {
 
     #[test]
     fn sync_event_variants_serialize_with_kind_tag() {
-        let e = CalendarSyncEvent::SyncStarted { at_ms: 1.0 };
+        let e = CalendarSyncEvent::SyncStarted {
+            at_ms: 1.0,
+            account: None,
+        };
         let json = serde_json::to_string(&e).unwrap();
         assert!(json.contains("\"kind\":\"sync_started\""));
 
         let e = CalendarSyncEvent::EventDeleted {
             google_event_id: "abc".into(),
+            calendar_id: None,
         };
         let json = serde_json::to_string(&e).unwrap();
         assert!(json.contains("\"kind\":\"event_deleted\""));
         assert!(json.contains("\"google_event_id\":\"abc\""));
 
-        let e = CalendarSyncEvent::Disconnected;
+        let e = CalendarSyncEvent::Disconnected { account: None };
         let json = serde_json::to_string(&e).unwrap();
         assert_eq!(json, "{\"kind\":\"disconnected\"}");
     }
@@ -282,16 +378,21 @@ mod tests {
     #[test]
     fn a_failed_sync_keeps_the_last_completed_sync_time() {
         let mut state = GoogleCalendarSyncState::connected(None);
-        assert!(state.apply_status(&CalendarSyncEvent::SyncStarted { at_ms: 90.0 }));
+        assert!(state.apply_status(&CalendarSyncEvent::SyncStarted {
+            at_ms: 90.0,
+            account: None,
+        }));
         assert!(state.apply_status(&CalendarSyncEvent::SyncCompleted {
             at_ms: 100.0,
             upserted: 1,
             deleted: 0,
+            account: None,
         }));
         assert_eq!(state.last_synced_at, Some(100));
         assert!(state.apply_status(&CalendarSyncEvent::SyncFailed {
             at_ms: 400.0,
             message: "events.list (primary): offline".into(),
+            account: None,
         }));
         assert_eq!(state.last_synced_at, Some(100), "a failure is not a sync");
         assert_eq!(
@@ -300,19 +401,105 @@ mod tests {
         );
         assert!(state.is_connected());
         // Reconnecting: the next attempt clears the error, success advances.
-        state.apply_status(&CalendarSyncEvent::SyncStarted { at_ms: 500.0 });
+        state.apply_status(&CalendarSyncEvent::SyncStarted {
+            at_ms: 500.0,
+            account: None,
+        });
         assert_eq!(state.last_error, None);
         state.apply_status(&CalendarSyncEvent::SyncCompleted {
             at_ms: 500.0,
             upserted: 0,
             deleted: 0,
+            account: None,
         });
         assert_eq!(state.last_synced_at, Some(500));
         assert!(!state.apply_status(&CalendarSyncEvent::EventDeleted {
-            google_event_id: "g".into()
+            google_event_id: "g".into(),
+            calendar_id: None,
         }));
-        state.apply_status(&CalendarSyncEvent::Disconnected);
+        state.apply_status(&CalendarSyncEvent::Disconnected { account: None });
         assert_eq!(state, GoogleCalendarSyncState::default());
+    }
+
+    /// Frames an older server sent carry no account and no calendar.
+    #[test]
+    fn old_sync_frames_still_read() {
+        let deleted: CalendarSyncEvent =
+            serde_json::from_str(r#"{"kind":"event_deleted","google_event_id":"g1"}"#).unwrap();
+        assert_eq!(
+            deleted,
+            CalendarSyncEvent::EventDeleted {
+                google_event_id: "g1".into(),
+                calendar_id: None,
+            }
+        );
+        let gone: CalendarSyncEvent = serde_json::from_str(r#"{"kind":"disconnected"}"#).unwrap();
+        assert_eq!(gone, CalendarSyncEvent::Disconnected { account: None });
+        let refreshed: CalendarSyncEvent =
+            serde_json::from_str(r#"{"kind":"calendars_refreshed","calendars":[]}"#).unwrap();
+        assert_eq!(refreshed.account(), None);
+        let completed: CalendarSyncEvent = serde_json::from_str(
+            r#"{"kind":"sync_completed","at_ms":1.0,"upserted":0,"deleted":0}"#,
+        )
+        .unwrap();
+        assert_eq!(completed.account(), None);
+        // A state without an account is the legacy account's.
+        let state: GoogleCalendarSyncState =
+            serde_json::from_str(r#"{"connected":true,"email":"a@b.c"}"#).unwrap();
+        assert_eq!(state.account_id(), LEGACY_GOOGLE_ACCOUNT);
+    }
+
+    #[test]
+    fn a_status_frame_applies_only_to_its_own_account() {
+        let mut work = GoogleCalendarSyncState::connected(Some("w@x.y".into())).with_account("aa");
+        let mut home = GoogleCalendarSyncState::connected(Some("h@x.y".into()));
+        let failed = CalendarSyncEvent::SyncFailed {
+            at_ms: 5.0,
+            message: "offline".into(),
+            account: Some("aa".into()),
+        };
+        assert!(work.apply_status(&failed));
+        assert!(home.apply_status(&failed), "still a status frame");
+        assert_eq!(work.last_error.as_deref(), Some("offline"));
+        assert_eq!(home.last_error, None);
+
+        let legacy_done = CalendarSyncEvent::SyncCompleted {
+            at_ms: 9.0,
+            upserted: 0,
+            deleted: 0,
+            account: Some(LEGACY_GOOGLE_ACCOUNT.into()),
+        };
+        home.apply_status(&legacy_done);
+        work.apply_status(&legacy_done);
+        assert_eq!(home.last_synced_at, Some(9));
+        assert_eq!(work.last_synced_at, None);
+
+        // An account-less frame (an older server's) is about every account.
+        let all = CalendarSyncEvent::SyncStarted {
+            at_ms: 10.0,
+            account: None,
+        };
+        work.apply_status(&all);
+        assert_eq!(work.last_error, None);
+
+        work.apply_status(&CalendarSyncEvent::Disconnected {
+            account: Some("bb".into()),
+        });
+        assert!(work.is_connected(), "another account's disconnect");
+        work.apply_status(&CalendarSyncEvent::Disconnected {
+            account: Some("aa".into()),
+        });
+        assert!(!work.is_connected());
+        assert!(home.is_connected());
+    }
+
+    #[test]
+    fn sync_state_with_an_account_names_it_on_the_wire() {
+        let state = GoogleCalendarSyncState::connected(None).with_account("0123456789abcdef");
+        let value = serde_json::to_value(&state).unwrap();
+        assert_eq!(value["account"], "0123456789abcdef");
+        let back: GoogleCalendarSyncState = serde_json::from_value(value).unwrap();
+        assert_eq!(back, state);
     }
 
     #[test]
@@ -321,6 +508,7 @@ mod tests {
             at_ms: 100.0,
             upserted: 7,
             deleted: 1,
+            account: Some("0123456789abcdef".into()),
         };
         let json = serde_json::to_string(&e).unwrap();
         let back: CalendarSyncEvent = serde_json::from_str(&json).unwrap();

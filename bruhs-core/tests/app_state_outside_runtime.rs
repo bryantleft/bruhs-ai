@@ -15,5 +15,5 @@ fn app_state_builds_outside_a_runtime_with_google_configured() {
     // No runtime is entered here.
     assert!(tokio::runtime::Handle::try_current().is_err());
     let state = AppState::new();
-    assert!(state.google_calendar().start_oauth().is_ok());
+    assert!(state.google_calendar().start_oauth(None).is_ok());
 }

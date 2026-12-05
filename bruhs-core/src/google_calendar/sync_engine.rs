@@ -2,6 +2,11 @@
 //! task; consumers subscribe to a tokio::sync::broadcast channel of
 //! `CalendarSyncEvent`s.
 //!
+//! Every connected account syncs on each tick: the legacy account (when it
+//! holds tokens) and each account in the registry, each with its own
+//! tokens, calendar list and sync cursors (see [`super::accounts`]). Status
+//! and calendar-list frames name their account; events name their calendar.
+//!
 //! Durability: Google's `nextSyncToken` only moves forward once every
 //! upsert/delete fetched with it was handed to at least one subscriber. If
 //! nobody is listening (or a send fails) the old token is kept and the next
@@ -16,8 +21,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use tokio::sync::{broadcast, Notify};
 
-use super::cursor::CalendarFiles;
-use super::tokens::{TokenError, TokenStore};
+use super::accounts::AccountSlot;
+use super::cursor::{CalendarFiles, CursorError};
+use super::tokens::{TokenError, TokenSet, TokenStore};
 
 /// Broadcast channel capacity. Each subscriber buffers up to this many
 /// events before the slowest one is dropped. 256 is generous for a poll
@@ -37,10 +43,28 @@ pub const PRIMARY_CALENDAR: &str = "primary";
 pub struct SyncEngine {
     tx: broadcast::Sender<CalendarSyncEvent>,
     force: Arc<Notify>,
+    /// Signalled after an account connects: re-list calendars, then sync.
+    refresh: Arc<Notify>,
     /// Set by `force_full_sync`; the next tick ignores stored sync tokens.
     full_resync: Arc<AtomicBool>,
+    /// The legacy account's tokens; other accounts are `for_slot` of it.
     tokens: TokenStore,
+    /// The calendar state root, at the legacy account.
     files: CalendarFiles,
+}
+
+/// One account's storage.
+#[derive(Debug, Clone)]
+pub(super) struct AccountStore {
+    pub slot: AccountSlot,
+    pub tokens: TokenStore,
+    pub files: CalendarFiles,
+}
+
+impl AccountStore {
+    fn id(&self) -> Option<String> {
+        Some(self.slot.id().to_owned())
+    }
 }
 
 impl SyncEngine {
@@ -49,6 +73,7 @@ impl SyncEngine {
         Self {
             tx,
             force: Arc::new(Notify::new()),
+            refresh: Arc::new(Notify::new()),
             full_resync: Arc::new(AtomicBool::new(false)),
             tokens,
             files,
@@ -67,6 +92,12 @@ impl SyncEngine {
         self.force.notify_one();
     }
 
+    /// Re-list every account's calendars now, then sync. Used after an
+    /// account connects so its calendars show without waiting an hour.
+    pub fn refresh_now(&self) {
+        self.refresh.notify_one();
+    }
+
     /// Trigger an immediate tick that re-lists every enabled calendar from
     /// scratch instead of continuing from the stored sync tokens. Used when
     /// a subscriber lagged and lost events.
@@ -80,12 +111,34 @@ impl SyncEngine {
         self.full_resync.load(Ordering::SeqCst)
     }
 
+    /// The legacy account's tokens.
     pub(super) fn tokens(&self) -> &TokenStore {
         &self.tokens
     }
 
+    /// The calendar state root (and the legacy account's files).
     pub(super) fn files(&self) -> &CalendarFiles {
         &self.files
+    }
+
+    /// `slot`'s storage.
+    pub(super) fn account(&self, slot: &AccountSlot) -> AccountStore {
+        AccountStore {
+            slot: slot.clone(),
+            tokens: self.tokens.for_slot(slot),
+            files: self.files.for_slot(slot),
+        }
+    }
+
+    /// The legacy account, then every account in the registry.
+    pub(super) async fn accounts(&self) -> Result<Vec<AccountStore>, CursorError> {
+        let mut out = vec![self.account(&AccountSlot::Legacy)];
+        for record in self.files.load_accounts().await? {
+            if AccountSlot::from_id(&record.key).is_some() {
+                out.push(self.account(&record.slot()));
+            }
+        }
+        Ok(out)
     }
 
     /// Send `event` to all subscribers. Returns whether at least one
@@ -94,13 +147,26 @@ impl SyncEngine {
         self.tx.send(event).is_ok()
     }
 
-    fn emit_failed(&self, now_ms: i64, message: String) {
+    fn emit_failed(&self, account: Option<String>, now_ms: i64, message: String) {
         tracing::warn!("google calendar sync: {message}");
         // Status only: nothing to retry if nobody is listening.
         self.emit(CalendarSyncEvent::SyncFailed {
             at_ms: EpochMs::saturating_from_i64(now_ms).as_f64(),
             message,
+            account,
         });
+    }
+
+    /// Every account to visit; the legacy one alone (after a reported
+    /// failure) when the registry cannot be read.
+    async fn accounts_or_legacy(&self, now_ms: i64) -> Vec<AccountStore> {
+        match self.accounts().await {
+            Ok(accounts) => accounts,
+            Err(e) => {
+                self.emit_failed(None, now_ms, format!("account list: {e}"));
+                vec![self.account(&AccountSlot::Legacy)]
+            }
+        }
     }
 }
 
@@ -129,6 +195,7 @@ struct CalendarOutcome {
 /// The calendar one `sync_one_calendar` call lists.
 struct CalendarRef<'a> {
     client: &'a CalendarClient,
+    account: &'a AccountStore,
     access_token: &'a str,
     local_id: &'a str,
     provider_id: &'a str,
@@ -180,66 +247,162 @@ fn window_relist_due(cursor: &SyncCursor, now_ms: i64) -> bool {
     })
 }
 
+/// How one account's part of a tick went.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum AccountTick {
+    /// The legacy slot holds no tokens: nothing to sync.
+    NotConnected,
+    /// The account synced; `complete` when every change reached a
+    /// subscriber and nothing failed.
+    Ran { complete: bool },
+}
+
+/// The local id of the calendar synced when `slot`'s list is empty. The
+/// legacy account keeps the id it has always used; another account's is
+/// its own, so two accounts' fallback calendars never share an id.
+fn fallback_calendar_id(slot: &AccountSlot) -> String {
+    match slot {
+        AccountSlot::Legacy => PRIMARY_CALENDAR.to_owned(),
+        AccountSlot::Account(key) => format!("{PRIMARY_CALENDAR}:{key}"),
+    }
+}
+
+/// `list` with every calendar naming `slot` as its account (lists saved
+/// before accounts existed name none).
+pub(super) fn tag_calendars(
+    mut list: Vec<bruhs_models::Calendar>,
+    slot: &AccountSlot,
+) -> Vec<bruhs_models::Calendar> {
+    for calendar in &mut list {
+        calendar.account.get_or_insert_with(|| slot.id().to_owned());
+    }
+    list
+}
+
 impl SyncEngine {
-    /// Run one sync tick for all enabled calendars. Failures are reported
-    /// as `SyncFailed` events.
+    /// Run one sync tick for every account's enabled calendars. Failures
+    /// are reported as `SyncFailed` events naming the account.
     pub(super) async fn run_tick(&self, cfg: &OAuthConfig, client: &CalendarClient) {
         let now_ms = Timestamp::now().as_millis();
         let full = self.full_resync.swap(false, Ordering::SeqCst);
-        self.emit(CalendarSyncEvent::SyncStarted {
-            at_ms: EpochMs::saturating_from_i64(now_ms).as_f64(),
-        });
-
-        // Refresh access token once before iterating calendars.
-        let mut current = match self.tokens.get().await {
-            Ok(t) => t,
-            Err(TokenError::NotFound) => {
-                self.emit(CalendarSyncEvent::SyncCompleted {
-                    at_ms: EpochMs::saturating_from_i64(now_ms).as_f64(),
-                    upserted: 0,
-                    deleted: 0,
-                });
-                return;
-            }
-            Err(e) => {
-                self.restore_full_resync(full);
-                self.emit_failed(now_ms, format!("keychain read: {e}"));
-                return;
-            }
-        };
-        if current.is_expiring_soon(now_ms) {
-            match refresh_access_token(cfg, &current.refresh_token).await {
-                Ok(refreshed) => {
-                    current.access_token = refreshed.access_token;
-                    current.expires_at_ms = now_ms + refreshed.expires_in_secs * 1000;
-                    if let Err(e) = self.tokens.put(&current).await {
-                        self.restore_full_resync(full);
-                        self.emit_failed(now_ms, format!("keychain write: {e}"));
-                        return;
-                    }
-                }
-                Err(e) => {
-                    self.restore_full_resync(full);
-                    self.emit_failed(now_ms, format!("token refresh: {e}"));
-                    return;
+        let mut any_connected = false;
+        let mut all_complete = true;
+        for account in self.accounts_or_legacy(now_ms).await {
+            match self.sync_account(cfg, client, &account, now_ms, full).await {
+                AccountTick::NotConnected => {}
+                AccountTick::Ran { complete } => {
+                    any_connected = true;
+                    all_complete &= complete;
                 }
             }
         }
+        // A replay nobody heard (or that failed) has to happen again.
+        self.restore_full_resync(full && !all_complete);
+        if !any_connected {
+            let at_ms = EpochMs::saturating_from_i64(now_ms).as_f64();
+            self.emit(CalendarSyncEvent::SyncStarted {
+                at_ms,
+                account: None,
+            });
+            self.emit(CalendarSyncEvent::SyncCompleted {
+                at_ms,
+                upserted: 0,
+                deleted: 0,
+                account: None,
+            });
+        }
+    }
 
-        // Enumerate enabled calendars. If the persisted list is empty
-        // (first run, or never refreshed), fall back to PRIMARY_CALENDAR
-        // so the first tick still works. An unreadable list is an error:
-        // syncing "primary" instead would ignore the user's toggles.
-        let calendars = match self.files.load_calendars().await {
-            Ok(list) => list,
-            Err(e) => {
-                self.restore_full_resync(full);
-                self.emit_failed(now_ms, format!("calendar list: {e}"));
-                return;
-            }
+    /// `account`'s tokens with an access token that is not about to
+    /// expire, refreshing (and saving) it when needed.
+    async fn fresh_tokens(
+        cfg: &OAuthConfig,
+        account: &AccountStore,
+        mut current: TokenSet,
+        now_ms: i64,
+    ) -> Result<TokenSet, String> {
+        if !current.is_expiring_soon(now_ms) {
+            return Ok(current);
+        }
+        let refreshed = refresh_access_token(cfg, &current.refresh_token)
+            .await
+            .map_err(|e| format!("token refresh: {e}"))?;
+        current.access_token = refreshed.access_token;
+        current.expires_at_ms = now_ms + refreshed.expires_in_secs * 1000;
+        account
+            .tokens
+            .put(&current)
+            .await
+            .map_err(|e| format!("keychain write: {e}"))?;
+        Ok(current)
+    }
+
+    /// `account`'s stored tokens; `Err(None)` when the legacy slot holds
+    /// none (not connected), `Err(Some(message))` on a failure.
+    async fn stored_tokens(account: &AccountStore) -> Result<TokenSet, Option<String>> {
+        match account.tokens.get().await {
+            Ok(tokens) => Ok(tokens),
+            Err(TokenError::NotFound) if account.slot == AccountSlot::Legacy => Err(None),
+            Err(TokenError::NotFound) => Err(Some(
+                "this account's sign-in is missing from the keychain; connect it again".to_owned(),
+            )),
+            Err(e) => Err(Some(format!("keychain read: {e}"))),
+        }
+    }
+
+    /// Sync one account's enabled calendars.
+    async fn sync_account(
+        &self,
+        cfg: &OAuthConfig,
+        client: &CalendarClient,
+        account: &AccountStore,
+        now_ms: i64,
+        full: bool,
+    ) -> AccountTick {
+        let stored = Self::stored_tokens(account).await;
+        if matches!(stored, Err(None)) {
+            return AccountTick::NotConnected;
+        }
+        self.emit(CalendarSyncEvent::SyncStarted {
+            at_ms: EpochMs::saturating_from_i64(now_ms).as_f64(),
+            account: account.id(),
+        });
+        let failed = |message: String| {
+            self.emit_failed(account.id(), now_ms, message);
+            AccountTick::Ran { complete: false }
         };
+        let current = match stored {
+            Ok(tokens) => tokens,
+            Err(message) => return failed(message.unwrap_or_default()),
+        };
+        let current = match Self::fresh_tokens(cfg, account, current, now_ms).await {
+            Ok(tokens) => tokens,
+            Err(message) => return failed(message),
+        };
+
+        // Enumerate enabled calendars. An unreadable list is an error:
+        // syncing "primary" instead would ignore the user's toggles.
+        let mut calendars = match account.files.load_calendars().await {
+            Ok(list) => list,
+            Err(e) => return failed(format!("calendar list: {e}")),
+        };
+        // An account added after the last hourly refresh has no list yet:
+        // fetch it now rather than syncing a stand-in calendar.
+        if calendars.is_empty() && account.slot != AccountSlot::Legacy {
+            if let Some(list) = self
+                .refresh_account_calendars(client, account, &current.access_token, now_ms)
+                .await
+            {
+                calendars = list;
+            }
+        }
+        // If the list is still empty (first run, or never refreshed), sync
+        // the primary calendar so the first tick still works.
         let enabled: Vec<(String, String)> = if calendars.is_empty() {
-            vec![(PRIMARY_CALENDAR.to_string(), PRIMARY_CALENDAR.to_string())]
+            vec![(
+                fallback_calendar_id(&account.slot),
+                PRIMARY_CALENDAR.to_string(),
+            )]
         } else {
             calendars
                 .iter()
@@ -253,35 +416,35 @@ impl SyncEngine {
         let mut all_delivered = true;
         let mut any_failed = false;
         for (local_id, provider_id) in &enabled {
-            let outcome = self
-                .sync_one_calendar(
-                    client,
-                    &current.access_token,
-                    local_id,
-                    provider_id,
-                    now_ms,
-                    full,
-                )
-                .await;
+            let calendar = CalendarRef {
+                client,
+                account,
+                access_token: &current.access_token,
+                local_id,
+                provider_id,
+            };
+            let outcome = self.sync_one_calendar(&calendar, now_ms, full).await;
             total_upserted += outcome.upserted;
             total_deleted += outcome.deleted;
             all_delivered &= outcome.delivered;
             any_failed |= outcome.failed;
         }
-        // A replay nobody heard has to happen again for the next listener.
-        self.restore_full_resync(full && !all_delivered);
 
-        // A failed calendar already reported SyncFailed. Completing the tick
-        // would clear that error and advance the client's sync time past
-        // changes it never received.
+        // A failed calendar already reported SyncFailed. Completing the
+        // account would clear that error and advance the client's sync time
+        // past changes it never received.
         if any_failed {
-            return;
+            return AccountTick::Ran { complete: false };
         }
         self.emit(CalendarSyncEvent::SyncCompleted {
             at_ms: EpochMs::saturating_from_i64(now_ms).as_f64(),
             upserted: total_upserted,
             deleted: total_deleted,
+            account: account.id(),
         });
+        AccountTick::Ran {
+            complete: all_delivered,
+        }
     }
 
     /// Re-arm a full resync that this tick consumed but did not finish.
@@ -304,14 +467,13 @@ impl SyncEngine {
     /// outside the window is skipped.
     async fn sync_one_calendar(
         &self,
-        client: &CalendarClient,
-        access_token: &str,
-        local_id: &str,
-        provider_id: &str,
+        calendar: &CalendarRef<'_>,
         now_ms: i64,
         full: bool,
     ) -> CalendarOutcome {
-        let mut cursor = match self.files.load_cursor(provider_id).await {
+        let provider_id = calendar.provider_id;
+        let files = &calendar.account.files;
+        let mut cursor = match files.load_cursor(provider_id).await {
             Ok(cursor) => cursor,
             Err(e) => {
                 // Unreadable cursor: fall back to a full window listing.
@@ -328,17 +490,11 @@ impl SyncEngine {
             delivered: true,
             ..CalendarOutcome::default()
         };
-        let calendar = CalendarRef {
-            client,
-            access_token,
-            local_id,
-            provider_id,
-        };
 
         let Some(token) = request_token else {
             let window = SyncWindow::around(now_ms);
             let Some(listed) = self
-                .list_all_pages(&calendar, Listing::Window(window), now_ms, &mut outcome)
+                .list_all_pages(calendar, Listing::Window(window), now_ms, &mut outcome)
                 .await
             else {
                 return outcome;
@@ -354,12 +510,12 @@ impl SyncEngine {
                 );
             }
             cursor.last_synced_at_ms = Some(now_ms);
-            self.save_cursor(provider_id, cursor).await;
+            Self::save_cursor(files, provider_id, cursor).await;
             return outcome;
         };
 
         match self
-            .list_all_pages(&calendar, Listing::Changes(&token), now_ms, &mut outcome)
+            .list_all_pages(calendar, Listing::Changes(&token), now_ms, &mut outcome)
             .await
         {
             Some(listed) if outcome.delivered => {
@@ -372,7 +528,7 @@ impl SyncEngine {
             ),
             None if outcome.token_expired => {
                 cursor.sync_token = None;
-                self.save_cursor(provider_id, cursor).await;
+                Self::save_cursor(files, provider_id, cursor).await;
                 return outcome;
             }
             None => return outcome,
@@ -383,11 +539,11 @@ impl SyncEngine {
             outcome.delivered = true;
             let window = SyncWindow::around(now_ms);
             let listed = self
-                .list_all_pages(&calendar, Listing::Window(window), now_ms, &mut outcome)
+                .list_all_pages(calendar, Listing::Window(window), now_ms, &mut outcome)
                 .await;
             if listed.is_none() {
                 // The changes above were handled; keep their token.
-                self.save_cursor(provider_id, cursor).await;
+                Self::save_cursor(files, provider_id, cursor).await;
                 outcome.delivered = false;
                 return outcome;
             }
@@ -397,7 +553,7 @@ impl SyncEngine {
             outcome.delivered &= changes_delivered;
         }
         cursor.last_synced_at_ms = Some(now_ms);
-        self.save_cursor(provider_id, cursor).await;
+        Self::save_cursor(files, provider_id, cursor).await;
         outcome
     }
 
@@ -424,6 +580,7 @@ impl SyncEngine {
                 Err(OAuthError::Status { status: 410, body }) => {
                     tracing::info!("sync token invalidated for {provider_id}: 410");
                     self.emit_failed(
+                        calendar.account.id(),
                         now_ms,
                         format!("sync token expired ({provider_id}): {body}"),
                     );
@@ -433,7 +590,11 @@ impl SyncEngine {
                     return None;
                 }
                 Err(e) => {
-                    self.emit_failed(now_ms, format!("events.list ({provider_id}): {e}"));
+                    self.emit_failed(
+                        calendar.account.id(),
+                        now_ms,
+                        format!("events.list ({provider_id}): {e}"),
+                    );
                     outcome.delivered = false;
                     outcome.failed = true;
                     return None;
@@ -447,8 +608,10 @@ impl SyncEngine {
                     }
                     Ok(ClassifiedEvent::Delete { google_event_id }) => {
                         outcome.deleted += 1;
-                        outcome.delivered &=
-                            self.emit(CalendarSyncEvent::EventDeleted { google_event_id });
+                        outcome.delivered &= self.emit(CalendarSyncEvent::EventDeleted {
+                            google_event_id,
+                            calendar_id: Some(calendar.local_id.to_owned()),
+                        });
                     }
                     Err(reason) => {
                         tracing::warn!("skipping malformed event in {provider_id}: {reason}");
@@ -465,52 +628,85 @@ impl SyncEngine {
         }
     }
 
-    async fn save_cursor(&self, provider_id: &str, cursor: SyncCursor) {
-        if let Err(e) = self.files.save_cursor(provider_id, cursor).await {
+    async fn save_cursor(files: &CalendarFiles, provider_id: &str, cursor: SyncCursor) {
+        if let Err(e) = files.save_cursor(provider_id, cursor).await {
             tracing::warn!("could not save sync cursor for {provider_id}: {e}");
         }
     }
 
-    /// Re-enumerate the user's calendars and persist the result. Emits
-    /// `CalendarsRefreshed`. Preserves the user's `sync_enabled` toggle
-    /// across refreshes; newly-discovered calendars default to
-    /// `sync_enabled = primary` (primary on, others off). Nothing is written
-    /// when the stored list cannot be read.
-    pub(super) async fn refresh_calendars(&self, client: &CalendarClient) {
+    /// Re-enumerate every account's calendars and persist the result.
+    /// Emits `CalendarsRefreshed` per account. Preserves the user's
+    /// `sync_enabled` toggle across refreshes; newly-discovered calendars
+    /// default to `sync_enabled = primary` (primary on, others off).
+    /// Nothing is written when an account's stored list cannot be read.
+    pub(super) async fn refresh_calendars(&self, cfg: &OAuthConfig, client: &CalendarClient) {
         let now_ms = Timestamp::now().as_millis();
-        let current = match self.tokens.get().await {
-            Ok(t) => t,
-            Err(TokenError::NotFound) => return,
-            Err(e) => {
-                self.emit_failed(now_ms, format!("keychain read: {e}"));
-                return;
-            }
-        };
-        let resp = match client.list_calendars(&current.access_token).await {
+        for account in self.accounts_or_legacy(now_ms).await {
+            let current = match Self::stored_tokens(&account).await {
+                Ok(tokens) => tokens,
+                Err(None) => continue,
+                Err(Some(message)) => {
+                    self.emit_failed(account.id(), now_ms, message);
+                    continue;
+                }
+            };
+            let current = match Self::fresh_tokens(cfg, &account, current, now_ms).await {
+                Ok(tokens) => tokens,
+                Err(message) => {
+                    self.emit_failed(account.id(), now_ms, message);
+                    continue;
+                }
+            };
+            self.refresh_account_calendars(client, &account, &current.access_token, now_ms)
+                .await;
+        }
+    }
+
+    /// Re-enumerate one account's calendars with `access_token`, persist
+    /// and announce the merged list. `None` (after a `SyncFailed`) when the
+    /// listing or the save failed.
+    async fn refresh_account_calendars(
+        &self,
+        client: &CalendarClient,
+        account: &AccountStore,
+        access_token: &str,
+        now_ms: i64,
+    ) -> Option<Vec<bruhs_models::Calendar>> {
+        let resp = match client.list_calendars(access_token).await {
             Ok(r) => r,
             Err(e) => {
-                self.emit_failed(now_ms, format!("calendarList: {e}"));
-                return;
+                self.emit_failed(account.id(), now_ms, format!("calendarList: {e}"));
+                return None;
             }
         };
-        let merged = self
+        let slot = account.slot.clone();
+        let merged = account
             .files
-            .merge_calendars(move |existing| merge_calendar_list(&existing, &resp.items))
+            .merge_calendars(move |existing| merge_calendar_list(&existing, &resp.items, &slot))
             .await;
         match merged {
             Ok(next) => {
                 // Status only: clients also fetch the list on demand.
-                self.emit(CalendarSyncEvent::CalendarsRefreshed { calendars: next });
+                self.emit(CalendarSyncEvent::CalendarsRefreshed {
+                    calendars: next.clone(),
+                    account: account.id(),
+                });
+                Some(next)
             }
-            Err(e) => self.emit_failed(now_ms, format!("save calendars: {e}")),
+            Err(e) => {
+                self.emit_failed(account.id(), now_ms, format!("save calendars: {e}"));
+                None
+            }
         }
     }
 
     /// Drive the engine forever. Polls every `SYNC_INTERVAL_SECS`, or
     /// immediately when `force_sync()` is signalled. Re-enumerates the
-    /// calendar list every `CALENDARS_REFRESH_SECS`.
+    /// calendar lists every `CALENDARS_REFRESH_SECS`, and at once (then
+    /// syncs) when `refresh_now()` is signalled.
     pub async fn run_forever(self, cfg: OAuthConfig, client: CalendarClient) {
         let force = Arc::clone(&self.force);
+        let refresh = Arc::clone(&self.refresh);
         let mut event_tick = tokio::time::interval(Duration::from_secs(SYNC_INTERVAL_SECS));
         let mut calendars_tick = tokio::time::interval(Duration::from_secs(CALENDARS_REFRESH_SECS));
         event_tick.tick().await; // consume the immediate first tick
@@ -518,24 +714,31 @@ impl SyncEngine {
 
         // First run: refresh calendars now so later event ticks have a
         // list to iterate.
-        self.refresh_calendars(&client).await;
+        self.refresh_calendars(&cfg, &client).await;
         loop {
             tokio::select! {
                 _ = event_tick.tick() => self.run_tick(&cfg, &client).await,
-                _ = calendars_tick.tick() => self.refresh_calendars(&client).await,
+                _ = calendars_tick.tick() => self.refresh_calendars(&cfg, &client).await,
                 // Force triggers an immediate event tick ("Refresh" in
                 // Settings, or a lagged subscriber asking for a replay).
                 _ = force.notified() => self.run_tick(&cfg, &client).await,
+                // A newly connected account: list its calendars, then sync.
+                _ = refresh.notified() => {
+                    self.refresh_calendars(&cfg, &client).await;
+                    self.run_tick(&cfg, &client).await;
+                }
             }
         }
     }
 }
 
 /// The stored list updated from a fresh `calendarList` response: known
-/// calendars keep their local id, toggle and last sync time.
+/// calendars keep their local id, toggle and last sync time. Every
+/// calendar names `slot` as its account.
 fn merge_calendar_list(
     existing: &[bruhs_models::Calendar],
     fetched: &[super::client::RawCalendarListItem],
+    slot: &AccountSlot,
 ) -> Vec<bruhs_models::Calendar> {
     let mut next: Vec<bruhs_models::Calendar> = fetched
         .iter()
@@ -559,6 +762,7 @@ fn merge_calendar_list(
                 sync_enabled: prior.map_or(raw.primary, |p| p.sync_enabled),
                 primary: raw.primary,
                 last_synced_at: prior.and_then(|p| p.last_synced_at),
+                account: Some(slot.id().to_owned()),
             }
         })
         .collect();
@@ -592,7 +796,6 @@ fn build_request_for(
 mod tick_tests {
     use super::*;
     use crate::google_calendar::config::OAuthConfig;
-    use crate::google_calendar::tokens::TokenSet;
     use bruhs_mock_http::matchers::{method, path, query_param, query_param_is_missing};
     use bruhs_mock_http::{Mock, MockServer, ResponseTemplate};
     use bruhs_models::{Calendar, EventSource};
@@ -617,6 +820,7 @@ mod tick_tests {
                 expires_at_ms: i64::MAX / 2,
                 email: Some("test@example.com".into()),
                 obtained_at_ms: 0,
+                subject: None,
             })
             .await
             .unwrap();
@@ -819,6 +1023,7 @@ mod tick_tests {
             sync_enabled: true,
             primary: false,
             last_synced_at: Some(7),
+            account: None,
         };
         f.engine
             .files
@@ -826,7 +1031,7 @@ mod tick_tests {
             .await
             .unwrap();
 
-        f.engine.refresh_calendars(&f.client).await;
+        f.engine.refresh_calendars(&f.cfg, &f.client).await;
         let list = f.engine.files.load_calendars().await.unwrap();
         assert_eq!(list.len(), 2);
         assert!(list[0].primary && list[0].sync_enabled);
@@ -837,7 +1042,7 @@ mod tick_tests {
         let list_path = f.dir.path().join("calendars.json");
         std::fs::write(&list_path, b"not json").unwrap();
         let mut rx = f.engine.subscribe();
-        f.engine.refresh_calendars(&f.client).await;
+        f.engine.refresh_calendars(&f.cfg, &f.client).await;
         assert_eq!(std::fs::read(&list_path).unwrap(), b"not json");
         assert!(drain(&mut rx)
             .iter()
@@ -935,7 +1140,7 @@ mod tick_tests {
             .await;
 
         let _rx = f.engine.subscribe();
-        f.engine.refresh_calendars(&f.client).await;
+        f.engine.refresh_calendars(&f.cfg, &f.client).await;
         f.engine.run_tick(&f.cfg, &f.client).await;
         f.engine.force_full_sync();
         f.engine.run_tick(&f.cfg, &f.client).await;
@@ -1144,6 +1349,212 @@ mod tick_tests {
         );
     }
 
+    const WORK: &str = "0123456789abcdef";
+
+    /// Adds the registry account [`WORK`] with tokens `at-work`.
+    async fn add_work_account(f: &Fixture) -> AccountStore {
+        let work = f.engine.account(&AccountSlot::Account(WORK.into()));
+        work.tokens
+            .put(&TokenSet {
+                access_token: "at-work".into(),
+                refresh_token: "rt-work".into(),
+                expires_at_ms: i64::MAX / 2,
+                email: Some("work@example.com".into()),
+                obtained_at_ms: 0,
+                subject: Some("sub-work".into()),
+            })
+            .await
+            .unwrap();
+        f.engine
+            .files
+            .upsert_account(crate::google_calendar::accounts::AccountRecord {
+                key: WORK.into(),
+                subject: "sub-work".into(),
+                email: Some("work@example.com".into()),
+            })
+            .await
+            .unwrap();
+        work
+    }
+
+    fn page_with(event_id: &str, sync_token: &str) -> ResponseTemplate {
+        ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "items": [{
+                "id": event_id,
+                "status": "confirmed",
+                "summary": "Standup",
+                "start": { "dateTime": "2026-05-15T09:00:00Z" },
+                "end":   { "dateTime": "2026-05-15T10:00:00Z" }
+            }],
+            "nextSyncToken": sync_token
+        }))
+    }
+
+    /// Two accounts each sync their own "primary" calendar with their own
+    /// token; the same invitation in both arrives once per calendar, and
+    /// neither account's cursor or list touches the other's.
+    #[tokio::test]
+    async fn two_accounts_sync_side_by_side_without_colliding() {
+        use bruhs_mock_http::matchers::header;
+        let f = fixture().await;
+        let work = add_work_account(&f).await;
+        let home = Calendar {
+            id: "home-primary".into(),
+            source: EventSource::Google,
+            provider_id: Some("primary".into()),
+            name: "Home".into(),
+            color: None,
+            sync_enabled: true,
+            primary: true,
+            last_synced_at: None,
+            account: None,
+        };
+        f.engine
+            .files
+            .merge_calendars(move |_| vec![home])
+            .await
+            .unwrap();
+        Mock::given(method("GET"))
+            .and(path("/users/me/calendarList"))
+            .and(header("authorization", "Bearer at-work"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "items": [{ "id": "primary", "summary": "Work", "primary": true }]
+            })))
+            .expect(1)
+            .mount(&f.server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/calendars/primary/events"))
+            .and(header("authorization", "Bearer at-current"))
+            .respond_with(page_with("shared-invite", "tok-home"))
+            .mount(&f.server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/calendars/primary/events"))
+            .and(header("authorization", "Bearer at-work"))
+            .respond_with(page_with("shared-invite", "tok-work"))
+            .mount(&f.server)
+            .await;
+
+        let mut rx = f.engine.subscribe();
+        f.engine.run_tick(&f.cfg, &f.client).await;
+        let events = drain(&mut rx);
+
+        let work_list = work.files.load_calendars().await.unwrap();
+        assert_eq!(work_list.len(), 1);
+        assert_eq!(work_list[0].account.as_deref(), Some(WORK));
+        let work_calendar = work_list[0].id.clone();
+        assert_ne!(work_calendar, "home-primary");
+
+        let upserted: Vec<Option<String>> = events
+            .iter()
+            .filter_map(|e| match e {
+                CalendarSyncEvent::EventUpserted { event } => Some(event.calendar_id.clone()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            upserted,
+            vec![Some("home-primary".to_owned()), Some(work_calendar)],
+            "{events:?}"
+        );
+        let completed: Vec<Option<&str>> = events
+            .iter()
+            .filter(|e| matches!(e, CalendarSyncEvent::SyncCompleted { .. }))
+            .map(CalendarSyncEvent::account)
+            .collect();
+        assert_eq!(completed, vec![Some("default"), Some(WORK)]);
+        assert!(events.iter().any(|e| matches!(
+            e,
+            CalendarSyncEvent::CalendarsRefreshed { account: Some(a), .. } if a == WORK
+        )));
+
+        assert_eq!(stored_token(&f).await.as_deref(), Some("tok-home"));
+        assert_eq!(
+            work.files
+                .load_cursor(PRIMARY_CALENDAR)
+                .await
+                .unwrap()
+                .sync_token
+                .as_deref(),
+            Some("tok-work")
+        );
+    }
+
+    /// A delete names the calendar it came from.
+    #[tokio::test]
+    async fn a_delete_names_its_calendar() {
+        let f = fixture().await;
+        Mock::given(method("GET"))
+            .and(path("/calendars/primary/events"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "items": [{ "id": "gone", "status": "cancelled" }],
+                "nextSyncToken": "tok-1"
+            })))
+            .mount(&f.server)
+            .await;
+        let mut rx = f.engine.subscribe();
+        f.engine.run_tick(&f.cfg, &f.client).await;
+        assert!(drain(&mut rx).contains(&CalendarSyncEvent::EventDeleted {
+            google_event_id: "gone".into(),
+            calendar_id: Some(PRIMARY_CALENDAR.into()),
+        }));
+    }
+
+    /// A registry account whose keychain item is gone reports its own
+    /// failure; the legacy account still completes.
+    #[tokio::test]
+    async fn one_accounts_missing_sign_in_does_not_stop_the_other() {
+        let f = fixture().await;
+        let work = add_work_account(&f).await;
+        work.tokens.delete().await.unwrap();
+        Mock::given(method("GET"))
+            .and(path("/calendars/primary/events"))
+            .respond_with(one_event_page("tok-1"))
+            .mount(&f.server)
+            .await;
+        let mut rx = f.engine.subscribe();
+        f.engine.run_tick(&f.cfg, &f.client).await;
+        let events = drain(&mut rx);
+        assert!(events.iter().any(|e| matches!(
+            e,
+            CalendarSyncEvent::SyncFailed { account: Some(a), .. } if a == WORK
+        )));
+        assert!(events.iter().any(|e| matches!(
+            e,
+            CalendarSyncEvent::SyncCompleted { account: Some(a), .. } if a == "default"
+        )));
+    }
+
+    /// Only a registry account, no legacy tokens: it syncs alone.
+    #[tokio::test]
+    async fn a_registry_account_syncs_without_a_legacy_account() {
+        let f = fixture().await;
+        f.engine.tokens.delete().await.unwrap();
+        let _work = add_work_account(&f).await;
+        Mock::given(method("GET"))
+            .and(path("/users/me/calendarList"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "items": [{ "id": "primary", "summary": "Work", "primary": true }]
+            })))
+            .mount(&f.server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/calendars/primary/events"))
+            .respond_with(one_event_page("tok-1"))
+            .mount(&f.server)
+            .await;
+        let mut rx = f.engine.subscribe();
+        f.engine.run_tick(&f.cfg, &f.client).await;
+        let events = drain(&mut rx);
+        let accounts: Vec<Option<&str>> = events
+            .iter()
+            .filter(|e| e.is_status())
+            .map(CalendarSyncEvent::account)
+            .collect();
+        assert_eq!(accounts, vec![Some(WORK), Some(WORK)], "{events:?}");
+    }
+
     #[tokio::test]
     async fn without_tokens_a_tick_completes_quietly() {
         let dir = bruhs_os::temp::tempdir().unwrap();
@@ -1183,7 +1594,10 @@ mod tests {
     async fn subscribe_then_emit_receives() {
         let engine = engine();
         let mut rx = engine.subscribe();
-        assert!(engine.emit(CalendarSyncEvent::SyncStarted { at_ms: 1.0 }));
+        assert!(engine.emit(CalendarSyncEvent::SyncStarted {
+            at_ms: 1.0,
+            account: None,
+        }));
         let got = rx.recv().await.unwrap();
         assert!(matches!(got, CalendarSyncEvent::SyncStarted { .. }));
     }
@@ -1191,7 +1605,7 @@ mod tests {
     #[tokio::test]
     async fn emit_with_no_subscribers_reports_undelivered() {
         let engine = engine();
-        assert!(!engine.emit(CalendarSyncEvent::Disconnected));
+        assert!(!engine.emit(CalendarSyncEvent::Disconnected { account: None }));
     }
 
     #[tokio::test]

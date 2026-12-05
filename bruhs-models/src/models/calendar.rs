@@ -21,6 +21,12 @@ pub struct Calendar {
     /// True for the user's primary calendar (Google's `"primary"`).
     pub primary: bool,
     pub last_synced_at: Option<i64>,
+    /// The Google Calendar account this calendar is read through; `None`
+    /// reads as [`crate::LEGACY_GOOGLE_ACCOUNT`] (what older builds saved).
+    /// Two accounts can both have a `"primary"` calendar; the local `id`
+    /// keeps them apart.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub account: Option<String>,
 }
 
 impl Calendar {
@@ -40,6 +46,7 @@ impl Calendar {
             sync_enabled: primary, // primary defaults on; others opt-in
             primary,
             last_synced_at: None,
+            account: None,
         }
     }
 }
@@ -77,9 +84,24 @@ mod tests {
             sync_enabled: true,
             primary: true,
             last_synced_at: Some(1_700_000_000_000),
+            account: Some("0123456789abcdef".into()),
         };
         let json = serde_json::to_string(&c).unwrap();
         let back: Calendar = serde_json::from_str(&json).unwrap();
         assert_eq!(c, back);
+    }
+
+    /// A calendar saved by an older build has no account: it reads as the
+    /// legacy account's, and writes back without the field.
+    #[test]
+    fn a_calendar_without_an_account_is_the_legacy_accounts() {
+        let old = r#"{"id":"cal-1","source":"google","provider_id":"primary","name":"Me","color":null,"sync_enabled":true,"primary":true,"last_synced_at":null}"#;
+        let c: Calendar = serde_json::from_str(old).unwrap();
+        assert_eq!(c.account, None);
+        assert_eq!(
+            crate::google_account(c.account.as_deref()),
+            crate::LEGACY_GOOGLE_ACCOUNT
+        );
+        assert!(!serde_json::to_string(&c).unwrap().contains("account"));
     }
 }

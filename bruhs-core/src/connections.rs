@@ -14,6 +14,11 @@ use std::{
 use tokio::sync::watch;
 use zeroize::{Zeroize, Zeroizing};
 
+/// 16 lowercase hex characters of SHA-256 over an account's stable subject:
+/// the name of every account slot after the legacy one. Google Calendar
+/// names its account slots the same way.
+pub(crate) use storage::{account_key, is_account_key};
+
 /// The `bruhs-ai-connections` keychain account a `connections/` metadata
 /// file names, for backups: `{provider}` or `{provider}:{h}`.
 pub(crate) fn keychain_account_for_file(name: &str) -> Option<String> {

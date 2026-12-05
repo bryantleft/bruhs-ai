@@ -48,7 +48,7 @@ pub(crate) fn account_key(subject: &str) -> String {
         .collect()
 }
 
-fn is_account_key(key: &str) -> bool {
+pub(crate) fn is_account_key(key: &str) -> bool {
     key.len() == 16
         && key
             .bytes()

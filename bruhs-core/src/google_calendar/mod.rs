@@ -9,12 +9,14 @@
 //! [`GoogleCalendarHandle::start_background`] from inside the runtime that
 //! should own the sync loop.
 //!
+//! Several Google accounts can connect side by side (see [`accounts`]).
 //! Methods (all idempotent enough to be safely retried):
-//!   - `start_oauth() -> { auth_url, state }`
-//!   - `complete_oauth(code, state) -> Result<(), HandleError>`
-//!   - `disconnect() -> Result<(), HandleError>`
-//!   - `state() -> GoogleCalendarSyncState`
+//!   - `start_oauth(login_hint) -> { auth_url, state }`: add an account
+//!   - `complete_oauth(code, state) -> Result<account id, HandleError>`
+//!   - `disconnect(account) -> Result<(), HandleError>`
+//!   - `state() -> Vec<GoogleCalendarSyncState>`: one per connected account
 
+pub mod accounts;
 pub mod client;
 pub mod config;
 pub mod cursor;
@@ -27,13 +29,15 @@ pub mod pkce;
 pub mod sync_engine;
 pub mod tokens;
 
-use bruhs_models::GoogleCalendarSyncState;
+use bruhs_models::{Calendar, CalendarSyncEvent, GoogleCalendarSyncState};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
+use accounts::{AccountRecord, AccountSlot};
 use config::{ConfigError, OAuthConfig};
 use cursor::{CalendarFiles, CursorError};
 use pending::PendingPkceCache;
+use sync_engine::{tag_calendars, AccountStore};
 use tokens::{TokenError, TokenSet, TokenStore};
 
 /// One-line status the UI consumes.
@@ -56,6 +60,13 @@ pub enum HandleError {
     InvalidState,
     #[error(transparent)]
     Storage(#[from] CursorError),
+    /// No connected account has this id.
+    #[error("unknown Google Calendar account: {0}")]
+    UnknownAccount(String),
+    /// Google did not say which account signed in, and the legacy slot is
+    /// taken, so there is nowhere safe to keep the tokens.
+    #[error("Google did not say which account signed in; try again")]
+    UnknownIdentity,
 }
 
 pub struct GoogleCalendarHandle {
@@ -67,6 +78,10 @@ pub struct GoogleCalendarHandle {
 
 fn now_ms() -> i64 {
     bruhs_time::Timestamp::now().as_millis()
+}
+
+fn same_address(a: Option<&str>, b: Option<&str>) -> bool {
+    matches!((a, b), (Some(a), Some(b)) if a.eq_ignore_ascii_case(b))
 }
 
 impl GoogleCalendarHandle {
@@ -81,7 +96,8 @@ impl GoogleCalendarHandle {
     }
 
     /// Build a handle over explicit storage (tests use
-    /// [`TokenStore::in_memory`] and a temp [`CalendarFiles`]).
+    /// [`TokenStore::in_memory`] and a temp [`CalendarFiles`]). Both name
+    /// the legacy account; further accounts are derived from them.
     pub fn new(config: Option<OAuthConfig>, tokens: TokenStore, files: CalendarFiles) -> Self {
         Self {
             config,
@@ -91,7 +107,7 @@ impl GoogleCalendarHandle {
         }
     }
 
-    pub fn subscribe(&self) -> tokio::sync::broadcast::Receiver<bruhs_models::CalendarSyncEvent> {
+    pub fn subscribe(&self) -> tokio::sync::broadcast::Receiver<CalendarSyncEvent> {
         self.engine.subscribe()
     }
 
@@ -133,17 +149,22 @@ impl GoogleCalendarHandle {
             .ok_or(HandleError::NotConfigured(ConfigError::MissingClientId))
     }
 
-    pub fn start_oauth(&self) -> Result<StartOAuthResponse, HandleError> {
+    /// Start adding a Google Calendar account. Google shows its account
+    /// chooser with `login_hint` preselected; whichever account signs in is
+    /// added, or updated in place when it is already connected.
+    pub fn start_oauth(&self, login_hint: Option<&str>) -> Result<StartOAuthResponse, HandleError> {
         let cfg = self.config()?;
         let (verifier, _challenge) = pkce::generate_verifier_and_challenge();
         let state = pkce::generate_state();
         self.pending
             .insert(state.clone(), verifier.clone(), now_ms());
-        let auth_url = oauth::build_auth_url(cfg, &state, &verifier);
+        let auth_url = oauth::build_auth_url(cfg, &state, &verifier, login_hint);
         Ok(StartOAuthResponse { auth_url, state })
     }
 
-    pub async fn complete_oauth(&self, code: &str, state: &str) -> Result<(), HandleError> {
+    /// Finish a sign-in: exchange the code and keep the tokens in the slot
+    /// of the account that signed in. Returns that account's id.
+    pub async fn complete_oauth(&self, code: &str, state: &str) -> Result<String, HandleError> {
         let cfg = self.config()?;
         let pending = self
             .pending
@@ -152,105 +173,245 @@ impl GoogleCalendarHandle {
         let exchanged = oauth::exchange_code_for_tokens(cfg, code, &pending.verifier)
             .await
             .map_err(HandleError::OAuth)?;
-        // The email is only a display label; connecting works without it.
-        let email = match oauth::fetch_userinfo_email(cfg, &exchanged.access_token).await {
-            Ok(email) => email,
+        // Who signed in decides where the tokens go. Without it the legacy
+        // slot (when free) still works, as it always has.
+        let who = match oauth::fetch_userinfo(cfg, &exchanged.access_token).await {
+            Ok(info) => info,
             Err(e) => {
                 tracing::warn!("google userinfo lookup failed: {e}");
-                None
+                oauth::UserInfo::default()
             }
         };
+        let (slot, fresh) = self.slot_for(&who).await?;
+        let account = self.engine.account(&slot);
+        if fresh {
+            // A slot taken by a new account starts empty: an older build's
+            // disconnect left the legacy files of whoever used it before.
+            account.files.clear_slot(&slot).await?;
+        }
         let now = now_ms();
         let tokens = TokenSet {
             access_token: exchanged.access_token,
             refresh_token: exchanged.refresh_token,
             expires_at_ms: now + exchanged.expires_in_secs * 1000,
-            email,
+            email: who.email.clone(),
             obtained_at_ms: now,
+            subject: who.sub.clone(),
         };
-        self.engine
-            .tokens()
+        account
+            .tokens
             .put(&tokens)
             .await
             .map_err(HandleError::Token)?;
-        Ok(())
+        if let (AccountSlot::Account(key), Some(subject)) = (&slot, who.sub) {
+            self.engine
+                .files()
+                .upsert_account(AccountRecord {
+                    key: key.clone(),
+                    subject,
+                    email: who.email,
+                })
+                .await?;
+        }
+        // List the account's calendars and sync them now.
+        self.engine.refresh_now();
+        Ok(slot.id().to_owned())
     }
 
-    pub async fn disconnect(&self) -> Result<(), HandleError> {
-        // Best-effort revoke first. Continue even if the revoke fails so
-        // local state still clears.
-        if let Some(cfg) = self.config.as_ref() {
-            match self.engine.tokens().get().await {
-                Ok(stored) => oauth::revoke_refresh_token(cfg, &stored.refresh_token).await,
-                Err(TokenError::NotFound) => {}
-                Err(e) => tracing::warn!("could not read tokens to revoke: {e}"),
+    /// The slot for the account `who` names: its own when it is already
+    /// connected (by subject, or by address for legacy tokens saved without
+    /// one), else the legacy slot when free, else a new slot. The flag is
+    /// whether the slot is new to this account.
+    async fn slot_for(&self, who: &oauth::UserInfo) -> Result<(AccountSlot, bool), HandleError> {
+        let records = self.engine.files().load_accounts().await?;
+        if let Some(record) = who.sub.as_deref().and_then(|sub| {
+            records
+                .iter()
+                .find(|record| record.subject == sub && AccountSlot::from_id(&record.key).is_some())
+        }) {
+            return Ok((record.slot(), false));
+        }
+        let legacy_free = match self.engine.tokens().get().await {
+            Ok(stored) => {
+                let same = match (&stored.subject, &who.sub) {
+                    (Some(stored), Some(sub)) => stored == sub,
+                    (None, _) => same_address(stored.email.as_deref(), who.email.as_deref()),
+                    (Some(_), None) => same_address(stored.email.as_deref(), who.email.as_deref()),
+                };
+                if same {
+                    return Ok((AccountSlot::Legacy, false));
+                }
+                false
+            }
+            Err(TokenError::NotFound) => true,
+            Err(e) => {
+                // Unknown: never overwrite what might be there.
+                tracing::warn!("could not read the first Google Calendar account: {e}");
+                false
+            }
+        };
+        if legacy_free {
+            return Ok((AccountSlot::Legacy, true));
+        }
+        who.sub
+            .as_deref()
+            .map(|sub| (AccountSlot::for_subject(sub), true))
+            .ok_or(HandleError::UnknownIdentity)
+    }
+
+    /// Disconnect one account: delete its tokens, its calendar list and
+    /// sync cursors, and its registry row. Other accounts are untouched.
+    /// The grant is not revoked at Google: the same OAuth client may serve
+    /// other features, and a revoke would end those too.
+    pub async fn disconnect(&self, account: &str) -> Result<(), HandleError> {
+        let slot = AccountSlot::from_id(account)
+            .ok_or_else(|| HandleError::UnknownAccount(account.to_owned()))?;
+        if let AccountSlot::Account(key) = &slot {
+            let known = self
+                .engine
+                .files()
+                .load_accounts()
+                .await?
+                .iter()
+                .any(|record| &record.key == key);
+            if !known {
+                return Err(HandleError::UnknownAccount(account.to_owned()));
             }
         }
-        self.engine
-            .tokens()
-            .delete()
-            .await
-            .map_err(HandleError::Token)?;
+        let store = self.engine.account(&slot);
+        store.tokens.delete().await.map_err(HandleError::Token)?;
+        if let AccountSlot::Account(key) = &slot {
+            self.engine.files().remove_account(key).await?;
+        }
+        self.engine.files().clear_slot(&slot).await?;
         // Status only: clients also poll `state()`.
-        self.engine
-            .emit(bruhs_models::CalendarSyncEvent::Disconnected);
+        self.engine.emit(CalendarSyncEvent::Disconnected {
+            account: Some(slot.id().to_owned()),
+        });
         Ok(())
     }
 
-    /// The stored calendar list. An unreadable list is an error, not `[]`.
-    pub async fn list_calendars(&self) -> Result<Vec<bruhs_models::Calendar>, HandleError> {
-        Ok(self.engine.files().load_calendars().await?)
+    /// Every account's stored calendars, each naming its account. An
+    /// unreadable list is an error, not `[]`.
+    pub async fn list_calendars(&self) -> Result<Vec<Calendar>, HandleError> {
+        let mut out = Vec::new();
+        for account in self.engine.accounts().await? {
+            out.extend(tag_calendars(
+                account.files.load_calendars().await?,
+                &account.slot,
+            ));
+        }
+        Ok(out)
     }
 
-    /// Toggle one calendar's `sync_enabled` and trigger an immediate
-    /// event-sync. Returns the updated calendar or `None` if the id
-    /// wasn't found.
+    /// Toggle one calendar's `sync_enabled` (in whichever account holds it)
+    /// and trigger an immediate event-sync. Returns the updated calendar or
+    /// `None` if no account has the id.
     pub async fn patch_calendar(
         &self,
         id: &str,
         sync_enabled: bool,
-    ) -> Result<Option<bruhs_models::Calendar>, HandleError> {
-        let updated = self
-            .engine
-            .files()
-            .set_sync_enabled(id, sync_enabled)
-            .await?;
-        let Some(list) = updated else {
-            return Ok(None);
-        };
-        let found = list.iter().find(|c| c.id == id).cloned();
-        // Status only: the caller gets the updated calendar in the reply.
-        self.engine
-            .emit(bruhs_models::CalendarSyncEvent::CalendarsRefreshed { calendars: list });
-        self.engine.force_sync();
-        Ok(found)
+    ) -> Result<Option<Calendar>, HandleError> {
+        let mut first_error = None;
+        for account in self.engine.accounts().await? {
+            let list = match account.files.set_sync_enabled(id, sync_enabled).await {
+                Ok(Some(list)) => tag_calendars(list, &account.slot),
+                Ok(None) => continue,
+                Err(e) => {
+                    first_error.get_or_insert(e);
+                    continue;
+                }
+            };
+            let found = list.iter().find(|c| c.id == id).cloned();
+            // Status only: the caller gets the updated calendar in the reply.
+            self.engine.emit(CalendarSyncEvent::CalendarsRefreshed {
+                calendars: list,
+                account: Some(account.slot.id().to_owned()),
+            });
+            self.engine.force_sync();
+            return Ok(found);
+        }
+        match first_error {
+            Some(e) => Err(e.into()),
+            None => Ok(None),
+        }
     }
 
-    pub async fn state(&self) -> GoogleCalendarSyncState {
-        match self.engine.tokens().get().await {
-            Ok(t) => {
-                let last_synced_at = match self
-                    .engine
-                    .files()
-                    .load_cursor(sync_engine::PRIMARY_CALENDAR)
-                    .await
-                {
-                    Ok(cursor) => cursor.last_synced_at_ms,
-                    Err(e) => {
-                        tracing::warn!("could not read the primary sync cursor: {e}");
-                        None
-                    }
-                };
-                GoogleCalendarSyncState {
-                    last_synced_at,
-                    ..GoogleCalendarSyncState::connected(t.email)
-                }
-            }
-            Err(TokenError::NotFound) => GoogleCalendarSyncState::default(),
+    /// One state per connected account: the legacy account (when it holds
+    /// tokens) first, then the registry's, each with its calendars and the
+    /// last time its primary calendar synced.
+    pub async fn state(&self) -> Vec<GoogleCalendarSyncState> {
+        let accounts = match self.engine.accounts().await {
+            Ok(accounts) => accounts,
             Err(e) => {
-                tracing::warn!("could not read google tokens: {e}");
-                GoogleCalendarSyncState::default()
+                tracing::warn!("could not read the google calendar accounts: {e}");
+                vec![self.engine.account(&AccountSlot::Legacy)]
             }
+        };
+        let records = self
+            .engine
+            .files()
+            .load_accounts()
+            .await
+            .unwrap_or_default();
+        let mut out = Vec::new();
+        for account in accounts {
+            let email = match &account.slot {
+                AccountSlot::Legacy => match account.tokens.get().await {
+                    Ok(tokens) => tokens.email,
+                    Err(TokenError::NotFound) => continue,
+                    Err(e) => {
+                        tracing::warn!("could not read google tokens: {e}");
+                        continue;
+                    }
+                },
+                // The registry row stands for the connection: no keychain
+                // read just to show the account.
+                AccountSlot::Account(key) => records
+                    .iter()
+                    .find(|record| &record.key == key)
+                    .and_then(|record| record.email.clone()),
+            };
+            out.push(Self::account_state(&account, email).await);
+        }
+        out
+    }
+
+    async fn account_state(
+        account: &AccountStore,
+        email: Option<String>,
+    ) -> GoogleCalendarSyncState {
+        let calendars = match account.files.load_calendars().await {
+            Ok(list) => tag_calendars(list, &account.slot),
+            Err(e) => {
+                tracing::warn!("could not read the calendar list: {e}");
+                Vec::new()
+            }
+        };
+        let primary = calendars
+            .iter()
+            .find(|c| c.primary)
+            .and_then(|c| c.provider_id.clone())
+            .unwrap_or_else(|| sync_engine::PRIMARY_CALENDAR.to_owned());
+        let mut last_synced_at = match account.files.load_cursor(&primary).await {
+            Ok(cursor) => cursor.last_synced_at_ms,
+            Err(e) => {
+                tracing::warn!("could not read the primary sync cursor: {e}");
+                None
+            }
+        };
+        if last_synced_at.is_none() && primary != sync_engine::PRIMARY_CALENDAR {
+            last_synced_at = account
+                .files
+                .load_cursor(sync_engine::PRIMARY_CALENDAR)
+                .await
+                .ok()
+                .and_then(|cursor| cursor.last_synced_at_ms);
+        }
+        GoogleCalendarSyncState {
+            last_synced_at,
+            calendars,
+            ..GoogleCalendarSyncState::connected(email).with_account(account.slot.id())
         }
     }
 }
@@ -279,6 +440,7 @@ mod tests {
             sync_enabled: false,
             primary: false,
             last_synced_at: None,
+            account: None,
         }
     }
 
@@ -286,7 +448,7 @@ mod tests {
     fn start_oauth_returns_url_and_state_when_configured() {
         let tmp = bruhs_os::temp::tempdir().unwrap();
         let handle = handle(Some(OAuthConfig::for_test("http://example")), tmp.path());
-        let resp = handle.start_oauth().unwrap();
+        let resp = handle.start_oauth(None).unwrap();
         assert!(resp.auth_url.contains("client_id=test-client-id"));
         assert!(!resp.state.is_empty());
     }
@@ -324,7 +486,7 @@ mod tests {
     async fn state_reflects_stored_tokens() {
         let tmp = bruhs_os::temp::tempdir().unwrap();
         let handle = handle(None, tmp.path());
-        assert!(!handle.state().await.is_connected());
+        assert!(handle.state().await.is_empty());
         handle
             .engine
             .tokens()
@@ -334,15 +496,18 @@ mod tests {
                 expires_at_ms: 0,
                 email: Some("me@example.com".into()),
                 obtained_at_ms: 0,
+                subject: None,
             })
             .await
             .unwrap();
         let state = handle.state().await;
-        assert!(state.is_connected());
-        assert_eq!(state.email(), Some("me@example.com"));
+        assert_eq!(state.len(), 1);
+        assert!(state[0].is_connected());
+        assert_eq!(state[0].email(), Some("me@example.com"));
+        assert_eq!(state[0].account_id(), bruhs_models::LEGACY_GOOGLE_ACCOUNT);
 
-        handle.disconnect().await.unwrap();
-        assert!(!handle.state().await.is_connected());
+        handle.disconnect("default").await.unwrap();
+        assert!(handle.state().await.is_empty());
     }
 
     #[tokio::test]
@@ -394,5 +559,257 @@ mod tests {
             .await
             .unwrap_err();
         assert!(matches!(err, HandleError::InvalidState));
+    }
+
+    // ── Several accounts ────────────────────────────────────────────────
+
+    use bruhs_mock_http::matchers::{method, path};
+    use bruhs_mock_http::{Mock, MockServer, ResponseTemplate};
+
+    struct Signin {
+        _tmp: bruhs_os::temp::TempDir,
+        root: std::path::PathBuf,
+        server: MockServer,
+        handle: GoogleCalendarHandle,
+    }
+
+    async fn signin_fixture() -> Signin {
+        let tmp = bruhs_os::temp::tempdir().unwrap();
+        let server = MockServer::start().await;
+        let handle = handle(Some(OAuthConfig::for_test(&server.uri())), tmp.path());
+        Signin {
+            root: tmp.path().to_path_buf(),
+            _tmp: tmp,
+            server,
+            handle,
+        }
+    }
+
+    /// Sign in through the mock Google as `sub` / `email`; the access
+    /// token is `at-{sub}`.
+    async fn sign_in(f: &Signin, sub: &str, email: &str) -> String {
+        f.server.reset().await;
+        Mock::given(method("POST"))
+            .and(path("/token"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "access_token": format!("at-{sub}"),
+                "refresh_token": format!("rt-{sub}"),
+                "expires_in": 3600
+            })))
+            .mount(&f.server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/userinfo"))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .set_body_json(serde_json::json!({ "sub": sub, "email": email })),
+            )
+            .mount(&f.server)
+            .await;
+        let started = f.handle.start_oauth(Some(email)).unwrap();
+        assert!(started.auth_url.contains("login_hint="));
+        f.handle
+            .complete_oauth("code", &started.state)
+            .await
+            .unwrap()
+    }
+
+    /// Tokens an older build saved: no subject.
+    async fn legacy_connection(f: &Signin, email: &str) {
+        f.handle
+            .engine
+            .tokens()
+            .put(&TokenSet {
+                access_token: "at-old".into(),
+                refresh_token: "rt-old".into(),
+                expires_at_ms: i64::MAX / 2,
+                email: Some(email.into()),
+                obtained_at_ms: 0,
+                subject: None,
+            })
+            .await
+            .unwrap();
+    }
+
+    async fn primary_list(files: &CalendarFiles, id: &str) {
+        let calendar = bruhs_models::Calendar {
+            provider_id: Some("primary".into()),
+            primary: true,
+            sync_enabled: true,
+            ..calendar(id)
+        };
+        files
+            .merge_calendars(move |_| vec![calendar])
+            .await
+            .unwrap();
+    }
+
+    #[tokio::test]
+    async fn the_first_account_takes_the_legacy_slot() {
+        let f = signin_fixture().await;
+        assert_eq!(sign_in(&f, "s1", "me@example.com").await, "default");
+        let stored = f.handle.engine.tokens().get().await.unwrap();
+        assert_eq!(stored.subject.as_deref(), Some("s1"));
+        assert!(!f.root.join("accounts.json").exists(), "no registry needed");
+    }
+
+    /// An existing single-account user keeps working: signing in again as
+    /// the same address updates the legacy slot (matched by address, since
+    /// old tokens have no subject) and adds no account.
+    #[tokio::test]
+    async fn re_adding_the_legacy_account_updates_it_in_place() {
+        let f = signin_fixture().await;
+        legacy_connection(&f, "Me@Example.com").await;
+        primary_list(f.handle.engine.files(), "home").await;
+        assert_eq!(sign_in(&f, "s1", "me@example.com").await, "default");
+        let stored = f.handle.engine.tokens().get().await.unwrap();
+        assert_eq!(stored.refresh_token, "rt-s1");
+        assert_eq!(stored.subject.as_deref(), Some("s1"));
+        let state = f.handle.state().await;
+        assert_eq!(state.len(), 1);
+        // Its calendars (and toggles) were kept.
+        assert_eq!(state[0].calendars[0].id, "home");
+        // Next time it matches by subject even if the address changed.
+        assert_eq!(sign_in(&f, "s1", "renamed@example.com").await, "default");
+        assert_eq!(f.handle.state().await.len(), 1);
+    }
+
+    #[tokio::test]
+    async fn a_second_account_connects_beside_the_first_and_updates_in_place() {
+        let f = signin_fixture().await;
+        legacy_connection(&f, "home@example.com").await;
+        let work = sign_in(&f, "s-work", "work@example.com").await;
+        assert_eq!(
+            AccountSlot::from_id(&work),
+            Some(AccountSlot::for_subject("s-work"))
+        );
+        let state = f.handle.state().await;
+        let accounts: Vec<(&str, Option<&str>)> =
+            state.iter().map(|s| (s.account_id(), s.email())).collect();
+        assert_eq!(
+            accounts,
+            vec![
+                ("default", Some("home@example.com")),
+                (work.as_str(), Some("work@example.com")),
+            ]
+        );
+        // The legacy tokens were not touched.
+        let legacy = f.handle.engine.tokens().get().await.unwrap();
+        assert_eq!(legacy.refresh_token, "rt-old");
+
+        // The same account again: same slot, one registry row, new tokens.
+        assert_eq!(sign_in(&f, "s-work", "work2@example.com").await, work);
+        let records = f.handle.engine.files().load_accounts().await.unwrap();
+        assert_eq!(records.len(), 1);
+        assert_eq!(records[0].email.as_deref(), Some("work2@example.com"));
+        let slot = AccountSlot::from_id(&work).unwrap();
+        let stored = f.handle.engine.account(&slot).tokens.get().await.unwrap();
+        assert_eq!(stored.access_token, "at-s-work");
+        assert_eq!(f.handle.state().await.len(), 2);
+    }
+
+    #[tokio::test]
+    async fn disconnecting_one_account_leaves_the_other() {
+        let f = signin_fixture().await;
+        legacy_connection(&f, "home@example.com").await;
+        let work = sign_in(&f, "s-work", "work@example.com").await;
+        let work_slot = AccountSlot::from_id(&work).unwrap();
+        let work_store = f.handle.engine.account(&work_slot);
+        primary_list(f.handle.engine.files(), "home").await;
+        primary_list(&work_store.files, "work").await;
+
+        // Both have a "primary" calendar; both are listed, each with its
+        // account, and a toggle finds the calendar's own account.
+        let listed = f.handle.list_calendars().await.unwrap();
+        let ids: Vec<(&str, Option<&str>)> = listed
+            .iter()
+            .map(|c| (c.id.as_str(), c.account.as_deref()))
+            .collect();
+        assert_eq!(
+            ids,
+            vec![("home", Some("default")), ("work", Some(work.as_str()))]
+        );
+        let mut rx = f.handle.subscribe();
+        let patched = f
+            .handle
+            .patch_calendar("work", false)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(patched.account.as_deref(), Some(work.as_str()));
+        assert!(matches!(
+            rx.try_recv(),
+            Ok(CalendarSyncEvent::CalendarsRefreshed { account: Some(a), .. }) if a == work
+        ));
+        assert!(f.handle.engine.files().load_calendars().await.unwrap()[0].sync_enabled);
+
+        f.handle.disconnect(&work).await.unwrap();
+        assert_eq!(
+            rx.try_recv().unwrap(),
+            CalendarSyncEvent::Disconnected {
+                account: Some(work.clone())
+            }
+        );
+        let state = f.handle.state().await;
+        assert_eq!(state.len(), 1);
+        assert_eq!(state[0].account_id(), "default");
+        assert!(matches!(
+            work_store.tokens.get().await,
+            Err(TokenError::NotFound)
+        ));
+        assert!(!f.root.join("accounts").join(&work).exists());
+        assert!(f
+            .handle
+            .engine
+            .files()
+            .load_accounts()
+            .await
+            .unwrap()
+            .is_empty());
+        assert_eq!(f.handle.list_calendars().await.unwrap().len(), 1);
+        assert!(matches!(
+            f.handle.disconnect(&work).await,
+            Err(HandleError::UnknownAccount(_))
+        ));
+
+        // Disconnecting the legacy account leaves a registry account.
+        let again = sign_in(&f, "s-work", "work@example.com").await;
+        assert_eq!(again, work);
+        f.handle.disconnect("default").await.unwrap();
+        let state = f.handle.state().await;
+        assert_eq!(state.len(), 1);
+        assert_eq!(state[0].account_id(), work);
+        assert!(!f.root.join("calendars.json").exists());
+        assert!(matches!(
+            f.handle.disconnect("nope").await,
+            Err(HandleError::UnknownAccount(_))
+        ));
+    }
+
+    /// With the legacy slot taken and no subject from Google, the tokens
+    /// have nowhere safe to go.
+    #[tokio::test]
+    async fn a_sign_in_without_an_identity_never_overwrites_the_legacy_slot() {
+        let f = signin_fixture().await;
+        legacy_connection(&f, "home@example.com").await;
+        Mock::given(method("POST"))
+            .and(path("/token"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "access_token": "at-x", "refresh_token": "rt-x", "expires_in": 3600
+            })))
+            .mount(&f.server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/userinfo"))
+            .respond_with(ResponseTemplate::new(500))
+            .mount(&f.server)
+            .await;
+        let started = f.handle.start_oauth(None).unwrap();
+        assert!(matches!(
+            f.handle.complete_oauth("code", &started.state).await,
+            Err(HandleError::UnknownIdentity)
+        ));
+        let legacy = f.handle.engine.tokens().get().await.unwrap();
+        assert_eq!(legacy.refresh_token, "rt-old");
     }
 }

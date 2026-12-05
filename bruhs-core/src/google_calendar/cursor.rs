@@ -1,6 +1,8 @@
 //! On-disk calendar state: one sync cursor per calendar under
 //! `<dir>/cursors/<hex(id)>.json` and the user's calendar list (with their
-//! sync toggles) in `<dir>/calendars.json`.
+//! sync toggles) in `<dir>/calendars.json`. Each Google account has its own
+//! `<dir>` (see [`super::accounts`]); the root also holds the registry of
+//! further accounts, `accounts.json`.
 //!
 //! [`CalendarFiles`] owns the directory. Every operation runs on tokio's
 //! blocking pool, and all of them are serialized by one async mutex so a
@@ -17,6 +19,7 @@ use std::sync::Arc;
 
 use bruhs_models::Calendar;
 
+use super::accounts::{AccountRecord, AccountSlot, ACCOUNTS_FILENAME};
 use super::paths::default_google_calendar_dir;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq)]
@@ -173,30 +176,131 @@ impl Dir {
     }
 }
 
-/// Handle to the calendar state directory. Cheap to clone; clones share the
-/// lock.
+/// Handle to one account's calendar state directory. Cheap to clone; clones
+/// (and every [`Self::for_slot`] of them) share one lock, so no two state
+/// operations of any account interleave.
 #[derive(Debug, Clone)]
 pub struct CalendarFiles {
+    /// The calendar state root (`<config>/calendar/google`).
+    root: Option<Arc<PathBuf>>,
     dir: Option<Arc<Dir>>,
     lock: Arc<tokio::sync::Mutex<()>>,
 }
 
 impl CalendarFiles {
-    /// The per-user default (`<config>/calendar/google`). Resolving it does
-    /// no I/O; the directory is created on first write.
+    /// The per-user default (`<config>/calendar/google`), at the legacy
+    /// account. Resolving it does no I/O; the directory is created on first
+    /// write.
     pub fn default_location() -> Self {
+        Self::rooted(default_google_calendar_dir())
+    }
+
+    /// State kept under `dir` (tests point this at a temp directory), at
+    /// the legacy account.
+    pub fn at(dir: impl Into<PathBuf>) -> Self {
+        Self::rooted(Some(dir.into()))
+    }
+
+    fn rooted(root: Option<PathBuf>) -> Self {
         Self {
-            dir: default_google_calendar_dir().map(|d| Arc::new(Dir(d))),
+            dir: root.clone().map(|d| Arc::new(Dir(d))),
+            root: root.map(Arc::new),
             lock: Arc::new(tokio::sync::Mutex::new(())),
         }
     }
 
-    /// State kept under `dir` (tests point this at a temp directory).
-    pub fn at(dir: impl Into<PathBuf>) -> Self {
+    /// The same root at `slot`'s state directory.
+    #[must_use]
+    pub fn for_slot(&self, slot: &AccountSlot) -> Self {
         Self {
-            dir: Some(Arc::new(Dir(dir.into()))),
-            lock: Arc::new(tokio::sync::Mutex::new(())),
+            root: self.root.clone(),
+            dir: self
+                .root
+                .as_deref()
+                .map(|root| Arc::new(Dir(slot.dir(root)))),
+            lock: Arc::clone(&self.lock),
         }
+    }
+
+    /// Run `op` on the root directory on the blocking pool while holding
+    /// the state lock.
+    async fn run_root<T, F>(&self, op: F) -> Result<T, CursorError>
+    where
+        T: Send + 'static,
+        F: FnOnce(&Path) -> Result<T, CursorError> + Send + 'static,
+    {
+        let root = self.root.clone().ok_or(CursorError::NoDataDir)?;
+        let _guard = self.lock.lock().await;
+        tokio::task::spawn_blocking(move || op(&root)).await?
+    }
+
+    /// The further accounts' registry; empty when there is none.
+    pub async fn load_accounts(&self) -> Result<Vec<AccountRecord>, CursorError> {
+        self.run_root(|root| Ok(read_json(&root.join(ACCOUNTS_FILENAME))?.unwrap_or_default()))
+            .await
+    }
+
+    /// Add `record` to the registry, or replace the row with its key.
+    pub async fn upsert_account(&self, record: AccountRecord) -> Result<(), CursorError> {
+        self.run_root(move |root| {
+            let path = root.join(ACCOUNTS_FILENAME);
+            let mut records: Vec<AccountRecord> = read_json(&path)?.unwrap_or_default();
+            match records.iter_mut().find(|row| row.key == record.key) {
+                Some(row) => *row = record,
+                None => records.push(record),
+            }
+            write_json(&path, &records)
+        })
+        .await
+    }
+
+    /// Remove `key`'s registry row. Returns whether there was one.
+    pub async fn remove_account(&self, key: &str) -> Result<bool, CursorError> {
+        let key = key.to_owned();
+        self.run_root(move |root| {
+            let path = root.join(ACCOUNTS_FILENAME);
+            let Some(mut records) = read_json::<Vec<AccountRecord>>(&path)? else {
+                return Ok(false);
+            };
+            let before = records.len();
+            records.retain(|row| row.key != key);
+            if records.len() == before {
+                return Ok(false);
+            }
+            write_json(&path, &records)?;
+            Ok(true)
+        })
+        .await
+    }
+
+    /// Delete `slot`'s calendar list and sync cursors. The legacy slot's
+    /// files sit at the root beside the other accounts, so only its own
+    /// files go; a further account's whole directory goes.
+    pub async fn clear_slot(&self, slot: &AccountSlot) -> Result<(), CursorError> {
+        let slot = slot.clone();
+        self.run_root(move |root| {
+            let dir = slot.dir(root);
+            let remove = |path: &Path, is_dir: bool| {
+                let result = if is_dir {
+                    std::fs::remove_dir_all(path)
+                } else {
+                    std::fs::remove_file(path)
+                };
+                match result {
+                    Ok(()) => Ok(()),
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+                    Err(e) => Err(io_err(path)(e)),
+                }
+            };
+            match slot {
+                AccountSlot::Legacy => {
+                    remove(&dir.join(CALENDARS_FILENAME), false)?;
+                    remove(&dir.join(CURSORS_DIR), true)
+                }
+                AccountSlot::Account(_) => remove(&dir, true),
+            }
+        })
+        .await
     }
 
     /// Run `op` on the blocking pool while holding the state lock.
@@ -278,6 +382,7 @@ mod tests {
             sync_enabled,
             primary: false,
             last_synced_at: None,
+            account: None,
         }
     }
 
@@ -437,13 +542,115 @@ mod tests {
 
     #[tokio::test]
     async fn unresolvable_location_is_an_error() {
-        let files = CalendarFiles {
-            dir: None,
-            lock: Arc::new(tokio::sync::Mutex::new(())),
-        };
+        let files = CalendarFiles::rooted(None);
         assert!(matches!(
             files.load_calendars().await,
             Err(CursorError::NoDataDir)
         ));
+        assert!(matches!(
+            files.for_slot(&AccountSlot::Legacy).load_accounts().await,
+            Err(CursorError::NoDataDir)
+        ));
+    }
+
+    fn record(key: &str, email: &str) -> AccountRecord {
+        AccountRecord {
+            key: key.into(),
+            subject: format!("sub-{key}"),
+            email: Some(email.into()),
+        }
+    }
+
+    /// Two accounts both have a "primary" calendar; their cursors and lists
+    /// live in their own directories and never collide with the legacy
+    /// account's files at the root.
+    #[tokio::test]
+    async fn accounts_keep_their_own_state_beside_the_legacy_slot() {
+        let tmp = bruhs_os::temp::tempdir().unwrap();
+        let legacy = CalendarFiles::at(tmp.path());
+        let other = legacy.for_slot(&AccountSlot::Account("0123456789abcdef".into()));
+        let cursor = |token: &str| SyncCursor {
+            sync_token: Some(token.into()),
+            ..SyncCursor::default()
+        };
+        legacy
+            .save_cursor("primary", cursor("legacy"))
+            .await
+            .unwrap();
+        other.save_cursor("primary", cursor("other")).await.unwrap();
+        legacy
+            .merge_calendars(|_| vec![calendar("home", true)])
+            .await
+            .unwrap();
+        other
+            .merge_calendars(|_| vec![calendar("work", true)])
+            .await
+            .unwrap();
+        assert_eq!(
+            legacy
+                .load_cursor("primary")
+                .await
+                .unwrap()
+                .sync_token
+                .as_deref(),
+            Some("legacy")
+        );
+        assert_eq!(
+            other
+                .load_cursor("primary")
+                .await
+                .unwrap()
+                .sync_token
+                .as_deref(),
+            Some("other")
+        );
+        assert_eq!(legacy.load_calendars().await.unwrap()[0].id, "home");
+        assert_eq!(other.load_calendars().await.unwrap()[0].id, "work");
+        assert!(tmp
+            .path()
+            .join("accounts/0123456789abcdef/calendars.json")
+            .is_file());
+
+        // Clearing the legacy slot leaves the other account's state.
+        legacy.clear_slot(&AccountSlot::Legacy).await.unwrap();
+        assert!(legacy.load_calendars().await.unwrap().is_empty());
+        assert_eq!(
+            legacy.load_cursor("primary").await.unwrap(),
+            SyncCursor::default()
+        );
+        assert_eq!(other.load_calendars().await.unwrap().len(), 1);
+        // Clearing the other account removes its directory only.
+        other
+            .clear_slot(&AccountSlot::Account("0123456789abcdef".into()))
+            .await
+            .unwrap();
+        assert!(!tmp.path().join("accounts/0123456789abcdef").exists());
+        // Clearing again is fine.
+        other.clear_slot(&AccountSlot::Legacy).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn the_registry_adds_updates_and_removes_rows() {
+        let tmp = bruhs_os::temp::tempdir().unwrap();
+        let files = CalendarFiles::at(tmp.path());
+        assert!(files.load_accounts().await.unwrap().is_empty());
+        files
+            .upsert_account(record("aaaaaaaaaaaaaaaa", "a@x.y"))
+            .await
+            .unwrap();
+        files
+            .upsert_account(record("bbbbbbbbbbbbbbbb", "b@x.y"))
+            .await
+            .unwrap();
+        files
+            .upsert_account(record("aaaaaaaaaaaaaaaa", "a2@x.y"))
+            .await
+            .unwrap();
+        let rows = files.load_accounts().await.unwrap();
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].email.as_deref(), Some("a2@x.y"));
+        assert!(files.remove_account("aaaaaaaaaaaaaaaa").await.unwrap());
+        assert!(!files.remove_account("aaaaaaaaaaaaaaaa").await.unwrap());
+        assert_eq!(files.load_accounts().await.unwrap().len(), 1);
     }
 }

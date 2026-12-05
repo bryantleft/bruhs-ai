@@ -262,6 +262,28 @@ fn the_inventory_names_every_bruhs_item_and_nothing_else() {
     expected.push(item_ref(CALENDAR_SERVICE, CALENDAR_ACCOUNT));
     expected.sort();
     assert_eq!(inventory, expected);
+
+    // Each further calendar account its registry names has an item; the
+    // registry alone is not the legacy account's state.
+    let only_registry = bruhs_os::temp::tempdir().unwrap();
+    fs::write(
+        only_registry.path().join("accounts.json"),
+        r#"[{"key":"0123456789abcdef","subject":"s","email":null}]"#,
+    )
+    .unwrap();
+    fs::create_dir_all(only_registry.path().join("accounts/0123456789abcdef")).unwrap();
+    let inventory = keychain_inventory(
+        &fixture.credentials,
+        &fixture.connections,
+        only_registry.path(),
+        &fixture.generators,
+    )
+    .unwrap();
+    assert!(!inventory.contains(&item_ref(CALENDAR_SERVICE, CALENDAR_ACCOUNT)));
+    assert!(inventory.contains(&item_ref(
+        CALENDAR_SERVICE,
+        "google-calendar:0123456789abcdef"
+    )));
     assert!(inventory.windows(2).all(|pair| pair[0] < pair[1]));
     assert!(!inventory.iter().any(
         |item| item.service == BACKUP_SERVICE || item.account.contains(&vault_id(ONE_PASSWORD))
@@ -517,6 +539,25 @@ async fn items_are_limited_to_bruhs_services() {
         assert!(
             matches!(
                 store.write_item(SECRETS_SERVICE, &account, "v"),
+                Err(SecretError::Invalid(_))
+            ),
+            "{account}"
+        );
+    }
+
+    // Calendar accounts: the legacy one, or one per further account.
+    for account in ["google-calendar", "google-calendar:0123456789abcdef"] {
+        store.write_item(CALENDAR_SERVICE, account, "v").unwrap();
+    }
+    for account in [
+        "google-calendar:",
+        "google-calendar:0123456789ABCDEF",
+        "google-calendar.0123456789abcdef",
+        "google-calendarx",
+    ] {
+        assert!(
+            matches!(
+                store.write_item(CALENDAR_SERVICE, account, "v"),
                 Err(SecretError::Invalid(_))
             ),
             "{account}"

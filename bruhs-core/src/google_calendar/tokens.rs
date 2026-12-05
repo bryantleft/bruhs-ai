@@ -7,13 +7,19 @@
 //! Keychain calls block (and can wait on an OS prompt), so [`TokenStore`]
 //! runs every operation on tokio's blocking pool. Tests build the store with
 //! [`TokenStore::in_memory`], which never touches the real keychain.
+//!
+//! Each Google Calendar account has its own item: the legacy account keeps
+//! `bruhs-ai` / `google-calendar`, further accounts use
+//! `google-calendar:{h}` (see [`super::accounts::AccountSlot`]).
 
-use std::sync::Arc;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use serde::{Deserialize, Serialize};
 
+use super::accounts::AccountSlot;
+
 const SERVICE: &str = "bruhs-ai";
-const USERNAME: &str = "google-calendar";
 
 /// Buffer (in ms) before `expires_at_ms` at which we proactively refresh.
 const REFRESH_BUFFER_MS: i64 = 60_000;
@@ -26,6 +32,10 @@ pub struct TokenSet {
     pub expires_at_ms: i64,
     pub email: Option<String>,
     pub obtained_at_ms: i64,
+    /// Google's stable id for the account (`sub`). Missing on tokens saved
+    /// before several accounts could connect.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subject: Option<String>,
 }
 
 impl std::fmt::Debug for TokenSet {
@@ -36,6 +46,7 @@ impl std::fmt::Debug for TokenSet {
             .field("expires_at_ms", &self.expires_at_ms)
             .field("email", &self.email)
             .field("obtained_at_ms", &self.obtained_at_ms)
+            .field("subject", &self.subject.as_ref().map(|_| "<set>"))
             .finish()
     }
 }
@@ -62,49 +73,65 @@ pub enum TokenError {
     Join(#[from] tokio::task::JoinError),
 }
 
+/// In-memory entries by keychain account, shared by a store's clones.
+type MemoryEntries = Arc<Mutex<HashMap<String, Arc<keyring::Entry>>>>;
+
 /// Where tokens are kept.
 #[derive(Clone)]
 enum Backend {
     /// The OS credential store, opened per operation.
     Os,
-    /// One shared entry (the in-memory mock in tests).
-    Entry(Arc<keyring::Entry>),
+    /// keyring's mock credential, one per keychain account (tests).
+    Memory(MemoryEntries),
 }
 
-/// Handle to the stored Google token bundle. Cheap to clone.
+/// Handle to one account's stored Google token bundle. Cheap to clone.
 #[derive(Clone)]
 pub struct TokenStore {
     backend: Backend,
+    /// The keychain account under [`SERVICE`].
+    account: String,
 }
 
 impl std::fmt::Debug for TokenStore {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let backend = match self.backend {
             Backend::Os => "os",
-            Backend::Entry(_) => "entry",
+            Backend::Memory(_) => "memory",
         };
         f.debug_struct("TokenStore")
             .field("backend", &backend)
+            .field("account", &self.account)
             .finish()
     }
 }
 
 impl TokenStore {
-    /// The OS credential store (`bruhs-ai` / `google-calendar`).
+    /// The OS credential store, at the legacy account (`bruhs-ai` /
+    /// `google-calendar`).
     pub fn os() -> Self {
         Self {
             backend: Backend::Os,
+            account: AccountSlot::Legacy.keychain_account(),
         }
     }
 
-    /// A private in-memory store backed by keyring's mock credential. Every
-    /// clone shares the same entry, so `put` followed by `get` round-trips.
+    /// A private in-memory store backed by keyring's mock credential, at
+    /// the legacy account. Every clone (and every [`Self::for_slot`] of it)
+    /// shares the same entries, so `put` followed by `get` round-trips.
     pub fn in_memory() -> Self {
-        let credential = keyring::mock::MockCredential::default();
         Self {
-            backend: Backend::Entry(Arc::new(keyring::Entry::new_with_credential(Box::new(
-                credential,
-            )))),
+            backend: Backend::Memory(Arc::default()),
+            account: AccountSlot::Legacy.keychain_account(),
+        }
+    }
+
+    /// The same backend at `slot`'s keychain account.
+    #[must_use]
+    pub fn for_slot(&self, slot: &AccountSlot) -> Self {
+        Self {
+            backend: self.backend.clone(),
+            account: slot.keychain_account(),
         }
     }
 
@@ -115,9 +142,20 @@ impl TokenStore {
         F: FnOnce(&keyring::Entry) -> TokenResult<T> + Send + 'static,
     {
         let backend = self.backend.clone();
+        let account = self.account.clone();
         tokio::task::spawn_blocking(move || match backend {
-            Backend::Os => op(&keyring::Entry::new(SERVICE, USERNAME)?),
-            Backend::Entry(entry) => op(&entry),
+            Backend::Os => op(&keyring::Entry::new(SERVICE, &account)?),
+            Backend::Memory(entries) => {
+                let entry = {
+                    let mut map = entries.lock().unwrap_or_else(PoisonError::into_inner);
+                    Arc::clone(map.entry(account).or_insert_with(|| {
+                        Arc::new(keyring::Entry::new_with_credential(Box::new(
+                            keyring::mock::MockCredential::default(),
+                        )))
+                    }))
+                };
+                op(&entry)
+            }
         })
         .await?
     }
@@ -161,6 +199,7 @@ mod tests {
             expires_at_ms: 100_000,
             email: None,
             obtained_at_ms: 0,
+            subject: None,
         };
         // 100s - 40s = 60s left → at the buffer boundary, should refresh
         assert!(t.is_expiring_soon(40_000));
@@ -175,6 +214,7 @@ mod tests {
             expires_at_ms: 1_700_000_000_000,
             email: Some("a@b.c".into()),
             obtained_at_ms: 1_699_999_000_000,
+            subject: None,
         }
     }
 
@@ -200,6 +240,31 @@ mod tests {
         assert!(matches!(b.get().await, Err(TokenError::NotFound)));
     }
 
+    #[tokio::test]
+    async fn each_account_has_its_own_entry() {
+        let legacy = TokenStore::in_memory();
+        let other = legacy.for_slot(&AccountSlot::Account("0123456789abcdef".into()));
+        legacy.put(&sample()).await.unwrap();
+        assert!(matches!(other.get().await, Err(TokenError::NotFound)));
+        other.put(&sample()).await.unwrap();
+        other.delete().await.unwrap();
+        assert!(
+            legacy.get().await.is_ok(),
+            "deleting one account keeps the other"
+        );
+        // The same slot from another clone reaches the same entry.
+        let again = legacy.clone().for_slot(&AccountSlot::Legacy);
+        assert!(again.get().await.is_ok());
+    }
+
+    /// Tokens saved before several accounts could connect have no subject.
+    #[test]
+    fn old_tokens_read_without_a_subject() {
+        let old = r#"{"access_token":"a","refresh_token":"r","expires_at_ms":1,"email":"a@b.c","obtained_at_ms":0}"#;
+        let t: TokenSet = serde_json::from_str(old).unwrap();
+        assert_eq!(t.subject, None);
+    }
+
     #[test]
     fn tokenset_serde_roundtrip() {
         let t = TokenSet {
@@ -208,6 +273,7 @@ mod tests {
             expires_at_ms: 1_700_000_000_000,
             email: Some("a@b.c".into()),
             obtained_at_ms: 1_699_999_000_000,
+            subject: None,
         };
         let json = serde_json::to_string(&t).unwrap();
         let back: TokenSet = serde_json::from_str(&json).unwrap();

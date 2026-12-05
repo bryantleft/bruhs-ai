@@ -26,7 +26,8 @@ pub const SECRETS_SERVICE: &str = "bruhs-ai-secrets";
 /// Connection tokens: `{provider}` (each provider's first, legacy slot)
 /// and `{provider}:{16 hex}` for each further account.
 pub const CONNECTIONS_SERVICE: &str = "bruhs-ai-connections";
-/// Google Calendar's tokens, under [`CALENDAR_ACCOUNT`] only.
+/// Google Calendar's tokens: [`CALENDAR_ACCOUNT`] (the first, legacy
+/// account) and `google-calendar:{16 hex}` for each further account.
 pub const CALENDAR_SERVICE: &str = "bruhs-ai";
 pub const CALENDAR_ACCOUNT: &str = "google-calendar";
 /// Text generators' API keys, one account per key id (a UUID the
@@ -52,7 +53,8 @@ const MAX_ACCOUNT_BYTES: usize = 512;
 
 /// Refuse an item outside Bruhs' own services: an unknown service, a
 /// secrets account of neither known shape, a calendar account other than
-/// [`CALENDAR_ACCOUNT`], a provider Bruhs doesn't know, a generator
+/// [`CALENDAR_ACCOUNT`] or `google-calendar:{16 hex}`, a provider Bruhs
+/// doesn't know, a generator
 /// account that isn't a UUID as Bruhs writes it, or a seal key that isn't
 /// `staged:<id>` or `pre-restore:<stamp>`.
 pub(super) fn check_item(service: &str, account: &str) -> Result<(), SecretError> {
@@ -62,7 +64,9 @@ pub(super) fn check_item(service: &str, account: &str) -> Result<(), SecretError
         && match service {
             SECRETS_SERVICE => secrets_account(account),
             CONNECTIONS_SERVICE => crate::connections::is_keychain_account(account),
-            CALENDAR_SERVICE => account == CALENDAR_ACCOUNT,
+            CALENDAR_SERVICE => {
+                crate::google_calendar::accounts::AccountSlot::is_keychain_account(account)
+            }
             GENERATORS_SERVICE => generator_account(account),
             BACKUP_SERVICE => seal_account(account),
             _ => false,
@@ -232,8 +236,9 @@ pub enum ItemsError {
 /// Bruhs' rows included), `bruhs-ai-connections` for each
 /// `connections/<provider>.json` (account `<provider>`) and
 /// `connections/<provider>.<h>.json` (account `<provider>:<h>`), the
-/// calendar item only when `calendar` (the `calendar/google` state folder)
-/// holds something (ruling F11), and
+/// legacy calendar item only when `calendar` (the `calendar/google` state
+/// folder) holds something of its own (ruling F11), `google-calendar:<h>`
+/// for each further account its `accounts.json` names, and
 /// `bruhs-ai-text-generators` for each key id a row of the `generators`
 /// database names (post-merge ruling 2). Reads the catalogs without the
 /// lock and never lists the keychain or reads a value. Never names a seal
@@ -279,6 +284,13 @@ pub fn keychain_inventory(
     if calendar_state(calendar)? {
         items.push(item(CALENDAR_SERVICE, CALENDAR_ACCOUNT.to_owned()));
     }
+    if fs::metadata(calendar).is_ok_and(|metadata| metadata.is_dir()) {
+        for account in crate::google_calendar::accounts::registry_keychain_accounts(calendar)
+            .map_err(|_| SecretError::Catalog)?
+        {
+            items.push(item(CALENDAR_SERVICE, account));
+        }
+    }
     for account in generator_keys(generators)? {
         items.push(item(GENERATORS_SERVICE, account));
     }
@@ -287,9 +299,10 @@ pub fn keychain_inventory(
     Ok(items)
 }
 
-/// Whether the calendar folder holds state: a directory with an entry
-/// that isn't hidden (a stray `.DS_Store` is not state). A missing path,
-/// or one that isn't a directory, holds none.
+/// Whether the calendar folder holds the legacy account's state: a
+/// directory with an entry that isn't hidden (a stray `.DS_Store` is not
+/// state) and isn't the further accounts' registry or folder. A missing
+/// path, or one that isn't a directory, holds none.
 fn calendar_state(calendar: &Path) -> Result<bool, SecretError> {
     match fs::metadata(calendar) {
         Ok(metadata) if metadata.is_dir() => {}
@@ -299,7 +312,10 @@ fn calendar_state(calendar: &Path) -> Result<bool, SecretError> {
     }
     for entry in fs::read_dir(calendar).map_err(|_| SecretError::Catalog)? {
         let entry = entry.map_err(|_| SecretError::Catalog)?;
-        if !entry.file_name().as_encoded_bytes().starts_with(b".") {
+        let name = entry.file_name();
+        let other_accounts = name == crate::google_calendar::accounts::ACCOUNTS_FILENAME
+            || name == crate::google_calendar::accounts::ACCOUNTS_DIR;
+        if !name.as_encoded_bytes().starts_with(b".") && !other_accounts {
             return Ok(true);
         }
     }

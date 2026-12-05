@@ -160,6 +160,16 @@ pub struct CancelSummaryGenerationBody {
 
 // ── Google Calendar ────────────────────────────────────────────────────────
 
+/// `POST /api/calendar/google/oauth/start` body: adds a Google Calendar
+/// account. `login_hint` preselects the address in Google's account
+/// chooser; whichever account signs in is the one added (or updated, when
+/// it is already connected). An empty or missing body is a plain add.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StartOAuthRequest {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub login_hint: Option<String>,
+}
+
 /// `POST /api/calendar/google/oauth/start`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StartOAuthResponse {
