@@ -12,9 +12,9 @@ use crate::config::{Config, ServerState, Settings};
 
 pub(super) const SPARSE_THREAD: &str = "http/sparse Ω";
 
-/// The owner's combined stream opens with tasks, calendar, meetings, usage
-/// and, on Unix, the workspace relay's hello frame.
-const COMBINED_OPENING_FRAMES: usize = if cfg!(unix) { 5 } else { 4 };
+/// The owner's combined stream opens with tasks, calendar, meetings and
+/// usage frames.
+const COMBINED_OPENING_FRAMES: usize = 4;
 
 pub(super) struct Fixture {
     pub(super) state: Arc<AppState>,
@@ -186,19 +186,6 @@ impl Fixture {
             assert!(revision.as_str().is_some_and(|revision| {
                 revision.len() == 16 && revision.bytes().all(|b| b.is_ascii_hexdigit())
             }));
-            if cfg!(unix) {
-                // The workspace relay's hello names this stream with a fresh
-                // secret, so only its shape is canonical.
-                let hello = frames
-                    .iter()
-                    .find(|frame| frame.event() == Some("workspace_bridge"))
-                    .expect("workspace relay hello")
-                    .value();
-                assert_eq!(hello["kind"], "hello");
-                assert!(hello["stream_id"]
-                    .as_str()
-                    .is_some_and(|id| id.len() == 64 && id.bytes().all(|b| b.is_ascii_hexdigit())));
-            }
             json!({"tasks": tasks, "calendar": {"kind": "stream_opened"}, "meetings": {"kind": "stream_opened"}, "usage": "<revision>"})
         } else {
             tasks

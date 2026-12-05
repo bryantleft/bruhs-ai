@@ -1,12 +1,9 @@
 //! Opt-in, session-scoped transports to the running workspace. They cannot
 //! grant permissions or execute operations: the app owns those decisions.
 //!
-//! The native app listens on a private Unix socket ([`BridgeSession`]). A web
-//! workspace answers through bruhs-server's relay
-//! (`bruhs_models::workspace_bridge::relay`); its private connection file is
-//! a [`RelayConnectionFile`]. [`BridgeClient`] reads either file.
+//! The native app listens on a private Unix socket ([`BridgeSession`]);
+//! [`BridgeClient`] reads the session's private connection file.
 
-mod relay;
 #[cfg(test)]
 mod tests;
 mod wire;
@@ -14,8 +11,8 @@ pub use bruhs_models::workspace_bridge::{
     BridgeRequest, BridgeResponse, FinanceReadSection, HealthReadSection, MeetingReadSection,
     PersonReadSection, ProposalError, WorkflowProposal, MAX_REQUEST_BYTES, MAX_RESPONSE_BYTES,
 };
-pub use relay::{new_secret, same_secret, RelayConnectionFile};
 
+use rand::TryRngCore;
 use serde::{Deserialize, Serialize};
 use std::{
     io,
@@ -30,6 +27,15 @@ use tokio::{
 };
 
 const TIMEOUT: Duration = Duration::from_secs(15);
+
+/// 32 random bytes from the OS, hex-encoded: a session token.
+pub fn new_secret() -> io::Result<String> {
+    let mut random = [0u8; 32];
+    rand::rngs::OsRng
+        .try_fill_bytes(&mut random)
+        .map_err(io::Error::other)?;
+    Ok(random.iter().map(|byte| format!("{byte:02x}")).collect())
+}
 
 /// The receiver processes requests on its own UI thread and rechecks current
 /// grants. A dropped receiver or response cancels the request, never succeeds.
@@ -164,36 +170,22 @@ async fn serve_connection(
 /// automatically, and contains no reusable provider credentials.
 #[derive(Clone)]
 pub struct BridgeClient {
-    transport: Transport,
-}
-
-#[derive(Clone)]
-enum Transport {
-    /// The native app's private socket.
-    Socket(Connection),
-    /// bruhs-server's relay to the web tab that enabled the session.
-    Relay(relay::Client),
+    connection: Connection,
 }
 
 impl BridgeClient {
     pub fn from_file(path: &Path) -> io::Result<Self> {
         let bytes = wire::read_private_file(path)?;
-        let transport = if let Ok(connection) = serde_json::from_slice::<Connection>(&bytes) {
-            if connection.token.len() != 64 || !connection.socket.is_absolute() {
-                return Err(wire::invalid_connection());
-            }
-            Transport::Socket(connection)
-        } else {
-            Transport::Relay(relay::Client::from_bytes(&bytes)?)
-        };
-        Ok(Self { transport })
+        let connection =
+            serde_json::from_slice::<Connection>(&bytes).map_err(|_| wire::invalid_connection())?;
+        if connection.token.len() != 64 || !connection.socket.is_absolute() {
+            return Err(wire::invalid_connection());
+        }
+        Ok(Self { connection })
     }
 
     pub async fn call(&self, request: BridgeRequest) -> io::Result<BridgeResponse> {
-        match &self.transport {
-            Transport::Socket(connection) => call_socket(connection, request).await,
-            Transport::Relay(client) => client.call(request).await,
-        }
+        call_socket(&self.connection, request).await
     }
 }
 
