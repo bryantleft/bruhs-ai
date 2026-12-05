@@ -137,7 +137,9 @@ The hero picture in `public/shots/` is a capture of the desktop app with
 fictional demo threads, at a 1440 by 900 window (`hero-1440.webp`) and its
 Retina capture (`hero-2880.webp`). Recapture it from an isolated profile
 (`HOME`, `BRUHS_DESKTOP_STATE_FILE` and a scratch server) so no real data
-shows, then encode both sizes with `cwebp`.
+shows. Put stand-in `claude` and `codex` scripts first on `PATH` that
+report a signed-in account and a current version, so no sign-in card or
+Update button appears. Then encode both sizes with `cwebp`.
 
 ## Keeping it honest
 
