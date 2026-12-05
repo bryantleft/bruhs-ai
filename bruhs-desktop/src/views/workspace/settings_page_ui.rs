@@ -1320,11 +1320,7 @@ impl Workspace {
                             bruhs_models::inbox_accounts::INBOX_DESCRIPTION
                         )
                         .into(),
-                        SettingsSection::Apps => format!(
-                            "{} google calendar events sync",
-                            bruhs_models::apps::APPS_DESCRIPTION
-                        )
-                        .into(),
+                        SettingsSection::Apps => bruhs_models::apps::APPS_DESCRIPTION.into(),
                         _ => section.description().into(),
                     },
                     selector: None,

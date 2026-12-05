@@ -13,12 +13,11 @@ use super::*;
 use crate::views::service_connections::browser_login;
 use bruhs_models::connections::{ConnectionState, ServiceConnection, ServiceProvider};
 use bruhs_models::inbox_accounts::{
-    calendar_synced, inbox_accounts, mail_needs_attention, InboxAccount, InboxProvider,
-    CALENDAR_NOT_AVAILABLE, CALENDAR_NOT_SYNCED, DISCONNECT_ACCOUNT, INBOX_ACCOUNTS,
-    INBOX_ADD_ACCOUNT, INBOX_CALENDAR, INBOX_DESCRIPTION, INBOX_LOADING, INBOX_MAIL, MAIL_KEYCHAIN,
-    MAIL_NEEDS_SIGN_IN, MAIL_SIGNING_IN, NO_INBOX_ACCOUNTS, PRIMARY_CALENDAR, RECONNECT_MAIL,
+    inbox_accounts, mail_needs_attention, InboxAccount, InboxProvider, CALENDAR_NOT_AVAILABLE,
+    DISCONNECT_ACCOUNT, INBOX_ACCOUNTS, INBOX_ADD_ACCOUNT, INBOX_CALENDAR, INBOX_DESCRIPTION,
+    INBOX_LOADING, INBOX_MAIL, MAIL_KEYCHAIN, MAIL_NEEDS_SIGN_IN, MAIL_SIGNING_IN,
+    NO_INBOX_ACCOUNTS, PRIMARY_CALENDAR, RECONNECT_MAIL, SYNC_CALENDAR,
 };
-use bruhs_models::time::{format_relative_ms, RelativeTimeStyle};
 
 const ADD_MENU: &str = "desktop-inbox-add";
 
@@ -83,14 +82,6 @@ fn provider_mark(provider: InboxProvider) -> AnyElement {
     match provider {
         InboxProvider::Google => app_logo("google"),
         InboxProvider::Microsoft => mark(bruhs_ui::icons::INBOX, theme::rambutan_300()),
-    }
-}
-
-/// The Calendar line's detail: when it last synced.
-fn synced_detail(state: &bruhs_models::GoogleCalendarSyncState, now: EpochMs) -> String {
-    match state.last_synced_at.and_then(|ms| EpochMs::new(ms).ok()) {
-        Some(synced) => calendar_synced(&format_relative_ms(synced, now, RelativeTimeStyle::Ago)),
-        None => CALENDAR_NOT_SYNCED.into(),
     }
 }
 
@@ -321,6 +312,17 @@ impl AppsSettings {
         }
     }
 
+    /// Sync every Google Calendar account now.
+    fn sync_calendars(&mut self, cx: &mut Context<'_, Self>) {
+        let Some(hub) = self.hub().cloned() else {
+            return;
+        };
+        self.record_inbox("CALENDAR sync".into());
+        if !cfg!(test) {
+            hub.update(cx, |hub, cx| hub.refresh_google_sync(cx));
+        }
+    }
+
     /// Disconnect both sides of an account.
     fn disconnect_inbox_account(&mut self, account: &InboxAccount, cx: &mut Context<'_, Self>) {
         if let Some(id) = account.mail.as_ref().and_then(|mail| mail.id.clone()) {
@@ -541,7 +543,10 @@ impl AppsSettings {
         let state = account.calendar.as_ref();
         let detail = state.map(|state| match &state.last_error {
             Some(error) => (error.clone(), theme::lychee_300()),
-            None => (synced_detail(state, EpochMs::now()), theme::rambutan_400()),
+            None => (
+                super::super::settings_ui::calendar_detail(state, EpochMs::now()),
+                theme::rambutan_400(),
+            ),
         });
         let selector = format!("desktop-inbox-calendar-{key}");
         let mut toggle = switch(
@@ -625,6 +630,9 @@ impl AppsSettings {
         if account.mail.as_ref().is_some_and(mail_needs_attention) {
             actions.push(("reconnect", RECONNECT_MAIL));
         }
+        if account.calendar.is_some() {
+            actions.push(("refresh", SYNC_CALENDAR));
+        }
         actions.push(("disconnect", DISCONNECT_ACCOUNT));
         let row = account.clone();
         let menu = self.actions_menu(
@@ -638,6 +646,7 @@ impl AppsSettings {
                         this.sign_in_mail(row.provider.mail(), Some(id), None, cx);
                     }
                 }
+                "refresh" => this.sync_calendars(cx),
                 "disconnect" => this.disconnect_inbox_account(&row, cx),
                 _ => {}
             },

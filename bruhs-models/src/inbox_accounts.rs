@@ -70,6 +70,7 @@ pub const CALENDAR_NOT_AVAILABLE: &str = "Not available yet";
 pub const CALENDAR_NOT_SYNCED: &str = "Not synced yet";
 pub const PRIMARY_CALENDAR: &str = "Primary";
 pub const DISCONNECT_ACCOUNT: &str = "Disconnect account";
+pub const SYNC_CALENDAR: &str = "Sync calendars now";
 pub const RECONNECT_MAIL: &str = "Reconnect mail";
 pub const MAIL_NEEDS_SIGN_IN: &str = "Needs sign-in";
 pub const MAIL_KEYCHAIN: &str = "Keychain needs attention";

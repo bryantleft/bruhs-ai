@@ -47,7 +47,7 @@ pub const BRUH_APPS_LABEL: &str = "Plugins";
 pub const BRUH_APPS_HINT: &str =
     "Plugin accounts and mailboxes it may use, as you. Each switch saves at once.";
 pub const BRUH_APPS_NONE: &str =
-    "No shared plugin accounts or mailboxes yet. Connect one in Settings, Plugins.";
+    "No shared plugin accounts or mailboxes yet. Connect plugins in Settings, Plugins and mail in Settings, Inbox.";
 
 // Model-facing copy.
 pub const APP_NOT_GRANTED: &str =

@@ -55,24 +55,15 @@ pub(super) fn friendly_server_error(error: &impl std::fmt::Display) -> String {
     }
 }
 
-/// Web `GoogleCalendarSettings::status_text`.
-/// Google Calendar's line under its Plugins row once connected: whose it
-/// is and when it last synced. A sync error shows on its own line.
-pub fn calendar_detail(state: &GoogleCalendarSyncState, now: EpochMs) -> Option<String> {
-    if !state.is_connected() {
-        return None;
-    }
-    let who = state.email().unwrap_or("Connected");
+/// A Google account's Calendar line in Settings, Inbox: when it last
+/// synced. A sync error stands in for it.
+pub fn calendar_detail(state: &GoogleCalendarSyncState, now: EpochMs) -> String {
+    use bruhs_models::inbox_accounts::{calendar_synced, CALENDAR_NOT_SYNCED};
     // A sync time no clock could produce reads as never synced.
-    Some(
-        match state.last_synced_at.and_then(|ms| EpochMs::new(ms).ok()) {
-            Some(synced) => format!(
-                "{who}, synced {}",
-                format_relative_ms(synced, now, RelativeTimeStyle::Ago)
-            ),
-            None => who.to_owned(),
-        },
-    )
+    match state.last_synced_at.and_then(|ms| EpochMs::new(ms).ok()) {
+        Some(synced) => calendar_synced(&format_relative_ms(synced, now, RelativeTimeStyle::Ago)),
+        None => CALENDAR_NOT_SYNCED.into(),
+    }
 }
 
 pub(super) fn whisper_model_for_key(key: &str) -> Option<WhisperModel> {
@@ -982,7 +973,7 @@ mod tests {
         whisper_model_for_key, whisper_options, EpochMs,
     };
     use ::core::prelude::v1::test;
-    use bruhs_models::{GoogleCalendarSyncState, GoogleConnection, WhisperModel};
+    use bruhs_models::{GoogleCalendarSyncState, WhisperModel};
 
     #[test]
     fn snap_rounds_to_grid_and_clamps_like_web() {
@@ -1019,21 +1010,16 @@ mod tests {
     }
 
     #[test]
-    fn calendar_detail_names_the_account_and_its_last_sync() {
-        let mut state = GoogleCalendarSyncState::default();
-        assert_eq!(calendar_detail(&state, EpochMs::UNIX_EPOCH), None);
-        state.connection = GoogleConnection::Connected { email: None };
+    fn calendar_detail_says_when_it_last_synced() {
+        let mut state = GoogleCalendarSyncState::connected(Some("me@example.com".into()));
         assert_eq!(
-            calendar_detail(&state, EpochMs::UNIX_EPOCH).as_deref(),
-            Some("Connected")
+            calendar_detail(&state, EpochMs::UNIX_EPOCH),
+            "Not synced yet"
         );
-        state.connection = GoogleConnection::Connected {
-            email: Some("me@example.com".into()),
-        };
         state.last_synced_at = Some(0);
         assert_eq!(
-            calendar_detail(&state, EpochMs::new(90_000).unwrap()).as_deref(),
-            Some("me@example.com, synced 1m ago")
+            calendar_detail(&state, EpochMs::new(90_000).unwrap()),
+            "Synced 1m ago"
         );
     }
 

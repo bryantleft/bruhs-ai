@@ -1098,13 +1098,6 @@ impl MeetingsHub {
             .any(GoogleCalendarSyncState::is_connected)
     }
 
-    /// The first account's sync error, or any account's.
-    pub fn google_last_error(&self) -> Option<&str> {
-        self.google_accounts
-            .iter()
-            .find_map(|state| state.last_error.as_deref())
-    }
-
     /// The Google events to draw: one per Google event id, so an invitation
     /// seen through two accounts shows once (the first account's copy).
     pub fn distinct_google_events(&self) -> impl Iterator<Item = &CalendarEvent> {

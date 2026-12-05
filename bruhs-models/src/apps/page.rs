@@ -30,8 +30,6 @@ pub const DISCONNECT: &str = "Disconnect";
 pub const TEST_AND_CONNECT: &str = "Test and connect";
 pub const GET_TOKEN: &str = "Get a token";
 pub const SCOPE_SHARED: &str = "Bruhs you grant it to";
-pub const MAIL_GROUP: &str = "Mail";
-pub const MAIL_HINT: &str = "Gmail and Outlook accounts connect in Settings, Vault. Grant one to a bruh so it can send email from it.";
 pub const NO_MAILBOXES: &str = "No mail accounts connected.";
 pub const NO_BRUHS_FOR_APPS: &str = "Make a bruh to grant it plugins.";
 pub const GRANTS_LABEL: &str = "Bruhs";
@@ -52,15 +50,8 @@ pub const TOKEN_UNREADABLE: &str = "Unreadable";
 pub const ADD_ACCOUNT: &str = "Add account";
 pub const APPS_SEARCH: &str = "Filter your plugins";
 pub const NO_APPS_MATCH: &str = "No plugins match.";
-/// A mailbox row's menu: its account connects in Settings, Vault.
-pub const OPEN_VAULT: &str = "Open Vault";
-pub const MAIL_PROVIDERS: &str = "Gmail and Outlook";
-/// Google Calendar's row: it imports events, so meetings can record on
-/// their own.
-pub const CALENDAR_PLUGIN: &str = "Google Calendar";
-pub const CALENDAR_HINT: &str =
-    "Imports your events, so meetings can record when they start (Settings, Meetings).";
-pub const CALENDAR_REFRESH: &str = "Refresh";
+/// Settings, Inbox: a Google account's calendars, and the events left from
+/// an account disconnected before disconnecting removed them.
 pub const CALENDARS_HEADING: &str = "Calendars";
 pub const NO_CALENDARS_YET: &str = "No calendars yet. Wait for the next sync.";
 pub const IMPORTED_EVENTS: &str = "Events imported before it was disconnected";
@@ -180,23 +171,6 @@ pub enum PluginRow {
     Account { app: &'static str, id: String },
     /// An app with no account.
     App(&'static str),
-    /// Mail with no mailbox yet.
-    Mail,
-    /// A connected mailbox, by id.
-    Mailbox(String),
-    /// Google Calendar, in whichever group its [`CalendarLink`] puts it.
-    Calendar,
-}
-
-/// Where Google Calendar stands, for its row's group.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CalendarLink {
-    /// Not connected: Available.
-    Off,
-    /// Connected: Connected.
-    On,
-    /// Connected, or trying to, with an error: Needs attention.
-    Trouble,
 }
 
 /// The page's groups, in order, as [`plugin_groups`] fills them.
@@ -217,29 +191,11 @@ pub fn plugin_matches(query: &str, names: &[&str]) -> bool {
 #[must_use]
 pub fn plugin_groups(
     listing: &AppsListing,
-    calendar: CalendarLink,
     query: &str,
     tested: impl Fn(&str) -> Option<bool>,
 ) -> [Vec<PluginRow>; 3] {
     let mut groups: [Vec<(&str, PluginRow)>; 3] = Default::default();
     let [attention, active, inactive] = &mut groups;
-    if plugin_matches(query, &[CALENDAR_PLUGIN, "events"]) {
-        let group = match calendar {
-            CalendarLink::Off => &mut *inactive,
-            CalendarLink::On => &mut *active,
-            CalendarLink::Trouble => &mut *attention,
-        };
-        group.push((CALENDAR_PLUGIN, PluginRow::Calendar));
-    }
-    if plugin_matches(query, &[MAIL_GROUP, MAIL_PROVIDERS]) {
-        if listing.mailboxes.is_empty() {
-            inactive.push((MAIL_GROUP, PluginRow::Mail));
-        }
-        for mailbox in &listing.mailboxes {
-            let row = PluginRow::Mailbox(mailbox.mailbox_id.clone());
-            active.push((mailbox.provider.name(), row));
-        }
-    }
     for app in CONNECTORS
         .iter()
         .filter(|app| plugin_matches(query, &[app.name]))
@@ -881,7 +837,6 @@ mod tests {
         );
         for copy in [
             APPS_DESCRIPTION,
-            MAIL_HINT,
             APP_NAME_HINT,
             KEEP_KEY_HINT,
             OPEN_APPS_FROM_OWN_ADDRESS,
@@ -1064,8 +1019,7 @@ mod tests {
             accounts: vec![account("v1", "slack"), account("v2", "github")],
             ..AppsListing::default()
         };
-        let [attention, active, inactive] =
-            plugin_groups(&listing, CalendarLink::Off, "", |id| Some(id != "v1"));
+        let [attention, active, inactive] = plugin_groups(&listing, "", |id| Some(id != "v1"));
         assert_eq!(
             attention,
             [PluginRow::Account {
@@ -1080,23 +1034,22 @@ mod tests {
                 id: "v2".into()
             }]
         );
-        assert_eq!(inactive.len(), CONNECTORS.len() - 2 + 2);
+        assert_eq!(inactive.len(), CONNECTORS.len() - 2);
         assert_eq!(inactive.first(), Some(&PluginRow::App("airtable")));
-        assert!(inactive.contains(&PluginRow::Mail));
-        assert!(inactive.contains(&PluginRow::Calendar));
 
+        // Mailboxes and calendars live in Settings, Inbox: a mailbox adds
+        // no row, and a search for them finds no plugin.
         listing.mailboxes.push(AppMailbox {
             mailbox_id: "m1".into(),
             provider: ServiceProvider::Gmail,
             account: "sample@example.com".into(),
         });
-        let [_, active, inactive] = plugin_groups(&listing, CalendarLink::On, " mail ", |_| None);
-        assert_eq!(active, [PluginRow::Mailbox("m1".into())]);
-        assert!(inactive.is_empty());
-
-        let groups = |link| plugin_groups(&listing, link, "calendar", |_| None);
-        assert_eq!(groups(CalendarLink::On)[1], [PluginRow::Calendar]);
-        assert_eq!(groups(CalendarLink::Trouble)[0], [PluginRow::Calendar]);
-        assert_eq!(groups(CalendarLink::Off)[2], [PluginRow::Calendar]);
+        let [attention, active, inactive] = plugin_groups(&listing, " mail ", |_| None);
+        assert!(attention.is_empty() && active.is_empty() && inactive.is_empty());
+        let [_, active, _] = plugin_groups(&listing, "", |_| None);
+        assert_eq!(active.len(), 2);
+        assert!(plugin_groups(&listing, "calendar", |_| None)
+            .iter()
+            .all(Vec::is_empty));
     }
 }

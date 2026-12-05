@@ -421,8 +421,8 @@ fn restart_from(
 
 /// PM-26 and PM-27: a synced Google event is saved with the workspace, so
 /// it comes back read only after a restart; Copy recovery leaves it out,
-/// and the agent's calendar tools never see it. Settings › Calendar ›
-/// Remove all removes it for good.
+/// and the agent's calendar tools never see it. Once no account is
+/// connected, Settings › Inbox › Remove all removes it for good.
 #[gpui::test]
 async fn google_events_survive_a_restart_until_removed(cx: &mut gpui::TestAppContext) {
     let (workspace, cx) = parity_workspace(cx);
@@ -479,16 +479,16 @@ async fn google_events_survive_a_restart_until_removed(cx: &mut gpui::TestAppCon
         workspace.open_settings(&OpenSettings, window, cx);
     });
     cx.run_until_parked();
-    click_debug_selector(cx, "desktop-settings-nav-apps");
+    click_debug_selector(cx, "desktop-settings-nav-inbox");
     cx.run_until_parked();
-    click_debug_selector(cx, "desktop-apps-calendar-clear");
+    click_debug_selector(cx, "desktop-inbox-calendar-clear");
     cx.run_until_parked();
     cx.condition(&workspace, |workspace, _| workspace.save_status.is_saved())
         .await;
     workspace.update_in(cx, |workspace, _window, cx| {
         assert!(workspace.meetings_hub.read(cx).google_events.is_empty());
     });
-    assert_no_rendered_bounds(cx, "desktop-apps-calendar-clear");
+    assert_no_rendered_bounds(cx, "desktop-inbox-calendar-clear");
     let saved = load_desktop_state_from_path(&path).unwrap().unwrap();
     assert!(saved.google_events.is_empty(), "Remove all is saved");
     let restarted = restart_from(&workspace, cx, &path);

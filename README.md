@@ -200,12 +200,16 @@ in the OS keychain.
    cd bruhs-server && cargo run
    ```
 
-5. In Settings → Google Calendar, click **Connect**.
+5. In Settings → Inbox, turn on **Calendar** for a Google account (or
+   **Add account** → Google, then turn Calendar on). Add as many Google
+   accounts as you like; each syncs its own calendars.
 
-bruhs syncs the next 14 days of every calendar you enable (your primary
-calendar by default) every 5 minutes, and the calendar list every hour;
-**Refresh** syncs now. Google events are read-only in bruhs. Disconnecting
-revokes the refresh token and clears the keychain entry.
+bruhs syncs the next 14 days of every calendar you enable (each account's
+primary calendar by default) every 5 minutes, and the calendar lists every
+hour; an account's **Sync calendars now** syncs at once. Google events are
+read-only in bruhs. Turning an account's Calendar off clears its keychain
+entry and removes its calendars and events; it does not revoke the grant at
+Google. Gmail and Outlook mailboxes connect in Settings → Inbox too.
 
 ## Meetings
 

@@ -2103,13 +2103,6 @@ impl Workspace {
                 vault.update(cx, |vault, cx| vault.reread(window, cx));
             },
         ));
-        self._subscriptions.push(cx.subscribe_in(
-            &self.apps_settings,
-            window,
-            |this, _, _: &apps_settings::OpenVault, _, cx| {
-                this.set_settings_section(SettingsSection::Vault, cx);
-            },
-        ));
         let apps = self.apps_settings.clone();
         self._subscriptions.push(cx.subscribe_in(
             &self.vault_settings,

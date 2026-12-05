@@ -9,6 +9,14 @@ and [bruhs.ai/changelog](https://bruhs.ai/changelog) shows the same entries.
 
 ## [Unreleased]
 
+### Added
+
+- Settings → Inbox lists every Google and Microsoft account. Add as many Gmail and Outlook mailboxes and Google Calendar accounts as you like; each account has its own Mail switch, and each Google account a Calendar switch and the calendars it syncs.
+
+### Changed
+
+- Mail and Google Calendar moved out of Plugins and Vault's Connected accounts into Settings → Inbox. Existing connections carry over with no new sign-in.
+
 ## [0.6.0] - 2026-12-02
 
 ### Added

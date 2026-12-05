@@ -123,7 +123,17 @@ impl ServiceConnections {
         cx: &mut Context<'_, Self>,
     ) -> Self {
         let mut this = Self {
-            providers: provider.map_or_else(|| ServiceProvider::ALL.to_vec(), |p| vec![p]),
+            // Settings, Vault lists every service but mail, whose accounts
+            // live in Settings, Inbox.
+            providers: provider.map_or_else(
+                || {
+                    ServiceProvider::ALL
+                        .into_iter()
+                        .filter(|provider| !provider.multi_account())
+                        .collect()
+                },
+                |p| vec![p],
+            ),
             rows: Vec::new(),
             scope,
             work: Work::Idle,
@@ -135,7 +145,8 @@ impl ServiceConnections {
     }
 
     /// The provider's first connected account, else its first row. Gmail and
-    /// Outlook can list several accounts; this view shows one per provider.
+    /// Outlook can list several accounts; this view shows one per provider
+    /// (Settings, Inbox lists each).
     pub fn current(&self, provider: ServiceProvider) -> Option<&ServiceConnection> {
         let mut rows = self.rows.iter().filter(|row| row.provider == provider);
         let first = rows.clone().next();

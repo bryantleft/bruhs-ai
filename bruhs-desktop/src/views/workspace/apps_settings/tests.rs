@@ -1,4 +1,4 @@
-use super::{AppsSettings, CredentialsChanged, Load, Notice, Open, OpenVault};
+use super::{AppsSettings, CredentialsChanged, Load, Notice, Open};
 use crate::server_client::{ServerClient, ServerError};
 use crate::{app_state::DesktopState, theme};
 use bruhs_models::apps::{
@@ -174,7 +174,7 @@ fn tab_to(cx: &mut VisualTestContext, target: &Entity<bruhs_ui::input::InputStat
 }
 
 #[gpui::test]
-fn the_apps_page_lists_apps_accounts_and_mailboxes(cx: &mut TestAppContext) {
+fn the_apps_page_lists_apps_and_accounts(cx: &mut TestAppContext) {
     let (view, cx) = page(cx, Some(listing()));
     assert_eq!(requests(&view, cx), ["GET /api/apps"]);
     assert_eq!(CONNECTORS.len(), 14);
@@ -194,13 +194,13 @@ fn the_apps_page_lists_apps_accounts_and_mailboxes(cx: &mut TestAppContext) {
         assert!(rendered(cx, &format!("desktop-apps-connect-{id}")));
     }
     assert!(!rendered(cx, "desktop-apps-connect-github"));
-    // GitHub's account needs attention; the mailbox is active, so Mail has
-    // no Connect row.
+    // GitHub's account needs attention. Mailboxes are Settings, Inbox's:
+    // Plugins draws none.
     let account = top(cx, "desktop-apps-account-v1-gh");
     assert!(top(cx, "desktop-apps-needs-attention") < account);
-    assert!(account < top(cx, "desktop-apps-active"));
-    assert!(top(cx, "desktop-apps-active") < top(cx, "desktop-apps-mailbox-m1"));
-    assert!(!rendered(cx, "desktop-apps-mail"));
+    assert!(!rendered(cx, "desktop-apps-active"));
+    assert!(account < top(cx, "desktop-apps-inactive"));
+    assert!(!rendered(cx, "desktop-apps-mailbox-m1"));
     // Its fix, its actions and its stored attention.
     assert!(rendered(cx, "desktop-apps-fix-v1-gh"));
     click(cx, "desktop-apps-actions-v1-gh");
@@ -215,7 +215,7 @@ fn the_apps_page_lists_apps_accounts_and_mailboxes(cx: &mut TestAppContext) {
     // The switches wait behind a line under the shared account and the
     // mailbox: one per bruh, and Cody, who can't use apps at its level,
     // says so.
-    for target in ["v1-gh", "m1"] {
+    for target in ["v1-gh"] {
         assert!(!rendered(cx, &format!("desktop-apps-grant-{target}-ash")));
         show_bruhs(cx, target);
         for agent in ["ash", "cody"] {
@@ -233,8 +233,8 @@ fn the_apps_page_lists_apps_accounts_and_mailboxes(cx: &mut TestAppContext) {
             &format!("desktop-apps-need-ask-{target}:ash")
         ));
     }
-    show_bruhs(cx, "m1");
-    assert!(!rendered(cx, "desktop-apps-grant-m1-ash"));
+    show_bruhs(cx, "v1-gh");
+    assert!(!rendered(cx, "desktop-apps-grant-v1-gh-ash"));
     assert!(!rendered(cx, "desktop-apps-form"));
     assert!(!rendered(cx, "desktop-apps-grants-off"));
 }
@@ -357,7 +357,6 @@ fn tokens_are_emptied_on_cancel_and_close(cx: &mut TestAppContext) {
 fn a_grant_switch_sends_one_set_app_grant(cx: &mut TestAppContext) {
     let (view, cx) = page(cx, Some(listing()));
     show_bruhs(cx, "v1-gh");
-    show_bruhs(cx, "m1");
     click(cx, "desktop-apps-grant-v1-gh-ash");
     assert_eq!(
         requests(&view, cx),
@@ -373,7 +372,7 @@ fn a_grant_switch_sends_one_set_app_grant(cx: &mut TestAppContext) {
         );
     });
     // A second flip waits for the first.
-    click(cx, "desktop-apps-grant-m1-ash");
+    click(cx, "desktop-apps-grant-v1-gh-cody");
     assert_eq!(requests(&view, cx).len(), 2);
     // The server answers and the listing shows the grant.
     let mut next = listing();
@@ -402,7 +401,7 @@ fn a_grant_switch_sends_one_set_app_grant(cx: &mut TestAppContext) {
     assert!(apps_reason(Some(VAULT_PROTOCOL)).is_some());
     let before = requests(&view, cx).len();
     click(cx, "desktop-apps-grant-v1-gh-ash");
-    click(cx, "desktop-apps-grant-m1-cody");
+    click(cx, "desktop-apps-grant-v1-gh-cody");
     assert_eq!(requests(&view, cx).len(), before);
 }
 
@@ -613,8 +612,8 @@ fn the_connect_scene_opens_that_apps_form(cx: &mut TestAppContext) {
     });
 }
 
-/// Accounts and mailboxes that work sit under Active by name, and with
-/// nothing connected there is only Not active, Mail among it.
+/// Accounts that work sit under Active by name, and with nothing connected
+/// there is only Not active. Mailboxes never show here.
 #[gpui::test]
 fn the_groups_follow_what_is_connected(cx: &mut TestAppContext) {
     let mut jira = listing();
@@ -623,10 +622,9 @@ fn the_groups_follow_what_is_connected(cx: &mut TestAppContext) {
     let (view, cx) = page(cx, Some(jira));
     assert!(!rendered(cx, "desktop-apps-needs-attention"));
     let inactive = top(cx, "desktop-apps-inactive");
-    let mailbox = top(cx, "desktop-apps-mailbox-m1");
     let account = top(cx, "desktop-apps-account-v1-gh");
-    assert!(top(cx, "desktop-apps-active") < mailbox);
-    assert!(mailbox < account, "Gmail comes before Jira");
+    assert!(top(cx, "desktop-apps-active") < account);
+    assert!(!rendered(cx, "desktop-apps-mailbox-m1"));
     assert!(account < inactive);
     assert!(inactive < top(cx, "desktop-apps-app-github"));
     let mut empty = listing();
@@ -635,8 +633,8 @@ fn the_groups_follow_what_is_connected(cx: &mut TestAppContext) {
     view.update(cx, |view, cx| view.show_listing_for_test(empty, cx));
     cx.run_until_parked();
     assert!(!rendered(cx, "desktop-apps-active"));
-    assert!(top(cx, "desktop-apps-app-linear") < top(cx, "desktop-apps-mail"));
-    assert!(top(cx, "desktop-apps-mail") < top(cx, "desktop-apps-app-notion"));
+    assert!(!rendered(cx, "desktop-apps-mail"));
+    assert!(top(cx, "desktop-apps-app-linear") < top(cx, "desktop-apps-app-notion"));
 }
 
 /// A stored attention offers Check again, which tests; a failed Test
@@ -687,26 +685,6 @@ fn token_instructions_wait_for_the_form(cx: &mut TestAppContext) {
     click(cx, "desktop-apps-cancel");
     account_action(cx, "v1-gh", "replace");
     assert!(rendered(cx, "desktop-apps-hint"));
-}
-
-#[gpui::test]
-fn mail_opens_the_vault(cx: &mut TestAppContext) {
-    let (view, cx) = page(cx, Some(listing()));
-    let asked = Rc::new(std::cell::Cell::new(0));
-    let count = asked.clone();
-    cx.update(|_, cx| {
-        cx.subscribe(&view, move |_, _: &OpenVault, _| count.set(count.get() + 1))
-            .detach();
-    });
-    account_action(cx, "m1", "vault");
-    assert_eq!(asked.get(), 1);
-    // With no mailbox, Mail's Connect opens it too.
-    let mut none = listing();
-    none.mailboxes.clear();
-    view.update(cx, |view, cx| view.show_listing_for_test(none, cx));
-    cx.run_until_parked();
-    click(cx, "desktop-apps-open-vault");
-    assert_eq!(asked.get(), 2);
 }
 
 /// A search narrows the rows by name; a form on a row it hides closes and
