@@ -1,11 +1,12 @@
 //! The HTTP side: a thread with its own runtime accepting connections
-//! (HTTP/1 and HTTP/2) until the `MockServer` drops.
+//! (HTTP/1.1; the workspace's reqwest has no HTTP/2) until the `MockServer`
+//! drops.
 
 use crate::{lock, Request, State};
 use http_body_util::Full;
 use hyper::body::Bytes;
 use hyper::service::service_fn;
-use hyper_util::rt::{TokioExecutor, TokioIo};
+use hyper_util::rt::TokioIo;
 use std::convert::Infallible;
 use std::sync::{Arc, Mutex};
 use tokio::sync::watch;
@@ -46,8 +47,9 @@ async fn serve(
         let mut stopped = stopped.clone();
         tokio::spawn(async move {
             let handler = service_fn(move |request| answer(Arc::clone(&state), request));
-            let builder = hyper_util::server::conn::auto::Builder::new(TokioExecutor::new());
-            let connection = builder.serve_connection_with_upgrades(TokioIo::new(stream), handler);
+            let connection = hyper::server::conn::http1::Builder::new()
+                .serve_connection(TokioIo::new(stream), handler)
+                .with_upgrades();
             tokio::pin!(connection);
             tokio::select! {
                 _ = connection.as_mut() => return,
