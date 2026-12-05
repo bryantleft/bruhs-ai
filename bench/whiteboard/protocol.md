@@ -1,5 +1,7 @@
 # Whiteboard rendering protocol
 
+The browser half of this experiment ran the Rust painter inside the bruhs-web app, which was removed on 2026-12-04. Its runner, probe, static host and tldraw comparator were removed with it; this protocol, the scenes, `analyze.py`, `report.py` and the retained results stay as the record. A rerun would need a native harness.
+
 The acceptance test compares the production Rust canvas painter with tldraw 5.6.0 on one machine. It tests compositor throughput during scripted edits, not physical display refresh or superiority over every whiteboard.
 
 ## Frozen retained run

@@ -31,7 +31,6 @@ class Report(TypedDict):
     steps: list[Step]
     fatal_error: str | None
     cleanup_error: str | None
-    browser_requested: bool
     source_sha256_after: NotRequired[dict[str, str]]
     scoped_sources_unchanged: NotRequired[bool]
     server_unchanged: NotRequired[bool]
@@ -54,7 +53,6 @@ def main() -> int:
     parser.add_argument("--output", type=Path, required=True)
     # Reuse the existing Workbench request observation budget, not a latency SLA.
     parser.add_argument("--timeout", type=float, default=60)
-    parser.add_argument("--skip-browser", action="store_true")
     args = parser.parse_args()
     if not math.isfinite(args.timeout) or args.timeout <= 0:
         parser.error("--timeout must be positive and finite")
@@ -63,7 +61,6 @@ def main() -> int:
         campaign.env[name] = str(campaign.home / name.lower())
     sources = [
         Path(__file__), Path(__file__).with_name("fixture_codex.py"),
-        ROOT / "bruhs-web/tests/verification_review_browser.mjs",
         ROOT / "bruhs-models/src/coordination/board.rs",
         ROOT / "bruhs-models/src/coordination/board/tests/reviews.rs",
         ROOT / "bruhs-server/src/routes/coordination/remote.html",
@@ -74,13 +71,12 @@ def main() -> int:
         copy.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(path, copy)
     report: Report = {
-        "scope": "Real local HTTP, persistence, board classification and browser UI. The owned protocol fixture reports a synthetic failure; no real model or correctness grader runs.",
+        "scope": "Real local HTTP, persistence, and board classification. The owned protocol fixture reports a synthetic failure; no real model or correctness grader runs.",
         "timeout_seconds": args.timeout,
         "budget_basis": "Existing Workbench request observation budget; no performance conclusion.",
         "server_sha256": digest(campaign.server),
         "source_sha256_before": before,
         "steps": [], "fatal_error": None, "cleanup_error": None,
-        "browser_requested": not args.skip_browser,
     }
     report_path = campaign.output / "report.json"
 
@@ -131,23 +127,8 @@ def main() -> int:
         assert campaign.invocations()[-1]["sandbox"] == "read-only", campaign.invocations()
         checkpoint("Completed verifier with unresolved findings requires report review", value)
 
-        entry = {"base": f"http://127.0.0.1:{campaign.port}", "parent": parent,
-                 "review": review, "spec": spec, "timeout_ms": args.timeout * 1000}
-        save(campaign.output / "browser-input.json", entry)
-        if not args.skip_browser:
-            with (campaign.output / "browser.log").open("w") as log:
-                result = subprocess.run(
-                    ["node", str(ROOT / "bruhs-web/tests/verification_review_browser.mjs"),
-                     str(campaign.output / "browser-input.json"), str(campaign.output)],
-                    stdout=log, stderr=subprocess.STDOUT, check=False,
-                )
-            assert result.returncode == 0, "Browser acceptance failed; inspect browser.log"
-            browser = json.loads((campaign.output / "browser-report.json").read_text())
-            assert browser["passed"], browser
-            checkpoint("Browser review navigation, specification edits and fresh review", browser)
-        else:
-            campaign.command(action="save_spec", id=spec["id"], project_path=spec["project_path"],
-                             title=spec["title"], content="A newer acceptance criterion.", expected_revision=1)
+        campaign.command(action="save_spec", id=spec["id"], project_path=spec["project_path"],
+                         title=spec["title"], content="A newer acceptance criterion.", expected_revision=1)
 
         # Pin an older report by changing to a different specification at the same revision.
         snapshot = campaign.command(action="save_spec", id=None, project_path=str(campaign.project),

@@ -1,4 +1,4 @@
-"""Verify independent delivery checks with owned real HTTP/process/browser fixtures."""
+"""Verify independent delivery checks with owned real HTTP and process fixtures."""
 from __future__ import annotations
 
 import argparse
@@ -97,7 +97,6 @@ def main() -> int:
     parser.add_argument('--server',type=Path,required=True)
     parser.add_argument('--output',type=Path,required=True)
     parser.add_argument('--timeout',type=float,default=45)
-    parser.add_argument('--skip-browser',action='store_true')
     parser.add_argument('--legacy-diff-cache-guard',action='store_true',help='Only for an older server: disable optional index-stat refresh in the owned fixture repository.')
     args = parser.parse_args()
     if not math.isfinite(args.timeout) or args.timeout <= 0:
@@ -105,10 +104,6 @@ def main() -> int:
     campaign = Campaign(args.server.resolve(),args.output,args.timeout)
     # Read-only Git probes must not refresh the owned original index cache.
     campaign.env['GIT_OPTIONAL_LOCKS'] = '0'
-    web_assets = campaign.home/'web-assets'
-    (web_assets/'fonts').mkdir(parents=True)
-    shutil.copy2(ROOT/'bruhs-web/fonts/MonaspaceNeonVariable.woff2',web_assets/'fonts/MonaspaceNeonVariable.woff2')
-    campaign.env['BRUHS_WEB_DIST'] = str(web_assets)
     for name in ('BRUHS_MAIL_DB','BRUHS_REACTIVE_DB','BRUHS_DELIVERY_DIR'):
         campaign.env[name] = str(campaign.home/name.lower())
     git = shutil.which('git')
@@ -161,13 +156,13 @@ def main() -> int:
     atomic_text(binary_dir/'git',f'#!/bin/sh\nexec {shlex.quote(sys.executable)} {shlex.quote(str(proxy))} "$@"\n',0o700)
     for program in ('gh','glab'):
         atomic_text(binary_dir/program,f'#!/bin/sh\nprintf "%s\\n" blocked >> {shlex.quote(str(forge_log))}\nexit 98\n',0o700)
-    sources = [Path(__file__),ROOT/'bruhs-web/tests/delivery_verification_browser.mjs',ROOT/'bruhs-core/src/delivery.rs',ROOT/'bruhs-core/src/delivery/verification.rs',ROOT/'bruhs-core/src/delivery/plan.rs',ROOT/'bruhs-models/src/delivery.rs',ROOT/'bruhs-server/src/routes/delivery_ui.html',ROOT/'bruhs-web/fonts/MonaspaceNeonVariable.woff2']
+    sources = [Path(__file__),ROOT/'bruhs-core/src/delivery.rs',ROOT/'bruhs-core/src/delivery/verification.rs',ROOT/'bruhs-core/src/delivery/plan.rs',ROOT/'bruhs-models/src/delivery.rs',ROOT/'bruhs-server/src/routes/delivery_ui.html']
     before = {str(path.relative_to(ROOT)):digest(path) for path in sources}
     for source in sources:
         destination = campaign.output/'source'/source.relative_to(ROOT)
         destination.parent.mkdir(parents=True,exist_ok=True)
         shutil.copy2(source,destination)
-    report = {'scope':'Owned private HOME/repositories, real local server HTTP/process/store and headless browser. Original add/commit/push and all forge commands are blocked before execution; no models, credentials or live external writes. This is bounded acceptance evidence, not product completion.','server_sha256':digest(campaign.server),'source_sha256_before':before,'timeout_seconds':args.timeout,'fixture_disables_diff_cache':args.legacy_diff_cache_guard,'steps':[],'fatal_error':None,'cleanup_error':None,'passed':False}
+    report = {'scope':'Owned private HOME/repositories, real local server HTTP/process/store. Original add/commit/push and all forge commands are blocked before execution; no models, credentials or live external writes. This is bounded acceptance evidence, not product completion.','server_sha256':digest(campaign.server),'source_sha256_before':before,'timeout_seconds':args.timeout,'fixture_disables_diff_cache':args.legacy_diff_cache_guard,'steps':[],'fatal_error':None,'cleanup_error':None,'passed':False}
     report_path = campaign.output/'report.json'
     responses: list[dict] = []
 
@@ -291,13 +286,6 @@ def main() -> int:
         post_restart = deliver(successful['id'])
         assert post_restart['verification'] == proof
         checkpoint('Completed proof and prepared reviews persist across restart without replaying checks',{'completed':restored,'pending':pending_restored,'process_count_before':count_before,'process_count_after':len(rows(check_log)),'restored_proof':post_restart['verification']})
-        save(campaign.output/'browser-input.json',{'base':f'http://127.0.0.1:{campaign.port}','project':str(campaign.project),'other_project':str(other),'files':files,'check_log':str(check_log),'git_log':str(git_log),'forge_log':str(forge_log),'timeout_ms':int(args.timeout*1000),'successful_id':successful['id'],'pending_id':pending['id'],'commands':commands})
-        if not args.skip_browser:
-            with (campaign.output/'browser.log').open('w') as log:
-                browser_result = subprocess.run(['node',str(ROOT/'bruhs-web/tests/delivery_verification_browser.mjs'),str(campaign.output/'browser-input.json'),str(campaign.output)],stdout=log,stderr=subprocess.STDOUT,check=False)
-            browser = json.loads((campaign.output/'browser-report.json').read_text())
-            report['steps'].append({'label':'Real shared Delivery UI at desktop and mobile/touch widths','passed':browser_result.returncode==0 and browser['passed'],'evidence':browser})
-            save(report_path,report)
         finished = True
     except (AssertionError,OSError,RuntimeError,ValueError,KeyError,StopIteration,subprocess.SubprocessError):
         report['fatal_error'] = traceback.format_exc()
@@ -309,7 +297,7 @@ def main() -> int:
         campaign.server_log.close()
         after = {str(path.relative_to(ROOT)):digest(path) for path in sources}
         report['source_sha256_after'] = after
-        report['qa_harness_unchanged'] = all(before[str(path.relative_to(ROOT))] == after[str(path.relative_to(ROOT))] for path in sources[:2])
+        report['qa_harness_unchanged'] = all(before[str(path.relative_to(ROOT))] == after[str(path.relative_to(ROOT))] for path in sources[:1])
         report['concurrent_production_source_changes'] = [name for name in before if before[name] != after[name]]
         report['source_binding_note'] = 'Immutable binary is copied and hashed. Product source hashes are observations of a shared dirty workspace and may change concurrently; the parent owns the preceding build binding.'
         report['server_unchanged'] = digest(campaign.server) == report['server_sha256']
