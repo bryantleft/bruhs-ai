@@ -2,7 +2,6 @@
 use super::{MobileError, MobileResult, MAX_DEVICE_LIFETIME, PAIRING_LIFETIME};
 use base64::Engine;
 use bruhs_models::mobile::*;
-use rand::TryRngCore;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
@@ -876,9 +875,7 @@ fn validate_command(command: &MobileCommand) -> MobileResult<()> {
 }
 fn random_token() -> MobileResult<Zeroizing<String>> {
     let mut bytes = Zeroizing::new([0u8; 32]);
-    rand::rngs::OsRng
-        .try_fill_bytes(bytes.as_mut())
-        .map_err(|_| MobileError::Unavailable)?;
+    bruhs_random::try_fill(bytes.as_mut()).map_err(|_| MobileError::Unavailable)?;
     Ok(Zeroizing::new(
         base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes.as_ref()),
     ))

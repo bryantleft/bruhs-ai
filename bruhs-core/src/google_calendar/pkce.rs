@@ -8,7 +8,6 @@
 //! be unique and unguessable; 32 chars is plenty.
 
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
-use rand::Rng;
 use sha2::{Digest, Sha256};
 
 const VERIFIER_LEN: usize = 128;
@@ -18,9 +17,8 @@ const ALPHABET: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz01
 /// Random URL-safe string of `len` characters drawn from the RFC 7636
 /// unreserved set.
 fn random_unreserved(len: usize) -> String {
-    let mut rng = rand::rng();
     (0..len)
-        .map(|_| ALPHABET[rng.random_range(0..ALPHABET.len())] as char)
+        .map(|_| char::from(ALPHABET[bruhs_random::below(ALPHABET.len())]))
         .collect()
 }
 

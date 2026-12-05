@@ -23,7 +23,6 @@ use bruhs_models::backup::{
     WEB_UPLOAD_MAX,
 };
 use futures_util::future::BoxFuture;
-use rand::TryRngCore as _;
 use tokio::sync::watch;
 
 use super::create::{self, CancelFlag, CreateRequest};
@@ -847,9 +846,7 @@ pub(super) fn random_id() -> String {
 
 /// Fills `bytes` from the operating system's random source.
 pub(super) fn random_bytes(bytes: &mut [u8]) {
-    rand::rngs::OsRng
-        .try_fill_bytes(bytes)
-        .expect("the operating system's random source answers");
+    bruhs_random::fill(bytes);
 }
 
 /// Each marker in `tmp` names a partial backup file a job was writing

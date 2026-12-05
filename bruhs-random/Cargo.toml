@@ -1,0 +1,29 @@
+[package]
+name = "bruhs-random"
+version = "0.1.0"
+description = "Operating-system randomness and the seeded ChaCha12 generator the bruhs apps use"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+# One source of cryptographically secure random bytes for every surface,
+# including the browser: bruhs-models makes v4 UUIDs in the wasm app as well as
+# natively, and bruhs-os (native only) builds temporary file names on it. Each
+# backend is the operating system's own generator; nothing is buffered or
+# reseeded in user space. `seeded` is a deterministic ChaCha12 generator whose
+# output matches rand 0.9's `StdRng` bit for bit (bench/native-parity).
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security_Cryptography"] }
+
+[target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dependencies]
+js-sys = "0.3"
+wasm-bindgen = "0.2"

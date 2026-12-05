@@ -4,7 +4,6 @@
 //! reads it and calls the server's loopback relay with the token.
 use super::{wire, BridgeRequest, BridgeResponse, MAX_REQUEST_BYTES, MAX_RESPONSE_BYTES};
 use bruhs_models::workspace_bridge::relay::{CALL_PATH, REPLY_TIMEOUT_MS, SECRET_HEX_LEN};
-use rand::TryRngCore;
 use serde::{Deserialize, Serialize};
 use std::{
     io,
@@ -19,9 +18,7 @@ const CLIENT_TIMEOUT: Duration = Duration::from_millis(REPLY_TIMEOUT_MS + 5_000)
 /// 32 random bytes from the OS, hex-encoded: session tokens and stream IDs.
 pub fn new_secret() -> io::Result<String> {
     let mut random = [0u8; 32];
-    rand::rngs::OsRng
-        .try_fill_bytes(&mut random)
-        .map_err(io::Error::other)?;
+    bruhs_random::try_fill(&mut random).map_err(io::Error::other)?;
     Ok(random.iter().map(|byte| format!("{byte:02x}")).collect())
 }
 

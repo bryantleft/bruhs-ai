@@ -274,9 +274,7 @@ impl RichStore {
         private_directory(&self.root)?;
         let path = self.root.join("asset-signing-key");
         if !path.exists() {
-            use rand::RngCore;
-            let mut key = [0_u8; 32];
-            rand::rng().fill_bytes(&mut key);
+            let key: [u8; 32] = bruhs_random::array();
             let mut file = tempfile::NamedTempFile::new_in(&self.root)?;
             file.write_all(&key)?;
             file.as_file().sync_all()?;

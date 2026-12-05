@@ -1017,6 +1017,7 @@ dependencies = [
  "base64 0.22.1",
  "bruhs-models",
  "bruhs-os",
+ "bruhs-random",
  "bruhs-sherpa",
  "bruhs-stream",
  "cidre",
@@ -1024,7 +1025,6 @@ dependencies = [
  "futures-core",
  "futures-util",
  "keyring",
- "rand 0.9.4",
  "reqwest",
  "rusqlite",
  "serde",
@@ -1048,6 +1048,7 @@ dependencies = [
  "bruhs-backup",
  "bruhs-models",
  "bruhs-os",
+ "bruhs-random",
  "bruhs-time",
  "bzip2",
  "cssparser 0.36.0",
@@ -1066,7 +1067,6 @@ dependencies = [
  "percent-encoding",
  "portable-pty",
  "proptest",
- "rand 0.9.4",
  "reqwest",
  "resvg",
  "rusqlite",
@@ -1184,6 +1184,16 @@ version = "0.1.0"
 dependencies = [
  "libc",
  "tempfile",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "bruhs-random"
+version = "0.1.0"
+dependencies = [
+ "js-sys",
+ "libc",
+ "wasm-bindgen",
  "windows-sys 0.61.2",
 ]
 

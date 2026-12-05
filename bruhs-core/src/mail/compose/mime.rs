@@ -245,8 +245,8 @@ fn boundary() -> String {
         .map_or(0, |elapsed| elapsed.as_nanos());
     format!(
         "{nanos:x}_{:x}_{:x}",
-        rand::random::<u64>(),
-        rand::random::<u64>()
+        bruhs_random::u64(),
+        bruhs_random::u64()
     )
 }
 

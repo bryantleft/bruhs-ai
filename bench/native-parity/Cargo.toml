@@ -1,0 +1,19 @@
+[package]
+name = "bruhs-native-parity"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Checks bruhs' own randomness, UUID, temp file, base64, byte search, reader stream, TOML and HTTP mock code against the crates they replaced"
+
+# Not a workspace member: the replaced crates stay out of the app's graph.
+[workspace]
+
+[dependencies]
+bruhs-random = { path = "../../bruhs-random" }
+
+# The exact versions the workspace lockfile had before the replacements.
+rand = "=0.9.4"
+
+[profile.release]
+debug = false
+incremental = false

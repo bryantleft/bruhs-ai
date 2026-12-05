@@ -355,7 +355,7 @@ pub(crate) fn walk_with(
         visit,
         refusal: Refusal::default(),
         inflated_left: Rc::new(Cell::new(limits.inflated)),
-        walk_id: format!("{:016x}", rand::random::<u64>()),
+        walk_id: format!("{:016x}", bruhs_random::u64()),
         nested: 0,
         files_read: 0,
         skipped: Cell::new(0),

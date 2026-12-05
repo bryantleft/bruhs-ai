@@ -10,7 +10,6 @@ use axum::{
     middleware::Next,
     response::{IntoResponse, Response},
 };
-use rand::RngCore;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -28,10 +27,9 @@ impl std::fmt::Debug for DaemonToken {
 }
 
 impl DaemonToken {
-    /// 32 bytes from the thread-local CSPRNG, hex encoded.
+    /// 32 bytes from the operating system's CSPRNG, hex encoded.
     pub fn generate() -> Self {
-        let mut bytes = [0u8; 32];
-        rand::rng().fill_bytes(&mut bytes);
+        let bytes: [u8; 32] = bruhs_random::array();
         let hex: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
         Self(hex.into())
     }

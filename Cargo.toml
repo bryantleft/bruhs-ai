@@ -31,6 +31,7 @@ members = [
     "bruhs-sherpa",
     "bruhs-os",
     "bruhs-stream",
+    "bruhs-random",
 ]
 exclude = ["third_party/gpui-windows"]
 
@@ -51,6 +52,7 @@ bruhs-backup = { path = "bruhs-backup" }
 bruhs-core = { path = "bruhs-core" }
 bruhs-models = { path = "bruhs-models" }
 bruhs-os = { path = "bruhs-os" }
+bruhs-random = { path = "bruhs-random" }
 bruhs-sherpa = { path = "bruhs-sherpa" }
 bruhs-stream = { path = "bruhs-stream" }
 bruhs-time = { path = "bruhs-time" }
@@ -83,7 +85,6 @@ tracing-subscriber = "0.3"
 # Pinned exactly once: bruhs-core and bruhs-capture both link libsqlite3-sys,
 # which cargo allows only one version of per build.
 rusqlite = { version = "=0.41.0", features = ["bundled", "hooks", "limits"] }
-rand = "0.9"
 sha2 = "0.10"
 zeroize = "1"
 cpal = "0.15"

@@ -18,7 +18,7 @@ fn write(path: &Path, text: &str) {
 }
 
 fn canary() -> String {
-    format!("canary-{:032x}", rand::random::<u128>())
+    format!("canary-{:032x}", bruhs_random::u128())
 }
 
 /// A home in a temp folder, and the roots under it with no overrides.

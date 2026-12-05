@@ -41,7 +41,6 @@ use bruhs_models::logic::portable::{
     PortablePart, PortableToolCall,
 };
 use bruhs_models::EpochMs;
-use rand::TryRngCore as _;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest as _, Sha256};
@@ -1440,10 +1439,7 @@ fn row_title(title: &str, messages: &[PortableMessage]) -> String {
 
 /// 16 fresh OS-random bytes as 32 lowercase hex characters.
 fn random_id() -> String {
-    let mut bytes = [0_u8; 16];
-    rand::rngs::OsRng
-        .try_fill_bytes(&mut bytes)
-        .expect("the operating system's random source answers");
+    let bytes: [u8; 16] = bruhs_random::array();
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 

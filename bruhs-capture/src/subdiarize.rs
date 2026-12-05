@@ -18,8 +18,7 @@ use bruhs_models::logic::wav::WavError;
 use bruhs_models::logic::wav::{SampleFormat, WavReader};
 use bruhs_models::num::ToFloatLossy;
 use bruhs_models::{ClusterCentroid, SpeakerId, TranscriptSegment};
-use rand::rngs::StdRng;
-use rand::{Rng, SeedableRng};
+use bruhs_random::seeded::StdRng;
 use std::collections::HashMap;
 use std::path::Path;
 
