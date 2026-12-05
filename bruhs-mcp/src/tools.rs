@@ -28,8 +28,7 @@ mod workflow_schema;
 pub enum Mode {
     /// This process's own in-memory state (no `BRUHS_WORKSPACE_BRIDGE`).
     Standalone,
-    /// The running workspace: the native app over its private socket, or a
-    /// web tab through bruhs-server's relay.
+    /// The running workspace: the native app over its private socket.
     Bridge,
 }
 

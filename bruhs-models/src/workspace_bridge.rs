@@ -2,12 +2,10 @@
 //! request protocol and the pure logic every app answers it with.
 //!
 //! `bruhs-mcp` turns a tool call into a [`BridgeRequest`] and a transport
-//! carries it to the app that owns the workspace: a private Unix socket to the
-//! native app, or bruhs-server's relay to the web tab that enabled the
-//! session ([`relay`]). The app checks its current grants and answers from its
-//! own records with the functions here, so a request reads, pages, filters and
-//! proposes the same way on both apps. Transports never grant, approve or
-//! execute anything.
+//! carries it over a private Unix socket to the native app that owns the
+//! workspace. The app checks its current grants and answers from its own
+//! records with the functions here. The transport never grants, approves or
+//! executes anything.
 
 mod chat;
 mod life;
@@ -17,7 +15,6 @@ mod page;
 mod people;
 mod proposal;
 mod query;
-pub mod relay;
 mod reviews;
 
 pub use chat::{

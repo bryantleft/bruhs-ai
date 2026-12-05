@@ -18,8 +18,6 @@ use axum::{
     http::HeaderMap,
 };
 use bruhs_core::AppState;
-#[cfg(unix)]
-use bruhs_models::api::live_events::WORKSPACE_BRIDGE;
 use bruhs_models::api::live_events::{CALENDAR, MEETINGS, REACTIVE, TASKS, USAGE};
 use futures_core::Stream;
 use futures_util::stream::select;
@@ -41,45 +39,11 @@ pub async fn get_events_stream(
     State(state): State<Arc<AppState>>,
     State(config): State<Arc<crate::config::Config>>,
     headers: HeaderMap,
-    #[cfg(unix)] relay: Option<axum::Extension<crate::workspace_relay::WorkspaceRelay>>,
     Query(query): Query<StreamQuery>,
 ) -> Sse<impl Stream<Item = Result<Event, Infallible>>> {
     let owner = config.access.owner_request(&headers);
     let events = events(state, query.resume, owner);
-    // Every stream opens with its relay ID (`workspace_relay`); an MCP
-    // workspace session bound to it ends when the stream closes.
-    #[cfg(unix)]
-    let events = select(
-        events,
-        named(
-            relay_frames(relay.map(|axum::Extension(relay)| relay)),
-            WORKSPACE_BRIDGE,
-        ),
-    );
     Sse::new(events).keep_alive(KeepAlive::default())
-}
-
-#[cfg(unix)]
-fn relay_frames(
-    relay: Option<crate::workspace_relay::WorkspaceRelay>,
-) -> impl Stream<Item = Result<Event, Infallible>> {
-    bruhs_stream::generate(|out| async move {
-        let Some(frames) = relay
-            .as_ref()
-            .and_then(crate::workspace_relay::WorkspaceRelay::attach)
-        else {
-            return;
-        };
-        let mut frames = std::pin::pin!(frames);
-        while let Some(frame) = frames.next().await {
-            match Event::default().json_data(&frame) {
-                Ok(event) => out.emit(Ok(event)).await,
-                Err(error) => {
-                    tracing::warn!("A workspace relay frame could not be encoded: {error}")
-                }
-            }
-        }
-    })
 }
 
 fn events(
@@ -195,8 +159,6 @@ mod tests {
             State(state),
             State(Arc::new(config)),
             HeaderMap::new(),
-            #[cfg(unix)]
-            None,
             Query(StreamQuery::default()),
         )
         .await

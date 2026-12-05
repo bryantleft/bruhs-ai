@@ -80,10 +80,7 @@ async fn authenticated_request_reaches_only_the_app_receiver() {
 async fn invalid_token_never_reaches_app() {
     let (session, mut receiver) = BridgeSession::start().unwrap();
     let mut client = BridgeClient::from_file(session.connection_path()).unwrap();
-    let Transport::Socket(connection) = &mut client.transport else {
-        panic!("a native session is a socket connection");
-    };
-    connection.token = "0".repeat(64);
+    client.connection.token = "0".repeat(64);
     assert!(matches!(
         client
             .call(BridgeRequest::Read {
