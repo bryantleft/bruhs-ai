@@ -1,7 +1,7 @@
 //! Random numbers for the bruhs apps.
 //!
-//! - The free functions ([`fill`], [`try_fill`], [`u64`], [`u128`],
-//!   [`array`], [`below`]) read the operating system's cryptographically
+//! - The free functions ([`fill`], [`try_fill`], [`u64()`], [`u128()`],
+//!   [`array()`], [`below`]) read the operating system's cryptographically
 //!   secure generator directly on every call: `getentropy` on Apple platforms
 //!   and the BSDs, `getrandom(2)` on Linux and Android, `BCryptGenRandom` with
 //!   the system-preferred generator on Windows, and `crypto.getRandomValues` in
