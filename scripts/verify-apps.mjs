@@ -110,6 +110,8 @@ const issues = [];
 const addIssue = (number, title) => issues.push({ number, title, created_at: new Date(Date.UTC(2026, 10, 1) + number * 60000).toISOString() });
 for (let number = 1; number <= 11; number += 1) addIssue(number, `Issue ${number} ${tag}`);
 const upstreamLog = [];
+// Tokens the stand-in has stopped taking, for a failing Test.
+const refusing = new Set();
 const tokenOf = (authorization) => {
   for (const [name, value] of values) if (String(authorization ?? '').includes(value)) return name;
   return authorization ? 'other' : 'none';
@@ -121,7 +123,7 @@ function upstreamReply(request, body) {
   const who = tokenOf(auth);
   const echo = { seen_authorization: auth };
   upstreamLog.push({ at: Date.now(), host, method: request.method, path: url.pathname, query: Object.fromEntries(url.searchParams), token: who, auth, bodyBytes: body.length, body: body.slice(0, 2000) });
-  if (who === 'refused') return [401, { message: 'Bad credentials', ...echo }];
+  if (who === 'refused' || refusing.has(who)) return [401, { message: 'Bad credentials', ...echo }];
   const route = `${request.method} ${host}${url.pathname}`;
   const issue = (item) => ({
     number: item.number,
@@ -744,10 +746,11 @@ try {
     await send('Page.navigate', { url: `${base}/${hash}` });
     await waitFor(`the app has loaded ${hash}`, `document.readyState === 'complete' && !!document.querySelector(${js(selector)})`, 20000);
   };
-  const ready = `!!document.querySelector('#apps [data-apps-app="github"]') && !document.querySelector('#apps-status [role="status"]') && !!document.querySelector('#apps [data-apps-mail]')`;
+  // Airtable and Mail are never connected here, so their rows always show.
+  const ready = `!!document.querySelector('#apps [data-apps-app="airtable"]') && !document.querySelector('#apps-status [role="status"]') && !!document.querySelector('#apps [data-apps-mail]')`;
   const openApps = async () => {
     await openApp('#/settings', '#apps');
-    await waitFor('the Apps section', ready, 15000);
+    await waitFor('the Plugins section', ready, 15000);
     await evaluate(`document.querySelector('#apps').scrollIntoView({ block: 'start' })`);
   };
   const openBruh = async (name, tabName) => {
@@ -763,9 +766,9 @@ try {
   const pageText = () => evaluate(`document.documentElement.outerHTML + '\\n' + document.body.innerText + '\\n' + [...document.querySelectorAll('input, textarea, select')].map((field) => field.value).join('\\n')`);
   const COPY = {
     order: ['github', 'notion', 'linear', 'airtable', 'todoist', 'trello', 'clickup', 'hubspot', 'jira', 'shopify', 'stripe', 'cloudflare', 'slack', 'figma'],
-    noMailboxes: 'No mail accounts connected.',
+    mailProviders: 'Gmail and Outlook',
     refused: 'GitHub refused the token. Check it and what it may do.',
-    needAsk: 'Apps need a Claude bruh at Ask first or Full.',
+    needAsk: 'Plugins need a Claude bruh at Ask first or Full.',
     notGranted: "That app isn't granted to you. list_apps lists the ones you may use.",
     accountUnknown: 'You have no account by that name for that app. list_apps lists them.',
     delivery: 'Pushing, merging and opening pull requests need Full access with Can deliver on.',
@@ -776,22 +779,29 @@ try {
     notApproved: "This call wasn't approved.",
     fromAPage: "Only the bruh's own tools can send its calls.",
     ownerCard: 'Open Bruhs from its own address to answer this card.',
-    ownerApps: 'Open Bruhs from its own address to change apps.',
+    ownerApps: 'Open Bruhs from its own address to change plugins.',
+    testFailed: 'Test failed',
+    noMatch: 'No plugins match.',
     mailNotGranted: 'You may not send from that account. list_apps lists the ones you may use.',
     mailFrom: 'Name the account to send from with from; list_apps lists them.',
     gone: 'That account is gone. Choose another in the routine.',
   };
 
-  // 1. Settings, Apps on an empty vault.
-  await check('Settings, Apps: the 14 apps in catalog order, the Mail group says no mail accounts, no horizontal scroll', async () => {
+  // 1. Settings, Plugins on an empty vault.
+  const emptyName = 'Settings, Plugins: the 14 apps and Mail are Not active, by name, each with its logo and Connect; no horizontal scroll';
+  await check(emptyName, async () => {
     await openApps();
     const state = await evaluate(`(() => {
       const section = document.querySelector('#apps');
       return {
+        groups: [...section.querySelectorAll('[data-apps-group]')].map((node) => node.textContent.trim()),
         apps: [...section.querySelectorAll('[data-apps-app]')].map((node) => node.getAttribute('data-apps-app')),
-        names: [...section.querySelectorAll('[data-apps-app] h3')].map((node) => node.textContent.trim()),
-        mail: [...section.querySelectorAll('[data-apps-mail] p')].map((node) => node.textContent.trim()),
+        names: [...section.querySelectorAll('h4')].map((node) => node.textContent.trim()),
+        logos: section.querySelectorAll('[data-apps-app] [data-apps-logo] svg path').length,
+        connects: section.querySelectorAll('[data-apps-app] [data-apps-connect]').length,
+        mail: [...section.querySelectorAll('[data-apps-mail] h4 + p')].map((node) => node.textContent.trim()),
         accounts: section.querySelectorAll('[data-apps-account]').length,
+        refresh: !!section.querySelector('[data-apps-refresh]'),
         sideways: document.scrollingElement.scrollWidth - innerWidth,
         sectionSideways: section.scrollWidth - section.clientWidth,
       };
@@ -802,10 +812,33 @@ try {
     await shoot('web-apps-empty-640x480');
     await viewport(1280, 800);
     const listed = await listing();
-    record('Settings, Apps: the 14 apps in catalog order, the Mail group says no mail accounts, no horizontal scroll',
-      js(state.apps) === js(COPY.order) && state.mail.includes(COPY.noMailboxes) && state.accounts === 0 && state.sideways <= 0 && narrow <= 0
+    const sorted = [...state.names].sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()));
+    record(emptyName,
+      js(state.groups) === js(['Not active']) && js([...state.apps].sort()) === js([...COPY.order].sort()) && state.names.length === 15 && js(state.names) === js(sorted)
+        && state.logos === 14 && state.connects === 14 && js(state.mail) === js([COPY.mailProviders]) && state.accounts === 0 && !state.refresh && state.sideways <= 0 && narrow <= 0
         && listed.accounts.length === 0 && listed.mailboxes.length === 0 && listed.bruhs.length === 4,
-      `apps ${js(state.apps)}; mail lines ${js(state.mail)}; accounts ${state.accounts}; sideways ${state.sideways} at 1280, ${narrow} at 640; listing ${listed.accounts.length} accounts, ${listed.mailboxes.length} mailboxes, ${listed.bruhs.length} bruhs`);
+      `groups ${js(state.groups)}; names ${js(state.names)}; logos ${state.logos}; connects ${state.connects}; mail ${js(state.mail)}; accounts ${state.accounts}; refresh ${state.refresh}; sideways ${state.sideways} at 1280, ${narrow} at 640; listing ${listed.accounts.length} accounts, ${listed.mailboxes.length} mailboxes, ${listed.bruhs.length} bruhs`);
+  });
+
+  // The filter, and Mail's way to the Vault.
+  const filterName = 'The filter keeps rows by name, says when none match and Escape empties it; Mail\'s Connect moves to the Vault';
+  await check(filterName, async () => {
+    await openApps();
+    const names = () => evaluate(`[...document.querySelectorAll('#apps h4')].map((node) => node.textContent.trim())`);
+    await evaluate(`document.querySelector('[data-apps-search]').focus()`);
+    await type('git');
+    await sleep(200);
+    const git = await names();
+    await type('zzz');
+    const none = await waitFor('no match', `document.querySelector('[data-apps-no-match]')?.textContent.trim() ?? null`, 3000);
+    await press('Escape');
+    await sleep(200);
+    const cleared = { value: await evaluate(`document.querySelector('[data-apps-search]').value`), rows: (await names()).length };
+    await click('[data-apps-open-vault]');
+    const inVault = await waitFor('focus in the Vault', `!!document.activeElement?.closest('#vault')`, 3000).catch(() => false);
+    record(filterName,
+      js(git) === js(['GitHub']) && none === COPY.noMatch && cleared.value === '' && cleared.rows === 15 && !!inVault,
+      `"git" ${js(git)}; none ${js(none)}; after Escape ${js(cleared)}; focus in the Vault ${!!inVault}`);
   });
 
   // 2. Three accounts by keyboard, and one refused token.
@@ -813,7 +846,7 @@ try {
   await check('Connect by keyboard: a refused GitHub token shows the failure and adds nothing; GitHub and Slack (shared) and Notion (Pix only) connect; no token in any response, DOM text or attribute', async () => {
     await openApps();
     const bodiesBefore = bodies.length;
-    const rowsOf = (app) => evaluate(`document.querySelectorAll('[data-apps-app="${app}"] [data-apps-account]').length`);
+    const rowsOf = (app) => evaluate(`document.querySelectorAll('[data-apps-account][data-apps-of="${app}"]').length`);
     const openForm = async (app) => {
       await evaluate(`document.querySelector('[data-apps-app="${app}"] [data-apps-connect]').focus()`);
       await press('Enter');
@@ -825,7 +858,7 @@ try {
       const count = await rowsOf(app);
       await press('Enter');
       if (!expectRow) return;
-      await waitFor(`the ${app} account is saved`, `!document.querySelector('[data-apps-app="${app}"] [data-apps-form]') && document.querySelectorAll('[data-apps-app="${app}"] [data-apps-account]').length === ${count + 1}`, 10000)
+      await waitFor(`the ${app} account is saved`, `!document.querySelector('[data-apps-form]') && document.querySelectorAll('[data-apps-account][data-apps-of="${app}"]').length === ${count + 1}`, 10000)
         .catch(async () => { throw new Error(`not saved: ${sanitize(await evaluate(`document.querySelector('[data-apps-form] [role="alert"]')?.textContent ?? 'no error shown'`))}`); });
     };
     // A refused token: the form says why, keeps no value, and adds nothing.
@@ -845,6 +878,7 @@ try {
     await type(canary.github);
     await shoot('web-apps-connect-github-1280x800');
     await submit('github');
+    const focusedAfter = await waitFor('focus on the new account\'s menu', `document.activeElement?.id.startsWith('apps-menu-') ? document.activeElement.getAttribute('aria-label') : null`, 3000).catch(() => null);
     const connectedLine = await evaluate(`document.querySelector('[data-apps-page-notice]')?.textContent.trim() ?? null`);
     // Slack, shared.
     await openForm('slack');
@@ -863,7 +897,8 @@ try {
     const listed = await listing();
     for (const app of ['github', 'slack', 'notion']) accountIds[app] = listed.accounts.find((account) => account.app === app)?.id;
     await sleep(500);
-    const rows = await evaluate(`[...document.querySelectorAll('#apps [data-apps-account]')].map((row) => ({ app: row.closest('[data-apps-app]').getAttribute('data-apps-app'), lines: [...row.querySelectorAll('h4, p')].map((node) => node.textContent.trim()) }))`);
+    const rows = await evaluate(`[...document.querySelectorAll('#apps [data-apps-account]')].map((row) => ({ app: row.getAttribute('data-apps-of'), lines: [...row.querySelectorAll('h4, h4 + p')].map((node) => node.textContent.trim()) }))`);
+    const groups = await evaluate(`[...document.querySelectorAll('#apps [data-apps-group]')].map((node) => node.textContent.trim())`);
     await shoot('web-apps-list-1280x800');
     await viewport(640, 480);
     await shoot('web-apps-list-640x480');
@@ -879,9 +914,10 @@ try {
         && Object.values(accountIds).every(Boolean) && listed.accounts.length === 3
         && scopes.github === 'global' && scopes.slack === 'global' && scopes.notion === `bruh:${ids.Pix}`
         && accounts.github === labels.github && accounts.slack === `${labels.slack} in ${labels.slackTeam}` && accounts.notion === `${labels.notion} in ${labels.notionSpace}`
-        && connectedLine === `Connected as ${labels.github}.`
+        && connectedLine === `Connected as ${labels.github}.` && focusedAfter === `Actions for GitHub ${labels.github}` && js(groups) === js(['Active', 'Not active'])
+        && js(rows.map((row) => row.lines[0])) === js(['GitHub', 'Notion', 'Slack']) && rows[0].lines[1] === labels.github
         && found(text).length === 0 && inResponses.length === 0 && found(js(listed)).length === 0,
-      `refusal ${js(refusal)}, token field cleared ${tokenCleared}, rows after ${js(afterRefusal)}; notice ${js(connectedLine)}; scopes ${js(scopes)}; accounts ${js(accounts)}; rows ${js(rows)}; test calls ${tested.join(', ')}; tokens in the page ${found(text).join(',') || 'none'}, in responses ${inResponses.join(',') || 'none'} of ${bodies.length - bodiesBefore}`);
+      `refusal ${js(refusal)}, token field cleared ${tokenCleared}, rows after ${js(afterRefusal)}; notice ${js(connectedLine)}; focus ${js(focusedAfter)}; groups ${js(groups)}; scopes ${js(scopes)}; accounts ${js(accounts)}; rows ${js(rows)}; test calls ${tested.join(', ')}; tokens in the page ${found(text).join(',') || 'none'}, in responses ${inResponses.join(',') || 'none'} of ${bodies.length - bodiesBefore}`);
   });
 
   // 3. Nothing about apps in the browser's storage.
@@ -909,7 +945,13 @@ try {
 
   // 4. Grants through Settings, Apps.
   const grantSwitch = (app, name) => `[data-apps-grant="${accountIds[app]}:${ids[name]}"]`;
+  // The switches sit behind the account's bruh line.
+  const showSwitches = async (app) => {
+    const line = `[data-apps-access="${accountIds[app]}"]`;
+    if (await evaluate(`document.querySelector('${line}')?.getAttribute('aria-expanded') !== 'true'`)) await click(line);
+  };
   const flip = async (app, name, on) => {
+    await showSwitches(app);
     await click(grantSwitch(app, name));
     await waitFor(`${app} for ${name} is ${on}`, `document.querySelector('${grantSwitch(app, name)}')?.getAttribute('aria-checked') === '${on}' && !document.querySelector('${grantSwitch(app, name)}').disabled`, 8000);
   };
@@ -929,14 +971,64 @@ try {
       const node = document.querySelector('[data-apps-grant="${accountIds.github}:' + ids[name] + '"]')?.closest('li');
       return node?.querySelector('[data-apps-need-ask]')?.textContent.trim() ?? null;
     })()]))`);
-    const ownRow = await evaluate(`!!document.querySelector('[data-apps-account="${accountIds.notion}"] [data-apps-grant]')`);
+    const ownRow = await evaluate(`!!document.querySelector('[data-apps-account="${accountIds.notion}"] :is([data-apps-access], [data-apps-grant])')`);
+    const line = await evaluate(`(() => {
+      const node = document.querySelector('[data-apps-access="${accountIds.github}"]');
+      return node ? { label: node.getAttribute('aria-label'), faces: node.querySelectorAll('canvas').length, text: node.textContent.trim() } : null;
+    })()`);
     await shoot('web-apps-grants-1280x800');
     const ash = (await grantsOf('Ash')).slice().sort();
     const pix = (await grantsOf('Pix')).slice().sort();
     record("Grant switches: GitHub and Slack to Ash, GitHub to Pix, each flip one set_app_grant; Rex's and Cody's rows say Apps need Ask first",
       js(grants) === js(expected) && others.length === 0 && needAsk.Rex === COPY.needAsk && needAsk.Cody === COPY.needAsk && needAsk.Ash === null && needAsk.Pix === null
-        && js(ash) === js([accountIds.github, accountIds.slack].sort()) && js(pix) === js([accountIds.github]) && !ownRow,
-      `set_app_grant ${js(grants)}; other commands ${others.join(',') || 'none'}; need-ask lines ${js(needAsk)}; Ash ${js(ash)}; Pix ${js(pix)}; switches on Pix's own Notion ${ownRow}`);
+        && js(ash) === js([accountIds.github, accountIds.slack].sort()) && js(pix) === js([accountIds.github]) && !ownRow
+        && line?.faces === 2 && line.label.startsWith('Bruhs: ') && ['Ash', 'Pix'].every((name) => line.label.includes(name) && line.text.includes(name)) && !line.text.includes('Bruhs'),
+      `set_app_grant ${js(grants)}; other commands ${others.join(',') || 'none'}; need-ask lines ${js(needAsk)}; Ash ${js(ash)}; Pix ${js(pix)}; switches on Pix's own Notion ${ownRow}; GitHub's bruh line ${js(line)}`);
+  });
+
+  const addName = 'Add account opens a second Connect form under the account; Escape closes it with focus back on its menu';
+  await check(addName, async () => {
+    await openApps();
+    const row = `[data-apps-account="${accountIds.slack}"]`;
+    await click(`[id="apps-menu-${accountIds.slack}"]`);
+    await click('[role="menu"] [role="menuitem"]', 'Add account');
+    const form = await waitFor('the form', `!!document.activeElement?.closest('${row} [data-apps-form]') && !document.querySelector('[data-apps-replace-form]')`, 3000).catch(() => false);
+    await shoot('web-apps-add-account-1280x800');
+    await press('Escape');
+    const back = await waitFor('focus on the menu', `!document.querySelector('[data-apps-form]') && document.activeElement?.id === 'apps-menu-${accountIds.slack}'`, 3000).catch(() => false);
+    record(addName, !!form && !!back, `form under the account ${!!form}; focus back ${!!back}`);
+  });
+
+  // A failing account, and its way back.
+  const failName = 'A refused Test moves Slack to Needs attention with Reconnect, which opens Replace token under it; a passing Test moves it back, with focus on its menu';
+  await check(failName, async () => {
+    await openApps();
+    const row = `[data-apps-account="${accountIds.slack}"]`;
+    const menu = `[id="apps-menu-${accountIds.slack}"]`;
+    const groups = () => evaluate(`[...document.querySelectorAll('#apps [data-apps-group]')].map((node) => node.textContent.trim())`);
+    const test = async () => {
+      await click(menu);
+      await click('[role="menu"] [role="menuitem"]', 'Test');
+    };
+    refusing.add('slack');
+    await test();
+    const trouble = await waitFor('the pill', `document.querySelector('${row} [data-apps-trouble]')?.textContent.trim() ?? null`, 10000).catch(() => null);
+    const failing = await groups();
+    await shoot('web-apps-needs-attention-1280x800');
+    await click(`${row} [data-apps-fix]`);
+    const form = await waitFor('the replace form', `!!document.activeElement?.closest('${row} [data-apps-replace-form]')`, 3000).catch(() => false);
+    const stayed = await groups();
+    await shoot('web-apps-reconnect-1280x800');
+    await press('Escape');
+    await waitFor('the form closes', `!document.querySelector('[data-apps-form]')`, 3000);
+    refusing.delete('slack');
+    await test();
+    const passed = await waitFor('the pill goes', `!document.querySelector('${row} [data-apps-trouble]') && !!document.querySelector('${row} [data-apps-tested]')`, 10000).catch(() => false);
+    const back = await waitFor('focus on the menu', `document.activeElement?.id === 'apps-menu-${accountIds.slack}'`, 3000).catch(() => false);
+    const after = await groups();
+    record(failName,
+      trouble === COPY.testFailed && failing[0] === 'Needs attention' && !!form && stayed[0] === 'Needs attention' && !!passed && !!back && !after.includes('Needs attention'),
+      `pill ${js(trouble)}; groups ${js(failing)}, with the form ${js(stayed)}, after ${js(after)}; form focused ${!!form}; passed ${!!passed}; focus back ${!!back}`);
   });
 
   // The leak scan every bruh check ends with.
@@ -1233,12 +1325,14 @@ try {
   await check("Disconnect GitHub: Ash's and Pix's GitHub grants go, and the App source's status reads APP_POLL_ACCOUNT_GONE", async () => {
     await openApps();
     const row = `[data-apps-account="${accountIds.github}"]`;
-    await click(`${row} [data-apps-disconnect]`);
-    await waitFor('the question', `!!document.querySelector('${row} [data-apps-confirm]')`, 3000);
+    await click(`[id="apps-menu-${accountIds.github}"]`);
+    await click('[role="menu"] [role="menuitem"]', 'Disconnect');
+    await waitFor('the question', `!!document.querySelector('${row} [data-apps-confirm]') && document.activeElement?.id === 'apps-keep'`, 3000);
     await shoot('web-apps-disconnect-1280x800');
     const before = (await statusOf())?.last_checked_at ?? firstPoll;
     await click(`${row} [data-apps-confirm]`);
     await waitFor('the row goes', `!document.querySelector('${row}')`, 8000);
+    const focusLeft = await waitFor('focus on Connect', `!!document.activeElement?.closest('[data-apps-app="github"]')`, 3000).catch(() => false);
     const ash = await grantsOf('Ash');
     const pix = await grantsOf('Pix');
     const status = await nextPoll(before);
@@ -1247,8 +1341,8 @@ try {
     await shoot('web-automations-account-gone-1280x800');
     record("Disconnect GitHub: Ash's and Pix's GitHub grants go, and the App source's status reads APP_POLL_ACCOUNT_GONE",
       js(ash) === js([accountIds.slack]) && pix.length === 0
-        && status.error === COPY.gone && !!shown && (await listing()).accounts.length === 2,
-      `Ash ${js(ash)}; Pix ${js(pix)}; status ${js(status.error)}; on the routines page ${!!shown}`);
+        && status.error === COPY.gone && !!shown && !!focusLeft && (await listing()).accounts.length === 2,
+      `Ash ${js(ash)}; Pix ${js(pix)}; status ${js(status.error)}; on the routines page ${!!shown}; focus on GitHub's Connect ${!!focusLeft}`);
   });
 
   // 16. Phone size, touch and reduced motion.
@@ -1285,7 +1379,7 @@ try {
   await check('reduced motion leaves no animation frames on Settings, Apps', async () => {
     await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
     await openApps();
-    await click('[data-apps-app="slack"] [data-apps-connect]');
+    await click('[data-apps-app="figma"] [data-apps-connect]');
     await waitFor('the form', `!!document.querySelector('[data-apps-form]')`, 3000);
     await sleep(800);
     await evaluate('window.__frames = 0');

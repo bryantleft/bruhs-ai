@@ -151,21 +151,27 @@ impl MenuAction {
 
 #[component]
 pub fn ActionMenu(
-    id: &'static str,
-    label: &'static str,
+    #[prop(into)] id: String,
+    #[prop(into)] label: String,
     actions: Vec<MenuAction>,
+    /// The trigger waits, as the row's other controls do.
+    #[prop(optional, into)]
+    disabled: Signal<bool>,
 ) -> impl IntoView {
     use super::{button_class, ButtonSize, ButtonVariant, Icon};
 
     let open = RwSignal::new(false);
     let trigger = NodeRef::<leptos::html::Button>::new();
+    let id = StoredValue::new(id);
+    let name = StoredValue::new(label.clone());
     view! {
         <Menu open align=MenuAlign::End label focus_trigger=trigger
             trigger=move || view! {
                 <button
-                    node_ref=trigger id=id type="button"
+                    node_ref=trigger id=id.get_value() type="button"
                     class=button_class(ButtonVariant::Ghost, ButtonSize::IconDefault, "")
-                    aria-label=label title=label aria-haspopup="menu" aria-expanded=move || open.get().to_string()
+                    aria-label=name.get_value() title=name.get_value() aria-haspopup="menu" aria-expanded=move || open.get().to_string()
+                    disabled=move || disabled.get()
                     on:click=move |_| open.update(|open| *open = !*open)
                     on:keydown=move |event| {
                         if event.key() == "ArrowDown" {
@@ -193,7 +199,7 @@ pub fn ActionMenu(
                             // A command can update the record and recreate its toolbar.
                             request_animation_frame(move || {
                                 if document().active_element().is_none_or(|el| el.tag_name() == "BODY") {
-                                    if let Some(button) = document().get_element_by_id(id).and_then(|el| el.dyn_into::<web_sys::HtmlElement>().ok()) {
+                                    if let Some(button) = id.try_get_value().and_then(|id| document().get_element_by_id(&id)).and_then(|el| el.dyn_into::<web_sys::HtmlElement>().ok()) {
                                         let _ = button.focus();
                                     }
                                 }

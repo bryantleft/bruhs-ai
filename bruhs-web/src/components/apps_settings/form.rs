@@ -26,7 +26,9 @@ use crate::components::vault_settings::{unique_id, SecretInput, BUTTON, FIELD, H
 /// A text link drawn as a button, for Get a token.
 const LINK: &str = "bruhs-control inline-flex min-h-control shrink-0 items-center rounded-seed px-3 text-label-sm text-blueberry-300 underline-offset-2 inset-ring inset-ring-longan-700 transition-colors duration-150 hover:bg-longan-800 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-persimmon-400";
 const FORM: &str =
-    "mt-3 space-y-3 rounded-grape bg-longan-950/60 p-3 inset-ring inset-ring-longan-700/50";
+    "mt-2 space-y-3 rounded-grape bg-longan-900 p-3 inset-ring inset-ring-longan-700/50";
+/// What to make before pasting it, and how far it reaches.
+const SCOPES_HINT: &str = "text-label-sm text-rambutan-300";
 
 /// One secret input per secret value, in page order.
 type SecretNodes = Vec<(&'static str, NodeRef<html::Input>)>;
@@ -214,6 +216,7 @@ pub(super) fn ConnectFormView(
         <form node_ref=form_ref data-apps-form="" aria-label=format!("{CONNECT} {}", app.name) novalidate=true class=FORM
             on:submit=move |event| { event.prevent_default(); submit(); }
             on:keydown=move |event: web_sys::KeyboardEvent| if event.key() == "Escape" { event.prevent_default(); event.stop_propagation(); cancel.run(()); }>
+            <p data-apps-hint="" class=SCOPES_HINT>{app.scopes_hint}</p>
             <div>
                 <label class=LABEL>{FIELD_NAME}
                     <input type="text" autocomplete="off" spellcheck="false" aria-describedby=name_hint_id.clone() class=FIELD prop:value=move || name.get() on:input=move |event| name.set(event_target_value(&event)) />
@@ -338,6 +341,7 @@ pub(super) fn ReplaceFormView(
         <form node_ref=form_ref data-apps-form="" data-apps-replace-form="" aria-label=format!("{REPLACE_TOKEN}: {}", app.name) novalidate=true class=FORM
             on:submit=move |event| { event.prevent_default(); submit(); }
             on:keydown=move |event: web_sys::KeyboardEvent| if event.key() == "Escape" { event.prevent_default(); event.stop_propagation(); cancel.run(()); }>
+            <p data-apps-hint="" class=SCOPES_HINT>{app.scopes_hint}</p>
             {param_views}
             {keeps_key.then(|| view! { <p id=keep_id.clone() class=HINT>{KEEP_KEY_HINT}</p> })}
             {move || error.get().map(|message| view! { <p role="alert" class="text-label-sm text-lychee-300">{message}</p> })}

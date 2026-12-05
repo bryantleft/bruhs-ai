@@ -3,7 +3,7 @@
 //! components in `SettingsSection` / `SettingsRow` are shared by the panels.
 
 use bruhs_models::agent::{AgentProvider, MODEL_CATALOG};
-use bruhs_models::apps::{APPS_DESCRIPTION, APPS_TITLE};
+use bruhs_models::apps::APPS_TITLE;
 use bruhs_models::backup::{BACKUP_DESCRIPTION, BACKUP_TITLE};
 use bruhs_models::logic::compact::IdleCompact;
 use bruhs_models::logic::editor::EDITORS;
@@ -53,7 +53,7 @@ pub const SECTIONS: [(&str, &str, &str); 20] = [
     ("labs", "zap", "Labs"),
     ("vault", "shield", "Vault"),
     ("trusted-folders", "shield", SETTINGS_TITLE),
-    ("apps", "globe", "Apps"),
+    ("apps", "plug", "Plugins"),
     ("calendar", "calendar", "Calendar"),
     ("recording", "mic", "Recording"),
     ("transcription", "activity", "Transcription"),
@@ -71,7 +71,7 @@ fn section_group_heading(id: &str) -> Option<&'static str> {
     match id {
         "general" => Some("Workspace"),
         "environments" => Some("Connections"),
-        "vault" => Some("Security & Apps"),
+        "vault" => Some("Security & Plugins"),
         "recording" => Some("Meetings"),
         "backup" => Some("System"),
         _ => None,
@@ -1010,9 +1010,17 @@ pub fn SettingsPage() -> impl IntoView {
                         <SettingsSection id="trusted-folders" title=SETTINGS_TITLE description=SETTINGS_DESCRIPTION>
                             <TrustedFolders />
                         </SettingsSection>
-                        <SettingsSection id="apps" title=APPS_TITLE description=APPS_DESCRIPTION>
-                            <AppsSettings />
-                        </SettingsSection>
+                        // Its rows sit on the page itself, with no heading or
+                        // card around them.
+                        <section id="apps" data-settings-section="true" aria-labelledby="apps-title" class="min-w-0 scroll-mt-4 px-1">
+                            <h2 id="apps-title" class="sr-only">{APPS_TITLE}</h2>
+                            <AppsSettings on_open_vault=Callback::new(move |_: ()| {
+                                jump("vault");
+                                crate::components::apps_settings::focus_selector_after_render(
+                                    "#vault button:not([disabled])".into(),
+                                );
+                            }) />
+                        </section>
                         <SettingsSection id="calendar" title="Calendar">
                             <GoogleCalendarSettings />
                         </SettingsSection>

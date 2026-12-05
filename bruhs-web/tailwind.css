@@ -234,3 +234,34 @@
 
 .whiteboard-preview { min-width: 0; overflow: hidden; background: #f9fafb; border-radius: 8px; }
 .whiteboard-preview > svg { display: block; width: 100%; height: auto; max-height: 45vh; }
+
+/* Settings, Plugins: a rule between neighboring rows, starting in the name's
+   column, and each connector's brand mark. */
+.bruhs-plugin-row + .bruhs-plugin-row::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 2.25rem;
+  height: 1px;
+  background: rgb(var(--bruhs-longan-800));
+}
+
+.bruhs-plugin-logo {
+  display: inline-flex;
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+}
+
+.bruhs-plugin-logo > svg {
+  width: 100%;
+  height: 100%;
+  fill: currentColor;
+}
+
+/* This build writes no usable color for a bare `inset-ring-longan-700`, so the
+   Plugins filter, fields and buttons set it here. */
+#apps .inset-ring-longan-700 {
+  --tw-inset-ring-color: rgb(var(--bruhs-longan-700));
+}
