@@ -156,10 +156,22 @@ mod sys {
     /// `int32_t ucal_getDefaultTimeZone(UChar*, int32_t, UErrorCode*)`.
     type DefaultZone = unsafe extern "C" fn(*mut u16, i32, *mut i32) -> i32;
 
+    /// The system ICU's default zone. Windows 10 1903+ ships ICU as
+    /// `icu.dll`; 1703–1809 (incl. Server 2019) ship the i18n half as
+    /// `icuin.dll`. A name the embedded database cannot resolve (ICU's
+    /// `Etc/Unknown`, or a raw Windows zone id) counts as no answer, so
+    /// callers fall back instead of storing a zone they would later reject.
     pub fn name() -> Option<String> {
-        let library: Vec<u16> = "icu.dll".encode_utf16().chain([0]).collect();
+        ["icu.dll", "icuin.dll"]
+            .into_iter()
+            .find_map(default_zone_from)
+            .filter(|name| crate::Zone::named(name).is_some())
+    }
+
+    fn default_zone_from(library: &str) -> Option<String> {
+        let library: Vec<u16> = library.encode_utf16().chain([0]).collect();
         // SAFETY: `library` is NUL-terminated UTF-16; searching System32 only
-        // keeps a planted icu.dll elsewhere from loading.
+        // keeps a planted DLL elsewhere from loading.
         let module = unsafe {
             LoadLibraryExW(
                 library.as_ptr(),
@@ -173,8 +185,8 @@ mod sys {
         // SAFETY: `module` is a loaded module and the name is NUL-terminated.
         let name = unsafe { GetProcAddress(module, c"ucal_getDefaultTimeZone".as_ptr().cast()) }
             .and_then(|symbol| {
-                // SAFETY: icu.dll exports `ucal_getDefaultTimeZone` with the
-                // C signature `DefaultZone` spells out.
+                // SAFETY: both ICU builds export `ucal_getDefaultTimeZone`
+                // with the C signature `DefaultZone` spells out.
                 let default_zone: DefaultZone = unsafe { std::mem::transmute(symbol) };
                 let mut buffer = [0u16; 128];
                 let mut status = 0i32;

@@ -69,13 +69,9 @@ impl Color {
     }
 }
 
-#[expect(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    reason = "Rust's float-to-int `as` saturates and maps NaN to 0, which is exactly the documented rounding"
-)]
 fn unit_to_byte(v: f32) -> u8 {
-    (v * 255.0 + 0.5) as u8
+    use crate::num::ToIntSaturating as _;
+    (v * 255.0 + 0.5).to_u8_saturating()
 }
 
 /// Why a string is not a CSS color.

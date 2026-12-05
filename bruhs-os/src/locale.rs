@@ -85,7 +85,10 @@ mod sys {
     /// # Safety
     /// `string` must be a valid CFString.
     unsafe fn utf8(string: CFTypeRef) -> Option<String> {
-        // SAFETY: the caller passes a valid CFString.
+        if string.is_null() {
+            return None;
+        }
+        // SAFETY: the caller passes a valid CFString (checked non-null above).
         let length = unsafe { CFStringGetLength(string) };
         let range = CFRange {
             location: 0,
