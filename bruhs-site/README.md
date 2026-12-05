@@ -22,7 +22,7 @@ it has the grid the site would draw there. The app uses it too: sidebar, web
 favicon and Mac icon.
 
 ```
-node brand/logo.mjs             # site logo/favicon, bruhs-web bruhs.svg/favicon.svg, Mac AppIcon{,-small}.svg
+node brand/logo.mjs             # site logo/favicon, desktop bruhs.svg, Mac AppIcon{,-small}.svg
 brand/render.sh                 # public/og.png, apple-touch-icon.png and the Mac disk image background, via Chrome
 packaging/macos/make-icon.sh    # (repo root) AppIcon.icns, plus the server's tasks icon and the mobile icon
 ```
@@ -133,20 +133,11 @@ that the forwarded copies reach the owner's inbox.
 
 ## Screenshots
 
-Every picture of the app on the page is a real capture of `bruhs-web`, built
-from the committed `HEAD` and filled with fictional demo data
-(`capture/seed.mjs`). `capture/validator` checks the seed against the real
-`bruhs-models` types before anything renders. To refresh them after a UI
-change:
-
-```
-capture/recapture.sh --build   # export HEAD, build bruhs-web, capture, write public/shots/
-capture/recapture.sh           # reuse the last build
-```
-
-It needs trunk, cargo, node, python3, Google Chrome, ImageMagick and cwebp,
-and it binds 127.0.0.1:8111 and :9351. `capture/export.sh` alone redoes the
-crop and WebP step from the raw PNGs in `/tmp/bruhs-shots`.
+The hero picture in `public/shots/` is a capture of the desktop app with
+fictional demo threads, at a 1440 by 900 window (`hero-1440.webp`) and its
+Retina capture (`hero-2880.webp`). Recapture it from an isolated profile
+(`HOME`, `BRUHS_DESKTOP_STATE_FILE` and a scratch server) so no real data
+shows, then encode both sizes with `cwebp`.
 
 ## Keeping it honest
 
@@ -155,8 +146,8 @@ crop and WebP step from the raw PNGs in `/tmp/bruhs-shots`.
   `CHANGELOG.md` redeploys the site (`ignoreCommand` in `vercel.json`).
 - The keyboard map mirrors the defaults in
   `bruhs-models/src/logic/keybindings.rs`. Update both together.
-- Captions under each screenshot describe what the app does today. Re-capture
-  when a surface changes enough that the picture and the caption disagree.
+- Captions under each screenshot describe what the app does today. Replace a
+  picture when a surface changes enough that it and the caption disagree.
 - The CSP in `vercel.json` allows only same-origin scripts, styles, fonts and
   images, so no inline `style=""` or `<script>` in the HTML. Astro inlines
   small ones by default; `astro.config.mjs` turns that off and

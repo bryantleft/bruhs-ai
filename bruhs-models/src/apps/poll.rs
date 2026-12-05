@@ -47,7 +47,7 @@ const MINUTE_MS: u64 = 60_000;
 const ACCOUNT_MAX_CHARS: usize = 128;
 
 // App copy.
-pub const SOURCE_KIND_APP: &str = "App";
+pub const SOURCE_KIND_APP: &str = "Plugin";
 /// The kind label of a source a newer Bruhs wrote.
 pub const SOURCE_KIND_OTHER: &str = "Other";
 pub const WATCH_LABEL: &str = "Watch";
@@ -61,12 +61,12 @@ pub const FROM_NEWER_SOURCE: &str = "This source comes from a newer Bruhs. Updat
 pub const REPO_SHAPE: &str = "Use owner/name for the repository.";
 pub const POLL_INTERVAL_RANGE: &str = "Check at most once a minute and at least once a day.";
 pub const POLL_ACCOUNT_NEEDED: &str = "Choose an account.";
-pub const POLL_WATCH_MISMATCH: &str = "That watch doesn't go with that app.";
+pub const POLL_WATCH_MISMATCH: &str = "That watch doesn't go with that plugin.";
 /// The simple editor's "Starts when" choice for an app poll.
 pub const STARTS_WHEN_APP: &str = "GitHub or email has something new";
 /// A GitHub watch with no account to poll with: polls use a Global one.
 pub const NO_GITHUB_ACCOUNTS: &str =
-    "No GitHub account to watch with. Connect one in Settings, Apps, for Bruhs you grant it to.";
+    "No GitHub account to watch with. Connect one in Settings, Plugins, for Bruhs you grant it to.";
 /// Asked before an editor changes the type of a newer Bruhs' source, which
 /// replaces what that Bruhs saved (ruling A Task 5).
 pub const CHANGE_NEWER_SOURCE: &str =
@@ -76,7 +76,7 @@ const YOUR_MAIL: &str = "your mail";
 
 // Model-facing status copy (D20).
 pub const APP_POLL_ACCOUNT_GONE: &str = "That account is gone. Choose another in the routine.";
-pub const APPS_NOT_ON_SERVER: &str = "Apps aren't available on this server.";
+pub const APPS_NOT_ON_SERVER: &str = "Plugins aren't available on this server.";
 
 /// Checks an app poll before it is saved: the watch goes with the app, an
 /// account is chosen, the repository is `owner/name` and the interval is
@@ -592,7 +592,7 @@ mod tests {
                 &AppQuery::GithubIssues { repo: "o/r".into() },
                 60_000
             ),
-            Err("That watch doesn't go with that app.")
+            Err("That watch doesn't go with that plugin.")
         );
         assert_eq!(
             validate_app_poll("github", "m", &AppQuery::NewMail, 60_000),

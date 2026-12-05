@@ -1,4 +1,4 @@
-"""Exercise delivery review fingerprints through isolated HTTP and browser routes."""
+"""Exercise delivery review fingerprints through isolated HTTP routes."""
 from __future__ import annotations
 
 import argparse
@@ -21,12 +21,9 @@ def main() -> int:
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--timeout", type=float, default=60)
     parser.add_argument("--legacy-negative-control", action="store_true")
-    parser.add_argument("--skip-browser", action="store_true")
     args = parser.parse_args()
     if not math.isfinite(args.timeout) or args.timeout <= 0:
         parser.error("--timeout must be positive and finite")
-    if args.legacy_negative_control and not args.skip_browser:
-        parser.error("The old-server negative control is HTTP-only; use --skip-browser.")
     campaign = Campaign(args.server.resolve(), args.output, args.timeout)
     for name in ("BRUHS_MAIL_DB", "BRUHS_REACTIVE_DB", "BRUHS_DELIVERY_DIR"):
         campaign.env[name] = str(campaign.home / name.lower())
@@ -51,7 +48,6 @@ def main() -> int:
         stub.write_text(f'#!/bin/sh\nprintf "%s\\n" blocked >> {shlex.quote(str(forge_log))}\nexit 98\n')
         stub.chmod(0o700)
     sources = [Path(__file__), Path(__file__).with_name("fixture_git.py"),
-               ROOT / "bruhs-web/tests/delivery_source_guard_browser.mjs",
                ROOT / "bruhs-core/src/delivery.rs", ROOT / "bruhs-core/src/delivery/plan.rs",
                ROOT / "bruhs-core/src/delivery/fingerprint_tests.rs",
                ROOT / "bruhs-server/src/routes/delivery_ui.html"]
@@ -62,7 +58,7 @@ def main() -> int:
         shutil.copy2(path, copy)
     steps: list[dict[str, object]] = []
     report = {
-        "scope": "Owned private repository, real local delivery HTTP and optional browser UI. All Git writes and forge commands are blocked before execution; no actual commit, push or pull request occurs.",
+        "scope": "Owned private repository and real local delivery HTTP. All Git writes and forge commands are blocked before execution; no actual commit, push or pull request occurs.",
         "profile": "legacy-negative-control" if args.legacy_negative_control else "candidate",
         "server_sha256": digest(campaign.server), "timeout_seconds": args.timeout,
         "source_sha256_before": before, "steps": steps, "fatal_error": None,
@@ -127,18 +123,6 @@ def main() -> int:
                        "guard_rejected_change": rejected, "blocked_git_calls": blocked,
                        "forge_commands_attempted": 0, "receipt": receipt,
                        "head_and_index_unchanged": True, "changed_payload_preserved": True})
-        if not args.skip_browser:
-            save(campaign.output / "browser-input.json", {
-                "base": f"http://127.0.0.1:{campaign.port}", "project": str(campaign.project),
-                "id": prepared["id"], "error": receipt["error"], "timeout_ms": args.timeout * 1000})
-            with (campaign.output / "browser.log").open("w") as log:
-                result = subprocess.run(["node", str(ROOT / "bruhs-web/tests/delivery_source_guard_browser.mjs"),
-                                         str(campaign.output / "browser-input.json"), str(campaign.output)],
-                                        stdout=log, stderr=subprocess.STDOUT, check=False)
-            assert result.returncode == 0, "Browser acceptance failed; inspect browser.log"
-            browser = json.loads((campaign.output / "browser-report.json").read_text())
-            assert browser["passed"], browser
-            checkpoint("Desktop and mobile receipts explain that a fresh review is required", browser)
         finished = True
     except (AssertionError, OSError, RuntimeError, ValueError, KeyError, subprocess.SubprocessError):
         finished = False

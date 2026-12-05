@@ -1,5 +1,4 @@
-//! HTTP client for bruhs-server, the same API surface `bruhs-web/src/api.rs`
-//! calls for meetings, people, Google Calendar, the capture daemon and the
+//! HTTP client for bruhs-server, for meetings, people, Google Calendar, the capture daemon and the
 //! two SSE streams. The desktop runs bruhs-core in-process for everything
 //! else; these features go through the server because the capture daemon
 //! posts into it and it owns the meeting / people store and the fan-out.

@@ -15,7 +15,6 @@ import shlex
 import shutil
 import signal
 import socket
-import subprocess
 import sys
 import tempfile
 import time
@@ -25,9 +24,8 @@ import uuid
 from bench.workbench.run import ACTIVE, Campaign, ROOT, digest
 
 OUTPUT_ROOT = ROOT / "target/completion-budget-evaluation"
-PLAYWRIGHT = "/Users/bryantle/.npm/_npx/9833c18b2d85bc59/node_modules/playwright"
 SOURCES = [Path(__file__), Path(__file__).with_name("fixture_budget_codex.py"),
-           ROOT / "bruhs-web/tests/execution_budget_browser.mjs", ROOT / "bruhs-core/src/agent.rs",
+           ROOT / "bruhs-core/src/agent.rs",
            ROOT / "bruhs-core/src/agent/budget.rs", ROOT / "bruhs-core/src/coordination.rs",
            ROOT / "bruhs-models/src/coordination.rs", ROOT / "bruhs-server/src/routes/agent.rs",
            ROOT / "bruhs-server/src/routes/coordination/remote.html",
@@ -35,7 +33,7 @@ SOURCES = [Path(__file__), Path(__file__).with_name("fixture_budget_codex.py"),
            ROOT / "bruhs-core/src/agent/providers/chat.rs",
            ROOT / "bruhs-core/src/agent/providers/codex/query.rs",
            ROOT / "bruhs-core/src/agent/providers/process.rs",
-           ROOT / "bruhs-web/fonts/MonaspaceNeonVariable.woff2", ROOT / "Cargo.lock"]
+           ROOT / "Cargo.lock"]
 
 
 def atomic_write(path: Path, content: bytes | str) -> None:
@@ -98,13 +96,9 @@ class BudgetCampaign(Campaign):
             (binary_dir / forge).chmod(0o700)
         self.env.update({"BRUHS_BUDGET_PRIVATE": str(self.home), "BRUHS_BUDGET_REAL_GIT": shutil.which("git") or "/usr/bin/git",
                          "BRUHS_BUDGET_GIT_LOG": str(self.output / "git-guard.jsonl")})
-        # Serve the shared UI's actual local font without depending on a mutable SPA build.
-        web_dist = self.home / "minimal-web-dist"
-        atomic_write(web_dist / "fonts/MonaspaceNeonVariable.woff2", (ROOT / "bruhs-web/fonts/MonaspaceNeonVariable.woff2").read_bytes())
-        self.env["BRUHS_WEB_DIST"] = str(web_dist)
-        self.report = {"passed": False, "profile": "http-only-negative-control" if negative else "final-http-process-and-browser",
-                       "scope": "Real local HTTP, owned processes, private files, and shared Tasks browser UI. All Codex protocol/text/usage is synthetic. No model quality, paid usage, or sandbox-enforcement claim.",
-                       "checks": [], "cases": [], "limitations": ["Codex cannot produce a real approval request; pending-approval and background registry settlement require the core tests.", "HTTP/browser observation uses fixture budgets, not performance benchmarks."]}
+        self.report = {"passed": False, "profile": "http-only-negative-control" if negative else "final-http-and-process",
+                       "scope": "Real local HTTP, owned processes, and private files. All Codex protocol/text/usage is synthetic. No model quality, paid usage, or sandbox-enforcement claim.",
+                       "checks": [], "cases": [], "limitations": ["Codex cannot produce a real approval request; pending-approval and background registry settlement require the core tests.", "HTTP observation uses fixture budgets, not performance benchmarks."]}
         self.negative = negative
         self.saved_tasks: list[dict] = []
         manifest = {"frozen_binary_origin": str(server.resolve()), "binary_sha256": digest(self.server),
@@ -366,79 +360,6 @@ class BudgetCampaign(Campaign):
         self.check("Host restart never replays a provider", len(self.providers()), calls)
         save_json(self.output / "restart.json", {"before": before, "after": self.api("GET", "/api/coordination")["tasks"], "calls_unchanged": True})
 
-    def browser(self) -> None:
-        fixture = {"base": f"http://127.0.0.1:{self.port}", "project": str(self.project), "call_log": str(self.calls),
-                   "timeout_ms": int(self.timeout * 1000), "owner_control_request": str(self.output / "browser-owner-request.json"),
-                   "owner_control_reply": str(self.output / "browser-owner-reply.json")}
-        save_json(self.output / "browser-input.json", fixture)
-        environment = dict(self.env, BRUHS_PLAYWRIGHT_PATH=PLAYWRIGHT,
-                           PLAYWRIGHT_BROWSERS_PATH="/Users/bryantle/Library/Caches/ms-playwright")
-        node = shutil.which("node")
-        if not node:
-            raise RuntimeError("Installed Node is required by the browser fallback.")
-        # The browser requests only a restart of this exact owned Campaign server.
-        # Atomic filesystem messages avoid adding any control endpoint to production.
-        process = subprocess.Popen([node, str(ROOT / "bruhs-web/tests/execution_budget_browser.mjs"), str(self.output / "browser-input.json"), str(self.output)],
-                                   env=environment, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-        deadline = time.monotonic() + 180
-        handled: set[str] = set()
-        restarts: list[dict] = []
-        stdout = stderr = ""
-        collected = False
-        try:
-            while process.poll() is None:
-                if time.monotonic() >= deadline:
-                    raise TimeoutError("Browser campaign exceeded its 180s observation budget.")
-                control = self.output / "browser-owner-request.json"
-                if control.is_file():
-                    request = json.loads(control.read_text())
-                    nonce = request.get("nonce")
-                    if isinstance(nonce, str) and nonce not in handled:
-                        handled.add(nonce)
-                        receipt = {"nonce": nonce, "operation": request.get("operation"), "passed": False,
-                                   "profile": request.get("profile")}
-                        try:
-                            if request.get("operation") != "restart_owned_server":
-                                raise ValueError("Only restart_owned_server is accepted by the owned QA control.")
-                            before = len(self.providers())
-                            receipt["prior_server_pid"] = self.process.pid if self.process else None
-                            self.stop()
-                            self.start()
-                            receipt["restarted_server_pid"] = self.process.pid if self.process else None
-                            receipt["provider_invocations_before"] = before
-                            receipt["provider_invocations_after"] = len(self.providers())
-                            receipt["restored_revision"] = self.api("GET", "/api/coordination")["revision"]
-                            if receipt["provider_invocations_after"] != before:
-                                raise AssertionError("Owned restart automatically replayed a provider.")
-                            receipt["passed"] = True
-                        except Exception as error:
-                            receipt["error"] = str(error)
-                            receipt["traceback"] = traceback.format_exc()
-                        restarts.append(receipt)
-                        save_json(self.output / "browser-owner-restarts.json", restarts)
-                        save_json(self.output / "browser-owner-reply.json", receipt)
-                time.sleep(0.05)
-            stdout, stderr = process.communicate(timeout=1)
-            collected = True
-        finally:
-            if process.poll() is None:
-                process.terminate()
-                try:
-                    process.wait(timeout=3)
-                except subprocess.TimeoutExpired:
-                    process.kill()
-                    process.wait()
-            if not collected:
-                stdout, stderr = process.communicate(timeout=1)
-            save_json(self.output / "browser-owner-restarts.json", restarts)
-            atomic_write(self.output / "browser.stdout", stdout)
-            atomic_write(self.output / "browser.stderr", stderr)
-        self.check("Headless shared Tasks browser campaign passes", process.returncode, 0)
-        self.check("Desktop and touch each exercise an owned server restart", len(restarts), 2)
-        self.check("Browser-owned restarts never replay providers", all(receipt["passed"] for receipt in restarts))
-        browser_report = json.loads((self.output / "browser-report.json").read_text())
-        self.check("Desktop and touch browser profiles pass", browser_report["passed"])
-
     def negative_control(self) -> None:
         result = self.sse("negative-control-http-only", self.agent_body("stall", 1), observation=3)
         self.check("Pre-budget negative control ignores execution deadline", result["read_timeout"])
@@ -454,7 +375,6 @@ def main() -> int:
     parser.add_argument("--output", type=Path)
     parser.add_argument("--timeout", type=float, default=20)
     parser.add_argument("--negative-control", action="store_true", help="Labeled HTTP-only negative control against a frozen pre-budget binary")
-    parser.add_argument("--skip-browser", action="store_true")
     parser.add_argument("--provenance", type=Path)
     args = parser.parse_args()
     server = args.server.resolve()
@@ -474,8 +394,6 @@ def main() -> int:
             campaign.case("normal unlimited completion and output backpressure", campaign.http_normal)
             campaign.case("coordinated settlement budget editing and resume", campaign.coordination_basic)
             campaign.case("source task tree budget scope", campaign.tree_scope)
-            if not args.skip_browser:
-                campaign.case("shared Tasks desktop and mobile touch browser", campaign.browser)
             campaign.case("restart retention without replay", campaign.restart_retention)
         campaign.report["passed"] = all(case["passed"] for case in campaign.report["cases"])
     except Exception as error:

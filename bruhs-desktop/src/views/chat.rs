@@ -41,7 +41,6 @@ use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
-use tokio::process::Command as TokioCommand;
 use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
 use tokio::task::JoinHandle;
 use tokio::time::{sleep, timeout};
@@ -958,6 +957,7 @@ pub struct ChatView {
     external_setup_checking: bool,
     claude_auth_checking: bool,
     codex_auth_checking: bool,
+    cli_setup_feedback: auth::CliSetupFeedback,
     /// Latest workspace-level provider health snapshot for offering ready alternatives in setup.
     pub(crate) provider_health: Vec<bruhs_core::agent::health::ProviderHealth>,
     /// Ready ACP alternatives synced from Workspace.
@@ -1547,6 +1547,7 @@ impl ChatView {
             external_setup_checking: false,
             claude_auth_checking: false,
             codex_auth_checking: false,
+            cli_setup_feedback: auth::CliSetupFeedback::default(),
             provider_health: Vec::new(),
             ready_acp_alternatives: Vec::new(),
             pending_permission: None,
@@ -2416,7 +2417,7 @@ pub fn fold_duration_label(ms: u64) -> String {
     }
 }
 
-/// Label of a settled turn's fold, matching bruhs-web's `fold_settled_turn`.
+/// Label of a settled turn's fold.
 pub fn turn_fold_label(duration_ms: Option<u64>, stopped: bool) -> String {
     match (stopped, duration_ms) {
         (true, Some(d)) => format!("You stopped after {}", fold_duration_label(d)),

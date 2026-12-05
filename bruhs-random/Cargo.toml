@@ -11,9 +11,10 @@ publish = false
 [lints]
 workspace = true
 
-# One source of cryptographically secure random bytes for every surface,
-# including the browser: bruhs-models makes v4 UUIDs in the wasm app as well as
-# natively, and bruhs-os (native only) builds temporary file names on it. Each
+# One source of cryptographically secure random bytes for every crate:
+# bruhs-models makes v4 UUIDs with it (and stays wasm-safe, so the browser
+# backend is kept for the gate's wasm32 check), and bruhs-os builds temporary
+# file names on it. Each
 # backend is the operating system's own generator; nothing is buffered or
 # reseeded in user space. `seeded` is a deterministic ChaCha12 generator whose
 # output matches rand 0.9's `StdRng` bit for bit (bench/native-parity).

@@ -1,5 +1,4 @@
-//! Preview-pane URL normalization. Moved from bruhs-core `preview.rs` and
-//! bruhs-web `state.rs` (identical copies). Also the command palette's local
+//! Preview-pane URL normalization. Also the command palette's local
 //! servers mode, which both apps show the same way.
 
 /// Turn what the user typed into an absolute URL: `3000` and

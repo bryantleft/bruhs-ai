@@ -147,7 +147,7 @@ impl Fixture {
         let host = BackupHost::new(roots.clone(), SecretStore::in_memory())
             .for_tests(false)
             .with_env(move |name| env(name));
-        let app = crate::router(server_state(directory.path())).layer(Extension(host.clone()));
+        let app = crate::router(server_state()).layer(Extension(host.clone()));
         let (base, server, client) = serve(app).await;
         Self {
             base,
@@ -205,8 +205,8 @@ impl Fixture {
     }
 }
 
-/// A server's state over an in-memory keychain, serving no web build.
-fn server_state(directory: &Path) -> crate::config::ServerState {
+/// A server's state over an in-memory keychain.
+fn server_state() -> crate::config::ServerState {
     let state = Arc::new(
         AppState::builder()
             .secret_store(SecretStore::in_memory())
@@ -215,7 +215,6 @@ fn server_state(directory: &Path) -> crate::config::ServerState {
     );
     let config = crate::config::Config::from_settings(crate::config::Settings {
         port: Some("0"),
-        web_dist: directory.join("missing").to_str(),
         ..Default::default()
     })
     .unwrap();
@@ -314,10 +313,9 @@ async fn pages_can_not_make_or_restore_backups() {
 /// only: 503 with the fixed copy.
 #[tokio::test]
 async fn elsewhere_every_route_answers_unsupported_platform() {
-    let directory = bruhs_os::temp::tempdir().unwrap();
     let app = axum::Router::new()
         .merge(crate::routes::backup_unsupported::router())
-        .with_state(server_state(directory.path()));
+        .with_state(server_state());
     let (base, server, client) = serve(app).await;
     for (method, path) in ROUTES {
         let request = || {

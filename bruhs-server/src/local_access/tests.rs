@@ -419,7 +419,6 @@ async fn files_and_api_responses_served_as_documents_are_inert() {
     .unwrap();
     let config = crate::config::Config::from_settings(crate::config::Settings {
         port: Some("0"),
-        web_dist: directory.path().join("missing").to_str(),
         ..Default::default()
     })
     .unwrap();

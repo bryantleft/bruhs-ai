@@ -7,8 +7,8 @@ conversations share one keyboard-native workspace.
 
 See the [product ideas](PERSONAL-SUITE.md#ideas-for-recalling-work) for proposed ways to explore that history.
 
-bruhs runs on macOS as a native app (GPUI) and in the browser (a Leptos WASM
-app served by a local Rust server). Agents run through Claude Code, Codex,
+bruhs is a native desktop app (GPUI) for macOS, Windows and Linux, backed by
+a local Rust server. Agents run through Claude Code, Codex,
 Cursor, Antigravity, Grok or OpenCode, using each CLI's own login and
 configuration. OpenCode connects additional API providers and local models.
 
@@ -27,7 +27,7 @@ configuration. OpenCode connects additional API providers and local models.
   Existing chats can explicitly continue as host-owned work. Runs and evidence stay
   on your own machine; remote supervision uses your private network or SSH tunnel.
 - **Rich replies.** Inline images, video, audio, PDFs, and sandboxed
-  interactive charts or widgets on web and desktop, with saved widget state,
+  interactive charts or widgets, with saved widget state,
   durable media, published HTML artifacts, and portable reply bundles.
 - **Today.** `⌘⇧Y` combines the schedule, ready focus work, overdue triage,
   waiting-on items, relationship follow-ups and recent meeting decisions.
@@ -87,8 +87,8 @@ Choose a build on the [download page](https://bruhs.ai/download).
 - **Windows x64** — Run `Bruhs-Windows-x64-Setup.exe` and launch Bruhs from Start. Install the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) and the [Visual C++ x64 runtime](https://aka.ms/vc14/vc_redist.x64.exe) if needed.
 - **Ubuntu 24.04 x64** — Run `sudo apt install ./Bruhs-Linux-x64.deb` from the download directory and launch Bruhs from Applications.
 
-The app starts its own server (which also serves the web app on
-`http://127.0.0.1:3001`) and capture daemon. Sign in to Claude Code
+The app starts its own server (on `http://127.0.0.1:3001`) and capture
+daemon. Sign in to Claude Code
 (`claude auth login`) or Codex (`codex login`) first: bruhs runs the CLIs you
 have.
 
@@ -98,32 +98,19 @@ have.
 scripts/dev.sh
 ```
 
-That starts the capture daemon, the API server and the web app with unified
-logs; Ctrl-C stops all three. It serves the app at
-`https://bruhs.localhost` through [portless](https://www.npmjs.com/package/portless)
-(or `http://bruhs.localhost:1355` if you skip the sudo prompt).
-`PORTLESS=0 scripts/dev.sh` uses plain `127.0.0.1` ports instead.
+That starts the capture daemon, the API server and the desktop app with
+unified logs; Ctrl-C stops all three.
 
 Or run the pieces yourself:
 
 ```bash
-cd bruhs-server && cargo run     # API + web app on :3001
-cd bruhs-web && trunk serve      # optional: hot reload on :8080
+cd bruhs-server && cargo run     # API on :3001
 cargo run -p bruhs-desktop       # the native app
 ```
 
 You need:
 
-- Rust (the pinned toolchain in `rust-toolchain.toml`, with the
-  `wasm32-unknown-unknown` target) and [Trunk](https://trunkrs.dev)
-  (`cargo install trunk`).
-- Python 3.9+ for Trunk's asset hook. Release builds keep
-  originals and add smaller gzip sidecars; debug builds skip compression. The
-  companion server negotiates those sidecars without compressing API or SSE
-  replies. Run `python3 -m unittest discover -s bruhs-web/tests -p 'test_precompress.py'`
-  to check the release artifact contract.
-- [portless](https://www.npmjs.com/package/portless) for the named-URL flow
-  (`npm i -g portless`).
+- Rust (the pinned toolchain in `rust-toolchain.toml`).
 - The `claude` CLI, signed in with `claude login`. Claude runs use that login:
   an `ANTHROPIC_API_KEY` in the environment is removed from the CLI's
   environment (it would switch to API billing) unless you set
@@ -145,20 +132,15 @@ and `BRUHS_DESKTOP_LOG` sets its level.
 |---------------|----------------------|---------|
 | bruhs-server  | `BRUHS_SERVER_PORT`  | `3001`  |
 | bruhs-capture | `BRUHS_CAPTURE_PORT` | `3002`  |
-| bruhs-web     | `trunk serve --port` | `8080`  |
 
 When the server or daemon move, point the others at them:
-`BRUHS_CAPTURE_URL` (server and desktop → daemon), `BRUHS_SERVER_URL`
-(desktop → server), and `BRUHS_API_URL` for the web app (baked in at build
-time). The web app gets live updates over one stream per tab,
-`/api/events/stream`. The browser never calls the daemon directly; it goes
-through the server's `/api/capture/*` proxy.
+`BRUHS_CAPTURE_URL` (server and desktop → daemon) and `BRUHS_SERVER_URL`
+(desktop → server).
 
 ## Privacy and security
 
-- **Data stays local.** The web app stores threads, tasks, events, notes,
-  contacts and the rest in IndexedDB; the desktop keeps the same records in
-  its data directory. The server keeps meetings, transcripts and contacts in
+- **Data stays local.** The desktop keeps threads, tasks, events, notes,
+  contacts and the rest in its data directory. The server keeps meetings, transcripts and contacts in
   a private SQLite file (`server/meetings.sqlite3` in the app data
   directory, or `BRUHS_MEETING_DB`). Back it up with a SQLite-aware tool.
 - **The local server only answers local pages.** It checks Host and Origin
@@ -166,7 +148,7 @@ through the server's `/api/capture/*` proxy.
   (`BRUHS_API_URL`, `BRUHS_WEB_ORIGIN`).
 - **The capture daemon needs a token.** It writes a fresh bearer token at
   every launch (`capture/daemon-token` in the app data directory,
-  owner-only); the server and the desktop read it, the browser never does.
+  owner-only); only the server and the desktop read it.
 - **The microphone opens only when you ask.** Recording is explicit;
   audio-driven auto-record needs a separate, expiring opt-in each session.
 - **Update checks are optional.** Settings → Updates → **Check for updates**
@@ -174,7 +156,7 @@ through the server's `/api/capture/*` proxy.
 
 ## Staying up to date
 
-**Settings → Updates** (web and desktop) checks the provider CLIs and bruhs
+**Settings → Updates** checks the provider CLIs and bruhs
 itself.
 
 - **Provider CLIs.** bruhs reads which installer owns `claude` and `codex`
@@ -276,9 +258,8 @@ is down, **+ Record** is disabled.
 
 | Crate | What it does |
 |---|---|
-| [`bruhs-web/`](bruhs-web/) | Leptos WASM app, the browser UI |
-| [`bruhs-server/`](bruhs-server/) | Axum API; serves the web app and proxies the capture daemon |
-| [`bruhs-models/`](bruhs-models/) | Types, wire formats and pure logic shared by every surface (WASM-safe) |
+| [`bruhs-server/`](bruhs-server/) | Axum API; proxies the capture daemon |
+| [`bruhs-models/`](bruhs-models/) | Types, wire formats and pure logic shared across crates (WASM-safe) |
 | [`bruhs-core/`](bruhs-core/) | Native app logic, including the [internal agent provider interface](bruhs-core/src/agent/providers.rs), threads, tasks, meetings, git, and terminal |
 | [`bruhs-capture/`](bruhs-capture/) | Capture daemon: audio, transcription, diarization |
 | [`bruhs-sherpa/`](bruhs-sherpa/) | Speaker embeddings for the capture daemon, from sherpa-onnx's C API (macOS) |

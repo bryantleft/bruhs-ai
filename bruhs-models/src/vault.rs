@@ -40,7 +40,7 @@ pub const BITWARDEN_REFERENCE_HINT: &str =
 pub const STATE_IN_BITWARDEN: &str = "Read from Bitwarden when used.";
 pub const KIND_ONE_PASSWORD: &str = "1Password";
 /// An app token, kept for Settings, Apps (D8).
-pub const KIND_APP: &str = "App";
+pub const KIND_APP: &str = "Plugin";
 /// An entry of a kind a newer Bruhs wrote.
 pub const KIND_OTHER: &str = "Other";
 pub const SCOPE_GLOBAL: &str = "All projects";
@@ -77,7 +77,7 @@ pub const OP_MISSING_HINT: &str =
 pub const FIXED_HINT: &str = "Delete it and create it again to change its name or where it's used.";
 /// An app token's row: the Apps page tests, replaces and grants it (D8).
 /// Also the vault routes' refusal of the kind.
-pub const MANAGE_IN_APPS: &str = "Manage it in Settings, Apps.";
+pub const MANAGE_IN_APPS: &str = "Manage it in Settings, Plugins.";
 /// An entry of a kind a newer Bruhs wrote: this one can only delete it.
 pub const FROM_NEWER: &str = "From a newer Bruhs.";
 
@@ -290,8 +290,8 @@ pub const ENTER_PROJECT: &str = "Enter the project folder.";
 pub const CHOOSE_BRUH: &str = "Choose a bruh.";
 /// An app token is for bruhs, never a project's threads (D8).
 pub const APPS_NOT_PROJECTS: &str =
-    "Apps are for bruhs. Choose Bruhs you grant it to, or One bruh.";
-pub const CHOOSE_APP: &str = "Choose an app.";
+    "Plugins are for bruhs. Choose Bruhs you grant it to, or One bruh.";
+pub const CHOOSE_APP: &str = "Choose a plugin.";
 pub const REFERENCE_SHAPE: &str = "Use a reference like op://Vault/Item/field.";
 pub const KIND_FIXED: &str = "Keep the entry's kind. Delete it and create another to change it.";
 pub const ORIGIN_FIXED: &str = "Delete it and create it again to use it on another site.";
@@ -1282,7 +1282,7 @@ mod tests {
             ),
             (
                 crate::crew::OWNER_ONLY_APPS,
-                "Open Bruhs at http://127.0.0.1:3005 to change apps.",
+                "Open Bruhs at http://127.0.0.1:3005 to change plugins.",
             ),
             (
                 crate::crew::OWNER_ONLY_ACCESS,
@@ -1439,7 +1439,7 @@ mod tests {
         let row = vault_row(&entry, &[]);
         assert_eq!(
             (row.kind, row.detail.as_deref(), row.editable),
-            ("App", Some("GitHub as me"), false)
+            ("Plugin", Some("GitHub as me"), false)
         );
         assert_eq!(row.hint, Some(MANAGE_IN_APPS));
         // Check stays: it runs the app's test call.

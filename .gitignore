@@ -3,9 +3,6 @@ target/
 **/target/
 *.rs.bk
 
-# WASM build output (Trunk)
-bruhs-web/dist/
-
 # Editor / OS
 .DS_Store
 .idea/

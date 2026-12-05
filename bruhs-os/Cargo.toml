@@ -14,7 +14,7 @@ workspace = true
 # Native only: each module reads the OS (environment, passwd, Known Folders,
 # CoreFoundation, the file system). The path rules themselves are pure
 # functions of their inputs (`dirs::rules`), so they are tested for every OS
-# on any host. No wasm build: bruhs-web never links this crate.
+# on any host. No wasm build.
 
 [dependencies]
 # Random temporary file and folder names.

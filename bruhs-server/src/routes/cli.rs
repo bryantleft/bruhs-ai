@@ -7,7 +7,6 @@ use std::time::Duration;
 
 use axum::extract::{rejection::PathRejection, Path};
 use bruhs_models::agent::AgentProvider;
-use tokio::process::Command;
 
 use crate::error::AppError;
 
@@ -35,7 +34,7 @@ pub async fn run(
     args: &[&str],
     timeout: Duration,
 ) -> Result<Output, CliError> {
-    let output = Command::new(program)
+    let output = bruhs_core::process::background_tokio_command(program)
         .args(args)
         .stdin(Stdio::null())
         .kill_on_drop(true)

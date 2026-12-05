@@ -1,9 +1,6 @@
 //! Meetings, meeting detail, live pill, universal search, people (with the
-//! voice-enroll modal), the auto-record prompt and the notice toast — 1:1
-//! with `bruhs-web/src/components/{meetings_page,meeting_detail,
-//! meeting_live,search_page,people_page,voice_enroll,auto_record_prompt,
-//! capture_status_banner,banner}.rs`. Data comes from `MeetingsHub`; sizes
-//! are the web's Tailwind values in px.
+//! voice-enroll modal), the auto-record prompt and the notice toast. Data
+//! comes from `MeetingsHub`.
 
 use bruhs_ui::zoom::px;
 use std::collections::{hash_map::DefaultHasher, BTreeMap, HashMap, HashSet};
@@ -52,9 +49,8 @@ pub(super) mod people_view;
 pub(super) mod suggestions;
 pub(super) mod transcript_view;
 
-// Web type scale on these pages.
-// The web's type scale is the one in `bruhs-web/index.html` (text-body 14px,
-// body-sm and label 13px, label-sm 12px, h4 16px), not the design system's.
+// Type scale on these pages (text-body 14px, body-sm and label 13px,
+// label-sm 12px, h4 16px), not the design system's.
 const BODY_PX: f32 = 14.0;
 const BODY_SM_PX: f32 = 13.0;
 const LABEL_PX: f32 = 13.0;

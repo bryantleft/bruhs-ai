@@ -1,5 +1,4 @@
-//! Terminal tab naming. Moved from bruhs-core `terminal.rs` and bruhs-web
-//! `state.rs` (identical copies).
+//! Terminal tab naming.
 
 /// Tab title for a session: the project name, else the folder name, else
 /// `Home`.

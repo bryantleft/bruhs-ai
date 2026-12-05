@@ -19,7 +19,6 @@ workspace.
 | `csscolorparser` 0.9.2 | `bruhs_models::css_color` |
 | `qrcodegen` 1.8.0 | `bruhs_models::qr` |
 | `mail-builder` 0.4.4 | `bruhs_models::mime` |
-| `console_log` 1.1 | `bruhs-web/src/console_logger.rs` (not run here, see below) |
 
 ```sh
 cd bench/dep-parity
@@ -119,7 +118,3 @@ microsecond once per load. That is not material, so the desktop uses
   x86_64-pc-windows-msvc` / `x86_64-unknown-linux-gnu`) and have unit tests.
 - **sys-locale on macOS** is one live case: CoreFoundation's language list
   cannot be varied from the environment. The POSIX path has unit tests.
-- **console_log** writes to the browser console, which only exists in wasm.
-  `bruhs-web/src/console_logger.rs` has unit tests for the level-to-method
-  mapping and filtering and builds for `wasm32-unknown-unknown`; it was not
-  watched in a browser here.

@@ -1,6 +1,6 @@
 //! Modal dialog backdrop and card chrome (`role="dialog"` / `role="alertdialog"`).
 //!
-//! Desktop twin of `bruhs-web/src/ui/dialog.rs`: warm `longan-950/70` scrim,
+//! Warm `longan-950/70` scrim,
 //! `14px` (`lychee`) card radius, `longan-800` modal tone, and `ring_modal()` border
 //! with no drop shadows.
 

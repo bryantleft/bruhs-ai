@@ -97,7 +97,7 @@ const env = {
   BRUHS_CAPTURE_TOKEN_FILE: tokenFile,
   RUST_LOG: 'warn',
 };
-for (const name of ['BRUHS_API_URL', 'BRUHS_WEB_ORIGIN', 'BRUHS_WEB_DIST', 'ANTHROPIC_API_KEY', 'BRUHS_CLAUDE_USE_API_KEY']) delete env[name];
+for (const name of ['BRUHS_API_URL', 'BRUHS_WEB_ORIGIN', 'ANTHROPIC_API_KEY', 'BRUHS_CLAUDE_USE_API_KEY']) delete env[name];
 
 const api = async (method, path, body) => {
   const response = await fetch(origin + path, {

@@ -1091,7 +1091,7 @@ pub(super) fn field(
     label: &'static str,
     readonly: bool,
     content: Option<InputContentType>,
-) -> impl IntoElement {
+) -> Input {
     let mut element = Input::new(input).aria_label(label).readonly(readonly);
     if let Some(content) = content {
         element = element.content_type(content);

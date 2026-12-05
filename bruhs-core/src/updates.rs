@@ -32,7 +32,6 @@ use bruhs_models::updates::{
     RunOutcome, RunPhase, UpdatesReport, Version, RUN_OUTPUT_LIMIT, UPDATE_TIMEOUT_MS,
 };
 use tokio::io::AsyncReadExt;
-use tokio::process::Command;
 use tokio::sync::Mutex;
 
 /// `--version`, `brew info`, `npm view` and `git ls-remote` answer in
@@ -122,7 +121,7 @@ async fn query(
     env: &[(&str, &str)],
 ) -> Result<Ran, RunError> {
     let name = program_name(program);
-    let mut command = Command::new(program);
+    let mut command = crate::process::background_tokio_command(program);
     command
         .args(args)
         .stdin(Stdio::null())
@@ -149,11 +148,10 @@ async fn query(
     }
 }
 
-/// The first `name` on `path`, as found (not canonicalized).
+/// The first `name` on `path`, as found (not canonicalized); on Windows
+/// with `PATHEXT`, so npm's `codex.cmd` counts (see [`crate::process`]).
 pub(crate) fn find_on_path(name: &str, path: Option<&OsString>) -> Option<PathBuf> {
-    std::env::split_paths(path?)
-        .map(|dir| dir.join(name))
-        .find(|candidate| candidate.is_file())
+    crate::process::find_program(name, path)
 }
 
 /// The program for argv[0]: absolute paths as they are, Homebrew's own
@@ -1044,7 +1042,7 @@ impl UpdateChecker {
         let stdout = log.as_file().try_clone().map_err(open_error)?;
         let stderr = stdout.try_clone().map_err(open_error)?;
         let mut reader = tokio::fs::File::from_std(log.reopen().map_err(open_error)?);
-        let mut command = Command::new(program);
+        let mut command = crate::process::background_tokio_command(program);
         command
             .args(args)
             .stdin(Stdio::null())

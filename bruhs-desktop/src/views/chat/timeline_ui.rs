@@ -1,9 +1,8 @@
-//! The transcript, 1:1 with `bruhs-web/src/components/timeline.rs` and
-//! `timeline_view.rs`: user bubbles, the "Worked for …" fold, grouped tool
+//! The transcript: user bubbles, the "Worked for …" fold, grouped tool
 //! activity (`Ran 1 command and edited 1 file`), thinking, the working row,
 //! changed-files cards, error rows with Retry, and the hover-only turn meta.
-//! The pure helpers (tool labels, summaries, changed files) are ports of the
-//! web module so both surfaces say the same thing about the same turn.
+//! The pure helpers (tool labels, summaries, changed files) live in
+//! `bruhs_models`.
 
 use crate::views::copy_feedback::CopyFeedback;
 use crate::views::theme_regions::ThemeRegion as _;

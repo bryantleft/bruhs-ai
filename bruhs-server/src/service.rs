@@ -8,7 +8,7 @@
 //! every 30 seconds, so it takes over once the app quits.
 //!
 //! The service never runs the installing binary in place. Install copies the
-//! binary and the web bundle into a verified release under the app data
+//! binary into a verified release under the app data
 //! directory (`service/releases/<id>`) and the definition points there, so a
 //! build that lives in a folder a background job may not read, or that later
 //! moves or is rebuilt, does not decide whether the service starts. Releases
@@ -19,7 +19,6 @@ use bruhs_models::api::{BackgroundService, BackgroundServiceAction};
 #[cfg(unix)]
 pub(crate) use restore::{start_after_restore, stop_for_restore};
 use std::{
-    collections::BTreeMap,
     path::{Path, PathBuf},
     process::Command,
 };
@@ -76,10 +75,8 @@ fn carried(key: &str) -> bool {
 }
 
 /// Environment carried into the service, sorted for a stable definition.
-fn environment(web_dist: &Path) -> Vec<(String, String)> {
+fn environment() -> Vec<(String, String)> {
     let mut env: Vec<(String, String)> = std::env::vars().filter(|(key, _)| carried(key)).collect();
-    env.retain(|(key, _)| key != "BRUHS_WEB_DIST");
-    env.push(("BRUHS_WEB_DIST".into(), web_dist.display().to_string()));
     env.sort();
     env
 }
@@ -164,7 +161,6 @@ const RELEASE_MANIFEST: &str = "bruhs-service-release.json";
 /// Marks an in-progress or abandoned staging directory as ours.
 const STAGING_MARKER: &str = "bruhs-service-staging.json";
 const RELEASE_BINARY: &str = "bruhs-server";
-const RELEASE_WEB: &str = "web";
 /// Written into every marker; a directory without it is never ours.
 const OWNER: &str = "bruhs-server service install";
 /// How long install/uninstall waits for another one to finish.
@@ -181,8 +177,6 @@ fn service_home() -> Result<PathBuf, ServiceError> {
 struct ReleaseManifest {
     owner: String,
     binary_sha256: String,
-    /// Web bundle files by relative path, with their sha256.
-    web: BTreeMap<String, String>,
     /// Where the binary was copied from, for the record only.
     installed_from: String,
     /// The crew protocol this release speaks; 0 for a release older than the field.
@@ -202,7 +196,6 @@ struct StagingMarker {
 pub(crate) struct Release {
     pub dir: PathBuf,
     pub binary: PathBuf,
-    pub web: PathBuf,
 }
 
 fn io_failed(what: &str, path: &Path, error: impl std::fmt::Display) -> ServiceError {
@@ -268,65 +261,11 @@ fn sha256_file(path: &Path) -> Result<String, ServiceError> {
         .collect())
 }
 
-/// Every regular file under `root` by relative path. `root` itself must be a
-/// real directory (or absent, which reads as empty); symbolic links anywhere
-/// inside are refused so a release never points back at its source.
-fn hash_tree(root: &Path) -> Result<BTreeMap<String, String>, ServiceError> {
-    fn walk(
-        root: &Path,
-        dir: &Path,
-        out: &mut BTreeMap<String, String>,
-    ) -> Result<(), ServiceError> {
-        let entries = std::fs::read_dir(dir).map_err(|e| io_failed("list", dir, e))?;
-        for entry in entries {
-            let entry = entry.map_err(|e| io_failed("list", dir, e))?;
-            let path = entry.path();
-            let kind = entry
-                .file_type()
-                .map_err(|e| io_failed("inspect", &path, e))?;
-            if kind.is_symlink() {
-                return Err(ServiceError::Failed(format!(
-                    "The web bundle contains a symbolic link ({}); install needs plain files.",
-                    path.display()
-                )));
-            } else if kind.is_dir() {
-                walk(root, &path, out)?;
-            } else if kind.is_file() {
-                let relative = path
-                    .strip_prefix(root)
-                    .map_err(|e| io_failed("inspect", &path, e))?
-                    .to_string_lossy()
-                    .replace('\\', "/");
-                out.insert(relative, sha256_file(&path)?);
-            }
-        }
-        Ok(())
-    }
-    let mut out = BTreeMap::new();
-    match entry_kind(root) {
-        None => {}
-        Some(kind) if kind.is_dir() => walk(root, root, &mut out)?,
-        Some(_) => {
-            return Err(ServiceError::Failed(format!(
-                "The web bundle at {} is not a plain directory.",
-                root.display()
-            )))
-        }
-    }
-    Ok(out)
-}
-
-/// Content address of a release: the binary and every web file.
-fn release_id(binary_sha256: &str, web: &BTreeMap<String, String>) -> String {
+/// Content address of a release: its binary.
+fn release_id(binary_sha256: &str) -> String {
     use sha2::{Digest, Sha256};
     let mut hasher = Sha256::new();
     hasher.update(binary_sha256.as_bytes());
-    for (path, sha) in web {
-        hasher.update(b"\0");
-        hasher.update(path.as_bytes());
-        hasher.update(b"\0");
-        hasher.update(sha.as_bytes());
-    }
     hasher.finalize()[..8]
         .iter()
         .map(|byte| format!("{byte:02x}"))
@@ -353,37 +292,15 @@ fn read_staging_marker(dir: &Path) -> Option<StagingMarker> {
 }
 
 /// A release is usable only if its boundary is made of real entries (no
-/// symbolic links at the directory, binary, manifest or web root), the binary
+/// symbolic links at the directory, binary or manifest), the binary
 /// is executable, and every byte matches the manifest.
 fn verify_release(dir: &Path, expected: &ReleaseManifest) -> bool {
     let binary = dir.join(RELEASE_BINARY);
-    let web = dir.join(RELEASE_WEB);
     is_real_dir(dir)
         && is_real_file(&binary)
         && is_executable(&binary)
-        && is_real_dir(&web)
         && read_manifest(dir).as_ref() == Some(expected)
         && sha256_file(&binary).ok().as_deref() == Some(expected.binary_sha256.as_str())
-        && hash_tree(&web).ok().as_ref() == Some(&expected.web)
-}
-
-fn copy_tree(from: &Path, to: &Path) -> Result<(), ServiceError> {
-    std::fs::create_dir_all(to).map_err(|e| io_failed("create", to, e))?;
-    if is_real_dir(from) {
-        for entry in std::fs::read_dir(from).map_err(|e| io_failed("list", from, e))? {
-            let entry = entry.map_err(|e| io_failed("list", from, e))?;
-            let (source, target) = (entry.path(), to.join(entry.file_name()));
-            let kind = entry
-                .file_type()
-                .map_err(|e| io_failed("inspect", &source, e))?;
-            if kind.is_dir() {
-                copy_tree(&source, &target)?;
-            } else if kind.is_file() {
-                copy_synced(&source, &target)?;
-            }
-        }
-    }
-    sync_dir(to)
 }
 
 /// A real copy (never a link), flushed to disk.
@@ -453,7 +370,7 @@ pub(crate) fn lock_home(home: &Path, wait: std::time::Duration) -> Result<HomeLo
     }
 }
 
-/// Copy `binary` and `web_dist` into a verified release under `home`, reusing
+/// Copy `binary` into a verified release under `home`, reusing
 /// an identical owned release. Must be called with the home lock held.
 ///
 /// Work happens in a marked staging directory that is renamed into place only
@@ -464,7 +381,6 @@ pub(crate) fn stage_release(
     _lock: &HomeLock,
     home: &Path,
     binary: &Path,
-    web_dist: &Path,
 ) -> Result<Release, ServiceError> {
     if !is_real_file(binary) {
         return Err(ServiceError::Failed(format!(
@@ -475,7 +391,6 @@ pub(crate) fn stage_release(
     let manifest = ReleaseManifest {
         owner: OWNER.into(),
         binary_sha256: sha256_file(binary)?,
-        web: hash_tree(web_dist)?,
         installed_from: binary.display().to_string(),
         reactive_protocol: bruhs_models::crew::CREW_PROTOCOL,
     };
@@ -487,17 +402,16 @@ pub(crate) fn stage_release(
             releases.display()
         )));
     }
-    let id = release_id(&manifest.binary_sha256, &manifest.web);
+    let id = release_id(&manifest.binary_sha256);
     let dir = releases.join(&id);
     let release = Release {
         binary: dir.join(RELEASE_BINARY),
-        web: dir.join(RELEASE_WEB),
         dir: dir.clone(),
     };
     let existing = entry_kind(&dir).is_some();
     let owned = read_manifest(&dir);
     if let Some(found) = &owned {
-        let same = found.binary_sha256 == manifest.binary_sha256 && found.web == manifest.web;
+        let same = found.binary_sha256 == manifest.binary_sha256;
         if same && verify_release(&dir, found) {
             return Ok(release);
         }
@@ -530,7 +444,6 @@ pub(crate) fn stage_release(
             )
             .map_err(|e| io_failed("mark executable", &staging, e))?;
         }
-        copy_tree(web_dist, &staging.join(RELEASE_WEB))?;
         write_synced(
             &staging.join(RELEASE_MANIFEST),
             &serde_json::to_vec_pretty(&manifest)
@@ -1379,7 +1292,6 @@ fn installed_binary(path: &Path) -> Option<String> {
 
 pub fn apply(
     action: BackgroundServiceAction,
-    web_dist: &Path,
     asker: Asker,
 ) -> Result<BackgroundService, ServiceError> {
     let path = definition_path()?;
@@ -1410,13 +1322,13 @@ pub fn apply(
                     ServiceError::Failed(format!("Could not find this server binary: {error}"))
                 })?;
             // The service runs its own verified copy, never the installing binary.
-            let release = stage_release(&lock, &home, &source, web_dist)?;
+            let release = stage_release(&lock, &home, &source)?;
             // Unknown is not absent: an unreadable definition stops the install
             // before anything is overwritten.
             let previous = read_definition(&path)?;
             let previous_release =
                 installed_binary(&path).and_then(|binary| release_of(&home, Path::new(&binary)));
-            let env = environment(&release.web);
+            let env = environment();
             let definition = if cfg!(target_os = "macos") {
                 let logs = log_dir()?;
                 std::fs::create_dir_all(&logs)
@@ -1449,7 +1361,7 @@ pub fn apply(
 }
 
 /// `bruhs-server service install|uninstall|status`. Returns an exit code when handled.
-pub fn cli(web_dist: &Path) -> Option<i32> {
+pub fn cli() -> Option<i32> {
     let mut args = std::env::args().skip(1);
     if args.next().as_deref() != Some("service") {
         return None;
@@ -1459,8 +1371,8 @@ pub fn cli(web_dist: &Path) -> Option<i32> {
             .map_or(crate::config::DEFAULT_PORT, |config| config.port),
     };
     let result = match args.next().as_deref() {
-        Some("install") => apply(BackgroundServiceAction::Install, web_dist, asker),
-        Some("uninstall") => apply(BackgroundServiceAction::Uninstall, web_dist, asker),
+        Some("install") => apply(BackgroundServiceAction::Install, asker),
+        Some("uninstall") => apply(BackgroundServiceAction::Uninstall, asker),
         Some("status") | None => Ok(status(asker)),
         Some(other) => {
             eprintln!("Unknown service command “{other}”. Use install, uninstall or status.");
@@ -1488,11 +1400,12 @@ pub fn cli(web_dist: &Path) -> Option<i32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::BTreeMap;
 
     #[test]
     fn definitions_escape_values_and_restart_only_on_failure() {
         let env = vec![
-            ("BRUHS_WEB_DIST".to_owned(), "/Apps/<b&r>/web".to_owned()),
+            ("BRUHS_API_URL".to_owned(), "/Apps/<b&r>/web".to_owned()),
             ("PATH".to_owned(), "/usr/bin:/opt/100%".to_owned()),
         ];
         let plist = launchd_plist(
@@ -1707,15 +1620,13 @@ mod tests {
         );
     }
 
-    /// A fake install source: an executable "binary" and a two-file web bundle,
-    /// placed under a folder named like a protected one.
-    fn source(root: &Path, binary_bytes: &[u8]) -> (PathBuf, PathBuf) {
+    /// A fake install source: a "binary" placed under a folder named like a
+    /// protected one.
+    fn source(root: &Path, binary_bytes: &[u8]) -> PathBuf {
         let base = root.join("Documents/project/target/debug");
-        std::fs::create_dir_all(base.join("dist/js")).unwrap();
+        std::fs::create_dir_all(&base).unwrap();
         std::fs::write(base.join("bruhs-server"), binary_bytes).unwrap();
-        std::fs::write(base.join("dist/index.html"), b"<html></html>").unwrap();
-        std::fs::write(base.join("dist/js/app.js"), b"console.log(1)").unwrap();
-        (base.join("bruhs-server"), base.join("dist"))
+        base.join("bruhs-server")
     }
 
     fn tree_bytes(root: &Path) -> BTreeMap<String, Vec<u8>> {
@@ -1745,8 +1656,8 @@ mod tests {
     fn a_release_is_an_independent_verified_executable_copy() {
         let temp = bruhs_os::temp::tempdir().unwrap();
         let home = temp.path().join("app-data/service");
-        let (binary, dist) = source(temp.path(), b"server v1");
-        let release = stage_release(&lock(&home), &home, &binary, &dist).unwrap();
+        let binary = source(temp.path(), b"server v1");
+        let release = stage_release(&lock(&home), &home, &binary).unwrap();
         assert!(release.dir.starts_with(home.join("releases")));
         assert!(!release.binary.starts_with(temp.path().join("Documents")));
         assert_eq!(std::fs::read(&release.binary).unwrap(), b"server v1");
@@ -1769,8 +1680,8 @@ mod tests {
     fn a_manifest_without_the_protocol_reads_as_zero() {
         let temp = bruhs_os::temp::tempdir().unwrap();
         let home = temp.path().join("service");
-        let (binary, dist) = source(temp.path(), b"server v1");
-        let release = stage_release(&lock(&home), &home, &binary, &dist).unwrap();
+        let binary = source(temp.path(), b"server v1");
+        let release = stage_release(&lock(&home), &home, &binary).unwrap();
         let file = release.dir.join(RELEASE_MANIFEST);
         let mut value: serde_json::Value =
             serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
@@ -1783,10 +1694,10 @@ mod tests {
     fn the_same_files_reuse_the_release_and_leave_no_staging() {
         let temp = bruhs_os::temp::tempdir().unwrap();
         let home = temp.path().join("service");
-        let (binary, dist) = source(temp.path(), b"server v1");
+        let binary = source(temp.path(), b"server v1");
         let held = lock(&home);
-        let first = stage_release(&held, &home, &binary, &dist).unwrap();
-        let second = stage_release(&held, &home, &binary, &dist).unwrap();
+        let first = stage_release(&held, &home, &binary).unwrap();
+        let second = stage_release(&held, &home, &binary).unwrap();
         assert_eq!(first, second);
         assert_eq!(std::fs::read_dir(home.join("releases")).unwrap().count(), 1);
     }
@@ -1795,15 +1706,12 @@ mod tests {
     fn an_owned_release_that_no_longer_verifies_is_replaced() {
         let temp = bruhs_os::temp::tempdir().unwrap();
         let home = temp.path().join("service");
-        let (binary, dist) = source(temp.path(), b"server v1");
+        let binary = source(temp.path(), b"server v1");
         let held = lock(&home);
-        let release = stage_release(&held, &home, &binary, &dist).unwrap();
-        std::fs::write(release.web.join("index.html"), b"changed").unwrap();
-        let again = stage_release(&held, &home, &binary, &dist).unwrap();
-        assert_eq!(
-            std::fs::read(again.web.join("index.html")).unwrap(),
-            b"<html></html>"
-        );
+        let release = stage_release(&held, &home, &binary).unwrap();
+        std::fs::write(&release.binary, b"changed").unwrap();
+        let again = stage_release(&held, &home, &binary).unwrap();
+        assert_eq!(std::fs::read(&again.binary).unwrap(), b"server v1");
     }
 
     #[cfg(unix)]
@@ -1812,20 +1720,22 @@ mod tests {
         use std::os::unix::fs::PermissionsExt;
         let temp = bruhs_os::temp::tempdir().unwrap();
         let home = temp.path().join("service");
-        let (binary, dist) = source(temp.path(), b"server v1");
+        let binary = source(temp.path(), b"server v1");
         let held = lock(&home);
-        let release = stage_release(&held, &home, &binary, &dist).unwrap();
+        let release = stage_release(&held, &home, &binary).unwrap();
         let manifest = read_manifest(&release.dir).unwrap();
         // Not executable: rejected, then repaired by staging again.
         std::fs::set_permissions(&release.binary, std::fs::Permissions::from_mode(0o644)).unwrap();
         assert!(!verify_release(&release.dir, &manifest));
-        let again = stage_release(&held, &home, &binary, &dist).unwrap();
+        let again = stage_release(&held, &home, &binary).unwrap();
         assert!(is_executable(&again.binary));
-        // A linked binary, web root or manifest never verifies.
-        for part in [RELEASE_BINARY, RELEASE_WEB, RELEASE_MANIFEST] {
+        // A linked binary or manifest never verifies.
+        for part in [RELEASE_BINARY, RELEASE_MANIFEST] {
             let probe = temp.path().join(format!("probe-{part}"));
-            copy_tree(&again.dir, &probe).unwrap();
-            std::fs::copy(again.dir.join(RELEASE_BINARY), probe.join(RELEASE_BINARY)).unwrap();
+            std::fs::create_dir_all(&probe).unwrap();
+            for file in [RELEASE_BINARY, RELEASE_MANIFEST] {
+                std::fs::copy(again.dir.join(file), probe.join(file)).unwrap();
+            }
             std::fs::set_permissions(
                 probe.join(RELEASE_BINARY),
                 std::fs::Permissions::from_mode(0o755),
@@ -1848,15 +1758,15 @@ mod tests {
     fn a_foreign_directory_at_the_release_name_stays_byte_exact() {
         let temp = bruhs_os::temp::tempdir().unwrap();
         let home = temp.path().join("service");
-        let (binary, dist) = source(temp.path(), b"server v1");
+        let binary = source(temp.path(), b"server v1");
         let held = lock(&home);
-        let release = stage_release(&held, &home, &binary, &dist).unwrap();
+        let release = stage_release(&held, &home, &binary).unwrap();
         // Replace our release with an unmarked directory at the same name.
         std::fs::remove_dir_all(&release.dir).unwrap();
         std::fs::create_dir_all(release.dir.join("notes")).unwrap();
         std::fs::write(release.dir.join("notes/keep.txt"), b"mine").unwrap();
         let before = tree_bytes(&release.dir);
-        let error = stage_release(&held, &home, &binary, &dist).unwrap_err();
+        let error = stage_release(&held, &home, &binary).unwrap_err();
         assert!(error.to_string().contains("left untouched"), "{error}");
         assert_eq!(tree_bytes(&release.dir), before);
         let leftovers: Vec<_> = std::fs::read_dir(home.join("releases"))
@@ -1867,31 +1777,12 @@ mod tests {
         assert!(leftovers.is_empty());
     }
 
-    #[cfg(unix)]
-    #[test]
-    fn a_linked_web_root_or_child_is_refused() {
-        let temp = bruhs_os::temp::tempdir().unwrap();
-        let home = temp.path().join("service");
-        let (binary, dist) = source(temp.path(), b"server v1");
-        std::os::unix::fs::symlink(temp.path(), dist.join("escape")).unwrap();
-        let error = stage_release(&lock(&home), &home, &binary, &dist).unwrap_err();
-        assert!(error.to_string().contains("symbolic link"), "{error}");
-        let linked_root = temp.path().join("dist-link");
-        std::fs::remove_file(dist.join("escape")).unwrap();
-        std::os::unix::fs::symlink(&dist, &linked_root).unwrap();
-        let error = stage_release(&lock(&home), &home, &binary, &linked_root).unwrap_err();
-        assert!(
-            error.to_string().contains("not a plain directory"),
-            "{error}"
-        );
-    }
-
     #[test]
     fn a_failed_stage_leaves_nothing_behind() {
         let temp = bruhs_os::temp::tempdir().unwrap();
         let home = temp.path().join("service");
         let missing = temp.path().join("no-such-binary");
-        assert!(stage_release(&lock(&home), &home, &missing, temp.path()).is_err());
+        assert!(stage_release(&lock(&home), &home, &missing).is_err());
         let left = std::fs::read_dir(home.join("releases")).map_or(0, |entries| entries.count());
         assert_eq!(left, 0);
     }
@@ -1900,13 +1791,13 @@ mod tests {
     fn pruning_uses_markers_not_names_and_spares_live_staging() {
         let temp = bruhs_os::temp::tempdir().unwrap();
         let home = temp.path().join("service");
-        let (binary, dist) = source(temp.path(), b"server v1");
+        let binary = source(temp.path(), b"server v1");
         let held = lock(&home);
-        let old = stage_release(&held, &home, &binary, &dist).unwrap();
+        let old = stage_release(&held, &home, &binary).unwrap();
         std::fs::write(&binary, b"server v2").unwrap();
-        let previous = stage_release(&held, &home, &binary, &dist).unwrap();
+        let previous = stage_release(&held, &home, &binary).unwrap();
         std::fs::write(&binary, b"server v3").unwrap();
-        let current = stage_release(&held, &home, &binary, &dist).unwrap();
+        let current = stage_release(&held, &home, &binary).unwrap();
         let releases = home.join("releases");
         let marker = |pid: u32| {
             serde_json::to_vec(&StagingMarker {
@@ -1972,8 +1863,8 @@ mod tests {
     fn only_a_definition_pointing_into_an_owned_release_counts_for_rollback() {
         let temp = bruhs_os::temp::tempdir().unwrap();
         let home = temp.path().join("service");
-        let (binary, dist) = source(temp.path(), b"server v1");
-        let release = stage_release(&lock(&home), &home, &binary, &dist).unwrap();
+        let binary = source(temp.path(), b"server v1");
+        let release = stage_release(&lock(&home), &home, &binary).unwrap();
         assert_eq!(
             release_of(&home, &release.binary),
             Some(release.dir.clone())
@@ -2944,9 +2835,9 @@ mod tests {
         let temp = bruhs_os::temp::tempdir().unwrap();
         let home = temp.path().join("service");
         let path = temp.path().join("dev.bruhs.server.plist");
-        let (binary, dist) = source(temp.path(), b"server v1");
+        let binary = source(temp.path(), b"server v1");
         let held = lock(&home);
-        let release = stage_release(&held, &home, &binary, &dist).unwrap();
+        let release = stage_release(&held, &home, &binary).unwrap();
         std::fs::write(&path, b"definition").unwrap();
         // Persistent running: everything is kept.
         let (runner, _) = sequenced(vec![
@@ -2980,9 +2871,9 @@ mod tests {
         let temp = bruhs_os::temp::tempdir().unwrap();
         let home = temp.path().join("service");
         let path = temp.path().join("dev.bruhs.server.plist");
-        let (binary, dist) = source(temp.path(), b"server v1");
+        let binary = source(temp.path(), b"server v1");
         let held = lock(&home);
-        let release = stage_release(&held, &home, &binary, &dist).unwrap();
+        let release = stage_release(&held, &home, &binary).unwrap();
         std::fs::write(&path, b"definition").unwrap();
         let before = tree_bytes(&release.dir);
         // A live service that cannot be confirmed stopped: nothing is removed.
@@ -3012,31 +2903,13 @@ mod tests {
     }
 
     #[test]
-    fn the_service_environment_points_the_web_bundle_at_the_release() {
-        let env = environment(Path::new("/app-data/service/releases/abc/web"));
-        assert!(env
-            .iter()
-            .any(|(key, value)| key == "BRUHS_WEB_DIST"
-                && value == "/app-data/service/releases/abc/web"));
-        assert_eq!(
-            env.iter()
-                .filter(|(key, _)| key == "BRUHS_WEB_DIST")
-                .count(),
-            1
-        );
+    fn the_installer_carries_settings_but_not_its_own_lifetime() {
+        let env = environment();
+        assert!(env.iter().all(|(key, _)| key != "BRUHS_EXIT_WITH_PARENT"));
         assert!(
             env.iter().all(|(key, _)| key != "HOME"),
             "HOME is never set"
         );
-    }
-
-    #[test]
-    fn the_installer_carries_settings_but_not_its_own_lifetime() {
-        let env = environment(Path::new("/web"));
-        assert!(env.iter().all(|(key, _)| key != "BRUHS_EXIT_WITH_PARENT"));
-        assert!(env
-            .iter()
-            .any(|(key, value)| key == "BRUHS_WEB_DIST" && value == "/web"));
     }
 
     #[test]

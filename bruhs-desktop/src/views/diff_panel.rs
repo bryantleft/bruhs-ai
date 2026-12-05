@@ -1,6 +1,6 @@
 //! Diff surface for the right panel: the active project's working tree via
 //! `bruhs_core::git` (status + unified diff), rendered as per-file sections
-//! with "N unmodified lines" separators, like bruhs-web's `diff_panel.rs`.
+//! with "N unmodified lines" separators.
 
 use bruhs_ui::zoom::px;
 use std::collections::{hash_map::DefaultHasher, HashSet};
@@ -76,7 +76,7 @@ pub(crate) fn element_key_for_test(value: &str) -> u64 {
     element_key(value)
 }
 
-// ── Pure diff model (port of bruhs-web `diff.rs` / `diff_panel.rs`) ──────
+// ── Pure diff model ──────────────────────────────────────────────────────
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DesktopDiffFile {
@@ -169,7 +169,7 @@ pub fn split_path(path: &str) -> (String, String) {
     }
 }
 
-// ── Per-turn scopes (port of bruhs-web `timeline::changed_files`, `diff::lcs_diff`) ──
+// ── Per-turn scopes ──
 
 /// Files an assistant turn wrote or edited, rebuilt from tool inputs: one
 /// hunk per Edit (`@@ edit N @@`), Write as a whole-file addition.

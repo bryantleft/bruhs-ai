@@ -17,7 +17,6 @@ async fn database_native_http_and_agent_grants_share_the_readonly_boundary() {
     .unwrap();
     let config = crate::config::Config::from_settings(crate::config::Settings {
         port: Some("0"),
-        web_dist: directory.path().join("missing").to_str(),
         ..Default::default()
     })
     .unwrap();

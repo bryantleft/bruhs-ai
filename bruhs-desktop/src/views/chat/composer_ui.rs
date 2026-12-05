@@ -1,10 +1,8 @@
-//! Chat header, hero heading and composer, 1:1 with
-//! `bruhs-web/src/components/chat_header.rs` and `composer.rs`: a
+//! Chat header, hero heading and composer: a
 //! `project / title` breadcrumb with the panel toggles, the "What should we
 //! build in …?" heading, the rounded composer with model / access-mode /
 //! Build / Stash chips and the persimmon send button, the project + branch
 //! context strip under it.
-//! Sizes are the web's Tailwind values in px.
 
 use bruhs_ui::input::{Input, Textarea, TextareaState};
 use bruhs_ui::menu_popover::positioned_popover;

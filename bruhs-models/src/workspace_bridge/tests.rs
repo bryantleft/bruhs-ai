@@ -1,6 +1,5 @@
 //! The shared answers both apps give. Transport and app wiring have their
-//! own tests in bruhs-core, bruhs-server, bruhs-mcp, bruhs-desktop and
-//! bruhs-web.
+//! own tests in bruhs-core, bruhs-server, bruhs-mcp and bruhs-desktop.
 use super::*;
 use crate::{
     AgentCapability, AutomationState, LifeContext, Meeting, MeetingNote, PersonProfile,

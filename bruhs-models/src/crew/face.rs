@@ -78,6 +78,14 @@ pub fn sweep_look_x(now_ms: i64) -> f32 {
     SWEEP_LOOK_X * (std::f32::consts::TAU * phase).sin()
 }
 
+/// A bruh as it looks, eyes open and still: for lists that say who a bruh
+/// is rather than what it is doing.
+#[must_use]
+pub fn face_portrait(look: &BruhLook) -> FaceView {
+    // A working face under reduced motion is the bare look.
+    face_view(look, BruhStatus::Working, 0, true)
+}
+
 /// The face for a bruh with this look and status.
 #[must_use]
 pub fn face_view(

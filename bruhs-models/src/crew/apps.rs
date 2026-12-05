@@ -41,13 +41,13 @@ pub const MAIL_MAX_RECIPIENTS: usize = 20;
 pub const MAIL_SUBJECT_MAX_BYTES: usize = 998;
 
 /// App copy too: shown beside a bruh's app switches when it can't use apps.
-pub const APPS_NEED_ASK: &str = "Apps need a Claude bruh at Ask first or Full.";
+pub const APPS_NEED_ASK: &str = "Plugins need a Claude bruh at Ask first or Full.";
 /// A bruh's Settings, Apps section (D22).
-pub const BRUH_APPS_LABEL: &str = "Apps";
+pub const BRUH_APPS_LABEL: &str = "Plugins";
 pub const BRUH_APPS_HINT: &str =
-    "App accounts and mailboxes it may use, as you. Each switch saves at once.";
+    "Plugin accounts and mailboxes it may use, as you. Each switch saves at once.";
 pub const BRUH_APPS_NONE: &str =
-    "No shared app accounts or mailboxes yet. Connect one in Settings, Apps.";
+    "No shared plugin accounts or mailboxes yet. Connect one in Settings, Plugins.";
 
 // Model-facing copy.
 pub const APP_NOT_GRANTED: &str =
@@ -165,13 +165,13 @@ pub const MAX_APP_GRANTS: usize = 64;
 pub const MAX_MAIL_GRANTS: usize = 16;
 
 /// Refused unless the request comes from the owner's own app (D23).
-pub const OWNER_ONLY_APPS: &str = "Open Bruhs from its own address to change apps.";
+pub const OWNER_ONLY_APPS: &str = "Open Bruhs from its own address to change plugins.";
 /// A page that isn't the owner's raised a bruh's access, turned its
 /// Computer on, or moved a bruh that holds apps to a model that can use
 /// them (final review A2 I1). Lowering stays open to any page.
 pub const OWNER_ONLY_ACCESS: &str = "Open Bruhs from its own address to raise a bruh's access.";
-const NOT_AN_APP_ACCOUNT: &str = "That isn't an app account.";
-const TOO_MANY_APP_GRANTS: &str = "Grant at most 64 app accounts.";
+const NOT_AN_APP_ACCOUNT: &str = "That isn't a plugin account.";
+const TOO_MANY_APP_GRANTS: &str = "Grant at most 64 plugin accounts.";
 const TOO_MANY_MAIL_GRANTS: &str = "Grant at most 16 mail accounts.";
 
 /// One grant `SetAppGrant` turns on or off: a Global app token by its
@@ -851,6 +851,7 @@ mod tests {
                 apps: vec!["v1-c".into()],
                 mail: Vec::new(),
                 unavailable: None,
+                look: Default::default(),
             }],
             ..AppsListing::default()
         };
@@ -904,6 +905,7 @@ mod tests {
                 apps: vec!["v1-z".into()],
                 mail: vec!["m1".into()],
                 unavailable: None,
+                look: Default::default(),
             }],
             protocol: APPS_PROTOCOL,
         };
@@ -966,6 +968,7 @@ mod tests {
             apps: vec!["v1-x".into()],
             mail: vec!["m1".into()],
             unavailable: None,
+            look: Default::default(),
         };
         let token = |id: &str| AppGrant::Token {
             entry_id: id.into(),
@@ -1014,7 +1017,7 @@ mod tests {
         let apps: Vec<String> = (0..MAX_APP_GRANTS).map(|i| format!("v1-{i:02}")).collect();
         assert_eq!(
             toggle_grant(&apps, "v1-zz", true, MAX_APP_GRANTS),
-            Err("Grant at most 64 app accounts.")
+            Err("Grant at most 64 plugin accounts.")
         );
         let mut sorted = apps.clone();
         sorted.sort();
@@ -1029,7 +1032,7 @@ mod tests {
         );
         assert_eq!(
             toggle_grant(&[], "../x", true, MAX_APP_GRANTS),
-            Err("That isn't an app account.")
+            Err("That isn't a plugin account.")
         );
         assert_eq!(
             toggle_grant(

@@ -1,6 +1,5 @@
 //! Line diffs: an LCS diff for tool inputs (Edit/Write before → after) and a
-//! parser for `git diff` unified output. Moved from bruhs-web `diff.rs`
-//! (the reference) and bruhs-desktop `views/diff_panel.rs`.
+//! parser for `git diff` unified output.
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LineKind {

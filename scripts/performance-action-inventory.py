@@ -92,6 +92,30 @@ def balanced(text, start, opening="(", closing=")"):
     raise ValueError(f"Unclosed {opening} at {start}")
 
 
+def resolve_path_constant(expression):
+    """A route path named by a constant: exactly one `const NAME: &str = "…"`
+    with that name in the server or the shared models must define it."""
+    name = expression.rsplit("::", 1)[-1]
+    assert re.fullmatch(r'[A-Z][A-Z0-9_]*', name), ("Resolve this route path before publishing the catalogue", expression)
+    pattern = re.compile(r'\bconst\s+' + name + r'\s*:\s*&(?:\'static\s+)?str\s*=\s*"([^"]+)"\s*;')
+    found = []
+    for root in ["bruhs-models/src", "bruhs-server/src"]:
+        for file in sorted((ROOT / root).rglob("*.rs")):
+            relative = str(file.relative_to(ROOT))
+            text = source(relative)
+            for match in pattern.finditer(text):
+                found.append((match[1], relative, text.count("\n", 0, match.start()) + 1))
+    # Narrow by the module path the expression names, innermost first.
+    for segment in reversed(expression.split("::")[:-1]):
+        named = [item for item in found if segment in Path(item[1]).with_suffix("").parts]
+        if named:
+            found = named
+            break
+    values = {value for value, _, _ in found}
+    assert len(values) == 1, ("Resolve this route path before publishing the catalogue", expression, found)
+    return found[0]
+
+
 def register_routes(path, full_text, body, offset=0, handler_prefix="", listener="main", **context):
     assert not re.search(r'\.(?:nest|nest_service|route_service|merge)\s*\(', body), "Catalogue nested routers explicitly"
     for match in re.finditer(r'\.route\s*\(', body):
@@ -101,20 +125,8 @@ def register_routes(path, full_text, body, offset=0, handler_prefix="", listener
         if expression.startswith('"'):
             route_path = json.loads(expression)
         else:
-            assert expression == "bruhs_models::api::live_events::PATH", (
-                "Resolve this route path before publishing the catalogue", expression
-            )
-            api_path = "bruhs-models/src/api.rs"
-            api = source(api_path)
-            module = re.search(r'pub mod live_events\s*\{', api)
-            assert module is not None, "Missing live_events route contract"
-            contract = balanced(api, api.index("{", module.start()), "{", "}")
-            constants = list(re.finditer(r'pub const PATH:\s*&str\s*=\s*"([^"]+)"\s*;', contract))
-            assert len(constants) == 1, "Resolve the live_events PATH contract"
-            route_path = constants[0][1]
-            path_origin.update({"path_source": api_path,
-                                "path_line": api.count("\n", 0, module.start()) + 1
-                                + contract.count("\n", 0, constants[0].start())})
+            route_path, path_source, path_line = resolve_path_constant(expression)
+            path_origin.update({"path_source": path_source, "path_line": path_line})
         assert isinstance(route_path, str) and route_path.startswith("/"), expression
         assert not re.search(r'\b(?:any|on|trace|connect)\s*\(', call), "Catalogue additional method routing explicitly"
         methods = re.findall(r'\b(get|post|put|patch|delete|options|head)\s*\(\s*([\w:]+|\|\|)', call)
@@ -137,24 +149,27 @@ def registered_function(path, name, **context):
     assert declaration is not None, (path, name)
     start = text.index("{", declaration.start())
     body = balanced(text, start, "{", "}")
-    if path == "bruhs-server/src/routes/mail.rs":
-        # Keep child composition explicit so new routers cannot disappear.
+    # Keep child composition explicit so new routers cannot disappear.
+    children = {"bruhs-server/src/routes/mail.rs": ("mail", {"outlook", "compose"}, {"outlook"}),
+                "bruhs-server/src/routes/backup.rs": ("backup", {"restore"}, {"restore"})}
+    if path in children:
+        module, allowed, required = children[path]
         nested = list(re.finditer(r'\.merge\s*\(', body))
         seen = set()
         for merge in nested:
             begin = body.index("(", merge.start())
             call = balanced(body, begin)
-            child = re.fullmatch(r'\((outlook|compose)::router\(\)\)', re.sub(r'\s+', '', call))
-            assert child is not None, "Resolve this mail child router explicitly"
+            child = re.fullmatch(r'\((\w+)::router\(\)\)', re.sub(r'\s+', '', call))
+            assert child is not None and child[1] in allowed, f"Resolve this {module} child router explicitly"
             name = child[1]
-            assert name not in seen, "Resolve repeated mail child router registration"
+            assert name not in seen, f"Resolve repeated {module} child router registration"
             seen.add(name)
             body = body[:merge.start()] + ' ' * (begin + len(call) - merge.start()) + body[begin + len(call):]
             child_context = {**context, "composition_source": path,
                              "composition_line": text.count("\n", 0, start + merge.start()) + 1,
-                             "handler_prefix": f"routes::mail::{name}::"}
-            registered_function(f"bruhs-server/src/routes/mail/{name}.rs", "router", **child_context)
-        assert "outlook" in seen, "Resolve missing Outlook mail router registration"
+                             "handler_prefix": f"routes::{module}::{name}::"}
+            registered_function(f"bruhs-server/src/routes/{module}/{name}.rs", "router", **child_context)
+        assert required <= seen, f"Resolve missing {module} child router registration"
     register_routes(path, text, body, start, **context)
 
 
@@ -163,11 +178,15 @@ text = source(path)
 merges = list(re.finditer(r'\.merge\s*\(', text))
 workbench = re.search(r'\bfn workbench_services\s*\(', text)
 composed = []
-mail_merges = [merge for merge in merges
-               if re.sub(r'\s+', '', balanced(text, text.index('(', merge.start()))) == '(routes::mail::router())']
-assert len(mail_merges) <= 1, "Resolve repeated mail router registration"
-if mail_merges:
-    composed.append(('mail', mail_merges[0], {}))
+# Self-contained routers merged by name; each is catalogued from its module.
+mail_merges = []
+for module in ['mail', 'backup', 'import']:
+    found = [merge for merge in merges
+             if re.sub(r'\s+', '', balanced(text, text.index('(', merge.start()))) == f'(routes::{module}::router())']
+    assert len(found) <= 1, f"Resolve repeated {module} router registration"
+    if found:
+        mail_merges.extend(found)
+        composed.append((module, found[0], {}))
 if workbench is not None:
     start = text.index('{', workbench.start())
     helper = balanced(text, start, '{', '}')
@@ -215,16 +234,15 @@ if 'routes::coordination::remote_router' in router_calls:
     guard = re.search(r'if let Ok\(bind\) = std::env::var\("BRUHS_TASK_BIND"\)\s*\{', text)
     assert guard is not None, "Resolve paired listener enablement"
     guard_body = balanced(text, text.index('{',guard.start()), '{', '}')
-    assert 'routes::coordination::remote_router(coordination)' in guard_body and 'axum::serve(remote, remote_app)' in guard_body, "Resolve paired listener registration"
+    assert re.search(r'routes::coordination::remote_router\(coordination\b', guard_body) and 'axum::serve(remote, remote_app)' in guard_body, "Resolve paired listener registration"
     registered_function('bruhs-server/src/routes/coordination.rs', 'remote_router', handler_prefix='routes::coordination::', listener='paired_task', enabled_by='BRUHS_TASK_BIND', registration_source=path, registration_line=text.count('\n',0,guard.start())+1)
 
-for path, constructor, surface in [
-    ("bruhs-web/src/components/command_bar.rs", "Action", "web"),
-    ("bruhs-desktop/src/views/workspace/palette_ui.rs", "CommandAction", "desktop"),
-]:
-    text = source(path)
-    for match in re.finditer(r'\b' + constructor + r'\s*\{\s*id:\s*(?:ActionId::(\w+)|"([^"]+)"),\s*group:\s*"([^"]+)",\s*label:\s*"([^"]+)"', text):
-        add("palette", f"{surface}:{match[1] or match[2]}", path, text, match.start(), group=match[3], label=match[4])
+# The palette catalogue is shared (bruhs_models::logic::palette); the desktop
+# dispatches it.
+path = "bruhs-models/src/logic/palette.rs"
+text = source(path)
+for match in re.finditer(r'\bPaletteAction\s*\{\s*action:\s*PaletteActionId::\w+,\s*id:\s*"([^"]+)",\s*group:\s*"([^"]+)",\s*label:\s*("([^"]+)"|[\w:]+),', text):
+    add("palette", f"desktop:{match[1]}", path, text, match.start(), group=match[2], label=match[4] or match[3])
 
 path = "bruhs-models/src/models/ui.rs"
 text = source(path)
@@ -264,7 +282,7 @@ body = balanced(text, start, "{", "}")
 for match in re.finditer(r'^[ \t]*"([^\"]+)"\s*=>', body, re.M):
     add("mcp_method", match[1], path, text, start + match.start(), transport="stdio")
 
-paths = subprocess.check_output(["rg", "--files", "bruhs-web/src", "bruhs-desktop/src"], cwd=ROOT, text=True).splitlines()
+paths = subprocess.check_output(["rg", "--files", "bruhs-desktop/src"], cwd=ROOT, text=True).splitlines()
 for path in paths:
     if not path.endswith(".rs") or "/tests/" in path or path.endswith(("tests.rs", "performance_tests.rs")):
         continue
@@ -272,7 +290,7 @@ for path in paths:
     # Inline test modules are not necessarily the last item in a Rust file.
     # Keep all search candidates rather than dropping later production controls.
     # Test-only references are resolved during semantic review, not guessed here.
-    pattern = r'\bon:([A-Za-z_]\w*)\s*=' if path.startswith("bruhs-web") else r'\.on_(\w+)\s*\('
+    pattern = r'\.on_(\w+)\s*\('
     for match in re.finditer(pattern, text):
         line = text.count("\n", 0, match.start()) + 1
         column = match.start() - text.rfind("\n", 0, match.start())
@@ -282,9 +300,7 @@ for path in paths:
 
 for surface, path, marker, pattern in [
     ("desktop", "bruhs-desktop/src/views/workspace/palette_ui.rs", "match action_id {",
-     r'^[ \t]*("[^"]+"|_)[ \t]*=>'),
-    ("web", "bruhs-web/src/components/command_bar.rs", "let execute_action = move |id: ActionId| {",
-     r'^[ \t]*(ActionId::\w+(?:\s*\|\s*ActionId::\w+)*)[ \t]*=>'),
+     r'^[ \t]*("[^"]+"(?:\s*\|\s*"[^"]+")*|_)[ \t]*=>'),
 ]:
     text = source(path)
     start = text.index("{", text.index(marker))
@@ -294,7 +310,7 @@ for surface, path, marker, pattern in [
     for index, arm in enumerate(arms):
         if arm[1] == "_":
             continue
-        names = [arm[1].strip('"')] if surface == "desktop" else re.findall(r'ActionId::(\w+)', arm[1])
+        names = re.findall(r'"([^"]+)"', arm[1])
         end = arms[index + 1].start() if index + 1 < len(arms) else len(body)
         span = body[arm.start():end]
         line = text.count("\n", 0, start + arm.start()) + 1

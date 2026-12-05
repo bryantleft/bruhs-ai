@@ -4,7 +4,7 @@ use gpui::{AssetSource, SharedString};
 use std::borrow::Cow;
 
 pub const BRAND_LOGO_PATH: &str = "bruhs.svg";
-pub const BRAND_LOGO_BYTES: &[u8] = include_bytes!("../../bruhs-web/bruhs.svg");
+pub const BRAND_LOGO_BYTES: &[u8] = include_bytes!("../assets/bruhs.svg");
 pub const PROVIDER_LOGO_SIZE_PX: f32 = 12.0;
 pub const PROVIDER_LOGO_OPACITY: f32 = 0.6;
 
@@ -121,34 +121,41 @@ impl AssetSource for DesktopAssets {
         if let Some(svg) = icons::load(path) {
             return Ok(Some(Cow::Borrowed(svg)));
         }
+        if let Some(svg) = path
+            .strip_prefix("app-logos/")
+            .and_then(|file| file.strip_suffix(".svg"))
+            .and_then(bruhs_models::apps::app_logo_svg)
+        {
+            return Ok(Some(Cow::Borrowed(svg.as_bytes())));
+        }
         match path {
             BRAND_LOGO_PATH => Ok(Some(Cow::Borrowed(BRAND_LOGO_BYTES))),
             "logos/claude.svg" => Ok(Some(Cow::Borrowed(
-                &include_bytes!("../../bruhs-web/logos/claude.svg")[..],
+                &include_bytes!("../assets/logos/claude.svg")[..],
             ))),
             "logos/openai.svg" => Ok(Some(Cow::Borrowed(
-                &include_bytes!("../../bruhs-web/logos/openai.svg")[..],
+                &include_bytes!("../assets/logos/openai.svg")[..],
             ))),
             "logos/cursor.svg" => Ok(Some(Cow::Borrowed(include_bytes!(
-                "../../bruhs-web/logos/cursor.svg"
+                "../assets/logos/cursor.svg"
             )))),
             "logos/antigravity-color.svg" => Ok(Some(Cow::Borrowed(include_bytes!(
-                "../../bruhs-web/logos/antigravity-color.svg"
+                "../assets/logos/antigravity-color.svg"
             )))),
             "logos/antigravity.svg" => Ok(Some(Cow::Borrowed(include_bytes!(
-                "../../bruhs-web/logos/antigravity.svg"
+                "../assets/logos/antigravity.svg"
             )))),
             "logos/google.svg" => Ok(Some(Cow::Borrowed(include_bytes!(
-                "../../bruhs-web/logos/google.svg"
+                "../assets/logos/google.svg"
             )))),
             "logos/grok.svg" => Ok(Some(Cow::Borrowed(include_bytes!(
-                "../../bruhs-web/logos/grok.svg"
+                "../assets/logos/grok.svg"
             )))),
             "logos/opencode.svg" => Ok(Some(Cow::Borrowed(include_bytes!(
-                "../../bruhs-web/logos/opencode.svg"
+                "../assets/logos/opencode.svg"
             )))),
             "logos/vercel.svg" => Ok(Some(Cow::Borrowed(
-                &include_bytes!("../../bruhs-web/logos/vercel.svg")[..],
+                &include_bytes!("../assets/logos/vercel.svg")[..],
             ))),
             "icons/kiro.svg" => Ok(Some(Cow::Borrowed(include_bytes!(
                 "../assets/icons/kiro.svg"
@@ -186,6 +193,11 @@ impl AssetSource for DesktopAssets {
     }
 }
 
+/// A Settings, Plugins connector's brand mark, by its id.
+pub fn app_logo_path(id: &str) -> String {
+    format!("app-logos/{id}.svg")
+}
+
 pub fn provider_logo_path(provider: AgentProvider) -> &'static str {
     match provider {
         AgentProvider::Claude => "logos/claude.svg",
@@ -206,6 +218,17 @@ mod tests {
         GIT_BRANCH_ICON_PATH, PROVIDER_LOGO_OPACITY, PROVIDER_LOGO_SIZE_PX, SUN_ICON_PATH,
     };
     use gpui::AssetSource as _;
+
+    #[test]
+    fn every_app_has_a_logo() {
+        for app in &bruhs_models::apps::CONNECTORS {
+            let path = super::app_logo_path(app.id);
+            assert!(
+                DesktopAssets.load(&path).unwrap().is_some(),
+                "missing {path}"
+            );
+        }
+    }
 
     #[test]
     fn top_bar_icons_should_be_embedded() {

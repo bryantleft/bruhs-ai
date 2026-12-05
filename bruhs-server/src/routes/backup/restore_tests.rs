@@ -282,7 +282,6 @@ impl Fixture {
         );
         let config = crate::config::Config::from_settings(crate::config::Settings {
             port: Some("0"),
-            web_dist: base_dir.join("missing").to_str(),
             ..Default::default()
         })
         .unwrap();

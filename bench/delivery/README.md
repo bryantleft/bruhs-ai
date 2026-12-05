@@ -53,17 +53,16 @@ python3 -m unittest discover -s bench/tests
 
 The offline profile uses a private Git repository and real delivery HTTP routes.
 It prepares two untracked files, changes their payload boundaries, then checks
-that execution stops before a Git write. Desktop and mobile receipts explain
-that a new review is required. Every Git write and forge command is blocked by
+that execution stops before a Git write. Every Git write and forge command is blocked by
 the fixture before execution. No authenticated forge access or model runs.
 
 ```sh
-BRUHS_PLAYWRIGHT_PATH=/path/to/playwright python3 -m bench.delivery.source_guard \
+python3 -m bench.delivery.source_guard \
   --server target/debug/bruhs-server --output target/fresh-source-guard
 ```
 
 Use a fresh output directory. A retained old server can reproduce the bypass
-with `--legacy-negative-control --skip-browser`; it reaches a blocked Git add
+with `--legacy-negative-control`; it reaches a blocked Git add
 without changing HEAD or the index. The
 [source-review checkpoint](../../docs/evidence/delivery-source-fingerprint-2026-11-16.json)
 retains both runs and the native mutation controls. These checks do not prove

@@ -1,6 +1,5 @@
 //! Where focus lands when a dialog opens (calendar record, "Desktop dialog
-//! focus"; INBOX-11), checked against the web `Dialog` in
-//! `bruhs-web/src/ui/dialog.rs`: it focuses the element marked
+//! focus"; INBOX-11), as the web `Dialog` did: it focuses the element marked
 //! `data-autofocus`, else its first focusable element, else itself. Web
 //! dialogs have no close button, so a desktop dialog lands on its first
 //! control after the header; Tasks' Projects lands on its close button,

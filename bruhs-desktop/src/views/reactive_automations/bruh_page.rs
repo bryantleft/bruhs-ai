@@ -3072,6 +3072,7 @@ mod tests {
                 apps: vec!["v1-n".into()],
                 mail: Vec::new(),
                 unavailable: None,
+                look: Default::default(),
             }],
             protocol,
         }

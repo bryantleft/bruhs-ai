@@ -1,4 +1,4 @@
-//! Explicit Sent-lookup validation shared by `bruhs-web` and `bruhs-desktop`.
+//! Explicit Sent-lookup validation.
 //! Never invoked automatically during restore/status polling.
 
 use crate::connections::{ConnectionState, ServiceConnection, ServiceProvider};

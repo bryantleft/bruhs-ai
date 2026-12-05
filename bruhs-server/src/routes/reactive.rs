@@ -420,14 +420,12 @@ pub async fn service_status() -> impl axum::response::IntoResponse {
 
 /// `POST /api/service`: install or remove the login service.
 pub async fn service_apply(
-    axum::extract::State(config): axum::extract::State<std::sync::Arc<crate::config::Config>>,
     Json(action): Json<bruhs_models::api::BackgroundServiceAction>,
 ) -> Result<Json<bruhs_models::api::BackgroundService>, AppError> {
-    let dist = config.spa_dir.clone();
     let asker = crate::service::Asker::Server {
         pid: std::process::id(),
     };
-    tokio::task::spawn_blocking(move || crate::service::apply(action, &dist, asker))
+    tokio::task::spawn_blocking(move || crate::service::apply(action, asker))
         .await
         .map_err(|_| AppError::Unavailable("The service installer stopped.".into()))?
         .map(Json)

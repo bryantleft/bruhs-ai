@@ -137,7 +137,7 @@ fn store(provider: AgentProvider, mut listed: RuntimeModels, now: Instant) -> Ru
 /// prompt by CLIs older than the subcommand; the flag fails cleanly with
 /// "unknown option".
 fn list_command(program: &OsStr) -> Command {
-    let mut command = Command::new(program);
+    let mut command = crate::process::background_tokio_command(program);
     command
         .arg("--list-models")
         .stdin(Stdio::null())
@@ -220,7 +220,7 @@ async fn list_antigravity_acp(program: &OsStr, timeout: Duration) -> RuntimeMode
     let Ok(cwd) = bruhs_os::temp::tempdir() else {
         return failed("Antigravity could not prepare a probe directory.".into());
     };
-    let mut command = Command::new(program);
+    let mut command = crate::process::background_tokio_command(program);
     command
         .arg("acp")
         .current_dir(cwd.path())

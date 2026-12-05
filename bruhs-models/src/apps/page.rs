@@ -5,8 +5,9 @@
 //! they derive neither `Debug` nor `Clone`. Every other type here is value
 //! free.
 
-use super::{AccountTenant, AppConnector, REDACTED};
+use super::{AccountTenant, AppConnector, CONNECTORS, REDACTED};
 use crate::connections::ServiceProvider;
+use crate::crew::BruhLook;
 use crate::secrets::{review_text, SavedCredentialState};
 use crate::vault::{
     server_port, CredentialScope, VaultAttention, VaultBusy, MAX_APP_ACCOUNT_CHARS, MAX_NAME_CHARS,
@@ -20,8 +21,8 @@ mod form;
 pub use form::*;
 
 // Page copy.
-pub const APPS_TITLE: &str = "Apps";
-pub const APPS_DESCRIPTION: &str = "Connect apps with tokens stored in your OS keychain.";
+pub const APPS_TITLE: &str = "Plugins";
+pub const APPS_DESCRIPTION: &str = "Connect plugins with tokens stored in your OS keychain.";
 pub const CONNECT: &str = "Connect";
 pub const TEST: &str = "Test";
 pub const REPLACE_TOKEN: &str = "Replace token";
@@ -32,11 +33,31 @@ pub const SCOPE_SHARED: &str = "Bruhs you grant it to";
 pub const MAIL_GROUP: &str = "Mail";
 pub const MAIL_HINT: &str = "Gmail and Outlook accounts connect in Settings, Vault. Grant one to a bruh so it can send email from it.";
 pub const NO_MAILBOXES: &str = "No mail accounts connected.";
-pub const NO_BRUHS_FOR_APPS: &str = "Make a bruh to grant it apps.";
+pub const NO_BRUHS_FOR_APPS: &str = "Make a bruh to grant it plugins.";
 pub const GRANTS_LABEL: &str = "Bruhs";
-pub const APPS_LOADING: &str = "Loading apps.";
+/// The page's three groups: accounts that failed, accounts that work, and
+/// plugins with no account.
+pub const ATTENTION_GROUP: &str = "Needs attention";
+pub const ACTIVE_GROUP: &str = "Active";
+pub const INACTIVE_GROUP: &str = "Not active";
+/// The fix beside an account that needs attention.
+pub const RECONNECT: &str = "Reconnect";
+pub const CHECK_AGAIN: &str = "Check again";
+/// The short word beside a failing account, whose full reason sits under it.
+pub const TEST_FAILED: &str = "Test failed";
+pub const CHANGE_UNFINISHED: &str = "Change unfinished";
+pub const TOKEN_LOCKED: &str = "Locked";
+pub const TOKEN_UNREADABLE: &str = "Unreadable";
+/// Connect, on an app that already has an account.
+pub const ADD_ACCOUNT: &str = "Add account";
+pub const APPS_SEARCH: &str = "Filter your plugins";
+pub const NO_APPS_MATCH: &str = "No plugins match.";
+/// A mailbox row's menu: its account connects in Settings, Vault.
+pub const OPEN_VAULT: &str = "Open Vault";
+pub const MAIL_PROVIDERS: &str = "Gmail and Outlook";
+pub const APPS_LOADING: &str = "Loading plugins.";
 /// Under a connect form's Name.
-pub const APP_NAME_HINT: &str = "Leave it empty to name it after the app and account.";
+pub const APP_NAME_HINT: &str = "Leave it empty to name it after the plugin and account.";
 /// Under a Replace token form's API key.
 pub const KEEP_KEY_HINT: &str = "Leave the API key empty to keep it.";
 /// A replacement token whose test call names another account (ruling F24).
@@ -48,12 +69,12 @@ pub const ACCOUNT_CONNECTED: &str = "That account is already connected. Replace 
 pub const MAILBOXES_UNAVAILABLE: &str = "Bruhs couldn't read your mail accounts. Try again.";
 /// A connect or replace body that isn't one: never serde's text, which can
 /// quote the token.
-pub const INVALID_APP_ACCOUNT: &str = "Invalid app account.";
+pub const INVALID_APP_ACCOUNT: &str = "Invalid plugin account.";
 
 /// The listing refused to a page on another address (D23).
 /// [`open_apps_from_own_address`] names the address when it knows the port.
 pub const OPEN_APPS_FROM_OWN_ADDRESS: &str =
-    "Open Bruhs from its own address to see and change apps.";
+    "Open Bruhs from its own address to see and change plugins.";
 
 /// [`OPEN_APPS_FROM_OWN_ADDRESS`] naming the exact address that may see
 /// and change apps, as the vault's notice does: the server binds only
@@ -64,11 +85,178 @@ pub fn open_apps_from_own_address(server: &str) -> String {
         || OPEN_APPS_FROM_OWN_ADDRESS.to_owned(),
         |port| {
             format!(
-                "Open Bruhs at http://{}:{port} to see and change apps.",
+                "Open Bruhs at http://{}:{port} to see and change plugins.",
                 crate::api::SERVER_BIND_HOST
             )
         },
     )
+}
+
+/// The failing account's short word for an attention the vault stored.
+#[must_use]
+pub fn attention_word(attention: VaultAttention) -> &'static str {
+    match attention {
+        VaultAttention::OnePasswordNeedsYou
+        | VaultAttention::BitwardenLocked
+        | VaultAttention::KeychainNeedsYou => TOKEN_LOCKED,
+        VaultAttention::OnePasswordMissing
+        | VaultAttention::OnePasswordNotFound
+        | VaultAttention::BitwardenMissing
+        | VaultAttention::BitwardenReadFailed
+        | VaultAttention::Failed => TOKEN_UNREADABLE,
+    }
+}
+
+/// Whose an account's row is: its own name when that says more than the
+/// app's, the account, and who has it when it isn't one the switches share.
+#[must_use]
+pub fn app_account_line(app: &AppConnector, account: &AppAccount, bruhs: &[AppsBruh]) -> String {
+    let mut parts = Vec::new();
+    // The name a Connect gives when the owner types none repeats both.
+    if account.name != app.name && account.name != default_account_name(app.name, &account.account)
+    {
+        parts.push(review_text(&account.name));
+    }
+    parts.push(review_text(&account.account));
+    if account.scope != CredentialScope::Global {
+        parts.push(app_scope_line(&account.scope, bruhs));
+    }
+    parts.join(", ")
+}
+
+/// What puts a failing account right.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AccountFix {
+    /// The token or a change to it failed: paste one again.
+    Reconnect,
+    /// Something on this computer was in the way: test it again.
+    CheckAgain,
+}
+
+impl AccountFix {
+    #[must_use]
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Reconnect => RECONNECT,
+            Self::CheckAgain => CHECK_AGAIN,
+        }
+    }
+}
+
+/// Why an account needs attention, if it does: the short word beside it and
+/// the fix it offers. `tested` is whether its last Test passed, which
+/// stands in for the attention the vault stored.
+#[must_use]
+pub fn account_trouble(
+    account: &AppAccount,
+    tested: Option<bool>,
+) -> Option<(&'static str, AccountFix)> {
+    if tested == Some(false) {
+        return Some((TEST_FAILED, AccountFix::Reconnect));
+    }
+    if account.state == SavedCredentialState::NeedsAttention {
+        return Some((CHANGE_UNFINISHED, AccountFix::Reconnect));
+    }
+    account
+        .attention
+        .filter(|_| tested.is_none())
+        .map(|attention| (attention_word(attention), AccountFix::CheckAgain))
+}
+
+/// One row of the Plugins page.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum PluginRow {
+    /// A connected account, by its app's id and its vault entry id.
+    Account { app: &'static str, id: String },
+    /// An app with no account.
+    App(&'static str),
+    /// Mail with no mailbox yet.
+    Mail,
+    /// A connected mailbox, by id.
+    Mailbox(String),
+}
+
+/// The page's groups, in order, as [`plugin_groups`] fills them.
+pub const PLUGIN_GROUPS: [&str; 3] = [ATTENTION_GROUP, ACTIVE_GROUP, INACTIVE_GROUP];
+
+/// Whether the filter keeps a row known by any of `names`.
+#[must_use]
+pub fn plugin_matches(query: &str, names: &[&str]) -> bool {
+    let query = query.trim().to_lowercase();
+    query.is_empty()
+        || names
+            .iter()
+            .any(|name| name.to_lowercase().contains(&query))
+}
+
+/// The rows of [`PLUGIN_GROUPS`], each group by name, as the filter leaves
+/// them. `tested` is what an account's last Test said, if it ran.
+#[must_use]
+pub fn plugin_groups(
+    listing: &AppsListing,
+    query: &str,
+    tested: impl Fn(&str) -> Option<bool>,
+) -> [Vec<PluginRow>; 3] {
+    let mut groups: [Vec<(&str, PluginRow)>; 3] = Default::default();
+    let [attention, active, inactive] = &mut groups;
+    if plugin_matches(query, &[MAIL_GROUP, MAIL_PROVIDERS]) {
+        if listing.mailboxes.is_empty() {
+            inactive.push((MAIL_GROUP, PluginRow::Mail));
+        }
+        for mailbox in &listing.mailboxes {
+            let row = PluginRow::Mailbox(mailbox.mailbox_id.clone());
+            active.push((mailbox.provider.name(), row));
+        }
+    }
+    for app in CONNECTORS
+        .iter()
+        .filter(|app| plugin_matches(query, &[app.name]))
+    {
+        let mut connected = false;
+        for account in listing.accounts.iter().filter(|a| a.app == app.id) {
+            connected = true;
+            let row = PluginRow::Account {
+                app: app.id,
+                id: account.id.clone(),
+            };
+            if account_trouble(account, tested(&account.id)).is_some() {
+                attention.push((app.name, row));
+            } else {
+                active.push((app.name, row));
+            }
+        }
+        if !connected {
+            inactive.push((app.name, PluginRow::App(app.id)));
+        }
+    }
+    groups.map(|mut rows| {
+        rows.sort_by_key(|(name, _)| name.to_lowercase());
+        rows.into_iter().map(|(_, row)| row).collect()
+    })
+}
+
+/// How many bruhs a plugin's line names before it counts the rest.
+pub const BRUH_ACCESS_SHOWN: usize = 3;
+/// A plugin's line when no bruh has it.
+pub const NO_BRUH_ACCESS: &str = "No bruhs";
+
+/// What follows the named bruhs when `count` have the plugin.
+#[must_use]
+pub fn bruh_access_more(count: usize) -> Option<String> {
+    (count > BRUH_ACCESS_SHOWN).then(|| format!("and {} more", count - BRUH_ACCESS_SHOWN))
+}
+
+/// The bruhs that have an account or mailbox, in words.
+#[must_use]
+pub fn bruh_access_names(names: &[String]) -> String {
+    if names.is_empty() {
+        return NO_BRUH_ACCESS.into();
+    }
+    let shown = names[..names.len().min(BRUH_ACCESS_SHOWN)].join(", ");
+    match bruh_access_more(names.len()) {
+        Some(more) => format!("{shown} {more}"),
+        None => shown,
+    }
 }
 
 /// Why the page's buttons are disabled right now, if they are: the
@@ -135,6 +323,9 @@ pub struct AppsBruh {
     pub mail: Vec<String>,
     #[serde(default)]
     pub unavailable: Option<String>,
+    /// Its face. The default one from an older server.
+    #[serde(default)]
+    pub look: BruhLook,
 }
 
 /// `GET /api/apps`. No `deny_unknown_fields`: a newer server may add more.
@@ -730,6 +921,7 @@ mod tests {
             apps: Vec::new(),
             mail: Vec::new(),
             unavailable: None,
+            look: BruhLook::default(),
         }];
         assert_eq!(
             app_scope_line(&CredentialScope::Global, &bruhs),
@@ -769,11 +961,103 @@ mod tests {
         // Owner-only pages name the exact address (rereview I1 of p4).
         assert_eq!(
             open_apps_from_own_address("http://127.0.0.1:3001"),
-            "Open Bruhs at http://127.0.0.1:3001 to see and change apps."
+            "Open Bruhs at http://127.0.0.1:3001 to see and change plugins."
         );
         assert_eq!(
             open_apps_from_own_address("https://bruhs.localhost"),
             OPEN_APPS_FROM_OWN_ADDRESS
         );
+    }
+
+    #[test]
+    fn a_bruh_access_line_names_up_to_three() {
+        let names = |count: usize| -> Vec<String> {
+            ["Ash", "Cody", "Dee", "Eli", "Fox"][..count]
+                .iter()
+                .map(|name| (*name).to_owned())
+                .collect()
+        };
+        assert_eq!(bruh_access_names(&names(0)), NO_BRUH_ACCESS);
+        assert_eq!(bruh_access_names(&names(3)), "Ash, Cody, Dee");
+        assert_eq!(bruh_access_names(&names(5)), "Ash, Cody, Dee and 2 more");
+    }
+
+    #[test]
+    fn a_failing_account_names_its_fix() {
+        let mut account = AppAccount {
+            id: "v1".into(),
+            app: "github".into(),
+            name: "GitHub".into(),
+            account: "octo".into(),
+            scope: CredentialScope::Global,
+            state: SavedCredentialState::Saved,
+            attention: None,
+        };
+        assert_eq!(account_trouble(&account, None), None);
+        assert_eq!(
+            account_trouble(&account, Some(false)),
+            Some((TEST_FAILED, AccountFix::Reconnect))
+        );
+        account.attention = Some(VaultAttention::KeychainNeedsYou);
+        assert_eq!(
+            account_trouble(&account, None),
+            Some((TOKEN_LOCKED, AccountFix::CheckAgain))
+        );
+        assert_eq!(account_trouble(&account, Some(true)), None);
+        account.state = SavedCredentialState::NeedsAttention;
+        assert_eq!(
+            account_trouble(&account, Some(true)),
+            Some((CHANGE_UNFINISHED, AccountFix::Reconnect))
+        );
+        let github = crate::apps::connector("github").unwrap();
+        assert_eq!(app_account_line(github, &account, &[]), "octo");
+        account.name = default_account_name("GitHub", "octo");
+        assert_eq!(app_account_line(github, &account, &[]), "octo");
+        account.name = "Work".into();
+        assert_eq!(app_account_line(github, &account, &[]), "Work, octo");
+    }
+
+    #[test]
+    fn plugin_rows_group_by_state_then_name() {
+        let account = |id: &str, app: &str| AppAccount {
+            id: id.into(),
+            app: app.into(),
+            name: app.into(),
+            account: "sample".into(),
+            scope: CredentialScope::Global,
+            state: SavedCredentialState::Saved,
+            attention: None,
+        };
+        let mut listing = AppsListing {
+            accounts: vec![account("v1", "slack"), account("v2", "github")],
+            ..AppsListing::default()
+        };
+        let [attention, active, inactive] = plugin_groups(&listing, "", |id| Some(id != "v1"));
+        assert_eq!(
+            attention,
+            [PluginRow::Account {
+                app: "slack",
+                id: "v1".into()
+            }]
+        );
+        assert_eq!(
+            active,
+            [PluginRow::Account {
+                app: "github",
+                id: "v2".into()
+            }]
+        );
+        assert_eq!(inactive.len(), CONNECTORS.len() - 2 + 1);
+        assert_eq!(inactive.first(), Some(&PluginRow::App("airtable")));
+        assert!(inactive.contains(&PluginRow::Mail));
+
+        listing.mailboxes.push(AppMailbox {
+            mailbox_id: "m1".into(),
+            provider: ServiceProvider::Gmail,
+            account: "sample@example.com".into(),
+        });
+        let [_, active, inactive] = plugin_groups(&listing, " mail ", |_| None);
+        assert_eq!(active, [PluginRow::Mailbox("m1".into())]);
+        assert!(inactive.is_empty());
     }
 }

@@ -62,10 +62,8 @@ impl Host {
                 )))
                 .build(),
         );
-        let missing_spa = directory.join("no-spa");
         let config = Config::from_settings(Settings {
             port: Some("0"),
-            web_dist: missing_spa.to_str(),
             ..Settings::default()
         })
         .expect("explicit read fixture config");

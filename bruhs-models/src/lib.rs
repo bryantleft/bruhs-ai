@@ -1,8 +1,8 @@
 //! Pure data types for bruhs-ai. No async, no I/O, no platform deps —
 //! safe to compile to any Rust target including `wasm32-unknown-unknown`.
 //!
-//! Consumed by `bruhs-core` (server-side orchestration), `bruhs-web` (Leptos
-//! WASM SPA), `bruhs-desktop` (GPUI native), and `bruhs-mcp` (MCP server).
+//! Consumed by `bruhs-core` (server-side orchestration), `bruhs-desktop`
+//! (GPUI native), and `bruhs-mcp` (MCP server).
 //!
 //! - [`api`]: request/response bodies and the agent stream protocol shared by
 //!   the server, web and desktop.

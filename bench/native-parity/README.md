@@ -125,8 +125,7 @@ An earlier, quieter run measured base64 at 0.88–0.92 (encode) and
   own mock (wiremock's remembers an index, and after a priority sort can
   check or unmount another mock: 695 scenarios, compared up to that
   point); a failure report never panics printing a large non-UTF-8 body.
-- **uuid and rand in the browser:** `bruhs-random` reads
-  `crypto.getRandomValues` on wasm32 so bruhs-web's `Uuid::new_v4` keeps
-  working; that path compiles (`cargo clippy -p bruhs-web --target
-  wasm32-unknown-unknown`) but is not exercised here and goes away with
-  bruhs-web.
+- **uuid and rand on wasm32:** `bruhs-random` reads
+  `crypto.getRandomValues` there so `bruhs-models` stays wasm-safe; that
+  path compiles (the gate's `cargo check -p bruhs-models --target
+  wasm32-unknown-unknown`) but is not exercised here.

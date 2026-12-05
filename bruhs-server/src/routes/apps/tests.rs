@@ -147,7 +147,6 @@ impl Fixture {
         runtime.attach_apps(apps.clone()).unwrap();
         let config = crate::config::Config::from_settings(crate::config::Settings {
             port: Some("0"),
-            web_dist: directory.path().join("missing").to_str(),
             ..Default::default()
         })
         .unwrap();
@@ -366,7 +365,10 @@ async fn connect_lists_tests_and_disconnects_without_tokens() {
     assert_eq!(listing["protocol"], CREW_PROTOCOL);
     assert_eq!(
         listing["bruhs"],
-        json!([{"agent_id": "a", "name": "Pix", "apps": [], "mail": [], "unavailable": null}])
+        json!([{
+            "agent_id": "a", "name": "Pix", "apps": [], "mail": [], "unavailable": null,
+            "look": bruhs_models::crew::BruhLook::default()
+        }])
     );
 
     let (status, text) = fixture

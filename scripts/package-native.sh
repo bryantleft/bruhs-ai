@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Combine binaries from the native release workflow with the web bundle and
-# license notices already prepared by bundle-macos.sh at this exact revision.
+# Combine binaries from the native release workflow with the license notices
+# already prepared by bundle-macos.sh at this exact revision.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 version=${1:?release version}
@@ -12,7 +12,6 @@ run_info=$(gh run view "$run" --repo "$repo" --json headSha,workflowName,conclus
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 resources=dist/Bruhs.app/Contents/Resources
-test -s "$resources/web/index.html"
 test -s "$resources/THIRD_PARTY_LICENSES"
 for platform in Linux Windows; do
   bin="$work/native-$platform"
@@ -23,7 +22,7 @@ for platform in Linux Windows; do
   if [[ $platform == Windows ]]; then ext=".exe"; dest="$work/windows/Bruhs"; fi
   mkdir -p "$dest"
   for name in bruhs-desktop bruhs-server bruhs-capture; do install -m755 "$bin/$name$ext" "$dest/"; done
-  cp -R "$resources/web" "$resources/THIRD_PARTY_LICENSES" "$resources/THIRD_PARTY_LICENSES.zip" LICENSE "$dest/"
+  cp "$resources/THIRD_PARTY_LICENSES" "$resources/THIRD_PARTY_LICENSES.zip" LICENSE "$dest/"
 done
 windows="$work/windows/Bruhs"
 scripts/sign-windows.sh "$windows"/bruhs-{desktop,server,capture}.exe

@@ -11,7 +11,7 @@
 use std::time::{Duration, Instant};
 
 use bruhs_models::crew::{
-    face_view, BruhLook, BruhStatus, FaceView, SWEEP_FRAME_MS, SWEEP_PERIOD_MS,
+    face_portrait, face_view, BruhLook, BruhStatus, FaceView, SWEEP_FRAME_MS, SWEEP_PERIOD_MS,
 };
 use bruhs_models::num::{ToFloatLossy, ToIntSaturating};
 use gpui::prelude::*;
@@ -128,6 +128,17 @@ impl FaceClock {
 pub(crate) fn sweep_ticking(cx: &App) -> bool {
     cx.try_global::<FaceClock>()
         .is_some_and(|clock| clock.ticking)
+}
+
+/// A bruh's face as it looks ([`face_portrait`]). `key` names it as in
+/// [`bruh_face`].
+pub fn bruh_portrait(key: &str, size_px: f32, look: &BruhLook) -> AnyElement {
+    let selector = format!("desktop-bruh-face-{key}");
+    div()
+        .debug_selector(move || selector)
+        .flex_none()
+        .child(braille_face(size_px, &face_portrait(look)))
+        .into_any_element()
 }
 
 /// A bruh's face `size_px` square. `key` names it for selectors; it must be

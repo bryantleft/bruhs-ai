@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build Bruhs.app: the desktop app with the server (API + web app) and the
+# Build Bruhs.app: the desktop app with the server (API) and the
 # capture daemon inside, then optionally sign, notarize and package it.
 #
 #   scripts/bundle-macos.sh 0.1.0                 # unsigned, for a local try
@@ -77,9 +77,6 @@ fi
 # bruhs-core/build_info.rs).
 export BRUHS_RELEASE_VERSION=$version
 
-step "web app (trunk build --release)"
-(cd bruhs-web && trunk build --release --dist ../target/bundle-web)
-
 step "binaries (cargo build --release)"
 cargo build --release --locked -p bruhs-desktop -p bruhs-server -p bruhs-capture
 
@@ -91,7 +88,6 @@ sed -e "s/@MARKETING_VERSION@/${version%%-*}/g" -e "s/@VERSION@/$version/g" -e "
 plutil -lint "$app/Contents/Info.plist" >/dev/null
 cp packaging/macos/AppIcon.icns "$app/Contents/Resources/AppIcon.icns"
 scripts/third-party-licenses.sh "$app/Contents/Resources/THIRD_PARTY_LICENSES"
-cp -R target/bundle-web "$app/Contents/Resources/web"
 for bin in bruhs-desktop bruhs-server bruhs-capture; do
   cp "target/release/$bin" "$app/Contents/MacOS/$bin"
 done

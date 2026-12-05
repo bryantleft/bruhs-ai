@@ -6,24 +6,18 @@ and describe what you checked by hand.
 ## Layout
 
 A Cargo workspace; run commands from the root with `-p <crate>` or from a
-crate's directory. Types and pure logic every surface shares live in
-`bruhs-models` (the only shared crate the WASM app can use); native app logic
-lives in `bruhs-core`. See the crate table in the [README](README.md#architecture).
+crate's directory. Types and pure logic shared across crates live in
+`bruhs-models` (wasm-safe, no I/O); native app logic lives in `bruhs-core`.
+See the crate table in the [README](README.md#architecture).
 
 ```bash
-scripts/dev.sh                      # daemon + server + web, Ctrl-C stops all
-cd bruhs-web && trunk serve         # web app with hot reload on :8080
-cd bruhs-server && cargo run        # API + built web app on :3001
+scripts/dev.sh                      # daemon + server + desktop, Ctrl-C stops all
+cd bruhs-server && cargo run        # API on :3001
 cargo run -p bruhs-desktop          # native app
 cargo run -p bruhs-capture          # capture daemon on :3002 (macOS)
 cargo run -p bruhs-mcp              # MCP server over stdio
 cd bruhs-site && npm test           # landing page (Node 22.18+)
 ```
-
-The desktop and web apps are two renderings of one product. Every capability
-present in either must reach both; assess new features and fixes on both
-surfaces. Web is the visual reference. Track missing counterparts and verify
-actual behavior on both platforms.
 
 ## The gate
 
@@ -35,14 +29,12 @@ actual behavior on both platforms.
 |---|---|
 | `fmt` | `cargo fmt --all --check` |
 | `clippy` | `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings` |
-| `clippy-wasm` | `cargo clippy -p bruhs-web --target wasm32-unknown-unknown --locked -- -D warnings` |
 | `test` | `cargo test --workspace --locked` |
+| `wasm-check` | `cargo check -p bruhs-models -p bruhs-backup --target wasm32-unknown-unknown --locked` |
 | `bench-check` | `scripts/task-bench.sh --self-check` (no agent, no tokens) |
-| `wasm-build` | `cargo build -p bruhs-web --target wasm32-unknown-unknown --locked` |
 | `desktop-release` | `cargo check -p bruhs-desktop --release --locked` |
-| `rustdoc` | `cargo doc --workspace --exclude bruhs-web --no-deps` with `-D warnings` |
+| `rustdoc` | `cargo doc --workspace --no-deps` with `-D warnings` |
 | `deny` | `cargo deny check` (skipped if `cargo-deny` isn't installed) |
-| `trunk-build` | `trunk build --release` (skipped if `trunk` isn't installed) |
 
 GitHub Actions (`.github/workflows/ci.yml`) runs the same checks on hosted
 Linux and macOS runners when started from the Actions tab.
@@ -58,8 +50,6 @@ Linux and macOS runners when started from the Actions tab.
   is the intent.
 - Dependencies must pass `cargo deny check`: permissive licenses only, no
   open advisories.
-- The web app's CSP allows scripts only from its own origin, so libraries
-  are vendored under `bruhs-web/vendor/lib` rather than loaded from a CDN.
 
 ## Design rules
 
@@ -112,7 +102,7 @@ To cut a release:
 3. Run `gh workflow run release-native.yml --ref main -f version=<version>`. Wait for the Windows and Ubuntu jobs and note the workflow run ID.
 4. From a clean checkout of the same commit on the signing Mac, run `scripts/release.sh <version> <run-id>`. The packaging step needs `dpkg-deb` (Homebrew package `dpkg`).
 
-The release script checks the native binaries' commit and version, bundles the web app and license notices, and signs and notarizes the Mac app. It stages the Mac disk image and updater ZIP, signed Windows installer, Ubuntu package, and SHA-256 checksums in a draft before publishing the tag. Release notes come from the dated changelog section.
+The release script checks the native binaries' commit and version, bundles the license notices, and signs and notarizes the Mac app. It stages the Mac disk image and updater ZIP, signed Windows installer, Ubuntu package, and SHA-256 checksums in a draft before publishing the tag. Release notes come from the dated changelog section.
 
 - `scripts/bundle-macos.sh <version>` alone builds an ad-hoc-signed
   `dist/Bruhs.app` to try locally; `--sign` adds the Developer ID signature

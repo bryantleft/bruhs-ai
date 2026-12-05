@@ -1,8 +1,7 @@
-//! The thread sidebar, 1:1 with `bruhs-web/src/components/sidebar.rs`:
+//! The thread sidebar:
 //! brand header, one control row (search, filter projects, new
 //! thread), three-line thread cards (project · title · branch + provider)
-//! with the Settled fold, and the footer view switcher. Sizes are the web's
-//! Tailwind values in px; colours are the same bruhs tokens.
+//! with the Settled fold, and the footer view switcher, in bruhs tokens.
 
 use crate::views::theme_regions::ThemeRegion as _;
 use bruhs_ui::input::{Input, InputEvent, InputState};
