@@ -133,9 +133,11 @@ that the forwarded copies reach the owner's inbox.
 
 ## Screenshots
 
-The pictures of the app in `public/shots/` were captured from the web app
-before it was removed (December 2026), with fictional demo data. New ones
-come from the desktop app.
+The hero picture in `public/shots/` is a capture of the desktop app with
+fictional demo threads, at a 1440 by 900 window (`hero-1440.webp`) and its
+Retina capture (`hero-2880.webp`). Recapture it from an isolated profile
+(`HOME`, `BRUHS_DESKTOP_STATE_FILE` and a scratch server) so no real data
+shows, then encode both sizes with `cwebp`.
 
 ## Keeping it honest
 
