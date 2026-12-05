@@ -1,4 +1,4 @@
-//! Each connector's brand mark for Settings, Plugins and Inbox (`assets/app-logos/`,
+//! Each connector's brand mark for Settings, Plugins (`assets/app-logos/`,
 //! Simple Icons, CC0): one path drawn in a 24px box.
 
 macro_rules! logo {
@@ -25,9 +25,6 @@ pub fn app_logo_svg(id: &str) -> Option<&'static str> {
         "cloudflare" => logo!("cloudflare"),
         "slack" => logo!("slack"),
         "figma" => logo!("figma"),
-        "google-calendar" => logo!("google-calendar"),
-        // Settings, Inbox's Google accounts.
-        "google" => logo!("google"),
         _ => return None,
     })
 }
@@ -47,7 +44,6 @@ pub fn app_logo_rgb(id: &str) -> Option<u32> {
         "stripe" => 0x0063_5BFF,
         "cloudflare" => 0x00F3_8020,
         "figma" => 0x00F2_4E1E,
-        "google-calendar" | "google" => 0x0042_85F4,
         _ => return None,
     })
 }
@@ -63,7 +59,6 @@ mod tests {
             let svg = app_logo_svg(app.id).unwrap_or_else(|| panic!("{} has no logo", app.id));
             assert!(svg.starts_with("<svg"), "{}", app.id);
         }
-        assert!(app_logo_svg("google").is_some_and(|svg| svg.starts_with("<svg")));
         assert_eq!(app_logo_svg("nope"), None);
     }
 }

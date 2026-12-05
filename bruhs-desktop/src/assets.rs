@@ -121,6 +121,9 @@ impl AssetSource for DesktopAssets {
         if let Some(svg) = icons::load(path) {
             return Ok(Some(Cow::Borrowed(svg)));
         }
+        if let Some(svg) = inbox_logo(path) {
+            return Ok(Some(Cow::Borrowed(svg)));
+        }
         if let Some(svg) = path
             .strip_prefix("app-logos/")
             .and_then(|file| file.strip_suffix(".svg"))
@@ -193,6 +196,40 @@ impl AssetSource for DesktopAssets {
     }
 }
 
+/// Settings, Inbox's full-color marks (`assets/inbox/`, see its NOTICE):
+/// each account's Google or Microsoft mark, and its mail and calendar app.
+pub mod inbox_logos {
+    pub const GOOGLE: &str = "inbox/google.svg";
+    pub const GMAIL: &str = "inbox/gmail.svg";
+    pub const GOOGLE_CALENDAR: &str = "inbox/google-calendar.svg";
+    pub const MICROSOFT: &str = "inbox/microsoft.svg";
+    pub const OUTLOOK: &str = "inbox/outlook.svg";
+    pub const MICROSOFT_CALENDAR: &str = "inbox/microsoft-calendar.svg";
+    #[cfg(test)]
+    pub const ALL: [&str; 6] = [
+        GOOGLE,
+        GMAIL,
+        GOOGLE_CALENDAR,
+        MICROSOFT,
+        OUTLOOK,
+        MICROSOFT_CALENDAR,
+    ];
+}
+
+fn inbox_logo(path: &str) -> Option<&'static [u8]> {
+    Some(match path {
+        inbox_logos::GOOGLE => include_bytes!("../assets/inbox/google.svg"),
+        inbox_logos::GMAIL => include_bytes!("../assets/inbox/gmail.svg"),
+        inbox_logos::GOOGLE_CALENDAR => include_bytes!("../assets/inbox/google-calendar.svg"),
+        inbox_logos::MICROSOFT => include_bytes!("../assets/inbox/microsoft.svg"),
+        inbox_logos::OUTLOOK => include_bytes!("../assets/inbox/outlook.svg"),
+        inbox_logos::MICROSOFT_CALENDAR => {
+            include_bytes!("../assets/inbox/microsoft-calendar.svg")
+        }
+        _ => return None,
+    })
+}
+
 /// A Settings, Plugins connector's brand mark, by its id.
 pub fn app_logo_path(id: &str) -> String {
     format!("app-logos/{id}.svg")
@@ -218,6 +255,14 @@ mod tests {
         GIT_BRANCH_ICON_PATH, PROVIDER_LOGO_OPACITY, PROVIDER_LOGO_SIZE_PX, SUN_ICON_PATH,
     };
     use gpui::AssetSource as _;
+
+    #[test]
+    fn every_inbox_logo_is_embedded() {
+        for path in super::inbox_logos::ALL {
+            let svg = DesktopAssets.load(path).unwrap().expect(path);
+            assert!(svg.starts_with(b"<svg"), "{path}");
+        }
+    }
 
     #[test]
     fn every_app_has_a_logo() {

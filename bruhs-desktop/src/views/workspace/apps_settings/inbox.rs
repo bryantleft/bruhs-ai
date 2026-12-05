@@ -10,6 +10,7 @@
 //! bruh switches share the Plugins page's grants, focus and flips.
 
 use super::*;
+use crate::assets::inbox_logos;
 use crate::views::service_connections::browser_login;
 use bruhs_models::connections::{ConnectionState, ServiceConnection, ServiceProvider};
 use bruhs_models::inbox_accounts::{
@@ -76,12 +77,32 @@ fn row_key(account: &InboxAccount) -> String {
     )
 }
 
-/// A family's mark: Google's own, and the inbox icon for Microsoft, whose
-/// marks Simple Icons doesn't carry.
-fn provider_mark(provider: InboxProvider) -> AnyElement {
+/// A full-color mark from `assets/inbox/`, `size` px square.
+fn color_mark(path: &'static str, size: f32) -> AnyElement {
+    img(path).size(px(size)).flex_none().into_any_element()
+}
+
+/// A family's own mark: Google's G or Microsoft's four squares.
+fn provider_mark(provider: InboxProvider) -> &'static str {
     match provider {
-        InboxProvider::Google => app_logo("google"),
-        InboxProvider::Microsoft => mark(bruhs_ui::icons::INBOX, theme::rambutan_300()),
+        InboxProvider::Google => inbox_logos::GOOGLE,
+        InboxProvider::Microsoft => inbox_logos::MICROSOFT,
+    }
+}
+
+/// The family's mail app: Gmail or Outlook.
+fn mail_mark(provider: InboxProvider) -> &'static str {
+    match provider {
+        InboxProvider::Google => inbox_logos::GMAIL,
+        InboxProvider::Microsoft => inbox_logos::OUTLOOK,
+    }
+}
+
+/// The family's calendar app: Google Calendar or Microsoft's calendar.
+fn calendar_mark(provider: InboxProvider) -> &'static str {
+    match provider {
+        InboxProvider::Google => inbox_logos::GOOGLE_CALENDAR,
+        InboxProvider::Microsoft => inbox_logos::MICROSOFT_CALENDAR,
     }
 }
 
@@ -438,18 +459,11 @@ impl AppsSettings {
         .leading_icon(bruhs_ui::icons::PLUS)
         .selection_label(INBOX_ADD_ACCOUNT.into(), None)
         .option_mark(|value| {
-            Some(match value {
-                "microsoft" => svg()
-                    .path(bruhs_ui::icons::INBOX)
-                    .size(px(theme::ICON_PX))
-                    .text_color(theme::rambutan_300())
-                    .into_any_element(),
-                _ => svg()
-                    .path(assets::app_logo_path("google"))
-                    .size(px(theme::ICON_PX))
-                    .text_color(rgb(app_logo_rgb("google").unwrap_or_default()))
-                    .into_any_element(),
-            })
+            let provider = match value {
+                "microsoft" => InboxProvider::Microsoft,
+                _ => InboxProvider::Google,
+            };
+            Some(color_mark(provider_mark(provider), theme::ICON_PX))
         })
         .end_aligned_popover(px(MENU_PX))
         .into_any_element()
@@ -459,6 +473,7 @@ impl AppsSettings {
     /// nothing, for a side Bruhs can't sync).
     fn side_line(
         &self,
+        logo: &'static str,
         label: &'static str,
         detail: Option<(String, Hsla)>,
         toggle: Option<Stateful<Div>>,
@@ -476,6 +491,7 @@ impl AppsSettings {
                     .flex()
                     .items_center()
                     .gap_2()
+                    .child(color_mark(logo, theme::ICON_PX))
                     .child(small(label, theme::rambutan_200()).flex_none())
                     .children(detail.map(|(text, color)| small(text, color).truncate())),
             )
@@ -515,7 +531,12 @@ impl AppsSettings {
             }
         });
         let mut lines = vec![self
-            .side_line(INBOX_MAIL, detail, Some(toggle))
+            .side_line(
+                mail_mark(account.provider),
+                INBOX_MAIL,
+                detail,
+                Some(toggle),
+            )
             .into_any_element()];
         if let Some(mailbox_id) = mail
             .filter(|mail| mail.state == ConnectionState::Connected)
@@ -536,7 +557,12 @@ impl AppsSettings {
         if !account.provider.has_calendar() {
             let detail = Some((CALENDAR_NOT_AVAILABLE.to_owned(), theme::rambutan_400()));
             return vec![self
-                .side_line(INBOX_CALENDAR, detail, None)
+                .side_line(
+                    calendar_mark(account.provider),
+                    INBOX_CALENDAR,
+                    detail,
+                    None,
+                )
                 .into_any_element()];
         }
         let key = row_key(account);
@@ -564,7 +590,12 @@ impl AppsSettings {
             this.set_calendar(&row, on, cx);
         });
         let mut lines = vec![self
-            .side_line(INBOX_CALENDAR, detail, Some(toggle))
+            .side_line(
+                calendar_mark(account.provider),
+                INBOX_CALENDAR,
+                detail,
+                Some(toggle),
+            )
             .into_any_element()];
         if let (Some(state), Some(hub)) = (state, self.hub()) {
             let account_id = state.account_id().to_owned();
@@ -662,7 +693,7 @@ impl AppsSettings {
             .flex()
             .flex_col()
             .child(entry_row(
-                provider_mark(account.provider),
+                color_mark(provider_mark(account.provider), LOGO_PX),
                 address,
                 Some(account.provider.name().to_owned()),
                 vec![menu],
