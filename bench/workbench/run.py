@@ -65,7 +65,6 @@ class Campaign:
             "BRUHS_MEETING_DB": str(self.home / "meetings.sqlite3"),
             "BRUHS_CAPTURE_URL": "http://127.0.0.1:0",
             "BRUHS_CAPTURE_TOKEN_FILE": str(self.home / "missing-capture-token"),
-            "BRUHS_WEB_DIST": str(self.home / "no-web-bundle"),
             "BRUHS_FIXTURE_LOG": str(self.calls),
             "RUST_LOG": "bruhs_server=info", "RUST_BACKTRACE": "1",
             "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull,

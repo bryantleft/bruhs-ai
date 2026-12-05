@@ -31,7 +31,6 @@ async fn api_client_native_http_and_mcp_require_one_shot_review_and_redact_resul
     .unwrap();
     let config = crate::config::Config::from_settings(crate::config::Settings {
         port: Some("0"),
-        web_dist: directory.path().join("missing").to_str(),
         ..Default::default()
     })
     .unwrap();

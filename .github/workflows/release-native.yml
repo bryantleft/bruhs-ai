@@ -42,10 +42,10 @@ jobs:
           $setup = Join-Path $env:RUNNER_TEMP 'Bruhs-Windows-x64-Setup.exe'
           $executables = @('bruhs-desktop.exe', 'bruhs-server.exe', 'bruhs-capture.exe')
           $fixture = Join-Path $env:SystemRoot 'System32\whoami.exe'
-          New-Item -ItemType Directory -Path "$payload\web" -Force | Out-Null
+          New-Item -ItemType Directory -Path $payload -Force | Out-Null
           foreach ($name in $executables) { Copy-Item $fixture (Join-Path $payload $name) }
           Copy-Item LICENSE $payload
-          Set-Content "$payload\web\index.html" '<title>Bruhs installer fixture</title>'
+          Set-Content "$payload\THIRD_PARTY_LICENSES" 'Bruhs installer fixture'
           & $compiler /WX /V2 "/DPAYLOAD=$payload" "/DOUTPUT=$setup" "/DVERSION=$env:BRUHS_RELEASE_VERSION" packaging/windows/bruhs.nsi
           if ($LASTEXITCODE -ne 0) { throw 'Windows setup compilation failed' }
           $install = Start-Process $setup -ArgumentList '/S' -Wait -PassThru
@@ -53,7 +53,7 @@ jobs:
           $root = Join-Path $env:LOCALAPPDATA 'Programs\Bruhs'
           $shortcut = Join-Path ([Environment]::GetFolderPath('Programs')) 'Bruhs.lnk'
           $registration = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Bruhs'
-          foreach ($file in ($executables + @('web\index.html', 'LICENSE', 'Uninstall.exe'))) {
+          foreach ($file in ($executables + @('THIRD_PARTY_LICENSES', 'LICENSE', 'Uninstall.exe'))) {
             if (!(Test-Path (Join-Path $root $file))) { throw "Setup did not install $file" }
           }
           if (!(Test-Path $shortcut)) { throw 'Start shortcut missing' }

@@ -147,7 +147,6 @@ impl Fixture {
         runtime.attach_apps(apps.clone()).unwrap();
         let config = crate::config::Config::from_settings(crate::config::Settings {
             port: Some("0"),
-            web_dist: directory.path().join("missing").to_str(),
             ..Default::default()
         })
         .unwrap();

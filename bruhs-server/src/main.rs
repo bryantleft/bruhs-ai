@@ -8,7 +8,6 @@ mod restore_control;
 mod routes;
 mod service;
 pub(crate) mod sse;
-mod static_assets;
 mod telemetry;
 #[cfg(unix)]
 mod workspace_relay;
@@ -89,8 +88,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         return Ok(());
     }
     if std::env::args().nth(1).as_deref() == Some("service") {
-        let config = Config::from_env()?;
-        std::process::exit(service::cli(&config.spa_dir).unwrap_or(2));
+        std::process::exit(service::cli().unwrap_or(2));
     }
     if let Some(code) = restore_control::restore_apply_cli() {
         std::process::exit(code);
@@ -186,15 +184,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         });
     }
 
-    if config.spa_dir.is_dir() {
-        tracing::info!("serving the web app from {}", config.spa_dir.display());
-    } else {
-        tracing::warn!(
-            "web app not found at {} (run `trunk build` in bruhs-web or set BRUHS_WEB_DIST); \
-             only the API is served",
-            config.spa_dir.display()
-        );
-    }
     let updates = bruhs_core::updates::UpdateChecker::new(
         bruhs_core::updates::BuildInfo::new(
             env!("BRUHS_BUILD_COMMIT"),
@@ -420,7 +409,6 @@ fn router_with_capture_daemon(
         axum::http::HeaderName::from_static("x-bruhs-transcript-refresh"),
         axum::http::HeaderName::from_static("x-bruhs-mail-export-size"),
     ]);
-    let spa = static_assets::service(&state.config.spa_dir);
     #[cfg(unix)]
     let relay =
         workspace_relay::WorkspaceRelay::new(format!("http://127.0.0.1:{}", state.config.port));
@@ -1215,7 +1203,6 @@ fn router_with_capture_daemon(
         )
         .layer(axum::Extension(relay));
     router
-        .fallback_service(spa)
         .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
         .layer(cors)
         .layer(axum::middleware::from_fn_with_state(

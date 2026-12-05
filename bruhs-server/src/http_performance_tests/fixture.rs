@@ -54,10 +54,8 @@ impl Fixture {
                 )
             })
             .collect();
-        let missing_spa = directory.path().join("no-spa");
         let config = Config::from_settings(Settings {
             port: Some("0"),
-            web_dist: missing_spa.to_str(),
             ..Settings::default()
         })
         .expect("explicit fixture config");

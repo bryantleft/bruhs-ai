@@ -115,20 +115,20 @@ fn identify(body: &str, app: &str) -> Option<String> {
         .flatten()
 }
 
-/// The bundle's `Contents/MacOS` and `Contents/Resources`, when running from
-/// one.
-fn bundle_dirs() -> Option<(PathBuf, PathBuf)> {
+/// Where an installed app keeps its helper binaries: the bundle's
+/// `Contents/MacOS` on macOS, else the folder of an install (one that ships
+/// its license notices next to the binaries).
+fn bundle_dir() -> Option<PathBuf> {
     if !cfg!(target_os = "macos") {
         let exe = std::env::current_exe().ok()?;
         let dir = exe.parent()?;
         return dir
-            .join("web/index.html")
+            .join("THIRD_PARTY_LICENSES")
             .is_file()
-            .then(|| (dir.to_owned(), dir.to_owned()));
+            .then(|| dir.to_owned());
     }
     let app = bruhs_core::updates::release::current_app_bundle()?;
-    let contents = app.join("Contents");
-    Some((contents.join("MacOS"), contents.join("Resources")))
+    Some(app.join("Contents/MacOS"))
 }
 
 fn helper_binary(dir: &Path, name: &str) -> PathBuf {
@@ -143,7 +143,7 @@ pub const SERVICE_INSTALL_HINT: &str = "Run bruhs-server service install from th
 pub fn bundled() -> bool {
     static BUNDLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *BUNDLED.get_or_init(|| {
-        bundle_dirs().is_some_and(|(macos, _)| helper_binary(&macos, "bruhs-server").is_file())
+        bundle_dir().is_some_and(|macos| helper_binary(&macos, "bruhs-server").is_file())
     })
 }
 
@@ -152,7 +152,7 @@ pub fn bundled() -> bool {
 /// one: installing copies the answering server's own binary. Blocks until
 /// the installer finishes, so call it off the main thread.
 pub fn update_bundled_service() -> Result<(), String> {
-    let Some((macos, resources)) = bundle_dirs() else {
+    let Some(macos) = bundle_dir() else {
         return Err(SERVICE_INSTALL_HINT.into());
     };
     let binary = helper_binary(&macos, "bruhs-server");
@@ -161,7 +161,6 @@ pub fn update_bundled_service() -> Result<(), String> {
     }
     let output = background_command(binary)
         .args(["service", "install"])
-        .env("BRUHS_WEB_DIST", resources.join("web"))
         .stdin(Stdio::null())
         .output()
         .map_err(|error| format!("Couldn't update the background service: {error}"))?;
@@ -189,16 +188,13 @@ fn log_file(name: &str) -> Stdio {
         .map_or_else(Stdio::null, Stdio::from)
 }
 
-fn spawn(binary: &Path, resources: &Path, helper: &Helper) -> std::io::Result<Child> {
+fn spawn(binary: &Path, helper: &Helper) -> std::io::Result<Child> {
     let mut command = background_command(binary);
     command
         .env("BRUHS_EXIT_WITH_PARENT", "1")
         .stdin(Stdio::null())
         .stdout(log_file(helper.binary))
         .stderr(log_file(helper.binary));
-    if helper.binary == "bruhs-server" {
-        command.env("BRUHS_WEB_DIST", resources.join("web"));
-    }
     command.spawn()
 }
 
@@ -206,7 +202,7 @@ fn spawn(binary: &Path, resources: &Path, helper: &Helper) -> std::io::Result<Ch
 /// thread, since a handover can take seconds), and stop them when the app
 /// quits.
 pub fn start(cx: &mut App) {
-    let Some((macos, resources)) = bundle_dirs() else {
+    let Some(macos) = bundle_dir() else {
         return;
     };
     for helper in &HELPERS {
@@ -214,10 +210,9 @@ pub fn start(cx: &mut App) {
         if !binary.is_file() {
             continue;
         }
-        let resources = resources.clone();
         let spawned = std::thread::Builder::new()
             .name(format!("start-{}", helper.binary))
-            .spawn(move || start_one(helper, &binary, &resources));
+            .spawn(move || start_one(helper, &binary));
         if let Err(error) = spawned {
             tracing::error!("could not start {}: {error}", helper.binary);
         }
@@ -225,7 +220,7 @@ pub fn start(cx: &mut App) {
     cx.on_app_quit(|_cx| async { stop() }).detach();
 }
 
-fn start_one(helper: &Helper, binary: &Path, resources: &Path) {
+fn start_one(helper: &Helper, binary: &Path) {
     let port = port(helper);
     let name = helper.binary;
     match occupant(helper, port) {
@@ -254,7 +249,7 @@ fn start_one(helper: &Helper, binary: &Path, resources: &Path) {
             return;
         }
     }
-    match spawn(binary, resources, helper) {
+    match spawn(binary, helper) {
         Ok(child) => {
             tracing::info!("started {name} (pid {}) on :{port}", child.id());
             STARTED
@@ -304,7 +299,7 @@ mod tests {
     #[test]
     fn a_source_build_has_no_bundle() {
         // `cargo test` runs from target/, never inside an .app.
-        assert!(bundle_dirs().is_none());
+        assert!(bundle_dir().is_none());
         assert!(!bundled());
     }
 

@@ -70,7 +70,7 @@ impl Fixture {
             .with_agent_roots(AgentRoots::under(&home));
         #[cfg(unix)]
         let host = host.with_free_space(Arc::new(|_: &Path| Ok(u64::MAX)));
-        let app = crate::router(server_state(directory.path())).layer(Extension(host));
+        let app = crate::router(server_state()).layer(Extension(host));
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let base = format!("http://{}", listener.local_addr().unwrap());
         let server = tokio::spawn(async move {
@@ -191,8 +191,8 @@ impl Fixture {
     }
 }
 
-/// A server's state over an in-memory keychain, serving no web build.
-fn server_state(directory: &Path) -> crate::config::ServerState {
+/// A server's state over an in-memory keychain.
+fn server_state() -> crate::config::ServerState {
     let state = Arc::new(
         AppState::builder()
             .secret_store(bruhs_core::secrets::SecretStore::in_memory())
@@ -201,7 +201,6 @@ fn server_state(directory: &Path) -> crate::config::ServerState {
     );
     let config = crate::config::Config::from_settings(crate::config::Settings {
         port: Some("0"),
-        web_dist: directory.join("missing").to_str(),
         ..Default::default()
     })
     .unwrap();
