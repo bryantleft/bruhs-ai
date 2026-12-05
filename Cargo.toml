@@ -71,7 +71,7 @@ pulldown-cmark = { version = "0.13.3", default-features = false }
 
 # HTTP
 axum = "0.8"
-tower-http = "0.6"
+tower-http = "0.7"
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 
 # Errors, logging
