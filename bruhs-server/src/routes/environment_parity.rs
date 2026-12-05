@@ -1,5 +1,5 @@
-//! Server endpoints for managed relay / offline webhook mailbox, Simlock device pools,
-//! durable device access policies, and WSL backend management.
+//! Server endpoints for managed relay settings and its offline webhook
+//! mailbox, Simlock device pools and durable device access policies.
 use crate::error::AppError;
 use axum::{
     extract::{Extension, Path},
@@ -8,15 +8,12 @@ use axum::{
 use bruhs_core::{
     relay_mailbox::{RelayMailbox, RelayMailboxError},
     simlock::{SimlockError, SimlockPool},
-    wsl::{WslError, WslManager},
 };
 use bruhs_models::environment_parity::{
-    DevicePolicyUpdate, FlushWebhooksResponse, HeldWebhookSummary, HoldWebhookRequest, RelayConfig,
-    RelaySnapshot, SimlockHostSpec, SimlockLease, SimlockLeaseRequest, SimlockPoolSnapshot,
-    SimlockProbeResult, WslAction, WslBackendConfig, WslBackendStatus,
+    DevicePolicyUpdate, FlushWebhooksResponse, RelayConfig, RelaySnapshot, SimlockHostSpec,
+    SimlockPoolSnapshot, SimlockProbeResult,
 };
 use bruhs_models::Uuid;
-use serde::Deserialize;
 
 fn now_ms() -> i64 {
     bruhs_models::EpochMs::now().as_millis()
@@ -40,39 +37,12 @@ fn simlock_err(err: SimlockError) -> AppError {
     }
 }
 
-fn wsl_err(err: WslError) -> AppError {
-    match err {
-        WslError::Invalid(msg) => AppError::BadRequest(msg),
-        WslError::Unsupported(msg) => AppError::Unavailable(msg),
-        WslError::Command(msg) => AppError::BadGateway {
-            message: msg,
-            source: None,
-        },
-        other => AppError::internal(other),
-    }
-}
-
-pub async fn relay_snapshot(Extension(mailbox): Extension<RelayMailbox>) -> Json<RelaySnapshot> {
-    Json(mailbox.snapshot(now_ms()).await)
-}
-
 pub async fn relay_update(
     Extension(mailbox): Extension<RelayMailbox>,
     Json(config): Json<RelayConfig>,
 ) -> Result<Json<RelaySnapshot>, AppError> {
     mailbox
         .update_config(config, now_ms())
-        .await
-        .map(Json)
-        .map_err(relay_err)
-}
-
-pub async fn relay_hold_webhook(
-    Extension(mailbox): Extension<RelayMailbox>,
-    Json(request): Json<HoldWebhookRequest>,
-) -> Result<Json<HeldWebhookSummary>, AppError> {
-    mailbox
-        .hold_webhook(request, now_ms())
         .await
         .map(Json)
         .map_err(relay_err)
@@ -91,12 +61,6 @@ pub async fn relay_flush_webhooks(
         failed: 0,
         remaining,
     }))
-}
-
-pub async fn simlock_snapshot(
-    Extension(pool): Extension<SimlockPool>,
-) -> Json<SimlockPoolSnapshot> {
-    Json(pool.snapshot(now_ms()).await)
 }
 
 pub async fn simlock_set_policy(
@@ -136,16 +100,6 @@ pub async fn simlock_probe_host(
     pool.probe_host(id).await.map(Json).map_err(simlock_err)
 }
 
-pub async fn simlock_acquire_lease(
-    Extension(pool): Extension<SimlockPool>,
-    Json(request): Json<SimlockLeaseRequest>,
-) -> Result<Json<SimlockLease>, AppError> {
-    pool.acquire_lease(request, now_ms())
-        .await
-        .map(Json)
-        .map_err(simlock_err)
-}
-
 pub async fn simlock_release_lease(
     Extension(pool): Extension<SimlockPool>,
     Path(id): Path<Uuid>,
@@ -154,54 +108,26 @@ pub async fn simlock_release_lease(
     Ok(Json(serde_json::json!({ "released": released })))
 }
 
-pub async fn wsl_status(Extension(wsl): Extension<WslManager>) -> Json<WslBackendStatus> {
-    Json(wsl.status().await)
-}
-
-pub async fn wsl_update_config(
-    Extension(wsl): Extension<WslManager>,
-    Json(config): Json<WslBackendConfig>,
-) -> Result<Json<WslBackendStatus>, AppError> {
-    wsl.update_config(config).await.map(Json).map_err(wsl_err)
-}
-
-#[derive(Deserialize)]
-pub struct WslControlRequest {
-    pub action: WslAction,
-    #[serde(default)]
-    pub distro: Option<String>,
-}
-
-pub async fn wsl_control(
-    Extension(wsl): Extension<WslManager>,
-    Json(request): Json<WslControlRequest>,
-) -> Result<Json<WslBackendStatus>, AppError> {
-    wsl.control(request.action, request.distro)
-        .await
-        .map(Json)
-        .map_err(wsl_err)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use axum::{
         http::StatusCode,
-        routing::{delete, get, post, put},
+        routing::{delete, post, put},
         Router,
     };
-    use bruhs_models::environment_parity::DeviceAccessPolicy;
+    use bruhs_models::environment_parity::{
+        DeviceAccessPolicy, HoldWebhookRequest, SimlockLeaseRequest,
+    };
     use bruhs_models::local_tools::DevicePlatform;
 
-    async fn start_server(dir: &std::path::Path) -> (String, tokio::task::JoinHandle<()>) {
-        let mailbox = RelayMailbox::open(dir.join("relay.json")).await.unwrap();
-        let pool = SimlockPool::open(dir.join("simlock.json")).await.unwrap();
-        let wsl = WslManager::open(dir.join("wsl.json")).await.unwrap();
+    async fn start_server(
+        mailbox: RelayMailbox,
+        pool: SimlockPool,
+    ) -> (String, tokio::task::JoinHandle<()>) {
         let app = Router::new()
-            .route("/api/relay", get(relay_snapshot).put(relay_update))
-            .route("/api/relay/webhooks/hold", post(relay_hold_webhook))
+            .route("/api/relay", put(relay_update))
             .route("/api/relay/webhooks/flush", post(relay_flush_webhooks))
-            .route("/api/local-tools/devices/simlock", get(simlock_snapshot))
             .route("/api/local-tools/devices/policy", put(simlock_set_policy))
             .route(
                 "/api/local-tools/devices/simlock/hosts",
@@ -216,21 +142,11 @@ mod tests {
                 post(simlock_probe_host),
             )
             .route(
-                "/api/local-tools/devices/simlock/leases",
-                post(simlock_acquire_lease),
-            )
-            .route(
                 "/api/local-tools/devices/simlock/leases/{id}",
                 delete(simlock_release_lease),
             )
-            .route(
-                "/api/environment/wsl",
-                get(wsl_status).put(wsl_update_config),
-            )
-            .route("/api/environment/wsl/control", post(wsl_control))
             .layer(Extension(mailbox))
-            .layer(Extension(pool))
-            .layer(Extension(wsl));
+            .layer(Extension(pool));
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
         let handle = tokio::spawn(async move {
@@ -240,12 +156,18 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn relay_simlock_and_wsl_http_routes_work_end_to_end() {
+    async fn relay_and_simlock_http_routes_work_end_to_end() {
         let dir = bruhs_os::temp::tempdir().unwrap();
-        let (base, server) = start_server(dir.path()).await;
+        let mailbox = RelayMailbox::open(dir.path().join("relay.json"))
+            .await
+            .unwrap();
+        let pool = SimlockPool::open(dir.path().join("simlock.json"))
+            .await
+            .unwrap();
+        let (base, server) = start_server(mailbox.clone(), pool.clone()).await;
         let client = reqwest::Client::builder().no_proxy().build().unwrap();
 
-        // 1. Relay config + offline webhook hold & flush
+        // 1. Relay config, then a held webhook flushes.
         let resp = client
             .put(format!("{base}/api/relay"))
             .json(&serde_json::json!({
@@ -263,20 +185,21 @@ mod tests {
             .unwrap();
         assert_eq!(resp.status(), StatusCode::OK);
 
-        let resp = client
-            .post(format!("{base}/api/relay/webhooks/hold"))
-            .json(&serde_json::json!({
-                "task_id": "t-1",
-                "delivery_key": "gh-123",
-                "uri": "/api/reactive/tasks/t-1/hook",
-                "body": "{\"event\":\"push\"}"
-            }))
-            .send()
+        let held = mailbox
+            .hold_webhook(
+                HoldWebhookRequest {
+                    task_id: "t-1".into(),
+                    delivery_key: "gh-123".into(),
+                    uri: "/api/reactive/tasks/t-1/hook".into(),
+                    headers: Default::default(),
+                    query: Default::default(),
+                    body: "{\"event\":\"push\"}".into(),
+                },
+                now_ms(),
+            )
             .await
             .unwrap();
-        assert_eq!(resp.status(), StatusCode::OK);
-        let held: serde_json::Value = resp.json().await.unwrap();
-        assert_eq!(held["delivery_key"], "gh-123");
+        assert_eq!(held.delivery_key, "gh-123");
 
         let resp = client
             .post(format!("{base}/api/relay/webhooks/flush"))
@@ -288,7 +211,7 @@ mod tests {
         assert_eq!(flushed["flushed"], 1);
         assert_eq!(flushed["remaining"], 0);
 
-        // 2. Simlock durable policy + host + live lease acquire & release
+        // 2. Simlock durable policy + host, then a live lease's release.
         let resp = client
             .put(format!("{base}/api/local-tools/devices/policy"))
             .json(&serde_json::json!({ "policy": DeviceAccessPolicy::Persistent }))
@@ -314,24 +237,23 @@ mod tests {
         let snap: serde_json::Value = resp.json().await.unwrap();
         assert_eq!(snap["hosts"].as_array().unwrap().len(), 1);
 
-        let resp = client
-            .post(format!("{base}/api/local-tools/devices/simlock/leases"))
-            .json(&serde_json::json!({
-                "host_id": host_id,
-                "device_id": "sim-iphone-16",
-                "platform": DevicePlatform::Ios,
-                "thread_id": "thread-42"
-            }))
-            .send()
+        let lease = pool
+            .acquire_lease(
+                SimlockLeaseRequest {
+                    host_id,
+                    device_id: "sim-iphone-16".into(),
+                    platform: DevicePlatform::Ios,
+                    thread_id: "thread-42".into(),
+                },
+                now_ms(),
+            )
             .await
             .unwrap();
-        assert_eq!(resp.status(), StatusCode::OK);
-        let lease: serde_json::Value = resp.json().await.unwrap();
-        let lease_id = lease["lease_id"].as_str().unwrap();
 
         let resp = client
             .delete(format!(
-                "{base}/api/local-tools/devices/simlock/leases/{lease_id}"
+                "{base}/api/local-tools/devices/simlock/leases/{}",
+                lease.lease_id
             ))
             .send()
             .await
@@ -339,21 +261,6 @@ mod tests {
         assert_eq!(resp.status(), StatusCode::OK);
         let rel: serde_json::Value = resp.json().await.unwrap();
         assert_eq!(rel["released"], true);
-
-        // 3. WSL status & config update
-        let resp = client
-            .put(format!("{base}/api/environment/wsl"))
-            .json(&serde_json::json!({
-                "enabled": true,
-                "preferred_distro": "Ubuntu-24.04",
-                "stop_windows_backend": false
-            }))
-            .send()
-            .await
-            .unwrap();
-        assert_eq!(resp.status(), StatusCode::OK);
-        let wsl: serde_json::Value = resp.json().await.unwrap();
-        assert_eq!(wsl["config"]["preferred_distro"], "Ubuntu-24.04");
 
         server.abort();
     }

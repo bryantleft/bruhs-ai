@@ -297,26 +297,13 @@ async fn merged_workbench_services_preserve_the_local_origin_boundary() {
     assert_eq!(response.status(), StatusCode::FORBIDDEN);
     // Owner-only endpoints also reject other loopback ports.
     for (method, path) in [
-        (reqwest::Method::POST, "/api/terminal/sessions"),
-        (reqwest::Method::GET, "/api/terminal/sessions"),
-        (reqwest::Method::GET, "/api/agent/setup/acp"),
         (reqwest::Method::POST, "/api/agent"),
+        (reqwest::Method::POST, "/api/agent/approve"),
+        (reqwest::Method::POST, "/api/agent/second-opinion"),
         (
-            reqwest::Method::POST,
-            bruhs_models::logic::attachments::RETIRE_QUESTION_FILES_PATH,
+            reqwest::Method::GET,
+            crate::routes::agent_extensions::HISTORY_FOLLOW_PATH,
         ),
-        (reqwest::Method::POST, "/api/open-in-editor"),
-        (reqwest::Method::POST, "/api/open-in-terminal"),
-        (reqwest::Method::POST, "/api/agent/git-checkout"),
-        (reqwest::Method::POST, "/api/agent/project-folder"),
-        (reqwest::Method::POST, bruhs_models::PROJECT_ICON_PATH),
-        (reqwest::Method::POST, "/api/agent/prompt-pull-checkout"),
-        (reqwest::Method::POST, "/api/agent/prompt-clone"),
-        (reqwest::Method::POST, "/api/agent/worktree"),
-        (reqwest::Method::GET, bruhs_models::workspace_trust::PATH),
-        (reqwest::Method::HEAD, bruhs_models::workspace_trust::PATH),
-        (reqwest::Method::PUT, bruhs_models::workspace_trust::PATH),
-        (reqwest::Method::DELETE, bruhs_models::workspace_trust::PATH),
     ] {
         let response = client
             .request(method.clone(), format!("{base}{path}"))
@@ -406,17 +393,10 @@ fn owner_requests_are_the_native_client_the_own_page_or_a_configured_origin() {
     }
 }
 
-/// Ruling V Task 10 C1: a file the API serves can't run as the app's own
-/// page. An uploaded SVG opened directly is sandboxed with no script.
+/// Ruling V Task 10 C1: a response the API serves can't run as the app's
+/// own page. JSON, errors and plain pages are sandboxed with no script.
 #[tokio::test]
-async fn files_and_api_responses_served_as_documents_are_inert() {
-    let directory = bruhs_os::temp::tempdir().unwrap();
-    let svg = directory.path().join("x.svg");
-    std::fs::write(
-        &svg,
-        r#"<svg xmlns="http://www.w3.org/2000/svg"><script>fetch('/api/vault')</script></svg>"#,
-    )
-    .unwrap();
+async fn api_responses_served_as_documents_are_inert() {
     let config = crate::config::Config::from_settings(crate::config::Settings {
         port: Some("0"),
         ..Default::default()
@@ -440,18 +420,15 @@ async fn files_and_api_responses_served_as_documents_are_inert() {
     let client = reqwest::Client::builder().no_proxy().build().unwrap();
 
     let open = client
-        .get(format!("{base}/api/agent/uploads/open"))
-        .query(&[("path", svg.to_str().unwrap())])
+        .get(format!("{base}/api/health"))
         .send()
         .await
         .unwrap();
-    assert_eq!(open.status(), StatusCode::OK);
-    assert_eq!(open.headers()["content-type"], "image/svg+xml");
     assert_eq!(open.headers()["content-security-policy"], INERT_CSP);
     assert!(INERT_CSP.starts_with("sandbox;") && INERT_CSP.contains("default-src 'none'"));
     assert!(!INERT_CSP.contains("script"));
     assert_eq!(open.headers()["x-content-type-options"], "nosniff");
-    // JSON, errors and the OAuth return page get it too.
+    // Errors and the OAuth return page get it too.
     for path in [
         "/api/health",
         "/api/no-such-route",

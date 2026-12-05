@@ -585,29 +585,6 @@ impl TerminalManager {
         Ok(())
     }
 
-    /// Queue `bytes` for the shell, waiting (asynchronously) for room in the
-    /// queue instead of failing when it is full.
-    pub async fn write_async(&self, id: &str, bytes: &[u8]) -> Result<(), TerminalError> {
-        let input = self.session(id)?.input.clone();
-        let closed = || TerminalError::InputClosed(id.to_string());
-        let chunks: Vec<&[u8]> = bytes.chunks(INPUT_CHUNK_BYTES).collect();
-        if chunks.len() <= INPUT_QUEUE_CHUNKS {
-            // Reserve all slots first so concurrent writers never interleave.
-            let permits = input
-                .reserve_many(chunks.len())
-                .await
-                .map_err(|_| closed())?;
-            for (permit, chunk) in permits.zip(chunks) {
-                permit.send(chunk.to_vec());
-            }
-        } else {
-            for chunk in chunks {
-                input.send(chunk.to_vec()).await.map_err(|_| closed())?;
-            }
-        }
-        Ok(())
-    }
-
     pub fn resize(&self, id: &str, cols: u16, rows: u16) -> Result<(), TerminalError> {
         if cols == 0 || rows == 0 {
             return Ok(());
@@ -872,35 +849,6 @@ mod tests {
             Err(TerminalError::InputBacklogFull(_))
         ));
         assert!(manager.close(&info.id));
-    }
-
-    #[test]
-    fn write_async_reaches_the_shell() {
-        let runtime = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .unwrap();
-        let manager = TerminalManager::new();
-        let info = spawn(&manager, &["/bin/sh"]);
-        let mut live = manager.attach(&info.id).unwrap();
-        runtime
-            .block_on(manager.write_async(&info.id, b"echo async-$((2+3))\n"))
-            .unwrap();
-        let mut streamed = Vec::new();
-        wait_for(
-            || {
-                while let Ok(chunk) = live.output.try_recv() {
-                    streamed.extend_from_slice(&chunk);
-                }
-                String::from_utf8_lossy(&streamed).contains("async-5")
-            },
-            "async write echo",
-        );
-        assert!(manager.close(&info.id));
-        assert!(matches!(
-            runtime.block_on(manager.write_async(&info.id, b"x")),
-            Err(TerminalError::NotFound(_))
-        ));
     }
 
     /// `close` used to SIGHUP, sleep through portable-pty's grace period,

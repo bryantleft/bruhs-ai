@@ -229,15 +229,7 @@ async fn measure(
         assert!(
             case.path.starts_with("/api/people")
                 || case.path.starts_with("/api/meetings")
-                || matches!(
-                    case.path.as_str(),
-                    "/api/agent/list-dir"
-                        | "/api/agent/files/children"
-                        | "/api/agent/validate-path"
-                        | "/api/agent/git-branches"
-                        | "/api/agent/git-status"
-                        | "/api/agent/git-diff"
-                )
+                || case.path == "/api/agent/git-branches"
         );
         let mut request = host
             .client
@@ -331,7 +323,7 @@ async fn run(
 #[tokio::test]
 async fn actual_read_routes_preserve_complete_store_and_filesystem_replies() {
     let rows = run(0, 1, &[0, 1, 3], &[0, 1, 3], false, true).await;
-    assert_eq!(rows.len(), 123);
+    assert_eq!(rows.len(), 43);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -349,7 +341,7 @@ async fn read_action_cost() {
         true,
     )
     .await;
-    assert_eq!(rows.len(), 123);
+    assert_eq!(rows.len(), 43);
     let output =
         std::env::var_os("BRUHS_PERF_READ_HTTP_OUTPUT").expect("explicit read HTTP output");
     std::fs::write(output, serde_json::to_vec_pretty(&json!({
@@ -358,5 +350,5 @@ async fn read_action_cost() {
         "scope": "Actual production router, pooled private loopback client, in-memory or private temporary SQLite stores, and confined temporary directories/repository. Timers cover client execute through complete body. Seed/setup, request construction, JSON/header/full-payload validation, canonicalization, hashing and cleanup excluded. Warm filesystem/database caches; no cold-cache, concurrency, physical UI, capture or provider claim.",
         "canonicalization": "Every complete payload equals independently constructed expected JSON, including array order, before canonicalizing only known fixture paths. Fixed synthetic model IDs/times need no normalization. Raw decoded response bytes and status are recorded separately."
     })).expect("read results JSON")).expect("write read results");
-    println!("READ_HTTP_COST 123 variants; complete ordered replies, headers and cleanup passed");
+    println!("READ_HTTP_COST 43 variants; complete ordered replies, headers and cleanup passed");
 }

@@ -270,8 +270,9 @@ impl SidebarViewport {
         (self.start.clone(), self.end.clone())
     }
 
+    /// A row's width: the list's, less its padding.
     pub(super) fn measured_width(&self) -> Option<Pixels> {
-        self.hint_width
+        self.first_row_bounds.map(|row| row.size.width)
     }
 
     pub(super) fn thread_bounds(&self, entity: EntityId) -> Option<Bounds<Pixels>> {

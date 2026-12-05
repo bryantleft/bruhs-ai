@@ -207,7 +207,7 @@ async fn run(warmups: usize, samples: usize, references: usize, reverse: bool) -
 
 #[tokio::test]
 async fn meeting_routes_preserve_complete_state_events_and_normalization_witnesses() {
-    assert_eq!(run(0, 2, 3, false).await.len(), 372);
+    assert_eq!(run(0, 2, 3, false).await.len(), 312);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -218,14 +218,14 @@ async fn meeting_write_cost() {
         std::env::var("BRUHS_PERF_MEETING_HTTP_ORDER").is_ok_and(|value| value == "reverse");
     let (warmups, samples) = if smoke { (1, 2) } else { (5, 30) };
     let rows = run(warmups, samples, 1001, reverse).await;
-    assert_eq!(rows.len(), 372);
+    assert_eq!(rows.len(), 312);
     let output =
         std::env::var_os("BRUHS_PERF_MEETING_HTTP_OUTPUT").expect("explicit meeting result path");
     std::fs::write(output,serde_json::to_vec_pretty(&json!({
         "schema":1,"smoke":smoke,"reverse":reverse,"cases":rows,
         "runtime":{"flavor":"multi_thread","workers":2,"requests":"serial"},
-        "scope":"Actual production router and pooled private loopback client, private memory/disk SQLite stores, one direct meeting-event subscriber. Client execute through full body only. Setup, seeding, request construction, full response/header/event/contact/meeting/segment/removal/focus validation, normalization/hashing, reopen and cleanup excluded. Validation reads warm the store. Fresh creates/deletes and new-speaker links change cardinality deterministically. No provider/capture, live SSE delivery, UI, concurrency or cold-storage claim.",
+        "scope":"Actual production router and pooled private loopback client, private memory/disk SQLite stores, one direct meeting-event subscriber. Client execute through full body only. Setup, seeding, request construction, full response/header/event/contact/meeting/segment/removal/focus validation, normalization/hashing, reopen and cleanup excluded. Validation reads warm the store. Fresh creates and new-speaker links change cardinality deterministically. No provider/capture, live SSE delivery, UI, concurrency or cold-storage claim.",
         "canonicalization":"Every complete decoded response and known stored model is checked before normalization. Only fresh validated unique UUID-v4 meeting IDs and the in-memory skip-observations real-clock updated_at are canonicalized, with per-request witnesses. Fixed started times make create timestamps exact. Other mutation versions use future seed 4000000000000. Full canonical response/event/final-state fingerprints cover warmup plus measured sequences; compare smoke and primary separately. Raw decoded lengths remain separate."
     })).expect("meeting measurement JSON")).expect("write meeting measurements");
-    println!("MEETING_HTTP_COST 372 variants; complete replies/events/state, normalization witnesses, reopen and cleanup passed");
+    println!("MEETING_HTTP_COST 312 variants; complete replies/events/state, normalization witnesses, reopen and cleanup passed");
 }

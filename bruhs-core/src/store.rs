@@ -388,23 +388,13 @@ impl AppState {
             .await
     }
 
-    pub async fn upload_question_file(
-        &self,
-        upload: bruhs_models::api::QuestionUpload,
-        bytes: impl AsRef<[u8]> + Send + 'static,
-    ) -> Result<bruhs_models::logic::attachments::UploadedFile, PermissionResolveError> {
-        self.orchestrator
-            .upload_question_file(upload, bytes, None, false)
-            .await
-    }
-
     pub async fn upload_desktop_question_file(
         &self,
         upload: bruhs_models::api::QuestionUpload,
         bytes: impl AsRef<[u8]> + Send + 'static,
     ) -> Result<bruhs_models::logic::attachments::UploadedFile, PermissionResolveError> {
         self.orchestrator
-            .upload_question_file(upload, bytes, None, true)
+            .upload_question_file(upload, bytes, None)
             .await
     }
 
@@ -423,7 +413,7 @@ impl AppState {
     ) -> Result<(), PermissionResolveError> {
         if let Some(bytes) = bytes {
             self.orchestrator
-                .upload_question_file(upload, bytes, Some(device), true)
+                .upload_question_file(upload, bytes, Some(device))
                 .await
                 .map(|_| ())
         } else {

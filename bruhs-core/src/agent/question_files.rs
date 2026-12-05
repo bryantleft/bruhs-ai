@@ -122,7 +122,6 @@ impl AgentOrchestrator {
         upload: QuestionUpload,
         bytes: impl AsRef<[u8]> + Send + 'static,
         device: Option<Uuid>,
-        desktop_owned: bool,
     ) -> Result<UploadedFile, ReplyError> {
         let size = u64::try_from(bytes.as_ref().len()).unwrap_or(u64::MAX);
         let owner = {
@@ -144,13 +143,8 @@ impl AgentOrchestrator {
         let name = upload.name.clone();
         let id = upload.upload_id;
         let question = upload.question;
-        let thread = upload.thread_id.clone();
         let file = tokio::task::spawn_blocking(move || {
-            let file = if desktop_owned {
-                crate::uploads::write_desktop_question_upload(&name, bytes.as_ref())
-            } else {
-                crate::uploads::write_web_question_upload(&thread, &name, bytes.as_ref())
-            }?;
+            let file = crate::uploads::write_desktop_question_upload(&name, bytes.as_ref())?;
             Ok::<_, &'static str>(QuestionFile {
                 id,
                 question,

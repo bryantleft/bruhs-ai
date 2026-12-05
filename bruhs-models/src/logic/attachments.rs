@@ -56,39 +56,6 @@ pub struct UploadedFile {
     pub path: String,
 }
 
-pub const WEB_QUESTION_UPLOAD_PREFIX: &str = "web-answer-";
-pub const RETIRE_QUESTION_FILES_PATH: &str = "/api/agent/question-files/retire";
-
-#[derive(Debug, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct RetireQuestionFiles {
-    pub thread_id: crate::ids::ThreadId,
-    pub files: Vec<String>,
-}
-
-pub fn web_question_upload_prefix(thread: &str) -> String {
-    use sha2::{Digest, Sha256};
-    let owner = Sha256::digest(thread.as_bytes());
-    format!("{WEB_QUESTION_UPLOAD_PREFIX}{owner:x}-")
-}
-
-/// Use the portable file name so native paths never cross back to the host.
-pub fn web_question_upload_key<'a>(path: &'a str, prefix: &str) -> Option<&'a str> {
-    let name = path.rsplit(['/', '\\']).next()?;
-    name.starts_with(prefix).then_some(name)
-}
-
-/// Text, HTML, or a path-only preview. Media is the raw response body.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct OpenedText {
-    pub name: String,
-    pub path: String,
-    pub kind: FileKind,
-    pub mime: String,
-    pub truncated: bool,
-    pub text: String,
-}
-
 /// A file link the viewer can open. `source` asks an HTML file to show markup.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ViewerLink {

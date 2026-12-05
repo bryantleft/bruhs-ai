@@ -189,38 +189,14 @@ fn valid_port_form(authority: &axum::http::uri::Authority) -> bool {
         && (authority.as_str() == authority.host() || authority.port_u16().is_some())
 }
 
-fn requires_owner_origin(path: &str, method: &Method) -> bool {
+fn requires_owner_origin(path: &str) -> bool {
     matches!(
         path,
         "/api/agent"
-            | "/api/agent/steer"
             | "/api/agent/approve"
-            | "/api/agent/answer-question"
-            | "/api/agent/question-files"
-            | bruhs_models::logic::attachments::RETIRE_QUESTION_FILES_PATH
             | "/api/agent/second-opinion"
-            | "/api/agent/secret"
-            | "/api/agent/thread-reply"
-            | "/api/agent/login"
-            | "/api/agent/git-checkout"
-            | "/api/agent/project-folder"
-            | bruhs_models::PROJECT_ICON_PATH
-            | "/api/agent/worktree"
-            | "/api/agent/worktree-snapshot"
-            | "/api/agent/worktree-restore"
-            | "/api/agent/prompt-pull-checkout"
-            | "/api/agent/prompt-clone"
-            | "/api/open-in-editor"
-            | "/api/open-in-terminal"
             | crate::routes::agent_extensions::HISTORY_FOLLOW_PATH
-            | crate::routes::agent_extensions::USAGE_HISTORY_PATH
-            | crate::routes::agent_extensions::LINKED_USAGE_HISTORY_PATH
-            | "/api/terminal/ws"
-            | "/api/terminal/sessions"
-    ) || path.starts_with("/api/terminal/sessions/")
-        || path.starts_with("/api/agent/login/")
-        || path.starts_with("/api/agent/setup/")
-        || (path == bruhs_models::workspace_trust::PATH && *method != Method::POST)
+    )
 }
 
 pub async fn guard(
@@ -252,12 +228,7 @@ pub async fn guard(
             | "/api/local-tools/ui"
             | "/api/remote-hosts/ui"
             | "/api/agent-extensions/ui"
-    ) || request
-        .uri()
-        .path()
-        .strip_prefix("/api/agent/artifacts/")
-        .and_then(|rest| rest.strip_suffix("/preview"))
-        .is_some_and(|id| id.len() == 36 && !id.contains('/'));
+    );
     // This one read-only route verifies an immutable asset capability before
     // opening any file. Opaque media frames need CORS for subtitle tracks;
     // their grants do not authorize any other API or state operation.
@@ -292,9 +263,7 @@ pub async fn guard(
             "Request origin is not allowed to use this local API.".into(),
         ));
     }
-    if requires_owner_origin(request.uri().path(), request.method())
-        && !policy.owner_request(headers)
-    {
+    if requires_owner_origin(request.uri().path()) && !policy.owner_request(headers) {
         return Err(AppError::Forbidden(
             "This action requires the Bruhs app origin.".into(),
         ));

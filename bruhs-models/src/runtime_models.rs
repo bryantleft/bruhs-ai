@@ -279,8 +279,7 @@ impl From<&ModelInfo> for ModelChoice {
     }
 }
 
-/// `GET /api/agent/models/{provider}`: the account's models, or why they could
-/// not be listed. An error never hides the catalog's default entry.
+/// A runtime's account models, or why they could not be listed. An error never hides the catalog's default entry.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RuntimeModels {
     #[serde(default)]

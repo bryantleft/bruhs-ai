@@ -165,17 +165,6 @@ pub struct ImportCandidate {
     pub model: Option<String>,
 }
 
-/// `GET /api/import/sessions`.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-pub struct ImportListQuery {
-    pub source: Option<String>,
-    /// Case-insensitive filter on the title and directory.
-    #[serde(default)]
-    pub q: Option<String>,
-    #[serde(default)]
-    pub limit: Option<usize>,
-}
-
 /// `GET /api/import/thread`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ImportThreadQuery {

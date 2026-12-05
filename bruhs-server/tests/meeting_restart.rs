@@ -125,43 +125,16 @@ async fn acknowledged_merge_survives_process_kill_and_replay_without_resurrectin
     server.kill().await;
 
     let mut reopened = Server::start(&database, &client).await;
-    let versions = client
-        .get(format!("{}/api/people/versions", reopened.url))
+    let people = client
+        .get(format!("{}/api/people", reopened.url))
         .send()
         .await
         .unwrap();
-    assert_eq!(versions.status(), StatusCode::OK);
-    let versions: Value = versions.json().await.unwrap();
-    assert_eq!(versions["entries"].as_array().unwrap().len(), 2);
-    assert_eq!(versions["next_after"], Value::Null);
-    let batch = client
-        .post(format!("{}/api/people/profiles", reopened.url))
-        .json(&json!({"ids":["target","source","unknown"]}))
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(batch.status(), StatusCode::OK);
-    assert_eq!(batch.json::<Value>().await.unwrap(), json!([merged]));
-    let bad = client
-        .post(format!("{}/api/people/profiles", reopened.url))
-        .json(&json!({"ids":["target","target"]}))
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(bad.status(), StatusCode::BAD_REQUEST);
-    let indexed = client
-        .get(format!("{}/api/people/target", reopened.url))
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(indexed.status(), StatusCode::OK);
-    assert_eq!(indexed.json::<Value>().await.unwrap(), merged);
-    let missing = client
-        .get(format!("{}/api/people/source", reopened.url))
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(missing.status(), StatusCode::NOT_FOUND);
+    assert_eq!(people.status(), StatusCode::OK);
+    let people: Vec<Value> = people.json().await.unwrap();
+    assert_eq!(people.len(), 2);
+    assert!(people.contains(&merged));
+    assert!(people.iter().all(|person| person["id"] != "source"));
     let resolved = client
         .post(format!("{}/api/people/resolve-merges", reopened.url))
         .json(&json!({"ids":["source","unknown","target"]}))

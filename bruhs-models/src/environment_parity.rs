@@ -1,5 +1,5 @@
-//! Shared models for managed relay, offline webhook holding, Simlock device pools,
-//! durable device access policies, and WSL backend management.
+//! Shared models for managed relay, offline webhook holding, Simlock device
+//! pools and durable device access policies.
 use crate::Uuid;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -260,59 +260,6 @@ pub struct RelaySnapshot {
     pub held_webhooks: Vec<HeldWebhookSummary>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_flushed_at_ms: Option<i64>,
-}
-
-/// Running state of a discovered WSL distribution.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum WslDistroState {
-    Running,
-    Stopped,
-    Installing,
-    #[default]
-    Unknown,
-}
-
-/// Single WSL distribution entry reported by `wsl.exe --list --verbose`.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct WslDistro {
-    pub name: String,
-    pub state: WslDistroState,
-    pub version: u8,
-    pub is_default: bool,
-}
-
-/// Persisted WSL backend preferences (Windows hosts).
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct WslBackendConfig {
-    pub enabled: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub preferred_distro: Option<String>,
-    pub stop_windows_backend: bool,
-}
-
-/// Lifecycle action requested for a WSL distribution backend.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum WslAction {
-    Start,
-    Stop,
-    Restart,
-}
-
-/// Full WSL backend status returned by the server.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct WslBackendStatus {
-    pub platform_supported: bool,
-    pub available: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub running_distro: Option<String>,
-    pub distros: Vec<WslDistro>,
-    pub config: WslBackendConfig,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub diagnostic: Option<String>,
 }
 
 #[cfg(test)]

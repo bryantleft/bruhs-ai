@@ -607,42 +607,6 @@ impl PeopleStore for InMemoryMeetingStore {
         Box::pin(async move { Ok(self.people.read().await.get(id).cloned()) })
     }
 
-    fn person_versions<'a>(
-        &'a self,
-        after: Option<&'a str>,
-    ) -> BoxFuture<'a, MeetingStoreResult<bruhs_models::PersonVersionPage>> {
-        Box::pin(async move {
-            use std::ops::Bound::{Excluded, Unbounded};
-            let people = self.people.read().await;
-            let entries = people
-                .range((Excluded(after.unwrap_or_default().to_owned()), Unbounded))
-                .take(bruhs_models::PERSON_VERSION_PAGE_SIZE + 1)
-                .map(|(id, person)| bruhs_models::PersonVersion {
-                    id: id.clone(),
-                    updated_at: person.updated_at,
-                })
-                .collect();
-            drop(people);
-            Ok(bruhs_models::PersonVersionPage::from_sorted(entries))
-        })
-    }
-
-    fn get_people<'a>(
-        &'a self,
-        ids: &'a [String],
-    ) -> BoxFuture<'a, MeetingStoreResult<Vec<PersonProfile>>> {
-        Box::pin(async move {
-            super::person_changes::validate_resolution_ids(ids)?;
-            let people = self.people.read().await;
-            let found = ids
-                .iter()
-                .filter_map(|id| people.get(id).cloned())
-                .collect();
-            drop(people);
-            Ok(found)
-        })
-    }
-
     fn resolve_person_merges<'a>(
         &'a self,
         ids: &'a [String],

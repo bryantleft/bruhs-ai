@@ -6,7 +6,6 @@
 
 use serde::{Deserialize, Serialize};
 
-pub const PATH: &str = "/api/agent/workspace-trust";
 pub const SETTINGS_TITLE: &str = "Trusted folders";
 pub const SETTINGS_DESCRIPTION: &str =
     "Revoke saved trust for future runs. Linked worktrees can inherit trust from a trusted main checkout.";
@@ -73,19 +72,6 @@ impl WorkspaceTrustStatus {
     pub fn should_warn(&self) -> bool {
         !self.trusted && !self.risks.is_empty()
     }
-}
-
-/// Request body for workspace inspection or revocation.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct WorkspaceTrustQuery {
-    pub path: String,
-}
-
-/// Request body for `PUT /api/agent/workspace-trust`.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct WorkspaceTrustUpdate {
-    pub path: String,
-    pub trusted: bool,
 }
 
 /// Concise banner copy describing which untrusted repo configs are isolated.

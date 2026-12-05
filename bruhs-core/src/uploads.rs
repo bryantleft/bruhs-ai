@@ -11,9 +11,8 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use bruhs_models::logic::attachments::{
-    admit, kind_for_name, mime_for, upload_disk_name, upload_label, web_question_upload_prefix,
-    FileKind, UploadedFile, COULD_NOT_READ, FILE_TOO_LARGE, MAX_FILE_BYTES, TEXT_PREVIEW_BYTES,
-    UPLOAD_DID_NOT_FINISH,
+    admit, kind_for_name, mime_for, upload_disk_name, upload_label, FileKind, UploadedFile,
+    COULD_NOT_READ, FILE_TOO_LARGE, MAX_FILE_BYTES, TEXT_PREVIEW_BYTES, UPLOAD_DID_NOT_FINISH,
 };
 
 pub mod browser_captures;
@@ -92,20 +91,6 @@ pub(crate) fn write_desktop_question_upload(
 ) -> Result<UploadedFile, &'static str> {
     let root = attachment_root().ok_or(UPLOAD_DID_NOT_FINISH)?;
     write_in_with_prefix(root, name, bytes, DESKTOP_QUESTION_PREFIX)
-}
-
-pub(crate) fn write_web_question_upload(
-    thread: &bruhs_models::ids::ThreadId,
-    name: &str,
-    bytes: &[u8],
-) -> Result<UploadedFile, &'static str> {
-    let root = attachment_root().ok_or(UPLOAD_DID_NOT_FINISH)?;
-    write_in_with_prefix(
-        root,
-        name,
-        bytes,
-        &web_question_upload_prefix(thread.as_str()),
-    )
 }
 
 pub fn linked_thread_upload_prefix(grant_id: &str, host_thread_id: &str) -> String {
@@ -199,37 +184,6 @@ pub fn resolve_linked_thread_uploads(
         });
     }
     Ok(resolved)
-}
-
-/// Retire browser answer files issued for this exact thread. Validate the
-/// whole batch before unlinking anything so a malformed request is a no-op.
-pub fn retire_web_question_uploads(
-    request: &bruhs_models::logic::attachments::RetireQuestionFiles,
-) -> std::io::Result<()> {
-    use bruhs_models::logic::attachments::MAX_FILES_PER_MESSAGE;
-    let prefix = web_question_upload_prefix(request.thread_id.as_str());
-    if request.files.len() > MAX_FILES_PER_MESSAGE
-        || request.files.iter().any(|name| {
-            !name.starts_with(&prefix)
-                || name.contains(['/', '\\'])
-                || name.len() > 255
-                || !name
-                    .bytes()
-                    .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b'-'))
-        })
-    {
-        return Err(std::io::Error::new(
-            std::io::ErrorKind::InvalidInput,
-            "Invalid answer file for this thread.",
-        ));
-    }
-    let Some(root) = existing_attachment_root()? else {
-        return Ok(());
-    };
-    for name in &request.files {
-        remove_regular_upload(&root.join(name))?;
-    }
-    Ok(())
 }
 
 pub fn is_desktop_question_upload(path: &str) -> bool {

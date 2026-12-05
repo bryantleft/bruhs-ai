@@ -202,7 +202,7 @@ pub struct DirtyFile {
 }
 
 /// Branch, upstream distance and changed files of a work tree. Same JSON as
-/// bruhs-core's `git::GitStatus` (`/api/agent/git-status`).
+/// bruhs-core's `git::GitStatus`.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GitStatus {
     /// `None` when HEAD is detached.

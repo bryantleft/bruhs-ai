@@ -68,7 +68,6 @@ pub mod workspace_bridge;
 pub mod workspace_trust;
 pub mod worktree_meter;
 pub mod worktrees;
-pub mod wsl;
 
 pub use agent::{
     claude_uses_api_key, AgentOrchestrator, AgentTurn, McpServerInfo, OrchestratorEvent,

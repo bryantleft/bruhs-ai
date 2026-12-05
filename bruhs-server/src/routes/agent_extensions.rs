@@ -3,46 +3,11 @@ pub mod prices;
 use crate::error::AppError;
 use axum::{response::Html, Json};
 use bruhs_models::agent_extensions::{
-    AcpInstance, ExtensionConfig, ImportedUsageSnapshot, UsageDashboardReport,
-    UsageDashboardRequest, UsageHistoryPreview, UsageHistoryRequest, UsageHistorySource,
-    UsageModelPricing, UsageModelPricingChange, UsageSnapshot,
+    AcpInstance, ExtensionConfig, ImportedUsageSnapshot, UsageHistoryPreview, UsageHistoryRequest,
+    UsageHistorySource, UsageModelPricing, UsageModelPricingChange, UsageSnapshot,
 };
 
 pub(crate) const HISTORY_FOLLOW_PATH: &str = "/api/agent-extensions/history/follow";
-pub(crate) const USAGE_HISTORY_PATH: &str = "/api/agent-extensions/usage/history";
-pub(crate) const LINKED_USAGE_HISTORY_PATH: &str = "/api/agent-extensions/usage/history/linked";
-
-fn validate_history(request: &UsageDashboardRequest) -> Result<(), AppError> {
-    if bruhs_core::agent_extensions::UsageHistoryRange::from_period(request.period).is_none() {
-        return Err(AppError::BadRequest(
-            "Choose a current rolling 24-hour period or a range from 1 to 90 days.".into(),
-        ));
-    }
-    Ok(())
-}
-
-pub async fn usage_history(
-    Json(request): Json<UsageDashboardRequest>,
-) -> Result<Json<UsageDashboardReport>, AppError> {
-    validate_history(&request)?;
-    bruhs_core::agent_extensions::dashboard::local(&request)
-        .await
-        .map(Json)
-        .map_err(AppError::internal)
-}
-
-pub async fn linked_usage_history(
-    manager: Option<axum::Extension<bruhs_core::remote_hosts::RemoteHostManager>>,
-    Json(request): Json<UsageDashboardRequest>,
-) -> Result<Json<UsageDashboardReport>, AppError> {
-    validate_history(&request)?;
-    Ok(Json(
-        bruhs_core::agent_extensions::dashboard::linked(&request, async move {
-            Some(manager?.0.snapshot().await)
-        })
-        .await,
-    ))
-}
 
 #[derive(serde::Deserialize)]
 pub struct HistoryFollow {
@@ -102,14 +67,6 @@ async fn history_follow_result(
     .await
     .map_err(AppError::internal)?
     .map_err(|error| AppError::BadRequest(error.to_string()))
-}
-
-pub async fn edit_usage_model_pricing(
-    Json(request): Json<UsageModelPricingChange>,
-) -> Result<Json<UsageModelPricing>, AppError> {
-    let edit = request.edit.clone();
-    persist_usage_model_prices(vec![request]).await?;
-    Ok(Json(edit))
 }
 
 pub async fn edit_usage_model_prices(
@@ -183,21 +140,6 @@ pub async fn config() -> Result<Json<ExtensionConfig>, AppError> {
         .map(Json)
         .map_err(AppError::internal)
 }
-pub async fn save(Json(config): Json<ExtensionConfig>) -> Result<Json<ExtensionConfig>, AppError> {
-    config.validate().map_err(AppError::BadRequest)?;
-    let copy = config.clone();
-    tokio::task::spawn_blocking(move || {
-        bruhs_core::agent_extensions::save_config_at(
-            &bruhs_core::agent_extensions::directory()?,
-            &copy,
-        )
-    })
-    .await
-    .map_err(AppError::internal)?
-    .map_err(AppError::internal)?;
-    Ok(Json(config))
-}
-
 #[derive(serde::Deserialize)]
 pub struct AgentEdit {
     expected: Option<AcpInstance>,
@@ -242,14 +184,6 @@ pub async fn usage() -> Result<Json<UsageSnapshot>, AppError> {
     .map_err(AppError::internal)
 }
 
-pub async fn usage_revision() -> Result<Json<String>, AppError> {
-    use bruhs_core::agent_extensions::{directory, usage_revision_at};
-    tokio::task::spawn_blocking(|| usage_revision_at(&directory()?))
-        .await
-        .map_err(AppError::internal)?
-        .map(Json)
-        .map_err(AppError::internal)
-}
 pub async fn refresh() -> Result<Json<UsageSnapshot>, AppError> {
     bruhs_core::agent_extensions::refresh_codex()
         .await

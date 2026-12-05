@@ -406,29 +406,6 @@ impl PeopleStore for SqliteMeetingStore {
         })
     }
 
-    fn person_versions<'a>(
-        &'a self,
-        after: Option<&'a str>,
-    ) -> BoxFuture<'a, MeetingStoreResult<bruhs_models::PersonVersionPage>> {
-        Box::pin(async move {
-            let after = after.unwrap_or_default().to_owned();
-            self.call(move |connection| super::contact_sync::versions(connection, &after))
-                .await
-        })
-    }
-
-    fn get_people<'a>(
-        &'a self,
-        ids: &'a [String],
-    ) -> BoxFuture<'a, MeetingStoreResult<Vec<PersonProfile>>> {
-        Box::pin(async move {
-            crate::meetings::person_changes::validate_resolution_ids(ids)?;
-            let ids = encode(&ids)?;
-            self.call(move |connection| super::contact_sync::profiles(connection, &ids))
-                .await
-        })
-    }
-
     fn resolve_person_merges<'a>(
         &'a self,
         ids: &'a [String],

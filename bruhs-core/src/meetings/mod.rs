@@ -3,8 +3,6 @@
 //! ([`MeetingRecords`], [`PeopleStore`], [`SummaryGenerationStore`],
 //! [`SpeakerLinkJobs`]); [`MeetingStore`] is all four together.
 
-#[cfg(test)]
-mod contact_sync_tests;
 pub mod error;
 mod generation;
 pub use generation::{GenerationOutcome, GenerationReservation};
@@ -260,18 +258,6 @@ pub trait PeopleStore: Send + Sync {
         &'a self,
         id: &'a str,
     ) -> BoxFuture<'a, MeetingStoreResult<Option<PersonProfile>>>;
-
-    /// Identity/version-only keyset page. Pages never imply deletion.
-    fn person_versions<'a>(
-        &'a self,
-        after: Option<&'a str>,
-    ) -> BoxFuture<'a, MeetingStoreResult<bruhs_models::PersonVersionPage>>;
-
-    /// At most 64 unique identities in one read snapshot; missing identities are omitted.
-    fn get_people<'a>(
-        &'a self,
-        ids: &'a [String],
-    ) -> BoxFuture<'a, MeetingStoreResult<Vec<PersonProfile>>>;
 
     /// Read-only resolution for at most 64 unique cached identities missing from
     /// the server directory. Unknown identities are not evidence of deletion.

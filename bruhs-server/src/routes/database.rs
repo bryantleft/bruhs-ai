@@ -74,14 +74,6 @@ pub async fn grant(
 ) -> Result<impl IntoResponse, AppError> {
     Ok(private(host(value)?.grant(request).await?))
 }
-pub async fn remove(
-    value: Option<Extension<DatabaseHost>>,
-    Path(id): Path<Uuid>,
-    Query(schema): Query<Schema>,
-) -> Result<StatusCode, AppError> {
-    host(value)?.remove(id, schema.revision).await?;
-    Ok(StatusCode::NO_CONTENT)
-}
 pub async fn tables(
     value: Option<Extension<DatabaseHost>>,
     Path(id): Path<Uuid>,

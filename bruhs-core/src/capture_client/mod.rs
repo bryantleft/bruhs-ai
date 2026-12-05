@@ -211,7 +211,7 @@ fn probe_client() -> Result<&'static reqwest::Client, CaptureClientError> {
 }
 
 // ---------------------------------------------------------------------------
-// Shared transport helpers — every public proxy below collapses through
+// Shared transport helpers — every public call below collapses through
 // these, so adding a new daemon endpoint is 2 lines, not 25.
 // ---------------------------------------------------------------------------
 
@@ -489,7 +489,7 @@ pub async fn transcribe_dictation_with_hints(
     let status = response.status();
     let mut bytes = Vec::new();
     while let Some(chunk) = response.chunk().await.map_err(classify_transport)? {
-        if bytes.len().saturating_add(chunk.len()) > PROXY_REPLY_LIMIT {
+        if bytes.len().saturating_add(chunk.len()) > REPLY_LIMIT {
             return Err(CaptureClientError::ReplyTooLarge);
         }
         bytes.extend_from_slice(&chunk);
@@ -503,76 +503,8 @@ pub async fn transcribe_dictation_with_hints(
     serde_json::from_slice(&bytes).map_err(CaptureClientError::Parse)
 }
 
-/// A daemon route bruhs-server forwards for the browser, which never holds
-/// the daemon token.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ProxiedRoute {
-    /// `POST /capture/start`
-    Start,
-    /// `POST /capture/stop`
-    Stop,
-    /// `GET` / `POST /activity-monitor`
-    ActivityMonitor,
-}
-
-impl ProxiedRoute {
-    fn segments(self) -> &'static [&'static str] {
-        match self {
-            Self::Start => &["capture", "start"],
-            Self::Stop => &["capture", "stop"],
-            Self::ActivityMonitor => &["activity-monitor"],
-        }
-    }
-}
-
-/// The daemon's reply to a proxied request, passed back unchanged.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct DaemonReply {
-    pub status: u16,
-    pub content_type: Option<String>,
-    pub body: Vec<u8>,
-}
-
-/// Largest daemon reply the proxy relays.
-pub const PROXY_REPLY_LIMIT: usize = 64 * 1024;
-
-/// Forward one browser request to the daemon with the bearer token attached.
-/// `body` is `(content type, owned HTTP body)` for requests that carry one.
-pub async fn proxy(
-    daemon: &DaemonEndpoint,
-    method: reqwest::Method,
-    route: ProxiedRoute,
-    body: Option<(String, reqwest::Body)>,
-) -> Result<DaemonReply, CaptureClientError> {
-    let mut request = client()?.request(method, daemon.url(route.segments())?);
-    if let Some((content_type, bytes)) = body {
-        request = request.header("Content-Type", content_type).body(bytes);
-    }
-    let mut response = daemon
-        .authorize(request)
-        .await
-        .send()
-        .await
-        .map_err(classify_transport)?;
-    let status = response.status().as_u16();
-    let content_type = response
-        .headers()
-        .get(reqwest::header::CONTENT_TYPE)
-        .and_then(|value| value.to_str().ok())
-        .map(str::to_owned);
-    let mut bytes = Vec::new();
-    while let Some(chunk) = response.chunk().await.map_err(classify_transport)? {
-        if bytes.len().saturating_add(chunk.len()) > PROXY_REPLY_LIMIT {
-            return Err(CaptureClientError::ReplyTooLarge);
-        }
-        bytes.extend_from_slice(&chunk);
-    }
-    Ok(DaemonReply {
-        status,
-        content_type,
-        body: bytes,
-    })
-}
+/// Largest daemon reply the client reads.
+const REPLY_LIMIT: usize = 64 * 1024;
 
 #[cfg(test)]
 mod tests {
@@ -643,70 +575,6 @@ mod tests {
         std::fs::remove_file(&path).unwrap();
         assert_eq!(daemon.token().await, None);
         assert_eq!(DaemonEndpoint::new("http://x", None).token().await, None);
-    }
-
-    #[tokio::test]
-    async fn proxy_attaches_the_token_and_relays_the_reply_unchanged() {
-        use bruhs_mock_http::matchers::{body_string, header, method, path};
-        use bruhs_mock_http::{Mock, MockServer, ResponseTemplate};
-        let server = MockServer::start().await;
-        let token = "c".repeat(64);
-        Mock::given(method("POST"))
-            .and(path("/capture/start"))
-            .and(header("authorization", format!("Bearer {token}").as_str()))
-            .and(header("content-type", "application/json"))
-            .and(body_string(r#"{"meeting_id":"m"}"#))
-            .respond_with(
-                ResponseTemplate::new(409)
-                    .insert_header("content-type", "text/plain")
-                    .set_body_string("already recording"),
-            )
-            .expect(1)
-            .mount(&server)
-            .await;
-        let dir = bruhs_os::temp::tempdir().unwrap();
-        let daemon = DaemonEndpoint::new(server.uri(), Some(token_file(&dir, &token)));
-        let reply = proxy(
-            &daemon,
-            reqwest::Method::POST,
-            ProxiedRoute::Start,
-            Some((
-                "application/json".into(),
-                br#"{"meeting_id":"m"}"#.to_vec().into(),
-            )),
-        )
-        .await
-        .unwrap();
-        assert_eq!(
-            reply,
-            DaemonReply {
-                status: 409,
-                content_type: Some("text/plain".into()),
-                body: b"already recording".to_vec(),
-            }
-        );
-    }
-
-    #[tokio::test]
-    async fn oversized_proxy_reply_is_refused() {
-        use bruhs_mock_http::{Mock, MockServer, ResponseTemplate};
-        let server = MockServer::start().await;
-        Mock::given(bruhs_mock_http::matchers::any())
-            .respond_with(
-                ResponseTemplate::new(200).set_body_bytes(vec![b'x'; PROXY_REPLY_LIMIT + 1]),
-            )
-            .mount(&server)
-            .await;
-        let daemon = DaemonEndpoint::new(server.uri(), None);
-        let error = proxy(
-            &daemon,
-            reqwest::Method::GET,
-            ProxiedRoute::ActivityMonitor,
-            None,
-        )
-        .await
-        .unwrap_err();
-        assert!(matches!(error, CaptureClientError::ReplyTooLarge));
     }
 
     #[tokio::test]
