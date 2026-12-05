@@ -69,6 +69,7 @@ pub mod telemetry;
 pub mod tex_math;
 pub mod thread_link;
 pub mod time;
+pub mod toml;
 mod unknown_variant;
 pub mod updates;
 pub mod uuid;

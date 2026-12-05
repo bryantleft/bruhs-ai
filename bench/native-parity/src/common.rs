@@ -12,12 +12,6 @@ impl Rng {
         z ^ (z >> 31)
     }
 
-    /// Uniform in `lo..=hi`.
-    pub fn range(&mut self, lo: i64, hi: i64) -> i64 {
-        let span = (hi as i128 - lo as i128 + 1) as u128;
-        (lo as i128 + (self.next() as u128 % span) as i128) as i64
-    }
-
     /// Uniform in `0..n`; `n` must be nonzero.
     pub fn below(&mut self, n: usize) -> usize {
         (self.next() % n as u64) as usize
@@ -30,11 +24,6 @@ impl Rng {
 
     pub fn pick<'a, T>(&mut self, items: &'a [T]) -> &'a T {
         &items[self.below(items.len())]
-    }
-
-    /// Uniform `f64` in `[0, 1)`.
-    pub fn unit(&mut self) -> f64 {
-        (self.next() >> 11) as f64 / (1u64 << 53) as f64
     }
 
     pub fn bytes(&mut self, len: usize) -> Vec<u8> {

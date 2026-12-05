@@ -15,6 +15,7 @@ mod common;
 mod random;
 mod reader_stream;
 mod temp;
+mod toml;
 mod uuid;
 
 use common::Tally;
@@ -28,12 +29,14 @@ const SUITES: &[Suite] = &[
     ("base64", base64::run),
     ("memchr byte_search", byte_search::run),
     ("tokio-util reader_stream", reader_stream::run),
+    ("toml", toml::run),
 ];
 
 /// Timing tables, printed after the parity table (or alone with `bench`).
 const BENCHES: &[(&str, fn())] = &[
     ("base64", base64::bench),
     ("memchr byte_search", byte_search::bench),
+    ("toml", toml::bench),
 ];
 
 fn main() -> ExitCode {

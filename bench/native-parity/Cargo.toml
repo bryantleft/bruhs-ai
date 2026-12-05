@@ -28,6 +28,7 @@ memchr = "=2.8.3"
 rand = "=0.9.4"
 tempfile = "=3.27.0"
 tokio-util = { version = "=0.7.20", features = ["io"] }
+toml = "=0.8.23"
 uuid = { version = "=1.29.3", features = ["v4", "v5", "serde"] }
 
 [profile.release]

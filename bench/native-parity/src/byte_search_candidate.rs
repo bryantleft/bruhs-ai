@@ -110,12 +110,6 @@ impl<'n> Finder<'n> {
         }
     }
 
-    /// The needle this finder searches for.
-    #[must_use]
-    pub fn needle(&self) -> &[u8] {
-        self.needle
-    }
-
     /// The offset of the first occurrence of the needle in `haystack`. An
     /// empty needle is found at 0.
     #[must_use]

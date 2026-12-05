@@ -74,7 +74,7 @@ fn first_party(home: &Path, system: &Path) -> io::Result<bool> {
         system.join("requirements.toml"),
     ] {
         if let Some(text) = read_file(&path)? {
-            let config: toml::Table = text.parse().map_err(|_| failed())?;
+            let config = bruhs_models::toml::parse(&text).map_err(|_| failed())?;
             if ["auth", "grok_com_config", "endpoints"]
                 .iter()
                 .any(|key| config.contains_key(*key))

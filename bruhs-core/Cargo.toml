@@ -42,7 +42,6 @@ bruhs-time = { workspace = true }
 url = "2"
 tracing = { workspace = true }
 thiserror = { workspace = true }
-toml = "0.8"
 # `serde`: keychain items travel inside sealed sets and backups.
 zeroize = { workspace = true, features = ["serde"] }
 mail-parser = { version = "=0.11.9", features = ["full_encoding"] }
