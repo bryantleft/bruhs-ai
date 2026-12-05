@@ -419,6 +419,92 @@ mod tests {
         assert!(visual.debug_bounds("desktop-auth-banner").is_none());
     }
 
+    /// The reported Windows bug looked like a dead button: Check again ran,
+    /// found Codex missing again, and the banner stayed the same. Now the
+    /// check stays visibly busy, then says it ran; the install step has no
+    /// PATH advice, and Install watches for the CLI to appear.
+    #[gpui::test]
+    fn check_again_reports_back_and_install_watches_for_the_cli(cx: &mut TestAppContext) {
+        cx.executor().allow_parking();
+        let dir = tempfile::tempdir().expect("fixture dir");
+        let program = dir.path().join("codex").to_string_lossy().into_owned();
+        let (chat, visual) = super::super::behavior_tests::chat_window(cx);
+        visual.update(|_, cx| cx.set_global(CodexProbe(Some(program))));
+        visual.simulate_resize(gpui::size(gpui::px(640.0), gpui::px(480.0)));
+        chat.update(visual, |chat, cx| chat.set_model("gpt-5.5", cx));
+        wait_for(visual, &chat, |chat| chat.codex_auth.is_some());
+        visual.update(|window, _| window.refresh());
+        visual.run_until_parked();
+        chat.read_with(visual, |chat, _| {
+            assert_eq!(chat.cli_setup_note_text(), None);
+        });
+        assert!(visual.debug_bounds("desktop-cli-setup-note").is_none());
+
+        let check = visual.debug_bounds("desktop-cli-check").unwrap();
+        visual.simulate_click(check.center(), gpui::Modifiers::default());
+        wait_for(visual, &chat, |chat| !chat.codex_auth_checking);
+        // Still within the minimum busy time: no verdict yet.
+        chat.read_with(visual, |chat, _| {
+            assert_eq!(chat.cli_setup_note_text(), None);
+        });
+        visual.executor().advance_clock(Duration::from_millis(
+            bruhs_models::logic::cli_login::CHECK_MIN_VISIBLE_MS + 50,
+        ));
+        visual.run_until_parked();
+        chat.read_with(visual, |chat, _| {
+            assert_eq!(
+                chat.cli_setup_note_text(),
+                Some("Checked again: still not installed.")
+            );
+        });
+        visual.update(|window, _| window.refresh());
+        visual.run_until_parked();
+        assert!(visual.debug_bounds("desktop-cli-setup-note").is_some());
+
+        let install = visual.debug_bounds("desktop-cli-open-terminal").unwrap();
+        visual.simulate_click(install.center(), gpui::Modifiers::default());
+        chat.read_with(visual, |chat, _| {
+            // The earlier verdict still holds until the next check.
+            assert_eq!(
+                chat.cli_setup_note_text(),
+                Some("Checked again: still not installed.")
+            );
+        });
+
+        // The CLI arrives; the watch's next check finds it without a click.
+        fixture(dir.path());
+        visual.executor().advance_clock(Duration::from_millis(
+            bruhs_models::logic::cli_login::INSTALL_WATCH_INTERVAL_MS + 50,
+        ));
+        wait_for(
+            visual,
+            &chat,
+            |chat| matches!(&chat.codex_auth, Some(DesktopAuthStatus::SignedOut(status)) if status.step() == CliSetupStep::SignIn),
+        );
+    }
+
+    #[gpui::test]
+    fn install_shows_that_the_banner_is_watching(cx: &mut TestAppContext) {
+        cx.executor().allow_parking();
+        let dir = tempfile::tempdir().expect("fixture dir");
+        let program = dir.path().join("codex").to_string_lossy().into_owned();
+        let (chat, visual) = super::super::behavior_tests::chat_window(cx);
+        visual.update(|_, cx| cx.set_global(CodexProbe(Some(program))));
+        visual.simulate_resize(gpui::size(gpui::px(640.0), gpui::px(480.0)));
+        chat.update(visual, |chat, cx| chat.set_model("gpt-5.5", cx));
+        wait_for(visual, &chat, |chat| chat.codex_auth.is_some());
+        visual.update(|window, _| window.refresh());
+        visual.run_until_parked();
+        let install = visual.debug_bounds("desktop-cli-open-terminal").unwrap();
+        visual.simulate_click(install.center(), gpui::Modifiers::default());
+        chat.read_with(visual, |chat, _| {
+            assert_eq!(
+                chat.cli_setup_note_text(),
+                Some("Watching for the install to finish…")
+            );
+        });
+    }
+
     /// Like the web's launch check, chats made with a Codex model, as at a
     /// restore, learn the sign-in, and they share one `codex login status`.
     #[gpui::test]

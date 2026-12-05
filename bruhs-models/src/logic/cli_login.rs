@@ -92,6 +92,23 @@ impl CliSetup {
     }
 }
 
+/// A manual Check again stays visibly busy at least this long, so a check
+/// that answers at once is still seen to run.
+pub const CHECK_MIN_VISIBLE_MS: u64 = 600;
+/// After Install opens Terminal, the banner checks again this often…
+pub const INSTALL_WATCH_INTERVAL_MS: u64 = 3_000;
+/// …for up to this many checks (five minutes).
+pub const INSTALL_WATCH_CHECKS: u32 = 100;
+
+/// Feedback the setup banner gives about its own checks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SetupNote {
+    /// Install opened Terminal; the banner checks again until the CLI appears.
+    Watching,
+    /// The user's Check again finished and the step did not change.
+    Unchanged,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CliSetupStep {
     Install,
@@ -145,9 +162,11 @@ impl CliSetupStep {
         }
     }
 
-    pub fn detail(self, setup: CliSetup, terminal_location: &str) -> String {
-        match self {
-            Self::Install => format!("Press Enter in Terminal {terminal_location} to install. If it’s already installed, check PATH."),
+    /// The line under the title. The install step has none: its command,
+    /// Install and Check again say what to do.
+    pub fn detail(self, setup: CliSetup, terminal_location: &str) -> Option<String> {
+        Some(match self {
+            Self::Install => return None,
             Self::SignIn => "Connect your account to start chatting.".into(),
             Self::SigningIn => "Complete sign-in in the browser opened by the CLI.".into(),
             Self::SignInIncomplete => format!("Run this in a terminal {terminal_location}, then check again."),
@@ -156,6 +175,23 @@ impl CliSetupStep {
             Self::TerminalSetup => format!("Sign in from Terminal {terminal_location}, then check again."),
             Self::ConfigureAcp => "Add or enable the agent in provider settings, complete its own sign-in, then check again.".into(),
             Self::CheckFailed => "Check again to refresh the setup status.".into(),
+        })
+    }
+
+    /// What the banner says about its own checks, under the title.
+    pub fn note(self, note: SetupNote) -> &'static str {
+        match (note, self) {
+            (SetupNote::Watching, _) => "Watching for the install to finish…",
+            (SetupNote::Unchanged, Self::Install | Self::InstallGuide) => {
+                "Checked again: still not installed."
+            }
+            (SetupNote::Unchanged, Self::SignIn | Self::SigningIn | Self::SignInIncomplete) => {
+                "Checked again: still signed out."
+            }
+            (SetupNote::Unchanged, Self::TerminalSetup | Self::ConfigureAcp) => {
+                "Checked again: setup isn’t finished yet."
+            }
+            (SetupNote::Unchanged, Self::CheckFailed) => "Checked again: still couldn’t check.",
         }
     }
 
@@ -311,6 +347,30 @@ mod tests {
                 provider != AgentProvider::Acp
             );
         }
+    }
+
+    #[test]
+    fn install_step_has_no_path_advice_and_checks_report_back() {
+        let codex = CliSetup::for_provider(AgentProvider::Codex).unwrap();
+        assert_eq!(
+            CliSetupStep::Install.detail(codex, "on this computer"),
+            None
+        );
+        assert!(CliSetupStep::SignIn
+            .detail(codex, "on this computer")
+            .is_some());
+        assert_eq!(
+            CliSetupStep::Install.note(SetupNote::Unchanged),
+            "Checked again: still not installed."
+        );
+        assert_eq!(
+            CliSetupStep::SignIn.note(SetupNote::Unchanged),
+            "Checked again: still signed out."
+        );
+        assert_eq!(
+            CliSetupStep::Install.note(SetupNote::Watching),
+            "Watching for the install to finish…"
+        );
     }
 
     #[test]

@@ -957,6 +957,7 @@ pub struct ChatView {
     external_setup_checking: bool,
     claude_auth_checking: bool,
     codex_auth_checking: bool,
+    cli_setup_feedback: auth::CliSetupFeedback,
     /// Latest workspace-level provider health snapshot for offering ready alternatives in setup.
     pub(crate) provider_health: Vec<bruhs_core::agent::health::ProviderHealth>,
     /// Ready ACP alternatives synced from Workspace.
@@ -1546,6 +1547,7 @@ impl ChatView {
             external_setup_checking: false,
             claude_auth_checking: false,
             codex_auth_checking: false,
+            cli_setup_feedback: auth::CliSetupFeedback::default(),
             provider_health: Vec::new(),
             ready_acp_alternatives: Vec::new(),
             pending_permission: None,

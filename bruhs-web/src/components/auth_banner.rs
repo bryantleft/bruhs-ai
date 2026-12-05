@@ -1,7 +1,11 @@
 //! Setup for the selected model's CLI, directly above the composer.
 
 use bruhs_models::agent::provider_for_model_id;
-use bruhs_models::logic::cli_login::{CliSetup, CliSetupStep};
+use bruhs_models::logic::cli_login::{
+    CliSetup, CliSetupStep, SetupNote, CHECK_MIN_VISIBLE_MS, INSTALL_WATCH_CHECKS,
+    INSTALL_WATCH_INTERVAL_MS,
+};
+use gloo_timers::future::TimeoutFuture;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 
@@ -9,7 +13,7 @@ use crate::auth::{CliAuth, CliAuthSignals, SetupSelection};
 use crate::components::terminal_panel::open_cli_setup_terminal;
 use crate::state::{ActiveTerminalId, TerminalOpen, TerminalSessions};
 use crate::ui::{
-    button_class, write_clipboard, Button, ButtonSize, ButtonVariant, Icon, ResetTimer,
+    button_class, write_clipboard, Button, ButtonSize, ButtonVariant, Icon, RefreshIcon, ResetTimer,
 };
 
 #[component]
@@ -109,22 +113,84 @@ fn SetupPanel(
     );
     let problem =
         move || status.with(|auth| auth.status.as_ref().and_then(|status| status.error.clone()));
+    // The panel is rebuilt whenever the step changes, so everything below is
+    // about checks that left this step as it was.
+    let manual = RwSignal::new(false);
+    let min_elapsed = RwSignal::new(true);
+    let note = RwSignal::new(None::<SetupNote>);
+    let watching = RwSignal::new(false);
+    let recheck_busy = Signal::derive(move || manual.get() && (checking() || !min_elapsed.get()));
+    Effect::new(move |_| {
+        if manual.get() && !recheck_busy.get() {
+            manual.set(false);
+            note.set(Some(SetupNote::Unchanged));
+        }
+    });
+    let recheck = move |_| {
+        note.set(None);
+        manual.set(true);
+        min_elapsed.set(false);
+        spawn_local(async move {
+            TimeoutFuture::new(u32::try_from(CHECK_MIN_VISIBLE_MS).unwrap_or(u32::MAX)).await;
+            min_elapsed.try_set(true);
+        });
+        // A check already running (Install's watch) answers this click too.
+        auth.check(setup.provider);
+    };
+    // After Install opens Terminal, check again until the CLI shows up; the
+    // loop ends when the step changes and this panel goes away.
+    let watch_install = Callback::new(move |()| {
+        if watching.get_untracked() {
+            return;
+        }
+        watching.set(true);
+        spawn_local(async move {
+            for _ in 0..INSTALL_WATCH_CHECKS {
+                TimeoutFuture::new(INSTALL_WATCH_INTERVAL_MS.try_into().unwrap_or(u32::MAX)).await;
+                if watching.try_get_untracked() != Some(true) {
+                    return;
+                }
+                if !status.with_untracked(CliAuth::checking) {
+                    auth.check(setup.provider);
+                }
+            }
+            watching.try_set(false);
+        });
+    });
+    let note_text = move || {
+        note.get()
+            .or_else(|| watching.get().then_some(SetupNote::Watching))
+            .map(|note| step.note(note))
+    };
 
     view! {
         <div data-cli-setup=setup.provider.as_str() class="mx-auto mb-2 flex w-full max-w-3xl shrink-0 flex-col gap-2.5 rounded-grape bg-longan-800/75 p-3 inset-ring inset-ring-white/10">
-            <div class="flex min-w-0 items-start gap-2.5" role="status">
+            <div class="flex min-w-0 items-start gap-2.5">
                 <div class=if warning {
                     "flex size-7 shrink-0 items-center justify-center rounded-seed bg-durian-300/12 text-durian-300"
                 } else {
                     "flex size-7 shrink-0 items-center justify-center rounded-seed bg-rambutan-400/12 text-rambutan-400"
                 }><Icon name="terminal" size=16 /></div>
-                <div class="min-w-0">
+                <div class="min-w-0 flex-1 self-center" role="status">
                     <p class="text-label-md font-semibold text-rambutan-100">{step.title(setup)}</p>
-                    <p class="mt-0.5 text-label-sm text-rambutan-400">{step.detail(setup, "on the Bruhs server")}</p>
+                    {step.detail(setup, "on the Bruhs server").map(|detail| view! {
+                        <p class="mt-0.5 text-label-sm text-rambutan-400">{detail}</p>
+                    })}
                     {matches!(step, CliSetupStep::CheckFailed | CliSetupStep::ConfigureAcp | CliSetupStep::TerminalSetup).then(|| view! {
                         <p class="mt-0.5 line-clamp-2 break-words text-label-sm text-durian-200" title=problem>{problem}</p>
                     })}
+                    {move || note_text().map(|text| view! {
+                        <p data-cli-setup-note class="mt-0.5 text-label-sm text-rambutan-300">{text}</p>
+                    })}
                 </div>
+                {(step == CliSetupStep::Install).then(|| view! {
+                    <a href=setup.install_guide target="_blank" rel="noopener noreferrer"
+                        data-cli-install-guide
+                        title=setup.install_guide
+                        class=button_class(ButtonVariant::Ghost, ButtonSize::Small, "shrink-0 text-rambutan-400 hover:text-rambutan-100")>
+                        "Install guide" <Icon name="external-link" size=12 />
+                    </a>
+                })}
             </div>
             <div class="flex min-w-0 flex-wrap items-center gap-2">
                 {command.map(|command| view! {
@@ -132,7 +198,7 @@ fn SetupPanel(
                 })}
                 <div class="flex max-w-full flex-wrap items-center gap-1">
                     {matches!(step, CliSetupStep::Install | CliSetupStep::TerminalSetup).then(|| view! {
-                        <OpenSetupTerminal setup sign_in=terminal_sign_in />
+                        <OpenSetupTerminal setup sign_in=terminal_sign_in opened=watch_install />
                     })}
                     {(step == CliSetupStep::ConfigureAcp).then(|| view! {
                         <a href=format!("{}/api/agent-extensions/ui#providers", crate::api::BASE_URL)
@@ -152,9 +218,14 @@ fn SetupPanel(
                     <Button
                         variant=if step == CliSetupStep::CheckFailed { ButtonVariant::Primary } else { ButtonVariant::Ghost }
                         size=ButtonSize::Small
-                        disabled=Signal::derive(move || signing_in || checking())
-                        on_click=Callback::new(move |_| auth.check(setup.provider))
-                    >{move || if checking() { "Checking…" } else { "Check again" }}</Button>
+                        disabled=Signal::derive(move || signing_in || recheck_busy.get())
+                        attr:aria-busy=move || recheck_busy.get().then_some("true")
+                        attr:data-cli-check=""
+                        on_click=Callback::new(recheck)
+                    >
+                        <RefreshIcon busy=recheck_busy />
+                        {move || if recheck_busy.get() { "Checking…" } else { "Check again" }}
+                    </Button>
                     {move || alternative.get().map(|alt| {
                         let model_id = alt.model_id.clone();
                         let label = alt.button_label();
@@ -169,9 +240,10 @@ fn SetupPanel(
                             </button>
                         }
                     })}
-                    {matches!(step, CliSetupStep::Install | CliSetupStep::InstallGuide).then(|| view! {
+                    {(step == CliSetupStep::InstallGuide).then(|| view! {
                         <a href=setup.install_guide target="_blank" rel="noopener noreferrer"
-                            class=button_class(if step == CliSetupStep::InstallGuide { ButtonVariant::Primary } else { ButtonVariant::Ghost }, ButtonSize::Small, "")>
+                            data-cli-install-guide
+                            class=button_class(ButtonVariant::Primary, ButtonSize::Small, "")>
                             "Install guide" <Icon name="external-link" size=12 />
                         </a>
                     })}
@@ -182,7 +254,7 @@ fn SetupPanel(
 }
 
 #[component]
-fn OpenSetupTerminal(setup: CliSetup, sign_in: bool) -> impl IntoView {
+fn OpenSetupTerminal(setup: CliSetup, sign_in: bool, opened: Callback<()>) -> impl IntoView {
     let sessions = expect_context::<TerminalSessions>();
     let active = expect_context::<ActiveTerminalId>();
     let open = expect_context::<TerminalOpen>();
@@ -195,11 +267,16 @@ fn OpenSetupTerminal(setup: CliSetup, sign_in: bool) -> impl IntoView {
         opening.set(true);
         failed.set(false);
         spawn_local(async move {
-            if let Err(error) =
-                open_cli_setup_terminal(setup.provider, sign_in, sessions, active, open).await
-            {
-                log::warn!("open setup terminal: {error}");
-                failed.try_set(true);
+            match open_cli_setup_terminal(setup.provider, sign_in, sessions, active, open).await {
+                Ok(()) => {
+                    if !sign_in {
+                        opened.run(());
+                    }
+                }
+                Err(error) => {
+                    log::warn!("open setup terminal: {error}");
+                    failed.try_set(true);
+                }
             }
             opening.try_set(false);
         });
