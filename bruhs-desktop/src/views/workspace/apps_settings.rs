@@ -15,6 +15,9 @@
 //! `bruhs_models::crew`'s.
 
 mod form;
+mod inbox;
+
+pub(super) use inbox::InboxSettings;
 
 use super::vault_settings::{button, field, is_forbidden, panel, small, CredentialsChanged};
 use super::*;
@@ -266,6 +269,8 @@ pub(super) struct AppsSettings {
     reread_task: Option<Task<()>>,
     /// Google Calendar's connection, which the meetings hub owns.
     calendar: Option<(Entity<MeetingsHub>, Subscription)>,
+    /// Settings, Inbox's mail accounts and its menu.
+    inbox: inbox::InboxState,
     /// Every request, as `METHOD path`; tests never reach a server.
     #[cfg(test)]
     apps_requests: Vec<String>,
@@ -316,6 +321,7 @@ impl AppsSettings {
             task: None,
             reread_task: None,
             calendar: None,
+            inbox: inbox::InboxState::new(cx),
             #[cfg(test)]
             apps_requests: Vec::new(),
             #[cfg(test)]
@@ -381,11 +387,18 @@ impl AppsSettings {
                     account("github", "Work GitHub", "sample-dev"),
                     account("linear", "Linear", "sample@example.com"),
                 ],
-                mailboxes: vec![bruhs_models::apps::AppMailbox {
-                    mailbox_id: "sample-mail".into(),
-                    provider: bruhs_models::connections::ServiceProvider::Gmail,
-                    account: "sample@example.com".into(),
-                }],
+                mailboxes: vec![
+                    bruhs_models::apps::AppMailbox {
+                        mailbox_id: "sample-mail".into(),
+                        provider: bruhs_models::connections::ServiceProvider::Gmail,
+                        account: "sample@gmail.com".into(),
+                    },
+                    bruhs_models::apps::AppMailbox {
+                        mailbox_id: "sample-outlook-mail".into(),
+                        provider: bruhs_models::connections::ServiceProvider::Outlook,
+                        account: "sample@outlook.com".into(),
+                    },
+                ],
                 bruhs: [
                     ("ash", "Ash", bruhs_models::crew::BruhColor::Bruh),
                     ("cody", "Cody", bruhs_models::crew::BruhColor::Blueberry),
@@ -394,7 +407,7 @@ impl AppsSettings {
                     agent_id: id.into(),
                     name: name.into(),
                     apps: vec!["sample-github".into()],
-                    mail: Vec::new(),
+                    mail: vec!["sample-mail".into()],
                     unavailable: None,
                     look: bruhs_models::crew::BruhLook {
                         face,
@@ -414,6 +427,7 @@ impl AppsSettings {
         self.has_editor()
             || self.row_menu.is_some()
             || !self.expanded.is_empty()
+            || self.inbox_holds_visit()
             || !self.search.read(cx).value().is_empty()
     }
 
@@ -422,6 +436,7 @@ impl AppsSettings {
     pub(super) fn left(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         self.clear_editor(window, cx);
         self.expanded.clear();
+        self.leave_inbox();
         if !self.search.read(cx).value().is_empty() {
             self.search
                 .update(cx, |search, cx| search.set_value("", window, cx));
@@ -475,6 +490,8 @@ impl AppsSettings {
     /// Ask the server for the listing again. Closes any form, as the web
     /// does, and waits while a change runs.
     pub(super) fn refresh(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        // Settings, Inbox's mail accounts, which may have changed elsewhere.
+        self.refresh_inbox(cx);
         if self.busy != VaultBusy::Idle {
             return;
         }
@@ -483,9 +500,14 @@ impl AppsSettings {
         self.tested.clear();
         self.row_errors.clear();
         self.grant_errors.clear();
+        self.hold_focus_on_page(window, cx);
+        self.request_listing(cx);
+    }
+
+    /// Read the listing, as the page waits for it.
+    fn request_listing(&mut self, cx: &mut Context<'_, Self>) {
         self.load = Load::Loading;
         self.busy = VaultBusy::Changing;
-        self.hold_focus_on_page(window, cx);
         self.record("GET /api/apps".into());
         cx.notify();
         if cfg!(test) {
@@ -905,6 +927,80 @@ impl AppsSettings {
             }
         }
         cx.notify();
+    }
+
+    /// Every row's buttons and every switch keep their focus handles while
+    /// they show, on Plugins and on Inbox alike.
+    fn keep_focus(&mut self, cx: &mut Context<'_, Self>) {
+        let inbox = self.inbox_ids(cx);
+        let ids: Vec<String> = self
+            .listing
+            .accounts
+            .iter()
+            .map(|account| account.id.clone())
+            .chain(
+                self.listing
+                    .mailboxes
+                    .iter()
+                    .map(|mailbox| mailbox.mailbox_id.clone()),
+            )
+            .chain(
+                self.calendar
+                    .as_ref()
+                    .filter(|(hub, _)| hub.read(cx).google_connected())
+                    .map(|_| CALENDAR_ROW.to_owned()),
+            )
+            .chain(inbox)
+            .collect();
+        self.rows_focus.retain(|id, _| ids.contains(id));
+        self.row_menu.take_if(|id| !ids.contains(id));
+        for id in &ids {
+            self.row_focus(id, cx);
+        }
+        let mut targets: Vec<AppGrant> = self
+            .listing
+            .accounts
+            .iter()
+            .filter(|account| account.scope == CredentialScope::Global)
+            .map(|account| AppGrant::Token {
+                entry_id: account.id.clone(),
+            })
+            .collect();
+        targets.extend(
+            self.listing
+                .mailboxes
+                .iter()
+                .map(|mailbox| AppGrant::Mailbox {
+                    mailbox_id: mailbox.mailbox_id.clone(),
+                }),
+        );
+        let keys: HashSet<String> = targets
+            .iter()
+            .flat_map(|grant| {
+                self.listing
+                    .bruhs
+                    .iter()
+                    .map(move |bruh| Self::switch_key(grant, &bruh.agent_id))
+            })
+            .collect();
+        let shared: HashSet<String> = targets
+            .iter()
+            .map(|grant| grant_target(grant).to_owned())
+            .collect();
+        self.expanded.retain(|target| shared.contains(target));
+        self.access_focus
+            .retain(|target, _| shared.contains(target));
+        for target in shared {
+            self.access_focus
+                .entry(target)
+                .or_insert_with(|| cx.focus_handle().tab_stop(true));
+        }
+        self.switch_focus.retain(|key, _| keys.contains(key));
+        for key in keys {
+            self.switch_focus
+                .entry(key)
+                .or_insert_with(|| cx.focus_handle().tab_stop(true));
+        }
     }
 
     #[cfg(test)]
@@ -1475,6 +1571,7 @@ impl AppsSettings {
                     "replace" => (bruhs_ui::icons::KEY_ROUND, theme::rambutan_400()),
                     "add" => (bruhs_ui::icons::PLUG, theme::rambutan_400()),
                     "vault" => (bruhs_ui::icons::KEY_ROUND, theme::rambutan_400()),
+                    "reconnect" => (bruhs_ui::icons::LOG_IN, theme::rambutan_400()),
                     "disconnect" => (bruhs_ui::icons::IconName::Trash.path(), theme::lychee_300()),
                     _ => (assets::CHECK_ICON_PATH, theme::rambutan_400()),
                 };
@@ -1737,75 +1834,7 @@ impl Render for AppsSettings {
         if self.load == Load::Idle {
             self.refresh(window, cx);
         }
-        // Every row's buttons and every switch keep their focus handles
-        // while they show.
-        let ids: Vec<String> = self
-            .listing
-            .accounts
-            .iter()
-            .map(|account| account.id.clone())
-            .chain(
-                self.listing
-                    .mailboxes
-                    .iter()
-                    .map(|mailbox| mailbox.mailbox_id.clone()),
-            )
-            .chain(
-                self.calendar
-                    .as_ref()
-                    .filter(|(hub, _)| hub.read(cx).google_connected())
-                    .map(|_| CALENDAR_ROW.to_owned()),
-            )
-            .collect();
-        self.rows_focus.retain(|id, _| ids.contains(id));
-        self.row_menu.take_if(|id| !ids.contains(id));
-        for id in &ids {
-            self.row_focus(id, cx);
-        }
-        let mut targets: Vec<AppGrant> = self
-            .listing
-            .accounts
-            .iter()
-            .filter(|account| account.scope == CredentialScope::Global)
-            .map(|account| AppGrant::Token {
-                entry_id: account.id.clone(),
-            })
-            .collect();
-        targets.extend(
-            self.listing
-                .mailboxes
-                .iter()
-                .map(|mailbox| AppGrant::Mailbox {
-                    mailbox_id: mailbox.mailbox_id.clone(),
-                }),
-        );
-        let keys: HashSet<String> = targets
-            .iter()
-            .flat_map(|grant| {
-                self.listing
-                    .bruhs
-                    .iter()
-                    .map(move |bruh| Self::switch_key(grant, &bruh.agent_id))
-            })
-            .collect();
-        let shared: HashSet<String> = targets
-            .iter()
-            .map(|grant| grant_target(grant).to_owned())
-            .collect();
-        self.expanded.retain(|target| shared.contains(target));
-        self.access_focus
-            .retain(|target, _| shared.contains(target));
-        for target in shared {
-            self.access_focus
-                .entry(target)
-                .or_insert_with(|| cx.focus_handle().tab_stop(true));
-        }
-        self.switch_focus.retain(|key, _| keys.contains(key));
-        for key in keys {
-            self.switch_focus
-                .entry(key)
-                .or_insert_with(|| cx.focus_handle().tab_stop(true));
-        }
+        self.keep_focus(cx);
         let wait = self.wait();
         let status = self.status_line().map(|text| {
             let notice = matches!(self.load, Load::ServingOld | Load::OwnerOnly);

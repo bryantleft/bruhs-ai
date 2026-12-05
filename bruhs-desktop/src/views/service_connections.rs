@@ -37,6 +37,85 @@ impl Drop for LoginGuard {
     }
 }
 
+/// Start a browser login for `provider` and wait for it: sign in
+/// `reconnect`'s account again, or add an account (the provider's chooser,
+/// with `hint` filled in). Opens the browser, polls the attempt until it
+/// ends, then reads every account again. `done` gets the attempt's message
+/// or error (`None` when it worked) and the fresh accounts when they could
+/// be read. Dropping the task cancels the login.
+pub(crate) fn browser_login<T: 'static>(
+    provider: ServiceProvider,
+    reconnect: Option<String>,
+    hint: Option<String>,
+    cx: &mut Context<'_, T>,
+    done: impl FnOnce(&mut T, Option<String>, Option<Vec<ServiceConnection>>, &mut Context<'_, T>)
+        + 'static,
+) -> Task<()> {
+    let manager = cx.global::<DesktopState>().app.secrets().clone();
+    let operation = spawn_tokio(cx, async move {
+        let connections = manager.connections();
+        let started = match reconnect {
+            Some(id) => connections.reconnect(provider, &id).await,
+            None => connections.start(provider).await,
+        }?;
+        let guard = LoginGuard {
+            manager,
+            id: started.id.clone(),
+        };
+        Ok::<_, bruhs_core::connections::ConnectionError>((started, guard))
+    });
+    cx.spawn(async move |this, cx| {
+        let (started, guard) = match operation.await {
+            Ok(result) => result,
+            Err(error) => {
+                let _ = this.update(cx, |this, cx| done(this, Some(error.to_string()), None, cx));
+                return;
+            }
+        };
+        let url = match hint.as_deref() {
+            Some(hint) => with_login_hint(&started.auth_url, hint),
+            None => started.auth_url.clone(),
+        };
+        if this.update(cx, |_, cx| cx.open_url(&url)).is_err() {
+            return;
+        }
+        let message = loop {
+            match guard.manager.connections().attempt(&started.id) {
+                Ok(status) if status.state == AttemptState::Pending => {}
+                Ok(status) => break status.message,
+                Err(error) => break Some(error.to_string()),
+            }
+            // Same polling cadence as the Calendar connect.
+            cx.background_executor()
+                .timer(std::time::Duration::from_secs(2))
+                .await;
+        };
+        let manager = guard.manager.connections().clone();
+        let Ok(list) = this.update(cx, move |_, cx| {
+            spawn_tokio(cx, async move { manager.list().await })
+        }) else {
+            return;
+        };
+        let rows = list.await;
+        let _ = this.update(cx, |this, cx| done(this, message, rows.ok(), cx));
+    })
+}
+
+/// `url` with `login_hint` set to `hint`, unless the login already names
+/// an account. Google and Microsoft both read it.
+fn with_login_hint(url: &str, hint: &str) -> String {
+    let Ok(mut parsed) = reqwest::Url::parse(url) else {
+        return url.to_owned();
+    };
+    if hint.trim().is_empty() || parsed.query_pairs().any(|(key, _)| key == "login_hint") {
+        return url.to_owned();
+    }
+    parsed
+        .query_pairs_mut()
+        .append_pair("login_hint", hint.trim());
+    parsed.into()
+}
+
 impl ServiceConnections {
     pub fn new(
         provider: Option<ServiceProvider>,

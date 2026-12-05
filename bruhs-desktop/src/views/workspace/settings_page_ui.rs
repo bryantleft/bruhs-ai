@@ -10,7 +10,7 @@ use bruhs_ui::zoom::px;
 pub(super) const SETTINGS_CARD_RADIUS_PX: f32 = 14.;
 
 impl SettingsSection {
-    pub(super) const ALL: [SettingsSection; 22] = [
+    pub(super) const ALL: [SettingsSection; 23] = [
         Self::Notifications,
         Self::Appearance,
         Self::Keyboard,
@@ -22,6 +22,7 @@ impl SettingsSection {
         Self::Projects,
         Self::SourceControl,
         Self::Worktrees,
+        Self::Inbox,
         Self::Environments,
         Self::Access,
         Self::Vault,
@@ -39,7 +40,7 @@ impl SettingsSection {
         match self {
             SettingsSection::Updates => Some("Agents"),
             SettingsSection::Projects => Some("Code"),
-            SettingsSection::Environments => Some("Connections"),
+            SettingsSection::Inbox => Some("Connections"),
             SettingsSection::Maintenance => Some("Application"),
             _ => None,
         }
@@ -62,6 +63,7 @@ impl SettingsSection {
         match self {
             Self::Vault => "vault",
             Self::Apps => "apps",
+            Self::Inbox => "inbox",
             Self::Backup => "backup",
             Self::Notifications => "notifications",
             Self::Updates => "updates",
@@ -90,7 +92,7 @@ impl SettingsSection {
         match id {
             "general" | "beta" => return Some(Self::Notifications),
             "providers" => return Some(Self::Updates),
-            "calendar" => return Some(Self::Apps),
+            "calendar" | "mail" => return Some(Self::Inbox),
             "recording" | "transcription" | "speakers" | "people" => return Some(Self::Meetings),
             _ => {}
         }
@@ -103,6 +105,7 @@ impl SettingsSection {
         match self {
             Self::Vault => bruhs_ui::icons::LOCK_KEYHOLE,
             Self::Apps => bruhs_ui::icons::PLUG,
+            Self::Inbox => bruhs_ui::icons::INBOX,
             Self::Backup => assets::ARCHIVE_ICON_PATH,
             Self::Notifications => bruhs_ui::icons::BELL,
             Self::Updates => assets::BOT_ICON_PATH,
@@ -130,6 +133,7 @@ impl SettingsSection {
         match self {
             Self::Vault => bruhs_models::vault::VAULT_TITLE,
             Self::Apps => bruhs_models::apps::APPS_TITLE,
+            Self::Inbox => bruhs_models::inbox_accounts::INBOX_TITLE,
             Self::Backup => bruhs_models::backup::BACKUP_TITLE,
             Self::Notifications => "Notifications",
             Self::Updates => "Providers",
@@ -166,6 +170,7 @@ impl SettingsSection {
         match self {
             Self::Vault => "desktop-settings-nav-vault",
             Self::Apps => "desktop-settings-nav-apps",
+            Self::Inbox => "desktop-settings-nav-inbox",
             Self::Backup => "desktop-settings-nav-backup",
             Self::Notifications => "desktop-settings-nav-notifications",
             Self::Updates => "desktop-settings-nav-updates",
@@ -1310,6 +1315,11 @@ impl Workspace {
                             "recording transcription speakers people whisper diarize".into()
                         }
                         // Not drawn on the page, but search still finds it.
+                        SettingsSection::Inbox => format!(
+                            "{} mail gmail outlook calendar google microsoft accounts events sync",
+                            bruhs_models::inbox_accounts::INBOX_DESCRIPTION
+                        )
+                        .into(),
                         SettingsSection::Apps => format!(
                             "{} google calendar events sync",
                             bruhs_models::apps::APPS_DESCRIPTION
@@ -2433,6 +2443,11 @@ impl Workspace {
             SettingsSection::Apps => {
                 return container
                     .child(self.apps_settings.clone())
+                    .into_any_element()
+            }
+            SettingsSection::Inbox => {
+                return container
+                    .child(self.inbox_settings.clone())
                     .into_any_element()
             }
             SettingsSection::Backup => {

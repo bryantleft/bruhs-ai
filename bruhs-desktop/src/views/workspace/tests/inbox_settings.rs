@@ -1,0 +1,168 @@
+//! Settings, Inbox: accounts from the `inbox-fixture` scene, their switches
+//! and menus, by pointer and by keyboard.
+
+use super::*;
+
+const GMAIL: &str = "inbox-google-sample@gmail.com";
+const WORK: &str = "inbox-google-work@example.com";
+const OUTLOOK: &str = "inbox-microsoft-sample@outlook.com";
+
+fn selector(text: String) -> &'static str {
+    leaked_debug_selector(text)
+}
+
+/// Settings open on Inbox, filled by the smoke fixture.
+fn inbox_page(cx: &mut gpui::TestAppContext) -> (Entity<Workspace>, &mut gpui::VisualTestContext) {
+    let (workspace, cx, _, _) = thread_menu_workspace(cx);
+    cx.simulate_resize(gpui::size(gpui::px(1400.0), gpui::px(2000.0)));
+    workspace.update_in(cx, |ws, window, cx| {
+        ws.open_settings(&OpenSettings, window, cx);
+        ws.set_settings_section(super::super::SettingsSection::Inbox, cx);
+        assert!(ws.smoke_scene("inbox-fixture", window, cx));
+    });
+    cx.run_until_parked();
+    (workspace, cx)
+}
+
+fn inbox_requests(workspace: &Entity<Workspace>, cx: &mut gpui::VisualTestContext) -> Vec<String> {
+    workspace.read_with(cx, |ws, cx| {
+        ws.apps_settings.read(cx).inbox_requests_for_test()
+    })
+}
+
+fn top(cx: &mut gpui::VisualTestContext, selector: &'static str) -> gpui::Pixels {
+    rendered_bounds(cx, selector).top()
+}
+
+#[gpui::test]
+fn the_inbox_tab_lists_each_account_with_its_mail_and_calendars(cx: &mut gpui::TestAppContext) {
+    let (_, cx) = inbox_page(cx);
+    rendered_bounds(cx, "desktop-settings-nav-inbox");
+    rendered_bounds(cx, "desktop-inbox-add");
+    // Google first, then Microsoft, each by address.
+    let rows =
+        [GMAIL, WORK, OUTLOOK].map(|key| top(cx, selector(format!("desktop-inbox-account-{key}"))));
+    assert!(rows[0] < rows[1] && rows[1] < rows[2], "{rows:?}");
+    // Every account has a Mail switch; only Google accounts have Calendar's.
+    for key in [GMAIL, WORK, OUTLOOK] {
+        rendered_bounds(cx, selector(format!("desktop-inbox-mail-{key}")));
+    }
+    rendered_bounds(cx, selector(format!("desktop-inbox-calendar-{GMAIL}")));
+    rendered_bounds(cx, selector(format!("desktop-inbox-calendar-{WORK}")));
+    assert_no_rendered_bounds(cx, selector(format!("desktop-inbox-calendar-{OUTLOOK}")));
+    // Each Google account shows its own calendars.
+    for calendar in ["primary", "team"] {
+        rendered_bounds(
+            cx,
+            selector(format!("desktop-inbox-calendar-sync-{GMAIL}-{calendar}")),
+        );
+    }
+    rendered_bounds(
+        cx,
+        selector(format!("desktop-inbox-calendar-sync-{WORK}-work-primary")),
+    );
+    assert_no_rendered_bounds(
+        cx,
+        selector(format!("desktop-inbox-calendar-sync-{WORK}-team")),
+    );
+    // A connected mailbox has its bruhs line; the calendar-only account
+    // has none.
+    rendered_bounds(cx, "desktop-apps-access-sample-mail");
+    rendered_bounds(cx, "desktop-apps-access-sample-outlook-mail");
+    assert_no_rendered_bounds(cx, "desktop-inbox-empty");
+}
+
+#[gpui::test]
+fn turning_a_calendar_off_disconnects_that_account_alone(cx: &mut gpui::TestAppContext) {
+    let (workspace, cx) = inbox_page(cx);
+    click_debug_selector(cx, selector(format!("desktop-inbox-calendar-{WORK}")));
+    cx.run_until_parked();
+    let requests = inbox_requests(&workspace, cx);
+    assert_eq!(
+        requests
+            .iter()
+            .filter(|request| request.contains("disconnect") || request.contains("DISCONNECT"))
+            .collect::<Vec<_>>(),
+        ["CALENDAR disconnect sample-work"]
+    );
+    // Tests never reach the hub's server, so both accounts stay.
+    workspace.read_with(cx, |ws, cx| {
+        assert_eq!(ws.meetings_hub.read(cx).google_accounts.len(), 2);
+    });
+}
+
+#[gpui::test]
+fn mail_switches_and_menus_sign_in_or_disconnect_one_account(cx: &mut gpui::TestAppContext) {
+    let (workspace, cx) = inbox_page(cx);
+    // The calendar-only account's Mail switch adds its mailbox.
+    click_debug_selector(cx, selector(format!("desktop-inbox-mail-{WORK}")));
+    cx.run_until_parked();
+    assert_eq!(
+        inbox_requests(&workspace, cx).last().map(String::as_str),
+        Some("ADD gmail")
+    );
+    rendered_bounds(cx, "desktop-inbox-signing-in");
+    click_debug_selector(cx, "desktop-inbox-cancel");
+    cx.run_until_parked();
+    assert_no_rendered_bounds(cx, "desktop-inbox-signing-in");
+    // Disconnect account on Outlook's menu disconnects its mail alone.
+    let menu = format!("desktop-apps-actions-{OUTLOOK}");
+    click_debug_selector(cx, selector(menu.clone()));
+    cx.run_until_parked();
+    click_debug_selector(cx, selector(format!("{menu}-option-disconnect")));
+    cx.run_until_parked();
+    let requests = inbox_requests(&workspace, cx);
+    assert_eq!(
+        requests.last().map(String::as_str),
+        Some("DISCONNECT outlook sample-outlook")
+    );
+    assert!(!requests
+        .iter()
+        .any(|request| request.starts_with("CALENDAR")));
+}
+
+#[gpui::test]
+fn tab_reaches_add_account_every_switch_and_menu(cx: &mut gpui::TestAppContext) {
+    let (workspace, cx) = inbox_page(cx);
+    let handles = workspace.read_with(cx, |ws, cx| {
+        ws.apps_settings.read(cx).inbox_focus_for_test(cx)
+    });
+    // Add account, five switches (three Mail, two Calendar), three menus.
+    assert_eq!(
+        handles.len(),
+        9,
+        "{:?}",
+        handles.iter().map(|(key, _)| key).collect::<Vec<_>>()
+    );
+    let mut reached = std::collections::HashSet::new();
+    for _ in 0..200 {
+        press_key(cx, "tab");
+        let focused = cx.update(|window, cx| window.focused(cx));
+        if let Some((key, _)) = handles
+            .iter()
+            .find(|(_, handle)| Some(handle) == focused.as_ref())
+        {
+            reached.insert(key.clone());
+        }
+        if reached.len() == handles.len() {
+            break;
+        }
+    }
+    let missed: Vec<_> = handles
+        .iter()
+        .filter(|(key, _)| !reached.contains(key))
+        .map(|(key, _)| key)
+        .collect();
+    assert!(missed.is_empty(), "Tab never reached {missed:?}");
+    // Enter opens Add account and picks Microsoft.
+    let add = handles[0].1.clone();
+    cx.update(|window, cx| add.focus(window, cx));
+    press_key(cx, "enter");
+    rendered_bounds(cx, "desktop-inbox-add-option-microsoft");
+    press_key(cx, "down");
+    press_key(cx, "enter");
+    assert_eq!(
+        inbox_requests(&workspace, cx).last().map(String::as_str),
+        Some("ADD outlook")
+    );
+}

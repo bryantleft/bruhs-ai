@@ -56,6 +56,38 @@ impl InboxProvider {
     }
 }
 
+// Settings, Inbox copy.
+pub const INBOX_TITLE: &str = "Inbox";
+pub const INBOX_DESCRIPTION: &str = "Mail and calendars from your Google and Microsoft accounts.";
+pub const INBOX_ADD_ACCOUNT: &str = "Add account";
+pub const INBOX_ACCOUNTS: &str = "Accounts";
+pub const NO_INBOX_ACCOUNTS: &str = "No accounts yet.";
+pub const INBOX_LOADING: &str = "Loading accounts.";
+pub const INBOX_MAIL: &str = "Mail";
+pub const INBOX_CALENDAR: &str = "Calendar";
+/// A Microsoft account's Calendar line: Bruhs syncs Google calendars only.
+pub const CALENDAR_NOT_AVAILABLE: &str = "Not available yet";
+pub const CALENDAR_NOT_SYNCED: &str = "Not synced yet";
+pub const PRIMARY_CALENDAR: &str = "Primary";
+pub const DISCONNECT_ACCOUNT: &str = "Disconnect account";
+pub const RECONNECT_MAIL: &str = "Reconnect mail";
+pub const MAIL_NEEDS_SIGN_IN: &str = "Needs sign-in";
+pub const MAIL_KEYCHAIN: &str = "Keychain needs attention";
+pub const MAIL_SIGNING_IN: &str = "Waiting for browser sign-in.";
+
+/// The Calendar line's detail once it synced: "Synced 2m ago".
+pub fn calendar_synced(ago: &str) -> String {
+    format!("Synced {ago}")
+}
+
+/// Whether the mail side needs its account signed in again.
+pub fn mail_needs_attention(mail: &ServiceConnection) -> bool {
+    matches!(
+        mail.state,
+        ConnectionState::NeedsSignIn | ConnectionState::Unavailable
+    )
+}
+
 /// One address of one provider family, with whichever sides are connected.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct InboxAccount {
@@ -132,6 +164,23 @@ pub fn inbox_accounts(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_inbox_copy_reads_as_written() {
+        assert_eq!(calendar_synced("2m ago"), "Synced 2m ago");
+        for copy in [
+            INBOX_DESCRIPTION,
+            NO_INBOX_ACCOUNTS,
+            CALENDAR_NOT_AVAILABLE,
+            MAIL_SIGNING_IN,
+            DISCONNECT_ACCOUNT,
+        ] {
+            assert!(
+                !copy.contains(" - ") && !copy.contains('\u{2014}') && !copy.contains('\u{b7}'),
+                "{copy}"
+            );
+        }
+    }
 
     fn mail(provider: ServiceProvider, id: &str, account: &str) -> ServiceConnection {
         ServiceConnection {

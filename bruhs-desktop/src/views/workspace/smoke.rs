@@ -257,6 +257,84 @@ impl Workspace {
         true
     }
 
+    /// `inbox-fixture`: sample Inbox accounts with no server or keychain.
+    pub(super) fn smoke_inbox_fixture(&mut self, cx: &mut Context<'_, Self>) {
+        use bruhs_models::connections::{ConnectionState, ServiceConnection, ServiceProvider};
+        let calendar =
+            |id: &str, name: &str, primary: bool, account: Option<&str>| bruhs_models::Calendar {
+                id: id.into(),
+                source: bruhs_models::EventSource::Google,
+                provider_id: Some(id.into()),
+                name: name.into(),
+                color: None,
+                sync_enabled: primary,
+                primary,
+                last_synced_at: None,
+                account: account.map(str::to_owned),
+            };
+        self.meetings_hub.update(cx, |hub, cx| {
+            let ago = |ms: i64| Some(EpochMs::now().as_millis().saturating_sub(ms));
+            hub.google_accounts = vec![
+                bruhs_models::GoogleCalendarSyncState {
+                    last_synced_at: ago(120_000),
+                    ..bruhs_models::GoogleCalendarSyncState::connected(Some(
+                        "sample@gmail.com".into(),
+                    ))
+                },
+                bruhs_models::GoogleCalendarSyncState {
+                    last_synced_at: ago(3_600_000),
+                    ..bruhs_models::GoogleCalendarSyncState::connected(Some(
+                        "work@example.com".into(),
+                    ))
+                    .with_account("sample-work")
+                },
+            ];
+            hub.calendars = vec![
+                calendar("primary", "sample@gmail.com", true, None),
+                calendar("team", "Team", false, None),
+                calendar(
+                    "work-primary",
+                    "work@example.com",
+                    true,
+                    Some("sample-work"),
+                ),
+            ];
+            hub.google_busy = false;
+            hub.google_error = None;
+            cx.notify();
+        });
+        let mail =
+            |id: &str, provider: ServiceProvider, account: &str, mailbox: &str| ServiceConnection {
+                id: Some(id.into()),
+                provider,
+                configured: true,
+                account: Some(account.into()),
+                scopes: Vec::new(),
+                state: ConnectionState::Connected,
+                mailbox_id: Some(mailbox.into()),
+            };
+        self.apps_settings.update(cx, |apps, cx| {
+            apps.smoke_fixture(cx);
+            apps.smoke_inbox_fixture(
+                vec![
+                    mail(
+                        "sample-gmail",
+                        ServiceProvider::Gmail,
+                        "sample@gmail.com",
+                        "sample-mail",
+                    ),
+                    mail(
+                        "sample-outlook",
+                        ServiceProvider::Outlook,
+                        "sample@outlook.com",
+                        "sample-outlook-mail",
+                    ),
+                ],
+                cx,
+            );
+        });
+    }
+
     /// `BRUHS_DESKTOP_SMOKE_SCENE`: put the window in one named state for a
     /// comparison screenshot. Returns false for an unknown scene.
     pub fn smoke_scene(
@@ -787,6 +865,10 @@ impl Workspace {
                     cx.notify();
                 });
             }
+            // Settings, Inbox with two Google accounts (one with mail and two
+            // calendars, one calendar only) and a Microsoft mailbox (run
+            // after `settings-inbox`).
+            "inbox-fixture" => self.smoke_inbox_fixture(cx),
             // Settings, Apps with an app's Connect form open (run after
             // `settings-apps`, once the listing is in).
             scene if scene.starts_with("apps-connect:") => {

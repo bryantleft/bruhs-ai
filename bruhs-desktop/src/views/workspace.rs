@@ -865,6 +865,7 @@ enum SettingsSection {
     Updates,
     Vault,
     Apps,
+    Inbox,
     Backup,
     Meetings,
     Keyboard,
@@ -1592,6 +1593,8 @@ pub struct Workspace {
     license_forward: bool,
     vault_settings: Entity<vault_settings::VaultSettings>,
     apps_settings: Entity<apps_settings::AppsSettings>,
+    /// Settings, Inbox, drawn by `apps_settings`.
+    inbox_settings: Entity<apps_settings::InboxSettings>,
     backup_settings: Entity<backup_settings::BackupSettings>,
     /// Provider CLI and app update checks (Settings → Updates, sidebar button).
     updates: Entity<updates_ui::DesktopUpdates>,
@@ -2238,7 +2241,7 @@ impl Workspace {
                     connected_inbox::InboxEvent::ShowImports => this.inbox_mail_visible = false,
                     connected_inbox::InboxEvent::OpenConnections => {
                         this.open_settings(&OpenSettings, window, cx);
-                        this.set_settings_section(SettingsSection::Vault, cx);
+                        this.set_settings_section(SettingsSection::Inbox, cx);
                     }
                 }
                 cx.notify();
@@ -2552,6 +2555,13 @@ impl Workspace {
             cx.observe(&sources, |_, _, cx| cx.notify()).detach();
             settings
         };
+        let apps_settings = cx.new(|cx| {
+            let mut apps = apps_settings::AppsSettings::new(meetings_client(), window, cx);
+            apps.show_calendar(meetings_hub.clone(), cx);
+            apps
+        });
+        let inbox_settings =
+            cx.new(|cx| apps_settings::InboxSettings::new(apps_settings.clone(), cx));
         let mut workspace = Self {
             workflow_window: window.window_handle(),
             automation_pending: false,
@@ -2819,11 +2829,8 @@ impl Workspace {
             license_trigger: cx.focus_handle(),
             license_forward: false,
             vault_settings,
-            apps_settings: cx.new(|cx| {
-                let mut apps = apps_settings::AppsSettings::new(meetings_client(), window, cx);
-                apps.show_calendar(meetings_hub.clone(), cx);
-                apps
-            }),
+            apps_settings,
+            inbox_settings,
             backup_settings: cx
                 .new(|cx| backup_settings::BackupSettings::new(meetings_client(), window, cx)),
             updates: {

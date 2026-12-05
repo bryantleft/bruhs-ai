@@ -181,6 +181,7 @@ mod calendar_completion;
 mod calendar_zones;
 mod dialog_focus;
 mod inbox_acceptance;
+mod inbox_settings;
 mod keys;
 pub(super) mod launch;
 mod parity_rows;
@@ -449,6 +450,7 @@ fn settings_section_ids_are_stable() {
             "projects",
             "source-control",
             "worktrees",
+            "inbox",
             "connections",
             "access",
             "vault",
