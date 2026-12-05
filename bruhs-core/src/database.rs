@@ -625,7 +625,7 @@ async fn validate_target(target: DatabaseTarget) -> Result<DatabaseTarget, Datab
             // No SQLite URI interpretation: canonical paths cannot inject open flags or another database.
             let path = std::fs::canonicalize(path)
                 .map_err(|_| DatabaseError::Invalid("Choose an existing SQLite file.".into()))?;
-            let private=directories::ProjectDirs::from("dev","bruhs","bruhs-ai")
+            let private=bruhs_os::ProjectDirs::from("dev","bruhs","bruhs-ai")
                 .ok_or_else(||DatabaseError::Storage("Could not resolve the private application data directory.".into()))?;
             let private=std::fs::canonicalize(private.data_local_dir()).unwrap_or_else(|_|private.data_local_dir().to_path_buf());
             let meeting=crate::SqliteMeetingStore::default_path().map_err(|error|DatabaseError::Storage(error.to_string()))?;

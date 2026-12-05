@@ -179,7 +179,7 @@ impl ChatView {
             ));
             return;
         };
-        let directory = directories::BaseDirs::new().map_or_else(
+        let directory = bruhs_os::BaseDirs::new().map_or_else(
             || PathBuf::from("."),
             |dirs| dirs.home_dir().join("Downloads"),
         );

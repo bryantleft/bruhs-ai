@@ -90,7 +90,7 @@ impl Workspace {
 }
 
 fn display_command_path(path: &std::path::Path) -> String {
-    if let Some(home) = directories::BaseDirs::new() {
+    if let Some(home) = bruhs_os::BaseDirs::new() {
         if let Ok(relative) = path.strip_prefix(home.home_dir()) {
             return format!("~/{}", relative.display());
         }

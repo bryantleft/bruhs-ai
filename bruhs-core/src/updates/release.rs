@@ -124,8 +124,8 @@ impl UpdateTrack {
     }
 }
 
-fn version(tag: &str) -> Result<semver::Version, String> {
-    semver::Version::parse(tag.strip_prefix('v').unwrap_or(tag))
+fn version(tag: &str) -> Result<bruhs_models::semver::Version, String> {
+    bruhs_models::semver::Version::parse(tag.strip_prefix('v').unwrap_or(tag))
         .map_err(|_| format!("Invalid release version {tag:?}."))
 }
 

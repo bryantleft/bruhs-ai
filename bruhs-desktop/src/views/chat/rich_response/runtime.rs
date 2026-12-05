@@ -227,7 +227,7 @@ impl ChatView {
     }
 
     pub(super) fn save_response_media(&self, key: &BlockKey, src: String, cx: &Context<'_, Self>) {
-        let directory = directories::BaseDirs::new().map_or_else(
+        let directory = bruhs_os::BaseDirs::new().map_or_else(
             || PathBuf::from("."),
             |dirs| dirs.home_dir().join("Downloads"),
         );
@@ -301,7 +301,7 @@ impl ChatView {
                 _ => None,
             })
             .collect::<Vec<_>>();
-        let directory = directories::BaseDirs::new().map_or_else(
+        let directory = bruhs_os::BaseDirs::new().map_or_else(
             || PathBuf::from("."),
             |dirs| dirs.home_dir().join("Downloads"),
         );

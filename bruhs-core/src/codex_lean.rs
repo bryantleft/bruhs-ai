@@ -26,7 +26,7 @@ pub(crate) fn default_file() -> Option<PathBuf> {
         .filter(|path| !path.is_empty())
         .map(PathBuf::from)
         .or_else(|| {
-            directories::ProjectDirs::from("dev", "bruhs", "bruhs-ai")
+            bruhs_os::ProjectDirs::from("dev", "bruhs", "bruhs-ai")
                 .map(|dirs| dirs.data_local_dir().join(FILE_NAME))
         })
 }

@@ -537,7 +537,7 @@ pub async fn load_source_clips() -> Result<Vec<SourceClip>, metadata::SaveError>
 
 fn attachment_to_js(attachment: &KnowledgeAttachment) -> Result<JsValue, idb::Error> {
     // One byte-buffer copy, not millions of per-byte WASM/JS crossings. Legacy
-    // plain arrays remain readable through serde_bytes's sequence visitor.
+    // plain arrays remain readable through bruhs_models::byte_buf's sequence visitor.
     attachment
         .serialize(&Serializer::json_compatible().serialize_bytes_as_arrays(false))
         .map_err(|error| {

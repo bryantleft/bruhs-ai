@@ -33,6 +33,7 @@ use bruhs_ui::scroll::ScrollableElement;
 use bruhs_ui::text::{TextView, TextViewStyle};
 use bruhs_ui::zoom::px;
 use bruhs_ui::ActiveTheme;
+use futures_util::StreamExt;
 use gpui::prelude::*;
 use gpui::*;
 use serde::{Deserialize, Serialize};
@@ -44,7 +45,6 @@ use tokio::process::Command as TokioCommand;
 use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
 use tokio::task::JoinHandle;
 use tokio::time::{sleep, timeout};
-use tokio_stream::StreamExt;
 
 // --- Actions ---
 actions!(

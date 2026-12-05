@@ -51,7 +51,7 @@ impl Gradient {
         for part in parts {
             let tokens = words(part)?;
             let (color, positions) = tokens.split_first()?;
-            let color = csscolorparser::parse(color).ok()?.to_rgba8();
+            let color = bruhs_models::css_color::parse(color).ok()?.to_rgba8();
             colors += 1;
             if positions.len() > 2 {
                 return None;

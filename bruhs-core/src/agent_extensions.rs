@@ -39,7 +39,7 @@ pub fn directory() -> std::io::Result<PathBuf> {
         }
         return Ok(PathBuf::from(path));
     }
-    directories::ProjectDirs::from("dev", "bruhs", "bruhs-ai")
+    bruhs_os::ProjectDirs::from("dev", "bruhs", "bruhs-ai")
         .map(|dirs| dirs.data_local_dir().join("workbench"))
         .ok_or_else(|| std::io::Error::other("Private application data directory is unavailable."))
 }

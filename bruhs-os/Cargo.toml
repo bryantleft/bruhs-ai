@@ -1,0 +1,32 @@
+[package]
+name = "bruhs-os"
+version = "0.1.0"
+description = "Per-user directories, PATH lookup and preferred languages for the native bruhs apps"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+# Native only: each module reads the OS (environment, passwd, Known Folders,
+# CoreFoundation, the file system). The path rules themselves are pure
+# functions of their inputs (`dirs::rules`), so they are tested for every OS
+# on any host. No wasm build: bruhs-web never links this crate.
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Globalization",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Com",
+    "Win32_UI_Shell",
+] }
+
+[dev-dependencies]
+tempfile = { workspace = true }

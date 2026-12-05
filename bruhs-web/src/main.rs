@@ -7,6 +7,7 @@ mod auto_record;
 mod calendar_sync_stream;
 mod clock;
 mod components;
+mod console_logger;
 mod durable_metadata;
 mod format;
 mod highlight;
@@ -39,7 +40,7 @@ mod workspace_bridge;
 
 fn main() {
     panic_hook::install();
-    console_log::init_with_level(log::Level::Debug).ok();
+    console_logger::init_with_level(log::Level::Debug).ok();
     #[cfg(feature = "whiteboard-benchmark")]
     if web_sys::window().is_some_and(|window| {
         window

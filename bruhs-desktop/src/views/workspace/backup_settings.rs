@@ -299,10 +299,10 @@ fn web_settings_url(base: &str) -> String {
 /// Where the save dialog opens: Downloads when it is there, else home,
 /// else the temporary folder.
 fn downloads_dir() -> PathBuf {
-    directories::UserDirs::new()
+    bruhs_os::UserDirs::new()
         .and_then(|dirs| dirs.download_dir().map(Path::to_path_buf))
         .filter(|downloads| downloads.is_dir())
-        .or_else(|| directories::BaseDirs::new().map(|dirs| dirs.home_dir().to_path_buf()))
+        .or_else(|| bruhs_os::BaseDirs::new().map(|dirs| dirs.home_dir().to_path_buf()))
         .unwrap_or_else(std::env::temp_dir)
 }
 

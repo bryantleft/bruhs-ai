@@ -1,0 +1,33 @@
+[package]
+name = "bruhs-dep-parity"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Checks bruhs' own replacements against the third-party crates they replaced"
+
+# Not a workspace member: the replaced crates stay out of the app's graph.
+[workspace]
+
+[dependencies]
+bruhs-models = { path = "../../bruhs-models" }
+bruhs-os = { path = "../../bruhs-os" }
+bruhs-time = { path = "../../bruhs-time" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+# The exact versions the workspace lockfile had before the replacements.
+csscolorparser = "=0.9.2"
+directories = "=6.0.0"
+iana-time-zone = "=0.1.65"
+indexmap = { version = "=2.14.2", features = ["serde"] }
+mail-builder = { version = "=0.4.4", default-features = false }
+qrcodegen = "=1.8.0"
+semver = "=1.0.28"
+serde_bytes = "=0.11.19"
+simdutf8 = "=0.1.5"
+sys-locale = "=0.3.2"
+which = "=8.0.6"
+
+[profile.release]
+debug = false
+incremental = false

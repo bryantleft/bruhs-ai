@@ -488,7 +488,7 @@ impl ReactiveRuntime {
             }
             return Ok(path.into());
         }
-        directories::ProjectDirs::from("dev", "bruhs", "bruhs-ai")
+        bruhs_os::ProjectDirs::from("dev", "bruhs", "bruhs-ai")
             .map(|dirs| {
                 dirs.data_local_dir()
                     .join("server")

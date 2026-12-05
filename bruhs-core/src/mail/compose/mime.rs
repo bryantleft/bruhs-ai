@@ -6,8 +6,8 @@ use crate::mail::{
     CacheError, DraftAttachmentBytes, MailAuthorizationRef, MailCacheHostId, MailDraftRef,
     MailSession,
 };
+use bruhs_models::mime::{Attachment, Mailbox, Message};
 use bruhs_models::{mail::*, EpochMs};
-use mail_builder::{headers::address::Address, MessageBuilder};
 use mail_parser::MessageParser;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest as _, Sha256};
@@ -229,12 +229,25 @@ fn content_digest(content: &MailComposeContent) -> Result<String, ComposeError> 
     Ok(format!("{:x}", Sha256::digest(content)))
 }
 
-fn address(value: &MailAddress) -> Address<'_> {
-    if value.name.is_empty() {
-        Address::from(value.address.as_str())
-    } else {
-        Address::from((value.name.as_str(), value.address.as_str()))
+fn address(value: &MailAddress) -> Mailbox<'_> {
+    Mailbox {
+        name: (!value.name.is_empty()).then_some(value.name.as_str()),
+        address: value.address.as_str(),
     }
+}
+
+/// A fresh multipart boundary shaped like the ones mail-builder made (three
+/// `_`-joined hex numbers), but from 128 random bits rather than a clock and
+/// hash, so a message body cannot realistically contain it.
+fn boundary() -> String {
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_nanos());
+    format!(
+        "{nanos:x}_{:x}_{:x}",
+        rand::random::<u64>(),
+        rand::random::<u64>()
+    )
 }
 
 fn correlation_id(
@@ -386,26 +399,7 @@ pub(super) fn prepare(
     let recipients = draft.content.validate_send()?;
     let reply = reply_headers(&draft)?;
     let message_id = correlation_id(&authority.host, draft.reference, draft.source_revision)?;
-    let mut message = MessageBuilder::new()
-        .from(address(&sender.from))
-        .message_id(message_id.clone())
-        .date(draft.date.as_millis().div_euclid(1000))
-        .subject(draft.content.subject.as_str())
-        .text_body(draft.content.body.as_str());
-    if !recipients.to.is_empty() {
-        message = message.to(recipients.to.iter().map(address).collect::<Vec<_>>());
-    }
-    if !recipients.cc.is_empty() {
-        message = message.cc(recipients.cc.iter().map(address).collect::<Vec<_>>());
-    }
-    if !recipients.bcc.is_empty() {
-        message = message.bcc(recipients.bcc.iter().map(address).collect::<Vec<_>>());
-    }
-    if let Some((anchor, references)) = &reply {
-        message = message
-            .in_reply_to(anchor.clone())
-            .references(references.clone());
-    }
+    let mut attachments = Vec::new();
     let mut files = Vec::new();
     let mut total = 0usize;
     for id in &draft.content.attachments {
@@ -424,11 +418,11 @@ pub(super) fn prepare(
         {
             return Err(ComposeError::AttachmentChanged);
         }
-        message = message.attachment(
-            "application/octet-stream",
-            file.metadata.file_name.as_str(),
-            file.bytes.as_slice(),
-        );
+        attachments.push(Attachment {
+            content_type: "application/octet-stream",
+            file_name: file.metadata.file_name.as_str(),
+            bytes: file.bytes.as_slice(),
+        });
         files.push(MailDraftFile {
             id: file.metadata.id.clone(),
             file_name: file.metadata.file_name.clone(),
@@ -436,9 +430,23 @@ pub(super) fn prepare(
             sha256: file.metadata.sha256.clone(),
         });
     }
+    let message = Message {
+        from: address(&sender.from),
+        message_id: &message_id,
+        date: draft.date.as_millis().div_euclid(1000),
+        subject: &draft.content.subject,
+        text_body: &draft.content.body,
+        to: recipients.to.iter().map(address).collect(),
+        cc: recipients.cc.iter().map(address).collect(),
+        bcc: recipients.bcc.iter().map(address).collect(),
+        reply: reply
+            .as_ref()
+            .map(|(anchor, references)| (anchor.as_str(), references.as_slice())),
+        attachments,
+    };
     let mut output = BoundedMime(Vec::new());
     message
-        .write_to(&mut output)
+        .write_to(&mut output, &boundary())
         .map_err(|_| ComposeError::PreparedTooLarge)?;
     let sha256 = format!("{:x}", Sha256::digest(&output.0));
     Ok(PreparedMime {

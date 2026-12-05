@@ -33,7 +33,7 @@ pub fn media_output_directory() -> std::io::Result<PathBuf> {
         }
         return Ok(path.into());
     }
-    directories::ProjectDirs::from("dev", "bruhs", "bruhs-ai")
+    bruhs_os::ProjectDirs::from("dev", "bruhs", "bruhs-ai")
         .map(|dirs| dirs.data_local_dir().join("attachments"))
         .ok_or_else(|| std::io::Error::other("The private app data directory is unavailable."))
 }

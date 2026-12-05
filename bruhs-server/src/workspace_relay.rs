@@ -139,12 +139,12 @@ impl WorkspaceRelay {
             relay: self.clone(),
             stream_id,
         };
-        Some(async_stream::stream! {
+        Some(bruhs_stream::generate(|out| async move {
             let _attachment = attachment;
             while let Some(frame) = receiver.recv().await {
-                yield frame;
+                out.emit(frame).await;
             }
-        })
+        }))
     }
 
     fn detach(&self, stream_id: &str) {

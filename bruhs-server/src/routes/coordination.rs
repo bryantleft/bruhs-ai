@@ -222,13 +222,21 @@ pub async fn changes(
 
 fn change_stream(runtime: CoordinationRuntime, token: Option<String>) -> impl IntoResponse {
     let mut receiver = runtime.changes();
-    let stream = async_stream::stream! {
-        yield Ok::<Event, Infallible>(Event::default().event("refresh").data("refresh"));
+    let stream = bruhs_stream::generate(|out| async move {
+        out.emit(Ok::<Event, Infallible>(
+            Event::default().event("refresh").data("refresh"),
+        ))
+        .await;
         while receiver.changed().await.is_ok() {
-            if let Some(token) = &token { if runtime.authorize(token).await.is_err() { break; } }
-            yield Ok(Event::default().event("refresh").data("refresh"));
+            if let Some(token) = &token {
+                if runtime.authorize(token).await.is_err() {
+                    break;
+                }
+            }
+            out.emit(Ok(Event::default().event("refresh").data("refresh")))
+                .await;
         }
-    };
+    });
     Sse::new(stream).keep_alive(KeepAlive::default())
 }
 

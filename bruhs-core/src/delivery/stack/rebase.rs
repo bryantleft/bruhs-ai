@@ -100,7 +100,7 @@ impl DeliveryService {
         let mut used = std::collections::BTreeSet::new();
         for file in attribute_files {
             let file = match file.strip_prefix("~") {
-                Ok(rest) => directories::BaseDirs::new()
+                Ok(rest) => bruhs_os::BaseDirs::new()
                     .map_or(file.clone(), |dirs| dirs.home_dir().join(rest)),
                 Err(_) => file,
             };

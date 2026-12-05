@@ -3,9 +3,9 @@ use super::{daemon, linking, recovery};
 use bruhs_core::{capture_client, AppState};
 use bruhs_models::MeetingEvent;
 use futures_core::Stream;
+use futures_util::StreamExt;
 use std::{future::Future, sync::Arc, time::Duration};
 use tokio::sync::Notify;
-use tokio_stream::StreamExt;
 
 /// The server owns this guard, not an HTTP connection. Dropping it cancels
 /// upstream retries and the linking future. An already-started SQLite worker

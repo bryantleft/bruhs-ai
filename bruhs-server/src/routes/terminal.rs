@@ -362,22 +362,25 @@ fn output_frames<R>(
 where
     R: Fn() -> Option<(Vec<u8>, broadcast::Receiver<Arc<[u8]>>)>,
 {
-    async_stream::stream! {
+    bruhs_stream::generate(|out| async move {
         loop {
             match output.recv().await {
-                Ok(chunk) => yield OutputFrame::Live(chunk),
+                Ok(chunk) => out.emit(OutputFrame::Live(chunk)).await,
                 Err(RecvError::Lagged(skipped)) => {
-                    tracing::debug!("terminal client lagged by {skipped} chunks; resending scrollback");
+                    tracing::debug!(
+                        "terminal client lagged by {skipped} chunks; resending scrollback"
+                    );
                     let Some((replay, fresh)) = resync() else {
                         break;
                     };
                     output = fresh;
-                    yield OutputFrame::Replay([RESET_TERMINAL, &replay].concat());
+                    out.emit(OutputFrame::Replay([RESET_TERMINAL, &replay].concat()))
+                        .await;
                 }
                 Err(RecvError::Closed) => break,
             }
         }
-    }
+    })
 }
 
 #[cfg(test)]

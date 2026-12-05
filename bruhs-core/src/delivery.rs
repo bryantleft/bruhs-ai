@@ -106,7 +106,7 @@ impl DeliveryService {
         if let Some(directory) = std::env::var_os("BRUHS_DELIVERY_DIR") {
             return Ok(PathBuf::from(directory));
         }
-        directories::BaseDirs::new()
+        bruhs_os::BaseDirs::new()
             .map(|dirs| dirs.data_local_dir().join("bruhs-ai").join("delivery"))
             .ok_or_else(|| DeliveryError::Storage("The app data directory is unavailable.".into()))
     }

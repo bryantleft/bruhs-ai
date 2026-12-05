@@ -430,8 +430,13 @@ pub async fn download(
     let disposition = HeaderValue::from_str(&format!("attachment; filename=\"{name}\""))
         .map_err(|_| backup_error(BackupError::Io(io::Error::other("a bad file name"))))?;
 
-    let stream = async_stream::stream! {
-        let mut sent = Sent { backup, id, bytes, sent: 0 };
+    let stream = bruhs_stream::generate(|out| async move {
+        let mut sent = Sent {
+            backup,
+            id,
+            bytes,
+            sent: 0,
+        };
         let mut chunks =
             ReaderStream::with_capacity(tokio::fs::File::from_std(file).take(bytes), READ_BYTES);
         while let Some(chunk) = chunks.next().await {
@@ -439,15 +444,15 @@ pub async fn download(
                 Ok(chunk) => {
                     let length = u64::try_from(chunk.len()).unwrap_or(u64::MAX);
                     sent.sent = sent.sent.saturating_add(length);
-                    yield Ok::<_, io::Error>(chunk);
+                    out.emit(Ok::<_, io::Error>(chunk)).await;
                 }
                 Err(error) => {
-                    yield Err(error);
+                    out.emit(Err(error)).await;
                     break;
                 }
             }
         }
-    };
+    });
     Response::builder()
         .status(StatusCode::OK)
         .header(header::CONTENT_TYPE, "application/octet-stream")

@@ -22,8 +22,9 @@ use bruhs_core::AppState;
 use bruhs_models::api::live_events::WORKSPACE_BRIDGE;
 use bruhs_models::api::live_events::{CALENDAR, MEETINGS, REACTIVE, TASKS, USAGE};
 use futures_core::Stream;
+use futures_util::stream::select;
+use futures_util::StreamExt as _;
 use std::{convert::Infallible, sync::Arc};
-use tokio_stream::StreamExt as _;
 
 use super::{calendar_events_stream, meetings_stream, tasks};
 
@@ -48,10 +49,13 @@ pub async fn get_events_stream(
     // Every stream opens with its relay ID (`workspace_relay`); an MCP
     // workspace session bound to it ends when the stream closes.
     #[cfg(unix)]
-    let events = events.merge(named(
-        relay_frames(relay.map(|axum::Extension(relay)| relay)),
-        WORKSPACE_BRIDGE,
-    ));
+    let events = select(
+        events,
+        named(
+            relay_frames(relay.map(|axum::Extension(relay)| relay)),
+            WORKSPACE_BRIDGE,
+        ),
+    );
     Sse::new(events).keep_alive(KeepAlive::default())
 }
 
@@ -59,18 +63,23 @@ pub async fn get_events_stream(
 fn relay_frames(
     relay: Option<crate::workspace_relay::WorkspaceRelay>,
 ) -> impl Stream<Item = Result<Event, Infallible>> {
-    async_stream::stream! {
-        let Some(frames) = relay.as_ref().and_then(crate::workspace_relay::WorkspaceRelay::attach) else {
+    bruhs_stream::generate(|out| async move {
+        let Some(frames) = relay
+            .as_ref()
+            .and_then(crate::workspace_relay::WorkspaceRelay::attach)
+        else {
             return;
         };
         let mut frames = std::pin::pin!(frames);
         while let Some(frame) = frames.next().await {
             match Event::default().json_data(&frame) {
-                Ok(event) => yield Ok(event),
-                Err(error) => tracing::warn!("A workspace relay frame could not be encoded: {error}"),
+                Ok(event) => out.emit(Ok(event)).await,
+                Err(error) => {
+                    tracing::warn!("A workspace relay frame could not be encoded: {error}")
+                }
             }
         }
-    }
+    })
 }
 
 fn events(
@@ -93,27 +102,31 @@ fn events(
     if resume {
         state.google_calendar().force_full_sync();
     }
-    tasks
-        .merge(calendar)
-        .merge(meetings)
-        .merge(reactive)
-        .merge(usage)
+    // `select` alternates between its sides and ends when both have, like
+    // tokio-stream's `merge`, so this polls the sources in the order the
+    // `.merge` chain did (bench/async-parity checks the five-way chain).
+    select(
+        select(select(select(tasks, calendar), meetings), reactive),
+        usage,
+    )
 }
 
 fn usage_changes(owner: bool) -> impl Stream<Item = Result<Event, Infallible>> {
-    async_stream::stream! {
+    bruhs_stream::generate(|out| async move {
         use bruhs_core::agent_extensions::{directory, watch_usage_at};
         if !owner {
             return;
         }
-        let Ok(root) = directory() else { return; };
+        let Ok(root) = directory() else {
+            return;
+        };
         let mut changes = watch_usage_at(root);
         while let Some(version) = changes.next().await {
             if let Ok(event) = Event::default().json_data(version) {
-                yield Ok(event);
+                out.emit(Ok(event)).await;
             }
         }
-    }
+    })
 }
 
 /// Agent update counts: one frame on open, then one per change (coalesced).
@@ -122,18 +135,24 @@ pub(crate) fn reactive_signals(
     runtime: Option<bruhs_core::reactive::ReactiveRuntime>,
     owner: bool,
 ) -> impl Stream<Item = Result<Event, Infallible>> {
-    async_stream::stream! {
-        let Some(runtime) = runtime else { return; };
+    bruhs_stream::generate(|out| async move {
+        let Some(runtime) = runtime else {
+            return;
+        };
         let mut changes = runtime.watch_changes();
         let mut previous = None;
         loop {
             let signal = runtime.outbox_signal().await.map(|signal| {
-                if owner { signal } else { signal.without_owner_details() }
+                if owner {
+                    signal
+                } else {
+                    signal.without_owner_details()
+                }
             });
             match signal {
                 Ok(signal) if previous.as_ref() != Some(&signal) => {
                     if let Ok(event) = Event::default().json_data(&signal) {
-                        yield Ok(event);
+                        out.emit(Ok(event)).await;
                     }
                     previous = Some(signal);
                 }
@@ -147,7 +166,7 @@ pub(crate) fn reactive_signals(
             tokio::time::sleep(std::time::Duration::from_millis(250)).await;
             changes.borrow_and_update();
         }
-    }
+    })
 }
 
 fn named(

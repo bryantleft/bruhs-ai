@@ -15,23 +15,20 @@ workspace = true
 test-support = []
 
 [dependencies]
-semver = "1"
 bruhs-models = { workspace = true }
 bruhs-backup = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true, features = ["raw_value"] }
 uuid = { workspace = true, features = ["v5"] }
 tokio = { workspace = true, features = ["rt", "sync", "time", "macros", "process", "net", "io-util", "io-std", "fs"] }
-tokio-stream = { workspace = true }
 tokio-tungstenite = "0.29"
 futures-core = { workspace = true }
 futures-util = { workspace = true }
-async-trait = "0.1"
 # ── Phase 1 (Calendar v1 Google Sync) ──
 reqwest = { workspace = true, features = ["stream", "multipart"] }
 axum = { workspace = true }
 keyring = { workspace = true }
-directories = { workspace = true }
+bruhs-os = { workspace = true }
 base64 = "0.22"
 percent-encoding = "2"
 zip = { version = "9.5.1", default-features = false, features = ["deflate-flate2"] }
@@ -44,8 +41,6 @@ sha1 = "0.10"
 sha2 = { workspace = true }
 rand = { workspace = true }
 bruhs-time = { workspace = true }
-# The machine zone's IANA name, the default for schedules.
-iana-time-zone = "0.1"
 url = "2"
 tracing = { workspace = true }
 thiserror = { workspace = true }
@@ -53,7 +48,6 @@ toml = "0.8"
 # `serde`: keychain items travel inside sealed sets and backups.
 zeroize = { workspace = true, features = ["serde"] }
 mail-parser = { version = "=0.11.9", features = ["full_encoding"] }
-mail-builder = { version = "=0.4.4", default-features = false }
 cssparser = "0.36"
 image = { version = "=0.25.10", default-features = false, features = ["png", "ico"] }
 resvg = { version = "0.46", default-features = false }
@@ -65,7 +59,6 @@ rusqlite = { workspace = true, features = ["backup"] }
 tokio-postgres = "=0.7.18"
 sqlparser = { version = "=0.64.0", features = ["visitor"] }
 tokio-rustls = { version = "=0.26.6", default-features = false, features = ["ring", "tls12"] }
-qrcodegen = "=1.8.0"
 hyper = { version = "1", features = ["server", "client", "http1"] }
 # The network guard streams forwarded bodies and answers its own refusals.
 http-body-util = "0.1"
@@ -74,7 +67,6 @@ tower = { version = "0.5", features = ["util"] }
 # Fresh empty working directory for the summary CLI.
 tempfile = { workspace = true }
 notify = "8.2.0"
-which = "8"
 
 [target.'cfg(all(target_os = "macos", target_arch = "aarch64"))'.dependencies]
 # sha2 0.10 otherwise uses its software ARM backend. Save/checksum measurements

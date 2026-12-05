@@ -152,7 +152,7 @@ fn gui_domain() -> Result<String, ServiceError> {
 }
 
 fn log_dir() -> Result<PathBuf, ServiceError> {
-    directories::ProjectDirs::from("dev", "bruhs", "bruhs-ai")
+    bruhs_os::ProjectDirs::from("dev", "bruhs", "bruhs-ai")
         .map(|dirs| dirs.data_local_dir().join("logs"))
         .ok_or_else(|| ServiceError::Failed("Could not find the app data directory.".into()))
 }
@@ -172,7 +172,7 @@ const LOCK_WAIT: std::time::Duration = std::time::Duration::from_secs(15);
 
 /// Where the service's own copies live, outside any user folder.
 fn service_home() -> Result<PathBuf, ServiceError> {
-    directories::ProjectDirs::from("dev", "bruhs", "bruhs-ai")
+    bruhs_os::ProjectDirs::from("dev", "bruhs", "bruhs-ai")
         .map(|dirs| dirs.data_local_dir().join("service"))
         .ok_or_else(|| ServiceError::Failed("Could not find the app data directory.".into()))
 }

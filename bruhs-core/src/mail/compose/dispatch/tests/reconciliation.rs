@@ -1,37 +1,39 @@
 use super::*;
 use crate::mail::compose::reconciliation::{MailSentLookup, SentLookupOutcome, SentLookupTarget};
+use futures_util::future::BoxFuture;
 
 struct Lookup {
     raw: Option<Vec<u8>>,
     count: AtomicUsize,
 }
 
-#[async_trait::async_trait]
 impl MailSentLookup for Lookup {
     fn provider(&self) -> ServiceProvider {
         ServiceProvider::Gmail
     }
-    async fn find_sent(
-        &self,
-        session: &MailSession,
+    fn find_sent<'a>(
+        &'a self,
+        session: &'a MailSession,
         target: Arc<SentLookupTarget>,
-    ) -> Result<SentLookupOutcome, MailSendProblem> {
-        target.validate_session(session)?;
-        self.count.fetch_add(1, Ordering::SeqCst);
-        let Some(raw) = self.raw.clone() else {
-            return Ok(SentLookupOutcome::Unconfirmed);
-        };
-        let receipt = ProviderAcceptance {
-            message_id: Some("matched-sent-id".into()),
-            thread_id: Some("matched-sent-thread".into()),
-            request_id: None,
-        };
-        Ok(
-            match target.verify_sent_copy(session, receipt, raw).await? {
-                Some(proof) => SentLookupOutcome::Matched(proof),
-                None => SentLookupOutcome::Unconfirmed,
-            },
-        )
+    ) -> BoxFuture<'a, Result<SentLookupOutcome, MailSendProblem>> {
+        Box::pin(async move {
+            target.validate_session(session)?;
+            self.count.fetch_add(1, Ordering::SeqCst);
+            let Some(raw) = self.raw.clone() else {
+                return Ok(SentLookupOutcome::Unconfirmed);
+            };
+            let receipt = ProviderAcceptance {
+                message_id: Some("matched-sent-id".into()),
+                thread_id: Some("matched-sent-thread".into()),
+                request_id: None,
+            };
+            Ok(
+                match target.verify_sent_copy(session, receipt, raw).await? {
+                    Some(proof) => SentLookupOutcome::Matched(proof),
+                    None => SentLookupOutcome::Unconfirmed,
+                },
+            )
+        })
     }
 }
 

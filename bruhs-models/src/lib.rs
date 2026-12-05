@@ -16,6 +16,14 @@
 //! - [`syntax`], [`tex_math`], [`diagram`]: zero-dependency syntax highlighting,
 //!   TeX math → SVG, and 3-stage Mermaid diagram → SVG engines shared by
 //!   desktop and web.
+//! - Our own versions of small third-party crates, each checked against the
+//!   original by `bench/dep-parity`:
+//!   - [`semver`]: semantic versions (was `semver`).
+//!   - [`ordered_map`]: an insertion-ordered map (was `indexmap`).
+//!   - [`byte_buf`]: `Vec<u8>` as serde bytes (was `serde_bytes`).
+//!   - [`mime`]: outgoing mail messages (was `mail-builder`).
+//!   - [`qr`]: QR codes (was `qrcodegen`).
+//!   - [`css_color`]: CSS color parsing (was `csscolorparser`).
 
 pub mod agent;
 pub mod agent_extensions;
@@ -23,6 +31,7 @@ pub mod api;
 pub mod api_client;
 pub mod apps;
 pub mod backup;
+pub mod byte_buf;
 pub mod calendar;
 pub mod capture_auth;
 pub mod capture_recovery;
@@ -30,6 +39,7 @@ pub mod cloud_speech;
 pub mod connections;
 pub mod coordination;
 pub mod crew;
+pub mod css_color;
 pub mod database;
 pub mod delivery;
 pub mod diagram;
@@ -41,14 +51,18 @@ pub mod local_tools;
 pub mod logic;
 pub mod mail;
 pub mod meeting_suggestions;
+pub mod mime;
 pub mod mobile;
 pub mod models;
 pub mod num;
+pub mod ordered_map;
+pub mod qr;
 pub mod reactive;
 pub mod remote_hosts;
 pub mod roles;
 pub mod runtime_models;
 pub mod secrets;
+pub mod semver;
 pub mod syntax;
 pub mod telemetry;
 pub mod tex_math;

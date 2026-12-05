@@ -311,8 +311,8 @@ impl Workspace {
         };
         let raw = field.input.read(cx).value();
         let literal = raw.trim();
-        let [r, g, b, a] =
-            csscolorparser::parse(literal).map_or([0, 0, 0, 255], |color| color.to_rgba8());
+        let [r, g, b, a] = bruhs_models::css_color::parse(literal)
+            .map_or([0, 0, 0, 255], |color| color.to_rgba8());
         let color = u32::from_be_bytes([0, r, g, b]);
         let picker = cx.new(|cx| {
             let picker = ColorPicker {
@@ -376,7 +376,7 @@ impl Workspace {
     ) -> Div {
         let role = field.role;
         let picker = d.picker.as_ref().filter(|p| p.read(cx).role == role);
-        let color = csscolorparser::parse(&field.input.read(cx).value())
+        let color = bruhs_models::css_color::parse(&field.input.read(cx).value())
             .ok()
             .map(|c| gpui::rgba(u32::from_be_bytes(c.to_rgba8())));
         let button = div()

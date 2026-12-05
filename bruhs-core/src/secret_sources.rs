@@ -41,7 +41,7 @@ fn invalid(message: &'static str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidInput, message)
 }
 fn file() -> io::Result<PathBuf> {
-    directories::ProjectDirs::from("dev", "bruhs", "bruhs-ai")
+    bruhs_os::ProjectDirs::from("dev", "bruhs", "bruhs-ai")
         .map(|d| d.config_dir().join("secret-sources.json"))
         .ok_or_else(|| io::Error::other("The host settings directory is unavailable."))
 }

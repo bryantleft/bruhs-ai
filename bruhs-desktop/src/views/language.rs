@@ -49,7 +49,7 @@ static MESSAGES: LazyLock<HashMap<&'static str, [&'static str; 8]>> = LazyLock::
 
 impl Language {
     pub(crate) fn system() -> Self {
-        Self::negotiate(sys_locale::get_locales())
+        Self::negotiate(bruhs_os::preferred_languages())
     }
     fn negotiate(tags: impl IntoIterator<Item = impl AsRef<str>>) -> Self {
         for tag in tags {

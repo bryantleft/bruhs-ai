@@ -1,4 +1,5 @@
 use super::*;
+use futures_util::future::BoxFuture;
 
 async fn session(f: &Fixture) -> MailSession {
     f.runtime
@@ -23,7 +24,6 @@ async fn reject(f: &Fixture) -> Result<MailSendStatus, ComposeError> {
 }
 
 struct DeniedProfile;
-#[async_trait::async_trait]
 impl MailSendTransport for DeniedProfile {
     fn provider(&self) -> ServiceProvider {
         ServiceProvider::Gmail
@@ -31,14 +31,18 @@ impl MailSendTransport for DeniedProfile {
     fn mime_limit_bytes(&self) -> usize {
         MAIL_PREPARED_MIME_MAX_BYTES
     }
-    async fn verified_sender(
-        &self,
-        _: &MailSession,
-    ) -> Result<VerifiedMailSender, MailSendProblem> {
-        Err(MailSendProblem::new(MailSendProblemKind::SignIn))
+    fn verified_sender<'a>(
+        &'a self,
+        _: &'a MailSession,
+    ) -> BoxFuture<'a, Result<VerifiedMailSender, MailSendProblem>> {
+        Box::pin(async move { Err(MailSendProblem::new(MailSendProblemKind::SignIn)) })
     }
-    async fn send(&self, _: &MailSession, _: MailDispatch) -> ProviderSendOutcome {
-        panic!("a denied sender profile must not obtain a dispatch")
+    fn send<'a>(
+        &'a self,
+        _: &'a MailSession,
+        _: MailDispatch,
+    ) -> BoxFuture<'a, ProviderSendOutcome> {
+        Box::pin(async move { panic!("a denied sender profile must not obtain a dispatch") })
     }
 }
 

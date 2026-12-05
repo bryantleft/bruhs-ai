@@ -3,6 +3,7 @@
 
 mod db;
 mod local;
+mod os_name;
 mod tzif;
 
 use core::cmp::Ordering;
@@ -12,6 +13,7 @@ use core::ops::{Add, AddAssign, Sub, SubAssign};
 use core::str::FromStr;
 
 pub use db::{zone_names, TZDATA_VERSION};
+pub use os_name::local_zone_name;
 
 use crate::civil::{Date, DateTime, Time, Weekday};
 use crate::fmt::{Formatted, Parts};

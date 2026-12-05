@@ -13,7 +13,6 @@ use std::{
     time::Duration,
 };
 
-use async_trait::async_trait;
 use bruhs_models::{
     crew::{
         handed_back_note, same_page_host, selector_reads_values, ACTION_STOPPED, ACTION_TIMED_OUT,
@@ -117,7 +116,6 @@ pub struct BruhComputer {
 }
 
 /// An open bruh page: a real [`Browser`] or a test fake.
-#[async_trait]
 pub(super) trait ComputerPage: Send {
     fn session(&self) -> &BrowserSession;
     /// The page target's debugging socket, for the live view. `None` for
@@ -126,26 +124,29 @@ pub(super) trait ComputerPage: Send {
     /// The page view in CSS px: [`COMPUTER_VIEWPORT`] headless, the
     /// window's when headed.
     fn viewport(&self) -> Viewport;
-    async fn run(
+    fn run(
         &mut self,
         action: BrowserAction,
         policy: ProcessPolicy,
-    ) -> Result<ToolReply, ToolError>;
-    async fn owner_input(&mut self, input: &ComputerInput) -> Result<(), ToolError>;
+    ) -> BoxFuture<'_, Result<ToolReply, ToolError>>;
+    fn owner_input<'a>(
+        &'a mut self,
+        input: &'a ComputerInput,
+    ) -> BoxFuture<'a, Result<(), ToolError>>;
     /// Type a vault value into `selector` on the main document, only while
     /// it is on `origin`, and press Enter when `submit`, never on a
     /// document in `typed`. Each document it may type into is marked in
     /// `filled` before it types.
-    async fn fill_secret(
-        &mut self,
-        req: super::browser::SecretFillRequest<'_>,
-        typed: &FilledDocuments,
-        filled: &mut FilledDocuments,
-    ) -> Result<ToolReply, ToolError>;
+    fn fill_secret<'a>(
+        &'a mut self,
+        req: super::browser::SecretFillRequest<'a>,
+        typed: &'a FilledDocuments,
+        filled: &'a mut FilledDocuments,
+    ) -> BoxFuture<'a, Result<ToolReply, ToolError>>;
     /// The main document's marks ([`FilledDocuments`]), or `None` when the
     /// page doesn't say.
-    async fn document_ids(&mut self) -> Option<Vec<String>>;
-    async fn url(&mut self) -> Option<String>;
+    fn document_ids(&mut self) -> BoxFuture<'_, Option<Vec<String>>>;
+    fn url(&mut self) -> BoxFuture<'_, Option<String>>;
     /// The page target is gone (crashed, or closed itself) and takes no
     /// command again; Chrome may still run.
     fn gone(&self) -> bool;
@@ -153,12 +154,11 @@ pub(super) trait ComputerPage: Send {
     /// sender drops when the page is gone (closed by hand, or Chrome quit).
     fn watch_window(&self) -> watch::Receiver<Option<String>>;
     /// Releases a mouse button an interrupted action left pressed.
-    async fn release_pointer(&mut self);
+    fn release_pointer(&mut self) -> BoxFuture<'_, ()>;
     /// A graceful close: Chrome writes its profile, then exits.
-    async fn close(&mut self);
+    fn close(&mut self) -> BoxFuture<'_, ()>;
 }
 
-#[async_trait]
 impl ComputerPage for Browser {
     fn session(&self) -> &BrowserSession {
         &self.info
@@ -172,33 +172,36 @@ impl ComputerPage for Browser {
         Browser::viewport(self)
     }
 
-    async fn run(
+    fn run(
         &mut self,
         action: BrowserAction,
         policy: ProcessPolicy,
-    ) -> Result<ToolReply, ToolError> {
-        self.command(action, policy).await
+    ) -> BoxFuture<'_, Result<ToolReply, ToolError>> {
+        Box::pin(async move { self.command(action, policy).await })
     }
 
-    async fn owner_input(&mut self, input: &ComputerInput) -> Result<(), ToolError> {
-        Browser::owner_input(self, input).await
+    fn owner_input<'a>(
+        &'a mut self,
+        input: &'a ComputerInput,
+    ) -> BoxFuture<'a, Result<(), ToolError>> {
+        Box::pin(async move { Browser::owner_input(self, input).await })
     }
 
-    async fn fill_secret(
-        &mut self,
-        req: super::browser::SecretFillRequest<'_>,
-        typed: &FilledDocuments,
-        filled: &mut FilledDocuments,
-    ) -> Result<ToolReply, ToolError> {
-        Browser::fill_secret(self, req, typed, filled).await
+    fn fill_secret<'a>(
+        &'a mut self,
+        req: super::browser::SecretFillRequest<'a>,
+        typed: &'a FilledDocuments,
+        filled: &'a mut FilledDocuments,
+    ) -> BoxFuture<'a, Result<ToolReply, ToolError>> {
+        Box::pin(async move { Browser::fill_secret(self, req, typed, filled).await })
     }
 
-    async fn document_ids(&mut self) -> Option<Vec<String>> {
-        Browser::document_ids(self).await.ok()
+    fn document_ids(&mut self) -> BoxFuture<'_, Option<Vec<String>>> {
+        Box::pin(async move { Browser::document_ids(self).await.ok() })
     }
 
-    async fn url(&mut self) -> Option<String> {
-        self.current_url().await.ok()
+    fn url(&mut self) -> BoxFuture<'_, Option<String>> {
+        Box::pin(async move { self.current_url().await.ok() })
     }
 
     fn gone(&self) -> bool {
@@ -209,16 +212,20 @@ impl ComputerPage for Browser {
         Browser::watch_window(self)
     }
 
-    async fn release_pointer(&mut self) {
-        if let Err(error) = Browser::release_pointer(self).await {
-            tracing::warn!(%error, "couldn't release the bruh browser's mouse button");
-        }
+    fn release_pointer(&mut self) -> BoxFuture<'_, ()> {
+        Box::pin(async move {
+            if let Err(error) = Browser::release_pointer(self).await {
+                tracing::warn!(%error, "couldn't release the bruh browser's mouse button");
+            }
+        })
     }
 
-    async fn close(&mut self) {
-        if let Err(error) = Browser::close(self, Duration::from_millis(CLOSE_GRACE_MS)).await {
-            tracing::warn!(%error, "bruh browser didn't close cleanly");
-        }
+    fn close(&mut self) -> BoxFuture<'_, ()> {
+        Box::pin(async move {
+            if let Err(error) = Browser::close(self, Duration::from_millis(CLOSE_GRACE_MS)).await {
+                tracing::warn!(%error, "bruh browser didn't close cleanly");
+            }
+        })
     }
 }
 
@@ -1500,13 +1507,13 @@ mod fake {
         sync::{Arc, Mutex, OnceLock, PoisonError, Weak},
     };
 
-    use async_trait::async_trait;
     use bruhs_models::{
         local_tools::{
             BrowserAction, BrowserSession, ComputerInput, ToolReply, Viewport, COMPUTER_VIEWPORT,
         },
         vault::SecretField,
     };
+    use futures_util::future::BoxFuture;
     use tokio::sync::{watch, Notify};
 
     use super::{ComputerPage, FilledDocuments, Launcher, LocalToolsHost, PageLaunch};
@@ -1765,7 +1772,6 @@ mod fake {
         }
     }
 
-    #[async_trait]
     impl ComputerPage for FakePage {
         fn session(&self) -> &BrowserSession {
             &self.session
@@ -1779,115 +1785,128 @@ mod fake {
             COMPUTER_VIEWPORT
         }
 
-        async fn run(
+        fn run(
             &mut self,
             action: BrowserAction,
             _policy: ProcessPolicy,
-        ) -> Result<ToolReply, ToolError> {
-            let (hold, fail) = {
-                let mut seen = self.pages.seen();
-                let fail = seen.fail_actions.remove(&self.agent_id);
-                if let Some(document) = seen.documents_during_action.remove(&self.agent_id) {
-                    seen.documents.insert(self.agent_id.clone(), document);
+        ) -> BoxFuture<'_, Result<ToolReply, ToolError>> {
+            Box::pin(async move {
+                let (hold, fail) = {
+                    let mut seen = self.pages.seen();
+                    let fail = seen.fail_actions.remove(&self.agent_id);
+                    if let Some(document) = seen.documents_during_action.remove(&self.agent_id) {
+                        seen.documents.insert(self.agent_id.clone(), document);
+                    }
+                    seen.actions
+                        .entry(self.agent_id.clone())
+                        .or_default()
+                        .push(action.clone());
+                    (seen.holds.remove(&self.agent_id), fail)
+                };
+                if let Some(hold) = hold {
+                    hold.notified().await;
                 }
-                seen.actions
-                    .entry(self.agent_id.clone())
-                    .or_default()
-                    .push(action.clone());
-                (seen.holds.remove(&self.agent_id), fail)
-            };
-            if let Some(hold) = hold {
-                hold.notified().await;
-            }
-            if self.dead() {
-                self.noticed = true;
-                return Err(ToolError::Unavailable(
-                    "Chrome closed the debugging connection. Start another browser.".into(),
-                ));
-            }
-            if fail {
-                return Err(ToolError::Unavailable("The page failed.".into()));
-            }
-            if let BrowserAction::Navigate { url } = action {
-                self.pages.seen().urls.insert(self.agent_id.clone(), url);
-            }
-            Ok(ToolReply {
-                value: serde_json::json!({"ok": true}),
-                image: None,
+                if self.dead() {
+                    self.noticed = true;
+                    return Err(ToolError::Unavailable(
+                        "Chrome closed the debugging connection. Start another browser.".into(),
+                    ));
+                }
+                if fail {
+                    return Err(ToolError::Unavailable("The page failed.".into()));
+                }
+                if let BrowserAction::Navigate { url } = action {
+                    self.pages.seen().urls.insert(self.agent_id.clone(), url);
+                }
+                Ok(ToolReply {
+                    value: serde_json::json!({"ok": true}),
+                    image: None,
+                })
             })
         }
 
-        async fn owner_input(&mut self, input: &ComputerInput) -> Result<(), ToolError> {
-            if self.dead() {
-                self.noticed = true;
-                return Err(ToolError::Unavailable(
-                    "Chrome closed the debugging connection. Start another browser.".into(),
-                ));
-            }
-            let mut seen = self.pages.seen();
-            seen.inputs
-                .entry(self.agent_id.clone())
-                .or_default()
-                .push(input.clone());
-            if let ComputerInput::Navigate { url } = input {
-                seen.urls.insert(self.agent_id.clone(), url.clone());
-            }
-            drop(seen);
-            Ok(())
+        fn owner_input<'a>(
+            &'a mut self,
+            input: &'a ComputerInput,
+        ) -> BoxFuture<'a, Result<(), ToolError>> {
+            Box::pin(async move {
+                if self.dead() {
+                    self.noticed = true;
+                    return Err(ToolError::Unavailable(
+                        "Chrome closed the debugging connection. Start another browser.".into(),
+                    ));
+                }
+                let mut seen = self.pages.seen();
+                seen.inputs
+                    .entry(self.agent_id.clone())
+                    .or_default()
+                    .push(input.clone());
+                if let ComputerInput::Navigate { url } = input {
+                    seen.urls.insert(self.agent_id.clone(), url.clone());
+                }
+                drop(seen);
+                Ok(())
+            })
         }
 
-        async fn fill_secret(
-            &mut self,
-            req: crate::local_tools::browser::SecretFillRequest<'_>,
-            typed: &FilledDocuments,
-            filled: &mut FilledDocuments,
-        ) -> Result<ToolReply, ToolError> {
-            let crate::local_tools::browser::SecretFillRequest {
-                selector,
-                field,
-                origin: _origin,
-                value,
-                submit,
-            } = req;
-            // As a real page does, by the marks it reads itself.
-            if submit && typed.holds_any(&[self.document()]) {
-                return Err(ToolError::Refused(
-                    bruhs_models::crew::SUBMIT_ONLY_SIGNS_IN.into(),
-                ));
-            }
-            // As a real page does, before anything is typed.
-            filled.mark([self.document()]);
-            let hold = self.pages.seen().holds.remove(&self.agent_id);
-            if let Some(hold) = hold {
-                hold.notified().await;
-            }
-            if self.dead() {
-                self.noticed = true;
-                return Err(ToolError::Unavailable(
-                    "Chrome closed the debugging connection. Start another browser.".into(),
-                ));
-            }
-            self.pages
-                .seen()
-                .secret_fills
-                .entry(self.agent_id.clone())
-                .or_default()
-                .push((selector.into(), field, submit, value.into()));
-            Ok(filled_reply(field, submit))
+        fn fill_secret<'a>(
+            &'a mut self,
+            req: crate::local_tools::browser::SecretFillRequest<'a>,
+            typed: &'a FilledDocuments,
+            filled: &'a mut FilledDocuments,
+        ) -> BoxFuture<'a, Result<ToolReply, ToolError>> {
+            Box::pin(async move {
+                let crate::local_tools::browser::SecretFillRequest {
+                    selector,
+                    field,
+                    origin: _origin,
+                    value,
+                    submit,
+                } = req;
+                // As a real page does, by the marks it reads itself.
+                if submit && typed.holds_any(&[self.document()]) {
+                    return Err(ToolError::Refused(
+                        bruhs_models::crew::SUBMIT_ONLY_SIGNS_IN.into(),
+                    ));
+                }
+                // As a real page does, before anything is typed.
+                filled.mark([self.document()]);
+                let hold = self.pages.seen().holds.remove(&self.agent_id);
+                if let Some(hold) = hold {
+                    hold.notified().await;
+                }
+                if self.dead() {
+                    self.noticed = true;
+                    return Err(ToolError::Unavailable(
+                        "Chrome closed the debugging connection. Start another browser.".into(),
+                    ));
+                }
+                self.pages
+                    .seen()
+                    .secret_fills
+                    .entry(self.agent_id.clone())
+                    .or_default()
+                    .push((selector.into(), field, submit, value.into()));
+                Ok(filled_reply(field, submit))
+            })
         }
 
-        async fn document_ids(&mut self) -> Option<Vec<String>> {
-            if self.window_closed() || self.dead() {
-                return None;
-            }
-            Some(vec![self.document()])
+        fn document_ids(&mut self) -> BoxFuture<'_, Option<Vec<String>>> {
+            Box::pin(async move {
+                if self.window_closed() || self.dead() {
+                    return None;
+                }
+                Some(vec![self.document()])
+            })
         }
 
-        async fn url(&mut self) -> Option<String> {
-            if self.window_closed() || self.dead() {
-                return None;
-            }
-            self.pages.seen().urls.get(&self.agent_id).cloned()
+        fn url(&mut self) -> BoxFuture<'_, Option<String>> {
+            Box::pin(async move {
+                if self.window_closed() || self.dead() {
+                    return None;
+                }
+                self.pages.seen().urls.get(&self.agent_id).cloned()
+            })
         }
 
         fn gone(&self) -> bool {
@@ -1898,23 +1917,27 @@ mod fake {
             self.window.clone()
         }
 
-        async fn release_pointer(&mut self) {
-            *self
-                .pages
-                .seen()
-                .releases
-                .entry(self.agent_id.clone())
-                .or_default() += 1;
+        fn release_pointer(&mut self) -> BoxFuture<'_, ()> {
+            Box::pin(async move {
+                *self
+                    .pages
+                    .seen()
+                    .releases
+                    .entry(self.agent_id.clone())
+                    .or_default() += 1;
+            })
         }
 
-        async fn close(&mut self) {
-            let tree = self.profile_dir.exists();
-            self.pages
-                .seen()
-                .closes
-                .entry(self.agent_id.clone())
-                .or_default()
-                .push(tree);
+        fn close(&mut self) -> BoxFuture<'_, ()> {
+            Box::pin(async move {
+                let tree = self.profile_dir.exists();
+                self.pages
+                    .seen()
+                    .closes
+                    .entry(self.agent_id.clone())
+                    .or_default()
+                    .push(tree);
+            })
         }
     }
 

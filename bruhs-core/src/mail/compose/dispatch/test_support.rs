@@ -9,6 +9,7 @@ use crate::{
     mail::{MailboxId, ProviderAcceptance},
 };
 use bruhs_models::connections::ServiceProvider;
+use futures_util::future::BoxFuture;
 use std::{
     sync::{
         atomic::{AtomicUsize, Ordering},
@@ -163,7 +164,6 @@ impl FakeTransport {
     }
 }
 
-#[async_trait::async_trait]
 impl MailSendTransport for FakeTransport {
     fn provider(&self) -> ServiceProvider {
         ServiceProvider::Gmail
@@ -171,50 +171,58 @@ impl MailSendTransport for FakeTransport {
     fn mime_limit_bytes(&self) -> usize {
         MAIL_PREPARED_MIME_MAX_BYTES
     }
-    async fn verified_sender(
-        &self,
-        session: &MailSession,
-    ) -> Result<VerifiedMailSender, MailSendProblem> {
-        if let Some(delay) = self.profile_delay {
-            tokio::time::sleep(delay).await;
-        }
-        if let Some(kind) = self.sender_problem {
-            return Err(MailSendProblem::new(kind));
-        }
-        VerifiedMailSender::from_profile(session, sender_address())
-            .map_err(|_| MailSendProblem::new(MailSendProblemKind::AccountChanged))
+    fn verified_sender<'a>(
+        &'a self,
+        session: &'a MailSession,
+    ) -> BoxFuture<'a, Result<VerifiedMailSender, MailSendProblem>> {
+        Box::pin(async move {
+            if let Some(delay) = self.profile_delay {
+                tokio::time::sleep(delay).await;
+            }
+            if let Some(kind) = self.sender_problem {
+                return Err(MailSendProblem::new(kind));
+            }
+            VerifiedMailSender::from_profile(session, sender_address())
+                .map_err(|_| MailSendProblem::new(MailSendProblemKind::AccountChanged))
+        })
     }
-    async fn send(&self, session: &MailSession, dispatch: MailDispatch) -> ProviderSendOutcome {
-        dispatch
-            .validate_session(session)
-            .expect("the dispatch's own session");
-        self.count.fetch_add(1, Ordering::SeqCst);
-        self.bytes
-            .lock()
-            .expect("the sent list")
-            .push(dispatch.mime().bytes().to_vec());
-        self.entered.notify_one();
-        if let Some(release) = &self.release {
-            release.notified().await;
-        }
-        if let Some(delay) = self.send_delay {
-            tokio::time::sleep(delay).await;
-        }
-        match self.mode {
-            Mode::Accepted => ProviderSendOutcome::Accepted(ProviderAcceptance {
-                message_id: None,
-                thread_id: None,
-                request_id: None,
-            }),
-            Mode::Rejected => ProviderSendOutcome::Rejected(MailSendProblem {
-                kind: MailSendProblemKind::RateLimited,
-                retry_after_seconds: Some(3),
-            }),
-            Mode::Refused(kind) => ProviderSendOutcome::Rejected(MailSendProblem::new(kind)),
-            Mode::Uncertain => ProviderSendOutcome::Uncertain(MailSendProblem::new(
-                MailSendProblemKind::Unconfirmed,
-            )),
-            Mode::Panic => panic!("synthetic adapter panic"),
-        }
+    fn send<'a>(
+        &'a self,
+        session: &'a MailSession,
+        dispatch: MailDispatch,
+    ) -> BoxFuture<'a, ProviderSendOutcome> {
+        Box::pin(async move {
+            dispatch
+                .validate_session(session)
+                .expect("the dispatch's own session");
+            self.count.fetch_add(1, Ordering::SeqCst);
+            self.bytes
+                .lock()
+                .expect("the sent list")
+                .push(dispatch.mime().bytes().to_vec());
+            self.entered.notify_one();
+            if let Some(release) = &self.release {
+                release.notified().await;
+            }
+            if let Some(delay) = self.send_delay {
+                tokio::time::sleep(delay).await;
+            }
+            match self.mode {
+                Mode::Accepted => ProviderSendOutcome::Accepted(ProviderAcceptance {
+                    message_id: None,
+                    thread_id: None,
+                    request_id: None,
+                }),
+                Mode::Rejected => ProviderSendOutcome::Rejected(MailSendProblem {
+                    kind: MailSendProblemKind::RateLimited,
+                    retry_after_seconds: Some(3),
+                }),
+                Mode::Refused(kind) => ProviderSendOutcome::Rejected(MailSendProblem::new(kind)),
+                Mode::Uncertain => ProviderSendOutcome::Uncertain(MailSendProblem::new(
+                    MailSendProblemKind::Unconfirmed,
+                )),
+                Mode::Panic => panic!("synthetic adapter panic"),
+            }
+        })
     }
 }

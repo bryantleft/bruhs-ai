@@ -13,7 +13,7 @@ pub fn editor_cli(editor: &EditorDefinition) -> Option<PathBuf> {
     editor
         .commands
         .iter()
-        .find_map(|cmd| which::which(cmd).ok())
+        .find_map(|cmd| bruhs_os::which(cmd).ok())
 }
 
 /// Resolve the first installed CLI for `editor`; on macOS fall back to

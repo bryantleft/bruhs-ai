@@ -1,0 +1,22 @@
+[package]
+name = "bruhs-stream"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish = false
+description = "Streams written as async code: an async block that emits items, polled as a Stream"
+
+[lints]
+workspace = true
+
+# Runtime-agnostic and I/O-free (std only, no tokio), so any crate can use it.
+# bench/async-parity checks it against async-stream, the crate it replaced.
+
+[dependencies]
+futures-core = { workspace = true }
+
+[dev-dependencies]
+futures-util = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }

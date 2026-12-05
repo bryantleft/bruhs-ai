@@ -168,7 +168,7 @@ fn home_dir() -> Option<PathBuf> {
     std::env::var_os("HOME")
         .map(PathBuf::from)
         .filter(|p| p.is_dir())
-        .or_else(|| directories::BaseDirs::new().map(|b| b.home_dir().to_path_buf()))
+        .or_else(|| bruhs_os::BaseDirs::new().map(|b| b.home_dir().to_path_buf()))
 }
 
 fn now_ms() -> u64 {

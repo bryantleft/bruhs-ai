@@ -6,6 +6,7 @@ use bruhs_models::{
     thread_link::ThreadAccess,
     EpochMs,
 };
+use futures_util::StreamExt;
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
@@ -13,7 +14,6 @@ use std::{
     sync::Arc,
 };
 use tokio::sync::{watch, Mutex, Semaphore};
-use tokio_stream::StreamExt;
 
 mod access;
 mod board;
@@ -112,7 +112,7 @@ impl CoordinationRuntime {
             }
             return Ok(PathBuf::from(root).join("task-workspaces.json"));
         }
-        directories::ProjectDirs::from("dev", "bruhs", "bruhs-ai")
+        bruhs_os::ProjectDirs::from("dev", "bruhs", "bruhs-ai")
             .map(|dirs| dirs.data_dir().join("server/task-workspaces.json"))
             .ok_or_else(|| {
                 CoordinationError::Storage("Cannot locate the app data directory.".into())

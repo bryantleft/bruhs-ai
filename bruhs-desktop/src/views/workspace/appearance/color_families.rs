@@ -154,7 +154,7 @@ pub(super) const GROUPS: &[(&str, &[Family])] = &[
 ];
 
 fn parse(value: &str) -> Option<(Rgb, f64)> {
-    let [r, g, b, a] = csscolorparser::parse(value).ok()?.to_rgba8();
+    let [r, g, b, a] = bruhs_models::css_color::parse(value).ok()?.to_rgba8();
     Some((Rgb([r, g, b].map(f64::from)), f64::from(a) / 255.))
 }
 

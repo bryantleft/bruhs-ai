@@ -1,5 +1,5 @@
 use super::{query, QueryEvent, QueryOptions};
-use tokio_stream::StreamExt;
+use futures_util::StreamExt;
 
 #[tokio::test]
 #[ignore = "uses the signed-in Codex CLI and spends tokens"]

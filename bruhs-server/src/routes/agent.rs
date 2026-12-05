@@ -6,11 +6,11 @@ use axum::{
 use bruhs_core::{write_paste_files, AgentTurn, AppState, OrchestratorEvent, QueryEvent};
 use bruhs_models::agent::{ModelId, PermissionMode};
 use bruhs_models::ids::ThreadId;
+use futures_util::StreamExt;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::convert::Infallible;
 use std::sync::Arc;
-use tokio_stream::StreamExt;
 
 use crate::error::AppError;
 use crate::routes::paths::{HomePath, HomePathError};

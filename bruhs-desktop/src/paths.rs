@@ -14,7 +14,7 @@ const LOGS_DIR: &str = "logs";
 
 /// The platform's per-user data directory for bruhs-ai.
 pub fn app_data_dir() -> Option<PathBuf> {
-    directories::BaseDirs::new().map(|dirs| dirs.data_dir().join(APP_DIR))
+    bruhs_os::BaseDirs::new().map(|dirs| dirs.data_dir().join(APP_DIR))
 }
 
 /// The desktop's saved workspace state.

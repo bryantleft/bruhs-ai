@@ -50,11 +50,11 @@ pub struct ImportRoots {
 impl ImportRoots {
     /// The default locations, with each tool's own override variable.
     pub fn from_env() -> Self {
-        let home = directories::BaseDirs::new()
+        let home = bruhs_os::BaseDirs::new()
             .map(|dirs| dirs.home_dir().to_path_buf())
             .unwrap_or_default();
         let var = |name: &str| std::env::var_os(name).filter(|value| !value.is_empty());
-        let cursor = directories::BaseDirs::new().map_or_else(
+        let cursor = bruhs_os::BaseDirs::new().map_or_else(
             || home.join(".config/Cursor/User"),
             |dirs| dirs.config_dir().join("Cursor").join("User"),
         );

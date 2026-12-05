@@ -56,7 +56,7 @@ pub(crate) fn private_data_folders(roots: &crate::backup::Roots) -> Vec<PathBuf>
 pub(crate) fn vault_private_folders() -> Vec<PathBuf> {
     use crate::backup::Roots;
     static MISSING: Once = Once::new();
-    let home = directories::BaseDirs::new().map(|dirs| dirs.home_dir().to_path_buf());
+    let home = bruhs_os::BaseDirs::new().map(|dirs| dirs.home_dir().to_path_buf());
     let catalog = super::storage::catalog_directory().ok();
     let backups: Vec<PathBuf> = Roots::from_env()
         .map(|roots| private_data_folders(&roots))

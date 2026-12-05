@@ -19,7 +19,7 @@ struct Registry {
 const MARKER: &str = ".bruhs-location";
 
 fn default_root() -> io::Result<PathBuf> {
-    directories::ProjectDirs::from("dev", "bruhs", "bruhs-ai")
+    bruhs_os::ProjectDirs::from("dev", "bruhs", "bruhs-ai")
         .map(|d| d.data_dir().join("worktrees"))
         .ok_or_else(|| io::Error::other("No data folder for worktrees."))
 }

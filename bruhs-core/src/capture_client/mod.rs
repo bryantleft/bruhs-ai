@@ -98,7 +98,7 @@ pub fn token_file_from_env() -> Option<PathBuf> {
 
 /// `<local data dir>/capture/daemon-token`, where the daemon writes it.
 pub fn default_token_file() -> Option<PathBuf> {
-    directories::ProjectDirs::from("dev", "bruhs", "bruhs-ai").map(|dirs| {
+    bruhs_os::ProjectDirs::from("dev", "bruhs", "bruhs-ai").map(|dirs| {
         dirs.data_local_dir()
             .join(bruhs_models::capture_auth::TOKEN_DIR)
             .join(bruhs_models::capture_auth::TOKEN_FILE)
