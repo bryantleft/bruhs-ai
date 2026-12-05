@@ -25,6 +25,7 @@ pub fn app_logo_svg(id: &str) -> Option<&'static str> {
         "cloudflare" => logo!("cloudflare"),
         "slack" => logo!("slack"),
         "figma" => logo!("figma"),
+        "google-calendar" => logo!("google-calendar"),
         _ => return None,
     })
 }
@@ -44,6 +45,7 @@ pub fn app_logo_rgb(id: &str) -> Option<u32> {
         "stripe" => 0x0063_5BFF,
         "cloudflare" => 0x00F3_8020,
         "figma" => 0x00F2_4E1E,
+        "google-calendar" => 0x0042_85F4,
         _ => return None,
     })
 }

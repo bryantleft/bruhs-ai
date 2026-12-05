@@ -1287,7 +1287,7 @@ impl AppsSettings {
                 .flex()
                 .flex_col()
                 .child(entry_row(
-                    mark(assets::CALENDAR_ICON_PATH, theme::rambutan_300()),
+                    app_logo("google-calendar"),
                     CALENDAR_PLUGIN,
                     detail,
                     vec![control],
