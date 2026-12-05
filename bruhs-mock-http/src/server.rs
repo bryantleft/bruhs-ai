@@ -39,7 +39,12 @@ async fn serve(
             biased;
             accepted = listener.accept() => match accepted {
                 Ok((stream, _)) => stream,
-                Err(_) => break,
+                // A full file table or an aborted handshake passes; stopping
+                // here would refuse every later request in the test.
+                Err(_) => {
+                    tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+                    continue;
+                }
             },
             _ = stopped.changed() => break,
         };

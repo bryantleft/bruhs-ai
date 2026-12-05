@@ -179,6 +179,9 @@ fn creation_errors_name_the_path() {
     let error = tempdir_in(&missing).unwrap_err();
     assert_eq!(error.kind(), io::ErrorKind::NotFound);
     assert!(error.to_string().contains("missing"), "{error}");
+    let error = NamedTempFile::new_in(&missing).unwrap_err();
+    assert_eq!(error.kind(), io::ErrorKind::NotFound);
+    assert!(error.to_string().contains("missing"), "{error}");
 }
 
 #[cfg(unix)]
@@ -197,9 +200,9 @@ fn files_are_private_and_directories_owner_only() {
 fn names_do_not_repeat() {
     let mut seen = std::collections::HashSet::new();
     for _ in 0..2_000 {
-        assert!(seen.insert(random_alphanumeric(6)));
+        assert!(seen.insert(random_alphanumeric(6).unwrap()));
     }
-    let all: String = (0..200).map(|_| random_alphanumeric(31)).collect();
+    let all: String = (0..200).map(|_| random_alphanumeric(31).unwrap()).collect();
     // All 62 characters show up in 6200 draws.
     let distinct: std::collections::HashSet<char> = all.chars().collect();
     assert_eq!(distinct.len(), 62);

@@ -148,7 +148,7 @@ impl Builder {
     /// When no file could be created.
     pub fn tempfile_in<P: AsRef<Path>>(&self, dir: P) -> io::Result<NamedTempFile> {
         self.create_in(dir.as_ref(), |path| {
-            let file = imp::create_named(&path)?;
+            let file = imp::create_named(&path).map_err(|error| with_path(error, &path))?;
             Ok(NamedTempFile {
                 path: TempPath {
                     path: path.into_boxed_path(),
@@ -199,7 +199,7 @@ impl Builder {
         };
         let retries = if self.random_len == 0 { 1 } else { RETRIES };
         for _ in 0..retries {
-            let path = dir.join(self.name());
+            let path = dir.join(self.name()?);
             match create(path) {
                 Err(error)
                     if retries > 1
@@ -219,22 +219,23 @@ impl Builder {
         ))
     }
 
-    fn name(&self) -> OsString {
+    fn name(&self) -> io::Result<OsString> {
         let mut name =
             OsString::with_capacity(self.prefix.len() + self.random_len + self.suffix.len());
         name.push(&self.prefix);
-        name.push(random_alphanumeric(self.random_len));
+        name.push(random_alphanumeric(self.random_len)?);
         name.push(&self.suffix);
-        name
+        Ok(name)
     }
 }
 
-/// `len` characters from `[A-Za-z0-9]`, uniformly, from the OS generator.
-fn random_alphanumeric(len: usize) -> String {
+/// `len` characters from `[A-Za-z0-9]`, uniformly, from the OS generator. A
+/// generator that refuses (a seccomp policy, say) is an error, not a panic.
+fn random_alphanumeric(len: usize) -> io::Result<String> {
     let mut out = String::with_capacity(len);
     let mut pool = [0_u8; 32];
     while out.len() < len {
-        bruhs_random::fill(&mut pool);
+        bruhs_random::try_fill(&mut pool)?;
         // 248 = 4 × 62: bytes at or above it would bias the low letters.
         for byte in pool.iter().filter(|&&byte| byte < 248) {
             if out.len() == len {
@@ -243,7 +244,7 @@ fn random_alphanumeric(len: usize) -> String {
             out.push(char::from(ALPHANUMERIC[usize::from(byte % 62)]));
         }
     }
-    out
+    Ok(out)
 }
 
 /// An I/O error that also names the path it concerns, keeping its kind.
