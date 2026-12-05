@@ -754,6 +754,11 @@ impl Workspace {
                     .vault_settings
                     .update(cx, |vault, cx| vault.smoke_open_new(source, window, cx));
             }
+            // Settings, Apps with sample accounts (run after `settings-apps`).
+            "apps-fixture" => {
+                self.apps_settings
+                    .update(cx, |apps, cx| apps.smoke_fixture(cx));
+            }
             // Settings, Apps with an app's Connect form open (run after
             // `settings-apps`, once the listing is in).
             scene if scene.starts_with("apps-connect:") => {

@@ -1,9 +1,11 @@
-//! Settings, Apps (D21): the connected mailboxes a bruh may send from, then
-//! the fourteen apps in catalog order, each with its accounts and a Connect
-//! form. Shared accounts and mailboxes carry one switch per bruh. It
-//! matches the web's `components/apps_settings.rs`: the same fields in the
-//! same order, the same copy, states and disabled reasons, and Disconnect
-//! asks first.
+//! Settings, Plugins (D21), laid out like Claude's: a filter, then accounts
+//! that need attention, accounts that work (and the mailboxes a bruh may
+//! send from) and the plugins that aren't active, each by name. A row is a
+//! logo, a name (over the account, once connected) and its controls: the fix
+//! for a failing account, Connect, or an actions menu. A shared account or mailbox
+//! has a line under it that opens one switch per bruh, and Disconnect asks
+//! first. The web's `components/apps_settings.rs` still lists every app with
+//! its instructions in one column.
 //!
 //! The server owns every token: the page lists and changes accounts
 //! through `/api/apps`, and a switch sends `SetAppGrant` at once. Tokens
@@ -14,14 +16,20 @@
 
 mod form;
 
-use super::vault_settings::{button, is_forbidden, panel, small, CredentialsChanged};
+use super::vault_settings::{button, field, is_forbidden, panel, small, CredentialsChanged};
 use super::*;
 use crate::app_state::spawn_tokio;
 use crate::server_client::ServerError;
+use crate::views::crew_face::bruh_portrait;
+use crate::views::dropdown::Dropdown;
 use bruhs_models::apps::{
-    app_scope_line, apps_wait_reason, connected_as, disconnect_confirm, open_apps_from_own_address,
-    AppAccount, AppConnector, AppsListing, APPS_LOADING, CONNECT, CONNECTORS, DISCONNECT,
-    GRANTS_LABEL, MAIL_GROUP, MAIL_HINT, NO_BRUHS_FOR_APPS, NO_MAILBOXES, REPLACE_TOKEN, TEST,
+    account_trouble, app_account_line, app_logo_rgb, apps_wait_reason, bruh_access_more,
+    bruh_access_names, connected_as, connector, disconnect_confirm, open_apps_from_own_address,
+    plugin_groups, plugin_matches, AccountFix, AppAccount, AppConnector, AppMailbox, AppsBruh,
+    AppsListing, PluginRow, ACTIVE_GROUP, ADD_ACCOUNT, APPS_LOADING, APPS_SEARCH, ATTENTION_GROUP,
+    BRUH_ACCESS_SHOWN, CONNECT, CONNECTORS, DISCONNECT, GRANTS_LABEL, INACTIVE_GROUP, MAIL_GROUP,
+    MAIL_HINT, MAIL_PROVIDERS, NO_APPS_MATCH, NO_BRUHS_FOR_APPS, NO_BRUH_ACCESS, OPEN_VAULT,
+    REPLACE_TOKEN, TEST,
 };
 use bruhs_models::crew::{
     apps_ready, apps_reason, grant_switch_on, set_listing_grant, AppGrant, ServiceNotice,
@@ -29,18 +37,132 @@ use bruhs_models::crew::{
 };
 use bruhs_models::secrets::{review_text, SavedCredentialState};
 use bruhs_models::vault::{
-    CredentialScope, VaultBusy, VaultNotice, KEEP, LOAD_RETRY, REFRESH, STATE_NEEDS_ATTENTION,
-    STATE_SAVED,
+    CredentialScope, VaultBusy, VaultNotice, KEEP, REFRESH, STATE_NEEDS_ATTENTION,
 };
 use bruhs_ui::{press::Interactivity, switch::switch};
 use form::AppFormState;
 use std::collections::HashMap;
 
-/// Web `rounded-grape` and the Mail group's `bg-longan-950/40` with a
-/// `longan-700/50` ring.
-const GROUP_RADIUS_PX: f32 = 10.0;
-const GROUP_FILL_OPACITY: f32 = 0.4;
-const GROUP_RING_OPACITY: f32 = 0.5;
+/// A row's logo, and the column the lines under it indent past.
+const LOGO_PX: f32 = 24.0;
+const LOGO_GAP_PX: f32 = 12.0;
+/// A row's small button, and the line that opens its bruhs.
+const ROW_PX: f32 = theme::CONTROL_SM_PX;
+/// Where the filter's text starts, past its magnifier.
+const SEARCH_TEXT_X_PX: f32 = 32.0;
+/// A group's heading.
+const GROUP_TEXT_PX: f32 = 14.0;
+/// A bruh's face beside its name.
+const FACE_PX: f32 = 18.0;
+/// An actions menu's width, for its longest item.
+const MENU_PX: f32 = 144.0;
+
+/// Settings, Apps' Open Vault: Workspace shows the Vault section.
+pub(super) struct OpenVault;
+
+/// An app's brand mark in its own color, or the text color.
+fn app_logo(id: &str) -> AnyElement {
+    let color = app_logo_rgb(id).map_or_else(theme::rambutan_100, |color| rgb(color).into());
+    mark(assets::app_logo_path(id), color)
+}
+
+fn mark(path: impl Into<SharedString>, color: Hsla) -> AnyElement {
+    svg()
+        .path(path)
+        .size(px(LOGO_PX))
+        .flex_none()
+        .text_color(color)
+        .into_any_element()
+}
+
+/// A row: its mark, its name (over whose it is, once connected) and its
+/// controls.
+fn entry_row(
+    logo: AnyElement,
+    name: impl Into<SharedString>,
+    detail: Option<String>,
+    controls: Vec<AnyElement>,
+) -> Div {
+    div()
+        .min_h(px(ROW_PX))
+        .min_w_0()
+        .flex()
+        .items_center()
+        .gap(px(LOGO_GAP_PX))
+        .child(logo)
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .child(heading(name))
+                .children(detail.map(|detail| small(detail, theme::rambutan_400()))),
+        )
+        .child(
+            div()
+                .flex_none()
+                .flex()
+                .items_center()
+                .gap_2()
+                .children(controls),
+        )
+}
+
+/// The lines under a row, in its name's column.
+fn under() -> Div {
+    div()
+        .pl(px(LOGO_PX + LOGO_GAP_PX))
+        .min_w_0()
+        .flex()
+        .flex_col()
+}
+
+/// A bruh's face beside its name. `key` names the face for selectors.
+fn bruh_tag(key: &str, bruh: &AppsBruh, color: Hsla) -> Div {
+    div()
+        .flex()
+        .items_center()
+        .gap_1()
+        .child(bruh_portrait(key, FACE_PX, &bruh.look))
+        .child(small(review_text(&bruh.name), color))
+}
+
+/// A group's heading over its rows, which a rule in the name's column
+/// separates.
+fn group(id: &'static str, label: &'static str, rows: Vec<AnyElement>) -> AnyElement {
+    div()
+        .id(id)
+        .debug_selector(move || id.into())
+        .role(Role::Group)
+        .aria_label(label)
+        .mt_5()
+        .min_w_0()
+        .flex()
+        .flex_col()
+        .child(
+            div()
+                .pb_1()
+                .text_size(px(GROUP_TEXT_PX))
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(theme::rambutan_100())
+                .child(label),
+        )
+        .children(rows.into_iter().enumerate().map(|(index, row)| {
+            div()
+                .min_w_0()
+                .flex()
+                .flex_col()
+                .when(index > 0, |el| {
+                    el.child(
+                        div()
+                            .ml(px(LOGO_PX + LOGO_GAP_PX))
+                            .h(px(1.))
+                            .bg(theme::longan_800()),
+                    )
+                })
+                .child(div().min_w_0().py_2().child(row))
+        }))
+        .into_any_element()
+}
 
 /// A switch's id (`crate::views::kept_selector`).
 fn grant_selector(target: &str, agent_id: &str) -> &'static str {
@@ -85,10 +207,9 @@ pub(super) enum Notice {
     MayHaveChanged,
 }
 
-/// One account row's buttons that focus returns to.
+/// One account row's controls that focus returns to.
 pub(super) struct RowFocus {
-    pub(super) replace: FocusHandle,
-    pub(super) disconnect: FocusHandle,
+    pub(super) menu: FocusHandle,
     pub(super) keep: FocusHandle,
 }
 
@@ -117,8 +238,22 @@ pub(super) struct AppsSettings {
     /// Each app's Connect, by connector id.
     pub(super) connect_focus: HashMap<&'static str, FocusHandle>,
     pub(super) rows_focus: HashMap<String, RowFocus>,
+    /// The account or mailbox whose actions menu is open.
+    row_menu: Option<String>,
+    /// The account whose menu asked to add another, so the form opens under
+    /// it.
+    add_anchor: Option<String>,
+    /// The accounts and mailboxes whose bruh switches show.
+    expanded: HashSet<String>,
+    /// Each line that shows those switches, by account or mailbox.
+    access_focus: HashMap<String, FocusHandle>,
     /// Each grant switch, by `{target}:{agent}`.
     switch_focus: HashMap<String, FocusHandle>,
+    /// Narrows the rows by name.
+    pub(super) search: Entity<InputState>,
+    _search_subscription: Subscription,
+    /// Open Vault.
+    vault_focus: FocusHandle,
     /// Focus anywhere on the page, so an answer knows it may move it.
     page_focus: FocusHandle,
     next_serial: u64,
@@ -136,11 +271,20 @@ pub(super) struct AppsSettings {
 impl AppsSettings {
     pub(super) fn new(
         client: ServerClient,
-        _window: &mut Window,
+        window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> Self {
+        let search = cx.new(|cx| InputState::new(window, cx).placeholder(APPS_SEARCH));
+        let subscription = cx.subscribe_in(&search, window, |this, _, event, window, cx| {
+            if matches!(event, InputEvent::Change) {
+                this.searched(window, cx);
+            }
+        });
         Self {
             client,
+            search,
+            _search_subscription: subscription,
+            vault_focus: cx.focus_handle().tab_stop(true),
             listing: AppsListing::default(),
             load: Load::Idle,
             busy: VaultBusy::Idle,
@@ -156,6 +300,10 @@ impl AppsSettings {
                 .map(|app| (app.id, cx.focus_handle().tab_stop(true)))
                 .collect(),
             rows_focus: HashMap::new(),
+            row_menu: None,
+            add_anchor: None,
+            expanded: HashSet::new(),
+            access_focus: HashMap::new(),
             switch_focus: HashMap::new(),
             page_focus: cx.focus_handle(),
             next_serial: 0,
@@ -177,6 +325,106 @@ impl AppsSettings {
     pub(super) fn clear_editor(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         self.close_form(window, cx);
         self.asking = None;
+        self.row_menu = None;
+        cx.notify();
+    }
+
+    /// `BRUHS_DESKTOP_SMOKE_SCENE=apps-fixture`: a loaded listing with
+    /// GitHub, Linear and a mailbox connected and Notion locked, for captures without a
+    /// service or real tokens.
+    #[cfg(debug_assertions)]
+    pub(in crate::views::workspace) fn smoke_fixture(&mut self, cx: &mut Context<'_, Self>) {
+        let account = |app: &str, name: &str, account: &str| AppAccount {
+            id: format!("sample-{app}"),
+            app: app.into(),
+            name: name.into(),
+            account: account.into(),
+            scope: CredentialScope::Global,
+            state: SavedCredentialState::Saved,
+            attention: None,
+        };
+        self.task = None;
+        let mut locked = account("notion", "Notion", "Sample workspace");
+        locked.attention = Some(bruhs_models::vault::VaultAttention::KeychainNeedsYou);
+        self.listing_answered(
+            Ok(AppsListing {
+                accounts: vec![
+                    locked,
+                    account("github", "Work GitHub", "sample-dev"),
+                    account("linear", "Linear", "sample@example.com"),
+                ],
+                mailboxes: vec![bruhs_models::apps::AppMailbox {
+                    mailbox_id: "sample-mail".into(),
+                    provider: bruhs_models::connections::ServiceProvider::Gmail,
+                    account: "sample@example.com".into(),
+                }],
+                bruhs: [
+                    ("ash", "Ash", bruhs_models::crew::BruhColor::Bruh),
+                    ("cody", "Cody", bruhs_models::crew::BruhColor::Blueberry),
+                ]
+                .map(|(id, name, face)| bruhs_models::apps::AppsBruh {
+                    agent_id: id.into(),
+                    name: name.into(),
+                    apps: vec!["sample-github".into()],
+                    mail: Vec::new(),
+                    unavailable: None,
+                    look: bruhs_models::crew::BruhLook {
+                        face,
+                        ..Default::default()
+                    },
+                })
+                .into(),
+                protocol: bruhs_models::crew::APPS_PROTOCOL,
+            }),
+            cx,
+        );
+    }
+
+    /// Whether Settings hiding has anything here to drop: a form, a
+    /// question or a search.
+    pub(super) fn holds_visit(&self, cx: &App) -> bool {
+        self.has_editor()
+            || self.row_menu.is_some()
+            || !self.expanded.is_empty()
+            || !self.search.read(cx).value().is_empty()
+    }
+
+    /// Settings hid. The form and question close and the search goes, so
+    /// the next visit starts with every row.
+    pub(super) fn left(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        self.clear_editor(window, cx);
+        self.expanded.clear();
+        if !self.search.read(cx).value().is_empty() {
+            self.search
+                .update(cx, |search, cx| search.set_value("", window, cx));
+        }
+    }
+
+    /// A search hides rows: a form or question on a hidden row closes.
+    fn searched(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        let query = self.search.read(cx).value();
+        let hidden: Vec<&str> = CONNECTORS
+            .iter()
+            .filter(|app| !plugin_matches(&query, &[app.name]))
+            .map(|app| app.id)
+            .collect();
+        let gone = |id: &str| {
+            self.listing
+                .accounts
+                .iter()
+                .any(|account| account.id == id && hidden.contains(&account.app.as_str()))
+        };
+        let close = match self.form.as_ref().map(|form| &form.open) {
+            Some(Open::Connect(app)) => hidden.contains(app),
+            Some(Open::Replace(id)) => gone(id),
+            None => false,
+        };
+        if self.asking.as_deref().is_some_and(gone) {
+            self.asking = None;
+        }
+        if close {
+            self.close_form(window, cx);
+        }
         cx.notify();
     }
 
@@ -247,7 +495,8 @@ impl AppsSettings {
         match &self.load {
             Load::Idle | Load::Ready => None,
             Load::Loading => Some(APPS_LOADING.into()),
-            Load::Failed(message) => Some(format!("{message} {LOAD_RETRY}")),
+            // Refresh sits beside it.
+            Load::Failed(message) => Some(message.clone()),
             Load::ServingOld => Some(ServiceNotice::ServingOld.message().into()),
             Load::OwnerOnly => Some(open_apps_from_own_address(self.client.base_url())),
         }
@@ -316,8 +565,7 @@ impl AppsSettings {
         self.rows_focus
             .entry(id.to_owned())
             .or_insert_with(|| RowFocus {
-                replace: cx.focus_handle().tab_stop(true),
-                disconnect: cx.focus_handle().tab_stop(true),
+                menu: cx.focus_handle().tab_stop(true),
                 keep: cx.focus_handle().tab_stop(true),
             })
     }
@@ -353,8 +601,8 @@ impl AppsSettings {
         let Some(id) = self.asking.take() else {
             return;
         };
-        let disconnect = self.row_focus(&id, cx).disconnect.clone();
-        disconnect.focus(window, cx);
+        let menu = self.row_focus(&id, cx).menu.clone();
+        menu.focus(window, cx);
         cx.notify();
     }
 
@@ -409,9 +657,9 @@ impl AppsSettings {
     }
 
     /// An account is gone: its row, its form and its question go, and the
-    /// server took it out of every bruh's grants with it. Focus goes to the
-    /// app's Connect if it was on the page; an answer that lands after
-    /// Settings closed leaves focus where it is.
+    /// server took it out of every bruh's grants with it. Focus that was on
+    /// the page goes to the app's next account, or to its Connect; an answer
+    /// that lands after Settings closed leaves focus where it is.
     fn forget(&mut self, id: &str, window: &mut Window, cx: &mut Context<'_, Self>) {
         let held = self.page_focus.contains_focused(window, cx);
         let app = self
@@ -435,9 +683,24 @@ impl AppsSettings {
         self.grant_errors.remove(id);
         self.rows_focus.remove(id);
         cx.emit(CredentialsChanged);
-        let connect = app.and_then(|app| self.connect_focus.get(app.as_str()).cloned());
-        if let (true, Some(connect)) = (held, connect) {
-            connect.focus(window, cx);
+        let next = app.and_then(|app| self.app_focus(&app, cx));
+        if let (true, Some(next)) = (held, next) {
+            next.focus(window, cx);
+        }
+    }
+
+    /// Where focus rests on `app`: its first account's actions menu, or its
+    /// Connect when it has no account.
+    fn app_focus(&mut self, app: &str, cx: &mut Context<'_, Self>) -> Option<FocusHandle> {
+        let first = self
+            .listing
+            .accounts
+            .iter()
+            .find(|account| account.app == app)
+            .map(|account| account.id.clone());
+        match first {
+            Some(id) => Some(self.row_focus(&id, cx).menu.clone()),
+            None => self.connect_focus.get(app).cloned(),
         }
     }
 
@@ -447,7 +710,6 @@ impl AppsSettings {
         }
         self.busy = VaultBusy::Checking;
         self.notice = None;
-        self.tested.remove(&id);
         self.row_errors.remove(&id);
         self.hold_focus_on_page(window, cx);
         self.record(format!(
@@ -490,6 +752,11 @@ impl AppsSettings {
                     {
                         account.attention = None;
                     }
+                }
+                // The menu was disabled while it waited, which moved focus
+                // to the page: it goes back to the menu.
+                if self.page_focus.is_focused(window) {
+                    self.row_focus(&id, cx).menu.clone().focus(window, cx);
                 }
                 self.tested.insert(id, (result.ok, result.message));
             }
@@ -655,6 +922,17 @@ fn heading(text: impl Into<SharedString>) -> Div {
         .child(text.into())
 }
 
+/// A row's small button.
+fn row_button(
+    id: impl Into<ElementId>,
+    selector: String,
+    label: &'static str,
+    variant: WebButtonVariant,
+    disabled: bool,
+) -> Stateful<Div> {
+    button(id, selector, label, variant, disabled).min_h(px(ROW_PX))
+}
+
 /// A status or alert line with its own id, for `role`.
 fn line(id: String, text: impl Into<SharedString>, color: Hsla, role: Role) -> Stateful<Div> {
     let selector = id.clone();
@@ -665,143 +943,240 @@ fn line(id: String, text: impl Into<SharedString>, color: Hsla, role: Role) -> S
 }
 
 impl AppsSettings {
-    /// One switch per bruh for `grant`, with the bruh's name and why it
-    /// can't use apps yet.
-    fn render_grants(&self, grant: &AppGrant, cx: &Context<'_, Self>) -> AnyElement {
+    /// Under a shared account or mailbox: a line naming the bruhs that have
+    /// it, which opens one switch per bruh on a wrapping line, each beside
+    /// the bruh's name with why it can't use apps yet.
+    fn render_access(&self, grant: &AppGrant, cx: &Context<'_, Self>) -> AnyElement {
         let target = grant_target(grant).to_owned();
+        if self.listing.bruhs.is_empty() {
+            return under()
+                .when(self.load == Load::Ready, |el| {
+                    el.child(note(NO_BRUHS_FOR_APPS))
+                })
+                .into_any_element();
+        }
+        let open = self.expanded.contains(&target);
         let reason = self.wait().or_else(|| self.grants_off());
-        let switches = self.listing.bruhs.iter().map(|bruh| {
+        let switched = |bruh: &AppsBruh| {
             let key = Self::switch_key(grant, &bruh.agent_id);
-            let checked = match &self.pending {
+            match &self.pending {
                 Some(pending) if pending.key == key => pending.on,
                 _ => grant_switch_on(bruh, grant),
-            };
-            let name = review_text(&bruh.name);
-            let mut toggle = switch(
-                grant_selector(&target, &bruh.agent_id),
-                name.clone(),
-                checked,
-                Interactivity::disabled_if(reason.is_some()),
-            );
-            if let Some(handle) = self.switch_focus.get(&key) {
-                toggle = toggle.track_focus(handle);
             }
-            let (agent_id, grant) = (bruh.agent_id.clone(), grant.clone());
-            let toggle = on_press_view(toggle, cx, move |this, window, cx| {
-                this.flip(agent_id.clone(), grant.clone(), !checked, window, cx);
-            });
+        };
+        let granted: Vec<&AppsBruh> = self
+            .listing
+            .bruhs
+            .iter()
+            .filter(|bruh| switched(bruh))
+            .collect();
+        let names: Vec<String> = granted.iter().map(|bruh| review_text(&bruh.name)).collect();
+        let faces = granted.iter().take(BRUH_ACCESS_SHOWN).map(|bruh| {
+            bruh_tag(
+                &format!("apps-access-{target}-{}", bruh.agent_id),
+                bruh,
+                theme::rambutan_400(),
+            )
+        });
+        let selector = format!("desktop-apps-access-{target}");
+        let mut line_button = web_button(
+            SharedString::from(selector.clone()),
+            WebButtonVariant::Ghost,
+            WebButtonSize::Small,
+            ButtonState::Enabled,
+        )
+        .debug_selector(move || selector)
+        .min_h(px(ROW_PX))
+        .px_0()
+        .gap(px(LOGO_GAP_PX))
+        .justify_start()
+        .aria_label(format!("{GRANTS_LABEL}: {}", bruh_access_names(&names)))
+        .aria_expanded(open)
+        .child(
             div()
-                .min_h(px(theme::CONTROL_PX))
-                .min_w_0()
+                .w(px(LOGO_PX))
+                .flex_none()
                 .flex()
+                .justify_center()
+                .child(
+                    svg()
+                        .path(if open {
+                            bruhs_ui::icons::CHEVRON_DOWN
+                        } else {
+                            bruhs_ui::icons::CHEVRON_RIGHT
+                        })
+                        .size(px(14.))
+                        .text_color(theme::rambutan_400()),
+                ),
+        )
+        .child(
+            div()
+                .flex()
+                .gap_2()
                 .items_center()
-                .justify_between()
-                .gap_3()
+                .when(granted.is_empty(), |el| {
+                    el.child(small(NO_BRUH_ACCESS, theme::rambutan_400()))
+                })
+                .children(faces)
+                .children(
+                    bruh_access_more(granted.len()).map(|more| small(more, theme::rambutan_400())),
+                ),
+        );
+        if let Some(handle) = self.access_focus.get(&target) {
+            line_button = line_button.track_focus(handle);
+        }
+        let toggled = target.clone();
+        let line_button = on_press_view(line_button, cx, move |this, _, cx| {
+            if !this.expanded.remove(&toggled) {
+                this.expanded.insert(toggled.clone());
+            }
+            cx.notify();
+        });
+        let switches = open.then(|| {
+            let switches = self.listing.bruhs.iter().map(|bruh| {
+                let key = Self::switch_key(grant, &bruh.agent_id);
+                let checked = switched(bruh);
+                let name = review_text(&bruh.name);
+                let mut toggle = switch(
+                    grant_selector(&target, &bruh.agent_id),
+                    name,
+                    checked,
+                    Interactivity::disabled_if(reason.is_some()),
+                );
+                if let Some(handle) = self.switch_focus.get(&key) {
+                    toggle = toggle.track_focus(handle);
+                }
+                let (agent_id, grant) = (bruh.agent_id.clone(), grant.clone());
+                let toggle = on_press_view(toggle, cx, move |this, window, cx| {
+                    this.flip(agent_id.clone(), grant.clone(), !checked, window, cx);
+                });
+                div()
+                    .min_h(px(ROW_PX))
+                    .min_w_0()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .child(toggle)
+                    .child(bruh_tag(
+                        &format!("apps-switch-{target}-{}", bruh.agent_id),
+                        bruh,
+                        theme::rambutan_200(),
+                    ))
+                    .when(bruh.unavailable.is_some(), |el| {
+                        let selector = format!("desktop-apps-need-ask-{key}");
+                        el.child(
+                            small(APPS_NEED_ASK, theme::durian_300())
+                                .debug_selector(move || selector),
+                        )
+                    })
+            });
+            under()
+                .id(SharedString::from(format!("desktop-apps-grants-{target}")))
+                .role(Role::Group)
+                .aria_label(GRANTS_LABEL)
                 .child(
                     div()
                         .min_w_0()
                         .flex()
-                        .flex_col()
-                        .child(small(name, theme::rambutan_200()))
-                        .when(bruh.unavailable.is_some(), |el| {
-                            let selector = format!("desktop-apps-need-ask-{key}");
-                            el.child(
-                                small(APPS_NEED_ASK, theme::durian_300())
-                                    .debug_selector(move || selector),
-                            )
-                        }),
+                        .flex_wrap()
+                        .gap_x_5()
+                        .children(switches),
                 )
-                .child(toggle)
         });
-        let no_bruhs = self.load == Load::Ready && self.listing.bruhs.is_empty();
         div()
-            .id(SharedString::from(format!("desktop-apps-grants-{target}")))
-            .role(Role::Group)
-            .aria_label(GRANTS_LABEL)
-            .mt_2()
+            .mt_1()
             .min_w_0()
             .flex()
             .flex_col()
-            .child(small(GRANTS_LABEL, theme::rambutan_300()))
-            .when(no_bruhs, |el| el.child(note(NO_BRUHS_FOR_APPS)))
+            .child(div().flex().child(line_button))
             .children(switches)
             .when_some(self.grant_errors.get(&target).cloned(), |el, message| {
-                el.child(
-                    line(
-                        format!("desktop-apps-grant-error-{target}"),
-                        message,
-                        theme::lychee_300(),
-                        Role::Alert,
-                    )
-                    .mt_1(),
-                )
+                el.child(under().child(line(
+                    format!("desktop-apps-grant-error-{target}"),
+                    message,
+                    theme::lychee_300(),
+                    Role::Alert,
+                )))
             })
             .into_any_element()
     }
 
+    /// Mail with no mailbox yet: its Connect opens the Vault, where mail
+    /// accounts connect.
     fn render_mail(&self, cx: &Context<'_, Self>) -> AnyElement {
-        let empty = self.load == Load::Ready && self.listing.mailboxes.is_empty();
-        let rows = self
-            .listing
-            .mailboxes
-            .iter()
-            .enumerate()
-            .map(|(index, mailbox)| {
-                let selector = format!("desktop-apps-mailbox-{}", mailbox.mailbox_id);
-                div()
-                    .id(SharedString::from(selector.clone()))
-                    .debug_selector(move || selector)
-                    .role(Role::Group)
-                    .aria_label(review_text(&mailbox.account))
-                    .min_w_0()
-                    .py_3()
-                    .when(index > 0, |el| {
-                        el.border_t_1().border_color(theme::longan_800())
-                    })
-                    .child(heading(review_text(&mailbox.account)))
-                    .child(note(mailbox.provider.name()))
-                    .child(self.render_grants(
-                        &AppGrant::Mailbox {
-                            mailbox_id: mailbox.mailbox_id.clone(),
-                        },
-                        cx,
-                    ))
-            });
+        let open = on_press_view(
+            row_button(
+                "desktop-apps-open-vault",
+                "desktop-apps-open-vault".into(),
+                CONNECT,
+                WebButtonVariant::Outline,
+                false,
+            )
+            .aria_label(format!("{CONNECT}: {MAIL_GROUP}"))
+            .track_focus(&self.vault_focus),
+            cx,
+            |_, _, cx| cx.emit(OpenVault),
+        );
         div()
             .id("desktop-apps-mail")
             .debug_selector(|| "desktop-apps-mail".into())
             .role(Role::Group)
             .aria_label(MAIL_GROUP)
-            .mt_4()
+            .tooltip(|window, cx| bruhs_ui::tooltip::Tooltip::new(MAIL_HINT).build(window, cx))
             .min_w_0()
-            .p_3()
-            .rounded(px(GROUP_RADIUS_PX))
-            .bg(theme::longan_950().opacity(GROUP_FILL_OPACITY))
-            .border_1()
-            .border_color(theme::longan_700().opacity(GROUP_RING_OPACITY))
-            .flex()
-            .flex_col()
-            .child(heading(MAIL_GROUP))
-            .child(note(MAIL_HINT))
-            .when(empty, |el| el.child(note(NO_MAILBOXES)))
-            .child(div().min_w_0().flex().flex_col().children(rows))
+            .child(entry_row(
+                mark(bruhs_ui::icons::INBOX, theme::rambutan_300()),
+                MAIL_GROUP,
+                Some(MAIL_PROVIDERS.into()),
+                vec![open.into_any_element()],
+            ))
             .into_any_element()
     }
 
-    fn render_app(
-        &self,
-        index: usize,
-        app: &'static AppConnector,
-        cx: &Context<'_, Self>,
-    ) -> AnyElement {
+    /// A connected mailbox: its provider, its address, a menu that opens the
+    /// Vault, and which bruhs may send from it.
+    fn render_mailbox(&self, mailbox: &AppMailbox, cx: &Context<'_, Self>) -> AnyElement {
+        let id = mailbox.mailbox_id.clone();
+        let account = review_text(&mailbox.account);
+        let menu = self.actions_menu(
+            &id,
+            format!("Actions for {account}"),
+            &[("vault", OPEN_VAULT)],
+            false,
+            |_, _, _, cx| cx.emit(OpenVault),
+            cx,
+        );
+        let selector = format!("desktop-apps-mailbox-{id}");
+        div()
+            .id(SharedString::from(selector.clone()))
+            .debug_selector(move || selector)
+            .role(Role::Group)
+            .aria_label(account.clone())
+            .min_w_0()
+            .flex()
+            .flex_col()
+            .child(entry_row(
+                mark(bruhs_ui::icons::INBOX, theme::rambutan_300()),
+                mailbox.provider.name(),
+                Some(account),
+                vec![menu],
+            ))
+            .child(self.render_access(&AppGrant::Mailbox { mailbox_id: id }, cx))
+            .into_any_element()
+    }
+
+    /// A plugin with no account: its name, Connect, and its form while that
+    /// is open.
+    fn render_app(&self, app: &'static AppConnector, cx: &Context<'_, Self>) -> AnyElement {
         let connecting = matches!(&self.form, Some(form) if form.open == Open::Connect(app.id));
-        let mut connect = button(
+        let mut connect = row_button(
             SharedString::from(format!("desktop-apps-connect-{}", app.id)),
             format!("desktop-apps-connect-{}", app.id),
             CONNECT,
             WebButtonVariant::Outline,
             self.blocked(),
         )
+        .aria_label(format!("{CONNECT}: {}", app.name))
         .aria_expanded(connecting);
         if let Some(handle) = self.connect_focus.get(app.id) {
             connect = connect.track_focus(handle);
@@ -809,13 +1184,6 @@ impl AppsSettings {
         let connect = on_press_view(connect, cx, move |this, window, cx| {
             this.open_connect(app.id, window, cx);
         });
-        let accounts = self
-            .listing
-            .accounts
-            .iter()
-            .filter(|account| account.app == app.id)
-            .enumerate()
-            .map(|(index, account)| self.render_account(index, account, cx));
         let selector = format!("desktop-apps-app-{}", app.id);
         div()
             .id(SharedString::from(selector.clone()))
@@ -823,37 +1191,195 @@ impl AppsSettings {
             .role(Role::Group)
             .aria_label(app.name)
             .min_w_0()
-            .py_4()
-            .when(index > 0, |el| {
-                el.border_t_1().border_color(theme::longan_800())
-            })
             .flex()
             .flex_col()
-            .child(
-                div()
-                    .flex()
-                    .items_start()
-                    .justify_between()
-                    .gap_2()
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .child(heading(app.name))
-                            .child(note(app.scopes_hint)),
-                    )
-                    .child(connect),
-            )
+            .child(entry_row(
+                app_logo(app.id),
+                app.name,
+                None,
+                vec![connect.into_any_element()],
+            ))
             .when(connecting, |el| {
-                el.children(self.form.as_ref().map(|form| self.render_form(form, cx)))
+                el.child(
+                    under().children(self.form.as_ref().map(|form| self.render_form(form, cx))),
+                )
             })
-            .child(div().min_w_0().flex().flex_col().children(accounts))
             .into_any_element()
     }
 
+    /// A row's `⋯` menu; `pick` takes the chosen action and the row's id.
+    fn actions_menu(
+        &self,
+        id: &str,
+        label: String,
+        actions: &[(&'static str, &'static str)],
+        disabled: bool,
+        pick: impl Fn(&mut Self, &str, &mut Window, &mut Context<'_, Self>) + 'static,
+        cx: &Context<'_, Self>,
+    ) -> AnyElement {
+        let trigger = SharedString::from(format!("desktop-apps-actions-{id}"));
+        let Some(focus) = self.rows_focus.get(id).map(|focus| focus.menu.clone()) else {
+            return div().into_any_element();
+        };
+        if disabled {
+            let selector = trigger.to_string();
+            return web_button(
+                trigger,
+                WebButtonVariant::Ghost,
+                WebButtonSize::IconSmall,
+                ButtonState::Disabled,
+            )
+            .debug_selector(move || selector)
+            .aria_label(label)
+            .child(
+                svg()
+                    .path(bruhs_ui::icons::ELLIPSIS)
+                    .size(px(16.))
+                    .text_color(theme::rambutan_400()),
+            )
+            .into_any_element();
+        }
+        let options = actions
+            .iter()
+            .map(|(value, label)| DropdownOption {
+                value: (*value).into(),
+                label: (*label).into(),
+                description: None,
+            })
+            .collect();
+        let open = self.row_menu.as_deref() == Some(id);
+        let toggle_id = id.to_owned();
+        let entity = cx.entity().downgrade();
+        let toggle = entity.clone();
+        let on_toggle: ToggleHandler = Rc::new(move |_, cx| {
+            let _ = toggle.update(cx, |this, cx| {
+                this.row_menu = (this.row_menu.as_deref() != Some(toggle_id.as_str()))
+                    .then(|| toggle_id.clone());
+                cx.notify();
+            });
+        });
+        let on_select: SelectHandler = Rc::new(move |action, window, cx| {
+            let _ = entity.update(cx, |this, cx| {
+                this.row_menu = None;
+                pick(this, action, window, cx);
+                cx.notify();
+            });
+        });
+        Dropdown::new(
+            trigger,
+            &label,
+            "",
+            vec![DropdownGroup {
+                label: None,
+                mark: None,
+                options,
+            }],
+            if open {
+                Listbox::Popover
+            } else {
+                Listbox::Closed
+            },
+            on_toggle,
+            on_select,
+        )
+        .roving_focus(focus, true)
+        .action_menu(
+            bruhs_ui::icons::ELLIPSIS,
+            |action| {
+                let (icon, color) = match action {
+                    "replace" => (bruhs_ui::icons::KEY_ROUND, theme::rambutan_400()),
+                    "add" => (bruhs_ui::icons::PLUG, theme::rambutan_400()),
+                    "vault" => (bruhs_ui::icons::KEY_ROUND, theme::rambutan_400()),
+                    "disconnect" => (bruhs_ui::icons::IconName::Trash.path(), theme::lychee_300()),
+                    _ => (assets::CHECK_ICON_PATH, theme::rambutan_400()),
+                };
+                svg()
+                    .path(icon)
+                    .size(px(14.))
+                    .text_color(color)
+                    .into_any_element()
+            },
+            Some("disconnect"),
+        )
+        .end_aligned_popover(px(MENU_PX))
+        .into_any_element()
+    }
+
+    /// An account's menu: Test, Replace token, Add account (another one of
+    /// the same app) and Disconnect.
+    fn account_actions(
+        &self,
+        app: &'static AppConnector,
+        account: &AppAccount,
+        cx: &Context<'_, Self>,
+    ) -> AnyElement {
+        let id = account.id.clone();
+        self.actions_menu(
+            &account.id,
+            format!("Actions for {}", review_text(&account.name)),
+            &[
+                ("test", TEST),
+                ("replace", REPLACE_TOKEN),
+                ("add", ADD_ACCOUNT),
+                ("disconnect", DISCONNECT),
+            ],
+            self.wait().is_some(),
+            move |this, action, window, cx| match action {
+                "test" => this.test(id.clone(), window, cx),
+                "replace" => this.open_replace(id.clone(), window, cx),
+                "add" => {
+                    this.open_connect(app.id, window, cx);
+                    this.add_anchor = Some(id.clone());
+                }
+                "disconnect" => this.ask_disconnect(id.clone(), window, cx),
+                _ => {}
+            },
+            cx,
+        )
+    }
+
+    /// Why `account` needs attention, if it does ([`account_trouble`]).
+    fn trouble(&self, account: &AppAccount) -> Option<(&'static str, AccountFix)> {
+        let tested = self.tested.get(&account.id).map(|(passed, _)| *passed);
+        account_trouble(account, tested)
+    }
+
+    /// The pill and the fix beside a failing account.
+    fn trouble_controls(
+        &self,
+        account: &AppAccount,
+        (word, fix_with): (&'static str, AccountFix),
+        cx: &Context<'_, Self>,
+    ) -> [AnyElement; 2] {
+        let id = account.id.clone();
+        let label = fix_with.label();
+        let pill = small(word, theme::durian_300())
+            .flex_none()
+            .px_2()
+            .rounded_full()
+            .bg(theme::durian_300().opacity(0.12));
+        let selector = format!("desktop-apps-fix-{id}");
+        let fix = row_button(
+            SharedString::from(selector.clone()),
+            selector,
+            label,
+            WebButtonVariant::Outline,
+            self.wait().is_some(),
+        )
+        .aria_label(format!("{label}: {}", review_text(&account.name)));
+        let fix = on_press_view(fix, cx, move |this, window, cx| match fix_with {
+            AccountFix::Reconnect => this.open_replace(id.clone(), window, cx),
+            AccountFix::CheckAgain => this.test(id.clone(), window, cx),
+        });
+        [pill.into_any_element(), fix.into_any_element()]
+    }
+
+    /// One account's row: the app's mark and name, the account under it, its
+    /// fix when it fails and its actions menu; then why, its Disconnect
+    /// question or form, and a shared one's bruhs.
     fn render_account(
         &self,
-        index: usize,
+        app: &'static AppConnector,
         account: &AppAccount,
         cx: &Context<'_, Self>,
     ) -> AnyElement {
@@ -861,6 +1387,16 @@ impl AppsSettings {
         let waiting = self.wait().is_some();
         let asking = self.asking.as_deref() == Some(id.as_str());
         let replacing = matches!(&self.form, Some(form) if form.open == Open::Replace(id.clone()));
+        let adding = matches!(&self.form, Some(form) if form.open == Open::Connect(app.id))
+            && match &self.add_anchor {
+                Some(anchor) => anchor == &id,
+                None => self
+                    .listing
+                    .accounts
+                    .iter()
+                    .find(|other| other.app == app.id)
+                    .is_some_and(|first| first.id == id),
+            };
         let tested = self.tested.get(&id).cloned();
         let focus = self.rows_focus.get(&id);
         let stuck = account.state == SavedCredentialState::NeedsAttention;
@@ -869,85 +1405,17 @@ impl AppsSettings {
             .attention
             .filter(|_| tested.is_none())
             .map(|attention| attention.message());
-        let info = div()
-            .flex_1()
-            .min_w_0()
-            .flex()
-            .flex_col()
-            .child(heading(review_text(&account.name)))
-            .child(
-                div()
-                    .mt_1()
-                    .min_w_0()
-                    .flex()
-                    .flex_wrap()
-                    .gap_x_3()
-                    .child(small(review_text(&account.account), theme::rambutan_300()))
-                    .child(small(
-                        app_scope_line(&account.scope, &self.listing.bruhs),
-                        theme::rambutan_300(),
-                    )),
-            )
-            .child(if stuck {
-                small(STATE_NEEDS_ATTENTION, theme::durian_300()).mt_1()
-            } else {
-                note(STATE_SAVED)
-            })
-            .when_some(attention, |el, attention| {
-                let selector = format!("desktop-apps-attention-{id}");
-                el.child(
-                    small(attention, theme::durian_300())
-                        .mt_1()
-                        .debug_selector(move || selector),
-                )
-            });
-        let test = {
-            let id = id.clone();
-            on_press_view(
-                button(
-                    SharedString::from(format!("desktop-apps-test-{id}")),
-                    format!("desktop-apps-test-{id}"),
-                    TEST,
-                    WebButtonVariant::Outline,
-                    waiting,
-                ),
-                cx,
-                move |this, window, cx| this.test(id.clone(), window, cx),
-            )
-        };
-        let replace = {
-            let id = id.clone();
-            let mut replace = button(
-                SharedString::from(format!("desktop-apps-replace-{id}")),
-                format!("desktop-apps-replace-{id}"),
-                REPLACE_TOKEN,
-                WebButtonVariant::Outline,
-                waiting,
-            )
-            .aria_expanded(replacing);
-            if let Some(focus) = focus {
-                replace = replace.track_focus(&focus.replace);
-            }
-            on_press_view(replace, cx, move |this, window, cx| {
-                this.open_replace(id.clone(), window, cx);
-            })
-        };
-        let disconnect = (!asking).then(|| {
-            let id = id.clone();
-            let mut disconnect = button(
-                SharedString::from(format!("desktop-apps-disconnect-{id}")),
-                format!("desktop-apps-disconnect-{id}"),
-                DISCONNECT,
-                WebButtonVariant::Outline,
-                waiting,
-            );
-            if let Some(focus) = focus {
-                disconnect = disconnect.track_focus(&focus.disconnect);
-            }
-            on_press_view(disconnect, cx, move |this, window, cx| {
-                this.ask_disconnect(id.clone(), window, cx);
-            })
-        });
+        let mut controls = Vec::new();
+        if let Some(trouble) = self.trouble(account) {
+            controls.extend(self.trouble_controls(account, trouble, cx));
+        }
+        controls.push(self.account_actions(app, account, cx));
+        let row = entry_row(
+            app_logo(app.id),
+            app.name,
+            Some(app_account_line(app, account, &self.listing.bruhs)),
+            controls,
+        );
         let confirm = asking.then(|| {
             let mut keep = button(
                 "desktop-apps-keep",
@@ -1002,62 +1470,81 @@ impl AppsSettings {
             .role(Role::Group)
             .aria_label(review_text(&account.name))
             .min_w_0()
-            .py_3()
-            .when(index > 0, |el| {
-                el.border_t_1().border_color(theme::longan_800())
-            })
             .flex()
             .flex_col()
+            .child(row)
             .child(
-                div().flex().items_start().gap_3().child(info).child(
-                    div()
-                        .flex_shrink_0()
-                        .flex()
-                        .gap_2()
-                        .child(test)
-                        .child(replace)
-                        .children(disconnect),
-                ),
+                under()
+                    .when(stuck, |el| {
+                        el.child(small(STATE_NEEDS_ATTENTION, theme::durian_300()))
+                    })
+                    .when_some(attention, |el, attention| {
+                        let selector = format!("desktop-apps-attention-{id}");
+                        el.child(
+                            small(attention, theme::durian_300()).debug_selector(move || selector),
+                        )
+                    })
+                    .when_some(tested, |el, (ok, message)| {
+                        el.child(line(
+                            format!("desktop-apps-tested-{id}"),
+                            message,
+                            if ok {
+                                theme::pandan_300()
+                            } else {
+                                theme::durian_300()
+                            },
+                            Role::Status,
+                        ))
+                    })
+                    .when_some(self.row_errors.get(&id).cloned(), |el, message| {
+                        el.child(line(
+                            format!("desktop-apps-error-{id}"),
+                            message,
+                            theme::lychee_300(),
+                            Role::Alert,
+                        ))
+                    })
+                    .children(confirm)
+                    .when(replacing || adding, |el| {
+                        el.children(self.form.as_ref().map(|form| self.render_form(form, cx)))
+                    }),
             )
-            .children(confirm)
-            .when(replacing, |el| {
-                el.children(self.form.as_ref().map(|form| self.render_form(form, cx)))
-            })
-            .when_some(tested, |el, (ok, message)| {
-                el.child(
-                    line(
-                        format!("desktop-apps-tested-{id}"),
-                        message,
-                        if ok {
-                            theme::pandan_300()
-                        } else {
-                            theme::durian_300()
-                        },
-                        Role::Status,
-                    )
-                    .mt_2(),
-                )
-            })
-            .when_some(self.row_errors.get(&id).cloned(), |el, message| {
-                el.child(
-                    line(
-                        format!("desktop-apps-error-{id}"),
-                        message,
-                        theme::lychee_300(),
-                        Role::Alert,
-                    )
-                    .mt_2(),
-                )
-            })
             // A bruh's own account is its own; only shared ones are granted.
             .when(account.scope == CredentialScope::Global, |el| {
-                el.child(self.render_grants(&AppGrant::Token { entry_id: id }, cx))
+                el.child(self.render_access(&AppGrant::Token { entry_id: id }, cx))
             })
             .into_any_element()
+    }
+
+    /// The three groups' rows ([`plugin_groups`]), drawn.
+    fn render_groups(&self, cx: &Context<'_, Self>) -> [Vec<AnyElement>; 3] {
+        let query = self.search.read(cx).value();
+        let tested = |id: &str| self.tested.get(id).map(|(passed, _)| *passed);
+        plugin_groups(&self.listing, &query, tested).map(|rows| {
+            rows.into_iter()
+                .filter_map(|row| self.render_row(row, cx))
+                .collect()
+        })
+    }
+
+    fn render_row(&self, row: PluginRow, cx: &Context<'_, Self>) -> Option<AnyElement> {
+        Some(match row {
+            PluginRow::Account { app, id } => {
+                let account = self.listing.accounts.iter().find(|a| a.id == id)?;
+                self.render_account(connector(app)?, account, cx)
+            }
+            PluginRow::App(app) => self.render_app(connector(app)?, cx),
+            PluginRow::Mail => self.render_mail(cx),
+            PluginRow::Mailbox(id) => {
+                let mailboxes = &self.listing.mailboxes;
+                self.render_mailbox(mailboxes.iter().find(|m| m.mailbox_id == id)?, cx)
+            }
+        })
     }
 }
 
 impl gpui::EventEmitter<CredentialsChanged> for AppsSettings {}
+impl gpui::EventEmitter<OpenVault> for AppsSettings {}
 
 impl Render for AppsSettings {
     fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
@@ -1066,8 +1553,20 @@ impl Render for AppsSettings {
         }
         // Every row's buttons and every switch keep their focus handles
         // while they show.
-        let ids: Vec<String> = self.listing.accounts.iter().map(|a| a.id.clone()).collect();
+        let ids: Vec<String> = self
+            .listing
+            .accounts
+            .iter()
+            .map(|account| account.id.clone())
+            .chain(
+                self.listing
+                    .mailboxes
+                    .iter()
+                    .map(|mailbox| mailbox.mailbox_id.clone()),
+            )
+            .collect();
         self.rows_focus.retain(|id, _| ids.contains(id));
+        self.row_menu.take_if(|id| !ids.contains(id));
         for id in &ids {
             self.row_focus(id, cx);
         }
@@ -1097,6 +1596,18 @@ impl Render for AppsSettings {
                     .map(move |bruh| Self::switch_key(grant, &bruh.agent_id))
             })
             .collect();
+        let shared: HashSet<String> = targets
+            .iter()
+            .map(|grant| grant_target(grant).to_owned())
+            .collect();
+        self.expanded.retain(|target| shared.contains(target));
+        self.access_focus
+            .retain(|target, _| shared.contains(target));
+        for target in shared {
+            self.access_focus
+                .entry(target)
+                .or_insert_with(|| cx.focus_handle().tab_stop(true));
+        }
         self.switch_focus.retain(|key, _| keys.contains(key));
         for key in keys {
             self.switch_focus
@@ -1141,34 +1652,55 @@ impl Render for AppsSettings {
             };
             line("desktop-apps-page-notice".into(), text, color, Role::Status).mt_2()
         });
-        let refresh = on_press_view(
-            button(
-                "desktop-apps-refresh",
-                "desktop-apps-refresh".into(),
-                REFRESH,
-                WebButtonVariant::Outline,
-                wait.is_some(),
-            ),
-            cx,
-            |this, window, cx| this.refresh(window, cx),
-        );
-        let apps: Vec<AnyElement> = CONNECTORS
-            .iter()
-            .enumerate()
-            .map(|(index, app)| self.render_app(index, app, cx))
-            .collect();
+        // Showing the page reads the listing, so Refresh is for a read that
+        // failed or a service since updated.
+        let refresh = matches!(self.load, Load::Failed(_) | Load::ServingOld).then(|| {
+            div().mt_2().flex().child(on_press_view(
+                button(
+                    "desktop-apps-refresh",
+                    "desktop-apps-refresh".into(),
+                    REFRESH,
+                    WebButtonVariant::Outline,
+                    wait.is_some(),
+                ),
+                cx,
+                |this, window, cx| this.refresh(window, cx),
+            ))
+        });
+        let [attention, active, inactive] = self.render_groups(cx);
+        let no_match = attention.is_empty() && active.is_empty() && inactive.is_empty();
         div()
             .id("desktop-apps")
             .track_focus(&self.page_focus)
-            .p_4()
             .min_w_0()
             .font_family(theme::UI_SMALL_FONT_FAMILY)
             .text_size(px(theme::APP_BODY_TEXT_SIZE_PX))
             .text_color(theme::rambutan_200())
             .flex()
             .flex_col()
-            .child(div().flex().items_center().gap_2().child(refresh))
+            .child(
+                div()
+                    .debug_selector(|| "desktop-apps-search".into())
+                    .relative()
+                    .child(field(&self.search, APPS_SEARCH, false, None).pl(px(SEARCH_TEXT_X_PX)))
+                    .child(
+                        div()
+                            .absolute()
+                            .top_0()
+                            .bottom_0()
+                            .left(px(10.))
+                            .flex()
+                            .items_center()
+                            .child(
+                                svg()
+                                    .path(bruhs_ui::icons::SEARCH)
+                                    .size(px(14.))
+                                    .text_color(theme::rambutan_400()),
+                            ),
+                    ),
+            )
             .children(status)
+            .children(refresh)
             .children(grants_off)
             // A load says so in the status line above.
             .when_some(wait.filter(|_| self.load != Load::Loading), |el, reason| {
@@ -1183,8 +1715,26 @@ impl Render for AppsSettings {
                 )
             })
             .children(notice)
-            .child(self.render_mail(cx))
-            .child(div().mt_4().min_w_0().flex().flex_col().children(apps))
+            .when(!attention.is_empty(), |el| {
+                el.child(group(
+                    "desktop-apps-needs-attention",
+                    ATTENTION_GROUP,
+                    attention,
+                ))
+            })
+            .when(!active.is_empty(), |el| {
+                el.child(group("desktop-apps-active", ACTIVE_GROUP, active))
+            })
+            .when(!inactive.is_empty(), |el| {
+                el.child(group("desktop-apps-inactive", INACTIVE_GROUP, inactive))
+            })
+            .when(no_match, |el| {
+                el.child(
+                    small(NO_APPS_MATCH, theme::rambutan_400())
+                        .py_3()
+                        .debug_selector(|| "desktop-apps-no-match".into()),
+                )
+            })
     }
 }
 

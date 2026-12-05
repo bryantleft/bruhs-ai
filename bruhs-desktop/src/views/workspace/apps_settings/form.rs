@@ -127,7 +127,6 @@ impl AppsSettings {
         }
         self.notice = None;
         self.asking = None;
-        self.tested.remove(&id);
         self.open_form(Open::Replace(id), window, cx);
     }
 
@@ -211,6 +210,7 @@ impl AppsSettings {
 
     /// Drop the form, emptying its secret fields first.
     pub(super) fn close_form(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        self.add_anchor = None;
         if let Some(form) = self.form.take() {
             for input in form.secrets() {
                 input.update(cx, |input, cx| input.set_value("", window, cx));
@@ -234,8 +234,8 @@ impl AppsSettings {
 
     fn focus_after_close(&mut self, open: &Open, window: &mut Window, cx: &mut Context<'_, Self>) {
         let target = match open {
-            Open::Connect(app) => self.connect_focus.get(app).cloned(),
-            Open::Replace(id) => Some(self.row_focus(id, cx).replace.clone()),
+            Open::Connect(app) => self.app_focus(app, cx),
+            Open::Replace(id) => Some(self.row_focus(id, cx).menu.clone()),
         };
         if let Some(target) = target {
             target.focus(window, cx);
@@ -556,6 +556,11 @@ impl AppsSettings {
             .on_action(cx.listener(|this, _: &CloseOverlays, window, cx| {
                 this.cancel(window, cx);
             }))
+            // What to make before pasting it, and how far it reaches.
+            .child(
+                small(form.app.scopes_hint, theme::rambutan_300())
+                    .debug_selector(|| "desktop-apps-hint".into()),
+            )
             .children(
                 form.name
                     .as_ref()

@@ -103,7 +103,7 @@ impl SettingsSection {
     pub(super) fn icon_path(self) -> &'static str {
         match self {
             Self::Vault => bruhs_ui::icons::LOCK_KEYHOLE,
-            Self::Apps => assets::TOOL_GLOBE_ICON_PATH,
+            Self::Apps => bruhs_ui::icons::PLUG,
             Self::Backup => assets::ARCHIVE_ICON_PATH,
             Self::Notifications => bruhs_ui::icons::BELL,
             Self::Updates => assets::BOT_ICON_PATH,
@@ -160,7 +160,6 @@ impl SettingsSection {
     pub(super) fn description(self) -> &'static str {
         match self {
             Self::Vault => bruhs_models::vault::VAULT_DESCRIPTION,
-            Self::Apps => bruhs_models::apps::APPS_DESCRIPTION,
             Self::Backup => bruhs_models::backup::BACKUP_DESCRIPTION,
             _ => "",
         }
@@ -1314,6 +1313,8 @@ impl Workspace {
                         SettingsSection::Meetings => {
                             "recording transcription speakers people whisper diarize".into()
                         }
+                        // Not drawn on the page, but search still finds it.
+                        SettingsSection::Apps => bruhs_models::apps::APPS_DESCRIPTION.into(),
                         _ => section.description().into(),
                     },
                     selector: None,
@@ -2428,8 +2429,11 @@ impl Workspace {
             SettingsSection::Vault => {
                 vec![div().child(self.vault_settings.clone()).into_any_element()]
             }
+            // Its rows sit on the page itself, with no card around them.
             SettingsSection::Apps => {
-                vec![div().child(self.apps_settings.clone()).into_any_element()]
+                return container
+                    .child(self.apps_settings.clone())
+                    .into_any_element()
             }
             SettingsSection::Backup => {
                 vec![div().child(self.backup_settings.clone()).into_any_element()]

@@ -1,4 +1,4 @@
-use super::{AppsSettings, CredentialsChanged, Load, Notice, Open};
+use super::{AppsSettings, CredentialsChanged, Load, Notice, Open, OpenVault};
 use crate::server_client::{ServerClient, ServerError};
 use crate::{app_state::DesktopState, theme};
 use bruhs_models::apps::{
@@ -115,6 +115,18 @@ fn click(cx: &mut VisualTestContext, selector: &str) {
     cx.run_until_parked();
 }
 
+/// Pick `action` from an account's actions menu.
+fn account_action(cx: &mut VisualTestContext, id: &str, action: &str) {
+    let menu = format!("desktop-apps-actions-{id}");
+    click(cx, &menu);
+    click(cx, &format!("{menu}-option-{action}"));
+}
+
+/// Show the bruh switches under an account or mailbox.
+fn show_bruhs(cx: &mut VisualTestContext, target: &str) {
+    click(cx, &format!("desktop-apps-access-{target}"));
+}
+
 /// A key press as the app gets it: gpui clicks a focused button on key up.
 fn press(cx: &mut VisualTestContext, key: &'static str) {
     let keystroke = gpui::Keystroke::parse(key).unwrap();
@@ -165,35 +177,47 @@ fn tab_to(cx: &mut VisualTestContext, target: &Entity<bruhs_ui::input::InputStat
 fn the_apps_page_lists_apps_accounts_and_mailboxes(cx: &mut TestAppContext) {
     let (view, cx) = page(cx, Some(listing()));
     assert_eq!(requests(&view, cx), ["GET /api/apps"]);
-    // The fourteen apps, in catalog order, each with Connect.
-    let mut last = None;
-    for app in &CONNECTORS {
-        let section = format!("desktop-apps-app-{}", app.id);
-        let at = top(cx, &section);
-        assert!(
-            last.is_none_or(|last| at > last),
-            "{} is out of order",
-            app.id
-        );
-        last = Some(at);
-        assert!(rendered(cx, &format!("desktop-apps-connect-{}", app.id)));
-    }
     assert_eq!(CONNECTORS.len(), 14);
-    // The Mail group sits above the apps, with its one mailbox.
-    assert!(top(cx, "desktop-apps-mail") < top(cx, "desktop-apps-app-github"));
-    assert!(rendered(cx, "desktop-apps-mailbox-m1"));
-    // GitHub's account, with its buttons and stored attention.
-    assert!(rendered(cx, "desktop-apps-account-v1-gh"));
-    for button in ["test", "replace", "disconnect"] {
+    // The thirteen apps without an account sit under Not active by name,
+    // each with Connect.
+    let mut names: Vec<_> = CONNECTORS
+        .iter()
+        .filter(|app| app.id != "github")
+        .map(|app| (app.name.to_lowercase(), app.id))
+        .collect();
+    names.sort();
+    let mut last = top(cx, "desktop-apps-inactive");
+    for (_, id) in names {
+        let at = top(cx, &format!("desktop-apps-app-{id}"));
+        assert!(at > last, "{id} is out of order");
+        last = at;
+        assert!(rendered(cx, &format!("desktop-apps-connect-{id}")));
+    }
+    assert!(!rendered(cx, "desktop-apps-connect-github"));
+    // GitHub's account needs attention; the mailbox is active, so Mail has
+    // no Connect row.
+    let account = top(cx, "desktop-apps-account-v1-gh");
+    assert!(top(cx, "desktop-apps-needs-attention") < account);
+    assert!(account < top(cx, "desktop-apps-active"));
+    assert!(top(cx, "desktop-apps-active") < top(cx, "desktop-apps-mailbox-m1"));
+    assert!(!rendered(cx, "desktop-apps-mail"));
+    // Its fix, its actions and its stored attention.
+    assert!(rendered(cx, "desktop-apps-fix-v1-gh"));
+    click(cx, "desktop-apps-actions-v1-gh");
+    for action in ["test", "replace", "add", "disconnect"] {
         assert!(
-            rendered(cx, &format!("desktop-apps-{button}-v1-gh")),
-            "{button}"
+            rendered(cx, &format!("desktop-apps-actions-v1-gh-option-{action}")),
+            "{action}"
         );
     }
+    click(cx, "desktop-apps-actions-v1-gh");
     assert!(rendered(cx, "desktop-apps-attention-v1-gh"));
-    // A switch per bruh under the shared account and the mailbox; Cody
-    // can't use apps at its level and says so.
+    // The switches wait behind a line under the shared account and the
+    // mailbox: one per bruh, and Cody, who can't use apps at its level,
+    // says so.
     for target in ["v1-gh", "m1"] {
+        assert!(!rendered(cx, &format!("desktop-apps-grant-{target}-ash")));
+        show_bruhs(cx, target);
         for agent in ["ash", "cody"] {
             assert!(
                 rendered(cx, &format!("desktop-apps-grant-{target}-{agent}")),
@@ -209,6 +233,8 @@ fn the_apps_page_lists_apps_accounts_and_mailboxes(cx: &mut TestAppContext) {
             &format!("desktop-apps-need-ask-{target}:ash")
         ));
     }
+    show_bruhs(cx, "m1");
+    assert!(!rendered(cx, "desktop-apps-grant-m1-ash"));
     assert!(!rendered(cx, "desktop-apps-form"));
     assert!(!rendered(cx, "desktop-apps-grants-off"));
 }
@@ -276,7 +302,12 @@ fn connect_by_keyboard_sends_one_request_and_clears_the_token(cx: &mut TestAppCo
     cx.run_until_parked();
     assert!(!rendered(cx, "desktop-apps-form"));
     assert!(rendered(cx, "desktop-apps-account-v1-jira"));
-    assert_eq!(focused(cx), Some(connect), "focus returns to Connect");
+    // Jira's Connect row became the account's, so focus is on its menu.
+    assert!(!rendered(cx, "desktop-apps-connect-jira"));
+    let menu = view.read_with(cx, |view, _| view.rows_focus["v1-jira"].menu.clone());
+    assert_eq!(focused(cx), Some(menu), "focus lands on the new account");
+    press(cx, "enter");
+    assert!(rendered(cx, "desktop-apps-actions-v1-jira-option-test"));
     view.read_with(cx, |view, _| {
         assert_eq!(view.notice, Some(Notice::Done(connected_as("me on acme"))));
         assert_eq!(view.busy, VaultBusy::Idle);
@@ -288,7 +319,7 @@ fn connect_by_keyboard_sends_one_request_and_clears_the_token(cx: &mut TestAppCo
 #[gpui::test]
 fn tokens_are_emptied_on_cancel_and_close(cx: &mut TestAppContext) {
     let (view, cx) = page(cx, Some(listing()));
-    click(cx, "desktop-apps-connect-github");
+    account_action(cx, "v1-gh", "add");
     let token = param(&view, cx, "token");
     let handle = cx.update(|_, cx| token.focus_handle(cx));
     cx.update(|window, cx| window.focus(&handle, cx));
@@ -302,10 +333,10 @@ fn tokens_are_emptied_on_cancel_and_close(cx: &mut TestAppContext) {
     click(cx, "desktop-apps-cancel");
     assert!(value(cx, &token).is_empty());
     assert!(!rendered(cx, "desktop-apps-form"));
-    let connect = view.read_with(cx, |view, _| view.connect_focus["github"].clone());
-    assert_eq!(focused(cx), Some(connect), "Cancel returns to Connect");
+    let menu = view.read_with(cx, |view, _| view.rows_focus["v1-gh"].menu.clone());
+    assert_eq!(focused(cx), Some(menu), "Cancel returns to the account");
     // Replace token: Settings closing drops the form and its token.
-    click(cx, "desktop-apps-replace-v1-gh");
+    account_action(cx, "v1-gh", "replace");
     assert!(view.read_with(cx, |view, _| matches!(
         view.form.as_ref().map(|form| &form.open),
         Some(Open::Replace(id)) if id == "v1-gh"
@@ -325,6 +356,8 @@ fn tokens_are_emptied_on_cancel_and_close(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_grant_switch_sends_one_set_app_grant(cx: &mut TestAppContext) {
     let (view, cx) = page(cx, Some(listing()));
+    show_bruhs(cx, "v1-gh");
+    show_bruhs(cx, "m1");
     click(cx, "desktop-apps-grant-v1-gh-ash");
     assert_eq!(
         requests(&view, cx),
@@ -376,7 +409,7 @@ fn a_grant_switch_sends_one_set_app_grant(cx: &mut TestAppContext) {
 #[gpui::test]
 fn disconnect_asks_first(cx: &mut TestAppContext) {
     let (view, cx) = page(cx, Some(listing()));
-    click(cx, "desktop-apps-disconnect-v1-gh");
+    account_action(cx, "v1-gh", "disconnect");
     assert!(rendered(cx, "desktop-apps-confirm"));
     assert_eq!(
         view.read_with(cx, |view, _| view.confirm_line()),
@@ -386,10 +419,10 @@ fn disconnect_asks_first(cx: &mut TestAppContext) {
     assert_eq!(focused(cx), Some(keep), "Keep, the safe choice, has focus");
     click(cx, "desktop-apps-keep");
     assert!(!rendered(cx, "desktop-apps-confirm"));
-    let disconnect = view.read_with(cx, |view, _| view.rows_focus["v1-gh"].disconnect.clone());
-    assert_eq!(focused(cx), Some(disconnect), "Keep returns to Disconnect");
+    let menu = view.read_with(cx, |view, _| view.rows_focus["v1-gh"].menu.clone());
+    assert_eq!(focused(cx), Some(menu), "Keep returns to the actions menu");
     assert_eq!(requests(&view, cx), ["GET /api/apps"], "Keep sends nothing");
-    click(cx, "desktop-apps-disconnect-v1-gh");
+    account_action(cx, "v1-gh", "disconnect");
     click(cx, "desktop-apps-confirm");
     assert_eq!(
         requests(&view, cx).last().map(String::as_str),
@@ -406,6 +439,7 @@ fn disconnect_asks_first(cx: &mut TestAppContext) {
     });
     cx.run_until_parked();
     assert!(!rendered(cx, "desktop-apps-account-v1-gh"));
+    assert!(rendered(cx, "desktop-apps-connect-github"));
     view.read_with(cx, |view, _| {
         assert!(view.listing.accounts.is_empty());
         assert!(view.listing.bruhs[0].apps.is_empty());
@@ -460,7 +494,7 @@ fn account_changes_tell_the_vault_section(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_refused_disconnect_keeps_the_question(cx: &mut TestAppContext) {
     let (view, cx) = page(cx, Some(listing()));
-    click(cx, "desktop-apps-disconnect-v1-gh");
+    account_action(cx, "v1-gh", "disconnect");
     click(cx, "desktop-apps-confirm");
     let refused = ServerError::Status {
         request: "DELETE /api/vault/v1-gh".into(),
@@ -488,7 +522,7 @@ fn a_refused_disconnect_keeps_the_question(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_refused_token_shows_why_on_its_row(cx: &mut TestAppContext) {
     let (view, cx) = page(cx, Some(listing()));
-    click(cx, "desktop-apps-test-v1-gh");
+    account_action(cx, "v1-gh", "test");
     assert_eq!(
         requests(&view, cx).last().map(String::as_str),
         Some("POST /api/apps/accounts/v1-gh/test")
@@ -551,7 +585,7 @@ fn a_client_on_another_address_is_told_the_exact_one(cx: &mut TestAppContext) {
     assert!(rendered(cx, "desktop-apps-notice"));
     assert_eq!(
         view.read_with(cx, |view, _| view.status_line()),
-        Some("Open Bruhs at http://127.0.0.1:9 to see and change apps.".to_string())
+        Some("Open Bruhs at http://127.0.0.1:9 to see and change plugins.".to_string())
     );
 }
 
@@ -577,4 +611,153 @@ fn the_connect_scene_opens_that_apps_form(cx: &mut TestAppContext) {
             Some(Open::Connect("jira"))
         ));
     });
+}
+
+/// Accounts and mailboxes that work sit under Active by name, and with
+/// nothing connected there is only Not active, Mail among it.
+#[gpui::test]
+fn the_groups_follow_what_is_connected(cx: &mut TestAppContext) {
+    let mut jira = listing();
+    jira.accounts[0].app = "jira".into();
+    jira.accounts[0].attention = None;
+    let (view, cx) = page(cx, Some(jira));
+    assert!(!rendered(cx, "desktop-apps-needs-attention"));
+    let inactive = top(cx, "desktop-apps-inactive");
+    let mailbox = top(cx, "desktop-apps-mailbox-m1");
+    let account = top(cx, "desktop-apps-account-v1-gh");
+    assert!(top(cx, "desktop-apps-active") < mailbox);
+    assert!(mailbox < account, "Gmail comes before Jira");
+    assert!(account < inactive);
+    assert!(inactive < top(cx, "desktop-apps-app-github"));
+    let mut empty = listing();
+    empty.accounts.clear();
+    empty.mailboxes.clear();
+    view.update(cx, |view, cx| view.show_listing_for_test(empty, cx));
+    cx.run_until_parked();
+    assert!(!rendered(cx, "desktop-apps-active"));
+    assert!(top(cx, "desktop-apps-app-linear") < top(cx, "desktop-apps-mail"));
+    assert!(top(cx, "desktop-apps-mail") < top(cx, "desktop-apps-app-notion"));
+}
+
+/// A stored attention offers Check again, which tests; a failed Test
+/// offers Reconnect, which asks for a new token; a pass makes it active.
+#[gpui::test]
+fn a_failing_account_offers_its_fix(cx: &mut TestAppContext) {
+    let (view, cx) = page(cx, Some(listing()));
+    click(cx, "desktop-apps-fix-v1-gh");
+    assert_eq!(
+        requests(&view, cx).last().map(String::as_str),
+        Some("POST /api/apps/accounts/v1-gh/test")
+    );
+    let answer = |ok: bool| AppTestResult {
+        ok,
+        account: None,
+        message: "Answered.".into(),
+    };
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.test_answered("v1-gh".into(), Ok(answer(false)), window, cx);
+        });
+    });
+    cx.run_until_parked();
+    assert!(rendered(cx, "desktop-apps-needs-attention"));
+    click(cx, "desktop-apps-fix-v1-gh");
+    assert!(view.read_with(cx, |view, _| matches!(
+        view.form.as_ref().map(|form| &form.open),
+        Some(Open::Replace(id)) if id == "v1-gh"
+    )));
+    click(cx, "desktop-apps-cancel");
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.test_answered("v1-gh".into(), Ok(answer(true)), window, cx);
+        });
+    });
+    cx.run_until_parked();
+    assert!(!rendered(cx, "desktop-apps-needs-attention"));
+    assert!(!rendered(cx, "desktop-apps-fix-v1-gh"));
+    assert!(top(cx, "desktop-apps-active") < top(cx, "desktop-apps-account-v1-gh"));
+}
+
+#[gpui::test]
+fn token_instructions_wait_for_the_form(cx: &mut TestAppContext) {
+    let (_, cx) = page(cx, Some(listing()));
+    assert!(!rendered(cx, "desktop-apps-hint"));
+    click(cx, "desktop-apps-connect-jira");
+    assert!(rendered(cx, "desktop-apps-hint"));
+    click(cx, "desktop-apps-cancel");
+    account_action(cx, "v1-gh", "replace");
+    assert!(rendered(cx, "desktop-apps-hint"));
+}
+
+#[gpui::test]
+fn mail_opens_the_vault(cx: &mut TestAppContext) {
+    let (view, cx) = page(cx, Some(listing()));
+    let asked = Rc::new(std::cell::Cell::new(0));
+    let count = asked.clone();
+    cx.update(|_, cx| {
+        cx.subscribe(&view, move |_, _: &OpenVault, _| count.set(count.get() + 1))
+            .detach();
+    });
+    account_action(cx, "m1", "vault");
+    assert_eq!(asked.get(), 1);
+    // With no mailbox, Mail's Connect opens it too.
+    let mut none = listing();
+    none.mailboxes.clear();
+    view.update(cx, |view, cx| view.show_listing_for_test(none, cx));
+    cx.run_until_parked();
+    click(cx, "desktop-apps-open-vault");
+    assert_eq!(asked.get(), 2);
+}
+
+/// A search narrows the rows by name; a form on a row it hides closes and
+/// empties its token, and leaving Settings clears the search.
+#[gpui::test]
+fn search_narrows_the_apps(cx: &mut TestAppContext) {
+    let (view, cx) = page(cx, Some(listing()));
+    click(cx, "desktop-apps-connect-notion");
+    let token = param(&view, cx, "token");
+    cx.update(|window, cx| token.update(cx, |input, cx| input.focus(window, cx)));
+    cx.simulate_input("search-canary-123");
+    let search = view.read_with(cx, |view, _| view.search.clone());
+    cx.update(|window, cx| search.update(cx, |input, cx| input.focus(window, cx)));
+    cx.simulate_input("git");
+    cx.run_until_parked();
+    assert!(rendered(cx, "desktop-apps-account-v1-gh"));
+    assert!(!rendered(cx, "desktop-apps-app-notion"));
+    assert!(!rendered(cx, "desktop-apps-mailbox-m1"));
+    assert!(!rendered(cx, "desktop-apps-form"));
+    assert!(value(cx, &token).is_empty());
+    cx.simulate_input("zzz");
+    cx.run_until_parked();
+    assert!(rendered(cx, "desktop-apps-no-match"));
+    assert!(view.read_with(cx, |view, cx| view.holds_visit(cx)));
+    cx.update(|window, cx| view.update(cx, |view, cx| view.left(window, cx)));
+    cx.run_until_parked();
+    assert!(rendered(cx, "desktop-apps-app-notion"));
+}
+
+/// Opening the page already reads the listing, so Refresh only shows when
+/// that failed, and the message doesn't repeat the button's advice.
+#[gpui::test]
+fn refresh_shows_only_with_an_error(cx: &mut TestAppContext) {
+    let (view, cx) = page(cx, Some(listing()));
+    assert!(!rendered(cx, "desktop-apps-refresh"));
+    let down = ServerError::Status {
+        request: "GET /api/apps".into(),
+        code: reqwest::StatusCode::INTERNAL_SERVER_ERROR,
+        body: r#"{"error":"The service stopped. Refresh."}"#.into(),
+    };
+    let message = down.vault_message();
+    view.update(cx, |view, cx| view.answer_listing_for_test(Err(down), cx));
+    cx.run_until_parked();
+    assert_eq!(
+        view.read_with(cx, |view, _| view.status_line()),
+        Some(message)
+    );
+    click(cx, "desktop-apps-refresh");
+    assert_eq!(
+        requests(&view, cx).last().map(String::as_str),
+        Some("GET /api/apps")
+    );
+    assert_eq!(requests(&view, cx).len(), 2);
 }

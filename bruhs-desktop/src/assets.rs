@@ -121,6 +121,13 @@ impl AssetSource for DesktopAssets {
         if let Some(svg) = icons::load(path) {
             return Ok(Some(Cow::Borrowed(svg)));
         }
+        if let Some(svg) = path
+            .strip_prefix("app-logos/")
+            .and_then(|file| file.strip_suffix(".svg"))
+            .and_then(bruhs_models::apps::app_logo_svg)
+        {
+            return Ok(Some(Cow::Borrowed(svg.as_bytes())));
+        }
         match path {
             BRAND_LOGO_PATH => Ok(Some(Cow::Borrowed(BRAND_LOGO_BYTES))),
             "logos/claude.svg" => Ok(Some(Cow::Borrowed(
@@ -186,6 +193,11 @@ impl AssetSource for DesktopAssets {
     }
 }
 
+/// A Settings, Plugins connector's brand mark, by its id.
+pub fn app_logo_path(id: &str) -> String {
+    format!("app-logos/{id}.svg")
+}
+
 pub fn provider_logo_path(provider: AgentProvider) -> &'static str {
     match provider {
         AgentProvider::Claude => "logos/claude.svg",
@@ -206,6 +218,17 @@ mod tests {
         GIT_BRANCH_ICON_PATH, PROVIDER_LOGO_OPACITY, PROVIDER_LOGO_SIZE_PX, SUN_ICON_PATH,
     };
     use gpui::AssetSource as _;
+
+    #[test]
+    fn every_app_has_a_logo() {
+        for app in &bruhs_models::apps::CONNECTORS {
+            let path = super::app_logo_path(app.id);
+            assert!(
+                DesktopAssets.load(&path).unwrap().is_some(),
+                "missing {path}"
+            );
+        }
+    }
 
     #[test]
     fn top_bar_icons_should_be_embedded() {
