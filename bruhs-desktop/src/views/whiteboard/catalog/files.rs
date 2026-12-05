@@ -48,7 +48,7 @@ pub(super) fn prepare_images(
             continue;
         }
         let mut board = BoardDocument::empty(
-            uuid::Uuid::new_v4().to_string(),
+            bruhs_models::Uuid::new_v4().to_string(),
             portable.board.project_path.clone(),
             "Native layer".into(),
             0,
@@ -246,7 +246,7 @@ impl WhiteboardLibrary {
                         .min(320.0 / f64::from(asset.height))
                         .min(1.0);
                     let shape = Shape::node(
-                        uuid::Uuid::new_v4().to_string(),
+                        bruhs_models::Uuid::new_v4().to_string(),
                         ShapeKind::Image {
                             asset_id: asset.id.clone(),
                         },

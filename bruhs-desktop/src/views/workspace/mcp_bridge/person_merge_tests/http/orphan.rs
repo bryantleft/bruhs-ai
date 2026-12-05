@@ -14,8 +14,10 @@ async fn orphan_references_enter_real_refresh_and_save_without_a_fabricated_cont
     cx: &mut TestAppContext,
 ) {
     let (workspace, cx) = fixture(cx);
-    let directory =
-        std::env::temp_dir().join(format!("bruhs-orphan-merge-{}", uuid::Uuid::new_v4()));
+    let directory = std::env::temp_dir().join(format!(
+        "bruhs-orphan-merge-{}",
+        bruhs_models::Uuid::new_v4()
+    ));
     let path = directory.join("state.json");
     let server = workspace.update_in(cx, |w, _, cx| {
         let redirect = install(w, cx);

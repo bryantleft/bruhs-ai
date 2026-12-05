@@ -5,6 +5,7 @@ use crate::{
     server_client::{ServerClient, ServerError},
     theme,
 };
+use bruhs_models::Uuid;
 use bruhs_models::{api_client::*, num::ToFloatLossy};
 use bruhs_ui::press::Pressable;
 use bruhs_ui::scroll::ScrollableElement;
@@ -12,7 +13,6 @@ use bruhs_ui::text_field::TextField;
 use bruhs_ui::zoom::px;
 use gpui::{prelude::*, *};
 use std::{collections::BTreeSet, future::Future, sync::Arc};
-use uuid::Uuid;
 
 #[derive(Clone)]
 pub(crate) struct ApiAttachment {

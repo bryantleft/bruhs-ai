@@ -252,7 +252,7 @@ mod tests {
 
     #[test]
     fn paths_and_bodies_match_the_web() {
-        let canary = format!("canary-{}", uuid::Uuid::new_v4());
+        let canary = format!("canary-{}", bruhs_models::Uuid::new_v4());
         let running = serde_json::json!({
             "state": "running", "done_bytes": 0, "total_bytes": 10, "step": "collecting"
         });

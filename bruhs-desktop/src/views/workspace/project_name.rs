@@ -11,7 +11,7 @@ pub(super) struct SyncState {
     last_target: Option<Target>,
 }
 
-type Destination = (Option<uuid::Uuid>, String);
+type Destination = (Option<bruhs_models::Uuid>, String);
 
 #[derive(Clone, PartialEq)]
 struct Target {
@@ -78,7 +78,7 @@ impl Workspace {
             cx.notify();
             return;
         }
-        let mut by_host = BTreeMap::<Option<uuid::Uuid>, Titles>::new();
+        let mut by_host = BTreeMap::<Option<bruhs_models::Uuid>, Titles>::new();
         for ((host, path), expected) in &target.members {
             if host.is_none()
                 && self.settings_project_scope != *path

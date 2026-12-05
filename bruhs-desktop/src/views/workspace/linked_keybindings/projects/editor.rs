@@ -230,7 +230,7 @@ impl Workspace {
 
     pub(super) fn open_linked_task_editor(
         &mut self,
-        id: uuid::Uuid,
+        id: bruhs_models::Uuid,
         task: Option<String>,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
@@ -240,7 +240,7 @@ impl Workspace {
 
     fn load_linked_editor(
         &mut self,
-        id: uuid::Uuid,
+        id: bruhs_models::Uuid,
         task: Option<String>,
         origin: Option<Entity<ReactiveAutomations>>,
         trigger: Option<FocusHandle>,
@@ -277,7 +277,7 @@ impl Workspace {
         if !host.current(self) {
             return;
         }
-        let version = uuid::Uuid::new_v4();
+        let version = bruhs_models::Uuid::new_v4();
         let scope = self.task_editor_scope();
         if let Some(origin) = &origin {
             origin.update(cx, |p, cx| p.select_task_host(Some(version), cx));

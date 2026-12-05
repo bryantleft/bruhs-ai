@@ -50,7 +50,7 @@ impl ChatView {
         &mut self,
         request_id: &str,
         reply: QuestionReply,
-        device: Option<uuid::Uuid>,
+        device: Option<bruhs_models::Uuid>,
         cx: &mut Context<'_, Self>,
     ) -> Result<(), &'static str> {
         let request = self

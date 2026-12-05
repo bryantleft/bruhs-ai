@@ -219,7 +219,10 @@ fn unresolved_receipts_never_cache_or_clear_recovery_intent() {
         match scenario {
             0 => io.receipt = None,
             1 => io.receipt.as_mut().unwrap().state = SummaryGenerationState::Pending,
-            2 => io.receipt.as_mut().unwrap().request.request_id = uuid::Uuid::new_v4().to_string(),
+            2 => {
+                io.receipt.as_mut().unwrap().request.request_id =
+                    bruhs_models::Uuid::new_v4().to_string()
+            }
             _ => io.fail = Some("receipt"),
         }
         assert!(run(recover(&io, &checkpoint)).is_err());
@@ -297,7 +300,10 @@ fn unconfirmed_cancellations_retain_the_saved_request() {
         match scenario {
             0 => io.receipt = None,
             1 => io.receipt.as_mut().unwrap().state = SummaryGenerationState::Pending,
-            2 => io.receipt.as_mut().unwrap().request.request_id = uuid::Uuid::new_v4().to_string(),
+            2 => {
+                io.receipt.as_mut().unwrap().request.request_id =
+                    bruhs_models::Uuid::new_v4().to_string()
+            }
             3 => io.fail = Some("cancel"),
             _ => io.fail = Some("clear"),
         }

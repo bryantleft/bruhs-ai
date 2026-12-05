@@ -28,7 +28,7 @@ impl TryFrom<BTreeMap<String, Checkpoint>> for ActionCheckpoints {
         if records.iter().any(|(id, record)| {
             id.trim().is_empty()
                 || id.len() > 128
-                || uuid::Uuid::parse_str(&record.token).is_err()
+                || bruhs_models::Uuid::parse_str(&record.token).is_err()
                 || record.generation.as_ref().is_some_and(|request| {
                     !request.valid()
                         || request.meeting_id != *id

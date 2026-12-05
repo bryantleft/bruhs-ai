@@ -685,7 +685,7 @@ impl UsageWindow {
         }
     }
 
-    fn redeem_credit(&mut self, handle: uuid::Uuid, cx: &mut Context<'_, Self>) {
+    fn redeem_credit(&mut self, handle: bruhs_models::Uuid, cx: &mut Context<'_, Self>) {
         if self.credit.pending || self.limits.loading || !self.credit.confirming {
             return;
         }

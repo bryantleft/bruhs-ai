@@ -20,7 +20,7 @@ impl ThreadCardHover {
             .strip_prefix("linked:")
             .and_then(|scope| scope.split_once(':'))
         {
-            uuid::Uuid::parse_str(host)
+            bruhs_models::Uuid::parse_str(host)
                 .ok()
                 .and_then(|id| {
                     workspace

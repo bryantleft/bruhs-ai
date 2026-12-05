@@ -235,7 +235,8 @@ async fn a_restore_on_another_home_rekeys_every_project_item() {
         .save(&project, "API_TOKEN", Zeroizing::new("legacy value".into()))
         .await
         .unwrap();
-    let database = crate::database::password_name(uuid::Uuid::new_v4(), uuid::Uuid::new_v4());
+    let database =
+        crate::database::password_name(bruhs_models::Uuid::new_v4(), bruhs_models::Uuid::new_v4());
     store
         .save(&project, &database, Zeroizing::new("db password".into()))
         .await
@@ -546,7 +547,7 @@ async fn outside_paths_are_kept_and_flagged() {
 async fn restored_bruhs_are_paused_with_new_sessions() {
     let homes = homes();
     let live = crew(&homes.a).await;
-    let preset = format!("weekly-report-{}", uuid::Uuid::new_v4());
+    let preset = format!("weekly-report-{}", bruhs_models::Uuid::new_v4());
     {
         let db = Connection::open(&live).unwrap();
         let agent = bruh_agent(&homes.a, &preset);
@@ -555,7 +556,7 @@ async fn restored_bruhs_are_paused_with_new_sessions() {
             [
                 preset.as_str(),
                 &serde_json::to_string(&agent).unwrap(),
-                &uuid::Uuid::new_v4().to_string(),
+                &bruhs_models::Uuid::new_v4().to_string(),
             ],
         )
         .unwrap();

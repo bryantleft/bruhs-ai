@@ -56,7 +56,7 @@ fn marker(path: &Path) -> io::Result<PathBuf> {
 }
 
 pub fn create(id: &str) -> io::Result<PathBuf> {
-    let id = uuid::Uuid::parse_str(id).map_err(io::Error::other)?;
+    let id = bruhs_models::Uuid::parse_str(id).map_err(io::Error::other)?;
     let root = root()?;
     create_dir(&root, true)?;
     plain_dir(&root)?;
@@ -79,7 +79,9 @@ pub fn is_managed_path(path: &Path) -> bool {
         && path
             .file_name()
             .and_then(|name| name.to_str())
-            .is_some_and(|name| uuid::Uuid::parse_str(name).is_ok_and(|id| id.to_string() == name))
+            .is_some_and(|name| {
+                bruhs_models::Uuid::parse_str(name).is_ok_and(|id| id.to_string() == name)
+            })
 }
 
 fn lease(path: &Path) -> io::Result<fs::File> {
@@ -267,7 +269,7 @@ mod tests {
     async fn exercise() {
         let home = PathBuf::from(std::env::var_os("BRUHS_SCRATCH_TEST_HOME").unwrap());
         assert_eq!(std::env::var_os("HOME").unwrap(), home.as_os_str());
-        let scratch = create(&uuid::Uuid::new_v4().to_string()).unwrap();
+        let scratch = create(&bruhs_models::Uuid::new_v4().to_string()).unwrap();
         let check = || std::future::ready(Ok(()));
         let remove = |keep| remove(&scratch, keep, Removal::RetainChat, check);
         let held = for_turn(&scratch).await.unwrap().unwrap();

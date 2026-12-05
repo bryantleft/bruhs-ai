@@ -96,7 +96,7 @@ impl ReactiveAutomations {
         self.weekly_command(
             WeeklyReportCommand::RunNow {
                 preset_id,
-                request_id: uuid::Uuid::new_v4().to_string(),
+                request_id: bruhs_models::Uuid::new_v4().to_string(),
                 window_end_utc,
             },
             cx,
@@ -192,7 +192,7 @@ impl ReactiveAutomations {
             return;
         }
         let preset = preset.unwrap_or_else(|| WeeklyReportPreset {
-            id: uuid::Uuid::new_v4().to_string(),
+            id: bruhs_models::Uuid::new_v4().to_string(),
             project_path: std::env::current_dir()
                 .ok()
                 .and_then(|path| path.to_str().map(str::to_string))

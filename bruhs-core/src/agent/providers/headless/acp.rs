@@ -707,7 +707,7 @@ async fn permission(
     } else if mode == PermissionMode::Plan {
         false
     } else {
-        let id = uuid::Uuid::new_v4().to_string();
+        let id = bruhs_models::Uuid::new_v4().to_string();
         let (send, receive) = oneshot::channel();
         approvals()
             .lock()

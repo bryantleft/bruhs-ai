@@ -90,7 +90,7 @@ impl LinkedDeliveries {
 impl Workspace {
     pub(super) fn open_linked_deliveries(
         &mut self,
-        host_id: uuid::Uuid,
+        host_id: bruhs_models::Uuid,
         task: &str,
         window: &mut Window,
         cx: &mut Context<'_, Self>,

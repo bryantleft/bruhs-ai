@@ -717,7 +717,7 @@ async fn delete_remote_schedule(
 async fn run_remote_schedule(
     State(state): State<Arc<RemoteState>>,
     reactive: Option<axum::Extension<bruhs_core::reactive::ReactiveRuntime>>,
-    Path((id, request)): Path<(String, uuid::Uuid)>,
+    Path((id, request)): Path<(String, bruhs_models::Uuid)>,
     headers: HeaderMap,
 ) -> Result<StatusCode, AppError> {
     let scope = state.runtime.authorize(&token(&headers)?).await?;
@@ -1478,7 +1478,10 @@ mod tests {
                 .status(),
             StatusCode::FORBIDDEN
         );
-        let run_url = format!("{schedules_url}/missing/runs/{}", uuid::Uuid::new_v4());
+        let run_url = format!(
+            "{schedules_url}/missing/runs/{}",
+            bruhs_models::Uuid::new_v4()
+        );
         let run_request = |token: &str| client.put(&run_url).bearer_auth(token).send();
         let toggle_request = |token: &str| {
             client

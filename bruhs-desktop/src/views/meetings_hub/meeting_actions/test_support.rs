@@ -146,7 +146,7 @@ fn response(request: &str, state: &mut ServerState) -> (&'static str, String, u6
             state.observed_intent = saved["meeting_actions"]["action-meeting"]["token"]
                 .as_str()
                 .is_some_and(|token| {
-                    uuid::Uuid::parse_str(token).is_ok()
+                    bruhs_models::Uuid::parse_str(token).is_ok()
                         && Some(token) == body["request_id"].as_str()
                         && saved["meeting_actions"]["action-meeting"]["generation"]["request_id"]
                             == body["request_id"]

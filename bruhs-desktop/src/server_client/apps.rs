@@ -174,7 +174,7 @@ mod tests {
     /// `ok: false`; the token never appears in an error.
     #[test]
     fn calls_send_their_routes_and_never_echo_the_token() {
-        let canary = format!("canary-{}", uuid::Uuid::new_v4());
+        let canary = format!("canary-{}", bruhs_models::Uuid::new_v4());
         let listing = serde_json::json!({ "accounts": [], "protocol": CREW_PROTOCOL }).to_string();
         let refused =
             serde_json::json!({ "ok": false, "message": "GitHub refused the token." }).to_string();

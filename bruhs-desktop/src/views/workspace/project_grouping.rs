@@ -39,7 +39,7 @@ impl Preferences {
     pub(super) fn forget_checkout(&mut self, path: &str) {
         self.overrides.remove(path);
     }
-    pub(super) fn forget_host(&mut self, host: uuid::Uuid) {
+    pub(super) fn forget_host(&mut self, host: bruhs_models::Uuid) {
         let prefix = format!("linked:{host}:");
         self.overrides
             .retain(|scope, _| !scope.starts_with(&prefix));
@@ -58,7 +58,7 @@ pub(super) struct Identities {
 
 #[derive(Clone, Debug)]
 pub(super) struct Member {
-    pub host: Option<uuid::Uuid>,
+    pub host: Option<bruhs_models::Uuid>,
     pub environment: String,
     pub path: String,
     pub name: String,
@@ -150,7 +150,7 @@ impl Workspace {
     fn checkout_group_key(
         &self,
         scope: &str,
-        host: Option<uuid::Uuid>,
+        host: Option<bruhs_models::Uuid>,
         identity: Option<&ProjectIdentity>,
     ) -> String {
         let mode = self.project_list.grouping.effective(scope);

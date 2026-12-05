@@ -4,7 +4,7 @@ use bruhs_models::weekly_reports::WeeklyReportPreset;
 fn fixture(path: &Path) -> ReportJob {
     ReportJob {
         preset: WeeklyReportPreset {
-            id: uuid::Uuid::new_v4().to_string(),
+            id: bruhs_models::Uuid::new_v4().to_string(),
             project_path: path.display().to_string(),
             model: bruhs_models::agent::DEFAULT_AGENT_MODEL.into(),
             local_git: true,

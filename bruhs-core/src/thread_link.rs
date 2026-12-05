@@ -132,7 +132,7 @@ impl ThreadLinks {
     ) -> Arc<ThreadScope> {
         let (cancel, _) = watch::channel(false);
         Arc::new(ThreadScope {
-            id: uuid::Uuid::new_v4().to_string(),
+            id: bruhs_models::Uuid::new_v4().to_string(),
             thread_id,
             full_access,
             active: AtomicBool::new(true),
@@ -229,8 +229,8 @@ impl ThreadScope {
             port: listener.local_addr()?.port(),
             token: format!(
                 "{}{}",
-                uuid::Uuid::new_v4().simple(),
-                uuid::Uuid::new_v4().simple()
+                bruhs_models::Uuid::new_v4().simple(),
+                bruhs_models::Uuid::new_v4().simple()
             ),
             read_only,
             whiteboards_only,
@@ -317,7 +317,7 @@ impl ThreadScope {
             _ => {}
         }
         let request = ThreadRequest {
-            id: uuid::Uuid::new_v4().to_string(),
+            id: bruhs_models::Uuid::new_v4().to_string(),
             thread_id: self.thread_id.clone(),
             operation,
         };
@@ -1424,7 +1424,7 @@ mod tests {
             ThreadOperation::Whiteboard {
                 turn_id: String::new(),
                 request: BoardRequest::Propose {
-                    board_id: uuid::Uuid::new_v4().to_string(),
+                    board_id: bruhs_models::Uuid::new_v4().to_string(),
                     base_revision: 0,
                     description: "edit".into(),
                     edits_json: r#"{"operations":[]}"#.into(),

@@ -1,5 +1,5 @@
+use bruhs_models::Uuid;
 use std::time::Duration;
-use uuid::Uuid;
 
 /// A trusted adapter binds to the value returned by `MicrophoneGate::enable`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

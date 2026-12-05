@@ -290,7 +290,7 @@ mod tests {
     fn setup_errors_never_repeat_the_text() {
         crate::vault::tests::assert_no_debug_or_clone!(TotpSetup);
         // The `1` keeps a canary from ever being valid base32.
-        let canary = format!("canary1{}", uuid::Uuid::new_v4().simple());
+        let canary = format!("canary1{}", crate::Uuid::new_v4().simple());
         for text in [
             format!("otpauth://totp/x?secret={canary}"),
             format!("otpauth://totp/x?secret=GEZDGNBVGY3TQOJQ&digits={canary}"),

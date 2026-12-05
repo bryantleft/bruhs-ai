@@ -1,6 +1,7 @@
 //! Read the local OpenCode Console workspace through the installed CLI.
 mod legacy;
 use super::{grouping::Identity, AccountUsage};
+use bruhs_models::Uuid;
 use bruhs_models::{agent::AgentProvider, agent_extensions::QuotaWindow};
 use reqwest::{Client, StatusCode};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
@@ -11,7 +12,6 @@ use tokio::{
     time::timeout,
 };
 use url::Url;
-use uuid::Uuid;
 
 #[derive(Clone, Serialize)]
 pub struct ExternalUsage {

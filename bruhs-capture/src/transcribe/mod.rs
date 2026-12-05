@@ -8,9 +8,9 @@ pub mod segments_log;
 pub mod whisper;
 
 use bruhs_models::TranscriptSegment;
+use bruhs_models::Uuid;
 use std::path::Path;
 use std::sync::Arc;
-use uuid::Uuid;
 
 use crate::state::CaptureState;
 

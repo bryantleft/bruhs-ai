@@ -254,7 +254,7 @@ pub(super) fn error(text: &str) -> String {
 
 /// A random value no response or log line may hold.
 pub(super) fn canary() -> String {
-    format!("canary-{}", uuid::Uuid::new_v4().simple())
+    format!("canary-{}", bruhs_models::Uuid::new_v4().simple())
 }
 
 /// `plain` in a container of `kind`, locked with [`PASSWORD`].

@@ -2,12 +2,12 @@
 use bruhs_models::environment_parity::{
     HeldWebhookSummary, HoldWebhookRequest, RelayConfig, RelaySnapshot,
 };
+use bruhs_models::Uuid;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tokio::sync::Mutex;
-use uuid::Uuid;
 
 /// Maximum held webhooks retained while offline.
 pub const MAX_HELD_WEBHOOKS: usize = 256;

@@ -13,7 +13,10 @@ use gpui::{Entity, TestAppContext, VisualTestContext};
 struct Files(std::path::PathBuf);
 impl Files {
     fn new() -> Self {
-        Self(std::env::temp_dir().join(format!("bruhs-person-reminder-{}", uuid::Uuid::new_v4())))
+        Self(std::env::temp_dir().join(format!(
+            "bruhs-person-reminder-{}",
+            bruhs_models::Uuid::new_v4()
+        )))
     }
     fn path(&self) -> std::path::PathBuf {
         self.0.join("state.json")

@@ -60,7 +60,7 @@ impl BoardDocument {
             ));
         }
         validate_id(&self.id)?;
-        uuid::Uuid::parse_str(&self.id)
+        crate::Uuid::parse_str(&self.id)
             .map_err(|_| BoardError::Invalid("A board identity must be a UUID.".into()))?;
         if self.title.trim().is_empty() {
             return Err(BoardError::Invalid("Give the board a title.".into()));

@@ -32,7 +32,7 @@ pub(crate) fn local_time(time: bruhs_models::EpochMs) -> String {
 }
 
 fn id() -> String {
-    uuid::Uuid::new_v4().to_string()
+    bruhs_models::Uuid::new_v4().to_string()
 }
 fn apply(change: ReactiveChange) -> ReactiveCommand {
     ReactiveCommand::Apply { change }

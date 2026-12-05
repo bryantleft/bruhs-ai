@@ -96,7 +96,7 @@ impl MeetingNote {
             return Err(MeetingNoteError::InvalidContent);
         }
         Ok(Self {
-            id: uuid::Uuid::new_v4().to_string(),
+            id: crate::Uuid::new_v4().to_string(),
             title,
             body,
             created_at: now,

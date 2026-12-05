@@ -118,7 +118,7 @@ pub type AcpEnvironment = crate::ordered_map::OrderedMap<String, AcpVariable>;
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum AcpVariable {
     Plain { value: String },
-    Device { revision: uuid::Uuid },
+    Device { revision: crate::Uuid },
     OnePassword { source: String, reference: String },
 }
 
@@ -716,7 +716,7 @@ impl UsageLimitAccount {
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct UsageCreditChoice {
-    pub handle: uuid::Uuid,
+    pub handle: crate::Uuid,
     pub hub: String,
     pub expires: i64,
 }

@@ -111,7 +111,7 @@ impl MailSendTransport for OutlookClient {
                         .headers()
                         .get("request-id")
                         .and_then(|value| value.to_str().ok())
-                        .and_then(|value| uuid::Uuid::parse_str(value).ok())
+                        .and_then(|value| bruhs_models::Uuid::parse_str(value).ok())
                         .map(|value| value.to_string());
                     Accepted(ProviderAcceptance {
                         message_id: None,

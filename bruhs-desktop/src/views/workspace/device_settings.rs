@@ -58,7 +58,7 @@ impl DeviceAccessPolicy {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) struct SimlockHostConfig {
-    pub id: uuid::Uuid,
+    pub id: bruhs_models::Uuid,
     pub label: String,
     pub origin: String,
     pub max_devices: u8,
@@ -81,7 +81,7 @@ pub(super) struct Access {
     error: Option<String>,
     adding_simlock: bool,
     simlock_error: Option<String>,
-    simlock_probes: std::collections::HashMap<uuid::Uuid, String>,
+    simlock_probes: std::collections::HashMap<bruhs_models::Uuid, String>,
     simlock_leases: Vec<bruhs_models::environment_parity::SimlockLease>,
 }
 
@@ -297,7 +297,7 @@ impl Workspace {
         true
     }
 
-    fn probe_simlock_host(&mut self, host_id: uuid::Uuid, cx: &mut Context<'_, Self>) {
+    fn probe_simlock_host(&mut self, host_id: bruhs_models::Uuid, cx: &mut Context<'_, Self>) {
         if cx.try_global::<DesktopState>().is_none() {
             return;
         }
@@ -694,7 +694,7 @@ impl Workspace {
                             return;
                         }
                         let spec = SimlockHostConfig {
-                            id: uuid::Uuid::new_v4(),
+                            id: bruhs_models::Uuid::new_v4(),
                             label,
                             origin,
                             max_devices: 2,

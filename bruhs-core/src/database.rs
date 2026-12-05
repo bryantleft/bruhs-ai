@@ -1,5 +1,6 @@
 //! Native-owned database connections. All query paths share the same read boundary.
 use bruhs_models::database::*;
+use bruhs_models::Uuid;
 use rusqlite::{params, Connection, OptionalExtension};
 use std::{
     collections::HashMap,
@@ -10,7 +11,6 @@ use std::{
     },
     time::{Duration, Instant},
 };
-use uuid::Uuid;
 
 pub(crate) mod pgwire;
 mod postgres;

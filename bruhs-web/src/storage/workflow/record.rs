@@ -26,7 +26,7 @@ impl CreatedRecord {
             }
             WorkflowOperation::CreateTask { title } => Ok(Self::Task(Box::new(WorkItem {
                 source: None,
-                id: uuid::Uuid::new_v4().to_string(),
+                id: bruhs_models::Uuid::new_v4().to_string(),
                 project_id: None,
                 title: title.clone(),
                 description: Some("Created by an approved bruhs workflow.".into()),
@@ -42,7 +42,7 @@ impl CreatedRecord {
                 start_at_ms,
                 end_at_ms,
             } => Ok(Self::Event(Box::new(CalendarEvent {
-                id: uuid::Uuid::new_v4().to_string(),
+                id: bruhs_models::Uuid::new_v4().to_string(),
                 title: title.clone(),
                 start_at_ms: *start_at_ms,
                 end_at_ms: *end_at_ms,

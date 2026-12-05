@@ -146,7 +146,7 @@ async fn set_computer_is_refused_for_report_agents_and_unknown_bruhs() {
         "{missing:?}"
     );
     let preset = WeeklyReportPreset {
-        id: uuid::Uuid::new_v4().to_string(),
+        id: bruhs_models::Uuid::new_v4().to_string(),
         project_path: dir.path().display().to_string(),
         model: bruhs_models::agent::DEFAULT_AGENT_MODEL.into(),
         local_git: true,

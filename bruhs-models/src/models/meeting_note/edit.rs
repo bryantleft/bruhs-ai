@@ -43,7 +43,7 @@ impl std::error::Error for MeetingNoteEditError {}
 impl MeetingNoteDraft {
     pub fn new(recording_id: Option<String>) -> Self {
         Self {
-            id: uuid::Uuid::new_v4().to_string(),
+            id: crate::Uuid::new_v4().to_string(),
             expected: None,
             title: String::new(),
             body: String::new(),

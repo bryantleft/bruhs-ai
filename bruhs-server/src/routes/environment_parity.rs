@@ -15,8 +15,8 @@ use bruhs_models::environment_parity::{
     RelaySnapshot, SimlockHostSpec, SimlockLease, SimlockLeaseRequest, SimlockPoolSnapshot,
     SimlockProbeResult, WslAction, WslBackendConfig, WslBackendStatus,
 };
+use bruhs_models::Uuid;
 use serde::Deserialize;
-use uuid::Uuid;
 
 fn now_ms() -> i64 {
     bruhs_models::EpochMs::now().as_millis()

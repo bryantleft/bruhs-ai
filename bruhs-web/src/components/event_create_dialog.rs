@@ -11,8 +11,8 @@
 //! Title is unchanged across modes ("New event" vs "Edit event"). Both
 //! flows persist via `storage::persist_event` — IDB writes are upserts.
 
+use bruhs_models::Uuid;
 use leptos::prelude::*;
-use uuid::Uuid;
 
 use crate::state::{
     AppView, CalendarEvent, CalendarEventsSignal, EventCreateOpen, EventCreateStart, EventSource,

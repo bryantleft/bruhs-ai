@@ -160,7 +160,7 @@ pub(in crate::reactive) fn save_task(
                 && (!setup.subscription.task_conversation.has_destination()
                     || matches!(destination, Some(TaskDestinationEdit::FirstRun { .. })))
             {
-                setup.agent.id = uuid::Uuid::new_v4().to_string();
+                setup.agent.id = bruhs_models::Uuid::new_v4().to_string();
                 setup.agent.name = setup.title().into();
                 setup
                     .agent
@@ -170,13 +170,13 @@ pub(in crate::reactive) fn save_task(
                 setup.agent.enabled = true;
             }
             if setup.source != old.source && db.query_row("SELECT EXISTS(SELECT 1 FROM reactive_subscriptions WHERE id != ?1 AND json_extract(payload, '$.source_id')=?2)", params![id, old.source.id], |r|r.get::<_,bool>(0))? {
-                setup.source.id = uuid::Uuid::new_v4().to_string();
+                setup.source.id = bruhs_models::Uuid::new_v4().to_string();
             }
         } else {
-            uuid::Uuid::parse_str(id)
+            bruhs_models::Uuid::parse_str(id)
                 .map_err(|_| ReactiveError::Invalid("Choose a new task identifier.".into()))?;
-            setup.agent.id = uuid::Uuid::new_v4().to_string();
-            setup.source.id = uuid::Uuid::new_v4().to_string();
+            setup.agent.id = bruhs_models::Uuid::new_v4().to_string();
+            setup.source.id = bruhs_models::Uuid::new_v4().to_string();
             setup.agent.enabled = true;
             // Pausing a new task pauses its subscription. Its private trigger and
             // agent remain available for an explicit Run now, as in the local editor.

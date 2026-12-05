@@ -18,7 +18,7 @@ use wiremock::{Mock, MockServer, ResponseTemplate};
 
 /// A random token of the shape the catalog accepts.
 fn canary() -> String {
-    format!("tok_{}", uuid::Uuid::new_v4().simple())
+    format!("tok_{}", bruhs_models::Uuid::new_v4().simple())
 }
 
 struct Fixture {

@@ -320,7 +320,7 @@ impl DeliveryService {
         let uuid = if result.details.uuid.is_empty() {
             None
         } else {
-            Some(uuid::Uuid::parse_str(&result.details.uuid).map_err(|_|invalid("GitHub returned an invalid native operation UUID; inspect the server before retrying."))?.to_string())
+            Some(bruhs_models::Uuid::parse_str(&result.details.uuid).map_err(|_|invalid("GitHub returned an invalid native operation UUID; inspect the server before retrying."))?.to_string())
         };
         self.mutate(|journal| {
             let receipt = journal

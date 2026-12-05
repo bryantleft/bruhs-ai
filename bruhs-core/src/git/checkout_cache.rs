@@ -63,7 +63,7 @@ impl Cache {
                     .parent()
                     .ok_or_else(|| io::Error::other("missing cache data directory"))?;
                 let mut pending = tempfile::NamedTempFile::new_in(parent)?;
-                pending.write_all(uuid::Uuid::new_v4().to_string().as_bytes())?;
+                pending.write_all(bruhs_models::Uuid::new_v4().to_string().as_bytes())?;
                 pending.as_file().sync_all()?;
                 pending.persist(&self.flag)?;
             }
@@ -91,7 +91,7 @@ impl Cache {
 
     fn generation(&self) -> Option<String> {
         let flag = fs::read_to_string(&self.flag).ok()?;
-        uuid::Uuid::parse_str(&flag).ok()?;
+        bruhs_models::Uuid::parse_str(&flag).ok()?;
         Some(flag)
     }
 }

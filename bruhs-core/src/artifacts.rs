@@ -3,8 +3,8 @@
 use std::path::PathBuf;
 
 use bruhs_models::time::EpochMs;
+use bruhs_models::Uuid;
 use serde::{Deserialize, Serialize};
-use uuid::Uuid;
 
 mod bundle;
 

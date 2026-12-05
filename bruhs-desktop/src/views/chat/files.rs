@@ -279,7 +279,7 @@ impl ChatView {
             return Some(TOO_MANY_FILES);
         }
         let (count, image_bytes) = committed(&self.file_offers, None);
-        let id = uuid::Uuid::new_v4().to_string();
+        let id = bruhs_models::Uuid::new_v4().to_string();
         match admit(count, image_bytes, name, declared) {
             Err(message) => {
                 self.file_offers
@@ -318,7 +318,7 @@ impl ChatView {
         message: &str,
         cx: &mut Context<'_, Self>,
     ) {
-        let id = uuid::Uuid::new_v4().to_string();
+        let id = bruhs_models::Uuid::new_v4().to_string();
         self.file_offers
             .push(rejected(&id, name, declared, message));
         cx.notify();

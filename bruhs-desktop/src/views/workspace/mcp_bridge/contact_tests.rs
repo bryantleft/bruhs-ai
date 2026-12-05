@@ -24,7 +24,7 @@ fn legacy_workspace_defaults_people_cache_but_malformed_contacts_are_rejected() 
 struct Files(std::path::PathBuf);
 impl Files {
     fn new() -> Self {
-        Self(std::env::temp_dir().join(format!("bruhs-contact-{}", uuid::Uuid::new_v4())))
+        Self(std::env::temp_dir().join(format!("bruhs-contact-{}", bruhs_models::Uuid::new_v4())))
     }
     fn path(&self) -> std::path::PathBuf {
         self.0.join("state.json")

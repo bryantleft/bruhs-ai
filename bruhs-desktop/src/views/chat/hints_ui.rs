@@ -980,7 +980,7 @@ impl ChatView {
         } else {
             (value, self.context_chips.clone(), cursor)
         };
-        let id = uuid::Uuid::new_v4().to_string();
+        let id = bruhs_models::Uuid::new_v4().to_string();
         let (next, new_caret, kept) = insert_chip(&text, &chips, caret, id, kind);
         self.install_chips(&next, kept, new_caret, window, cx);
     }

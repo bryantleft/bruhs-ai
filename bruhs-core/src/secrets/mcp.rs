@@ -290,7 +290,10 @@ impl Drop for BrokerFile {
 
 /// A broker file's name: the process that wrote it, then a fresh id.
 fn broker_file_name(pid: u32) -> String {
-    format!("broker-{pid}-{}.json", uuid::Uuid::new_v4().simple())
+    format!(
+        "broker-{pid}-{}.json",
+        bruhs_models::Uuid::new_v4().simple()
+    )
 }
 
 /// The process that wrote broker file `name`, if it is one.

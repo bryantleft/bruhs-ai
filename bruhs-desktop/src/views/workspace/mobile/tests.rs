@@ -133,7 +133,7 @@ async fn connect(
     let origin = host.origin().to_string().trim_end_matches('/').to_owned();
     let authority = host.authority();
     workspace.update_in(cx, |w, _, cx| {
-        w.attach_mobile(uuid::Uuid::new_v4(), host, requests, cx)
+        w.attach_mobile(bruhs_models::Uuid::new_v4(), host, requests, cx)
     });
     let ca = reqwest::Certificate::from_pem(include_bytes!(
         "../../../../../bruhs-core/tests/fixtures/mobile/ca.pem"
@@ -178,7 +178,7 @@ async fn send(
     action: MobileAction,
 ) -> MobileCommandReceipt {
     let command = MobileCommand {
-        id: uuid::Uuid::new_v4(),
+        id: bruhs_models::Uuid::new_v4(),
         sequence,
         action,
     };
@@ -394,7 +394,7 @@ fn mobile_native_projection_pages_live_text_and_rejects_local_racing_or_incomple
             };
             chat.mobile_fixture_local_answer(cx);
             chat.mobile_fixture_change_permission(false);
-            let device = uuid::Uuid::new_v4();
+            let device = bruhs_models::Uuid::new_v4();
             assert!(chat.mobile_action(&old, device, cx).is_err());
             assert!(chat.has_pending_permission());
             let fresh = chat
@@ -923,7 +923,7 @@ async fn paired_link_resolves_project_reuses_pull_and_limits_scratch_to_its_devi
         client: &reqwest::Client,
         origin: &str,
         token: &str,
-        link_id: uuid::Uuid,
+        link_id: bruhs_models::Uuid,
     ) -> MobileLinkStatus {
         let url = format!("{origin}/api/mobile/linked-draft?link_id={link_id}");
         let request = client.get(url).bearer_auth(token);
@@ -990,7 +990,7 @@ async fn paired_link_resolves_project_reuses_pull_and_limits_scratch_to_its_devi
         .post(format!("{origin}/api/mobile/command"))
         .bearer_auth(&read_only.token)
         .json(&MobileCommand {
-            id: uuid::Uuid::new_v4(),
+            id: bruhs_models::Uuid::new_v4(),
             sequence: 1,
             action: open(None, None),
         });

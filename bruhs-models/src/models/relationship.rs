@@ -1,7 +1,7 @@
 //! Private relationship context layered over meeting-derived people profiles.
 
+use crate::Uuid;
 use serde::{Deserialize, Serialize};
-use uuid::Uuid;
 
 use super::{InboxConversation, MessageDirection};
 

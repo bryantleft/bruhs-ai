@@ -143,7 +143,7 @@ async fn duplicate_capture_receipt_preserves_backoff_and_new_receipt_fences_old_
         let mut receipt = bruhs_models::CaptureRecoveryReceipt {
             sequence: 1,
             meeting_id: meeting.id,
-            token: uuid::Uuid::new_v4().to_string(),
+            token: bruhs_models::Uuid::new_v4().to_string(),
         };
         store.enqueue_capture_receipt(&receipt).await.unwrap();
         let original = store.next_speaker_link(0).await.unwrap().unwrap();
@@ -156,7 +156,7 @@ async fn duplicate_capture_receipt_preserves_backoff_and_new_receipt_fences_old_
             store.next_speaker_link(i64::MAX).await.unwrap(),
             Some(delayed.clone())
         );
-        receipt.token = uuid::Uuid::new_v4().to_string();
+        receipt.token = bruhs_models::Uuid::new_v4().to_string();
         store.enqueue_capture_receipt(&receipt).await.unwrap();
         let fresh = store.next_speaker_link(0).await.unwrap().unwrap();
         assert_ne!(fresh.token, delayed.token);
@@ -177,7 +177,7 @@ async fn capture_receipt_backoff_survives_reopen_and_replay() {
     let receipt = bruhs_models::CaptureRecoveryReceipt {
         sequence: 1,
         meeting_id: meeting.id,
-        token: uuid::Uuid::new_v4().to_string(),
+        token: bruhs_models::Uuid::new_v4().to_string(),
     };
     store.enqueue_capture_receipt(&receipt).await.unwrap();
     let original = store.next_speaker_link(0).await.unwrap().unwrap();
@@ -203,7 +203,7 @@ async fn invalid_and_deleted_capture_receipts_cannot_create_work() {
             token: "not-a-token".into(),
         };
         assert!(store.enqueue_capture_receipt(&receipt).await.is_err());
-        receipt.token = uuid::Uuid::new_v4().to_string();
+        receipt.token = bruhs_models::Uuid::new_v4().to_string();
         store
             .delete_meeting(&receipt.meeting_id.parse().unwrap())
             .await

@@ -1,7 +1,7 @@
 //! Project HTTP requests. Keychain references are names, never credential values.
+use crate::Uuid;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
-use uuid::Uuid;
 
 /// Half a 64 KiB tool frame leaves room for its transport envelope.
 pub const PAYLOAD_BYTES: usize = 32 * 1024;

@@ -301,7 +301,7 @@ pub(super) async fn exchange(
     let scopes = granted_scopes(parsed.scope.as_deref(), &config.scopes);
     require_mail_permissions(config.provider, &scopes)?;
     Ok(Tokens {
-        id: uuid::Uuid::new_v4().to_string(),
+        id: bruhs_models::Uuid::new_v4().to_string(),
         access_token: parsed.access_token,
         refresh_token,
         expires_at_ms: expiry(parsed.expires_in)?,

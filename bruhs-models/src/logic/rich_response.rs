@@ -122,7 +122,7 @@ pub fn response_blocks(markdown: &str, _streaming: bool) -> Vec<ResponseBlock> {
                         message: "The interactive response is empty. Ask the agent to provide its HTML.".into(),
                     },
                     "bruhs-artifact" => match serde_json::from_str::<ArtifactBlock>(&content) {
-                        Ok(artifact) if uuid::Uuid::parse_str(&artifact.id).is_ok() => ResponseBlock::Artifact(artifact),
+                        Ok(artifact) if crate::Uuid::parse_str(&artifact.id).is_ok() => ResponseBlock::Artifact(artifact),
                         _ => ResponseBlock::Error { source: markdown[range.clone()].into(), message: "This artifact needs a valid published artifact ID. Ask the agent to publish its HTML file.".into() },
                     },
                     _ => match serde_json::from_str::<MediaBlock>(&content) {

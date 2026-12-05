@@ -1,6 +1,6 @@
 use super::*;
+use bruhs_models::Uuid;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use uuid::Uuid;
 async fn lease() -> (tempfile::TempDir, MobileLease) {
     let root = tempfile::tempdir().unwrap();
     let authority = MobileAuthority::open(

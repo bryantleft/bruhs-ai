@@ -179,7 +179,7 @@ fn applier_command(exe: &Path, log: Option<File>, env: &[(OsString, OsString)]) 
         command.args(["--user", "--collect", "--quiet"]);
         command.arg(format!(
             "--unit=bruhs-restore-{}",
-            uuid::Uuid::new_v4().simple()
+            bruhs_models::Uuid::new_v4().simple()
         ));
         // The unit starts with the user manager's environment; carry this
         // process's settings and the folders the roots resolve from, its

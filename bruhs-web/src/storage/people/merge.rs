@@ -232,7 +232,7 @@ async fn prepare_with_reply(
     .map_err(|error| SaveError::Rejected(error.message()))?;
     let record = Record {
         key: KEY.into(),
-        id: uuid::Uuid::new_v4().to_string(),
+        id: bruhs_models::Uuid::new_v4().to_string(),
         source,
         target,
         before_source,

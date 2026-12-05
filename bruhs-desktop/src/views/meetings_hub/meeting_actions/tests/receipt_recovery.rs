@@ -22,7 +22,7 @@ async fn unresolved_or_mismatched_receipts_cannot_clear_restored_generation(
         let (hub, server) = fixture(cx);
         let mut request = restore_generation(&hub, cx);
         if scenario == 3 {
-            request.request_id = uuid::Uuid::new_v4().to_string();
+            request.request_id = bruhs_models::Uuid::new_v4().to_string();
         }
         if scenario == 4 {
             request.meeting_id = "foreign".into();
@@ -169,7 +169,7 @@ async fn known_unsent_generation_can_recover_without_a_receipt(cx: &mut TestAppC
 
 #[test]
 fn persisted_generation_requires_exact_checkpoint_identity_and_valid_options() {
-    let token = uuid::Uuid::new_v4().to_string();
+    let token = bruhs_models::Uuid::new_v4().to_string();
     let request = SummaryGenerationRequest {
         request_id: token.clone(),
         meeting_id: "action-meeting".into(),
@@ -261,7 +261,7 @@ async fn unconfirmed_cancellations_retain_the_restored_generation(cx: &mut TestA
             match scenario {
                 0 => state.receipt_status = 503,
                 1 => {
-                    request.request_id = uuid::Uuid::new_v4().to_string();
+                    request.request_id = bruhs_models::Uuid::new_v4().to_string();
                     state.receipt_payload = Some(
                         serde_json::to_value(SummaryGenerationReceipt {
                             request,
@@ -320,7 +320,7 @@ async fn unconfirmed_cancellations_retain_the_restored_generation(cx: &mut TestA
 async fn discovered_foreign_request_can_be_fenced_without_generating(cx: &mut TestAppContext) {
     let (hub, server) = fixture(cx);
     let foreign = SummaryGenerationRequest {
-        request_id: uuid::Uuid::new_v4().to_string(),
+        request_id: bruhs_models::Uuid::new_v4().to_string(),
         meeting_id: "action-meeting".into(),
         extract_observations: false,
         replace_observations: false,
@@ -395,7 +395,7 @@ async fn unusable_discovery_and_cancellation_replies_change_nothing(cx: &mut Tes
     for scenario in 0..4 {
         let (hub, server) = fixture(cx);
         let mut foreign = SummaryGenerationRequest {
-            request_id: uuid::Uuid::new_v4().to_string(),
+            request_id: bruhs_models::Uuid::new_v4().to_string(),
             meeting_id: "action-meeting".into(),
             extract_observations: true,
             replace_observations: false,

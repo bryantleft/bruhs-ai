@@ -21,7 +21,7 @@ pub(super) fn RecordPicker(
     let open = RwSignal::new(false);
     let query = RwSignal::new(String::new());
     let highlighted = RwSignal::new(0usize);
-    let prefix = StoredValue::new(format!("record-picker-{}", uuid::Uuid::new_v4()));
+    let prefix = StoredValue::new(format!("record-picker-{}", bruhs_models::Uuid::new_v4()));
     let list_id = prefix.with_value(|id| format!("{id}-list"));
     let input_id = prefix.with_value(|id| format!("{id}-input"));
     let list_ref = NodeRef::<leptos::html::Div>::new();

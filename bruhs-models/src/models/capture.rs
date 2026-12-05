@@ -6,8 +6,8 @@
 
 use std::fmt;
 
+use crate::Uuid;
 use serde::{Deserialize, Serialize};
-use uuid::Uuid;
 
 const CAPTURE_TITLE_CHARS: usize = 120;
 

@@ -9,10 +9,10 @@ use bruhs_models::environment_parity::{
     DeviceAccessPolicy, RelayConfig, RelaySnapshot, SimlockHostSpec, SimlockPoolSnapshot,
     WslAction, WslBackendConfig, WslBackendStatus, WslDistroState,
 };
+use bruhs_models::Uuid;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use serde::{Deserialize, Serialize};
-use uuid::Uuid;
 
 use super::{SettingsRow, SettingsRowBody, SettingsSection, ROW_CONTROL};
 use crate::api;

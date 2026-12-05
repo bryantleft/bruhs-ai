@@ -44,7 +44,7 @@ fn signed_out_op(folder: &Path) -> std::path::PathBuf {
 
 /// A random value no response may hold.
 fn canary(label: &str) -> String {
-    format!("{label}-{}", uuid::Uuid::new_v4().simple())
+    format!("{label}-{}", bruhs_models::Uuid::new_v4().simple())
 }
 
 impl Fixture {

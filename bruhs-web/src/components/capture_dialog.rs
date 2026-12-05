@@ -35,7 +35,7 @@ fn capture_task(record: &CaptureRecord) -> WorkItem {
 fn capture_event(record: &CaptureRecord, now_ms: f64) -> CalendarEvent {
     let start_at_ms = next_half_hour_ms(now_ms);
     CalendarEvent {
-        id: uuid::Uuid::new_v4().to_string(),
+        id: bruhs_models::Uuid::new_v4().to_string(),
         title: record.title.clone(),
         start_at_ms,
         end_at_ms: start_at_ms + EVENT_DURATION_MS,
@@ -78,7 +78,7 @@ fn capture_message_draft(record: &CaptureRecord) -> InboxConversation {
         InboxSource::Import,
         record.title.clone(),
         vec![InboxParticipant {
-            id: uuid::Uuid::new_v4().to_string(),
+            id: bruhs_models::Uuid::new_v4().to_string(),
             display_name: "Recipient".to_string(),
             address: String::new(),
             person_id: None,

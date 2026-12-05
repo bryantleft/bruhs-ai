@@ -602,7 +602,7 @@ impl Workspace {
             WorkflowOperation::CreateTask { title } => {
                 AutomationRecord::WorkItem(DesktopWorkItem {
                     source: None,
-                    id: uuid::Uuid::new_v4().to_string(),
+                    id: bruhs_models::Uuid::new_v4().to_string(),
                     project_id: None,
                     title,
                     description: Some("Created by an approved bruhs workflow.".into()),
@@ -633,7 +633,7 @@ impl Workspace {
                     |date| date.to_local().datetime(),
                 );
                 AutomationRecord::CalendarEvent(DesktopCalendarEvent {
-                    id: uuid::Uuid::new_v4().to_string(),
+                    id: bruhs_models::Uuid::new_v4().to_string(),
                     title,
                     start_at,
                     end_at,
@@ -1223,8 +1223,10 @@ mod durability_tests {
             bruhs_ui::Root::new(stale, window, cx)
         });
         let (first, stale) = cell.borrow().clone().unwrap();
-        let dir =
-            std::env::temp_dir().join(format!("bruhs-native-stale-ui-{}", uuid::Uuid::new_v4()));
+        let dir = std::env::temp_dir().join(format!(
+            "bruhs-native-stale-ui-{}",
+            bruhs_models::Uuid::new_v4()
+        ));
         let path = dir.join("state.json");
         for workspace in [&first, &stale] {
             workspace.update_in(cx, |workspace, _, _| {
@@ -1280,8 +1282,10 @@ mod durability_tests {
             bruhs_ui::Root::new(workspace, window, cx)
         });
         let workspace = cell.borrow().clone().unwrap();
-        let dir =
-            std::env::temp_dir().join(format!("bruhs-native-commit-{}", uuid::Uuid::new_v4()));
+        let dir = std::env::temp_dir().join(format!(
+            "bruhs-native-commit-{}",
+            bruhs_models::Uuid::new_v4()
+        ));
         let path = dir.join("state.json");
         workspace.update_in(cx, |workspace, _, cx| {
             workspace.persistence_test_path = Some(path.clone());

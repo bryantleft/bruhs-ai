@@ -264,8 +264,10 @@ async fn real_bridge_never_reports_unsaved_completion(cx: &mut TestAppContext) {
 #[gpui::test]
 async fn real_bridge_completion_requires_user_approval_and_durable_save(cx: &mut TestAppContext) {
     let (workspace, cx) = fixture(cx);
-    let directory =
-        std::env::temp_dir().join(format!("bruhs-mcp-durability-{}", uuid::Uuid::new_v4()));
+    let directory = std::env::temp_dir().join(format!(
+        "bruhs-mcp-durability-{}",
+        bruhs_models::Uuid::new_v4()
+    ));
     let path = directory.join("state.json");
     workspace.update_in(cx, |w, _, _| {
         w.persistence_test_path = Some(path.clone());

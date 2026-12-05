@@ -1,5 +1,6 @@
 //! Owner-reviewed HTTP execution and repository collections for both interfaces.
 use bruhs_models::api_client::*;
+use bruhs_models::Uuid;
 use std::{
     collections::HashMap,
     path::PathBuf,
@@ -7,7 +8,6 @@ use std::{
     time::{Duration, Instant},
 };
 use tokio::sync::{watch, Semaphore};
-use uuid::Uuid;
 
 mod collection;
 #[cfg(test)]

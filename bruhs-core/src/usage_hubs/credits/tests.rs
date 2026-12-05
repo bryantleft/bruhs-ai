@@ -167,3 +167,18 @@ async fn a_changed_account_or_hub_cannot_redeem_the_displayed_credit() {
         assert_eq!(s.received_requests().await.unwrap().len(), 1);
     }
 }
+
+#[test]
+fn uuid_v5_matches_rfc_and_uuid_crate() {
+    // RFC 9562 Appendix A.4: v5 of "www.example.com" in the DNS namespace.
+    let dns = Uuid::parse_str("6ba7b810-9dad-11d1-80b4-00c04fd430c8").unwrap();
+    assert_eq!(
+        super::uuid_v5(&dns, b"www.example.com").to_string(),
+        "2ed6657d-e927-568b-95e1-2665a8aea6a2"
+    );
+    // Recorded from uuid 1.29.3 `Uuid::new_v5` with this module's namespace.
+    assert_eq!(
+        super::uuid_v5(&super::NAMESPACE, b"identity:credit").to_string(),
+        "172a35cd-5895-5c88-9039-e94adb3e5ecf"
+    );
+}

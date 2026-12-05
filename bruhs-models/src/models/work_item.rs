@@ -3,8 +3,8 @@
 
 use std::str::FromStr;
 
+use crate::Uuid;
 use serde::{Deserialize, Serialize};
-use uuid::Uuid;
 
 use super::WorkItemPlanning;
 use crate::UnknownVariant;

@@ -1699,7 +1699,10 @@ mod money_tests {
             bruhs_ui::Root::new(workspace, window, cx)
         });
         let workspace = cell.borrow().clone().unwrap();
-        let dir = std::env::temp_dir().join(format!("bruhs-native-money-{}", uuid::Uuid::new_v4()));
+        let dir = std::env::temp_dir().join(format!(
+            "bruhs-native-money-{}",
+            bruhs_models::Uuid::new_v4()
+        ));
         let path = dir.join("state.json");
         workspace.update_in(cx, |w, _, _| {
             w.persistence_test_path = Some(path.clone());

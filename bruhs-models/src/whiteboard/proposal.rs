@@ -53,7 +53,7 @@ impl BoardProposal {
             ));
         }
         let mut proposal = Self {
-            id: uuid::Uuid::new_v4().to_string(),
+            id: crate::Uuid::new_v4().to_string(),
             board_id: board.id.clone(),
             project_path: board.project_path.clone(),
             requester,

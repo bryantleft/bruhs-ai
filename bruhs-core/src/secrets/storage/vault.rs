@@ -441,7 +441,7 @@ fn merged(catalog: &Catalog, vault: &VaultCatalog) -> Vec<VaultEntry> {
 }
 
 fn new_id() -> String {
-    format!("{ID_PREFIX}{}", uuid::Uuid::new_v4().simple())
+    format!("{ID_PREFIX}{}", bruhs_models::Uuid::new_v4().simple())
 }
 
 fn valid_id(id: &str) -> bool {

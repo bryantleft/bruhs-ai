@@ -88,7 +88,7 @@ impl MailRuntime {
         let path = path.as_ref().to_owned();
         let (cache, owner) = tokio::task::spawn_blocking(move || {
             let (path, owner) = ownership::acquire(&path)?;
-            let host = MailCacheHostId::from_host_record(&uuid::Uuid::new_v4().to_string())
+            let host = MailCacheHostId::from_host_record(&bruhs_models::Uuid::new_v4().to_string())
                 .map_err(CacheError::from)?;
             let mut cache = MailCache::open(&path, &host)?;
             cache.recover_interrupted_dispatches(EpochMs::now())?;

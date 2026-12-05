@@ -79,7 +79,7 @@ fn find<'a>(snapshot: &'a ReactiveSnapshot, id: &str) -> &'a ReactiveRun {
 
 #[tokio::test]
 async fn rooms_are_created_updated_and_deleted_with_their_rules() {
-    let preset = format!("weekly-report-{}", uuid::Uuid::new_v4());
+    let preset = format!("weekly-report-{}", bruhs_models::Uuid::new_v4());
     let (_dir, runtime) =
         runtime_with(&[named("a", "Ada"), named("b", "Bo"), agent(&preset)]).await;
     let refused = |result: Result<ReactiveSnapshot, ReactiveError>| match result {
@@ -736,7 +736,7 @@ async fn a_hand_off_that_cannot_queue_says_so_in_the_room() {
         chat = snapshot.runs.into_iter().find(|run| run.agent_id == "c");
     }
     let mut extra = chat.unwrap();
-    extra.id = uuid::Uuid::new_v4().to_string();
+    extra.id = bruhs_models::Uuid::new_v4().to_string();
     runtime
         .call(move |connection| store::save_run(connection, &extra))
         .await

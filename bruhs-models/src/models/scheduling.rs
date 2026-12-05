@@ -1,7 +1,7 @@
 //! Local scheduling intent and deterministic slot selection.
 
+use crate::Uuid;
 use serde::{Deserialize, Serialize};
-use uuid::Uuid;
 
 use super::CalendarEvent;
 use super::WorkItem;

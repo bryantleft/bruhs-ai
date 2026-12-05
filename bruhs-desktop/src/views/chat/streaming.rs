@@ -902,7 +902,7 @@ impl ChatView {
     pub fn accept_thread_message(&mut self, prompt: &str, cx: &mut Context<'_, Self>) -> bool {
         let thread_id = self
             .thread_id
-            .get_or_insert_with(|| uuid::Uuid::new_v4().to_string())
+            .get_or_insert_with(|| bruhs_models::Uuid::new_v4().to_string())
             .clone();
         let free = !(self.is_streaming
             || self.placing
@@ -1380,7 +1380,7 @@ impl ChatView {
         }));
     }
 
-    pub(crate) fn restart_marker(&self) -> Option<(uuid::Uuid, u8)> {
+    pub(crate) fn restart_marker(&self) -> Option<(bruhs_models::Uuid, u8)> {
         let run = self.restart_turn.as_ref()?;
         (self.is_streaming && run.marked_for(self.session_id.as_deref()))
             .then_some((run.id, run.depth))
@@ -1571,7 +1571,7 @@ impl ChatView {
     ) {
         let thread_id = self
             .thread_id
-            .get_or_insert_with(|| uuid::Uuid::new_v4().to_string())
+            .get_or_insert_with(|| bruhs_models::Uuid::new_v4().to_string())
             .clone();
         let project = self.project_scoped.then_some(self.project_path.as_str());
         let decision = first_send(
@@ -1926,7 +1926,7 @@ impl ChatView {
         };
         let thread_id = self
             .thread_id
-            .get_or_insert_with(|| uuid::Uuid::new_v4().to_string())
+            .get_or_insert_with(|| bruhs_models::Uuid::new_v4().to_string())
             .clone();
         self.thread_title = thread_title_after_submit_like_web(&self.thread_title, title_prompt);
         let project_path = self.project_path.clone();

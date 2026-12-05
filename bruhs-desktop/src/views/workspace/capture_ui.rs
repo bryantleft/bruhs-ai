@@ -101,7 +101,7 @@ impl Workspace {
         } else {
             match record.kind {
                 CaptureKind::Task => {
-                    let target_id = uuid::Uuid::new_v4().to_string();
+                    let target_id = bruhs_models::Uuid::new_v4().to_string();
                     self.work_items.push(DesktopWorkItem {
                         source: None,
                         id: target_id.clone(),
@@ -117,7 +117,7 @@ impl Workspace {
                     record.target_id = Some(target_id);
                 }
                 CaptureKind::Event => {
-                    let target_id = uuid::Uuid::new_v4().to_string();
+                    let target_id = bruhs_models::Uuid::new_v4().to_string();
                     let start_at = default_event_start(Zoned::now().datetime());
                     self.calendar_events.push(DesktopCalendarEvent {
                         id: target_id.clone(),
@@ -153,7 +153,7 @@ impl Workspace {
                         InboxSource::Import,
                         record.title.clone(),
                         vec![InboxParticipant {
-                            id: uuid::Uuid::new_v4().to_string(),
+                            id: bruhs_models::Uuid::new_v4().to_string(),
                             display_name: "Recipient".to_string(),
                             address: String::new(),
                             person_id: None,

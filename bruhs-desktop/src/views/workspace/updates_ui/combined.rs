@@ -195,7 +195,7 @@ impl Targets {
 
 pub(super) struct CombinedRun {
     version: Option<String>,
-    peers: HashSet<(uuid::Uuid, AgentProvider)>,
+    peers: HashSet<(bruhs_models::Uuid, AgentProvider)>,
     providers: HashMap<AgentProvider, Option<u64>>,
     registry: HashSet<String>,
     total: usize,
@@ -218,7 +218,7 @@ impl CombinedRun {
 
     pub(in crate::views::workspace) fn peer_finished(
         &mut self,
-        key: (uuid::Uuid, AgentProvider),
+        key: (bruhs_models::Uuid, AgentProvider),
         machine: &str,
         result: &Result<(), String>,
     ) {
@@ -417,7 +417,7 @@ impl gpui::EventEmitter<CombinedEvent> for DesktopUpdates {}
 impl DesktopUpdates {
     pub(in crate::views::workspace) fn peer_update_finished(
         &mut self,
-        key: (uuid::Uuid, AgentProvider),
+        key: (bruhs_models::Uuid, AgentProvider),
         machine: &str,
         result: &Result<(), String>,
         cx: &mut Context<'_, Self>,

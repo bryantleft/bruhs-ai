@@ -47,7 +47,7 @@ mod tests {
         assert!(state.monitor.acquire().is_none());
         let enable = ActivityMonitorCommand::Enable {
             epoch: initial.epoch.clone(),
-            token: uuid::Uuid::new_v4().to_string(),
+            token: bruhs_models::Uuid::new_v4().to_string(),
         };
         let body = serde_json::to_string(&enable).unwrap();
         assert_eq!(

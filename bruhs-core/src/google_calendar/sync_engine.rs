@@ -544,7 +544,10 @@ fn merge_calendar_list(
                 .iter()
                 .find(|c| c.provider_id.as_deref() == Some(raw.id.as_str()));
             bruhs_models::Calendar {
-                id: prior.map_or_else(|| uuid::Uuid::new_v4().to_string(), |p| p.id.clone()),
+                id: prior.map_or_else(
+                    || bruhs_models::Uuid::new_v4().to_string(),
+                    |p| p.id.clone(),
+                ),
                 source: bruhs_models::EventSource::Google,
                 provider_id: Some(raw.id.clone()),
                 name: raw

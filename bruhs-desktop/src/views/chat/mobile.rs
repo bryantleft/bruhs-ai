@@ -284,7 +284,7 @@ impl ChatView {
     pub(crate) fn mobile_action(
         &mut self,
         action: &MobileAction,
-        device: uuid::Uuid,
+        device: bruhs_models::Uuid,
         cx: &mut Context<'_, Self>,
     ) -> MobileResult<MobileCommandOutcome> {
         match action {

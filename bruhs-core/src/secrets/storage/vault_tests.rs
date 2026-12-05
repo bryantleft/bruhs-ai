@@ -9,7 +9,7 @@ use std::collections::HashSet;
 const SETUP_KEY: &str = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
 
 fn canary(label: &str) -> String {
-    format!("{label}-{}", uuid::Uuid::new_v4().simple())
+    format!("{label}-{}", bruhs_models::Uuid::new_v4().simple())
 }
 
 fn key(name: &str, scope: CredentialScope, value: &str) -> VaultCreate {

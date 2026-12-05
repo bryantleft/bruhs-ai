@@ -1,5 +1,6 @@
 //! Owned foreground SSH tunnels; no daemon takeover or automatic reconnection.
 use bruhs_models::remote_hosts::*;
+use bruhs_models::Uuid;
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
@@ -14,7 +15,6 @@ use tokio::{
     process::Command,
     sync::{watch, Mutex},
 };
-use uuid::Uuid;
 
 mod process;
 #[cfg(test)]

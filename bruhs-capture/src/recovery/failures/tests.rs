@@ -58,7 +58,7 @@ async fn failure_survives_reopen_and_stale_ack_cannot_erase_another_attempt() {
     assert_eq!(remaining.len(), 1);
     assert_eq!(remaining[0].started_at_ms, 20.0);
     let mut wrong = remaining.clone();
-    wrong[0].token = uuid::Uuid::new_v4().to_string();
+    wrong[0].token = bruhs_models::Uuid::new_v4().to_string();
     reopened.acknowledge_failures(wrong).await.unwrap();
     assert_eq!(reopened.failure_page(0).await.unwrap(), remaining);
     reopened.acknowledge_failures(remaining).await.unwrap();

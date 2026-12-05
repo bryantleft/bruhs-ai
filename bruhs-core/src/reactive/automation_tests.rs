@@ -694,13 +694,13 @@ async fn linked_task_editor_confines_components_and_retries_and_detects_stale_ed
     unrelated.agent.memory = "private scratchpad".into();
     save(&host, unrelated.clone()).await;
     let paths = vec![unrelated.agent.project_path.clone()];
-    let id = uuid::Uuid::new_v4().to_string();
+    let id = bruhs_models::Uuid::new_v4().to_string();
     let mut draft = unrelated.clone();
     draft.agent.memory.clear();
     draft.subscription.id = id.clone();
     draft.source.kind = SourceKind::Webhook;
     let create = LinkedTaskSave {
-        request_id: uuid::Uuid::new_v4(),
+        request_id: bruhs_models::Uuid::new_v4(),
         expected: None,
         setup: draft,
         enabled: false,
@@ -726,7 +726,7 @@ async fn linked_task_editor_confines_components_and_retries_and_detects_stale_ed
     assert_ne!(def.setup.agent.id, unrelated.agent.id);
     assert_ne!(def.setup.source.id, unrelated.source.id);
     let mut edited = LinkedTaskSave {
-        request_id: uuid::Uuid::new_v4(),
+        request_id: bruhs_models::Uuid::new_v4(),
         expected: Some(def.revision),
         setup: def.setup,
         enabled: true,
@@ -752,7 +752,7 @@ async fn linked_task_editor_confines_components_and_retries_and_detects_stale_ed
             .unwrap(),
         saved
     );
-    edited.request_id = uuid::Uuid::new_v4();
+    edited.request_id = bruhs_models::Uuid::new_v4();
     assert!(matches!(
         host.save_linked_task(id.clone(), edited, paths).await,
         Err(ReactiveError::Conflict(_))
@@ -783,7 +783,7 @@ async fn linked_task_conversation_resolves_the_host_agent_and_detaches_without_c
     save(&host, owner.clone()).await;
     let run = |id: &str| ReactiveCommand::RunScheduledTask {
         id: id.into(),
-        run_id: uuid::Uuid::new_v4().to_string(),
+        run_id: bruhs_models::Uuid::new_v4().to_string(),
     };
     host.command(run(&owner.subscription.id)).await.unwrap();
     let project = owner.agent.project_path.clone();
@@ -794,13 +794,13 @@ async fn linked_task_conversation_resolves_the_host_agent_and_detaches_without_c
         .remove(0);
     let mut draft = setup();
     draft.source.kind = SourceKind::Schedule { every_ms: 3600000 };
-    draft.subscription.id = uuid::Uuid::new_v4().to_string();
+    draft.subscription.id = bruhs_models::Uuid::new_v4().to_string();
     draft.subscription.task_conversation = TaskConversation::Continue;
     draft.subscription.task_title = Some("Follow-up".into());
     draft.agent.instructions = "Client provided agent settings".into();
     let id = draft.subscription.id.clone();
     let mut edit = LinkedTaskSave {
-        request_id: uuid::Uuid::new_v4(),
+        request_id: bruhs_models::Uuid::new_v4(),
         expected: None,
         setup: draft,
         enabled: false,
@@ -856,7 +856,7 @@ async fn linked_task_conversation_resolves_the_host_agent_and_detaches_without_c
         .unwrap();
     assert_eq!(linked.thread.unwrap().id, thread.thread_id);
     let reply = LinkedThreadReply {
-        request_id: uuid::Uuid::new_v4(),
+        request_id: bruhs_models::Uuid::new_v4(),
         message: "Reply after restart".into(),
     };
     for _ in 0..2 {
@@ -881,7 +881,7 @@ async fn linked_task_conversation_resolves_the_host_agent_and_detaches_without_c
         .any(|m| m.text.contains("Private notes")));
     edit.setup = saved.setup;
     edit.expected = Some(saved.revision);
-    edit.request_id = uuid::Uuid::new_v4();
+    edit.request_id = bruhs_models::Uuid::new_v4();
     edit.destination = Some(TaskDestinationEdit::FirstRun {
         previous: thread.thread_id.clone(),
     });
@@ -916,7 +916,7 @@ async fn linked_task_editor_preserves_host_memory_and_shared_trigger() {
     let def = host.linked_task_definition(id.clone()).await.unwrap();
     assert!(def.agent_locked && def.setup.agent.memory.is_empty());
     let mut edit = LinkedTaskSave {
-        request_id: uuid::Uuid::new_v4(),
+        request_id: bruhs_models::Uuid::new_v4(),
         expected: Some(def.revision),
         setup: def.setup,
         enabled: true,

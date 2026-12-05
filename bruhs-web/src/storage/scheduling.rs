@@ -185,7 +185,7 @@ pub async fn place_task(
 
 fn focus_block(task: &WorkItem, start_ms: i64, end_ms: i64, now_ms: i64) -> CalendarEvent {
     CalendarEvent {
-        id: uuid::Uuid::new_v4().to_string(),
+        id: bruhs_models::Uuid::new_v4().to_string(),
         title: format!("Focus: {}", task.title),
         start_at_ms: bruhs_models::EpochMs::saturating_from_i64(start_ms).as_f64(),
         end_at_ms: bruhs_models::EpochMs::saturating_from_i64(end_ms).as_f64(),

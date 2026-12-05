@@ -81,7 +81,7 @@ impl BrowserViewport {
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct BrowserProfile {
-    pub id: uuid::Uuid,
+    pub id: bruhs_models::Uuid,
     pub name: String,
 }
 
@@ -98,7 +98,7 @@ pub(crate) struct PagePreferences {
     pub appearance: BrowserAppearance,
     pub zoom_percent: Option<u16>,
     pub viewport: Option<(u16, u16)>,
-    pub profile: Option<uuid::Uuid>,
+    pub profile: Option<bruhs_models::Uuid>,
 }
 
 fn default_recording_frame_rate() -> u8 {
@@ -125,7 +125,7 @@ pub(crate) struct BrowserPreferences {
     #[serde(default = "default_true")]
     pub auto_show_floating_preview: bool,
     pub profiles: Vec<BrowserProfile>,
-    pub default_profile: Option<uuid::Uuid>,
+    pub default_profile: Option<bruhs_models::Uuid>,
 }
 
 impl Default for BrowserPreferences {
@@ -193,7 +193,7 @@ impl BrowserPreferences {
         }
     }
 
-    pub fn add_profile(&mut self, name: &str) -> Result<uuid::Uuid, &'static str> {
+    pub fn add_profile(&mut self, name: &str) -> Result<bruhs_models::Uuid, &'static str> {
         let name = name.trim();
         if name.is_empty() || name.chars().count() > 80 || name.chars().any(char::is_control) {
             return Err("Enter a profile name of 1 to 80 characters.");
@@ -206,7 +206,7 @@ impl BrowserPreferences {
         {
             return Err("A browser profile already has this name.");
         }
-        let id = uuid::Uuid::new_v4();
+        let id = bruhs_models::Uuid::new_v4();
         self.profiles.push(BrowserProfile {
             id,
             name: name.into(),

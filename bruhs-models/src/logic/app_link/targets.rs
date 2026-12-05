@@ -87,7 +87,7 @@ pub struct PromptPullRequest {
 }
 
 impl PromptPullRequest {
-    pub fn checkout_branch(&self, checkout_id: uuid::Uuid) -> String {
+    pub fn checkout_branch(&self, checkout_id: crate::Uuid) -> String {
         format!("bruhs/pr-{}-{checkout_id}", self.number)
     }
 

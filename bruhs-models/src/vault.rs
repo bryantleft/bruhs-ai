@@ -986,7 +986,7 @@ pub fn validate_entry_name(name: &str) -> Result<(), &'static str> {
 }
 
 /// A linked Bitwarden field uses an exact item UUID and a fixed CLI field.
-pub fn bitwarden_reference(reference: &str) -> Result<(uuid::Uuid, SecretField), &'static str> {
+pub fn bitwarden_reference(reference: &str) -> Result<(crate::Uuid, SecretField), &'static str> {
     let invalid = BITWARDEN_REFERENCE_HINT;
     let (item, field) = reference
         .strip_prefix("bw://")
@@ -995,7 +995,7 @@ pub fn bitwarden_reference(reference: &str) -> Result<(uuid::Uuid, SecretField),
     if item.len() != 36 {
         return Err(invalid);
     }
-    let item = uuid::Uuid::parse_str(item).map_err(|_| invalid)?;
+    let item = crate::Uuid::parse_str(item).map_err(|_| invalid)?;
     let field = match field {
         "username" => SecretField::Username,
         "password" => SecretField::Password,
@@ -2152,7 +2152,7 @@ mod tests {
     /// A random marker that can't appear by chance. Its `1` keeps it from
     /// ever being valid base32.
     pub(super) fn canary() -> String {
-        format!("canary1{}", uuid::Uuid::new_v4().simple())
+        format!("canary1{}", crate::Uuid::new_v4().simple())
     }
 
     #[test]

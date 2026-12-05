@@ -4,7 +4,7 @@ use bruhs_models::logic::attachments::{
     admit, kind_for_name, FileKind, UploadedFile, UPLOAD_DID_NOT_FINISH,
 };
 use bruhs_models::logic::user_question::questions;
-use uuid::Uuid;
+use bruhs_models::Uuid;
 
 type ReplyError = PermissionResolveError;
 

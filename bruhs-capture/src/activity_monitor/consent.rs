@@ -21,7 +21,7 @@ struct Inner {
 impl Inner {
     fn revoke(&mut self, now: Instant) {
         self.lease = None;
-        self.epoch = uuid::Uuid::new_v4().to_string();
+        self.epoch = bruhs_models::Uuid::new_v4().to_string();
         self.epoch_expires = now + Duration::from_millis(ACTIVITY_MONITOR_LEASE_MS);
     }
 
@@ -63,7 +63,7 @@ impl MonitorConsent {
     pub fn new() -> Arc<Self> {
         Arc::new(Self {
             inner: Mutex::new(Inner {
-                epoch: uuid::Uuid::new_v4().to_string(),
+                epoch: bruhs_models::Uuid::new_v4().to_string(),
                 epoch_expires: Instant::now() + Duration::from_millis(ACTIVITY_MONITOR_LEASE_MS),
                 lease: None,
             }),
@@ -127,7 +127,7 @@ impl MonitorConsent {
         let notify = !matches!(command, ActivityMonitorCommand::Renew { .. });
         match command {
             ActivityMonitorCommand::Enable { token, .. } => {
-                if uuid::Uuid::parse_str(&token).is_err() {
+                if bruhs_models::Uuid::parse_str(&token).is_err() {
                     return Err("Invalid activity monitoring session.");
                 }
                 if inner.lease.is_some() || self.probing.load(Ordering::Acquire) {

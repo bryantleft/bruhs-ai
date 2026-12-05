@@ -4,7 +4,7 @@ use crate::{app_state::spawn_tokio, server_client::ServerClient, views::dropdown
 use bruhs_models::remote_hosts::{
     RemoteHost, RemoteHostCommand, RemoteHostProfile, RemoteHostSnapshot, RemoteHostState,
 };
-use uuid::Uuid;
+use bruhs_models::Uuid;
 
 fn default_share_favorite_models() -> bool {
     true

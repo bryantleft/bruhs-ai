@@ -1,8 +1,8 @@
 //! Shared models for managed relay, offline webhook holding, Simlock device pools,
 //! durable device access policies, and WSL backend management.
+use crate::Uuid;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
-use uuid::Uuid;
 
 use crate::local_tools::DevicePlatform;
 

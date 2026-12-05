@@ -12,7 +12,10 @@ mod safety;
 struct Files(std::path::PathBuf);
 impl Files {
     fn new() -> Self {
-        Self(std::env::temp_dir().join(format!("bruhs-chat-workflow-{}", uuid::Uuid::new_v4())))
+        Self(std::env::temp_dir().join(format!(
+            "bruhs-chat-workflow-{}",
+            bruhs_models::Uuid::new_v4()
+        )))
     }
     fn path(&self) -> std::path::PathBuf {
         self.0.join("state.json")

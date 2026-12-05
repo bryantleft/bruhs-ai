@@ -5,6 +5,7 @@ use crate::{
     server_client::{ServerClient, ServerError},
     theme,
 };
+use bruhs_models::Uuid;
 use bruhs_models::{database::*, num::ToFloatLossy};
 use bruhs_ui::press::Pressable;
 use bruhs_ui::text_field::TextField;
@@ -12,7 +13,6 @@ use bruhs_ui::zoom::px;
 use bruhs_ui::{input::InputEvent, scroll::ScrollableElement};
 use gpui::{prelude::*, *};
 use std::{collections::BTreeSet, future::Future};
-use uuid::Uuid;
 
 #[derive(Clone)]
 pub(crate) struct DatabaseAttachment {
@@ -247,7 +247,7 @@ impl DatabasePanel {
         let request = ProjectDatabaseBrowse {
             project_path: self.project_path.clone(),
             browse: BrowseDatabase {
-                request_id: uuid::Uuid::new_v4(),
+                request_id: bruhs_models::Uuid::new_v4(),
                 id: connection.id,
                 revision: connection.revision,
                 schema: table.schema.clone(),

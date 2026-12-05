@@ -4,7 +4,7 @@ use bruhs_core::secret_sources::{validate_reference, SecretReference};
 mod dialog;
 use crate::app_state::spawn_tokio;
 use bruhs_core::text_generators::{self as api, Draft, Generator, Preset};
-use uuid::Uuid;
+use bruhs_models::Uuid;
 
 pub(super) struct GeneratorSettings {
     start: FocusHandle,

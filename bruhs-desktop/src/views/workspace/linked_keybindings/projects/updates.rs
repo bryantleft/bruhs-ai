@@ -5,8 +5,8 @@ use bruhs_models::updates::{
     provider_cli_label, LinkedProviderRun, LinkedProviderTarget, LinkedProviderUpdate,
     ProviderUpdateState, RunOutcome, RunPhase,
 };
+use bruhs_models::Uuid;
 use std::collections::{HashMap, HashSet};
-use uuid::Uuid;
 
 #[derive(Default)]
 pub(super) struct HostUpdates {

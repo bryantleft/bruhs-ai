@@ -1,7 +1,7 @@
 use super::{get_json, segment, send_json, ApiError};
 use bruhs_models::database::*;
+use bruhs_models::Uuid;
 use gloo_net::http::Method;
-use uuid::Uuid;
 
 pub async fn databases(project: &str) -> Result<Vec<DatabaseConnection>, ApiError> {
     get_json(&format!("/api/databases?project_path={}", segment(project))).await

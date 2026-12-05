@@ -65,7 +65,7 @@ pub fn agent_message(message: &PortableMessage) -> AgentMessage {
             .map(bruhs_models::EpochMs::as_f64)
     });
     AgentMessage {
-        id: uuid::Uuid::new_v4().to_string(),
+        id: bruhs_models::Uuid::new_v4().to_string(),
         role: if message.role == Role::User {
             Role::User
         } else {

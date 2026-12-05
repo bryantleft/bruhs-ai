@@ -650,7 +650,7 @@ impl Workspace {
             Ok(plan) => plan,
             Err(refusal) => return ThreadAnswer::Now(refusal),
         };
-        let run_id = uuid::Uuid::new_v4().to_string();
+        let run_id = bruhs_models::Uuid::new_v4().to_string();
         let sending = panel.update(cx, |panel, cx| {
             panel.send_now(
                 ReactiveCommand::Chat {

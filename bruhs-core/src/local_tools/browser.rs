@@ -342,7 +342,7 @@ impl Browser {
         };
         Ok(Self {
             info: BrowserSession {
-                id: uuid::Uuid::new_v4().to_string(),
+                id: bruhs_models::Uuid::new_v4().to_string(),
                 grant_id: request.grant_id,
                 url: request.url,
             },

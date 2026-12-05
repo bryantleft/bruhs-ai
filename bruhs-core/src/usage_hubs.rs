@@ -1,9 +1,9 @@
 //! CLIProxyAPI hubs configured on this computer. Each account reports its own quota.
 use crate::secret_sources::{self, SecretReference};
+use bruhs_models::Uuid;
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeSet, fs, io, path::Path};
 use url::Url;
-use uuid::Uuid;
 use zeroize::Zeroizing;
 
 mod antigravity;

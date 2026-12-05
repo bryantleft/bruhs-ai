@@ -47,7 +47,7 @@ impl PromptQueue {
         if text.is_empty() {
             return None;
         }
-        let id = uuid::Uuid::new_v4().to_string();
+        let id = crate::Uuid::new_v4().to_string();
         self.0.push(QueuedPrompt {
             id: id.clone(),
             thread_id: thread_id.to_string(),

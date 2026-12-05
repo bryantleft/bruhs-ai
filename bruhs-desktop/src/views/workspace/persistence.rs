@@ -116,7 +116,7 @@ pub(super) fn atomic_state_temp_path(path: &Path, generation: u64) -> PathBuf {
     // Never adopt, truncate, or remove a temp file we did not create.
     path.with_file_name(format!(
         ".{file_name}.{generation}.{}.tmp",
-        uuid::Uuid::new_v4()
+        bruhs_models::Uuid::new_v4()
     ))
 }
 

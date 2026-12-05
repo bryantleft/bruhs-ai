@@ -234,7 +234,7 @@ impl ReactiveAutomations {
             return;
         }
         create.invalid = None;
-        let id = uuid::Uuid::new_v4().to_string();
+        let id = bruhs_models::Uuid::new_v4().to_string();
         let folder = folder_choice(&create.folder.read(cx).value());
         let command = create_command(id.clone(), &draft, create.look.clone(), folder);
         create.pending = Some(id.clone());

@@ -154,7 +154,7 @@ impl Thread {
         now: EpochMs,
     ) -> Self {
         Self {
-            id: uuid::Uuid::new_v4().to_string(),
+            id: bruhs_models::Uuid::new_v4().to_string(),
             title,
             project_name,
             updated_at: now,
@@ -495,7 +495,7 @@ impl From<AgentMessage> for MessageRecord {
 impl AgentMessage {
     pub fn user(text: String, now_ms: f64) -> Self {
         Self {
-            id: uuid::Uuid::new_v4().to_string(),
+            id: bruhs_models::Uuid::new_v4().to_string(),
             role: Role::User,
             status: MessageStatus::Finished {
                 at_ms: Some(now_ms),
@@ -518,7 +518,7 @@ impl AgentMessage {
 
     pub fn assistant_placeholder(model: String, now_ms: f64) -> Self {
         Self {
-            id: uuid::Uuid::new_v4().to_string(),
+            id: bruhs_models::Uuid::new_v4().to_string(),
             role: Role::Assistant,
             status: MessageStatus::Streaming,
             usage: None,

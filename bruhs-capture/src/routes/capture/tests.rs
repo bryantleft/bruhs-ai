@@ -4,7 +4,7 @@ use std::{sync::mpsc, time::Duration};
 
 fn session() -> CurrentSession {
     CurrentSession {
-        generation: uuid::Uuid::new_v4(),
+        generation: bruhs_models::Uuid::new_v4(),
         meeting_id: "synthetic-lifecycle".into(),
         started_at_ms: 1.0,
         mic_wav_path: "unused-synthetic-mic.wav".into(),

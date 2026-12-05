@@ -141,7 +141,7 @@ pub async fn prompt_share_repository(
 pub struct PromptCloneRequest {
     path: String,
     repository: String,
-    clone_id: uuid::Uuid,
+    clone_id: bruhs_models::Uuid,
 }
 
 #[derive(Debug, Serialize)]
@@ -170,7 +170,7 @@ pub async fn post_prompt_clone(
 pub struct PullCheckoutRequest {
     path: String,
     pull: String,
-    checkout_id: uuid::Uuid,
+    checkout_id: bruhs_models::Uuid,
 }
 
 pub async fn post_pull_checkout(

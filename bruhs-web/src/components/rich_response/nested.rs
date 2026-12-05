@@ -118,7 +118,7 @@ pub(super) fn RichMarkdown(
     let prefix = StoredValue::new(format!(
         "{}-{}",
         widget_state_key("prose", &scope),
-        uuid::Uuid::new_v4()
+        bruhs_models::Uuid::new_v4()
     ));
     let prepared = Memo::new(move |_| prepare(&markdown.get(), &prefix.get_value()));
     let html = move || {

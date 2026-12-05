@@ -1,6 +1,6 @@
 //! Workspace state holds display metadata. The OS credential store holds each grant.
 use super::*;
-use uuid::Uuid;
+use bruhs_models::Uuid;
 
 pub(super) use bruhs_core::linked_projects::connection::{Destination, SavedHost};
 

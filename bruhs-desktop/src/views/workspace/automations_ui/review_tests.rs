@@ -83,8 +83,10 @@ async fn history_controls_pause_resume_and_run_only_the_selected_job(cx: &mut Te
 #[gpui::test]
 async fn undo_of_older_reviewed_workflow_preserves_newer_records_on_disk(cx: &mut TestAppContext) {
     let (workspace, cx) = fixture(cx);
-    let directory =
-        std::env::temp_dir().join(format!("bruhs-reviewed-undo-{}", uuid::Uuid::new_v4()));
+    let directory = std::env::temp_dir().join(format!(
+        "bruhs-reviewed-undo-{}",
+        bruhs_models::Uuid::new_v4()
+    ));
     let path = directory.join("state.json");
     workspace.update_in(cx, |w, _, cx| {
         w.persistence_test_path = Some(path.clone());

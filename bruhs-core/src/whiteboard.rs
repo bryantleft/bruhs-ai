@@ -60,7 +60,7 @@ fn digest(bytes: &[u8]) -> [u8; 32] {
     Sha256::digest(bytes).into()
 }
 fn checked_id(id: &str) -> Result<()> {
-    uuid::Uuid::parse_str(id)
+    bruhs_models::Uuid::parse_str(id)
         .map_err(|_| BoardError::Invalid("A native board identity must be a UUID.".into()))?;
     Ok(())
 }
@@ -127,7 +127,7 @@ impl BoardStore {
                 let Some(id) = path.file_stem().and_then(|s| s.to_str()) else {
                     continue;
                 };
-                if uuid::Uuid::parse_str(id).is_err() {
+                if bruhs_models::Uuid::parse_str(id).is_err() {
                     continue;
                 }
                 let board = self.load(id)?;
@@ -283,7 +283,7 @@ fn atomic_write(path: &Path, bytes: &[u8]) -> Result<()> {
     let parent = path
         .parent()
         .ok_or_else(|| BoardError::Invalid("The board directory is unavailable.".into()))?;
-    let temp = parent.join(format!(".{}.pending", uuid::Uuid::new_v4()));
+    let temp = parent.join(format!(".{}.pending", bruhs_models::Uuid::new_v4()));
     let result = (|| -> Result<()> {
         let mut options = OpenOptions::new();
         options.write(true).create_new(true);

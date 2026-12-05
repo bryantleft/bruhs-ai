@@ -17,7 +17,7 @@ pub(super) struct SignIn {
 }
 struct Pending {
     discover: bool,
-    id: uuid::Uuid,
+    id: bruhs_models::Uuid,
     task: tokio::task::AbortHandle,
 }
 impl Drop for Pending {
@@ -117,7 +117,7 @@ impl Workspace {
             return;
         }
         let instance = original.id.clone();
-        let attempt = uuid::Uuid::new_v4();
+        let attempt = bruhs_models::Uuid::new_v4();
         e.account.menu = false;
         e.error = None;
         e.account.message = Some(match action {

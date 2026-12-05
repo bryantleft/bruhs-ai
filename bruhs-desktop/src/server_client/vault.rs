@@ -197,7 +197,7 @@ mod tests {
 
     #[test]
     fn calls_send_their_routes_and_show_only_the_servers_sentence() {
-        let canary = format!("canary-{}", uuid::Uuid::new_v4());
+        let canary = format!("canary-{}", bruhs_models::Uuid::new_v4());
         let refused = serde_json::json!({ "error": DUPLICATE_NAME }).to_string();
         let gone = r#"<html>proxy page</html>"#.to_string();
         let requests = runtime().block_on(async {

@@ -110,7 +110,7 @@ impl BoardEditor {
         text: String,
         now_ms: i64,
     ) -> BoardResult<ShapeId> {
-        let id = uuid::Uuid::new_v4().to_string();
+        let id = crate::Uuid::new_v4().to_string();
         let mut shape = Shape::node(
             id.clone(),
             kind,
@@ -149,7 +149,7 @@ impl BoardEditor {
                 "Select two diagram nodes to connect.".into(),
             ));
         }
-        let id = uuid::Uuid::new_v4().to_string();
+        let id = crate::Uuid::new_v4().to_string();
         let a = &self.document().shapes[from];
         let b = &self.document().shapes[to];
         let horizontal = (b.rect.center().x - a.rect.center().x).abs()
@@ -193,7 +193,7 @@ impl BoardEditor {
             },
         );
         // The new node and edge are one undoable transaction.
-        let id = uuid::Uuid::new_v4().to_string();
+        let id = crate::Uuid::new_v4().to_string();
         let z = self.next_z()?;
         let mut ops = vec![BoardOperation::shape(Shape::node(
             id.clone(),
@@ -204,7 +204,7 @@ impl BoardEditor {
         ))];
         if let Some(from) = from {
             let mut arrow = Shape::node(
-                uuid::Uuid::new_v4().to_string(),
+                crate::Uuid::new_v4().to_string(),
                 ShapeKind::Arrow {
                     start: Endpoint::bound(from, Point::new(1.0, 0.5)),
                     end: Endpoint::bound(id.clone(), Point::new(0.0, 0.5)),
@@ -338,7 +338,7 @@ impl BoardEditor {
         let bounds = self
             .selected_bounds()
             .ok_or_else(|| BoardError::Invalid("Select shapes to group.".into()))?;
-        let id = uuid::Uuid::new_v4().to_string();
+        let id = crate::Uuid::new_v4().to_string();
         let group = Shape::node(
             id.clone(),
             ShapeKind::Group,
@@ -512,7 +512,7 @@ impl BoardEditor {
     pub fn copy_selection(&self) -> BoardResult<BoardDocument> {
         let ids = self.expanded_selection();
         let mut copy = self.document().clone();
-        copy.id = uuid::Uuid::new_v4().to_string();
+        copy.id = crate::Uuid::new_v4().to_string();
         copy.agent_read = false;
         copy.revision = 0;
         copy.shapes.retain(|id, _| ids.contains(id));
@@ -562,7 +562,7 @@ impl BoardEditor {
         let ids = copy
             .shapes
             .keys()
-            .map(|id| (id.clone(), uuid::Uuid::new_v4().to_string()))
+            .map(|id| (id.clone(), crate::Uuid::new_v4().to_string()))
             .collect::<BTreeMap<_, _>>();
         let all = copy.shapes.keys().cloned().collect::<BTreeSet<_>>();
         let mut ops = Vec::new();
@@ -700,7 +700,7 @@ mod tests {
     #[test]
     fn keyboard_connect_delete_and_undo_keep_bindings_valid() {
         let mut editor = BoardEditor::new(BoardDocument::empty(
-            uuid::Uuid::new_v4().to_string(),
+            crate::Uuid::new_v4().to_string(),
             "/repo".into(),
             "Design".into(),
             0,

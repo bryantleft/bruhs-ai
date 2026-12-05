@@ -516,7 +516,7 @@ pub(in crate::reactive) fn open_approval(
     let settings = always_on::notification_settings(connection)?;
     let summary = approval_summary(tool, input);
     let item = OutboxItem {
-        id: uuid::Uuid::new_v4().to_string(),
+        id: bruhs_models::Uuid::new_v4().to_string(),
         agent_id: run.agent_id.clone(),
         run_id: run.id.clone(),
         kind: OutboxKind::Ask,

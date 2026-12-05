@@ -13,7 +13,7 @@ pub(super) use saved::SavedLinks;
 use saved::{Destination, Vault};
 #[derive(Clone)]
 struct Tunnel {
-    profile: uuid::Uuid,
+    profile: bruhs_models::Uuid,
     name: String,
     destination: Destination,
     socket: Option<std::path::PathBuf>,
@@ -55,7 +55,7 @@ impl LinkForm {
 }
 #[derive(Clone)]
 struct LinkedHost<T = ShortcutRules> {
-    credential: uuid::Uuid,
+    credential: bruhs_models::Uuid,
     vault_checked: bool,
     share_usage: bool,
     share_usage_history: bool,
@@ -84,7 +84,7 @@ impl<T: Default> LinkedHost<T> {
             return Err("Enter an access token issued by that environment.".into());
         }
         Ok(Self {
-            credential: uuid::Uuid::new_v4(),
+            credential: bruhs_models::Uuid::new_v4(),
             vault_checked: true,
             share_usage: false,
             share_usage_history: false,
@@ -224,8 +224,8 @@ impl LinkedHost {
 
 struct PendingEdit {
     edit: KeybindingEdit,
-    targets: BTreeSet<uuid::Uuid>,
-    acknowledged: BTreeSet<uuid::Uuid>,
+    targets: BTreeSet<bruhs_models::Uuid>,
+    acknowledged: BTreeSet<bruhs_models::Uuid>,
 }
 
 pub(super) struct LinkedKeybindings {

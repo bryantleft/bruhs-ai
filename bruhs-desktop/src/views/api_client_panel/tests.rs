@@ -1,10 +1,10 @@
 use super::{set, value, ApiAttachment, ApiClientPanel};
 use crate::{server_client::ServerClient, theme};
 use bruhs_models::api_client::*;
+use bruhs_models::Uuid;
 use bruhs_ui::zoom::px;
 use gpui::{point, size, AppContext, Modifiers, TestAppContext, VisualTestContext};
 use std::{cell::RefCell, rc::Rc};
-use uuid::Uuid;
 
 #[gpui::test]
 fn api_client_native_controls_import_tree_and_unsent_attachment(cx: &mut TestAppContext) {

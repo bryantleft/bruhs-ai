@@ -1,6 +1,6 @@
 //! Read-only database browsing. Passwords and query history are never saved here.
+use crate::Uuid;
 use serde::{Deserialize, Serialize};
-use uuid::Uuid;
 
 /// Half the existing 64 KiB MCP frame leaves room for the tool envelope.
 pub const RESULT_BYTES: usize = 32 * 1024;

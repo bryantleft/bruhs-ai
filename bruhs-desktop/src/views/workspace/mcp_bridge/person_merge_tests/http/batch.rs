@@ -7,8 +7,10 @@ async fn incoming_http_batches_commit_once_and_native_save_retry_preserves_all_o
     cx: &mut TestAppContext,
 ) {
     let (workspace, cx) = fixture(cx);
-    let directory =
-        std::env::temp_dir().join(format!("bruhs-incoming-batch-{}", uuid::Uuid::new_v4()));
+    let directory = std::env::temp_dir().join(format!(
+        "bruhs-incoming-batch-{}",
+        bruhs_models::Uuid::new_v4()
+    ));
     let path = directory.join("state.json");
     let events = Rc::new(Cell::new(0));
     let (server, _subscription) = workspace.update_in(cx, |w, _, cx| {

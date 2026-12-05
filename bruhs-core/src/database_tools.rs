@@ -109,7 +109,7 @@ fn tools() -> Value {
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ToolArgs {
-    id: uuid::Uuid,
+    id: bruhs_models::Uuid,
     revision: u64,
     #[serde(default)]
     sql: String,
@@ -148,7 +148,7 @@ async fn call(
                         .json(&bruhs_models::database::ProjectDatabaseBrowse {
                             project_path: project.into(),
                             browse: bruhs_models::database::BrowseDatabase {
-                                request_id: uuid::Uuid::new_v4(),
+                                request_id: bruhs_models::Uuid::new_v4(),
                                 id: args.id,
                                 revision: args.revision,
                                 schema,
@@ -181,7 +181,7 @@ async fn call(
                             id: args.id,
                             revision: args.revision,
                             sql: args.sql,
-                            request_id: uuid::Uuid::new_v4(),
+                            request_id: bruhs_models::Uuid::new_v4(),
                         },
                     })
             }
@@ -231,6 +231,6 @@ mod tests {
             names,
             ["database_connections", "database_schema", "database_query"]
         );
-        assert!(serde_json::from_value::<ToolArgs>(json!({"id":uuid::Uuid::new_v4(),"revision":1,"sql":"SELECT 1","project_path":"/elsewhere"})).is_err());
+        assert!(serde_json::from_value::<ToolArgs>(json!({"id":bruhs_models::Uuid::new_v4(),"revision":1,"sql":"SELECT 1","project_path":"/elsewhere"})).is_err());
     }
 }

@@ -339,7 +339,7 @@ fn full() -> BruhAccess {
 
 /// A random value no response may hold.
 fn canary(label: &str) -> String {
-    format!("{label}-{}", uuid::Uuid::new_v4().simple())
+    format!("{label}-{}", bruhs_models::Uuid::new_v4().simple())
 }
 
 fn fill_password(login_id: &str) -> Value {

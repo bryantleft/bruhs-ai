@@ -381,7 +381,7 @@ impl AppState {
         thread_id: &ThreadId,
         request_id: &str,
         reply: bruhs_models::logic::user_question::QuestionReply,
-        device: uuid::Uuid,
+        device: bruhs_models::Uuid,
     ) -> Result<(), PermissionResolveError> {
         self.orchestrator
             .answer_question_from(thread_id, request_id, reply, Some(device))
@@ -419,7 +419,7 @@ impl AppState {
         &self,
         upload: bruhs_models::api::QuestionUpload,
         bytes: Option<axum::body::Bytes>,
-        device: uuid::Uuid,
+        device: bruhs_models::Uuid,
     ) -> Result<(), PermissionResolveError> {
         if let Some(bytes) = bytes {
             self.orchestrator

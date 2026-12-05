@@ -1,6 +1,6 @@
 use super::{ServerClient, ServerError};
 use bruhs_models::api_client::*;
-use uuid::Uuid;
+use bruhs_models::Uuid;
 impl ServerClient {
     pub async fn save_api_credential(&self, input: &ApiCredentialInput) -> Result<(), ServerError> {
         let _: serde_json::Value = self

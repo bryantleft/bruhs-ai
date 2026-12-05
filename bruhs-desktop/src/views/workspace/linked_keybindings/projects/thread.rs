@@ -290,7 +290,7 @@ impl ThreadPanel {
             .filter(|r| r.message == message)
             .cloned()
             .unwrap_or_else(|| LinkedThreadReply {
-                request_id: uuid::Uuid::new_v4(),
+                request_id: bruhs_models::Uuid::new_v4(),
                 message: message.clone(),
             });
         let id = reply.request_id;
@@ -300,7 +300,7 @@ impl ThreadPanel {
         let host = self.host.clone();
         let url = self.endpoint();
         let job = crate::app_state::spawn_tokio(cx, async move {
-            host.reply::<uuid::Uuid>(host.0.client()?.post(url?).json(&reply))
+            host.reply::<bruhs_models::Uuid>(host.0.client()?.post(url?).json(&reply))
                 .await
         });
         cx.spawn_in(window, async move |this, cx| {

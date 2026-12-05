@@ -266,8 +266,10 @@ fn compact_state_save_reads_legacy_json_and_preserves_its_recovery_backup() {
             let _ = std::fs::remove_dir_all(&self.0);
         }
     }
-    let files =
-        Files(std::env::temp_dir().join(format!("bruhs-compact-state-{}", uuid::Uuid::new_v4())));
+    let files = Files(std::env::temp_dir().join(format!(
+        "bruhs-compact-state-{}",
+        bruhs_models::Uuid::new_v4()
+    )));
     let path = files.0.join("state.json");
     let mut document = KnowledgeDocument::new("é notes", "  Exact\n\n🗒 \"quoted\" \\ text  ", 1);
     document.revise("Revised", "Revised content", vec!["tag".into()], 2);

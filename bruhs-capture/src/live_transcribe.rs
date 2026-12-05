@@ -7,12 +7,12 @@
 //! per tick vs. reloading from disk each time).
 
 use bruhs_models::num::{ToFloatLossy, ToIntSaturating};
+use bruhs_models::Uuid;
 use bruhs_models::{MeetingEvent, TranscriptSegment};
 use std::path::PathBuf;
 use std::sync::{mpsc, Arc};
 use std::thread::JoinHandle;
 use std::time::Duration;
-use uuid::Uuid;
 
 use crate::state::CaptureState;
 use crate::transcribe::{decode, whisper};

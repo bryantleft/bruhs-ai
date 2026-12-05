@@ -33,7 +33,7 @@ pub(super) fn new_attachment_id(source: &Path) -> String {
         .filter(|value| valid_extension(value))
         .map(|value| format!(".{value}"))
         .unwrap_or_default();
-    format!("{}{extension}", uuid::Uuid::new_v4())
+    format!("{}{extension}", bruhs_models::Uuid::new_v4())
 }
 
 /// What a new id may carry as its extension (alphanumeric, short).
@@ -57,7 +57,7 @@ pub(super) fn is_valid_attachment_id(id: &str) -> bool {
         None => (id, None),
     };
     uuid.len() == 36
-        && uuid::Uuid::try_parse(uuid).is_ok()
+        && bruhs_models::Uuid::try_parse(uuid).is_ok()
         && extension.is_none_or(stored_extension_is_safe)
 }
 

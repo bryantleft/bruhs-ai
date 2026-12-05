@@ -235,7 +235,7 @@ fn connect_by_keyboard_sends_one_request_and_clears_the_token(cx: &mut TestAppCo
             .collect::<Vec<_>>()
     });
     assert_eq!(ids, ["site", "email", "token"]);
-    let canary = format!("jira-canary-{}", uuid::Uuid::new_v4());
+    let canary = format!("jira-canary-{}", bruhs_models::Uuid::new_v4());
     let site = param(&view, cx, "site");
     tab_to(cx, &site);
     cx.simulate_input("acme");

@@ -40,7 +40,7 @@ pub(super) struct TaskPickerState {
     _search_changes: gpui::Subscription,
     catalog_project: Option<String>,
     catalog: Option<Result<WriterCatalog, String>>,
-    listing_request: Option<uuid::Uuid>,
+    listing_request: Option<bruhs_models::Uuid>,
     follow_project_model: bool,
 }
 
@@ -239,7 +239,7 @@ impl ReactiveAutomations {
             picker.catalog = None;
             picker.catalog_project = Some(project.clone());
         }
-        let request = uuid::Uuid::new_v4();
+        let request = bruhs_models::Uuid::new_v4();
         picker.listing_request = Some(request);
         let client = self.client.clone();
         let host = self.linked_task.as_ref().map(|edit| edit.host.clone());

@@ -1531,7 +1531,7 @@ fn desktop_turn_recovery_can_only_claim_the_latest_interrupted_owner_once() {
     use std::io::{ErrorKind, Write};
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("turn.lock");
-    let id = uuid::Uuid::new_v4();
+    let id = bruhs_models::Uuid::new_v4();
     let mut owner = super::claim_turn_file(&path, None).unwrap();
     owner.write_all(id.as_bytes()).unwrap();
     assert_eq!(
@@ -1540,7 +1540,7 @@ fn desktop_turn_recovery_can_only_claim_the_latest_interrupted_owner_once() {
     );
     drop(owner);
     assert_eq!(
-        super::claim_turn_file(&path, Some(uuid::Uuid::new_v4()))
+        super::claim_turn_file(&path, Some(bruhs_models::Uuid::new_v4()))
             .unwrap_err()
             .kind(),
         ErrorKind::NotFound

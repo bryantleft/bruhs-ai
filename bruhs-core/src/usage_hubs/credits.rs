@@ -4,18 +4,31 @@ use super::{
     report::{account_call, accounts, client, codex_headers, management_response},
     Hub,
 };
+use bruhs_models::Uuid;
 use bruhs_time::Timestamp;
 use reqwest::Client;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::{collections::BTreeMap, io};
 use url::Url;
-use uuid::Uuid;
 
 const CREDITS: &str = "https://chatgpt.com/backend-api/wham/rate-limit-reset-credits";
 const CONSUME: &str = "https://chatgpt.com/backend-api/wham/rate-limit-reset-credits/consume";
 // CLIProxyAPI clients use the same UUIDv5 for retries from any device.
 const NAMESPACE: Uuid = Uuid::from_u128(0x6f1c2a9e_2d4b_4c1e_9a7f_3b8d5e0c1a42);
+
+/// RFC 9562 version 5 (name-based, SHA-1), as `uuid`'s `Uuid::new_v5`
+/// computed it: SHA-1 over the namespace's 16 bytes then the name.
+fn uuid_v5(namespace: &Uuid, name: &[u8]) -> Uuid {
+    use sha1::{Digest, Sha1};
+    let digest = Sha1::new()
+        .chain_update(namespace.as_bytes())
+        .chain_update(name)
+        .finalize();
+    let mut hash = [0_u8; 16];
+    hash.copy_from_slice(&digest[..16]);
+    Uuid::from_sha1_name_hash(hash)
+}
 
 pub struct ResetCredits {
     pub count: usize,
@@ -32,9 +45,9 @@ pub struct ResetCredit {
 impl ResetCredit {
     /// Stable within one saved hub revision, provider account and redeemable credit.
     pub fn selection_id(&self, hub: &Hub) -> Uuid {
-        let account = Uuid::new_v5(&hub.revision, self.account.as_bytes());
-        let identity = Uuid::new_v5(&account, self.identity.as_bytes());
-        Uuid::new_v5(&identity, self.id.as_bytes())
+        let account = uuid_v5(&hub.revision, self.account.as_bytes());
+        let identity = uuid_v5(&account, self.identity.as_bytes());
+        uuid_v5(&identity, self.id.as_bytes())
     }
 }
 #[derive(Deserialize)]
@@ -145,7 +158,7 @@ async fn redeem_at(
                 "The selected Codex account changed or is disabled. Refresh its usage.",
             )
         })?;
-    let id = Uuid::new_v5(
+    let id = uuid_v5(
         &NAMESPACE,
         format!("{}:{}", credit.identity, credit.id).as_bytes(),
     );

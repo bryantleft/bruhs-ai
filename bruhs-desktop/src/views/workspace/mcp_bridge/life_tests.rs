@@ -94,8 +94,10 @@ async fn reviewed_life_records_and_receipts_save_together_and_undo_preserves_oth
     cx: &mut TestAppContext,
 ) {
     let (workspace, cx) = workflow_fixture(cx);
-    let directory =
-        std::env::temp_dir().join(format!("bruhs-life-workflow-{}", uuid::Uuid::new_v4()));
+    let directory = std::env::temp_dir().join(format!(
+        "bruhs-life-workflow-{}",
+        bruhs_models::Uuid::new_v4()
+    ));
     let path = directory.join("state.json");
     let mut original = LifeContext::default();
     original
@@ -210,8 +212,10 @@ async fn life_save_failure_blocks_next_step_and_reports_only_provisional_progres
     cx: &mut TestAppContext,
 ) {
     let (workspace, cx) = fixture(cx);
-    let directory =
-        std::env::temp_dir().join(format!("bruhs-life-save-failure-{}", uuid::Uuid::new_v4()));
+    let directory = std::env::temp_dir().join(format!(
+        "bruhs-life-save-failure-{}",
+        bruhs_models::Uuid::new_v4()
+    ));
     let path = directory.join("state.json");
     workspace.update_in(cx, |w, _, _| {
         w.persistence_test_path = Some(path.clone());

@@ -230,7 +230,7 @@ pub fn desktop_turn_lock(id: &bruhs_models::ids::ThreadId) -> std::io::Result<st
 /// owner. Scheduled runs use the same lock and invalidate any older claim.
 pub fn claim_desktop_turn(
     id: &bruhs_models::ids::ThreadId,
-    interrupted: Option<uuid::Uuid>,
+    interrupted: Option<bruhs_models::Uuid>,
 ) -> std::io::Result<std::fs::File> {
     use sha2::{Digest, Sha256};
     let directory = crate::agent_extensions::directory()?.join("desktop-turns");
@@ -239,7 +239,10 @@ pub fn claim_desktop_turn(
     claim_turn_file(&directory.join(name), interrupted)
 }
 
-fn claim_turn_file(path: &Path, interrupted: Option<uuid::Uuid>) -> std::io::Result<std::fs::File> {
+fn claim_turn_file(
+    path: &Path,
+    interrupted: Option<bruhs_models::Uuid>,
+) -> std::io::Result<std::fs::File> {
     use std::io::{Error, ErrorKind, Read};
     let mut file = std::fs::OpenOptions::new()
         .read(true)
@@ -609,7 +612,7 @@ impl ReactiveRuntime {
     pub async fn run_linked_schedule(
         &self,
         id: String,
-        request: uuid::Uuid,
+        request: bruhs_models::Uuid,
     ) -> Result<(), ReactiveError> {
         self.call(move |db| {
             store::transaction(db, |db| {

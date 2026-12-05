@@ -1,7 +1,7 @@
 use super::*;
+use bruhs_models::Uuid;
 use futures_util::StreamExt;
 use reqwest::Client;
-use uuid::Uuid;
 
 struct Fixture {
     _root: tempfile::TempDir,

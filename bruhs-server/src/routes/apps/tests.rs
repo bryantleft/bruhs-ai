@@ -31,7 +31,7 @@ pub(crate) const OTHER_PAGE: &str = "http://127.0.0.1:5173";
 /// A random token of the shape the catalog accepts, which no response may
 /// hold.
 pub(crate) fn canary() -> String {
-    format!("tok_{}", uuid::Uuid::new_v4().simple())
+    format!("tok_{}", bruhs_models::Uuid::new_v4().simple())
 }
 
 /// What the server logged while a test ran, from this thread (the server

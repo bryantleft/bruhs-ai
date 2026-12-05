@@ -761,7 +761,7 @@ fn answer(value: serde_json::Value) -> serde_json::Value {
 }
 
 fn vault_canary() -> String {
-    format!("pw-{}", uuid::Uuid::new_v4().simple())
+    format!("pw-{}", bruhs_models::Uuid::new_v4().simple())
 }
 
 #[tokio::test]

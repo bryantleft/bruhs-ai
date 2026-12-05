@@ -145,7 +145,7 @@ impl WhiteboardLibrary {
             return;
         }
         let board = BoardDocument::empty(
-            uuid::Uuid::new_v4().to_string(),
+            bruhs_models::Uuid::new_v4().to_string(),
             self.project.clone(),
             "Untitled board".into(),
             now(),

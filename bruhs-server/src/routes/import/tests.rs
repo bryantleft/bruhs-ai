@@ -220,7 +220,7 @@ fn error(text: &str) -> String {
 
 /// A random value no response or log line may hold.
 fn canary() -> String {
-    format!("canary-{}", uuid::Uuid::new_v4().simple())
+    format!("canary-{}", bruhs_models::Uuid::new_v4().simple())
 }
 
 fn write(path: &Path, bytes: &[u8]) {

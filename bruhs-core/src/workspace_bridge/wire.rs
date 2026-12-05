@@ -9,7 +9,8 @@ use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
 pub(super) fn private_directory() -> io::Result<PathBuf> {
     // Keep Unix socket paths below macOS's 104-byte limit. No user state lives here.
-    let directory = PathBuf::from("/tmp").join(format!("bruhs-bridge-{}", uuid::Uuid::new_v4()));
+    let directory =
+        PathBuf::from("/tmp").join(format!("bruhs-bridge-{}", bruhs_models::Uuid::new_v4()));
     fs::DirBuilder::new().mode(0o700).create(&directory)?;
     Ok(directory)
 }

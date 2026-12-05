@@ -332,8 +332,8 @@ fn envelope(signal: Signal, batch: &[Record]) -> Value {
     match signal {
         Signal::Traces => {
             let spans:Vec<_>=batch.iter().map(|r|{
-                let trace=uuid::Uuid::new_v4().simple().to_string();
-                let span=uuid::Uuid::new_v4().simple().to_string();
+                let trace=bruhs_models::Uuid::new_v4().simple().to_string();
+                let span=bruhs_models::Uuid::new_v4().simple().to_string();
                 json!({"traceId":trace,"spanId":&span[..16],"name":format!("{} {}",r.method,r.route),"kind":2,"startTimeUnixNano":r.start.to_string(),"endTimeUnixNano":r.end.to_string(),"attributes":attributes(r),"status":{"code":if r.status>=500{2}else{0}}})
             }).collect();
             json!({"resourceSpans":[{"resource":resource,"scopeSpans":[{"scope":scope,"spans":spans}]}]})

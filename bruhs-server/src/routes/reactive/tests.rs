@@ -483,7 +483,7 @@ async fn weekly_report_preset_and_run_retry_use_the_same_http_contract_for_nativ
         crate::desktop_server_client::ServerClient::new(&fixture.base, "http://127.0.0.1:9")
             .unwrap();
     let mut preset = WeeklyReportPreset {
-        id: uuid::Uuid::new_v4().to_string(),
+        id: bruhs_models::Uuid::new_v4().to_string(),
         project_path: fixture.directory.path().display().to_string(),
         model: "claude-haiku-4-5".into(),
         local_git: false,
@@ -519,7 +519,7 @@ async fn weekly_report_preset_and_run_retry_use_the_same_http_contract_for_nativ
     assert_eq!(saved.presets, vec![preset.clone()]);
     let request = WeeklyReportCommand::RunNow {
         preset_id: preset.id.clone(),
-        request_id: uuid::Uuid::new_v4().to_string(),
+        request_id: bruhs_models::Uuid::new_v4().to_string(),
         window_end_utc: None,
     };
     native.weekly_report_command(&request).await.unwrap();

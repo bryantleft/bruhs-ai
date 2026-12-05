@@ -4,7 +4,7 @@ use bruhs_core::mobile::authority::MobileLease;
 use bruhs_models::logic::app_link::{PromptDestination, PromptModel, PromptRepository};
 
 pub(super) struct LinkedDraft {
-    id: uuid::Uuid,
+    id: bruhs_models::Uuid,
     target: PromptDestination,
     stage: Stage,
 }
@@ -66,8 +66,8 @@ impl LinkedDraft {
 impl Workspace {
     pub(super) fn mobile_link_status(
         &self,
-        device: uuid::Uuid,
-        link_id: uuid::Uuid,
+        device: bruhs_models::Uuid,
+        link_id: bruhs_models::Uuid,
     ) -> MobileResult<MobileReadReply> {
         let link = self
             .mobile
@@ -83,8 +83,8 @@ impl Workspace {
 
     pub(super) fn reserve_mobile_link(
         &mut self,
-        device: uuid::Uuid,
-        command_id: uuid::Uuid,
+        device: bruhs_models::Uuid,
+        command_id: bruhs_models::Uuid,
         action: &MobileAction,
     ) -> MobileResult<LinkWork> {
         match action {
@@ -149,7 +149,7 @@ impl Workspace {
 
     pub(super) fn start_mobile_link(
         &mut self,
-        connection: uuid::Uuid,
+        connection: bruhs_models::Uuid,
         lease: MobileLease,
         work: LinkWork,
         cx: &mut Context<'_, Self>,
@@ -194,8 +194,8 @@ impl Workspace {
 
     fn finish_mobile_link(
         &mut self,
-        device: uuid::Uuid,
-        link_id: uuid::Uuid,
+        device: bruhs_models::Uuid,
+        link_id: bruhs_models::Uuid,
         result: WorkResult,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
@@ -260,7 +260,7 @@ impl Workspace {
 
     fn resolve_mobile_link(
         &mut self,
-        device: uuid::Uuid,
+        device: bruhs_models::Uuid,
         target: &PromptDestination,
         paths: &[String],
         window: &mut Window,
@@ -323,7 +323,7 @@ impl Workspace {
     )]
     fn create_mobile_link_thread(
         &mut self,
-        device: uuid::Uuid,
+        device: bruhs_models::Uuid,
         project: Option<DesktopProjectLocation>,
         model: Option<&PromptModel>,
         pull: Option<(PathBuf, String, u64)>,
@@ -417,7 +417,7 @@ async fn run_link_work(
     work: LinkWork,
     target: PromptDestination,
     paths: Vec<String>,
-    link_id: uuid::Uuid,
+    link_id: bruhs_models::Uuid,
     setup: Vec<bruhs_core::git::SetupAction>,
 ) -> WorkResult {
     match work {

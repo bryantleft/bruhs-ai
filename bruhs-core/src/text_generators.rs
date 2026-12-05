@@ -5,8 +5,8 @@ pub use storage::secret_source_consumers;
 pub(super) use storage::unset_secret_source;
 
 use crate::{secret_sources::SecretReference, thread_title::NamingImage};
+use bruhs_models::Uuid;
 use serde::{Deserialize, Serialize};
-use uuid::Uuid;
 use zeroize::Zeroizing;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

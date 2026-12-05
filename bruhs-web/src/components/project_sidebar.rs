@@ -1,5 +1,5 @@
+use bruhs_models::Uuid;
 use leptos::prelude::*;
-use uuid::Uuid;
 
 use crate::state::{
     Project, ProjectsSignal, SelectedProject, SetProjectsSignal, SetSelectedProject,

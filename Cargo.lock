@@ -1035,7 +1035,6 @@ dependencies = [
  "tokio",
  "tracing",
  "tracing-subscriber",
- "uuid",
  "whisper-rs",
 ]
 
@@ -1089,7 +1088,6 @@ dependencies = [
  "tracing",
  "unicode-normalization",
  "url",
- "uuid",
  "wiremock",
  "zeroize",
  "zip",
@@ -1139,7 +1137,6 @@ dependencies = [
  "tracing-subscriber",
  "unicode-normalization",
  "unicode-segmentation",
- "uuid",
  "windows-sys 0.61.2",
  "wry",
  "x11-dl",
@@ -1164,6 +1161,7 @@ name = "bruhs-models"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
+ "bruhs-random",
  "form_urlencoded",
  "memchr",
  "percent-encoding",
@@ -1175,7 +1173,6 @@ dependencies = [
  "thiserror 2.0.21",
  "unicode-normalization",
  "unicode-segmentation",
- "uuid",
 ]
 
 [[package]]
@@ -1228,7 +1225,6 @@ dependencies = [
  "tower-http",
  "tracing",
  "tracing-subscriber",
- "uuid",
  "wiremock",
  "zeroize",
 ]
@@ -1299,7 +1295,6 @@ dependencies = [
  "serde_json",
  "tachys",
  "thiserror 2.0.21",
- "uuid",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",

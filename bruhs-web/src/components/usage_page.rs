@@ -142,7 +142,7 @@ pub fn UsagePage() -> impl IntoView {
     let loaded = StoredValue::new(None::<String>);
     let error_banner = RwSignal::new(None::<String>);
     let credit_notice = RwSignal::new(None::<String>);
-    let redeeming_handle = RwSignal::new(None::<uuid::Uuid>);
+    let redeeming_handle = RwSignal::new(None::<bruhs_models::Uuid>);
     let selected_env = RwSignal::new(String::new());
     let selected_provider = RwSignal::new(String::new());
 

@@ -718,7 +718,7 @@ pub fn preview_at(store: &Path, request: UsageHistoryRequest) -> io::Result<Usag
     }
     let config = super::load_config_at(store)?;
     let preview = UsageHistoryPreview {
-        id: uuid::Uuid::new_v4().to_string(),
+        id: bruhs_models::Uuid::new_v4().to_string(),
         source: request.source,
         root: cli_root.to_string_lossy().into_owned(),
         inventory,
@@ -745,7 +745,8 @@ pub fn preview_at(store: &Path, request: UsageHistoryRequest) -> io::Result<Usag
     Ok(preview)
 }
 pub fn commit_at(store: &Path, id: &str) -> io::Result<ImportedUsageSnapshot> {
-    uuid::Uuid::parse_str(id).map_err(|_| invalid("Choose an existing usage import preview."))?;
+    bruhs_models::Uuid::parse_str(id)
+        .map_err(|_| invalid("Choose an existing usage import preview."))?;
     let _guard = WRITER
         .lock()
         .map_err(|_| invalid("Usage import lock failed."))?;

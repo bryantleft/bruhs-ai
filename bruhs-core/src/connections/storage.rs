@@ -294,7 +294,7 @@ impl Lease {
             let _guard = guard;
             // Keep a durable generation fence even if no account was connected.
             let tombstone = Metadata {
-                id: uuid::Uuid::new_v4().to_string(),
+                id: bruhs_models::Uuid::new_v4().to_string(),
                 account: String::new(),
                 account_id: None,
                 scopes: Vec::new(),

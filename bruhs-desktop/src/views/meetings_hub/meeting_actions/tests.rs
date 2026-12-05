@@ -38,7 +38,7 @@ async fn meeting_mutations_wait_for_intent_save_and_serialize_until_result_save(
         hub.summarize("action-meeting".into(), true, false, cx);
         hub.set_skip_observations("action-meeting".into(), true, cx);
         let mut stale = hub.action_save_receipts();
-        stale[0].token = uuid::Uuid::new_v4().to_string();
+        stale[0].token = bruhs_models::Uuid::new_v4().to_string();
         hub.meeting_actions_saved(stale, cx);
         assert!(matches!(
             hub.meeting_actions["action-meeting"].phase,
@@ -214,7 +214,7 @@ fn queued_extraction_rechecks_current_privacy_before_any_request(cx: &mut TestAp
 fn malformed_checkpoint_identity_fails_closed_and_empty_legacy_state_is_valid() {
     assert!(serde_json::from_str::<ActionCheckpoints>("{}").is_ok());
     for (id, token) in [
-        ("", uuid::Uuid::new_v4().to_string()),
+        ("", bruhs_models::Uuid::new_v4().to_string()),
         ("meeting", "not-a-token".into()),
     ] {
         let json = serde_json::json!({id: {"token":token,"minimum_version":20,"expected":null}});

@@ -124,8 +124,10 @@ async fn batch_rejects_any_missing_grant_or_invalid_adapter_before_creating_work
 #[gpui::test]
 async fn one_batch_review_yields_saved_five_domain_progress_and_undo(cx: &mut TestAppContext) {
     let (workspace, cx) = workflow_fixture(cx);
-    let directory =
-        std::env::temp_dir().join(format!("bruhs-batch-durability-{}", uuid::Uuid::new_v4()));
+    let directory = std::env::temp_dir().join(format!(
+        "bruhs-batch-durability-{}",
+        bruhs_models::Uuid::new_v4()
+    ));
     let path = directory.join("state.json");
     workspace.update_in(cx, |w, _, _| {
         w.persistence_test_path = Some(path.clone());

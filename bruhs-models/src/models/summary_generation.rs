@@ -14,7 +14,7 @@ pub struct SummaryGenerationRequest {
 impl SummaryGenerationRequest {
     pub fn new(meeting_id: String, extract_observations: bool, replace_observations: bool) -> Self {
         Self {
-            request_id: uuid::Uuid::new_v4().to_string(),
+            request_id: crate::Uuid::new_v4().to_string(),
             meeting_id,
             extract_observations,
             replace_observations,

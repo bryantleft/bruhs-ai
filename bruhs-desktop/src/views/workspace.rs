@@ -661,7 +661,7 @@ enum PaletteItem {
     },
     LinkedProject(project_grouping::Member),
     LinkedThread {
-        host: uuid::Uuid,
+        host: bruhs_models::Uuid,
         id: bruhs_models::ids::ThreadId,
         title: String,
         hint: String,

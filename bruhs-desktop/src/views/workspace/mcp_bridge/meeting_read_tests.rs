@@ -58,7 +58,7 @@ impl MeetingFiles {
     fn new() -> Self {
         Self(std::env::temp_dir().join(format!(
             "bruhs-native-meeting-cache-{}",
-            uuid::Uuid::new_v4()
+            bruhs_models::Uuid::new_v4()
         )))
     }
     fn path(&self) -> std::path::PathBuf {

@@ -16,7 +16,7 @@ pub fn managed_preset_id(id: &str) -> Option<&str> {
     ]
     .into_iter()
     .filter_map(|prefix| id.strip_prefix(prefix))
-    .find(|suffix| uuid::Uuid::parse_str(suffix).is_ok())
+    .find(|suffix| crate::Uuid::parse_str(suffix).is_ok())
 }
 
 pub fn editable_automation_snapshot(

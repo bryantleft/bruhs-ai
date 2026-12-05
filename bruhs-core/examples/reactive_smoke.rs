@@ -131,8 +131,8 @@ async fn smoke(model: &str) -> Result<Value, Error> {
     tokio::fs::create_dir(&workspace).await?;
     let db = directory.path().join("reactive.sqlite3");
     let runtime = ReactiveRuntime::open(&db).await?;
-    let code = format!("fixture-{}", uuid::Uuid::new_v4());
-    let memory = format!("memory-{}", uuid::Uuid::new_v4());
+    let code = format!("fixture-{}", bruhs_models::Uuid::new_v4());
+    let memory = format!("memory-{}", bruhs_models::Uuid::new_v4());
     let contents = format!("verification_code: {code}\namount: 42\n");
     let input = workspace.join("receipt.txt");
     tokio::fs::write(&input, &contents).await?;
@@ -183,7 +183,7 @@ async fn smoke(model: &str) -> Result<Value, Error> {
             enabled: false,
         })
         .await?;
-    let second_code = format!("second-{}", uuid::Uuid::new_v4());
+    let second_code = format!("second-{}", bruhs_models::Uuid::new_v4());
     let second_contents = format!("verification_code: {second_code}\namount: 84\n");
     tokio::fs::write(workspace.join("second.txt"), &second_contents).await?;
     // More than two source polling intervals proves pause stops automatic work.

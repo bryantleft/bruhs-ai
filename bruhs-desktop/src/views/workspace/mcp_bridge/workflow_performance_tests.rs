@@ -197,7 +197,7 @@ impl Case {
                 .as_str()
                 .expect("submitted workflow ID");
             assert_eq!(
-                uuid::Uuid::parse_str(actual)
+                bruhs_models::Uuid::parse_str(actual)
                     .expect("UUID workflow ID")
                     .get_version_num(),
                 4

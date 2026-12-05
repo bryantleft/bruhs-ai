@@ -34,7 +34,7 @@ fn params(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
 /// A random token with a `/`, a `+`, an `=` and an `A`, so its JSON-escaped,
 /// `\u`-escaped and percent-encoded forms all differ from it.
 fn canary() -> (String, String) {
-    let core = uuid::Uuid::new_v4().simple().to_string();
+    let core = bruhs_models::Uuid::new_v4().simple().to_string();
     (format!("tok/A{core}+="), core)
 }
 

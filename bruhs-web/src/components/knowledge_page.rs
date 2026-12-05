@@ -567,7 +567,7 @@ fn DocumentEditor(document_id: String) -> impl IntoView {
                         .map_err(|_| "Could not read that file.".to_string())?;
                     let bytes = js_sys::Uint8Array::new(&buffer).to_vec();
                     let attachment = KnowledgeAttachment {
-                        id: uuid::Uuid::new_v4().to_string(),
+                        id: bruhs_models::Uuid::new_v4().to_string(),
                         document_id: document_id.clone(),
                         file_name: name,
                         mime_type,

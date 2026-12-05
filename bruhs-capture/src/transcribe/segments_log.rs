@@ -130,8 +130,10 @@ mod tests {
 
     #[test]
     fn append_then_load_roundtrip() {
-        let path =
-            std::env::temp_dir().join(format!("bruhs-jsonl-rt-{}.jsonl", uuid::Uuid::new_v4()));
+        let path = std::env::temp_dir().join(format!(
+            "bruhs-jsonl-rt-{}.jsonl",
+            bruhs_models::Uuid::new_v4()
+        ));
         append_segment(&path, &fixture("s-1")).unwrap();
         append_segment(&path, &fixture("s-2")).unwrap();
         let loaded = load_segments(&path).unwrap();
@@ -157,7 +159,7 @@ mod tests {
     fn load_returns_empty_when_missing() {
         let path = std::env::temp_dir().join(format!(
             "bruhs-jsonl-missing-{}.jsonl",
-            uuid::Uuid::new_v4()
+            bruhs_models::Uuid::new_v4()
         ));
         let loaded = load_segments(&path).unwrap();
         assert!(loaded.is_empty());
@@ -179,8 +181,10 @@ mod tests {
 
     #[test]
     fn load_skips_malformed_lines() {
-        let path =
-            std::env::temp_dir().join(format!("bruhs-jsonl-bad-{}.jsonl", uuid::Uuid::new_v4()));
+        let path = std::env::temp_dir().join(format!(
+            "bruhs-jsonl-bad-{}.jsonl",
+            bruhs_models::Uuid::new_v4()
+        ));
         std::fs::write(&path, b"not json\n{\"id\":\"s-1\",\"meeting_id\":\"m\",\"speaker_id\":null,\"start_ms\":0,\"end_ms\":1,\"text\":\"x\",\"confidence\":1.0,\"partial\":false}\n").unwrap();
         let loaded = load_segments(&path).unwrap();
         assert_eq!(loaded.len(), 1);

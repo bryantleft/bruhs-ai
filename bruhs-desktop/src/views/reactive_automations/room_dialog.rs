@@ -220,7 +220,7 @@ impl ReactiveAutomations {
                 return;
             }
             Some(id) => id.clone(),
-            None => uuid::Uuid::new_v4().to_string(),
+            None => bruhs_models::Uuid::new_v4().to_string(),
         };
         let form = RoomForm {
             name: dialog.name.read(cx).value().to_string(),

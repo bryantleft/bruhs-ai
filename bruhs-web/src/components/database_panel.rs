@@ -4,8 +4,8 @@ use crate::{
     state::{ActiveThreadId, ComposerDraft, ThreadsSignal},
 };
 use bruhs_models::database::*;
+use bruhs_models::Uuid;
 use leptos::prelude::*;
-use uuid::Uuid;
 
 const CONTROL: &str="bruhs-control min-h-control w-full min-w-0 rounded-grape border border-longan-700 bg-longan-950 px-2 py-1 text-[16px] text-rambutan-200 outline-none focus:border-persimmon-400 md:text-[13px]";
 const BUTTON: &str="bruhs-control min-h-control rounded-grape border border-longan-700 px-2 py-1 text-label-sm text-rambutan-300 hover:bg-longan-800 focus-visible:outline focus-visible:outline-persimmon-400 disabled:opacity-40";
@@ -193,7 +193,7 @@ impl Ui {
         let request = ProjectDatabaseBrowse {
             project_path: project,
             browse: BrowseDatabase {
-                request_id: uuid::Uuid::new_v4(),
+                request_id: bruhs_models::Uuid::new_v4(),
                 id: connection.id,
                 revision: connection.revision,
                 schema: table.schema,

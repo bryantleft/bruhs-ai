@@ -1,7 +1,7 @@
 use super::{get_json, segment, send_json, ApiError};
 use bruhs_models::api_client::*;
+use bruhs_models::Uuid;
 use gloo_net::http::Method;
-use uuid::Uuid;
 pub async fn save_api_credential(input: &ApiCredentialInput) -> Result<(), ApiError> {
     let _: serde_json::Value =
         send_json(Method::POST, "/api/api-client/credential", Some(input)).await?;

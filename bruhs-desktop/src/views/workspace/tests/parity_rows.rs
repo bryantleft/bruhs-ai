@@ -154,8 +154,10 @@ async fn today_recovers_a_day_plan_that_was_not_saved(cx: &mut gpui::TestAppCont
     use crate::views::workspace::{SaveError, SaveStatus};
 
     let (workspace, cx) = parity_workspace(cx);
-    let dir =
-        std::env::temp_dir().join(format!("bruhs-day-plan-recovery-{}", uuid::Uuid::new_v4()));
+    let dir = std::env::temp_dir().join(format!(
+        "bruhs-day-plan-recovery-{}",
+        bruhs_models::Uuid::new_v4()
+    ));
     let path = dir.join("state.json");
     let clock = bruhs_time::DateTime::new(2026, 11, 13, 8, 0, 0)
         .expect("a valid date")
@@ -424,7 +426,10 @@ fn restart_from(
 #[gpui::test]
 async fn google_events_survive_a_restart_until_removed(cx: &mut gpui::TestAppContext) {
     let (workspace, cx) = parity_workspace(cx);
-    let dir = std::env::temp_dir().join(format!("bruhs-google-events-{}", uuid::Uuid::new_v4()));
+    let dir = std::env::temp_dir().join(format!(
+        "bruhs-google-events-{}",
+        bruhs_models::Uuid::new_v4()
+    ));
     let path = dir.join("state.json");
     let start_ms = EpochMs::now().as_millis() + 3_600_000;
     workspace.update_in(cx, |workspace, _window, cx| {

@@ -382,7 +382,7 @@ impl GmailClient {
         Ok(Checkpoint::Full {
             baseline: profile.history_id,
             page_token: None,
-            run_id: uuid::Uuid::new_v4().to_string(),
+            run_id: bruhs_models::Uuid::new_v4().to_string(),
             account: profile.email_address,
             generation: session.authorization().connection_id().to_owned(),
         })

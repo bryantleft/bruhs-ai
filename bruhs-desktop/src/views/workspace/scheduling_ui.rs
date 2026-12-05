@@ -119,7 +119,7 @@ impl Workspace {
                 local_datetime_from_ms(conflict.local_end_at_ms),
             ) {
                 self.calendar_events.push(DesktopCalendarEvent {
-                    id: uuid::Uuid::new_v4().to_string(),
+                    id: bruhs_models::Uuid::new_v4().to_string(),
                     title: format!("{} (local copy)", conflict.event_title),
                     start_at,
                     end_at,
@@ -192,7 +192,7 @@ impl Workspace {
         ) else {
             return;
         };
-        let event_id = uuid::Uuid::new_v4().to_string();
+        let event_id = bruhs_models::Uuid::new_v4().to_string();
         let title = self.work_items[task_index].title.clone();
         self.work_items[task_index]
             .planning

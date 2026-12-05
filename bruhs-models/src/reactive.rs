@@ -289,7 +289,7 @@ pub struct LinkedTaskDefinition {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LinkedTaskSave {
-    pub request_id: uuid::Uuid,
+    pub request_id: crate::Uuid,
     /// Absent when creating a new task.
     pub expected: Option<String>,
     pub setup: AutomationSetup,
@@ -336,7 +336,7 @@ pub struct LinkedThreadPage {
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LinkedThreadReply {
-    pub request_id: uuid::Uuid,
+    pub request_id: crate::Uuid,
     pub message: String,
 }
 

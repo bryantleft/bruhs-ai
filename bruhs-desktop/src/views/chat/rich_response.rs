@@ -133,7 +133,7 @@ impl Default for Entry {
             source_open: false,
             error: None,
             body: None,
-            nonce: uuid::Uuid::new_v4().to_string(),
+            nonce: bruhs_models::Uuid::new_v4().to_string(),
             resolved: None,
             preparing: false,
             prepare_task: None,

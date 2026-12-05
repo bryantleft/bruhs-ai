@@ -7,7 +7,7 @@ pub(crate) mod focus;
 #[derive(Clone, Debug, PartialEq)]
 struct Request {
     thread_id: String,
-    token: uuid::Uuid,
+    token: bruhs_models::Uuid,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -64,7 +64,7 @@ impl ThreadHistory {
         // Invalidates older requests even when returning to the same thread.
         let request = Request {
             thread_id: id.clone(),
-            token: uuid::Uuid::new_v4(),
+            token: bruhs_models::Uuid::new_v4(),
         };
         self.0.set(State::Loading(request.clone()));
         // A running turn holds the newest copy of its thread.
@@ -136,7 +136,7 @@ mod tests {
     fn request(id: &str) -> Request {
         Request {
             thread_id: id.into(),
-            token: uuid::Uuid::new_v4(),
+            token: bruhs_models::Uuid::new_v4(),
         }
     }
 

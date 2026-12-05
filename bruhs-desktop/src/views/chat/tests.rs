@@ -338,7 +338,7 @@ fn desktop_auth_check_should_preserve_login_guidance_like_web_reference() {
 fn mention_matches_should_list_children_under_query_dir() {
     let root = std::env::temp_dir().join(format!(
         "bruhs-desktop-mention-test-{}",
-        uuid::Uuid::new_v4()
+        bruhs_models::Uuid::new_v4()
     ));
     fs::create_dir_all(root.join("src")).unwrap();
     fs::write(root.join("src/main.rs"), "").unwrap();
@@ -408,7 +408,7 @@ fn git_stdout(root: &Path, args: &[&str]) -> String {
 fn git_info_should_match_web_route_order_and_current() {
     let root = std::env::temp_dir().join(format!(
         "bruhs-desktop-branch-info-test-{}",
-        uuid::Uuid::new_v4()
+        bruhs_models::Uuid::new_v4()
     ));
     fs::create_dir_all(&root).unwrap();
     run_git(&root, &["init", "-q"]);
@@ -485,7 +485,7 @@ fn git_info_should_match_web_route_order_and_current() {
 fn mention_matches_should_return_empty_without_git_files_like_web_reference() {
     let root = std::env::temp_dir().join(format!(
         "bruhs-desktop-mention-no-git-test-{}",
-        uuid::Uuid::new_v4()
+        bruhs_models::Uuid::new_v4()
     ));
     fs::create_dir_all(root.join("src")).unwrap();
     fs::write(root.join("src/main.rs"), "").unwrap();
@@ -501,7 +501,7 @@ fn mention_matches_should_return_empty_without_git_files_like_web_reference() {
 fn mention_matches_should_use_web_directory_slot_limit() {
     let root = std::env::temp_dir().join(format!(
         "bruhs-desktop-mention-slots-test-{}",
-        uuid::Uuid::new_v4()
+        bruhs_models::Uuid::new_v4()
     ));
     fs::create_dir_all(&root).unwrap();
     run_git(&root, &["init", "-q"]);
@@ -528,7 +528,7 @@ fn mention_matches_should_use_web_directory_slot_limit() {
 fn mention_matches_should_rank_git_hotspots_like_web_reference() {
     let root = std::env::temp_dir().join(format!(
         "bruhs-desktop-mention-hotspot-test-{}",
-        uuid::Uuid::new_v4()
+        bruhs_models::Uuid::new_v4()
     ));
     fs::create_dir_all(root.join("src")).unwrap();
     run_git(&root, &["init", "-q"]);

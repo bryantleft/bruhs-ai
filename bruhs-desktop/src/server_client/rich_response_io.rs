@@ -161,7 +161,10 @@ impl ServerClient {
 }
 
 async fn save_download(mut response: reqwest::Response, path: &Path) -> Result<(), ServerError> {
-    let temporary = path.with_file_name(format!(".bruhs-download-{}.part", uuid::Uuid::new_v4()));
+    let temporary = path.with_file_name(format!(
+        ".bruhs-download-{}.part",
+        bruhs_models::Uuid::new_v4()
+    ));
     let result = async {
         let mut file = tokio::fs::File::create(&temporary).await.map_err(|_| {
             ServerError::Invalid(

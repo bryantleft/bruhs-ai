@@ -74,7 +74,7 @@ impl FocusState {
             return None;
         }
         let observation = LocalFocusObservation {
-            id: uuid::Uuid::new_v4().to_string(),
+            id: bruhs_models::Uuid::new_v4().to_string(),
             meeting_id: session.meeting_id.clone(),
             observed_at_ms: at_ms,
             focus,

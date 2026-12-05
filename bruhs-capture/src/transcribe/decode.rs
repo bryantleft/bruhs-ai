@@ -145,7 +145,10 @@ mod tests {
     #[test]
     fn decode_passes_through_16k_mono() {
         let dir = std::env::temp_dir();
-        let path = dir.join(format!("bruhs-decode-test-{}.wav", uuid::Uuid::new_v4()));
+        let path = dir.join(format!(
+            "bruhs-decode-test-{}.wav",
+            bruhs_models::Uuid::new_v4()
+        ));
         write_test_wav(&path, 16_000, 1, &[1000, -1000, 2000, -2000, 0, 0]);
         let out = decode_wav_to_whisper_input(&path).unwrap();
         assert_eq!(out.len(), 6);
@@ -155,7 +158,10 @@ mod tests {
     #[test]
     fn decode_mixes_stereo_to_mono() {
         let dir = std::env::temp_dir();
-        let path = dir.join(format!("bruhs-decode-stereo-{}.wav", uuid::Uuid::new_v4()));
+        let path = dir.join(format!(
+            "bruhs-decode-stereo-{}.wav",
+            bruhs_models::Uuid::new_v4()
+        ));
         // Each stereo frame: L=+N, R=-N → average = 0
         write_test_wav(&path, 16_000, 2, &[10, -10, 100, -100, 1000, -1000, 0, 0]);
         let out = decode_wav_to_whisper_input(&path).unwrap();
@@ -169,7 +175,10 @@ mod tests {
     #[test]
     fn decode_resamples_48k_to_16k() {
         let dir = std::env::temp_dir();
-        let path = dir.join(format!("bruhs-decode-48k-{}.wav", uuid::Uuid::new_v4()));
+        let path = dir.join(format!(
+            "bruhs-decode-48k-{}.wav",
+            bruhs_models::Uuid::new_v4()
+        ));
         let samples: Vec<i16> = (0..480)
             .map(|i| ((i.to_f32_lossy() * 0.5).sin() * 1000.0).to_i16_saturating())
             .collect();

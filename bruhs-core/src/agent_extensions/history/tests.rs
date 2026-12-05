@@ -167,7 +167,7 @@ fn malformed_logs_do_not_allocate_a_warning_for_each_row_and_forged_receipts_fai
     assert_eq!(preview.warnings.len(), 1);
     assert_eq!(preview.usage.records, 0);
     assert!(commit_at(store.path(), "../native-usage").is_err());
-    assert!(commit_at(store.path(), &uuid::Uuid::new_v4().to_string()).is_err());
+    assert!(commit_at(store.path(), &bruhs_models::Uuid::new_v4().to_string()).is_err());
 }
 
 #[test]

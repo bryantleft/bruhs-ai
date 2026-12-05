@@ -287,7 +287,7 @@ fn enqueue_browser_file_at(offers: OfferTarget, file: web_sys::File) -> Option<&
     };
     let declared = file.size().to_u64_saturating();
     let (count, image_bytes) = offers.read(|items| committed(items, None));
-    let id = uuid::Uuid::new_v4().to_string();
+    let id = bruhs_models::Uuid::new_v4().to_string();
     match admit(count, image_bytes, &name, declared) {
         Err(message) => {
             offers.push(rejected(&id, &name, declared, message));

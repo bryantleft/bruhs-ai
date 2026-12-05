@@ -67,7 +67,7 @@ fn jira_oauth_origin(site: &str, resources: &Value) -> DeliveryResult<String> {
     let resource=matches.next().ok_or_else(||DeliveryError::Invalid("The OAuth token does not grant access to this Jira site. Connect that site or use its account email and API token.".into()))?;
     let id = resource["id"]
         .as_str()
-        .and_then(|id| uuid::Uuid::parse_str(id).ok())
+        .and_then(|id| bruhs_models::Uuid::parse_str(id).ok())
         .ok_or_else(|| {
             DeliveryError::Command("Atlassian returned an invalid Jira cloud ID.".into())
         })?;

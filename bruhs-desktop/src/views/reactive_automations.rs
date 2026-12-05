@@ -1095,7 +1095,7 @@ impl ReactiveAutomations {
         }
         self.advanced_open = true;
         let agent = agent.unwrap_or_else(|| ReactiveAgent {
-            id: uuid::Uuid::new_v4().to_string(),
+            id: bruhs_models::Uuid::new_v4().to_string(),
             name: String::new(),
             instructions: String::new(),
             memory: String::new(),
@@ -1125,7 +1125,7 @@ impl ReactiveAutomations {
         }
         self.advanced_open = true;
         let source = source.unwrap_or_else(|| EventSource {
-            id: uuid::Uuid::new_v4().to_string(),
+            id: bruhs_models::Uuid::new_v4().to_string(),
             name: "Scans".into(),
             enabled: false,
             kind: SourceKind::Folder {
@@ -1239,7 +1239,7 @@ impl ReactiveAutomations {
         cx: &mut Context<'_, Self>,
     ) {
         self.advanced_open = true;
-        let subscription=subscription.unwrap_or_else(||bruhs_models::reactive::Subscription{id:uuid::Uuid::new_v4().to_string(),agent_id:self.snapshot.as_ref().and_then(|s|s.agents.first()).map(|a|a.id.clone()).unwrap_or_default(),source_id:self.snapshot.as_ref().and_then(|s|s.sources.first()).map(|a|a.id.clone()).unwrap_or_default(),instructions:"Read each new scan and prepare a draft with the payee, amount, due date, and payment reference. Flag missing or uncertain details. Do not make payments.".into(),enabled:false,auto_run:false,debounce_ms:0,throttle_ms:0, webhook_filters: Vec::new(), webhook_prompt: None, webhook_security: Default::default(), webhook_dedupe: Default::default(), task_title: None, task_conversation: Default::default(), task_checkout: Default::default(), on_busy:BusyPolicy::Queue});
+        let subscription=subscription.unwrap_or_else(||bruhs_models::reactive::Subscription{id:bruhs_models::Uuid::new_v4().to_string(),agent_id:self.snapshot.as_ref().and_then(|s|s.agents.first()).map(|a|a.id.clone()).unwrap_or_default(),source_id:self.snapshot.as_ref().and_then(|s|s.sources.first()).map(|a|a.id.clone()).unwrap_or_default(),instructions:"Read each new scan and prepare a draft with the payee, amount, due date, and payment reference. Flag missing or uncertain details. Do not make payments.".into(),enabled:false,auto_run:false,debounce_ms:0,throttle_ms:0, webhook_filters: Vec::new(), webhook_prompt: None, webhook_security: Default::default(), webhook_dedupe: Default::default(), task_title: None, task_conversation: Default::default(), task_checkout: Default::default(), on_busy:BusyPolicy::Queue});
         self.editor = Some(Editor::Subscription(SubscriptionEditor {
             instructions: edit_area(&subscription.instructions, window, cx),
             debounce: edit_input(&seconds(subscription.debounce_ms), window, cx),

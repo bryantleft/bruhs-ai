@@ -7,7 +7,7 @@ use axum::{
 };
 use bruhs_core::api_client::{ApiClientError, ApiClientHost};
 use bruhs_models::api_client::*;
-use uuid::Uuid;
+use bruhs_models::Uuid;
 fn host(value: Option<Extension<ApiClientHost>>) -> Result<ApiClientHost, AppError> {
     value.map(|Extension(host)| host).ok_or_else(|| {
         AppError::Unavailable("The API client is unavailable. Restart the companion server.".into())

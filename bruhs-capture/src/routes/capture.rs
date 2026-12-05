@@ -188,7 +188,7 @@ fn start_capture_blocking(
     let live_model = req.live_model.unwrap_or(model);
     let subspeaker_enabled = req.subspeaker_enabled.unwrap_or(true);
 
-    let generation = uuid::Uuid::new_v4();
+    let generation = bruhs_models::Uuid::new_v4();
     let session = CurrentSession {
         generation,
         meeting_id: req.meeting_id.clone(),

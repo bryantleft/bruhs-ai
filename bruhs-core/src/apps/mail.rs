@@ -63,8 +63,8 @@ pub(super) async fn send(
         mail,
         host: mail.host().as_str().to_owned(),
         mailbox,
-        client_id: format!("bruh-{}", uuid::Uuid::new_v4().simple()),
-        operation_id: uuid::Uuid::new_v4().to_string(),
+        client_id: format!("bruh-{}", bruhs_models::Uuid::new_v4().simple()),
+        operation_id: bruhs_models::Uuid::new_v4().to_string(),
         dispatched: AtomicBool::new(false),
     };
     match tokio::time::timeout(budget, send.run(connections, transport, input)).await {

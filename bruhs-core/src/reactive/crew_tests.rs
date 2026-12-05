@@ -429,7 +429,7 @@ async fn a_run_that_starts_and_ends_between_frames_changes_the_signal() {
 
 #[tokio::test]
 async fn bruh_states_wake_on_calendar_subscriptions_and_skip_report_presets() {
-    let preset = format!("weekly-report-{}", uuid::Uuid::new_v4());
+    let preset = format!("weekly-report-{}", bruhs_models::Uuid::new_v4());
     let (_dir, runtime) = runtime_with(&[agent("a"), agent(&preset)]).await;
     for change in [
         ReactiveChange::SaveSource {
@@ -797,7 +797,7 @@ async fn stop_all_cancels_every_run_and_pauses_every_bruh() {
 
 #[tokio::test]
 async fn stop_all_cancels_report_agent_runs_but_pauses_only_bruhs() {
-    let report_id = format!("weekly-report-{}", uuid::Uuid::nil());
+    let report_id = format!("weekly-report-{}", bruhs_models::Uuid::nil());
     let (_dir, runtime) = runtime_with(&[agent("a"), agent(&report_id)]).await;
     let report_run = chat(&runtime, &report_id, "Report").await;
     runtime.command(ReactiveCommand::StopAll).await.unwrap();
@@ -2174,7 +2174,7 @@ async fn set_vault_is_refused_for_report_agents() {
     use bruhs_models::weekly_reports::{WeeklyReportCommand, WeeklyReportPreset};
     let (dir, runtime) = runtime_with(&[]).await;
     let preset = WeeklyReportPreset {
-        id: uuid::Uuid::new_v4().to_string(),
+        id: bruhs_models::Uuid::new_v4().to_string(),
         project_path: dir.path().display().to_string(),
         model: bruhs_models::agent::DEFAULT_AGENT_MODEL.into(),
         local_git: true,
@@ -2361,7 +2361,7 @@ async fn set_app_grant_is_bounded_and_refused_for_report_agents() {
     );
 
     let preset = WeeklyReportPreset {
-        id: uuid::Uuid::new_v4().to_string(),
+        id: bruhs_models::Uuid::new_v4().to_string(),
         project_path: dir.path().display().to_string(),
         model: bruhs_models::agent::DEFAULT_AGENT_MODEL.into(),
         local_git: true,

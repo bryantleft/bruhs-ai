@@ -106,7 +106,7 @@ pub(super) async fn prepare(
     let forge = repository
         .as_ref()
         .map_or(Forge::GitHub, |repository| repository.forge);
-    let id = uuid::Uuid::new_v4().to_string();
+    let id = bruhs_models::Uuid::new_v4().to_string();
     let mut workspace_path = None;
     let mut issue = None;
     let mut fingerprint = None;

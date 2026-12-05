@@ -2,7 +2,7 @@
 //! displays its configured state without reading its value from the keychain.
 use super::*;
 use bruhs_models::agent_extensions::{valid_environment_name, AcpEnvironment, AcpVariable};
-use uuid::Uuid;
+use bruhs_models::Uuid;
 
 #[derive(Clone, PartialEq, Eq)]
 enum Source {

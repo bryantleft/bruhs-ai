@@ -360,7 +360,7 @@ pub(super) async fn start(
             output
         }
         DevicePlatform::Ios => {
-            uuid::Uuid::parse_str(&device.id)
+            bruhs_models::Uuid::parse_str(&device.id)
                 .map_err(|_| ToolError::Invalid("Invalid iOS simulator identifier.".into()))?;
             pipeline.spawn(
                 "idb",

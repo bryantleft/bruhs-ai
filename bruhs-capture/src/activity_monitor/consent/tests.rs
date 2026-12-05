@@ -2,7 +2,7 @@ use super::*;
 
 fn enable(consent: &MonitorConsent) -> (String, String) {
     let epoch = consent.status().epoch;
-    let token = uuid::Uuid::new_v4().to_string();
+    let token = bruhs_models::Uuid::new_v4().to_string();
     consent
         .apply(ActivityMonitorCommand::Enable {
             epoch: epoch.clone(),
@@ -27,7 +27,7 @@ fn an_unused_challenge_cannot_enable_after_its_client_disappears() {
         .apply_at(
             ActivityMonitorCommand::Enable {
                 epoch,
-                token: uuid::Uuid::new_v4().to_string()
+                token: bruhs_models::Uuid::new_v4().to_string()
             },
             Instant::now() + Duration::from_millis(ACTIVITY_MONITOR_LEASE_MS + 1)
         )
@@ -43,7 +43,7 @@ fn delayed_enable_cannot_extend_its_original_challenge_deadline() {
         .apply_at(
             ActivityMonitorCommand::Enable {
                 epoch,
-                token: uuid::Uuid::new_v4().to_string(),
+                token: bruhs_models::Uuid::new_v4().to_string(),
             },
             Instant::now() + Duration::from_secs(20),
         )

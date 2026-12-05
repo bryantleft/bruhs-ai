@@ -356,7 +356,7 @@ impl TerminalManager {
         prepared: Option<CommandBuilder>,
         completion: Option<tokio::sync::oneshot::Sender<bool>>,
     ) -> Result<TerminalInfo, TerminalError> {
-        let id = uuid::Uuid::new_v4().to_string();
+        let id = bruhs_models::Uuid::new_v4().to_string();
         let short_id: String = id.chars().take(8).collect();
         let cwd = match spec.cwd {
             Some(p) => p,

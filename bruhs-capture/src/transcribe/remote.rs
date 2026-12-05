@@ -366,7 +366,7 @@ impl RemoteJob {
                 let mut sink = SegmentSink::new(&state, &path);
                 for segment in segments {
                     sink.push(TranscriptSegment {
-                        id: uuid::Uuid::new_v4().to_string(),
+                        id: bruhs_models::Uuid::new_v4().to_string(),
                         meeting_id: meeting_id.clone(),
                         speaker_id: None,
                         start_ms: segment.start_ms,

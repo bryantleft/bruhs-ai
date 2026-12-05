@@ -1,10 +1,10 @@
 //! Only a provider-accepted, live turn can leave an interrupted-run marker.
 //! The sender owns the file lock. Dropping the process releases it without
 //! clearing the marker, whereas Stop and normal completion retire it first.
+use bruhs_models::Uuid;
 use std::fs::File;
 use std::io::{Seek, SeekFrom, Write};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
-use uuid::Uuid;
 
 #[derive(Clone)]
 pub(super) struct Run {

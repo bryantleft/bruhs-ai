@@ -2,10 +2,10 @@
 use bruhs_models::environment_parity::{
     WslAction, WslBackendConfig, WslBackendStatus, WslDistro, WslDistroState,
 };
+use bruhs_models::Uuid;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tokio::sync::Mutex;
-use uuid::Uuid;
 
 #[derive(Debug, thiserror::Error)]
 pub enum WslError {

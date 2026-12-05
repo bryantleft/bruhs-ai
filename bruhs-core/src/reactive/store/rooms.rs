@@ -274,7 +274,7 @@ pub(in crate::reactive) fn append(
         |row| row.get(0),
     )?;
     let message = RoomMessage {
-        id: uuid::Uuid::new_v4().to_string(),
+        id: bruhs_models::Uuid::new_v4().to_string(),
         room_id: room_id.to_owned(),
         seq: u64::try_from(seq).map_err(|_| {
             ReactiveError::Storage("A saved room message number is malformed.".into())

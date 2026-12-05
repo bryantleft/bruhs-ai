@@ -1,6 +1,6 @@
 //! Owner-managed SSH forwarding profiles. Authentication remains with OpenSSH.
+use crate::Uuid;
 use serde::{Deserialize, Serialize};
-use uuid::Uuid;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

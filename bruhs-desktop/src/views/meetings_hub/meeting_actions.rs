@@ -64,7 +64,7 @@ impl MeetingsHub {
             );
             return;
         }
-        let token = uuid::Uuid::new_v4().to_string();
+        let token = bruhs_models::Uuid::new_v4().to_string();
         let generation = match action {
             Action::Generate { extract, replace } => Some(bruhs_models::SummaryGenerationRequest {
                 request_id: token.clone(),
@@ -121,7 +121,7 @@ impl MeetingsHub {
             .entry(id.clone())
             .or_insert_with(|| Entry {
                 checkpoint: Checkpoint {
-                    token: uuid::Uuid::new_v4().to_string(),
+                    token: bruhs_models::Uuid::new_v4().to_string(),
                     minimum_version,
                     expected: None,
                     generation: None,

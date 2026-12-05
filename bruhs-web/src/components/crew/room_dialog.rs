@@ -142,7 +142,7 @@ pub fn RoomDialog(
                 return;
             }
             Some(id) => id,
-            None => uuid::Uuid::new_v4().to_string(),
+            None => bruhs_models::Uuid::new_v4().to_string(),
         };
         let result = bruhs.with_untracked(|bruhs| {
             let eligible: Vec<&str> = bruhs.iter().map(|bruh| bruh.agent_id.as_str()).collect();

@@ -917,7 +917,7 @@ impl SecretManager {
         self.running_flags()
             .insert(thread_id.clone(), running.clone());
         Arc::new(SecretScope {
-            id: uuid::Uuid::new_v4().to_string(),
+            id: bruhs_models::Uuid::new_v4().to_string(),
             thread_id,
             cwd,
             bruh,
@@ -1302,8 +1302,8 @@ impl SecretScope {
             port: listener.local_addr()?.port(),
             token: format!(
                 "{}{}",
-                uuid::Uuid::new_v4().simple(),
-                uuid::Uuid::new_v4().simple()
+                bruhs_models::Uuid::new_v4().simple(),
+                bruhs_models::Uuid::new_v4().simple()
             ),
         };
         let token = connection.token.clone();
@@ -1400,7 +1400,7 @@ impl SecretScope {
         let mut item = Pending {
             scope: self.clone(),
             request: SecretRequest {
-                id: uuid::Uuid::new_v4().to_string(),
+                id: bruhs_models::Uuid::new_v4().to_string(),
                 thread_id: self.thread_id.clone(),
                 operation,
                 cwd: project.to_owned(),

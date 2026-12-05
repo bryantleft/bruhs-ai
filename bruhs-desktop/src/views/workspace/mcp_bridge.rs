@@ -137,7 +137,7 @@ impl Workspace {
         ) {
             return;
         }
-        let id = uuid::Uuid::new_v4().to_string();
+        let id = bruhs_models::Uuid::new_v4().to_string();
         self.mcp_bridge.state = ConnectionState::Starting(id.clone());
         let (sender, receiver) = tokio::sync::oneshot::channel();
         cx.global::<DesktopState>().runtime.spawn(async move {

@@ -268,7 +268,7 @@ impl MeetingSuggestions {
                         .with_untracked(|prefs| prefs.calibration.threshold);
                     self.live.update(|live| {
                         live.finish(&round, reply, threshold, now, || {
-                            uuid::Uuid::new_v4().to_string()
+                            bruhs_models::Uuid::new_v4().to_string()
                         });
                     });
                 }

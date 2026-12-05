@@ -2,7 +2,7 @@ use super::*;
 use std::collections::{BTreeMap, BTreeSet};
 fn empty() -> BoardDocument {
     BoardDocument::empty(
-        uuid::Uuid::new_v4().to_string(),
+        crate::Uuid::new_v4().to_string(),
         "/repo".into(),
         "Review regression".into(),
         0,

@@ -51,11 +51,11 @@ impl Connections {
                 .map_err(|_| ConnectionError::Listener)?
                 .port()
         );
-        let id = uuid::Uuid::new_v4().to_string();
+        let id = bruhs_models::Uuid::new_v4().to_string();
         let state = format!(
             "{}{}",
-            uuid::Uuid::new_v4().simple(),
-            uuid::Uuid::new_v4().simple()
+            bruhs_models::Uuid::new_v4().simple(),
+            bruhs_models::Uuid::new_v4().simple()
         );
         let (verifier, _) = crate::google_calendar::pkce::generate_verifier_and_challenge();
         let saved = self.0.store.metadata(provider).await?;

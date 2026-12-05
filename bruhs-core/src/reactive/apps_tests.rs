@@ -39,7 +39,7 @@ use wiremock::MockServer;
 
 /// A random value no listing may hold.
 fn canary() -> String {
-    format!("tok_{}", uuid::Uuid::new_v4().simple())
+    format!("tok_{}", bruhs_models::Uuid::new_v4().simple())
 }
 
 fn bruh(agent_id: &str) -> CredentialScope {

@@ -127,7 +127,7 @@ impl PortableBoard {
                     .retain(|link| matches!(link, BoardLink::PullRequest { .. }));
             }
         }
-        self.board.id = uuid::Uuid::new_v4().to_string();
+        self.board.id = crate::Uuid::new_v4().to_string();
         self.board.project_path = project_path;
         self.board.agent_read = false;
         self.board.revision = 0;

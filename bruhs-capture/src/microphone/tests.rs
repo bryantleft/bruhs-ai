@@ -1,6 +1,6 @@
 use super::*;
+use bruhs_models::Uuid;
 use std::{io::Cursor, time::Duration};
-use uuid::Uuid;
 
 fn at(ms: u64) -> Duration {
     Duration::from_millis(ms)

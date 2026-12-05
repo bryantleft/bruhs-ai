@@ -17,7 +17,7 @@ fn standalone_document(entry: &Entry, app: &App) -> Option<String> {
 
 fn invalidate_widget(entry: &mut Entry, reset: bool) {
     entry.host.clear();
-    entry.nonce = uuid::Uuid::new_v4().to_string();
+    entry.nonce = bruhs_models::Uuid::new_v4().to_string();
     entry.error = None;
     entry.errors.clear();
     entry.action = None;
@@ -32,7 +32,10 @@ fn invalidate_widget(entry: &mut Entry, reset: bool) {
 }
 
 async fn save_document(path: &std::path::Path, document: String) -> Result<(), String> {
-    let temporary = path.with_file_name(format!(".bruhs-widget-{}.part", uuid::Uuid::new_v4()));
+    let temporary = path.with_file_name(format!(
+        ".bruhs-widget-{}.part",
+        bruhs_models::Uuid::new_v4()
+    ));
     let result = async {
         tokio::fs::write(&temporary, document)
             .await

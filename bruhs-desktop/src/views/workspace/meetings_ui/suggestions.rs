@@ -213,7 +213,7 @@ impl Workspace {
                     Ok(reply) => {
                         let threshold = state.prefs.calibration.threshold;
                         state.live.finish(&round, reply, threshold, now, || {
-                            uuid::Uuid::new_v4().to_string()
+                            bruhs_models::Uuid::new_v4().to_string()
                         });
                         // An open panel shows them as they arrive.
                         if state.open {
@@ -287,7 +287,7 @@ impl Workspace {
                         .map(|meeting| meeting.title.clone())
                 });
                 self.work_items.push(DesktopWorkItem {
-                    id: uuid::Uuid::new_v4().to_string(),
+                    id: bruhs_models::Uuid::new_v4().to_string(),
                     project_id: None,
                     title: suggestion.text,
                     description: Some(match &meeting {

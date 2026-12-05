@@ -2,8 +2,8 @@
 
 use std::collections::HashSet;
 
+use crate::Uuid;
 use serde::{Deserialize, Serialize};
-use uuid::Uuid;
 
 use super::attachments::{
     append_uploaded_files, UploadedFile, MAX_FILES_PER_MESSAGE, TOO_MANY_FILES,

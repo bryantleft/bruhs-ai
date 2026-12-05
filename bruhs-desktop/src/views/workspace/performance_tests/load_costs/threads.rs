@@ -395,8 +395,8 @@ fn saved_thread_fresh_and_legacy_timestamp_fallbacks_match_original(cx: &mut Tes
                 current.updated_at_ms = bruhs_models::EpochMs::UNIX_EPOCH;
                 original.updated_at_ms = bruhs_models::EpochMs::UNIX_EPOCH;
                 if current.messages.is_empty() {
-                    uuid::Uuid::parse_str(&current.id).unwrap();
-                    uuid::Uuid::parse_str(&original.id).unwrap();
+                    bruhs_models::Uuid::parse_str(&current.id).unwrap();
+                    bruhs_models::Uuid::parse_str(&original.id).unwrap();
                     current.id = "fresh-thread".into();
                     original.id = "fresh-thread".into();
                 }

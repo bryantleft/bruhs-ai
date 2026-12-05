@@ -173,7 +173,7 @@ impl Workspace {
                 .action_editor
                 .id
                 .clone()
-                .unwrap_or_else(|| uuid::Uuid::new_v4().to_string()),
+                .unwrap_or_else(|| bruhs_models::Uuid::new_v4().to_string()),
             name,
             command,
             shortcut,

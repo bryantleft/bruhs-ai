@@ -4,9 +4,9 @@ use crate::{
     state::{ActiveThreadId, ApiClientDraft, ApiClientSession, ComposerDraft, ThreadsSignal},
 };
 use bruhs_models::api_client::*;
+use bruhs_models::Uuid;
 use leptos::prelude::*;
 use std::collections::BTreeSet;
-use uuid::Uuid;
 const CONTROL:&str="bruhs-control min-h-control w-full min-w-0 rounded-grape border border-longan-700 bg-longan-950 px-2 py-1 text-[16px] text-rambutan-200 outline-none focus:border-persimmon-400 md:text-[13px]";
 const BUTTON:&str="bruhs-control min-h-control rounded-grape border border-longan-700 px-2 py-1 text-label-sm text-rambutan-300 hover:bg-longan-800 focus-visible:outline focus-visible:outline-persimmon-400 disabled:opacity-40";
 #[derive(Clone, Copy)]

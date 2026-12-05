@@ -148,7 +148,7 @@ impl BackgroundTaskRegistry {
         meta: serde_json::Value,
     ) -> BackgroundTask {
         let task = BackgroundTask {
-            id: uuid::Uuid::new_v4().to_string(),
+            id: bruhs_models::Uuid::new_v4().to_string(),
             thread_id: thread_id.into(),
             parent_task_id: None,
             kind,

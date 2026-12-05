@@ -202,7 +202,7 @@ async fn agent_opt_in_is_per_connection_and_target_changes_revoke_it() {
 async fn browse_quotes_identifiers_and_filter_and_selection_is_explicit() {
     let (_directory, host, connection) = fixture().await;
     let mut query = BrowseDatabase {
-        request_id: uuid::Uuid::new_v4(),
+        request_id: bruhs_models::Uuid::new_v4(),
         id: connection.id,
         revision: connection.revision,
         schema: "main".into(),

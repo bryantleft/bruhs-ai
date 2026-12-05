@@ -67,7 +67,6 @@ tokio-tungstenite = "0.29"
 tempfile = { workspace = true }
 tracing = { workspace = true }
 tracing-subscriber = { workspace = true }
-uuid = { workspace = true }
 # Wipes backup passwords once their request is sent.
 zeroize = { workspace = true }
 

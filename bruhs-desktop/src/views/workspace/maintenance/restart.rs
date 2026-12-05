@@ -2,7 +2,7 @@
 //! run ID distinguish an interrupted process from a second open desktop or a
 //! terminal event that reached the provider before the workspace finished saving.
 use super::*;
-use uuid::Uuid;
+use bruhs_models::Uuid;
 
 const MAX_RESTARTS: u8 = 3;
 const PROMPT: &str = "Continue the task that was running before bruhs restarted. Check what already completed before taking the next step.";

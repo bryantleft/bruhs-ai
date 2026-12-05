@@ -21,7 +21,7 @@ pub(super) struct AutomationEditor {
     pub(super) picker: task_choices::TaskPickerState,
     pub(super) is_new: bool,
     pub(super) host_menu_open: bool,
-    pub(super) host_request: Option<uuid::Uuid>,
+    pub(super) host_request: Option<bruhs_models::Uuid>,
     pub(super) filters: Vec<webhook_filters::FilterRow>,
     dedupe: webhook_dedupe::DedupeFields,
     pub(super) security: webhook_security::SecurityFields,
@@ -424,7 +424,7 @@ impl ReactiveAutomations {
                     })
                 })
             {
-                setup.source.id = uuid::Uuid::new_v4().to_string();
+                setup.source.id = bruhs_models::Uuid::new_v4().to_string();
                 setup.subscription.source_id.clone_from(&setup.source.id);
             }
             let destination = editor.picker.chosen_thread.as_ref();
@@ -1473,8 +1473,8 @@ mod tests {
         });
         let (origin, window) = cx.add_window_view(|_, cx| ReactiveAutomations::new(cx));
         let destination = window.update(|_, cx| cx.new(ReactiveAutomations::new));
-        let first = uuid::Uuid::new_v4();
-        let second = uuid::Uuid::new_v4();
+        let first = bruhs_models::Uuid::new_v4();
+        let second = bruhs_models::Uuid::new_v4();
         origin.update_in(window, |panel, w, cx| {
             panel.snapshot = Some(ReactiveSnapshot::default());
             panel.edit_scheduled_task(None, w, cx);

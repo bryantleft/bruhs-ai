@@ -4,8 +4,8 @@ use crate::num::ToFloatLossy;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
+use crate::Uuid;
 use serde::{Deserialize, Serialize};
-use uuid::Uuid;
 
 use super::{format_money_totals, normalized_currency, MoneyError, MoneyTotals, WorkItem};
 

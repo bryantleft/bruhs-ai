@@ -1,8 +1,8 @@
 //! A due turn is removed by a guarded workspace save before the provider is called.
 //! The save receipt only covers claims present in that particular snapshot.
 use super::*;
+use bruhs_models::Uuid;
 use std::time::Duration;
-use uuid::Uuid;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(in crate::views::workspace) struct Recovery {

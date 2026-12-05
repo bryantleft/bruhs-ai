@@ -200,7 +200,7 @@ pub async fn apply(
                 .map(|event| (None, Some(event)))
                 .collect(),
             receipt: Some(Receipt {
-                id: uuid::Uuid::new_v4().to_string(),
+                id: bruhs_models::Uuid::new_v4().to_string(),
                 ownership: prepared.ownership,
             }),
         };

@@ -70,6 +70,7 @@ pub mod thread_link;
 pub mod time;
 mod unknown_variant;
 pub mod updates;
+pub mod uuid;
 pub mod vault;
 pub mod voice_dictionary;
 pub mod weekly_reports;
@@ -78,6 +79,7 @@ pub mod workbench_handoff;
 pub mod workspace_bridge;
 pub mod workspace_trust;
 
+pub use self::uuid::Uuid;
 pub use agent::PermissionMode;
 pub use capture_recovery::*;
 pub use models::*;

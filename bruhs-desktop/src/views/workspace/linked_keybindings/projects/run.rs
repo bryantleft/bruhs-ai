@@ -2,10 +2,10 @@
 use super::super::saved::SavedScheduleRun;
 use super::*;
 use bruhs_models::reactive::{ScheduledTaskSummary, SourceKind};
+use bruhs_models::Uuid;
 use bruhs_ui::dropdown::Dropdown;
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
-use uuid::Uuid;
 
 enum Progress {
     WaitingForSave(String),

@@ -91,7 +91,7 @@ impl Queue {
             Entry::Occupied(mut entry) => entry.get_mut().draft = draft,
             Entry::Vacant(entry) => {
                 entry.insert(Pending {
-                    group: uuid::Uuid::new_v4().to_string(),
+                    group: bruhs_models::Uuid::new_v4().to_string(),
                     id: id.clone(),
                     kind,
                     expected,
@@ -157,7 +157,7 @@ impl Queue {
         if groups.len() < 2 {
             return;
         }
-        let group = uuid::Uuid::new_v4().to_string();
+        let group = bruhs_models::Uuid::new_v4().to_string();
         for pending in self.0.values_mut() {
             if groups.contains(&pending.group) {
                 pending.group.clone_from(&group);

@@ -61,7 +61,7 @@ impl LinkingThreshold {
 #[derive(Debug, Clone)]
 pub struct CurrentSession {
     /// Runtime identity, distinct even when a caller reuses a meeting ID.
-    pub generation: uuid::Uuid,
+    pub generation: bruhs_models::Uuid,
     pub meeting_id: String,
     pub started_at_ms: f64,
     pub mic_wav_path: std::path::PathBuf,
@@ -183,7 +183,7 @@ impl CaptureState {
     }
 
     /// Call while holding the lifecycle reservation when installing resources.
-    pub fn is_current_generation(&self, generation: uuid::Uuid) -> bool {
+    pub fn is_current_generation(&self, generation: bruhs_models::Uuid) -> bool {
         self.with_current(|current| current.is_some_and(|session| session.generation == generation))
     }
 

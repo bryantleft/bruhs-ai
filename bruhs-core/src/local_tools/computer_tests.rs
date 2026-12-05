@@ -1220,7 +1220,7 @@ async fn orphan(home: &Path, args: &[String]) -> tokio::process::Child {
 /// `$READY`.
 #[cfg(unix)]
 async fn shell(home: &Path, script: &str, args: &[String]) -> tokio::process::Child {
-    let ready = home.join(format!("ready-{}", uuid::Uuid::new_v4()));
+    let ready = home.join(format!("ready-{}", bruhs_models::Uuid::new_v4()));
     let child = tokio::process::Command::new("/bin/sh")
         .arg("-c")
         .arg(script)
@@ -1342,7 +1342,7 @@ fn later() -> tokio::time::Instant {
 
 /// A random value no test output may hold.
 fn canary() -> String {
-    format!("pw-{}", uuid::Uuid::new_v4().simple())
+    format!("pw-{}", bruhs_models::Uuid::new_v4().simple())
 }
 
 fn fill_value(origin: &str, field: SecretField, value: &str) -> FillValue {

@@ -4,8 +4,8 @@
 //! citations, attachment metadata, and bounded inline history. Attachment bytes
 //! live in a separate record so editing text never clones large payloads.
 
+use crate::Uuid;
 use serde::{Deserialize, Serialize};
-use uuid::Uuid;
 
 const VERSION_LIMIT: usize = 50;
 const AGENT_CONTEXT_BODY_CHARS: usize = 12_000;

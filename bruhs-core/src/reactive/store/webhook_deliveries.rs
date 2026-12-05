@@ -198,7 +198,7 @@ impl Receipt {
             compact_body: preview(&encode(&safe_body)?.replace(token, "[redacted]")),
             detail: WebhookDelivery {
                 summary: WebhookDeliverySummary {
-                    id: uuid::Uuid::new_v4().to_string(),
+                    id: bruhs_models::Uuid::new_v4().to_string(),
                     received_at,
                     outcome: WebhookOutcome::Queued,
                     missing_field_count: 0,
@@ -226,7 +226,7 @@ impl Receipt {
         body: &Value,
         request: &WebhookMetadata,
     ) -> Result<String, &'static str> {
-        let frame = uuid::Uuid::new_v4();
+        let frame = bruhs_models::Uuid::new_v4();
         let run = render_webhook_prompt(template, body, request, frame)?;
         // Render the preview from redacted fields. Deleting secrets from the final
         // string would miss structured values selected through a wildcard.

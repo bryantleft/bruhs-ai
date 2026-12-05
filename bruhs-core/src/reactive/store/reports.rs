@@ -116,7 +116,7 @@ pub(in crate::reactive) fn command(
                     )?;
                 }
                 // UUIDs reserve a separate namespace from arbitrary automation ids.
-                uuid::Uuid::parse_str(&preset.id).map_err(|_| {
+                bruhs_models::Uuid::parse_str(&preset.id).map_err(|_| {
                     ReactiveError::Invalid("The report preset identity must be a UUID.".into())
                 })?;
                 if !preset.local_git && !preset.github_pull_requests && !preset.github_deployments {
@@ -147,7 +147,7 @@ pub(in crate::reactive) fn command(
                 request_id,
                 window_end_utc,
             } => {
-                uuid::Uuid::parse_str(&request_id).map_err(|_| {
+                bruhs_models::Uuid::parse_str(&request_id).map_err(|_| {
                     ReactiveError::Invalid("The report request identity must be a UUID.".into())
                 })?;
                 let requested_end=window_end_utc.map(|text| {

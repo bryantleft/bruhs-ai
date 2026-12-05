@@ -202,7 +202,7 @@ pub async fn usage_pools(
 }
 
 /// Redeem a confirmed reset credit on a usage hub pool account.
-pub async fn redeem_usage_credit(handle: uuid::Uuid) -> Result<String, ApiError> {
+pub async fn redeem_usage_credit(handle: bruhs_models::Uuid) -> Result<String, ApiError> {
     send_json(
         Method::POST,
         &format!("/api/agent-extensions/usage/pools/reset/{handle}"),
@@ -330,7 +330,7 @@ pub async fn simlock_upsert_host(
 }
 
 pub async fn simlock_remove_host(
-    id: uuid::Uuid,
+    id: bruhs_models::Uuid,
 ) -> Result<bruhs_models::environment_parity::SimlockPoolSnapshot, ApiError> {
     send_json(
         Method::DELETE,
@@ -341,7 +341,7 @@ pub async fn simlock_remove_host(
 }
 
 pub async fn simlock_probe_host(
-    id: uuid::Uuid,
+    id: bruhs_models::Uuid,
 ) -> Result<bruhs_models::environment_parity::SimlockProbeResult, ApiError> {
     send_json(
         Method::POST,
@@ -351,7 +351,7 @@ pub async fn simlock_probe_host(
     .await
 }
 
-pub async fn simlock_release_lease(id: uuid::Uuid) -> Result<(), ApiError> {
+pub async fn simlock_release_lease(id: bruhs_models::Uuid) -> Result<(), ApiError> {
     let _: serde_json::Value = send_json(
         Method::DELETE,
         &format!("/api/local-tools/devices/simlock/leases/{id}"),
@@ -863,7 +863,7 @@ pub async fn prompt_share_repository(path: &str) -> Result<Option<String>, ApiEr
 pub async fn clone_prompt_repository(
     path: &str,
     repository: &str,
-    clone_id: uuid::Uuid,
+    clone_id: bruhs_models::Uuid,
 ) -> Result<crate::state::ActiveProject, ApiError> {
     let body = serde_json::json!({"path": path, "repository": repository, "clone_id": clone_id});
     send_json(Method::POST, "/api/agent/prompt-clone", Some(&body)).await
@@ -872,7 +872,7 @@ pub async fn clone_prompt_repository(
 pub async fn checkout_prompt_pull(
     path: &str,
     pull: &str,
-    checkout_id: uuid::Uuid,
+    checkout_id: bruhs_models::Uuid,
 ) -> Result<WorktreeCreated, ApiError> {
     let body = serde_json::json!({"path": path, "pull": pull, "checkout_id": checkout_id});
     send_json(Method::POST, "/api/agent/prompt-pull-checkout", Some(&body)).await

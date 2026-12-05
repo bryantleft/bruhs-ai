@@ -1,7 +1,7 @@
 //! Capability-scoped, auditable cross-domain agent workflows.
 
+use crate::Uuid;
 use serde::{Deserialize, Serialize};
-use uuid::Uuid;
 
 const SUGGESTION_COOLDOWN_MS: i64 = 24 * 60 * 60 * 1_000;
 

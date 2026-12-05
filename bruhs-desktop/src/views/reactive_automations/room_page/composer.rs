@@ -230,7 +230,7 @@ impl ReactiveAutomations {
             agent_id: bruh.agent_id.clone(),
             name: bruh.name.clone(),
         };
-        let id = uuid::Uuid::new_v4().to_string();
+        let id = bruhs_models::Uuid::new_v4().to_string();
         let (next, caret, chips) = insert_chip(&cleared, &kept, at, id, kind);
         self.set_room_draft(next, chips, caret, window, cx);
     }

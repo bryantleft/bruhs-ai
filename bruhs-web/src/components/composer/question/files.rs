@@ -6,8 +6,8 @@ use bruhs_models::logic::attachments::{
     TOO_MANY_FILES,
 };
 use bruhs_models::num::ToIntSaturating;
+use bruhs_models::Uuid;
 use leptos::prelude::*;
-use uuid::Uuid;
 use wasm_bindgen::JsCast;
 
 use crate::api::{remove_question_file, upload_question_file, ApiError};

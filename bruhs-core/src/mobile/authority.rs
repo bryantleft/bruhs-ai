@@ -2,6 +2,7 @@
 use super::{MobileError, MobileResult, MAX_DEVICE_LIFETIME, PAIRING_LIFETIME};
 use base64::Engine;
 use bruhs_models::mobile::*;
+use bruhs_models::Uuid;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
@@ -15,7 +16,6 @@ use std::{
     time::Duration,
 };
 use tokio::sync::watch;
-use uuid::Uuid;
 use zeroize::Zeroizing;
 
 mod storage;

@@ -120,7 +120,7 @@ impl Workspace {
 
     fn switch_task_host(
         &mut self,
-        id: Option<uuid::Uuid>,
+        id: Option<bruhs_models::Uuid>,
         w: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {

@@ -5,8 +5,10 @@ async fn retired_person_reconciliation_repairs_late_references_without_replacing
     cx: &mut TestAppContext,
 ) {
     let (workspace, cx) = fixture(cx);
-    let directory =
-        std::env::temp_dir().join(format!("bruhs-late-relationship-{}", uuid::Uuid::new_v4()));
+    let directory = std::env::temp_dir().join(format!(
+        "bruhs-late-relationship-{}",
+        bruhs_models::Uuid::new_v4()
+    ));
     let path = directory.join("state.json");
     workspace.update_in(cx, |w, _, cx| {
         let redirect = install(w, cx);
@@ -203,8 +205,10 @@ async fn native_document_history_restore_saves_canonical_link_and_preserves_hist
     cx: &mut TestAppContext,
 ) {
     let (workspace, cx) = fixture(cx);
-    let directory =
-        std::env::temp_dir().join(format!("bruhs-retired-document-{}", uuid::Uuid::new_v4()));
+    let directory = std::env::temp_dir().join(format!(
+        "bruhs-retired-document-{}",
+        bruhs_models::Uuid::new_v4()
+    ));
     let path = directory.join("state.json");
     let (version, original) = workspace.update_in(cx, |w, window, cx| {
         let redirect = install(w, cx);

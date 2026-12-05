@@ -111,8 +111,10 @@ async fn bulk_recovery_failed_save_keeps_original_file_and_retry_saves_all_alias
     cx: &mut TestAppContext,
 ) {
     let (workspace, cx) = fixture(cx);
-    let directory =
-        std::env::temp_dir().join(format!("bruhs-bulk-recovery-{}", uuid::Uuid::new_v4()));
+    let directory = std::env::temp_dir().join(format!(
+        "bruhs-bulk-recovery-{}",
+        bruhs_models::Uuid::new_v4()
+    ));
     let path = directory.join("state.json");
     workspace.update_in(cx, |w, _, cx| {
         let (people, relationships, documents) = dataset(32, 100);

@@ -318,11 +318,11 @@ fn record_grant(
     // Two independently random UUIDs supply 244 bits of OS-backed entropy.
     let token = format!(
         "{}{}",
-        uuid::Uuid::new_v4().simple(),
-        uuid::Uuid::new_v4().simple()
+        bruhs_models::Uuid::new_v4().simple(),
+        bruhs_models::Uuid::new_v4().simple()
     );
     let grant = AccessGrant {
-        id: uuid::Uuid::new_v4().to_string(),
+        id: bruhs_models::Uuid::new_v4().to_string(),
         scope,
         provider_updates: capabilities.provider_updates,
         start_project_threads: capabilities.start_project_threads,

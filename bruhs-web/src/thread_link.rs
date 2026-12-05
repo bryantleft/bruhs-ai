@@ -474,7 +474,7 @@ impl ThreadLink {
             Ok(plan) => plan,
             Err(refusal) => return Some(refusal),
         };
-        let run_id = uuid::Uuid::new_v4().to_string();
+        let run_id = bruhs_models::Uuid::new_v4().to_string();
         let command = ReactiveCommand::Chat {
             agent_id: plan.agent_id.clone(),
             message: plan.prompt,

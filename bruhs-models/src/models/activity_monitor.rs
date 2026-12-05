@@ -74,7 +74,7 @@ impl ActivityMonitorSession {
         if state.grant.is_some() {
             return Err(ActivityMonitorError::AlreadyRequested);
         }
-        let token = uuid::Uuid::new_v4().to_string();
+        let token = crate::Uuid::new_v4().to_string();
         state.grant = Some((status.epoch.clone(), token.clone()));
         drop(state);
         Ok(Some(ActivityMonitorCommand::Enable {

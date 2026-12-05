@@ -95,7 +95,8 @@ async fn requested_undo_changes_no_records_until_user_approval_and_durable_save(
     cx: &mut TestAppContext,
 ) {
     let (workspace, cx) = fixture(cx);
-    let directory = std::env::temp_dir().join(format!("bruhs-mcp-undo-{}", uuid::Uuid::new_v4()));
+    let directory =
+        std::env::temp_dir().join(format!("bruhs-mcp-undo-{}", bruhs_models::Uuid::new_v4()));
     let path = directory.join("state.json");
     workspace.update_in(cx, |w, _, _| w.persistence_test_path = Some(path.clone()));
     let id = started(&workspace, cx, 1).await;

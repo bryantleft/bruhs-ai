@@ -1,8 +1,8 @@
 //! One in-memory API workspace. Private credential entry is deliberately excluded.
 use bruhs_models::api_client::{ApiCollectionSnapshot, ApiResponse};
+use bruhs_models::Uuid;
 use leptos::prelude::*;
 use std::collections::BTreeSet;
-use uuid::Uuid;
 #[derive(Clone)]
 pub(crate) struct ApiClientDraft {
     pub project_path: String,

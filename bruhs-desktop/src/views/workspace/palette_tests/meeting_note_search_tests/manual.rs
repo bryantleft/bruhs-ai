@@ -4,7 +4,10 @@ use crate::views::workspace::{load_desktop_state_from_path, SaveStatus};
 struct Files(std::path::PathBuf);
 impl Files {
     fn new() -> Self {
-        Self(std::env::temp_dir().join(format!("bruhs-manual-note-{}", uuid::Uuid::new_v4())))
+        Self(std::env::temp_dir().join(format!(
+            "bruhs-manual-note-{}",
+            bruhs_models::Uuid::new_v4()
+        )))
     }
     fn path(&self) -> std::path::PathBuf {
         self.0.join("state.json")

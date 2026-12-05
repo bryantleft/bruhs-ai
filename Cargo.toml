@@ -68,7 +68,6 @@ futures-util = { version = "0.3", default-features = false }
 # Serialization and data
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-uuid = { version = "1", features = ["v4"] }
 pulldown-cmark = { version = "0.13.3", default-features = false }
 
 # HTTP

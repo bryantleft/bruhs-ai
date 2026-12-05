@@ -3,9 +3,9 @@ use crate::logic::app_link::{
     PromptDestination, PromptLinkError, PromptModel, PromptPullRequest, PromptRepository,
 };
 use crate::logic::user_question::{QuestionAnswer, QuestionReply, UserQuestion};
+use crate::Uuid;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
-use uuid::Uuid;
 
 mod markdown;
 pub use markdown::*;
@@ -275,7 +275,7 @@ pub struct MobileQuestionAnswer {
     pub selected: Vec<usize>,
     pub text: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub attachments: Vec<uuid::Uuid>,
+    pub attachments: Vec<crate::Uuid>,
 }
 
 impl From<MobileQuestionReply> for QuestionReply {

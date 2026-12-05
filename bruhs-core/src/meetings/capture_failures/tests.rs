@@ -7,7 +7,7 @@ use std::sync::Arc;
 fn receipt(id: &str) -> CaptureFailureReceipt {
     CaptureFailureReceipt {
         sequence: 1,
-        token: uuid::Uuid::new_v4().to_string(),
+        token: bruhs_models::Uuid::new_v4().to_string(),
         meeting_id: id.into(),
         started_at_ms: 10.0,
         failed_at_ms: 20.0,

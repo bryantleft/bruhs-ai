@@ -591,7 +591,7 @@ impl ReactiveAutomations {
 
     pub(crate) fn select_task_host(
         &mut self,
-        request: Option<uuid::Uuid>,
+        request: Option<bruhs_models::Uuid>,
         cx: &mut Context<'_, Self>,
     ) {
         if let Some(Editor::Automation(e)) = &mut self.editor {
@@ -602,7 +602,7 @@ impl ReactiveAutomations {
         }
     }
 
-    pub(crate) fn awaits_task_host(&self, request: uuid::Uuid) -> bool {
+    pub(crate) fn awaits_task_host(&self, request: bruhs_models::Uuid) -> bool {
         matches!(&self.editor, Some(Editor::Automation(e)) if e.host_request == Some(request))
     }
 
@@ -662,7 +662,7 @@ impl ReactiveAutomations {
                     && e.signing_secret == signing_secret
                     && e.destination == destination
             })
-            .map_or_else(uuid::Uuid::new_v4, |e| e.request_id);
+            .map_or_else(bruhs_models::Uuid::new_v4, |e| e.request_id);
         let edit = LinkedTaskSave {
             request_id,
             expected: session.revision.clone(),

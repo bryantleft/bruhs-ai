@@ -33,7 +33,7 @@ const USERNAME: &str = "owner@shop.test";
 
 /// A random value no listing may hold.
 fn canary(label: &str) -> String {
-    format!("{label}-{}", uuid::Uuid::new_v4().simple())
+    format!("{label}-{}", bruhs_models::Uuid::new_v4().simple())
 }
 
 fn ask() -> BruhAccess {
@@ -1535,7 +1535,10 @@ async fn read_only_and_codex_bruhs_get_no_broker() {
 #[tokio::test]
 async fn a_vault_command_gets_only_the_run_environment_and_the_key() {
     let mut keys = Keys::new().await;
-    let name = format!("BRUHS_SERVER_CANARY_{}", uuid::Uuid::new_v4().simple());
+    let name = format!(
+        "BRUHS_SERVER_CANARY_{}",
+        bruhs_models::Uuid::new_v4().simple()
+    );
     let canary_value = canary("server");
     // A unique name no other test reads.
     std::env::set_var(&name, &canary_value);

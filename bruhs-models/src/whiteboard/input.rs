@@ -86,7 +86,7 @@ impl BoardInput {
                 "Choose a local image with the Image action.".into(),
             ));
         }
-        let id = uuid::Uuid::new_v4().to_string();
+        let id = crate::Uuid::new_v4().to_string();
         let kind = if self.tool == BoardTool::Arrow {
             ShapeKind::Arrow {
                 start: bind_at(&self.editor, world),
@@ -287,7 +287,7 @@ mod tests {
     #[test]
     fn dragging_previews_and_commits_once_and_cancellation_leaves_no_shapes() {
         let doc = BoardDocument::empty(
-            uuid::Uuid::new_v4().to_string(),
+            crate::Uuid::new_v4().to_string(),
             "/repo".into(),
             "Design".into(),
             0,

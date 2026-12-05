@@ -68,7 +68,7 @@ pub fn BookingPage(slug: String) -> impl IntoView {
                                     &booked_link,
                                     &guest_name.get_untracked(),
                                     (start, end),
-                                    uuid::Uuid::new_v4().to_string(),
+                                    bruhs_models::Uuid::new_v4().to_string(),
                                     crate::clock::now_ms(),
                                 );
                                 set_events.update(|items| items.push(event.clone()));

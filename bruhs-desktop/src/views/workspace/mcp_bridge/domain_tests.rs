@@ -76,8 +76,10 @@ async fn edited_document_or_draft_blocks_native_undo(cx: &mut TestAppContext) {
 #[gpui::test]
 async fn documents_and_inbox_drafts_persist_and_undo_through_real_ipc(cx: &mut TestAppContext) {
     let (workspace, cx) = fixture(cx);
-    let directory =
-        std::env::temp_dir().join(format!("bruhs-domain-workflows-{}", uuid::Uuid::new_v4()));
+    let directory = std::env::temp_dir().join(format!(
+        "bruhs-domain-workflows-{}",
+        bruhs_models::Uuid::new_v4()
+    ));
     let path = directory.join("state.json");
     workspace.update_in(cx, |w, _, _| {
         w.persistence_test_path = Some(path.clone());

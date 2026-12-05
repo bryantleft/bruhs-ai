@@ -24,7 +24,7 @@ fn same_files(left: &[String], right: &[String]) -> bool {
 
 impl DeliveryService {
     pub(super) async fn verification_path(&self, id: &str) -> DeliveryResult<PathBuf> {
-        uuid::Uuid::parse_str(id).map_err(|_| {
+        bruhs_models::Uuid::parse_str(id).map_err(|_| {
             DeliveryError::Invalid(
                 "The check receipt has an invalid identity. Prepare checks again.".into(),
             )

@@ -87,7 +87,7 @@ impl BannerStackSignal {
         ttl_ms: Option<u32>,
         action: Option<BannerAction>,
     ) -> String {
-        let id = uuid::Uuid::new_v4().to_string();
+        let id = bruhs_models::Uuid::new_v4().to_string();
         let banner = Banner {
             id: id.clone(),
             kind,

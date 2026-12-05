@@ -136,7 +136,7 @@ fn secrets_account(account: &str) -> bool {
 /// A text generator's key id: a UUID in the lowercase hyphenated form
 /// `Uuid::to_string` writes.
 fn generator_account(account: &str) -> bool {
-    uuid::Uuid::parse_str(account).is_ok_and(|id| id.to_string() == account)
+    bruhs_models::Uuid::parse_str(account).is_ok_and(|id| id.to_string() == account)
 }
 
 fn seal_account(account: &str) -> bool {

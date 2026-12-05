@@ -4,8 +4,8 @@
 //! on a provider's wire format, so imported conversations and disconnected
 //! accounts keep the same triage workflow offline.
 
+use crate::Uuid;
 use serde::{Deserialize, Serialize};
-use uuid::Uuid;
 
 mod directory;
 pub use directory::{InboxCard, InboxCounts, InboxDirectory, InboxFilter, INBOX_PAGE_SIZE};

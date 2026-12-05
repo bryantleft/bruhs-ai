@@ -650,7 +650,7 @@ fi
         assert!(!uploaded_png.id.contains('/') && !uploaded_png.id.contains('\\'));
 
         let reply = LinkedProjectReply {
-            request_id: uuid::Uuid::new_v4(),
+            request_id: bruhs_models::Uuid::new_v4(),
             message: "A follow-up".into(),
             attachments: vec![uploaded_png.clone()],
         };
@@ -675,7 +675,7 @@ fi
                 response
                     .error_for_status()
                     .unwrap()
-                    .json::<uuid::Uuid>()
+                    .json::<bruhs_models::Uuid>()
                     .await
                     .unwrap(),
                 reply.request_id

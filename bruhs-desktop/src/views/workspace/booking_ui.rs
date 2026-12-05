@@ -89,7 +89,7 @@ impl Workspace {
             &link,
             &guest,
             slot,
-            uuid::Uuid::new_v4().to_string(),
+            bruhs_models::Uuid::new_v4().to_string(),
             EpochMs::now().as_millis(),
         );
         let (Some(start_at), Some(end_at)) = (

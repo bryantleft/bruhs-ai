@@ -83,7 +83,7 @@ fn terminal_receipt_requires_exact_request_and_observation_options() {
     for field in 0..4 {
         let mut receipt = receipt(&checkpoint, SummaryGenerationState::Failed);
         match field {
-            0 => receipt.request.request_id = uuid::Uuid::new_v4().to_string(),
+            0 => receipt.request.request_id = bruhs_models::Uuid::new_v4().to_string(),
             1 => receipt.request.meeting_id = "foreign".into(),
             2 => receipt.request.extract_observations = false,
             _ => receipt.request.replace_observations = true,

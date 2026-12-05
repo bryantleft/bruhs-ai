@@ -14,7 +14,7 @@ use crate::ui::{button_class, BrandMark, Button, ButtonSize, ButtonVariant, Icon
 
 use super::now_unix_secs;
 
-pub(super) type RedeemCredit = Callback<(uuid::Uuid, Callback<Result<(), String>>)>;
+pub(super) type RedeemCredit = Callback<(bruhs_models::Uuid, Callback<Result<(), String>>)>;
 
 #[component]
 pub(super) fn QuotaLimit(

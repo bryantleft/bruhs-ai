@@ -139,7 +139,7 @@ impl ProjectHost {
 impl Workspace {
     pub(super) fn confirm_delete_linked_schedule(
         &mut self,
-        host_id: uuid::Uuid,
+        host_id: bruhs_models::Uuid,
         id: &str,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
@@ -197,7 +197,7 @@ impl Workspace {
 
     fn change_linked_schedule(
         &mut self,
-        host_id: uuid::Uuid,
+        host_id: bruhs_models::Uuid,
         id: String,
         edit: ScheduleEdit,
         cx: &mut Context<'_, Self>,

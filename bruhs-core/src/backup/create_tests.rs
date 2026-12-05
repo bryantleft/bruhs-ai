@@ -118,7 +118,7 @@ async fn fixture() -> Fixture {
         b"{\"id\":\"github\"}",
     );
     let store = SecretStore::file_test(core.join("credentials"));
-    let canary = format!("canary-{}", uuid::Uuid::new_v4().simple());
+    let canary = format!("canary-{}", bruhs_models::Uuid::new_v4().simple());
     store
         .write_item(
             SECRETS_SERVICE,

@@ -329,7 +329,7 @@ fn normalize_fresh_rule_ids(snapshot: &mut Value) {
         .iter_mut()
         .enumerate()
     {
-        uuid::Uuid::parse_str(rule["id"].as_str().unwrap()).unwrap();
+        bruhs_models::Uuid::parse_str(rule["id"].as_str().unwrap()).unwrap();
         rule["id"] = json!(format!("00000000-0000-4000-8000-{index:012}"));
     }
 }

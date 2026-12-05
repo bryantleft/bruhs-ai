@@ -77,9 +77,12 @@ impl AccessPreferences {
 
 enum Connection {
     Off,
-    Starting(uuid::Uuid),
-    Connected { id: uuid::Uuid, host: MobileHost },
-    Stopping(uuid::Uuid),
+    Starting(bruhs_models::Uuid),
+    Connected {
+        id: bruhs_models::Uuid,
+        host: MobileHost,
+    },
+    Stopping(bruhs_models::Uuid),
 }
 pub(super) struct MobileUi {
     launch: MobileLaunch,
@@ -99,8 +102,8 @@ pub(super) struct MobileUi {
     worker: Option<Task<()>>,
     watcher: Option<Task<()>>,
     expiry: Option<Task<()>>,
-    linked_drafts: BTreeMap<uuid::Uuid, linked_drafts::LinkedDraft>,
-    scratch_owners: BTreeMap<String, uuid::Uuid>,
+    linked_drafts: BTreeMap<bruhs_models::Uuid, linked_drafts::LinkedDraft>,
+    scratch_owners: BTreeMap<String, bruhs_models::Uuid>,
 }
 impl MobileUi {
     pub(super) fn new(window: &mut Window, cx: &mut App) -> Self {
@@ -142,7 +145,7 @@ impl MobileUi {
             None
         }
     }
-    fn current(&self, id: uuid::Uuid) -> bool {
+    fn current(&self, id: bruhs_models::Uuid) -> bool {
         matches!(self.connection,Connection::Connected{id:current,..} if id==current)
     }
 }
@@ -215,7 +218,7 @@ impl Workspace {
                 return;
             }
         };
-        let id = uuid::Uuid::new_v4();
+        let id = bruhs_models::Uuid::new_v4();
         self.mobile.connection = Connection::Starting(id);
         self.mobile.error = None;
         let (send, receive) = tokio::sync::oneshot::channel();
@@ -245,7 +248,7 @@ impl Workspace {
     }
     fn attach_mobile(
         &mut self,
-        id: uuid::Uuid,
+        id: bruhs_models::Uuid,
         host: MobileHost,
         mut requests: tokio::sync::mpsc::Receiver<MobilePending>,
         cx: &mut Context<'_, Self>,
@@ -378,7 +381,7 @@ impl Workspace {
         }
         cx.notify();
     }
-    fn revoke_mobile(&mut self, id: uuid::Uuid, cx: &mut Context<'_, Self>) {
+    fn revoke_mobile(&mut self, id: bruhs_models::Uuid, cx: &mut Context<'_, Self>) {
         let Some(host) = self.mobile.host() else {
             return;
         };
@@ -403,7 +406,12 @@ impl Workspace {
         .detach();
         cx.notify();
     }
-    fn mobile_thread_visible(&self, thread: &DesktopThread, device: uuid::Uuid, cx: &App) -> bool {
+    fn mobile_thread_visible(
+        &self,
+        thread: &DesktopThread,
+        device: bruhs_models::Uuid,
+        cx: &App,
+    ) -> bool {
         thread.chat.read(cx).project_scoped
             || self.mobile.scratch_owners.get(&thread.id) == Some(&device)
     }
@@ -411,7 +419,7 @@ impl Workspace {
     fn mobile_thread<'a>(
         &'a self,
         id: &str,
-        device: uuid::Uuid,
+        device: bruhs_models::Uuid,
         cx: &App,
     ) -> MobileResult<&'a DesktopThread> {
         self.threads
@@ -437,7 +445,7 @@ impl Workspace {
     fn read_mobile(
         &self,
         read: &MobileRead,
-        device: uuid::Uuid,
+        device: bruhs_models::Uuid,
         cx: &App,
     ) -> MobileResult<MobileReadReply> {
         match read {
@@ -507,7 +515,7 @@ impl Workspace {
     fn mobile_project_source(
         &self,
         read: &MobileRead,
-        device: uuid::Uuid,
+        device: bruhs_models::Uuid,
         cx: &App,
     ) -> MobileResult<(PathBuf, Option<MobileProjectLink>)> {
         match read {
@@ -530,7 +538,7 @@ impl Workspace {
     }
     fn handle_mobile(
         &mut self,
-        id: uuid::Uuid,
+        id: bruhs_models::Uuid,
         pending: MobilePending,
         cx: &mut Context<'_, Self>,
     ) {

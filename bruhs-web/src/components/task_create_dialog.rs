@@ -1,6 +1,6 @@
 use crate::task_style::{PriorityStyle, WorkItemStatusStyle};
+use bruhs_models::Uuid;
 use leptos::prelude::*;
-use uuid::Uuid;
 
 use crate::state::{
     Priority, ProjectsSignal, SelectedProject, SetTaskCreateOpen, SetWorkItemsSignal,

@@ -9,13 +9,13 @@ use bruhs_models::agent_extensions::{
     UsageCreditChoice as Choice, UsageLimitAccount as Account, UsageLimitSnapshot as Snapshot,
     UsageManagementPage as UsagePage,
 };
+use bruhs_models::Uuid;
 use futures_util::{stream, StreamExt};
 use std::{
     collections::{BTreeMap, HashMap},
     sync::{LazyLock, Mutex},
     time::{Duration, Instant},
 };
-use uuid::Uuid;
 
 // The browser receives only an opaque handle. Keep the exact confirmed hub and
 // credit available for retries even if a subsequent probe no longer lists it.

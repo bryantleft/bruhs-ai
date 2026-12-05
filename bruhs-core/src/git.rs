@@ -842,7 +842,7 @@ struct ScratchIndex(PathBuf);
 
 impl ScratchIndex {
     fn new() -> Self {
-        Self(std::env::temp_dir().join(format!("bruhs-git-index-{}", uuid::Uuid::new_v4())))
+        Self(std::env::temp_dir().join(format!("bruhs-git-index-{}", bruhs_models::Uuid::new_v4())))
     }
 }
 
@@ -1000,7 +1000,7 @@ pub fn worktree_dest(project: &Path, branch: &str) -> Result<PathBuf, GitError> 
 pub async fn checkout_linked_pull(
     repo: &Path,
     pull: &bruhs_models::logic::app_link::PromptPullRequest,
-    checkout_id: uuid::Uuid,
+    checkout_id: bruhs_models::Uuid,
     setup: &[SetupAction],
 ) -> Result<(PathBuf, String), GitError> {
     let branch = pull.checkout_branch(checkout_id);
@@ -1013,7 +1013,7 @@ pub async fn checkout_linked_pull(
 pub async fn checkout_linked_pull_at(
     repo: &Path,
     pull: &bruhs_models::logic::app_link::PromptPullRequest,
-    checkout_id: uuid::Uuid,
+    checkout_id: bruhs_models::Uuid,
     dest: &Path,
     setup: &[SetupAction],
 ) -> Result<(), GitError> {
@@ -1048,7 +1048,7 @@ pub async fn checkout_linked_pull_at(
             &branch,
             &remote,
             pull.number,
-            uuid::Uuid::new_v4(),
+            bruhs_models::Uuid::new_v4(),
         )
         .await;
         if result.is_err() && (!dest.exists() || !matches_branch().await?) {
@@ -1064,7 +1064,7 @@ async fn checkout_pull_head(
     branch: &str,
     remote: &str,
     number: u64,
-    checkout_id: uuid::Uuid,
+    checkout_id: bruhs_models::Uuid,
 ) -> Result<(), GitError> {
     let temp_ref = format!("refs/bruhs/pull-requests/{checkout_id}");
     let refspec = format!("refs/pull/{number}/head:{temp_ref}");
@@ -1706,7 +1706,7 @@ mod tests {
             "bruhs/pr-test",
             source.path().to_str().unwrap(),
             42,
-            uuid::Uuid::new_v4(),
+            bruhs_models::Uuid::new_v4(),
         )
         .await
         .unwrap();
@@ -1726,7 +1726,7 @@ mod tests {
             "bruhs/pr-test",
             source.path().to_str().unwrap(),
             42,
-            uuid::Uuid::new_v4(),
+            bruhs_models::Uuid::new_v4(),
         )
         .await
         .unwrap();
@@ -1741,7 +1741,7 @@ mod tests {
         let wrong =
             bruhs_models::logic::app_link::PromptPullRequest::parse("example/demo#42").unwrap();
         assert!(
-            checkout_linked_pull(local.path(), &wrong, uuid::Uuid::new_v4(), &[])
+            checkout_linked_pull(local.path(), &wrong, bruhs_models::Uuid::new_v4(), &[])
                 .await
                 .is_err()
         );

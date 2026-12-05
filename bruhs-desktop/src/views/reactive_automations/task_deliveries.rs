@@ -12,7 +12,7 @@ pub(super) struct DeliveryHistory {
     title: String,
     origin: DeliveryOrigin,
     pub(super) return_focus: Option<FocusHandle>,
-    request: uuid::Uuid,
+    request: bruhs_models::Uuid,
     list: Option<Result<Vec<WebhookDeliverySummary>, String>>,
     selected: Option<String>,
     detail: Option<Result<WebhookDelivery, String>>,
@@ -81,7 +81,7 @@ impl ReactiveAutomations {
             return_focus,
             task,
             title,
-            request: uuid::Uuid::nil(),
+            request: bruhs_models::Uuid::nil(),
             list: None,
             selected: None,
             detail: None,
@@ -153,7 +153,7 @@ impl ReactiveAutomations {
         let Some(history) = &mut self.task_dialog.history else {
             return;
         };
-        let request = uuid::Uuid::new_v4();
+        let request = bruhs_models::Uuid::new_v4();
         history.request = request;
         history.list = None;
         let task = history.task.clone();
@@ -192,7 +192,7 @@ impl ReactiveAutomations {
         let Some(history) = &mut self.task_dialog.history else {
             return;
         };
-        let request = uuid::Uuid::new_v4();
+        let request = bruhs_models::Uuid::new_v4();
         history.request = request;
         history.selected = Some(id.clone());
         history.last_row = Some(id.clone());

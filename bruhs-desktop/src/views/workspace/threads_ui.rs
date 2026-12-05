@@ -79,7 +79,7 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> DesktopThread {
-        let id = uuid::Uuid::new_v4().to_string();
+        let id = bruhs_models::Uuid::new_v4().to_string();
         let chat_id = id.clone();
         let project_scoped = !project_name.is_empty();
         let chat_project_path = project_path.clone();

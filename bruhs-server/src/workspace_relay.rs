@@ -187,7 +187,7 @@ impl WorkspaceRelay {
                 });
             }
         }
-        let id = uuid::Uuid::new_v4().to_string();
+        let id = bruhs_models::Uuid::new_v4().to_string();
         state.session = Some(Session {
             id: id.clone(),
             stream_id: bound,
@@ -236,7 +236,7 @@ impl WorkspaceRelay {
             let Some(stream) = streams.get(&session.stream_id) else {
                 return CallOutcome::Busy;
             };
-            let request_id = uuid::Uuid::new_v4().to_string();
+            let request_id = bruhs_models::Uuid::new_v4().to_string();
             let frame = RelayFrame::Request {
                 session_id: session.id.clone(),
                 request_id: request_id.clone(),

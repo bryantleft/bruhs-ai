@@ -146,7 +146,7 @@ impl CoordinationRuntime {
             .cloned()
             .ok_or_else(|| conflict("Only a running host-owned task can wait for a child."))?;
         let mut cancelled = cancel.subscribe();
-        let wait_id = uuid::Uuid::new_v4().to_string();
+        let wait_id = bruhs_models::Uuid::new_v4().to_string();
         let mut guard = WaitGuard {
             runtime: self.clone(),
             parent: parent_id.clone(),

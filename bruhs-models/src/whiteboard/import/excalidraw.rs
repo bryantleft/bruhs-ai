@@ -13,7 +13,7 @@ pub(super) fn convert(
         .as_array()
         .ok_or_else(|| invalid("Excalidraw elements are missing."))?;
     let mut board =
-        BoardDocument::empty(uuid::Uuid::new_v4().to_string(), project, name.into(), now);
+        BoardDocument::empty(crate::Uuid::new_v4().to_string(), project, name.into(), now);
     if let Some(background) = value["appState"]["viewBackgroundColor"].as_str() {
         if let Some(color) = color(background)? {
             board.background = color;

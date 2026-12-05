@@ -102,7 +102,7 @@ fn create_item(
 ) -> Result<(), ReactiveError> {
     let settings = notification_settings(connection)?;
     let item = OutboxItem {
-        id: uuid::Uuid::new_v4().to_string(),
+        id: bruhs_models::Uuid::new_v4().to_string(),
         agent_id: run.agent_id.clone(),
         run_id: run.id.clone(),
         kind,
@@ -896,7 +896,7 @@ fn schedule_follow_up(
     save_follow_up(
         connection,
         &FollowUp {
-            id: uuid::Uuid::new_v4().to_string(),
+            id: bruhs_models::Uuid::new_v4().to_string(),
             agent_id: run.agent_id.clone(),
             key: request.key.clone(),
             note: request.note.trim().to_owned(),

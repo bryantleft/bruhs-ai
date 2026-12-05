@@ -172,7 +172,7 @@ impl Workspace {
             self.inbox_import_source,
             self.inbox_subject_input.read(cx).value().to_string(),
             vec![InboxParticipant {
-                id: uuid::Uuid::new_v4().to_string(),
+                id: bruhs_models::Uuid::new_v4().to_string(),
                 display_name: sender.clone(),
                 address: String::new(),
                 person_id: linked_person_id,

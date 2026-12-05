@@ -8,7 +8,7 @@ fn receipt(
 ) -> Result<CaptureFailureReceipt, RecoveryError> {
     let receipt = CaptureFailureReceipt {
         sequence: 1,
-        token: uuid::Uuid::new_v4().to_string(),
+        token: bruhs_models::Uuid::new_v4().to_string(),
         meeting_id: meeting_id.into(),
         started_at_ms,
         failed_at_ms,

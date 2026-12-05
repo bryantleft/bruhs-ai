@@ -117,7 +117,7 @@ fn write_json<T: Serialize + ?Sized>(path: &Path, value: &T) -> Result<(), Curso
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
-    let tmp = dir.join(format!(".{file_name}.{}.tmp", uuid::Uuid::new_v4()));
+    let tmp = dir.join(format!(".{file_name}.{}.tmp", bruhs_models::Uuid::new_v4()));
     if let Err(e) = std::fs::write(&tmp, &bytes) {
         // Best effort: the temp file may not exist; the write error is
         // what the caller needs to see.

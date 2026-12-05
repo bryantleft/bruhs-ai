@@ -1,8 +1,8 @@
 //! Linked desktop connection metadata and destination-bound credentials.
 use bruhs_models::remote_hosts::{RemoteHostProfile, RemoteHostSnapshot, RemoteHostState};
+use bruhs_models::Uuid;
 use serde::{Deserialize, Serialize};
 use std::{path::PathBuf, time::Duration};
-use uuid::Uuid;
 #[derive(Debug, Clone, Eq, PartialEq, Serialize, Deserialize)]
 pub enum Destination {
     Https(String),

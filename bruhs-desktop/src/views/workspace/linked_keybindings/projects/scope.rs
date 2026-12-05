@@ -4,7 +4,7 @@ use super::*;
 pub(super) enum ProjectView {
     All,
     OnHost {
-        host: uuid::Uuid,
+        host: bruhs_models::Uuid,
         path: Option<String>,
     },
 }
@@ -27,7 +27,7 @@ impl ProjectView {
 impl Workspace {
     pub(super) fn show_linked_project_scope(
         &mut self,
-        host: uuid::Uuid,
+        host: bruhs_models::Uuid,
         path: Option<String>,
         cx: &mut Context<'_, Self>,
     ) {
@@ -58,7 +58,7 @@ impl Workspace {
         let (id, path) = key
             .split_once(':')
             .map_or((key, None), |(id, path)| (id, Some(path)));
-        if let Ok(host) = uuid::Uuid::parse_str(id) {
+        if let Ok(host) = bruhs_models::Uuid::parse_str(id) {
             self.select_inventory_view(
                 ProjectView::OnHost {
                     host,

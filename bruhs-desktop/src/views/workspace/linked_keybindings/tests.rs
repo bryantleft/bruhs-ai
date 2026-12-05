@@ -247,7 +247,7 @@ impl HostFixture {
                 {
                     let mut runs = runs.lock().unwrap();
                     let id = path.split_whitespace().next().unwrap();
-                    uuid::Uuid::parse_str(id).unwrap();
+                    bruhs_models::Uuid::parse_str(id).unwrap();
                     runs.push(id.to_owned());
                     if !run {
                         ("403 Forbidden", Vec::new())
@@ -297,7 +297,7 @@ impl HostFixture {
             schedule_attempts,
             host: RemoteHost {
                 profile: RemoteHostProfile {
-                    id: uuid::Uuid::new_v4(),
+                    id: bruhs_models::Uuid::new_v4(),
                     name: name.into(),
                     host: name.into(),
                     ssh_port: 22,
@@ -309,7 +309,7 @@ impl HostFixture {
                 error: None,
                 updated_at_ms: 0,
                 local_url: String::new(),
-                connection_id: Some(uuid::Uuid::new_v4()),
+                connection_id: Some(bruhs_models::Uuid::new_v4()),
                 forwarding_socket: Some(socket),
             },
             directory,

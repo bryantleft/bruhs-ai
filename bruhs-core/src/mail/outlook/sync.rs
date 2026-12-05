@@ -79,7 +79,7 @@ impl Checkpoint {
 
     fn full(&mut self) {
         self.state = Phase::Full {
-            run_id: uuid::Uuid::new_v4().to_string(),
+            run_id: bruhs_models::Uuid::new_v4().to_string(),
             next: None,
             seen: BTreeSet::new(),
         };

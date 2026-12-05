@@ -137,7 +137,7 @@ mod host {
         url: Option<String>,
         visible: bool,
         appearance: BrowserAppearance,
-        profile: Option<uuid::Uuid>,
+        profile: Option<bruhs_models::Uuid>,
         /// Placed content bounds and the zoom they were placed at.
         bounds: Option<(f32, f32, f32, f32, f32)>,
         /// A hide failed and was logged; quiet until one succeeds.
@@ -167,7 +167,7 @@ mod host {
             Self::default()
         }
 
-        pub fn uses_profile(&self, profile: uuid::Uuid) -> bool {
+        pub fn uses_profile(&self, profile: bruhs_models::Uuid) -> bool {
             self.profile == Some(profile)
         }
 
@@ -504,7 +504,7 @@ impl PreviewPanelView {
     }
 
     #[cfg(target_os = "macos")]
-    pub fn release_profile(&mut self, profile: uuid::Uuid) {
+    pub fn release_profile(&mut self, profile: bruhs_models::Uuid) {
         if self.host.uses_profile(profile) {
             self.host.clear();
         }

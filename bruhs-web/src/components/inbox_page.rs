@@ -114,7 +114,7 @@ fn InboxLibrary(#[prop(optional)] selected_id: Option<String>) -> impl IntoView 
             unique_person_named(people, &display_name).map(|person| person.id.clone())
         });
         let participant = InboxParticipant {
-            id: uuid::Uuid::new_v4().to_string(),
+            id: bruhs_models::Uuid::new_v4().to_string(),
             display_name,
             address: String::new(),
             person_id,

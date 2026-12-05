@@ -81,7 +81,7 @@ impl PromptLinks {
         self.target_review.set(Some(TargetReview {
             request,
             project,
-            checkout_id: uuid::Uuid::new_v4(),
+            checkout_id: bruhs_models::Uuid::new_v4(),
             running: false,
             error: None,
         }));
@@ -154,7 +154,7 @@ impl PromptLinks {
         });
     }
 
-    fn finish_operation(self, id: uuid::Uuid, result: Result<(), String>) {
+    fn finish_operation(self, id: bruhs_models::Uuid, result: Result<(), String>) {
         self.target_review.update(|next| {
             if let Some(current) = next.as_mut().filter(|current| current.checkout_id == id) {
                 match result {
@@ -168,7 +168,7 @@ impl PromptLinks {
         });
     }
 
-    fn checkout(self, id: uuid::Uuid) {
+    fn checkout(self, id: bruhs_models::Uuid) {
         let Some(review) = self
             .target_review
             .get_untracked()
@@ -226,7 +226,7 @@ impl PromptLinks {
 struct TargetReview {
     request: PromptLink,
     project: Option<ActiveProject>,
-    checkout_id: uuid::Uuid,
+    checkout_id: bruhs_models::Uuid,
     running: bool,
     error: Option<String>,
 }

@@ -3,12 +3,12 @@ use bruhs_models::environment_parity::{
     DeviceAccessPolicy, SimlockHostSpec, SimlockLease, SimlockLeaseRequest, SimlockPoolSnapshot,
     SimlockProbeResult,
 };
+use bruhs_models::Uuid;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::sync::Mutex;
-use uuid::Uuid;
 
 #[derive(Debug, thiserror::Error)]
 pub enum SimlockError {

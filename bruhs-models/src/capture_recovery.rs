@@ -22,7 +22,7 @@ impl CaptureRecoveryReceipt {
 
 /// `xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx`, the only form capture writes.
 fn is_hyphenated_uuid(token: &str) -> bool {
-    token.len() == 36 && uuid::Uuid::try_parse(token).is_ok()
+    token.len() == 36 && crate::Uuid::try_parse(token).is_ok()
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -44,7 +44,7 @@ pub struct CaptureFailureReceipt {
 impl CaptureFailureReceipt {
     pub fn is_valid(&self) -> bool {
         self.sequence > 0
-            && uuid::Uuid::parse_str(&self.token).is_ok()
+            && crate::Uuid::parse_str(&self.token).is_ok()
             && !self.meeting_id.is_empty()
             && self.meeting_id.len() <= 128
             && self

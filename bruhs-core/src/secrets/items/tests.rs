@@ -8,7 +8,7 @@ use bruhs_models::{
 use std::{fs, path::PathBuf};
 
 fn canary(label: &str) -> String {
-    format!("{label}-{}", uuid::Uuid::new_v4().simple())
+    format!("{label}-{}", bruhs_models::Uuid::new_v4().simple())
 }
 
 fn vault_id(digit: char) -> String {

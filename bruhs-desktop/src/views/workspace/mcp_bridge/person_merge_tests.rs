@@ -74,7 +74,7 @@ async fn canonical_contact_and_all_private_links_save_with_exact_originals(
     let (workspace, cx) = fixture(cx);
     let directory = std::env::temp_dir().join(format!(
         "bruhs-native-contact-merge-{}",
-        uuid::Uuid::new_v4()
+        bruhs_models::Uuid::new_v4()
     ));
     let path = directory.join("state.json");
     let (redirect, before) = workspace.update_in(cx, |w, _, cx| {
@@ -195,8 +195,10 @@ async fn failed_merge_save_keeps_old_disk_snapshot_and_retry_commits_all_referen
     cx: &mut TestAppContext,
 ) {
     let (workspace, cx) = fixture(cx);
-    let directory =
-        std::env::temp_dir().join(format!("bruhs-native-merge-save-{}", uuid::Uuid::new_v4()));
+    let directory = std::env::temp_dir().join(format!(
+        "bruhs-native-merge-save-{}",
+        bruhs_models::Uuid::new_v4()
+    ));
     let path = directory.join("state.json");
     let redirect = workspace.update_in(cx, |w, _, cx| {
         let redirect = install(w, cx);

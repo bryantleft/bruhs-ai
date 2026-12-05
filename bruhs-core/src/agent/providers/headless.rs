@@ -462,7 +462,7 @@ fn opencode_config(options: &Options, command: &mut Command) -> io::Result<Strin
     let agents = config["agent"]
         .as_object_mut()
         .ok_or_else(|| io::Error::other("OpenCode agent configuration must be a JSON object."))?;
-    let agent = format!("bruhs-{}", uuid::Uuid::new_v4());
+    let agent = format!("bruhs-{}", bruhs_models::Uuid::new_v4());
     let mut settings = options.agent_defaults.clone();
     settings["mode"] = json!("primary");
     settings["permission"] = permissions.clone();

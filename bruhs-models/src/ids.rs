@@ -146,21 +146,21 @@ id_type!(
 impl ThreadId {
     /// A fresh random thread id.
     pub fn new_v4() -> Self {
-        Self(uuid::Uuid::new_v4().to_string())
+        Self(crate::Uuid::new_v4().to_string())
     }
 }
 
 impl MeetingId {
     /// A fresh random meeting id.
     pub fn new_v4() -> Self {
-        Self(uuid::Uuid::new_v4().to_string())
+        Self(crate::Uuid::new_v4().to_string())
     }
 }
 
 impl PersonId {
     /// A fresh random person id.
     pub fn new_v4() -> Self {
-        Self(uuid::Uuid::new_v4().to_string())
+        Self(crate::Uuid::new_v4().to_string())
     }
 }
 

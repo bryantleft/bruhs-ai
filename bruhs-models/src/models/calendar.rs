@@ -1,5 +1,5 @@
+use crate::Uuid;
 use serde::{Deserialize, Serialize};
-use uuid::Uuid;
 
 use crate::models::attendee::EventSource;
 

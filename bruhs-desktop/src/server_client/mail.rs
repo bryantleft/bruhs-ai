@@ -297,7 +297,7 @@ fn save_attachment_file(path: &std::path::Path, bytes: &[u8]) -> Result<(), Serv
     }
     let result = (|| -> std::io::Result<()> {
         let temporary_path =
-            path.with_file_name(format!(".bruhs-mail-{}.part", uuid::Uuid::new_v4()));
+            path.with_file_name(format!(".bruhs-mail-{}.part", bruhs_models::Uuid::new_v4()));
         let mut options = std::fs::OpenOptions::new();
         options.write(true).create_new(true);
         #[cfg(unix)]

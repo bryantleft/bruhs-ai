@@ -90,7 +90,7 @@ pub async fn clone_project(
 pub async fn clone_prompt_repository(
     root: &Path,
     repository: &PromptRepository,
-    clone_id: uuid::Uuid,
+    clone_id: bruhs_models::Uuid,
 ) -> Result<PathBuf, GitError> {
     let root = tokio::fs::canonicalize(root).await?;
     let name = repository.name();
@@ -112,7 +112,7 @@ pub async fn clone_prompt_repository(
 async fn completed_prompt_clone(
     dest: &Path,
     repository: &PromptRepository,
-    clone_id: uuid::Uuid,
+    clone_id: bruhs_models::Uuid,
 ) -> bool {
     let receipt = dest.join(PROMPT_CLONE_RECEIPT);
     let expected = clone_id.to_string();
@@ -244,7 +244,7 @@ mod tests {
         .await
         .unwrap()
         .success());
-        let id = uuid::Uuid::new_v4();
+        let id = bruhs_models::Uuid::new_v4();
         assert!(!completed_prompt_clone(&dest, &repository, id).await);
         tokio::fs::write(dest.join(PROMPT_CLONE_RECEIPT), id.to_string())
             .await
@@ -256,7 +256,7 @@ mod tests {
             dest
         );
         assert!(
-            clone_prompt_repository(&root, &repository, uuid::Uuid::new_v4())
+            clone_prompt_repository(&root, &repository, bruhs_models::Uuid::new_v4())
                 .await
                 .is_err()
         );

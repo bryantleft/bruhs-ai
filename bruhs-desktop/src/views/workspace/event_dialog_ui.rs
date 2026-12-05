@@ -298,7 +298,7 @@ impl Workspace {
             }
         } else {
             self.calendar_events.push(DesktopCalendarEvent {
-                id: uuid::Uuid::new_v4().to_string(),
+                id: bruhs_models::Uuid::new_v4().to_string(),
                 title: title.to_string(),
                 start_at,
                 end_at,

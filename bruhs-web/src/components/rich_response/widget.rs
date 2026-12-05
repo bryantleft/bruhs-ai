@@ -267,7 +267,7 @@ fn WidgetFrame(
 ) -> impl IntoView {
     let frame = NodeRef::<Iframe>::new();
     let interaction = use_context::<ChatInteraction>();
-    let nonce = uuid::Uuid::new_v4().to_string();
+    let nonce = bruhs_models::Uuid::new_v4().to_string();
     let src = match artifact_id {
         Some(id) => format!(
             "{BASE_URL}/api/agent/artifacts/{}/preview?nonce={}",

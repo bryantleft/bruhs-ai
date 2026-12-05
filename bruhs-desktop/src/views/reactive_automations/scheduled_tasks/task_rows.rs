@@ -214,7 +214,7 @@ impl ReactiveAutomations {
                             TaskAction::Run => this.send(
                                 ReactiveCommand::RunScheduledTask {
                                     id: task.subscription.id.clone(),
-                                    run_id: uuid::Uuid::new_v4().to_string(),
+                                    run_id: bruhs_models::Uuid::new_v4().to_string(),
                                 },
                                 cx,
                             ),

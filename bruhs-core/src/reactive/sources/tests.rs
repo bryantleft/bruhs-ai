@@ -573,7 +573,7 @@ async fn poll_failures_set_status_without_a_checkpoint() {
         std::sync::Arc::new(GmailClient::for_test_origin(&origin).unwrap()),
         std::sync::Arc::new(OutlookClient::for_test_origin(&origin).unwrap()),
     );
-    let token = format!("tok_{}", uuid::Uuid::new_v4().simple());
+    let token = format!("tok_{}", bruhs_models::Uuid::new_v4().simple());
     let account = host
         .vault()
         .vault_create(VaultCreate {
@@ -666,7 +666,7 @@ async fn event_text_can_not_close_the_event_fence() {
                 app: "github".into(),
                 account: "octo".into(),
                 params: BTreeMap::new(),
-                token: Some(format!("tok_{}", uuid::Uuid::new_v4().simple())),
+                token: Some(format!("tok_{}", bruhs_models::Uuid::new_v4().simple())),
                 key: None,
             },
         })
@@ -739,7 +739,7 @@ async fn app_polls_fit_the_run_queue() {
                 app: "github".into(),
                 account: "octo".into(),
                 params: BTreeMap::new(),
-                token: Some(format!("tok_{}", uuid::Uuid::new_v4().simple())),
+                token: Some(format!("tok_{}", bruhs_models::Uuid::new_v4().simple())),
                 key: None,
             },
         })

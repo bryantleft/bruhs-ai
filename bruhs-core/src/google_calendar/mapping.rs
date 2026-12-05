@@ -7,9 +7,9 @@
 //! parent id in `recurring_event_id` so the UI can label it "part of a series".
 
 use bruhs_models::EpochMs;
+use bruhs_models::Uuid;
 use bruhs_models::{AttendeeResponse, CalendarEvent, ConferencingLink, EventAttendee, EventSource};
 use bruhs_time::{Date, Zoned};
-use uuid::Uuid;
 
 use super::client::{RawAttendee, RawConferenceData, RawEvent, RawEventTime};
 

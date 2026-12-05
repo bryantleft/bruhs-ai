@@ -83,7 +83,7 @@ impl DeliveryService {
             self.watch_login(&path, repository.as_ref())
         )?;
         let record = PullWatch {
-            id: uuid::Uuid::new_v4().to_string(),
+            id: bruhs_models::Uuid::new_v4().to_string(),
             request,
             repository,
             enabled: true,
@@ -216,7 +216,7 @@ impl DeliveryService {
                                 return Ok(());
                             }
                             state.events.push(WatchEvent {
-                                id: uuid::Uuid::new_v4().to_string(), watch_id: watch.id.clone(), number: pull.number,
+                                id: bruhs_models::Uuid::new_v4().to_string(), watch_id: watch.id.clone(), number: pull.number,
                                 title: pull.title.clone(), reasons: changes, url: pull.url.clone(), created_at_ms: super::now(), delivered: false, acknowledged: false,
                                 reactive_source_id: watch.request.reactive_source_id.clone(),
                             });

@@ -9,7 +9,7 @@ fn fixture() -> (
     let dir = tempfile::tempdir().unwrap();
     let (mut connection, lock) = super::super::open(&dir.path().join("reactive.sqlite3")).unwrap();
     let preset = WeeklyReportPreset {
-        id: uuid::Uuid::new_v4().to_string(),
+        id: bruhs_models::Uuid::new_v4().to_string(),
         project_path: dir.path().display().to_string(),
         model: bruhs_models::agent::DEFAULT_AGENT_MODEL.into(),
         local_git: true,
@@ -33,7 +33,7 @@ fn queue(connection: &mut Connection, preset: &WeeklyReportPreset) -> ReactiveRu
         connection,
         WeeklyReportCommand::RunNow {
             preset_id: preset.id.clone(),
-            request_id: uuid::Uuid::new_v4().to_string(),
+            request_id: bruhs_models::Uuid::new_v4().to_string(),
             window_end_utc: None,
         },
     )
@@ -64,7 +64,7 @@ fn retries_keep_one_window_and_one_saved_report_after_reopen() {
     let (dir, mut connection, lock, preset) = fixture();
     let request = WeeklyReportCommand::RunNow {
         preset_id: preset.id.clone(),
-        request_id: uuid::Uuid::new_v4().to_string(),
+        request_id: bruhs_models::Uuid::new_v4().to_string(),
         window_end_utc: None,
     };
     command(&mut connection, request.clone()).unwrap();
@@ -243,7 +243,7 @@ async fn live_weekly_report_delivery() {
             .build(),
     );
     let preset = WeeklyReportPreset {
-        id: uuid::Uuid::new_v4().to_string(),
+        id: bruhs_models::Uuid::new_v4().to_string(),
         project_path: project.display().to_string(),
         model: std::env::var("BRUHS_WEEKLY_REPORT_LIVE_MODEL")
             .unwrap_or_else(|_| "claude-haiku-4-5".into()),
@@ -261,7 +261,7 @@ async fn live_weekly_report_delivery() {
         .unwrap();
     let request = WeeklyReportCommand::RunNow {
         preset_id: preset.id.clone(),
-        request_id: uuid::Uuid::new_v4().to_string(),
+        request_id: bruhs_models::Uuid::new_v4().to_string(),
         window_end_utc: None,
     };
     runtime
@@ -391,7 +391,7 @@ fn dedicated_preset_owns_configuration_and_preserves_existing_owner_context() {
 #[test]
 fn selected_utc_window_is_frozen_and_idempotency_cannot_change_it() {
     let (_dir, mut connection, _lock, preset) = fixture();
-    let request_id = uuid::Uuid::new_v4().to_string();
+    let request_id = bruhs_models::Uuid::new_v4().to_string();
     let command_value = WeeklyReportCommand::RunNow {
         preset_id: preset.id.clone(),
         request_id: request_id.clone(),
@@ -432,7 +432,7 @@ fn selected_utc_window_is_frozen_and_idempotency_cannot_change_it() {
                 &mut connection,
                 WeeklyReportCommand::RunNow {
                     preset_id: preset.id.clone(),
-                    request_id: uuid::Uuid::new_v4().to_string(),
+                    request_id: bruhs_models::Uuid::new_v4().to_string(),
                     window_end_utc: Some(invalid.into())
                 }
             ),
@@ -446,7 +446,7 @@ fn a_new_request_can_regenerate_the_same_window_with_changed_settings() {
     let (_dir, mut connection, _lock, mut preset) = fixture();
     let first = WeeklyReportCommand::RunNow {
         preset_id: preset.id.clone(),
-        request_id: uuid::Uuid::new_v4().to_string(),
+        request_id: bruhs_models::Uuid::new_v4().to_string(),
         window_end_utc: Some("2026-01-08T15:00:00Z".into()),
     };
     command(&mut connection, first).unwrap();
@@ -471,7 +471,7 @@ fn a_new_request_can_regenerate_the_same_window_with_changed_settings() {
     .unwrap();
     let second = WeeklyReportCommand::RunNow {
         preset_id: preset.id.clone(),
-        request_id: uuid::Uuid::new_v4().to_string(),
+        request_id: bruhs_models::Uuid::new_v4().to_string(),
         window_end_utc: Some("2026-01-08T15:00:00Z".into()),
     };
     command(&mut connection, second.clone()).unwrap();

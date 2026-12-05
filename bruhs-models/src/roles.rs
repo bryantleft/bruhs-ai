@@ -232,7 +232,7 @@ impl RoleBook {
         if self.roles.len() >= MAX_ROLES {
             return None;
         }
-        let id = uuid::Uuid::new_v4().to_string();
+        let id = crate::Uuid::new_v4().to_string();
         let name = self.free_name(name, None);
         self.roles.push(Role {
             id: id.clone(),

@@ -54,11 +54,12 @@ pub(in crate::views::workspace) struct LinkedProjects {
     editor: Option<editor::OpenEditor>,
     thread: Option<thread::OpenThread>,
     project_thread: Option<project_thread::OpenThread>,
-    opening_editor: Option<uuid::Uuid>,
+    opening_editor: Option<bruhs_models::Uuid>,
     editor_error: Option<String>,
     conversations_open: bool,
     runs: run::ScheduleRuns,
-    schedule_writes: std::collections::BTreeMap<(uuid::Uuid, String), schedules::ScheduleWrite>,
+    schedule_writes:
+        std::collections::BTreeMap<(bruhs_models::Uuid, String), schedules::ScheduleWrite>,
     error: Option<String>,
     watch: Option<Task<()>>,
 }
@@ -101,7 +102,7 @@ impl LinkedProjects {
     }
     pub(in crate::views::workspace) fn checkouts(
         &self,
-    ) -> impl Iterator<Item = (uuid::Uuid, String, &Checkout)> {
+    ) -> impl Iterator<Item = (bruhs_models::Uuid, String, &Checkout)> {
         self.hosts.iter().flat_map(|h| {
             h.data
                 .projects
@@ -111,7 +112,7 @@ impl LinkedProjects {
     }
     pub(in crate::views::workspace) fn name_access(
         &self,
-        id: uuid::Uuid,
+        id: bruhs_models::Uuid,
         path: &str,
     ) -> Option<(bool, Option<String>)> {
         let h = self.hosts.iter().find(|h| h.credential == id)?;
@@ -121,7 +122,7 @@ impl LinkedProjects {
 
     pub(in crate::views::workspace) fn rename_on_host(
         &self,
-        id: uuid::Uuid,
+        id: bruhs_models::Uuid,
         edit: bruhs_core::linked_projects::names::Rename,
     ) -> Option<impl std::future::Future<Output = Result<(), String>> + Send + use<>> {
         let host = self
@@ -479,7 +480,7 @@ impl Workspace {
         cx.notify();
     }
 
-    fn unlink_project_host(&mut self, id: uuid::Uuid, cx: &mut Context<'_, Self>) {
+    fn unlink_project_host(&mut self, id: bruhs_models::Uuid, cx: &mut Context<'_, Self>) {
         let state = &mut self.linked_projects;
         if state.busy {
             return;

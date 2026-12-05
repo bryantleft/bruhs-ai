@@ -15,7 +15,7 @@ use wiremock::matchers::{header, method, path, query_param};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 fn canary() -> String {
-    format!("tok_{}", uuid::Uuid::new_v4().simple())
+    format!("tok_{}", bruhs_models::Uuid::new_v4().simple())
 }
 
 struct Github {

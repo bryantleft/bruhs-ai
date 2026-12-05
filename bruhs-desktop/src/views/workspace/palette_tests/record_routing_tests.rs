@@ -20,7 +20,7 @@ fn assert_opens_detail(fixture: Fixture, cx: &mut TestAppContext) {
     let (workspace, cx) = workspace(cx);
     let path = std::env::temp_dir().join(format!(
         "bruhs-record-navigation-{}.json",
-        uuid::Uuid::new_v4()
+        bruhs_models::Uuid::new_v4()
     ));
     let before = workspace.update_in(cx, |workspace, window, cx| {
         match fixture {

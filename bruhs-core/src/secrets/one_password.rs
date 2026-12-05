@@ -323,7 +323,7 @@ mod tests {
 
     /// A stand-in `op` running `body` under `sh`.
     fn stand_in(folder: &Path, body: &str) -> PathBuf {
-        let path = folder.join(format!("op-{}", uuid::Uuid::new_v4().simple()));
+        let path = folder.join(format!("op-{}", bruhs_models::Uuid::new_v4().simple()));
         std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
         path

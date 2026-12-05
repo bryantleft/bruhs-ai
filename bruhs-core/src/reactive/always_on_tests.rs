@@ -819,7 +819,7 @@ async fn run_now_targets_one_paused_task_and_preserves_its_regular_schedule() {
             .await
             .unwrap();
     }
-    let request_id = uuid::Uuid::new_v4();
+    let request_id = bruhs_models::Uuid::new_v4();
     let (first, duplicate) = tokio::join!(
         runtime.run_linked_schedule("manual".into(), request_id),
         runtime.run_linked_schedule("manual".into(), request_id)

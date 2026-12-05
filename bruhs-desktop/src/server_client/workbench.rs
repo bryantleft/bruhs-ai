@@ -61,7 +61,10 @@ impl ServerClient {
         .await
     }
 
-    pub async fn redeem_usage_credit(&self, handle: uuid::Uuid) -> Result<String, ServerError> {
+    pub async fn redeem_usage_credit(
+        &self,
+        handle: bruhs_models::Uuid,
+    ) -> Result<String, ServerError> {
         self.send_json(
             reqwest::Method::POST,
             &format!("/api/agent-extensions/usage/pools/reset/{handle}"),
@@ -357,7 +360,7 @@ impl ServerClient {
 
     pub async fn simlock_remove_host(
         &self,
-        id: uuid::Uuid,
+        id: bruhs_models::Uuid,
     ) -> Result<bruhs_models::environment_parity::SimlockPoolSnapshot, ServerError> {
         let mut url = self.local_owner_base()?;
         url.set_path(&format!("/api/local-tools/devices/simlock/hosts/{id}"));
@@ -371,7 +374,7 @@ impl ServerClient {
 
     pub async fn simlock_probe_host(
         &self,
-        id: uuid::Uuid,
+        id: bruhs_models::Uuid,
     ) -> Result<bruhs_models::environment_parity::SimlockProbeResult, ServerError> {
         let mut url = self.local_owner_base()?;
         url.set_path(&format!(
@@ -385,7 +388,7 @@ impl ServerClient {
         Self::decode(response, "Probe Simlock host").await
     }
 
-    pub async fn simlock_release_lease(&self, id: uuid::Uuid) -> Result<(), ServerError> {
+    pub async fn simlock_release_lease(&self, id: bruhs_models::Uuid) -> Result<(), ServerError> {
         let mut url = self.local_owner_base()?;
         url.set_path(&format!("/api/local-tools/devices/simlock/leases/{id}"));
         Self::check(

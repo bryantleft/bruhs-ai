@@ -132,7 +132,7 @@ pub(super) fn convert(
         }
     }
     let mut board =
-        BoardDocument::empty(uuid::Uuid::new_v4().to_string(), project, name.into(), now);
+        BoardDocument::empty(crate::Uuid::new_v4().to_string(), project, name.into(), now);
     let mut payloads = BTreeMap::new();
     let mut warnings=vec!["Imported fonts, rich text, pressure-sensitive strokes and hatch fills use local typography and editable board geometry.".into()];
     for (index, record) in ordered.into_iter().enumerate() {
@@ -354,7 +354,7 @@ pub(super) fn convert(
                 .reduce(Rect::union)
                 .unwrap_or(Rect::new(0.0, 0.0, 640.0, 480.0));
             let delta = Point::new(cursor - area.x, -area.y);
-            let frame_id = uuid::Uuid::new_v4().to_string();
+            let frame_id = crate::Uuid::new_v4().to_string();
             for id in ids {
                 let shape = board.shapes.get_mut(&id).ok_or(BoardError::Missing)?;
                 shape.rect.x += delta.x;

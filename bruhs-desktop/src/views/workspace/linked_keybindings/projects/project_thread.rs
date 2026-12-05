@@ -42,7 +42,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 struct LinkedFileOffer {
-    id: uuid::Uuid,
+    id: bruhs_models::Uuid,
     name: String,
     kind: FileKind,
     declared_bytes: u64,
@@ -89,7 +89,7 @@ impl LinkedFileOffer {
     }
 }
 
-fn committed_offers(offers: &[LinkedFileOffer], skip: Option<uuid::Uuid>) -> (usize, u64) {
+fn committed_offers(offers: &[LinkedFileOffer], skip: Option<bruhs_models::Uuid>) -> (usize, u64) {
     let mut count = 0usize;
     let mut image_bytes = 0u64;
     for offer in offers {
@@ -217,7 +217,7 @@ pub(super) struct Composer {
 }
 
 impl Workspace {
-    fn linked_project_host(&self, host: uuid::Uuid) -> Option<&ProjectHost> {
+    fn linked_project_host(&self, host: bruhs_models::Uuid) -> Option<&ProjectHost> {
         self.linked_projects.hosts.iter().find(|h| {
             h.credential == host
                 && h.data.start_threads
@@ -385,7 +385,7 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let host_id = uuid::Uuid::new_v4();
+        let host_id = bruhs_models::Uuid::new_v4();
         let thread_id = ThreadId::new_v4();
         let checkout = CheckoutContext {
             path: "/srv/studio/bruhs-ai".into(),
@@ -417,10 +417,10 @@ impl Workspace {
             return;
         };
         let tunnel = Some(super::super::Tunnel {
-            profile: uuid::Uuid::new_v4(),
+            profile: bruhs_models::Uuid::new_v4(),
             name: "Studio".into(),
             destination: Destination::Ssh {
-                profile: uuid::Uuid::new_v4(),
+                profile: bruhs_models::Uuid::new_v4(),
                 host: "studio.example.test".into(),
                 ssh_port: 22,
                 remote_port: 45000,
@@ -465,7 +465,7 @@ impl Workspace {
                 }
             });
             let ready_attachment = LinkedFileOffer {
-                id: uuid::Uuid::new_v4(),
+                id: bruhs_models::Uuid::new_v4(),
                 name: "architecture-diagram.png".into(),
                 kind: FileKind::Image,
                 declared_bytes: 184_320,
@@ -549,7 +549,7 @@ impl Workspace {
 
     fn notify_linked_thread(
         &self,
-        host: uuid::Uuid,
+        host: bruhs_models::Uuid,
         thread: &ThreadId,
         title: &str,
         reason: &'static str,
@@ -570,7 +570,7 @@ impl Workspace {
         );
     }
 
-    fn reconnect_linked_project(&mut self, host: uuid::Uuid, cx: &mut Context<'_, Self>) {
+    fn reconnect_linked_project(&mut self, host: bruhs_models::Uuid, cx: &mut Context<'_, Self>) {
         let state = &mut self.linked_projects;
         if state.reconnecting || state.reading {
             return;
@@ -612,7 +612,7 @@ impl Workspace {
     #[cfg(unix)]
     fn open_linked_terminal(
         &mut self,
-        host: uuid::Uuid,
+        host: bruhs_models::Uuid,
         path: &str,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
@@ -658,7 +658,7 @@ impl Workspace {
 
     pub(in crate::views::workspace) fn linked_conversations(
         &self,
-    ) -> impl Iterator<Item = (uuid::Uuid, String, &LinkedThreadSummary)> {
+    ) -> impl Iterator<Item = (bruhs_models::Uuid, String, &LinkedThreadSummary)> {
         self.linked_projects.hosts.iter().flat_map(|host| {
             host.data
                 .threads
@@ -1400,7 +1400,7 @@ impl Composer {
         };
         let declared = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
         let (count, image_bytes) = committed_offers(&self.files, None);
-        let offer_id = uuid::Uuid::new_v4();
+        let offer_id = bruhs_models::Uuid::new_v4();
         let kind = match admit(count, image_bytes, &name, declared) {
             Ok(kind) => kind,
             Err(message) => {
@@ -1496,7 +1496,7 @@ impl Composer {
         let declared = meta.as_ref().map_or(0, |meta| meta.len());
         if meta.as_ref().is_some_and(|meta| !meta.is_file()) {
             self.files.push(LinkedFileOffer {
-                id: uuid::Uuid::new_v4(),
+                id: bruhs_models::Uuid::new_v4(),
                 name,
                 kind: kind_for_name(&raw_name),
                 declared_bytes: declared,
@@ -1510,7 +1510,7 @@ impl Composer {
             return;
         }
         let (count, image_bytes) = committed_offers(&self.files, None);
-        let offer_id = uuid::Uuid::new_v4();
+        let offer_id = bruhs_models::Uuid::new_v4();
         let kind = match admit(count, image_bytes, &name, declared) {
             Ok(kind) => kind,
             Err(message) => {
@@ -1551,7 +1551,7 @@ impl Composer {
 
     fn accept_offer_bytes(
         &mut self,
-        offer_id: uuid::Uuid,
+        offer_id: bruhs_models::Uuid,
         name: String,
         bytes: Vec<u8>,
         cx: &mut Context<'_, Self>,
@@ -1572,7 +1572,7 @@ impl Composer {
         self.upload_offer(offer_id, name, bytes, cx);
     }
 
-    fn retry_offer(&mut self, offer_id: uuid::Uuid, cx: &mut Context<'_, Self>) {
+    fn retry_offer(&mut self, offer_id: bruhs_models::Uuid, cx: &mut Context<'_, Self>) {
         let Some(offer) = self.files.iter_mut().find(|offer| offer.id == offer_id) else {
             return;
         };
@@ -1587,7 +1587,7 @@ impl Composer {
 
     fn upload_offer(
         &mut self,
-        offer_id: uuid::Uuid,
+        offer_id: bruhs_models::Uuid,
         name: String,
         bytes: Vec<u8>,
         cx: &mut Context<'_, Self>,
@@ -1672,7 +1672,7 @@ impl Composer {
 
     fn fail_offer(
         &mut self,
-        offer_id: uuid::Uuid,
+        offer_id: bruhs_models::Uuid,
         message: String,
         retry: bool,
         bytes: Option<Vec<u8>>,
@@ -2105,7 +2105,7 @@ impl Composer {
                 .filter(|reply| reply.message == draft && reply.attachments == attachments)
                 .cloned()
                 .unwrap_or_else(|| LinkedProjectReply {
-                    request_id: uuid::Uuid::new_v4(),
+                    request_id: bruhs_models::Uuid::new_v4(),
                     message: draft.clone(),
                     attachments: attachments.clone(),
                 })
@@ -2128,7 +2128,7 @@ impl Composer {
             let client = host.0.client()?;
             let url = host.url(&["threads", id.as_str()])?;
             if let Some(reply) = reply {
-                let receipt: uuid::Uuid = host.reply(client.post(url).json(&reply)).await?;
+                let receipt: bruhs_models::Uuid = host.reply(client.post(url).json(&reply)).await?;
                 if receipt == reply.request_id {
                     return Ok(());
                 }

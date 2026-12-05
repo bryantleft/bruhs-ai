@@ -13,7 +13,7 @@ const SETUP_KEY: &str = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
 const WAIT: Duration = Duration::from_secs(10);
 
 fn canary(label: &str) -> String {
-    format!("{label}-{}", uuid::Uuid::new_v4().simple())
+    format!("{label}-{}", bruhs_models::Uuid::new_v4().simple())
 }
 
 fn saved_login(name: &str, password: &str, totp: TotpInput) -> VaultCreate {

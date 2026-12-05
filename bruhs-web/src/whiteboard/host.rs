@@ -184,7 +184,7 @@ impl WhiteboardHost {
             ));
         }
         let input = &mut state.input;
-        let shape_id = uuid::Uuid::new_v4().to_string();
+        let shape_id = bruhs_models::Uuid::new_v4().to_string();
         let scale = (320.0 / f64::from(asset.width)).min(1.0);
         let shape = Shape::node(
             shape_id.clone(),
@@ -267,7 +267,12 @@ impl WhiteboardHost {
         });
     }
     pub fn create_board(self, project: String, title: String) -> BoardResult<String> {
-        let board = BoardDocument::empty(uuid::Uuid::new_v4().to_string(), project, title, now());
+        let board = BoardDocument::empty(
+            bruhs_models::Uuid::new_v4().to_string(),
+            project,
+            title,
+            now(),
+        );
         let id = board.id.clone();
         self.insert(
             PortableBoard {

@@ -168,8 +168,9 @@ impl Directory {
     }
     fn replace(&self, bytes: &[u8]) -> ApiResult<()> {
         use std::os::fd::{AsRawFd, FromRawFd};
-        let temporary = std::ffi::CString::new(format!(".collection-{}.tmp", uuid::Uuid::new_v4()))
-            .map_err(|_| storage_error())?;
+        let temporary =
+            std::ffi::CString::new(format!(".collection-{}.tmp", bruhs_models::Uuid::new_v4()))
+                .map_err(|_| storage_error())?;
         // SAFETY: fixed directory fd and generated filename; exclusive create returns a new fd.
         let fd = unsafe {
             libc::openat(

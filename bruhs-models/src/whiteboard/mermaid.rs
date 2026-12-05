@@ -269,7 +269,7 @@ fn flowchart(
         indexed_edges.push((from_idx, to_idx));
     }
     let ranks = assign_dag_ranks(order.len(), &indexed_edges);
-    let mut board = BoardDocument::empty(uuid::Uuid::new_v4().to_string(), project, title, now);
+    let mut board = BoardDocument::empty(crate::Uuid::new_v4().to_string(), project, title, now);
     let mut slots = BTreeMap::new();
     for (index, id) in order.into_iter().enumerate() {
         let rank = ranks.get(index).copied().unwrap_or(0);
@@ -352,7 +352,7 @@ fn sequence(
         }
         messages.push((from, to, message.trim().to_string(), dashed));
     }
-    let mut board = BoardDocument::empty(uuid::Uuid::new_v4().to_string(), project, title, now);
+    let mut board = BoardDocument::empty(crate::Uuid::new_v4().to_string(), project, title, now);
     let height = messages.len().to_f64_lossy() * 80.0 + 120.0;
     for (index, id) in order.into_iter().enumerate() {
         let (name, actor) = &participants[&id];

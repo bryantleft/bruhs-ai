@@ -60,7 +60,7 @@ fn merchants(workspace: &Workspace) -> Vec<String> {
 #[gpui::test]
 async fn csv_import_adds_rows_first_and_says_how_many_like_web(cx: &mut gpui::TestAppContext) {
     let (workspace, cx) = fixture(cx);
-    let dir = std::env::temp_dir().join(format!("bruhs-life-csv-{}", uuid::Uuid::new_v4()));
+    let dir = std::env::temp_dir().join(format!("bruhs-life-csv-{}", bruhs_models::Uuid::new_v4()));
     let path = dir.join("state.json");
     workspace.update(cx, |workspace, _| {
         workspace.persistence_test_path = Some(path.clone());

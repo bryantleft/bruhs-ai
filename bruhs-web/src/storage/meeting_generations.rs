@@ -19,7 +19,7 @@ impl Checkpoint {
         if self.id != id
             || self.request.meeting_id != id
             || !self.request.valid()
-            || uuid::Uuid::parse_str(&self.request.request_id).is_err()
+            || bruhs_models::Uuid::parse_str(&self.request.request_id).is_err()
             || self.minimum_version < 0
             || (self.request.replace_observations && !self.request.extract_observations)
         {

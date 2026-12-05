@@ -420,7 +420,7 @@ impl Workspace {
 pub(super) struct ProfileEditor {
     name: Entity<InputState>,
     error: Option<String>,
-    removing: Option<uuid::Uuid>,
+    removing: Option<bruhs_models::Uuid>,
 }
 
 #[cfg(target_os = "macos")]
@@ -460,7 +460,7 @@ impl Workspace {
 
     fn remove_browser_profile(
         &mut self,
-        id: uuid::Uuid,
+        id: bruhs_models::Uuid,
         name: &str,
         window: &mut Window,
         cx: &mut Context<'_, Self>,

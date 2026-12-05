@@ -216,7 +216,7 @@ impl MailComposeState {
             host_id: scope.host_id,
             mailbox_id: scope.mailbox_id,
             provider,
-            client_id: uuid::Uuid::new_v4().to_string(),
+            client_id: bruhs_models::Uuid::new_v4().to_string(),
             reply,
             content,
             server_revision: 0,
@@ -421,7 +421,7 @@ impl MailComposeState {
                     self.publish(&k, &data);
                     return;
                 }
-                let id = uuid::Uuid::new_v4().to_string();
+                let id = bruhs_models::Uuid::new_v4().to_string();
                 let name = attachment_file_name(&file.name());
                 added.push((
                     LocalFile {
@@ -798,7 +798,7 @@ impl MailComposeState {
             let request = MailSendRequest {
                 host_id: review.host_id.clone(),
                 connection_id: review.connection_id.clone(),
-                operation_id: uuid::Uuid::new_v4().to_string(),
+                operation_id: bruhs_models::Uuid::new_v4().to_string(),
                 revision: review.revision,
                 digest: review.digest.clone(),
             };

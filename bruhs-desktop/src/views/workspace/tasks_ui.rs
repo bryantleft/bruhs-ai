@@ -163,7 +163,7 @@ pub(super) fn next_recurring_desktop_item(item: &DesktopWorkItem) -> Option<Desk
     let mut planning = item.planning.clone();
     planning.time_block_event_ids.clear();
     Some(DesktopWorkItem {
-        id: uuid::Uuid::new_v4().to_string(),
+        id: bruhs_models::Uuid::new_v4().to_string(),
         project_id: item.project_id.clone(),
         title: item.title.clone(),
         description: item.description.clone(),
@@ -443,7 +443,7 @@ impl Workspace {
 
     pub(super) fn create_project(&mut self, cx: &mut Context<'_, Self>) {
         let project = DesktopProject {
-            id: uuid::Uuid::new_v4().to_string(),
+            id: bruhs_models::Uuid::new_v4().to_string(),
             name: format!("Project {}", self.projects.len() + 1),
         };
         let (selected_project_id, selected_work_item_id) = project_filter_selection_after_change(

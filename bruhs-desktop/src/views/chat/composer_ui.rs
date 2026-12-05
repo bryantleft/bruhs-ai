@@ -3389,7 +3389,7 @@ impl ChatView {
             return false;
         }
         let entry = StashEntry {
-            id: uuid::Uuid::new_v4().to_string(),
+            id: bruhs_models::Uuid::new_v4().to_string(),
             text,
             at_ms: EpochMs::now(),
             source_thread: self.thread_id.clone(),
@@ -3407,7 +3407,7 @@ impl ChatView {
         };
         let mut copied_chips = entry.chips.clone();
         for chip in &mut copied_chips {
-            chip.id = uuid::Uuid::new_v4().to_string();
+            chip.id = bruhs_models::Uuid::new_v4().to_string();
         }
         let draft = self.input_state.read(cx).value().to_string();
         let (next, chips) = join_drafts(

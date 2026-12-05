@@ -35,7 +35,7 @@ pub(super) enum UpdateChoice {
     Bruhs,
     Provider(AgentProvider),
     Registry(String),
-    Peer(uuid::Uuid, AgentProvider),
+    Peer(bruhs_models::Uuid, AgentProvider),
 }
 
 impl UpdateChoice {

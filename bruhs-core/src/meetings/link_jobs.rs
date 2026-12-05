@@ -12,7 +12,7 @@ impl SpeakerLinkJob {
     pub(super) fn from_capture(
         receipt: &bruhs_models::CaptureRecoveryReceipt,
     ) -> super::MeetingStoreResult<Self> {
-        let token = uuid::Uuid::parse_str(&receipt.token).map_err(|_| {
+        let token = bruhs_models::Uuid::parse_str(&receipt.token).map_err(|_| {
             super::MeetingStoreError::InvalidInput("Invalid capture receipt token.".into())
         })?;
         if receipt.sequence <= 0
@@ -38,7 +38,7 @@ impl SpeakerLinkJob {
     pub(super) fn new(meeting_id: &str) -> Self {
         Self {
             meeting_id: meeting_id.into(),
-            token: uuid::Uuid::new_v4().to_string(),
+            token: bruhs_models::Uuid::new_v4().to_string(),
             attempts: 0,
             due_at_ms: 0,
         }

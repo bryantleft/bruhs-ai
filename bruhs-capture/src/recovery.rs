@@ -69,7 +69,7 @@ impl RecoveryQueue {
             connection.execute(
                 "INSERT INTO recovery(meeting_id,token) VALUES(?1,?2)
                  ON CONFLICT(meeting_id) DO UPDATE SET token=excluded.token",
-                (&meeting_id, uuid::Uuid::new_v4().to_string()),
+                (&meeting_id, bruhs_models::Uuid::new_v4().to_string()),
             )?;
             Ok(())
         })
@@ -98,7 +98,7 @@ impl RecoveryQueue {
         if receipts.len() > CAPTURE_RECOVERY_PAGE_SIZE
             || receipts.iter().any(|receipt| {
                 receipt.sequence <= 0
-                    || uuid::Uuid::parse_str(&receipt.token).is_err()
+                    || bruhs_models::Uuid::parse_str(&receipt.token).is_err()
                     || crate::paths::validate_meeting_id(&receipt.meeting_id).is_err()
             })
         {

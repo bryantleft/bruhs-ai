@@ -636,7 +636,7 @@ pub struct QuestionUpload {
     pub request_id: String,
     pub question: usize,
     /// Stable across a client's retries.
-    pub upload_id: uuid::Uuid,
+    pub upload_id: crate::Uuid,
     pub name: String,
 }
 

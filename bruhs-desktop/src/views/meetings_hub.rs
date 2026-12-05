@@ -89,7 +89,7 @@ pub enum NoticeAction {
     OpenAutomations,
     OpenThread(String),
     OpenLinkedThread {
-        host: uuid::Uuid,
+        host: bruhs_models::Uuid,
         thread: bruhs_models::ids::ThreadId,
     },
 }

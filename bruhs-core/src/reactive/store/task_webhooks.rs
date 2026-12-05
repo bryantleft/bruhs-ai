@@ -13,7 +13,7 @@ pub(in crate::reactive) fn address(
             "Choose a webhook trigger first.".into(),
         ));
     }
-    let fresh = uuid::Uuid::new_v4().simple().to_string();
+    let fresh = bruhs_models::Uuid::new_v4().simple().to_string();
     if let Some(previous) = previous {
         if db.execute(
             "UPDATE task_webhook_addresses SET token=?1 WHERE task=?2 AND token=?3",
@@ -27,7 +27,7 @@ pub(in crate::reactive) fn address(
         return Ok(fresh);
     }
     db.execute("INSERT INTO task_webhook_addresses(task,token,scope) VALUES(?1,?2,?3) ON CONFLICT(task) DO NOTHING",
-        params![task, fresh, uuid::Uuid::new_v4().to_string()])?;
+        params![task, fresh, bruhs_models::Uuid::new_v4().to_string()])?;
     Ok(db.query_row(
         "SELECT token FROM task_webhook_addresses WHERE task=?1",
         [task],

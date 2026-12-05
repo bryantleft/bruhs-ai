@@ -8,7 +8,7 @@ use axum::{
 };
 use bruhs_core::database::{DatabaseError, DatabaseHost, DatabaseReader};
 use bruhs_models::database::*;
-use uuid::Uuid;
+use bruhs_models::Uuid;
 
 fn host(value: Option<Extension<DatabaseHost>>) -> Result<DatabaseHost, AppError> {
     value.map(|Extension(host)| host).ok_or_else(|| {

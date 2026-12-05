@@ -13,6 +13,7 @@ use std::{
     time::Duration,
 };
 
+use bruhs_models::Uuid;
 use bruhs_models::{
     crew::{
         handed_back_note, same_page_host, selector_reads_values, ACTION_STOPPED, ACTION_TIMED_OUT,
@@ -32,7 +33,6 @@ use bruhs_models::{
 };
 use futures_util::future::{join_all, BoxFuture};
 use tokio::{sync::watch, time::Instant};
-use uuid::Uuid;
 use zeroize::Zeroizing;
 
 use super::{
@@ -1714,7 +1714,7 @@ mod fake {
                     std::fs::create_dir_all(&launch.profile_dir)?;
                     std::fs::write(launch.profile_dir.join("Cookies"), b"fake")?;
                     let session = BrowserSession {
-                        id: uuid::Uuid::new_v4().to_string(),
+                        id: bruhs_models::Uuid::new_v4().to_string(),
                         grant_id: launch.grant_id.clone(),
                         url: launch.url.clone(),
                     };

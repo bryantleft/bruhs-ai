@@ -6,8 +6,8 @@ use std::{
 };
 
 use bruhs_models::local_tools::*;
+use bruhs_models::Uuid;
 use tokio::sync::watch;
-use uuid::Uuid;
 
 mod browser;
 mod computer;

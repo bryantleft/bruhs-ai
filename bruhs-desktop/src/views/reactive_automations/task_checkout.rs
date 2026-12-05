@@ -21,7 +21,7 @@ pub(super) struct CheckoutEditor {
 
 struct BranchMenu {
     project: String,
-    request: uuid::Uuid,
+    request: bruhs_models::Uuid,
     choices: Option<Result<Vec<String>, String>>,
 }
 
@@ -121,7 +121,7 @@ impl ReactiveAutomations {
             .checkout
             .search
             .update(cx, |input, cx| input.set_value("", window, cx));
-        let request = uuid::Uuid::new_v4();
+        let request = bruhs_models::Uuid::new_v4();
         editor.checkout.branches = Some(BranchMenu {
             project: project.clone(),
             request,

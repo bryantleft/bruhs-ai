@@ -23,7 +23,7 @@ pub(super) struct LinkedThreadAccess {
     pub(super) model_options: GenerationOptions,
     start_digest: String,
     #[serde(default)]
-    replies: BTreeMap<uuid::Uuid, String>,
+    replies: BTreeMap<bruhs_models::Uuid, String>,
     #[serde(default)]
     pub(super) message_attachments: BTreeMap<usize, Vec<UploadedFile>>,
 }

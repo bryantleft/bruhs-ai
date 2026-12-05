@@ -95,7 +95,7 @@ fn usage_switches_between_limits_tokens_and_cost(cx: &mut TestAppContext) {
         let mut limit = account("Fixture", "plus", 25., now.as_secs() + 3600);
         limit.credits = 2;
         limit.reset = Some(UsageCreditChoice {
-            handle: uuid::Uuid::nil(),
+            handle: bruhs_models::Uuid::nil(),
             hub: "Fixture".into(),
             expires: now.as_secs() + 86400,
         });

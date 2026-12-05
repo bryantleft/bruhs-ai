@@ -127,7 +127,7 @@ fn choose_in(default: &Path, parent: Option<&Path>) -> io::Result<PathBuf> {
                     "Choose a folder outside existing worktree storage.",
                 ));
             }
-            let marker = uuid::Uuid::new_v4().to_string();
+            let marker = bruhs_models::Uuid::new_v4().to_string();
             fs::create_dir(&path).map_err(|e| {
                 io::Error::new(e.kind(), format!("Cannot create {}: {e}", path.display()))
             })?;

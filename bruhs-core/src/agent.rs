@@ -737,7 +737,7 @@ impl AgentOrchestrator {
         thread_id: &ThreadId,
         request_id: &str,
         reply: bruhs_models::logic::user_question::QuestionReply,
-        device: Option<uuid::Uuid>,
+        device: Option<bruhs_models::Uuid>,
     ) -> Result<(), PermissionResolveError> {
         use bruhs_models::logic::user_question::{answered_input, QuestionReply};
         use claude_sdk_rs::PermissionDecision::{Allow, Deny};
@@ -987,7 +987,7 @@ impl AgentOrchestrator {
         let turn = TurnContext {
             model,
             requested_speed: requested_speed(provider, &model_options),
-            usage_receipt: uuid::Uuid::new_v4().to_string(),
+            usage_receipt: bruhs_models::Uuid::new_v4().to_string(),
             media_project: artifact_project.clone(),
             response_text: Mutex::new(String::new()),
             _guard: producer_guard,
@@ -3656,7 +3656,7 @@ mod tests {
     /// be spawned, so these tests never run a real `claude`.
     fn unstartable_turn(thread_id: &ThreadId) -> AgentTurn {
         let missing = std::env::temp_dir()
-            .join(format!("bruhs-missing-{}", uuid::Uuid::new_v4()))
+            .join(format!("bruhs-missing-{}", bruhs_models::Uuid::new_v4()))
             .to_string_lossy()
             .into_owned();
         AgentTurn::new(

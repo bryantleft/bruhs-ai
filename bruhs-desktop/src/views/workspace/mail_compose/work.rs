@@ -341,7 +341,7 @@ impl MailComposer {
         let request = MailSendRequest {
             host_id: review.host_id,
             connection_id: review.connection_id,
-            operation_id: uuid::Uuid::new_v4().to_string(),
+            operation_id: bruhs_models::Uuid::new_v4().to_string(),
             revision: review.revision,
             digest: review.digest,
         };
@@ -685,7 +685,7 @@ fn read_files(paths: Vec<PathBuf>) -> Result<Vec<(String, String, Vec<u8>)>, Str
             return Err("Keep draft files within 16 MiB combined.".into());
         }
         let name = attachment_file_name(&path.file_name().unwrap_or_default().to_string_lossy());
-        files.push((uuid::Uuid::new_v4().to_string(), name, bytes));
+        files.push((bruhs_models::Uuid::new_v4().to_string(), name, bytes));
     }
     Ok(files)
 }

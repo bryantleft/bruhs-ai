@@ -72,12 +72,12 @@ pub enum AppView {
     },
     /// A conversation started on a linked checkout.
     LinkedProjectThread {
-        host: uuid::Uuid,
+        host: crate::Uuid,
         thread: crate::ids::ThreadId,
     },
     /// A schedule's conversation lives on the paired environment that owns it.
     LinkedTaskThread {
-        host: uuid::Uuid,
+        host: crate::Uuid,
         task: String,
         thread: crate::ids::ThreadId,
     },
@@ -171,7 +171,7 @@ impl AppView {
             return Some(Self::Chat);
         }
         if let Some(id) = route.strip_prefix("/whiteboards/") {
-            return uuid::Uuid::parse_str(id).ok().map(|_| Self::Whiteboards {
+            return crate::Uuid::parse_str(id).ok().map(|_| Self::Whiteboards {
                 board_id: Some(id.into()),
             });
         }
@@ -460,11 +460,11 @@ mod tests {
             AppView::Calendar,
             AppView::Life,
             AppView::LinkedProjectThread {
-                host: uuid::Uuid::nil(),
+                host: crate::Uuid::nil(),
                 thread: crate::ids::ThreadId::try_from("linked-conversation").unwrap(),
             },
             AppView::LinkedTaskThread {
-                host: uuid::Uuid::nil(),
+                host: crate::Uuid::nil(),
                 task: "reviews/daily".into(),
                 thread: crate::ids::ThreadId::try_from("host-review").unwrap(),
             },

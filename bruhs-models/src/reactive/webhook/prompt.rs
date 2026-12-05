@@ -1,7 +1,7 @@
 //! Substitute request fields once, keeping sender-controlled text visibly framed.
 use super::{dedupe::request_value, WebhookMetadata};
+use crate::Uuid;
 use serde_json::Value;
-use uuid::Uuid;
 
 pub const DEFAULT_WEBHOOK_PROMPT: &str = "Handle this webhook:\n{{body}}";
 const MAX_PROMPT_UNITS: usize = 120_000;

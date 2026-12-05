@@ -3,13 +3,13 @@ use super::{load_config_at, lock_config, write_config};
 use bruhs_models::agent_extensions::{
     same_environment_name, AcpInstance, AcpVariable, ExtensionConfig,
 };
+use bruhs_models::Uuid;
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs, io,
     path::Path,
 };
-use uuid::Uuid;
 use zeroize::Zeroizing;
 
 pub type DeviceValues = BTreeMap<Uuid, Zeroizing<String>>;

@@ -19,7 +19,6 @@ bruhs-models = { workspace = true }
 bruhs-backup = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true, features = ["raw_value"] }
-uuid = { workspace = true, features = ["v5"] }
 tokio = { workspace = true, features = ["rt", "sync", "time", "macros", "process", "net", "io-util", "io-std", "fs"] }
 tokio-tungstenite = "0.29"
 futures-core = { workspace = true }

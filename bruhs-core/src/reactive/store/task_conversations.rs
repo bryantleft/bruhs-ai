@@ -365,7 +365,7 @@ pub(super) fn reply_once(
     task: &str,
     thread: &ThreadId,
     message: &str,
-    request: Option<uuid::Uuid>,
+    request: Option<bruhs_models::Uuid>,
 ) -> Result<(), ReactiveError> {
     text(message, "Thread message", true)?;
     let sub: Subscription = required(db, "reactive_subscriptions", task, "task")?;

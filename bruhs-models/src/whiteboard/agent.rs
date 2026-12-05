@@ -33,7 +33,7 @@ impl BoardRequest {
             Self::Read { board_id, .. } | Self::Propose { board_id, .. } => board_id,
             Self::Status { proposal_id } => proposal_id,
         };
-        if uuid::Uuid::parse_str(id).is_err() {
+        if crate::Uuid::parse_str(id).is_err() {
             return Err("Use the complete board or proposal UUID returned by the app.");
         }
         if let Self::Propose {
@@ -170,7 +170,7 @@ pub fn proposal_operations(
             )?;
             if let Some(path) = source_path {
                 validate_relative_path(&path)?;
-                let id = uuid::Uuid::new_v4().to_string();
+                let id = crate::Uuid::new_v4().to_string();
                 imported.sources.insert(
                     id.clone(),
                     Source {

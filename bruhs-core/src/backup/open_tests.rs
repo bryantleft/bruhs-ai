@@ -97,7 +97,7 @@ fn fixture(same: bool) -> Fixture {
         .unwrap(),
     );
     let store = SecretStore::file_test(core.join("credentials"));
-    let canary = format!("canary-{}", uuid::Uuid::new_v4().simple());
+    let canary = format!("canary-{}", bruhs_models::Uuid::new_v4().simple());
     store
         .write_item(
             SECRETS_SERVICE,
@@ -604,7 +604,7 @@ async fn hostile_archives_write_nothing_outside_staging() {
     let fixture = fixture(false);
     let host = host(&fixture);
     let core = &fixture.roots.core;
-    let random = uuid::Uuid::new_v4().simple().to_string();
+    let random = bruhs_models::Uuid::new_v4().simple().to_string();
     let tmp_target = format!("/tmp/{random}/x");
     let pwned = format!("core/a/tmp/bruhs-pwned-{random}");
     let outside = vec![

@@ -72,7 +72,7 @@ pub(super) fn parse_ios(bytes: &[u8]) -> Result<Vec<Device>, ToolError> {
             }
             let id = device["udid"]
                 .as_str()
-                .filter(|id| uuid::Uuid::parse_str(id).is_ok())
+                .filter(|id| bruhs_models::Uuid::parse_str(id).is_ok())
                 .ok_or_else(|| {
                     ToolError::Invalid("simctl returned an invalid simulator identifier.".into())
                 })?;
@@ -166,7 +166,7 @@ async fn ios(
     action: DeviceAction,
     policy: ProcessPolicy,
 ) -> Result<ToolReply, ToolError> {
-    uuid::Uuid::parse_str(id)
+    bruhs_models::Uuid::parse_str(id)
         .map_err(|_| ToolError::Invalid("Invalid iOS simulator identifier.".into()))?;
     if matches!(action, DeviceAction::Screenshot) {
         let dir = tempfile::tempdir()?;

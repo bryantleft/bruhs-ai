@@ -33,7 +33,7 @@ pub struct StartThread {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LinkedProjectReply {
-    pub request_id: uuid::Uuid,
+    pub request_id: crate::Uuid,
     pub message: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub attachments: Vec<LinkedAttachment>,

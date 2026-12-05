@@ -6283,7 +6283,7 @@ fn desktop_state_and_backup_are_owner_only() {
     use std::os::unix::fs::PermissionsExt;
     let dir = std::env::temp_dir().join(format!(
         "bruhs-desktop-private-state-{}",
-        uuid::Uuid::new_v4()
+        bruhs_models::Uuid::new_v4()
     ));
     let path = dir.join("desktop-state.json");
     write_desktop_state_atomically(&path, &PersistedWorkspaceState::default(), 1).unwrap();
@@ -6299,8 +6299,10 @@ fn desktop_state_and_backup_are_owner_only() {
 
 #[test]
 fn desktop_state_write_preserves_crash_leftovers() {
-    let dir =
-        std::env::temp_dir().join(format!("bruhs-desktop-stale-temp-{}", uuid::Uuid::new_v4()));
+    let dir = std::env::temp_dir().join(format!(
+        "bruhs-desktop-stale-temp-{}",
+        bruhs_models::Uuid::new_v4()
+    ));
     fs::create_dir_all(&dir).unwrap();
     let path = dir.join("desktop-state.json");
     let orphan = dir.join(".desktop-state.json.1.tmp");
@@ -6313,7 +6315,10 @@ fn desktop_state_write_preserves_crash_leftovers() {
 #[test]
 fn independent_native_writers_cannot_replace_a_newer_workspace() {
     use super::{save_desktop_state, AtomicOrdering, PersistenceCoordinator};
-    let dir = std::env::temp_dir().join(format!("bruhs-native-conflict-{}", uuid::Uuid::new_v4()));
+    let dir = std::env::temp_dir().join(format!(
+        "bruhs-native-conflict-{}",
+        bruhs_models::Uuid::new_v4()
+    ));
     let path = dir.join("state.json");
     let first = std::sync::Arc::new(PersistenceCoordinator::default());
     let stale = std::sync::Arc::new(PersistenceCoordinator::default());
@@ -6354,7 +6359,7 @@ fn independent_native_writers_cannot_replace_a_newer_workspace() {
 fn desktop_state_writes_should_be_atomic_and_keep_one_backup() {
     let dir = std::env::temp_dir().join(format!(
         "bruhs-desktop-persistence-{}",
-        uuid::Uuid::new_v4()
+        bruhs_models::Uuid::new_v4()
     ));
     let path = dir.join("desktop-state.json");
     let first = PersistedWorkspaceState {
@@ -6394,7 +6399,10 @@ fn desktop_state_writes_should_be_atomic_and_keep_one_backup() {
 
 #[test]
 fn desktop_state_load_should_recover_from_valid_backup() {
-    let dir = std::env::temp_dir().join(format!("bruhs-desktop-recovery-{}", uuid::Uuid::new_v4()));
+    let dir = std::env::temp_dir().join(format!(
+        "bruhs-desktop-recovery-{}",
+        bruhs_models::Uuid::new_v4()
+    ));
     let path = dir.join("desktop-state.json");
     let first = PersistedWorkspaceState {
         current_model: Some("recoverable-model".to_string()),

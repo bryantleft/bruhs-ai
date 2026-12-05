@@ -1200,8 +1200,10 @@ mod tests {
             .enable_all()
             .build()
             .unwrap();
-        let token_file =
-            std::env::temp_dir().join(format!("bruhs-desktop-token-{}", uuid::Uuid::new_v4()));
+        let token_file = std::env::temp_dir().join(format!(
+            "bruhs-desktop-token-{}",
+            bruhs_models::Uuid::new_v4()
+        ));
         let token = "d".repeat(64);
         std::fs::write(&token_file, &token).unwrap();
         let heads = runtime.block_on(async {

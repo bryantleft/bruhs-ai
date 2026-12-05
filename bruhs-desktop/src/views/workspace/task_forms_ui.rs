@@ -178,7 +178,7 @@ impl Workspace {
         };
         let item = DesktopWorkItem {
             source: None,
-            id: uuid::Uuid::new_v4().to_string(),
+            id: bruhs_models::Uuid::new_v4().to_string(),
             project_id: self.task_create_project_id.clone(),
             title: title.to_string(),
             description,

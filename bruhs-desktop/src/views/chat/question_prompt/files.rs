@@ -120,7 +120,7 @@ impl QuestionPrompt {
             thread_id,
             request_id: self.request.id.clone(),
             question,
-            upload_id: uuid::Uuid::new_v4(),
+            upload_id: bruhs_models::Uuid::new_v4(),
             name,
         };
         self.uploads.push(Offer {
@@ -131,7 +131,7 @@ impl QuestionPrompt {
         self.upload_file(upload.upload_id, cx);
     }
 
-    fn upload_file(&mut self, id: uuid::Uuid, cx: &mut Context<'_, Self>) {
+    fn upload_file(&mut self, id: bruhs_models::Uuid, cx: &mut Context<'_, Self>) {
         let Some(offer) = self
             .uploads
             .iter_mut()
@@ -181,7 +181,7 @@ impl QuestionPrompt {
         cx.notify();
     }
 
-    fn remove_file(&mut self, id: uuid::Uuid, cx: &mut Context<'_, Self>) {
+    fn remove_file(&mut self, id: bruhs_models::Uuid, cx: &mut Context<'_, Self>) {
         let Some(offer) = self
             .uploads
             .iter_mut()
@@ -227,7 +227,7 @@ impl QuestionPrompt {
 
     #[cfg(test)]
     pub(super) fn record_fixture_upload(&mut self, question: usize) {
-        let upload_id = uuid::Uuid::new_v4();
+        let upload_id = bruhs_models::Uuid::new_v4();
         self.uploads.push(Offer {
             upload: QuestionUpload {
                 thread_id: ThreadId::new_v4(),
@@ -244,32 +244,74 @@ impl QuestionPrompt {
 
     pub(super) fn render_files(&self, cx: &Context<'_, Self>) -> impl IntoElement {
         let position = self.position;
-        let tiles = self.uploads.iter().filter(|offer| offer.upload.question == position).enumerate().map(|(index, offer)| {
-            let id = offer.upload.upload_id;
-            let button = |key, label, disabled, action: fn(&mut Self, uuid::Uuid, &mut Context<'_, Self>)| {
-                web_button((key, index), WebButtonVariant::Ghost, WebButtonSize::Small, ButtonState::disabled_if(disabled))
-                    .aria_label(label)
-                    .child(label)
-                    .map(|button| on_press_view(button, cx, move |this, _, cx| {
-                        if !disabled { action(this, id, cx); }
-                    }))
-            };
-            div()
-                .debug_selector(move || format!("agent-question-file-{index}"))
-                .flex()
-                .items_center()
-                .gap_1()
-                .rounded(px(6.0))
-                .border_1()
-                .border_color(theme::longan_800()).px_2().min_w_0().max_w_full()
-                .child(div().truncate().child(offer.upload.name.clone()))
-                .when(offer.result.is_none(), |tile| tile.child("Working"))
-                .when_some(offer.result.as_ref().and_then(|value| value.as_ref().err()), |tile, error| {
-                    tile.child(div().text_color(theme::lychee_300()).truncate().child(error.clone()))
-                        .child(button("question-file-retry", "Retry", self.busy, Self::upload_file))
-                })
-                .child(button("question-file-remove", "Remove", self.busy || offer.result.is_none(), Self::remove_file))
-        });
+        let tiles = self
+            .uploads
+            .iter()
+            .filter(|offer| offer.upload.question == position)
+            .enumerate()
+            .map(|(index, offer)| {
+                let id = offer.upload.upload_id;
+                let button = |key,
+                                  label,
+                                  disabled,
+                                  action: fn(
+                        &mut Self,
+                        bruhs_models::Uuid,
+                        &mut Context<'_, Self>,
+                    )| {
+                        web_button(
+                            (key, index),
+                            WebButtonVariant::Ghost,
+                            WebButtonSize::Small,
+                            ButtonState::disabled_if(disabled),
+                        )
+                        .aria_label(label)
+                        .child(label)
+                        .map(|button| {
+                            on_press_view(button, cx, move |this, _, cx| {
+                                if !disabled {
+                                    action(this, id, cx);
+                                }
+                            })
+                        })
+                    };
+                div()
+                    .debug_selector(move || format!("agent-question-file-{index}"))
+                    .flex()
+                    .items_center()
+                    .gap_1()
+                    .rounded(px(6.0))
+                    .border_1()
+                    .border_color(theme::longan_800())
+                    .px_2()
+                    .min_w_0()
+                    .max_w_full()
+                    .child(div().truncate().child(offer.upload.name.clone()))
+                    .when(offer.result.is_none(), |tile| tile.child("Working"))
+                    .when_some(
+                        offer.result.as_ref().and_then(|value| value.as_ref().err()),
+                        |tile, error| {
+                            tile.child(
+                                div()
+                                    .text_color(theme::lychee_300())
+                                    .truncate()
+                                    .child(error.clone()),
+                            )
+                            .child(button(
+                                "question-file-retry",
+                                "Retry",
+                                self.busy,
+                                Self::upload_file,
+                            ))
+                        },
+                    )
+                    .child(button(
+                        "question-file-remove",
+                        "Remove",
+                        self.busy || offer.result.is_none(),
+                        Self::remove_file,
+                    ))
+            });
         div()
             .flex()
             .items_start()

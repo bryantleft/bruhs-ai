@@ -725,7 +725,7 @@ pub fn MentionEditor(
         };
         let existing = context_chips.get_untracked();
         let (cleared, kept) = replace_range(&val, &existing, trigger_start, trigger_end, "");
-        let id = uuid::Uuid::new_v4().to_string();
+        let id = bruhs_models::Uuid::new_v4().to_string();
         let (next, new_caret, kept) = insert_chip(&cleared, &kept, trigger_start, id, kind);
         chip_guard.set_value(true);
         context_chips.set(kept);
@@ -1421,7 +1421,7 @@ pub fn insert_chip_at_caret(kind: ChipKind) {
         .map_or(text.len(), |textarea| {
             caret::selection_byte_offset(&textarea, &text)
         });
-    let id = uuid::Uuid::new_v4().to_string();
+    let id = bruhs_models::Uuid::new_v4().to_string();
     let (next, new_caret, kept) = insert_chip(&text, &existing, caret, id, kind);
     if let Some(textarea) = chat_input() {
         textarea.set_value(&next);

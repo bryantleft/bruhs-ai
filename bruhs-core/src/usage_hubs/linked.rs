@@ -357,7 +357,7 @@ async fn fetch_history(
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PriceDestination {
-    pub id: uuid::Uuid,
+    pub id: bruhs_models::Uuid,
     pub name: String,
     destination: Destination,
 }
@@ -490,10 +490,10 @@ mod tests {
     async fn price_destinations_exclude_history_only_and_legacy_links() {
         let root = tempfile::tempdir().unwrap();
         let file = root.path().join("desktop.json");
-        let id = uuid::Uuid::new_v4();
-        let legacy = json!({"name":"Legacy","credential":uuid::Uuid::new_v4(),
+        let id = bruhs_models::Uuid::new_v4();
+        let legacy = json!({"name":"Legacy","credential":bruhs_models::Uuid::new_v4(),
             "destination":{"Https":"https://legacy.invalid"}});
-        let reader = json!({"name":"Reader","credential":uuid::Uuid::new_v4(),
+        let reader = json!({"name":"Reader","credential":bruhs_models::Uuid::new_v4(),
             "usage_history":true,"destination":{"Https":"https://reader.invalid"}});
         let writer = json!({"name":"Studio","credential":id,"usage_history":true,
             "edit_usage_prices":true,"destination":{"Https":"https://studio.invalid"}});
@@ -531,7 +531,7 @@ mod tests {
     async fn linked_usage_ignores_unshared_and_legacy_links_and_names_disconnected_hosts() {
         let root = tempfile::tempdir().unwrap();
         let file = root.path().join("desktop.json");
-        let id = uuid::Uuid::new_v4();
+        let id = bruhs_models::Uuid::new_v4();
         let legacy = json!({"name":"Legacy","credential":id,"destination":{"Https":"https://legacy.invalid"}});
         let mut disabled = legacy.clone();
         disabled["usage"] = false.into();

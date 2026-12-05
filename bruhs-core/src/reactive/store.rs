@@ -1219,9 +1219,9 @@ fn apply_validated(connection: &Connection, change: &ReactiveChange) -> Result<(
                     "DELETE FROM reactive_cursors WHERE source_id=?1",
                     [&source.id],
                 )?;
-                connection.execute("INSERT INTO reactive_source_generations(id,generation) VALUES(?1,?2) ON CONFLICT(id) DO UPDATE SET generation=excluded.generation", params![source.id,uuid::Uuid::new_v4().to_string()])?;
+                connection.execute("INSERT INTO reactive_source_generations(id,generation) VALUES(?1,?2) ON CONFLICT(id) DO UPDATE SET generation=excluded.generation", params![source.id,bruhs_models::Uuid::new_v4().to_string()])?;
             }
-            connection.execute("INSERT INTO reactive_sources(id,payload,hook_token) VALUES(?1,?2,?3) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload", params![source.id, encode(source)?, uuid::Uuid::new_v4().to_string()])?;
+            connection.execute("INSERT INTO reactive_sources(id,payload,hook_token) VALUES(?1,?2,?3) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload", params![source.id, encode(source)?, bruhs_models::Uuid::new_v4().to_string()])?;
         }
         ReactiveChange::SaveSubscription { subscription } => {
             let old: Option<Subscription> =
@@ -1369,7 +1369,7 @@ pub(super) fn command(
                     return Err(ReactiveError::Conflict(format!("There are {HISTORY_LIMIT} pending setup proposals. Review them before creating more.")));
                 }
                 let proposal = ReactiveProposal {
-                    id: uuid::Uuid::new_v4().to_string(),
+                    id: bruhs_models::Uuid::new_v4().to_string(),
                     change,
                     status: ProposalStatus::Pending,
                     created_at: EpochMs::now(),
@@ -1683,7 +1683,7 @@ fn new_run(
     )
     .map_err(|_| ReactiveError::Invalid("The event delay is outside the local clock.".into()))?;
     Ok(ReactiveRun {
-        id: uuid::Uuid::new_v4().to_string(),
+        id: bruhs_models::Uuid::new_v4().to_string(),
         agent_id: agent.id.clone(),
         source_id: event.map(|event| event.source_id.clone()),
         subscription_id: subscription.map(|subscription| subscription.id.clone()),
@@ -1845,7 +1845,7 @@ pub(super) fn publish_with_metadata(
             |row| row.get(0),
         )
         .optional()?;
-    let event_id = uuid::Uuid::new_v4().to_string();
+    let event_id = bruhs_models::Uuid::new_v4().to_string();
     if !denied.is_empty() {
         for task in &subscriptions {
             if let (Some(outcome), Some(receipt)) = (denied.get(&task.id), &mut receipt) {
@@ -2047,8 +2047,13 @@ pub(super) fn publish_with_metadata(
             let rendered = if let Some(receipt) = &mut receipt {
                 receipt.prepare_prompt(template, &event.payload, metadata)
             } else {
-                render_webhook_prompt(template, &event.payload, metadata, uuid::Uuid::new_v4())
-                    .map(|p| p.text)
+                render_webhook_prompt(
+                    template,
+                    &event.payload,
+                    metadata,
+                    bruhs_models::Uuid::new_v4(),
+                )
+                .map(|p| p.text)
             };
             match rendered {
                 Ok(prompt) => Some(prompt),

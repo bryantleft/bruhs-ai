@@ -1,6 +1,6 @@
 use super::{ServerClient, ServerError};
 use bruhs_models::database::*;
-use uuid::Uuid;
+use bruhs_models::Uuid;
 impl ServerClient {
     pub async fn databases(&self, project: &str) -> Result<Vec<DatabaseConnection>, ServerError> {
         let mut url = reqwest::Url::parse(&format!("{}/api/databases", self.base))

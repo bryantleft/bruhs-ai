@@ -153,7 +153,7 @@ impl SourceSettings {
             || "add-secret-provider".into(),
             |id| format!("edit-source-{id}"),
         );
-        let id = id.unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
+        let id = id.unwrap_or_else(|| bruhs_models::Uuid::new_v4().to_string());
         let source = self.data.sources.get(&id);
         let name = Self::field(
             "Personal",

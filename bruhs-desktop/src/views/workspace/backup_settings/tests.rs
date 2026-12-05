@@ -447,7 +447,7 @@ fn masked_fields_clear_on_cancel(cx: &mut TestAppContext) {
     for input in [&first, &second, &restore] {
         assert!(cx.update(|_, cx| input.read(cx).is_masked()));
     }
-    let canary = format!("canary {}", uuid::Uuid::new_v4());
+    let canary = format!("canary {}", bruhs_models::Uuid::new_v4());
     type_into(cx, &first, &canary);
     type_into(cx, &second, &canary);
     click(cx, "desktop-backup-make");
