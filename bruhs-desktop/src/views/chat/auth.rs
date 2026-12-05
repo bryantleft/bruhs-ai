@@ -894,7 +894,7 @@ impl ChatView {
                                     .bg(icon_color.opacity(0.12))
                                     .child(
                                         svg()
-                                            .path(bruhs_ui::icons::TERMINAL)
+                                            .path(crate::assets::provider_logo_path(provider))
                                             .size(px(theme::ICON_PX))
                                             .text_color(icon_color),
                                     ),

@@ -10,10 +10,12 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 
 use crate::auth::{CliAuth, CliAuthSignals, SetupSelection};
+use crate::components::provider::provider_logo_src;
 use crate::components::terminal_panel::open_cli_setup_terminal;
 use crate::state::{ActiveTerminalId, TerminalOpen, TerminalSessions};
 use crate::ui::{
-    button_class, write_clipboard, Button, ButtonSize, ButtonVariant, Icon, RefreshIcon, ResetTimer,
+    button_class, write_clipboard, BrandMark, Button, ButtonSize, ButtonVariant, Icon, RefreshIcon,
+    ResetTimer,
 };
 
 #[component]
@@ -166,11 +168,11 @@ fn SetupPanel(
     view! {
         <div data-cli-setup=setup.provider.as_str() class="mx-auto mb-2 flex w-full max-w-3xl shrink-0 flex-col gap-2.5 rounded-grape bg-longan-800/75 p-3 inset-ring inset-ring-white/10">
             <div class="flex min-w-0 items-start gap-2.5">
-                <div class=if warning {
-                    "flex size-7 shrink-0 items-center justify-center rounded-seed bg-durian-300/12 text-durian-300"
+                <div data-cli-setup-logo class=if warning {
+                    "flex size-7 shrink-0 items-center justify-center rounded-seed bg-durian-300/12 [&>.bruhs-provider-logo]:size-4 [&>.bruhs-provider-logo]:bg-durian-300"
                 } else {
-                    "flex size-7 shrink-0 items-center justify-center rounded-seed bg-rambutan-400/12 text-rambutan-400"
-                }><Icon name="terminal" size=16 /></div>
+                    "flex size-7 shrink-0 items-center justify-center rounded-seed bg-rambutan-400/12 [&>.bruhs-provider-logo]:size-4 [&>.bruhs-provider-logo]:bg-rambutan-400"
+                } title=setup.provider.label()><BrandMark src=provider_logo_src(setup.provider) /></div>
                 <div class="min-w-0 flex-1 self-center" role="status">
                     <p class="text-label-md font-semibold text-rambutan-100">{step.title(setup)}</p>
                     {step.detail(setup, "on the Bruhs server").map(|detail| view! {
