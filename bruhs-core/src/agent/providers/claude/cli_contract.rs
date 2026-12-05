@@ -2,8 +2,8 @@
 //! owned fixture script on a temporary `PATH` (never the installed CLI).
 #![cfg(unix)]
 use super::{query, PermissionMode, QueryEvent, QueryOptions, Tools};
+use futures_util::StreamExt;
 use std::{os::unix::fs::PermissionsExt, path::Path, time::Duration};
-use tokio_stream::StreamExt;
 
 const SUCCESS: &str = r#"{"type":"result","subtype":"success","is_error":false,"result":"ok"}"#;
 

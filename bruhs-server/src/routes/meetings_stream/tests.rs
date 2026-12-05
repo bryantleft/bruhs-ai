@@ -1,8 +1,8 @@
 use super::*;
 use axum::{http::StatusCode, response::IntoResponse, routing::get, Router};
+use futures_util::StreamExt;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
-use tokio_stream::StreamExt;
 
 struct Fixture {
     url: String,
@@ -281,11 +281,12 @@ async fn multiple_http_clients_share_one_upstream_and_disconnects_do_not_own_wor
             seen.fetch_add(1, Ordering::SeqCst);
             let mut receiver = capture.subscribe();
             async move {
-                Sse::new(async_stream::stream! {
+                Sse::new(bruhs_stream::generate(|out| async move {
                     while let Ok(payload) = receiver.recv().await {
-                        yield Ok::<_, Infallible>(Event::default().data(payload));
+                        out.emit(Ok::<_, Infallible>(Event::default().data(payload)))
+                            .await;
                     }
-                })
+                }))
                 .keep_alive(KeepAlive::default())
             }
         }),

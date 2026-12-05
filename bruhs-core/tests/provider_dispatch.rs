@@ -9,10 +9,10 @@ use bruhs_models::{
     ids::ThreadId,
     thread_link::ThreadAccess,
 };
+use futures_util::StreamExt;
 use std::{
     fs, os::unix::fs::PermissionsExt, path::Path, process::Command, sync::Arc, time::Duration,
 };
-use tokio_stream::StreamExt;
 
 const FIXTURE_ROOT: &str = "BRUHS_PROVIDER_DISPATCH_FIXTURE";
 const SESSION: &str = "fixture-session";

@@ -30,6 +30,7 @@ members = [
     "bruhs-time",
     "bruhs-sherpa",
     "bruhs-os",
+    "bruhs-stream",
 ]
 exclude = ["third_party/gpui-windows"]
 
@@ -51,17 +52,16 @@ bruhs-core = { path = "bruhs-core" }
 bruhs-models = { path = "bruhs-models" }
 bruhs-os = { path = "bruhs-os" }
 bruhs-sherpa = { path = "bruhs-sherpa" }
+bruhs-stream = { path = "bruhs-stream" }
 bruhs-time = { path = "bruhs-time" }
 bruhs-ui = { path = "bruhs-ui" }
 
 # Async runtime and futures
 tokio = "1"
-tokio-stream = "0.1"
 futures-core = "0.3"
 # Members choose their own feature set; `default-features = false` keeps the
 # wasm build (bruhs-web) and the server from pulling in more than they use.
 futures-util = { version = "0.3", default-features = false }
-async-stream = "0.3"
 
 # Serialization and data
 serde = { version = "1", features = ["derive"] }

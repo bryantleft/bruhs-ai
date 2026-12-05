@@ -1,8 +1,8 @@
 //! Actual isolated subprocess invocation; never uses the installed provider CLI.
 #![cfg(unix)]
 use super::{query, PermissionMode, QueryEvent, QueryOptions, Tools};
+use futures_util::StreamExt;
 use std::{os::unix::fs::PermissionsExt, path::Path, time::Duration};
-use tokio_stream::StreamExt;
 
 fn fixture(directory: &Path, body: &str) {
     let path = directory.join("claude");

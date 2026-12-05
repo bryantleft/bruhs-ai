@@ -132,14 +132,28 @@ pub async fn post_export(Json(request): Json<ExportRequest>) -> Result<Response,
         .metadata()
         .map_err(|e| AppError::internal_in("Could not read bundle length", e))?
         .len();
-    let stream = async_stream::try_stream! {
+    // The first read error is the stream's last item.
+    let stream = bruhs_stream::generate(|out| async move {
         use tokio::io::AsyncReadExt;
-        let mut file=tokio::fs::File::open(bundle.path()).await?;
+        let mut file = match tokio::fs::File::open(bundle.path()).await {
+            Ok(file) => file,
+            Err(error) => return out.emit(Err(error)).await,
+        };
         // Match the existing ServeFile stream chunk size.
-        let mut buffer=vec![0_u8;64*1024];
-        loop{let read=file.read(&mut buffer).await?;if read==0{break}yield axum::body::Bytes::copy_from_slice(&buffer[..read]);}
+        let mut buffer = vec![0_u8; 64 * 1024];
+        loop {
+            let read = match file.read(&mut buffer).await {
+                Ok(read) => read,
+                Err(error) => return out.emit(Err(error)).await,
+            };
+            if read == 0 {
+                break;
+            }
+            out.emit(Ok(axum::body::Bytes::copy_from_slice(&buffer[..read])))
+                .await;
+        }
         drop(bundle);
-    };
+    });
     let mut headers = HeaderMap::new();
     headers.insert(
         header::CONTENT_TYPE,

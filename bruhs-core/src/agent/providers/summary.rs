@@ -3,8 +3,8 @@ use super::{claude, options};
 use crate::summarize::{SummarizeError, MAX_RESULT_BYTES};
 use claude::{QueryEvent, Tools};
 use futures_core::Stream;
+use futures_util::StreamExt;
 use std::path::Path;
-use tokio_stream::StreamExt;
 
 /// How long one summary may take.
 const SUMMARY_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(120);
@@ -94,7 +94,7 @@ mod tests {
 
     async fn reply(events: Vec<QueryEvent>) -> Result<String, SummarizeError> {
         read_reply(
-            tokio_stream::iter(events),
+            futures_util::stream::iter(events),
             tokio::time::Instant::now() + SUMMARY_TIMEOUT,
         )
         .await
@@ -167,7 +167,7 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn a_silent_cli_times_out() {
         let err = read_reply(
-            tokio_stream::pending::<QueryEvent>(),
+            futures_util::stream::pending::<QueryEvent>(),
             tokio::time::Instant::now() + SUMMARY_TIMEOUT,
         )
         .await

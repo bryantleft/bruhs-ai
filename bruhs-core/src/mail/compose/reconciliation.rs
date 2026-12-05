@@ -8,18 +8,18 @@ use crate::mail::{
     SendOperation,
 };
 use bruhs_models::{connections::ServiceProvider, mail::MailSendStatus, EpochMs};
+use futures_util::future::BoxFuture;
 use sha2::{Digest as _, Sha256};
 use std::{fmt, sync::Arc};
 
-#[async_trait::async_trait]
 /// A provider's lookup-only adapter. A missing result never authorizes sending.
 pub trait MailSentLookup: Send + Sync {
     fn provider(&self) -> ServiceProvider;
-    async fn find_sent(
-        &self,
-        session: &MailSession,
+    fn find_sent<'a>(
+        &'a self,
+        session: &'a MailSession,
         target: Arc<SentLookupTarget>,
-    ) -> Result<SentLookupOutcome, MailSendProblem>;
+    ) -> BoxFuture<'a, Result<SentLookupOutcome, MailSendProblem>>;
 }
 
 /// Only positive, Core-verified evidence can resolve an uncertain operation.

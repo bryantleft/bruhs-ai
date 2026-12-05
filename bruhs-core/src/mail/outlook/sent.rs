@@ -9,6 +9,7 @@ use crate::mail::{
     ProviderAcceptance,
 };
 use bruhs_models::connections::ServiceProvider;
+use futures_util::future::BoxFuture;
 use reqwest::{StatusCode, Url};
 use serde::{de::DeserializeOwned, Deserialize};
 use std::sync::Arc;
@@ -143,89 +144,90 @@ impl OutlookClient {
     }
 }
 
-#[async_trait::async_trait]
 impl MailSentLookup for OutlookClient {
     fn provider(&self) -> ServiceProvider {
         ServiceProvider::Outlook
     }
 
-    async fn find_sent(
-        &self,
-        session: &MailSession,
+    fn find_sent<'a>(
+        &'a self,
+        session: &'a MailSession,
         target: Arc<SentLookupTarget>,
-    ) -> Result<SentLookupOutcome, MailSendProblem> {
-        target.validate_session(session)?;
-        let url = self
-            .queried(&["mailFolders", "sentitems"], &[("$select", "id")])
-            .map_err(|_| problem(MailSendProblemKind::Unconfirmed))?;
-        let Some(folder): Option<Folder> = self.sent_json(session, &target, url).await? else {
-            return Ok(SentLookupOutcome::Unconfirmed);
-        };
-        if !valid_id(&folder.id) {
-            return Ok(SentLookupOutcome::Unconfirmed);
-        }
-        let message_id = format!("<{}>", target.message_id());
-        let filter = format!("internetMessageId eq '{}'", message_id.replace('\'', "''"));
-        let url = self
-            .queried(
-                &["mailFolders", &folder.id, "messages"],
-                &[("$filter", &filter), ("$top", "2"), ("$select", FIELDS)],
+    ) -> BoxFuture<'a, Result<SentLookupOutcome, MailSendProblem>> {
+        Box::pin(async move {
+            target.validate_session(session)?;
+            let url = self
+                .queried(&["mailFolders", "sentitems"], &[("$select", "id")])
+                .map_err(|_| problem(MailSendProblemKind::Unconfirmed))?;
+            let Some(folder): Option<Folder> = self.sent_json(session, &target, url).await? else {
+                return Ok(SentLookupOutcome::Unconfirmed);
+            };
+            if !valid_id(&folder.id) {
+                return Ok(SentLookupOutcome::Unconfirmed);
+            }
+            let message_id = format!("<{}>", target.message_id());
+            let filter = format!("internetMessageId eq '{}'", message_id.replace('\'', "''"));
+            let url = self
+                .queried(
+                    &["mailFolders", &folder.id, "messages"],
+                    &[("$filter", &filter), ("$top", "2"), ("$select", FIELDS)],
+                )
+                .map_err(|_| problem(MailSendProblemKind::Unconfirmed))?;
+            let Some(mut page): Option<Candidates> = self.sent_json(session, &target, url).await?
+            else {
+                return Ok(SentLookupOutcome::Unconfirmed);
+            };
+            // A second result proves ambiguity; a nextLink cannot prove uniqueness.
+            // Do not follow continuations or infer acceptance from a partial page.
+            if page.next.is_some() || page.delta.is_some() || page.value.len() != 1 {
+                return Ok(SentLookupOutcome::Unconfirmed);
+            }
+            let candidate = page.value.remove(0);
+            if !valid_id(&candidate.id)
+                || candidate.parent_folder_id.as_deref() != Some(folder.id.as_str())
+                || candidate.is_draft != Some(false)
+                || candidate.internet_message_id.as_deref() != Some(message_id.as_str())
+                || candidate
+                    .conversation_id
+                    .as_deref()
+                    .is_some_and(|id| !valid_id(id))
+            {
+                return Ok(SentLookupOutcome::Unconfirmed);
+            }
+            // Folder-scoped MIME retrieval also fails if the message moved out of
+            // Sent between the metadata read and this request.
+            let url = self
+                .url(&[
+                    "mailFolders",
+                    &folder.id,
+                    "messages",
+                    &candidate.id,
+                    "$value",
+                ])
+                .map_err(|_| problem(MailSendProblemKind::Unconfirmed))?;
+            let Some(raw) = self
+                .sent_bytes(
+                    session,
+                    &target,
+                    url,
+                    target.max_copy_bytes(),
+                    "message/rfc822",
+                )
+                .await?
+            else {
+                return Ok(SentLookupOutcome::Unconfirmed);
+            };
+            let receipt = ProviderAcceptance {
+                message_id: Some(candidate.id),
+                thread_id: candidate.conversation_id,
+                request_id: None,
+            };
+            Ok(
+                match target.verify_sent_copy(session, receipt, raw).await? {
+                    Some(proof) => SentLookupOutcome::Matched(proof),
+                    None => SentLookupOutcome::Unconfirmed,
+                },
             )
-            .map_err(|_| problem(MailSendProblemKind::Unconfirmed))?;
-        let Some(mut page): Option<Candidates> = self.sent_json(session, &target, url).await?
-        else {
-            return Ok(SentLookupOutcome::Unconfirmed);
-        };
-        // A second result proves ambiguity; a nextLink cannot prove uniqueness.
-        // Do not follow continuations or infer acceptance from a partial page.
-        if page.next.is_some() || page.delta.is_some() || page.value.len() != 1 {
-            return Ok(SentLookupOutcome::Unconfirmed);
-        }
-        let candidate = page.value.remove(0);
-        if !valid_id(&candidate.id)
-            || candidate.parent_folder_id.as_deref() != Some(folder.id.as_str())
-            || candidate.is_draft != Some(false)
-            || candidate.internet_message_id.as_deref() != Some(message_id.as_str())
-            || candidate
-                .conversation_id
-                .as_deref()
-                .is_some_and(|id| !valid_id(id))
-        {
-            return Ok(SentLookupOutcome::Unconfirmed);
-        }
-        // Folder-scoped MIME retrieval also fails if the message moved out of
-        // Sent between the metadata read and this request.
-        let url = self
-            .url(&[
-                "mailFolders",
-                &folder.id,
-                "messages",
-                &candidate.id,
-                "$value",
-            ])
-            .map_err(|_| problem(MailSendProblemKind::Unconfirmed))?;
-        let Some(raw) = self
-            .sent_bytes(
-                session,
-                &target,
-                url,
-                target.max_copy_bytes(),
-                "message/rfc822",
-            )
-            .await?
-        else {
-            return Ok(SentLookupOutcome::Unconfirmed);
-        };
-        let receipt = ProviderAcceptance {
-            message_id: Some(candidate.id),
-            thread_id: candidate.conversation_id,
-            request_id: None,
-        };
-        Ok(
-            match target.verify_sent_copy(session, receipt, raw).await? {
-                Some(proof) => SentLookupOutcome::Matched(proof),
-                None => SentLookupOutcome::Unconfirmed,
-            },
-        )
+        })
     }
 }

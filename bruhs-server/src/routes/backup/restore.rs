@@ -389,11 +389,11 @@ fn answer_then(accepted: ApplyAccepted, after: impl FnOnce() + Send + 'static) -
     let body = serde_json::to_vec(&accepted).unwrap_or_default();
     let length = body.len();
     let after = After(Some(after));
-    let stream = async_stream::stream! {
+    let stream = bruhs_stream::generate(|out| async move {
         let after = after;
-        yield Ok::<_, io::Error>(Bytes::from(body));
+        out.emit(Ok::<_, io::Error>(Bytes::from(body))).await;
         drop(after);
-    };
+    });
     Response::builder()
         .status(StatusCode::OK)
         .header(header::CONTENT_TYPE, "application/json")

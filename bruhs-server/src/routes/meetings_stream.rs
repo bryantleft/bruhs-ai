@@ -25,24 +25,26 @@ pub async fn get_meetings_stream(
 pub(crate) fn bridge(
     mut server_rx: tokio::sync::broadcast::Receiver<MeetingEvent>,
 ) -> impl Stream<Item = Result<Event, Infallible>> {
-    async_stream::stream! {
-        yield Ok(Event::default().data(r#"{"kind":"stream_opened"}"#));
+    bruhs_stream::generate(|out| async move {
+        out.emit(Ok(Event::default().data(r#"{"kind":"stream_opened"}"#)))
+            .await;
         loop {
             match server_rx.recv().await {
                 Ok(event) => {
                     if let Ok(json) = serde_json::to_string(&event) {
-                        yield Ok(Event::default().data(json));
+                        out.emit(Ok(Event::default().data(json))).await;
                     }
                 }
                 Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
                     // Reconcile transcripts AND people after any lost capture/server event.
                     tracing::warn!("meetings SSE consumer lagged; requesting reconciliation");
-                    yield Ok(Event::default().data(r#"{"kind":"stream_opened"}"#));
+                    out.emit(Ok(Event::default().data(r#"{"kind":"stream_opened"}"#)))
+                        .await;
                 }
                 Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
             }
         }
-    }
+    })
 }
 
 #[cfg(test)]

@@ -13,12 +13,12 @@ use bruhs_models::{
     secrets::{SecretDecision, SecretRequest},
     thread_link::ThreadAccess,
 };
+use futures_util::StreamExt;
 use std::{
     path::{Path, PathBuf},
     sync::Arc,
     time::Duration,
 };
-use tokio_stream::StreamExt;
 
 mod task_checkout;
 
