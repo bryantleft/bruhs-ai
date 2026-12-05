@@ -7,12 +7,9 @@
 
 use super::{storage, SecretError, SecretStore};
 use bruhs_backup::Key;
-use bruhs_models::{
-    backup::{
-        valid_id, valid_stamp, PathRewrite, DAMAGED, KEYCHAIN_ITEM_REFUSED, KEYCHAIN_NEEDS_YOU,
-        KEYCHAIN_READ_FAILED, KEYCHAIN_SET_UNREADABLE, RESTORE_CANT_MAP,
-    },
-    connections::ServiceProvider,
+use bruhs_models::backup::{
+    valid_id, valid_stamp, PathRewrite, DAMAGED, KEYCHAIN_ITEM_REFUSED, KEYCHAIN_NEEDS_YOU,
+    KEYCHAIN_READ_FAILED, KEYCHAIN_SET_UNREADABLE, RESTORE_CANT_MAP,
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -26,7 +23,8 @@ use zeroize::Zeroizing;
 
 /// Saved keys, logins and app tokens: legacy ids and `vault:<scope>:<id>`.
 pub const SECRETS_SERVICE: &str = "bruhs-ai-secrets";
-/// Connection tokens, one account per provider id.
+/// Connection tokens: `{provider}` (each provider's first, legacy slot)
+/// and `{provider}:{16 hex}` for each further account.
 pub const CONNECTIONS_SERVICE: &str = "bruhs-ai-connections";
 /// Google Calendar's tokens, under [`CALENDAR_ACCOUNT`] only.
 pub const CALENDAR_SERVICE: &str = "bruhs-ai";
@@ -63,9 +61,7 @@ pub(super) fn check_item(service: &str, account: &str) -> Result<(), SecretError
         && !account.chars().any(char::is_control)
         && match service {
             SECRETS_SERVICE => secrets_account(account),
-            CONNECTIONS_SERVICE => ServiceProvider::ALL
-                .iter()
-                .any(|provider| provider.id() == account),
+            CONNECTIONS_SERVICE => crate::connections::is_keychain_account(account),
             CALENDAR_SERVICE => account == CALENDAR_ACCOUNT,
             GENERATORS_SERVICE => generator_account(account),
             BACKUP_SERVICE => seal_account(account),
@@ -233,9 +229,11 @@ pub enum ItemsError {
 
 /// Every keychain item Bruhs' catalogs name (D5), sorted: `bruhs-ai-secrets`
 /// for each legacy id and each `vault.json` row with an item (a newer
-/// Bruhs' rows included), `bruhs-ai-connections` for each provider with a
-/// `connections/<id>.json`, the calendar item only when `calendar` (the
-/// `calendar/google` state folder) holds something (ruling F11), and
+/// Bruhs' rows included), `bruhs-ai-connections` for each
+/// `connections/<provider>.json` (account `<provider>`) and
+/// `connections/<provider>.<h>.json` (account `<provider>:<h>`), the
+/// calendar item only when `calendar` (the `calendar/google` state folder)
+/// holds something (ruling F11), and
 /// `bruhs-ai-text-generators` for each key id a row of the `generators`
 /// database names (post-merge ruling 2). Reads the catalogs without the
 /// lock and never lists the keychain or reads a value. Never names a seal
@@ -254,17 +252,29 @@ pub fn keychain_inventory(
         .into_iter()
         .map(|account| item(SECRETS_SERVICE, account))
         .collect();
-    for provider in ServiceProvider::ALL {
-        // A folder that can't be read fails the backup rather than
-        // silently leaving a token out.
-        match fs::metadata(connections.join(format!("{}.json", provider.id()))) {
-            Ok(metadata) if metadata.is_file() => {
-                items.push(item(CONNECTIONS_SERVICE, provider.id().to_owned()));
+    // A folder that can't be read fails the backup rather than silently
+    // leaving a token out.
+    match fs::read_dir(connections) {
+        Ok(entries) => {
+            for entry in entries {
+                let entry = entry.map_err(|_| SecretError::Catalog)?;
+                let Some(account) = entry
+                    .file_name()
+                    .to_str()
+                    .and_then(crate::connections::keychain_account_for_file)
+                else {
+                    continue;
+                };
+                if fs::metadata(entry.path())
+                    .map_err(|_| SecretError::Catalog)?
+                    .is_file()
+                {
+                    items.push(item(CONNECTIONS_SERVICE, account));
+                }
             }
-            Ok(_) => {}
-            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-            Err(_) => return Err(SecretError::Catalog),
         }
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        Err(_) => return Err(SecretError::Catalog),
     }
     if calendar_state(calendar)? {
         items.push(item(CALENDAR_SERVICE, CALENDAR_ACCOUNT.to_owned()));
@@ -541,6 +551,7 @@ mod tests;
 #[cfg(test)]
 mod security_proptests {
     use super::*;
+    use bruhs_models::connections::ServiceProvider;
     use proptest::prelude::*;
 
     #[test]

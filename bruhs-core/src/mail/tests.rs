@@ -100,7 +100,7 @@ async fn current_broker_access_is_required_and_disconnect_waits_for_the_session_
     }
     let other = connections.clone();
     let mut disconnect =
-        tokio::spawn(async move { other.disconnect(ServiceProvider::Gmail).await });
+        tokio::spawn(async move { other.disconnect_all(ServiceProvider::Gmail).await });
     assert!(
         tokio::time::timeout(std::time::Duration::from_millis(30), &mut disconnect)
             .await
@@ -131,7 +131,7 @@ async fn draft_edits_and_files_remain_local_after_disconnect_and_reject_another_
         .unwrap();
     drop(active);
     connections
-        .disconnect(ServiceProvider::Gmail)
+        .disconnect_all(ServiceProvider::Gmail)
         .await
         .unwrap();
     let host = runtime.host().as_str().to_owned();
@@ -232,7 +232,7 @@ async fn local_draft_save_retries_keep_a_newer_edit_without_provider_access() {
         .unwrap();
     drop(active);
     connections
-        .disconnect(ServiceProvider::Gmail)
+        .disconnect_all(ServiceProvider::Gmail)
         .await
         .unwrap();
     let host = runtime.host().as_str().to_owned();

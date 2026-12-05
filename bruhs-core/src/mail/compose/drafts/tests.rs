@@ -157,7 +157,7 @@ async fn typed_drafts_restore_after_disconnect_and_restart_without_provider_acce
         host,
     } = offline;
     connections
-        .disconnect(ServiceProvider::Gmail)
+        .disconnect_all(ServiceProvider::Gmail)
         .await
         .unwrap();
     let restored = runtime

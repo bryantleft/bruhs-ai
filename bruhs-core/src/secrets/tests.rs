@@ -182,7 +182,7 @@ async fn stale_account_approval_cannot_run_after_disconnect() {
     fixture
         .manager
         .connections()
-        .disconnect(provider)
+        .disconnect_all(provider)
         .await
         .unwrap();
     assert!(fixture

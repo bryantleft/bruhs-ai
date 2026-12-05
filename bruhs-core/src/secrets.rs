@@ -1084,12 +1084,12 @@ impl SecretManager {
                     .provider;
                 let current = self
                     .connections
-                    .connection(provider)
+                    .connection_by_id(provider, &id)
                     .await
                     .map_err(SecretError::Connection)?;
-                if current.id.as_deref() != Some(&id)
-                    || current.state != bruhs_models::connections::ConnectionState::Connected
-                {
+                if current.is_none_or(|current| {
+                    current.state != bruhs_models::connections::ConnectionState::Connected
+                }) {
                     return Err(SecretError::Invalid(
                         "The account connection changed. Refresh and approve the current account.",
                     ));

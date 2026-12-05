@@ -399,7 +399,22 @@ impl AppsHost {
             .mailboxes()
             .await
             .map_err(|_| AppsError::Unavailable(MAILBOXES_UNAVAILABLE))?;
-        let mut connected: HashMap<ServiceProvider, Option<String>> = HashMap::new();
+        // Each account's mailbox, with the connection generation it has now.
+        let connected: HashMap<String, String> = self
+            .vault
+            .connections()
+            .list()
+            .await
+            .map_err(|_| AppsError::Unavailable(MAILBOXES_UNAVAILABLE))?
+            .into_iter()
+            .filter(|row| {
+                matches!(
+                    row.provider,
+                    ServiceProvider::Gmail | ServiceProvider::Outlook
+                )
+            })
+            .filter_map(|row| Some((row.mailbox_id?, row.id?)))
+            .collect();
         let mut mailboxes = Vec::new();
         for mailbox in snapshot.mailboxes {
             if !matches!(
@@ -408,21 +423,8 @@ impl AppsHost {
             ) {
                 continue;
             }
-            let id = match connected.get(&mailbox.provider) {
-                Some(id) => id.clone(),
-                None => {
-                    let id = self
-                        .vault
-                        .connections()
-                        .connection(mailbox.provider)
-                        .await
-                        .map_err(|_| AppsError::Unavailable(MAILBOXES_UNAVAILABLE))?
-                        .id;
-                    connected.insert(mailbox.provider, id.clone());
-                    id
-                }
-            };
-            if id.as_deref() == Some(mailbox.last_connection_id.as_str()) {
+            let id = connected.get(&mailbox.mailbox_id);
+            if id.map(String::as_str) == Some(mailbox.last_connection_id.as_str()) {
                 mailboxes.push((
                     AppMailbox {
                         account: mailbox_account(mailbox.provider, &mailbox.account_label),

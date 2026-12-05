@@ -631,7 +631,7 @@ async fn new_mail_syncs_then_emits_unread_threads() {
 
     // Once the owner disconnects it, the mailbox that worked is gone.
     mail.connections
-        .disconnect(ServiceProvider::Gmail)
+        .disconnect_all(ServiceProvider::Gmail)
         .await
         .unwrap();
     let gone = host

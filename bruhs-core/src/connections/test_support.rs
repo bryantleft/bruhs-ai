@@ -28,7 +28,7 @@ impl Connections {
         manager
             .0
             .store
-            .lease(provider)
+            .lease(provider, storage::Slot::Legacy)
             .await
             .expect("lease the synthetic in-memory connection")
             .write(&Tokens {

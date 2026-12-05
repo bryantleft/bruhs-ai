@@ -174,8 +174,12 @@ fn fixture() -> Fixture {
     )
     .unwrap();
     fs::write(connections.join("github.json"), b"{}").unwrap();
-    // Not a provider: never named.
+    // A further mail account has its own slot.
+    fs::write(connections.join("gmail.0123456789abcdef.json"), b"{}").unwrap();
+    // Not a provider, or not an account slot: never named.
     fs::write(connections.join("notes.json"), b"{}").unwrap();
+    fs::write(connections.join("gmail.not-a-slot.json"), b"{}").unwrap();
+    fs::write(connections.join("gmail.0123456789abcdef.lock"), b"").unwrap();
     Fixture {
         calendar: root.path().join("calendar").join("google"),
         generators: root.path().join("text-generators.sqlite3"),
@@ -200,6 +204,7 @@ fn the_inventory_names_every_bruhs_item_and_nothing_else() {
         secret(format!("vault:{old}:{}", vault_id(PROJECT_LOGIN))),
         secret(format!("vault:{old}:{}", vault_id(RAW_PROJECT))),
         item_ref(CONNECTIONS_SERVICE, "github"),
+        item_ref(CONNECTIONS_SERVICE, "gmail:0123456789abcdef"),
     ];
     expected.sort();
 
@@ -512,6 +517,27 @@ async fn items_are_limited_to_bruhs_services() {
         assert!(
             matches!(
                 store.write_item(SECRETS_SERVICE, &account, "v"),
+                Err(SecretError::Invalid(_))
+            ),
+            "{account}"
+        );
+    }
+
+    // Connection accounts: a provider id, or a provider id and a slot key.
+    for account in ["gmail", "gmail:0123456789abcdef", "github"] {
+        store.write_item(CONNECTIONS_SERVICE, account, "v").unwrap();
+    }
+    for account in [
+        "gmail:",
+        "gmail:0123456789ABCDEF",
+        "gmail:0123456789abcde",
+        "gmail.0123456789abcdef",
+        "mail:0123456789abcdef",
+        "gmailx",
+    ] {
+        assert!(
+            matches!(
+                store.write_item(CONNECTIONS_SERVICE, account, "v"),
                 Err(SecretError::Invalid(_))
             ),
             "{account}"

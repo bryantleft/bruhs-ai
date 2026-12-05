@@ -55,8 +55,13 @@ impl ServiceConnections {
         this
     }
 
+    /// The provider's first connected account, else its first row. Gmail and
+    /// Outlook can list several accounts; this view shows one per provider.
     pub fn current(&self, provider: ServiceProvider) -> Option<&ServiceConnection> {
-        self.rows.iter().find(|row| row.provider == provider)
+        let mut rows = self.rows.iter().filter(|row| row.provider == provider);
+        let first = rows.clone().next();
+        rows.find(|row| row.state == ConnectionState::Connected)
+            .or(first)
     }
 
     pub fn refresh(&mut self, cx: &mut Context<'_, Self>) {
@@ -170,6 +175,9 @@ impl ServiceConnections {
         if self.work != Work::Idle {
             return;
         }
+        let Some(id) = self.current(provider).and_then(|row| row.id.clone()) else {
+            return;
+        };
         self.work = Work::Disconnect(provider);
         self.error = None;
         let manager = cx
@@ -179,7 +187,7 @@ impl ServiceConnections {
             .connections()
             .clone();
         let operation = spawn_tokio(cx, async move {
-            manager.disconnect(provider).await?;
+            manager.disconnect(provider, &id).await?;
             manager.list().await
         });
         self.task = Some(cx.spawn(async move |this, cx| {

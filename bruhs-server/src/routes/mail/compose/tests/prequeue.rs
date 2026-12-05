@@ -34,7 +34,7 @@ async fn prequeue_revoked_consent_keeps_the_http_error_and_recovers_terminal_sta
             .unwrap();
         let review = f.review("prequeue-consent", draft.revision).await;
         let request = f.request(&review);
-        f.connections.disconnect(provider).await.unwrap();
+        f.connections.disconnect_all(provider).await.unwrap();
         let response = f
             .http
             .post(f.route("/prequeue-consent/send"))

@@ -58,7 +58,11 @@ impl Connections {
             bruhs_models::Uuid::new_v4().simple()
         );
         let (verifier, _) = crate::google_calendar::pkce::generate_verifier_and_challenge();
-        let saved = self.0.store.metadata(provider).await?;
+        let saved = self
+            .0
+            .store
+            .metadata(provider, &storage::Slot::Legacy)
+            .await?;
         if saved
             .as_ref()
             .is_some_and(|m| m.state != ConnectionState::Disconnected && m.account_id.is_none())
@@ -241,7 +245,12 @@ impl Login {
     }
 
     async fn exchange(&self, code: &str) -> Result<(), ConnectionError> {
-        let lease = self.manager.0.store.lease(self.config.provider).await?;
+        let lease = self
+            .manager
+            .0
+            .store
+            .lease(self.config.provider, storage::Slot::Legacy)
+            .await?;
         if *self.cancel.borrow() {
             return Err(ConnectionError::Cancelled);
         }

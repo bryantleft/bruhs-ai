@@ -14,6 +14,17 @@ use std::{
 use tokio::sync::watch;
 use zeroize::{Zeroize, Zeroizing};
 
+/// The `bruhs-ai-connections` keychain account a `connections/` metadata
+/// file names, for backups: `{provider}` or `{provider}:{h}`.
+pub(crate) fn keychain_account_for_file(name: &str) -> Option<String> {
+    storage::Slot::from_file_name(name).map(|(provider, slot)| slot.keychain_account(provider))
+}
+
+/// Whether `account` is a `bruhs-ai-connections` keychain account Bruhs writes.
+pub(crate) fn is_keychain_account(account: &str) -> bool {
+    storage::Slot::is_keychain_account(account)
+}
+
 pub(crate) const PRIVATE_ENV: [&str; 6] = [
     "BRUHS_CONNECTION_GOOGLE_CLIENT_SECRET",
     "BRUHS_CONNECTION_MICROSOFT_CLIENT_SECRET",
@@ -126,26 +137,93 @@ impl Connections {
         }))
     }
 
+    /// Every account of every provider: each saved account that is not
+    /// disconnected, and one empty row for a provider with none.
     pub async fn list(&self) -> Result<Vec<ServiceConnection>, ConnectionError> {
-        futures_util::future::try_join_all(
-            ServiceProvider::ALL.map(|provider| self.connection(provider)),
-        )
-        .await
+        let mut rows = Vec::new();
+        for provider in ServiceProvider::ALL {
+            let accounts = self.accounts(provider).await?;
+            if accounts.is_empty() {
+                rows.push(self.row(provider, None));
+            } else {
+                rows.extend(accounts);
+            }
+        }
+        Ok(rows)
     }
 
+    /// Every saved account of `provider` that is not disconnected, the
+    /// legacy slot first.
+    pub async fn accounts(
+        &self,
+        provider: ServiceProvider,
+    ) -> Result<Vec<ServiceConnection>, ConnectionError> {
+        Ok(self
+            .0
+            .store
+            .saved(provider)
+            .await?
+            .into_iter()
+            .filter(|(_, m)| m.state != ConnectionState::Disconnected)
+            .map(|(_, m)| self.row(provider, Some(m)))
+            .collect())
+    }
+
+    /// The provider's first connected account, else its first saved
+    /// account, else an empty row. Providers other than Gmail and Outlook
+    /// keep one account, so for them this is the account.
     pub async fn connection(
         &self,
         provider: ServiceProvider,
     ) -> Result<ServiceConnection, ConnectionError> {
-        let config = self.0.configs.get(&provider);
-        let saved = self
-            .0
-            .store
-            .metadata(provider)
+        let mut accounts = self.accounts(provider).await?;
+        if accounts.is_empty() {
+            return Ok(self.row(provider, None));
+        }
+        let first = accounts
+            .iter()
+            .position(|row| row.state == ConnectionState::Connected)
+            .unwrap_or(0);
+        Ok(accounts.swap_remove(first))
+    }
+
+    /// The account whose current connection generation is `id`.
+    pub async fn connection_by_id(
+        &self,
+        provider: ServiceProvider,
+        id: &str,
+    ) -> Result<Option<ServiceConnection>, ConnectionError> {
+        Ok(self
+            .accounts(provider)
             .await?
-            .filter(|m| m.state != ConnectionState::Disconnected);
+            .into_iter()
+            .find(|row| row.id.as_deref() == Some(id)))
+    }
+
+    /// The account that reads cached mailbox `mailbox_id`, else an empty
+    /// row (connect that account again).
+    pub async fn connection_for_mailbox(
+        &self,
+        provider: ServiceProvider,
+        mailbox_id: &str,
+    ) -> Result<ServiceConnection, ConnectionError> {
+        Ok(self
+            .accounts(provider)
+            .await?
+            .into_iter()
+            .find(|row| row.mailbox_id.as_deref() == Some(mailbox_id))
+            .unwrap_or_else(|| self.row(provider, None)))
+    }
+
+    fn row(
+        &self,
+        provider: ServiceProvider,
+        saved: Option<storage::Metadata>,
+    ) -> ServiceConnection {
+        let config = self.0.configs.get(&provider);
+        let saved = saved.filter(|m| m.state != ConnectionState::Disconnected);
         let mailbox_id = saved.as_ref().and_then(|m| mailbox_id(provider, m));
-        Ok(ServiceConnection {
+        ServiceConnection {
             mailbox_id,
             id: saved.as_ref().map(|m| m.id.clone()),
             provider,
@@ -168,7 +246,24 @@ impl Connections {
                     m.state
                 }
             }),
-        })
+        }
+    }
+
+    /// The slot whose saved connection generation is `id`, tombstones
+    /// excluded.
+    async fn slot_of(
+        &self,
+        provider: ServiceProvider,
+        id: &str,
+    ) -> Result<Option<storage::Slot>, ConnectionError> {
+        Ok(self
+            .0
+            .store
+            .saved(provider)
+            .await?
+            .into_iter()
+            .find(|(_, m)| m.id == id && m.state != ConnectionState::Disconnected)
+            .map(|(slot, _)| slot))
     }
 
     pub fn attempt(&self, id: &str) -> Result<ConnectionAttempt, ConnectionError> {
@@ -199,14 +294,34 @@ impl Connections {
         }
     }
 
-    pub async fn disconnect(&self, provider: ServiceProvider) -> Result<(), ConnectionError> {
+    /// Disconnects the one account whose connection generation is `id`.
+    /// Other accounts of the provider stay connected. An unknown id is
+    /// already disconnected.
+    pub async fn disconnect(
+        &self,
+        provider: ServiceProvider,
+        id: &str,
+    ) -> Result<(), ConnectionError> {
         let manager = self.clone();
-        tokio::spawn(async move { manager.disconnect_inner(provider).await })
+        let id = id.to_owned();
+        tokio::spawn(async move { manager.disconnect_inner(provider, Some(&id)).await })
             .await
             .map_err(|_| ConnectionError::Cancelled)?
     }
 
-    async fn disconnect_inner(&self, provider: ServiceProvider) -> Result<(), ConnectionError> {
+    /// Disconnects every account of `provider`.
+    pub async fn disconnect_all(&self, provider: ServiceProvider) -> Result<(), ConnectionError> {
+        let manager = self.clone();
+        tokio::spawn(async move { manager.disconnect_inner(provider, None).await })
+            .await
+            .map_err(|_| ConnectionError::Cancelled)?
+    }
+
+    async fn disconnect_inner(
+        &self,
+        provider: ServiceProvider,
+        id: Option<&str>,
+    ) -> Result<(), ConnectionError> {
         {
             let mut attempts = self
                 .0
@@ -219,7 +334,39 @@ impl Connections {
             }
         }
         // Disconnect is local. Provider-wide revocation can disrupt other app grants.
-        self.0.store.lease(provider).await?.clear().await
+        let slots = match id {
+            Some(id) => self.slot_of(provider, id).await?.into_iter().collect(),
+            None => {
+                // The legacy slot always gets a tombstone: it fences a pending
+                // login that expected no saved account.
+                let mut slots = vec![storage::Slot::Legacy];
+                slots.extend(
+                    self.0
+                        .store
+                        .saved(provider)
+                        .await?
+                        .into_iter()
+                        .filter(|(slot, m)| {
+                            *slot != storage::Slot::Legacy
+                                && m.state != ConnectionState::Disconnected
+                        })
+                        .map(|(slot, _)| slot),
+                );
+                slots
+            }
+        };
+        for slot in slots {
+            let lease = self.0.store.lease(provider, slot).await?;
+            // Another host may have replaced this slot's account meanwhile.
+            if let Some(id) = id {
+                if !lease.metadata().await?.is_some_and(|m| m.id == id) {
+                    continue;
+                }
+            }
+            lease.clear().await?;
+            drop(lease);
+        }
+        Ok(())
     }
 
     pub(crate) async fn access(
@@ -245,7 +392,11 @@ impl Connections {
             .configs
             .get(&provider)
             .ok_or(ConnectionError::NotConfigured)?;
-        let lease = self.0.store.lease(provider).await?;
+        let slot = self
+            .slot_of(provider, id)
+            .await?
+            .ok_or(ConnectionError::SignIn)?;
+        let lease = self.0.store.lease(provider, slot).await?;
         if !lease
             .metadata()
             .await?

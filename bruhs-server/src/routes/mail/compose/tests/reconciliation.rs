@@ -174,7 +174,7 @@ async fn lost_consent_on_check_sent_does_not_become_a_prequeue_rejection() {
     let before_status = stored(&f, &send.operation_id).await;
     let before_requests = f.provider.received_requests().await.unwrap().len();
     f.connections
-        .disconnect(ServiceProvider::Gmail)
+        .disconnect_all(ServiceProvider::Gmail)
         .await
         .unwrap();
     let response = f

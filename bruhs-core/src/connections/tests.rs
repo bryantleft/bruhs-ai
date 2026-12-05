@@ -14,7 +14,7 @@ async fn another_hosts_disconnect_fences_a_pending_callback() {
         attempts: Mutex::new(HashMap::new()),
     }));
     let started = manager.start(provider).await.unwrap();
-    other.disconnect(provider).await.unwrap();
+    other.disconnect_all(provider).await.unwrap();
     reqwest::get(callback(&started)).await.unwrap();
     assert_eq!(
         manager.attempt(&started.id).unwrap().state,
@@ -51,7 +51,13 @@ fn manager(provider: ServiceProvider, base: &str) -> Connections {
 impl Connections {
     pub(crate) async fn test_missing_tokens(provider: ServiceProvider) -> Self {
         let manager = Self::test_connected(provider, "synthetic-lost-token").await;
-        let metadata = manager.0.store.metadata(provider).await.unwrap().unwrap();
+        let metadata = manager
+            .0
+            .store
+            .metadata(provider, &storage::Slot::Legacy)
+            .await
+            .unwrap()
+            .unwrap();
         manager.0.store.metadata_only(provider, metadata);
         manager
     }
@@ -229,7 +235,7 @@ async fn outlook_mail_grant_without_profile_read_cannot_complete_authorization()
     assert!(manager
         .0
         .store
-        .lease(provider)
+        .lease(provider, storage::Slot::Legacy)
         .await
         .unwrap()
         .read()
@@ -274,7 +280,12 @@ async fn renewing_outlook_profile_consent_keeps_mailbox_identity_and_saved_draft
         .unwrap();
     drop(session);
     let old_id = {
-        let lease = manager.0.store.lease(provider).await.unwrap();
+        let lease = manager
+            .0
+            .store
+            .lease(provider, storage::Slot::Legacy)
+            .await
+            .unwrap();
         let mut tokens = lease.read().await.unwrap().unwrap();
         tokens.scopes = legacy.scopes.clone();
         let old_id = tokens.id.clone();
@@ -340,7 +351,7 @@ async fn refreshed_outlook_grant_without_profile_read_keeps_rotation_but_refuses
     manager
         .0
         .store
-        .lease(provider)
+        .lease(provider, storage::Slot::Legacy)
         .await
         .unwrap()
         .write(&Tokens {
@@ -363,7 +374,12 @@ async fn refreshed_outlook_grant_without_profile_read_keeps_rotation_but_refuses
         manager.connection(provider).await.unwrap().state,
         ConnectionState::NeedsSignIn
     );
-    let lease = manager.0.store.lease(provider).await.unwrap();
+    let lease = manager
+        .0
+        .store
+        .lease(provider, storage::Slot::Legacy)
+        .await
+        .unwrap();
     let saved = lease.read().await.unwrap().unwrap();
     drop(lease);
     assert_eq!(
@@ -409,7 +425,7 @@ async fn missing_mail_permissions_cannot_complete_authorization() {
         assert!(manager
             .0
             .store
-            .lease(provider)
+            .lease(provider, storage::Slot::Legacy)
             .await
             .unwrap()
             .read()
@@ -435,7 +451,7 @@ async fn refreshing_a_narrowed_mail_grant_saves_rotation_but_refuses_access() {
     manager
         .0
         .store
-        .lease(provider)
+        .lease(provider, storage::Slot::Legacy)
         .await
         .unwrap()
         .write(&Tokens {
@@ -458,7 +474,12 @@ async fn refreshing_a_narrowed_mail_grant_saves_rotation_but_refuses_access() {
         manager.connection(provider).await.unwrap().state,
         ConnectionState::NeedsSignIn
     );
-    let lease = manager.0.store.lease(provider).await.unwrap();
+    let lease = manager
+        .0
+        .store
+        .lease(provider, storage::Slot::Legacy)
+        .await
+        .unwrap();
     let saved = lease.read().await.unwrap().unwrap();
     drop(lease);
     assert_eq!(saved.refresh_token.as_deref(), Some("rotated-canary"));
@@ -479,7 +500,7 @@ async fn disconnecting_mail_leaves_the_calendar_connection_and_token_intact() {
         manager
             .0
             .store
-            .lease(provider)
+            .lease(provider, storage::Slot::Legacy)
             .await
             .unwrap()
             .write(&Tokens {
@@ -495,7 +516,10 @@ async fn disconnecting_mail_leaves_the_calendar_connection_and_token_intact() {
             .await
             .unwrap();
     }
-    manager.disconnect(ServiceProvider::Gmail).await.unwrap();
+    manager
+        .disconnect_all(ServiceProvider::Gmail)
+        .await
+        .unwrap();
     assert_eq!(
         manager
             .connection(ServiceProvider::Gmail)
@@ -588,7 +612,7 @@ async fn cancellation_and_turn_teardown_withdraw_authorization() {
     assert!(manager
         .0
         .store
-        .metadata(ServiceProvider::Microsoft)
+        .metadata(ServiceProvider::Microsoft, &storage::Slot::Legacy)
         .await
         .unwrap()
         .is_none());
@@ -599,7 +623,7 @@ async fn disconnect_invalidates_old_connection_references() {
     let provider = ServiceProvider::Github;
     let manager = Connections::test_connected(provider, "private-value").await;
     let old = manager.connection(provider).await.unwrap().id.unwrap();
-    manager.disconnect(provider).await.unwrap();
+    manager.disconnect_all(provider).await.unwrap();
     assert!(matches!(
         manager.access(provider, &old).await,
         Err(ConnectionError::SignIn)
@@ -617,7 +641,12 @@ async fn refresh_rotation_is_serialized_and_persists_new_credentials() {
     Mock::given(method("POST")).and(path("/token"))
         .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({"access_token":"new-access", "refresh_token":"new-refresh", "expires_in":3600}))).expect(1).mount(&server).await;
     let manager = manager(provider, &server.uri());
-    let lease = manager.0.store.lease(provider).await.unwrap();
+    let lease = manager
+        .0
+        .store
+        .lease(provider, storage::Slot::Legacy)
+        .await
+        .unwrap();
     lease
         .write(&Tokens {
             id: "connection".into(),
@@ -646,7 +675,7 @@ async fn refresh_rotation_is_serialized_and_persists_new_credentials() {
     let saved = manager
         .0
         .store
-        .lease(provider)
+        .lease(provider, storage::Slot::Legacy)
         .await
         .unwrap()
         .read()
@@ -735,7 +764,7 @@ async fn reconnect_cannot_change_a_lost_accounts_stable_identity_even_with_the_s
     assert!(manager
         .0
         .store
-        .lease(provider)
+        .lease(provider, storage::Slot::Legacy)
         .await
         .unwrap()
         .read()
@@ -759,7 +788,7 @@ async fn revoked_github_refresh_requires_reauthentication() {
     manager
         .0
         .store
-        .lease(provider)
+        .lease(provider, storage::Slot::Legacy)
         .await
         .unwrap()
         .write(&Tokens {
@@ -800,4 +829,229 @@ async fn approved_commands_do_not_inherit_any_service_client_secret() {
     let output = command.output().await.unwrap();
     assert!(output.status.success());
     assert!(output.stdout.is_empty() && output.stderr.is_empty());
+}
+
+fn mail_tokens(
+    manager: &Connections,
+    provider: ServiceProvider,
+    id: &str,
+    subject: &str,
+) -> Tokens {
+    Tokens {
+        id: id.into(),
+        access_token: format!("{id}-canary"),
+        refresh_token: Some(format!("{id}-refresh")),
+        expires_at_ms: None,
+        account_id: subject.into(),
+        account: format!("{subject}@example.test"),
+        registration: manager.0.configs[&provider].registration(),
+        scopes: manager.0.configs[&provider].scopes.clone(),
+    }
+}
+
+async fn seed(
+    manager: &Connections,
+    provider: ServiceProvider,
+    slot: storage::Slot,
+    id: &str,
+    subject: &str,
+) {
+    manager
+        .0
+        .store
+        .lease(provider, slot)
+        .await
+        .unwrap()
+        .write(&mail_tokens(manager, provider, id, subject))
+        .await
+        .unwrap();
+}
+
+const SECOND: &str = "0123456789abcdef";
+
+#[tokio::test]
+async fn the_legacy_slot_stays_readable_beside_further_accounts() {
+    let provider = ServiceProvider::Gmail;
+    let manager = manager(provider, "http://127.0.0.1");
+    seed(&manager, provider, storage::Slot::Legacy, "first", "a").await;
+    let only = manager.list().await.unwrap();
+    let gmail: Vec<_> = only.iter().filter(|r| r.provider == provider).collect();
+    assert_eq!(gmail.len(), 1);
+    assert_eq!(gmail[0].id.as_deref(), Some("first"));
+    assert_eq!(gmail[0].state, ConnectionState::Connected);
+    // The mailbox id is the same one a mail session derives.
+    let expected = crate::mail::MailboxId::from_broker_identity(
+        provider,
+        &manager.0.configs[&provider].registration(),
+        "a",
+    )
+    .unwrap();
+    assert_eq!(gmail[0].mailbox_id.as_deref(), Some(expected.as_str()));
+    assert_eq!(
+        manager.connection(provider).await.unwrap().id.as_deref(),
+        Some("first")
+    );
+    // Every provider still has a row; unconnected ones are empty.
+    assert_eq!(
+        only.iter()
+            .filter(|r| r.provider == ServiceProvider::Github)
+            .count(),
+        1
+    );
+    assert!(only
+        .iter()
+        .find(|r| r.provider == ServiceProvider::Outlook)
+        .is_some_and(|r| r.id.is_none() && r.mailbox_id.is_none()));
+}
+
+#[tokio::test]
+async fn two_accounts_connect_side_by_side_and_disconnect_separately() {
+    let provider = ServiceProvider::Gmail;
+    let manager = manager(provider, "http://127.0.0.1");
+    seed(&manager, provider, storage::Slot::Legacy, "first", "a").await;
+    seed(
+        &manager,
+        provider,
+        storage::Slot::Account(SECOND.into()),
+        "second",
+        "b",
+    )
+    .await;
+    let accounts = manager.accounts(provider).await.unwrap();
+    assert_eq!(
+        accounts
+            .iter()
+            .map(|r| r.id.as_deref().unwrap())
+            .collect::<Vec<_>>(),
+        ["first", "second"]
+    );
+    assert_ne!(accounts[0].mailbox_id, accounts[1].mailbox_id);
+    for (id, value) in [("first", "first-canary"), ("second", "second-canary")] {
+        let access = manager.access(provider, id).await.unwrap();
+        assert_eq!(access.value.as_str(), value);
+        drop(access);
+    }
+    let second_mailbox = accounts[1].mailbox_id.clone().unwrap();
+    assert_eq!(
+        manager
+            .connection_for_mailbox(provider, &second_mailbox)
+            .await
+            .unwrap()
+            .id
+            .as_deref(),
+        Some("second")
+    );
+    assert_eq!(
+        manager
+            .connection_by_id(provider, "second")
+            .await
+            .unwrap()
+            .and_then(|r| r.account),
+        Some("b@example.test".into())
+    );
+
+    manager.disconnect(provider, "first").await.unwrap();
+    assert!(matches!(
+        manager.access(provider, "first").await,
+        Err(ConnectionError::SignIn)
+    ));
+    let left = manager.accounts(provider).await.unwrap();
+    assert_eq!(left.len(), 1);
+    assert_eq!(left[0].id.as_deref(), Some("second"));
+    // The provider's connection is now the remaining account.
+    assert_eq!(
+        manager.connection(provider).await.unwrap().id.as_deref(),
+        Some("second")
+    );
+    let access = manager.access(provider, "second").await.unwrap();
+    assert_eq!(access.value.as_str(), "second-canary");
+    drop(access);
+    // A mailbox whose account left has no connection.
+    let gone = manager
+        .connection_for_mailbox(provider, accounts[0].mailbox_id.as_deref().unwrap())
+        .await
+        .unwrap();
+    assert_eq!(gone.id, None);
+    assert_eq!(gone.state, ConnectionState::Disconnected);
+    // An unknown id is already disconnected.
+    manager.disconnect(provider, "unknown").await.unwrap();
+
+    manager.disconnect_all(provider).await.unwrap();
+    assert!(manager.accounts(provider).await.unwrap().is_empty());
+    assert_eq!(
+        manager.connection(provider).await.unwrap().state,
+        ConnectionState::Disconnected
+    );
+}
+
+#[tokio::test]
+async fn a_connected_account_is_preferred_over_one_needing_sign_in() {
+    let provider = ServiceProvider::Outlook;
+    let manager = manager(provider, "http://127.0.0.1");
+    seed(&manager, provider, storage::Slot::Legacy, "stale", "a").await;
+    manager
+        .0
+        .store
+        .lease(provider, storage::Slot::Legacy)
+        .await
+        .unwrap()
+        .needs_sign_in()
+        .await
+        .unwrap();
+    seed(
+        &manager,
+        provider,
+        storage::Slot::Account(SECOND.into()),
+        "fresh",
+        "b",
+    )
+    .await;
+    assert_eq!(
+        manager.connection(provider).await.unwrap().id.as_deref(),
+        Some("fresh")
+    );
+    assert_eq!(
+        manager
+            .list()
+            .await
+            .unwrap()
+            .iter()
+            .filter(|r| r.provider == provider)
+            .count(),
+        2
+    );
+}
+
+#[test]
+fn slot_names_keep_the_legacy_layout_and_reject_other_files() {
+    use storage::Slot;
+    assert_eq!(
+        Slot::from_file_name("gmail.json"),
+        Some((ServiceProvider::Gmail, Slot::Legacy))
+    );
+    assert_eq!(
+        Slot::from_file_name("outlook.0123456789abcdef.json"),
+        Some((ServiceProvider::Outlook, Slot::Account(SECOND.into())))
+    );
+    for name in [
+        "gmail.lock",
+        "gmail.0123456789abcdef.lock",
+        "gmail.0123456789ABCDEF.json",
+        "gmail.0123.json",
+        "gmailx.json",
+        "notes.json",
+    ] {
+        assert_eq!(Slot::from_file_name(name), None, "{name}");
+    }
+    assert_eq!(
+        Slot::Legacy.keychain_account(ServiceProvider::Gmail),
+        "gmail"
+    );
+    assert_eq!(
+        Slot::Account(SECOND.into()).keychain_account(ServiceProvider::Gmail),
+        "gmail:0123456789abcdef"
+    );
+    assert!(Slot::is_keychain_account("gmail:0123456789abcdef"));
+    assert!(Slot::is_keychain_account("github"));
+    assert!(!Slot::is_keychain_account("gmail:0123"));
 }

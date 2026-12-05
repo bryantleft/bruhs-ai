@@ -27,12 +27,73 @@ pub(super) struct Metadata {
     pub refresh_available: bool,
 }
 
-type Memory = Arc<Mutex<HashMap<ServiceProvider, (Metadata, Option<Zeroizing<String>>)>>>;
+/// Where one account's connection lives. The legacy slot keeps the names
+/// a single account per provider has always used (`{provider}.json`, keychain
+/// account `{provider}`), so existing connections need no migration and no
+/// keychain item moves. Every other account gets its own slot named by a
+/// hash of its stable subject: `{provider}.{h}.json`, keychain `{provider}:{h}`.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub(crate) enum Slot {
+    Legacy,
+    Account(String),
+}
+
+fn is_account_key(key: &str) -> bool {
+    key.len() == 16
+        && key
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+}
+
+impl Slot {
+    /// File stem of the metadata and lock files.
+    fn stem(&self, provider: ServiceProvider) -> String {
+        match self {
+            Self::Legacy => provider.id().to_owned(),
+            Self::Account(key) => format!("{}.{key}", provider.id()),
+        }
+    }
+
+    /// The `bruhs-ai-connections` keychain account holding this slot's tokens.
+    pub fn keychain_account(&self, provider: ServiceProvider) -> String {
+        match self {
+            Self::Legacy => provider.id().to_owned(),
+            Self::Account(key) => format!("{}:{key}", provider.id()),
+        }
+    }
+
+    /// The provider and slot a metadata file name (`{stem}.json`) belongs to.
+    pub fn from_file_name(name: &str) -> Option<(ServiceProvider, Self)> {
+        let stem = name.strip_suffix(".json")?;
+        ServiceProvider::ALL.into_iter().find_map(|provider| {
+            let rest = stem.strip_prefix(provider.id())?;
+            if rest.is_empty() {
+                Some((provider, Self::Legacy))
+            } else {
+                rest.strip_prefix('.')
+                    .filter(|key| is_account_key(key))
+                    .map(|key| (provider, Self::Account(key.to_owned())))
+            }
+        })
+    }
+
+    /// Whether `account` is a keychain account some slot uses.
+    pub fn is_keychain_account(account: &str) -> bool {
+        ServiceProvider::ALL.into_iter().any(|provider| {
+            account.strip_prefix(provider.id()).is_some_and(|rest| {
+                rest.is_empty() || rest.strip_prefix(':').is_some_and(is_account_key)
+            })
+        })
+    }
+}
+
+type Key = (ServiceProvider, Slot);
+type Memory = Arc<Mutex<HashMap<Key, (Metadata, Option<Zeroizing<String>>)>>>;
 
 #[derive(Clone)]
 pub(super) struct Store {
     memory: Option<Memory>,
-    locks: Arc<[Arc<AsyncMutex<()>>; ServiceProvider::ALL.len()]>,
+    locks: Arc<Mutex<HashMap<Key, Arc<AsyncMutex<()>>>>>,
     #[cfg(test)]
     before_write: Option<Arc<tokio::sync::Notify>>,
 }
@@ -40,6 +101,7 @@ pub(super) struct Store {
 pub(super) struct Lease {
     store: Store,
     provider: ServiceProvider,
+    slot: Slot,
     guard: Arc<LeaseGuard>,
 }
 
@@ -55,8 +117,8 @@ fn directory() -> Result<PathBuf, Error> {
         .join("connections"))
 }
 
-fn metadata(provider: ServiceProvider) -> Result<Option<Metadata>, Error> {
-    match fs::read(directory()?.join(format!("{}.json", provider.id()))) {
+fn metadata(provider: ServiceProvider, slot: &Slot) -> Result<Option<Metadata>, Error> {
+    match fs::read(directory()?.join(format!("{}.json", slot.stem(provider)))) {
         Ok(bytes) => serde_json::from_slice(&bytes)
             .map(Some)
             .map_err(|_| Error::Storage),
@@ -65,14 +127,32 @@ fn metadata(provider: ServiceProvider) -> Result<Option<Metadata>, Error> {
     }
 }
 
-fn persist(provider: ServiceProvider, metadata: &Metadata) -> Result<(), Error> {
+fn slots(provider: ServiceProvider) -> Result<Vec<Slot>, Error> {
+    let entries = match fs::read_dir(directory()?) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(_) => return Err(Error::Storage),
+    };
+    let mut slots = Vec::new();
+    for entry in entries {
+        let entry = entry.map_err(|_| Error::Storage)?;
+        if let Some((owner, slot)) = entry.file_name().to_str().and_then(Slot::from_file_name) {
+            if owner == provider {
+                slots.push(slot);
+            }
+        }
+    }
+    Ok(slots)
+}
+
+fn persist(provider: ServiceProvider, slot: &Slot, metadata: &Metadata) -> Result<(), Error> {
     let directory = directory()?;
     let mut file = bruhs_os::temp::NamedTempFile::new_in(&directory).map_err(|_| Error::Storage)?;
     serde_json::to_writer(&mut file, metadata).map_err(|_| Error::Storage)?;
     file.flush()
         .and_then(|()| file.as_file().sync_all())
         .map_err(|_| Error::Storage)?;
-    file.persist(directory.join(format!("{}.json", provider.id())))
+    file.persist(directory.join(format!("{}.json", slot.stem(provider))))
         .map_err(|_| Error::Storage)?;
     #[cfg(unix)]
     File::open(&directory)
@@ -81,11 +161,16 @@ fn persist(provider: ServiceProvider, metadata: &Metadata) -> Result<(), Error> 
     Ok(())
 }
 
+fn keychain(provider: ServiceProvider, slot: &Slot) -> Result<keyring::Entry, Error> {
+    keyring::Entry::new("bruhs-ai-connections", &slot.keychain_account(provider))
+        .map_err(|_| Error::Storage)
+}
+
 impl Store {
     pub fn os() -> Self {
         Self {
             memory: None,
-            locks: Arc::new(std::array::from_fn(|_| Arc::default())),
+            locks: Arc::default(),
             #[cfg(test)]
             before_write: None,
         }
@@ -93,7 +178,7 @@ impl Store {
     pub fn memory() -> Self {
         Self {
             memory: Some(Arc::default()),
-            locks: Arc::new(std::array::from_fn(|_| Arc::default())),
+            locks: Arc::default(),
             #[cfg(test)]
             before_write: None,
         }
@@ -101,38 +186,86 @@ impl Store {
 
     #[cfg(test)]
     pub(super) fn metadata_only(&self, provider: ServiceProvider, metadata: Metadata) {
+        self.metadata_only_in(provider, Slot::Legacy, metadata);
+    }
+
+    #[cfg(test)]
+    pub(super) fn metadata_only_in(
+        &self,
+        provider: ServiceProvider,
+        slot: Slot,
+        metadata: Metadata,
+    ) {
         self.memory
             .as_ref()
             .unwrap()
             .lock()
             .unwrap()
-            .insert(provider, (metadata, None));
+            .insert((provider, slot), (metadata, None));
     }
 
-    pub async fn metadata(&self, provider: ServiceProvider) -> Result<Option<Metadata>, Error> {
+    /// Every slot of `provider` with saved metadata (tombstones included),
+    /// the legacy slot first, then accounts in a stable order.
+    pub async fn slots(&self, provider: ServiceProvider) -> Result<Vec<Slot>, Error> {
         let memory = self.memory.clone();
+        let mut slots = tokio::task::spawn_blocking(move || match memory {
+            Some(memory) => Ok(memory
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .keys()
+                .filter(|(owner, _)| *owner == provider)
+                .map(|(_, slot)| slot.clone())
+                .collect()),
+            None => slots(provider),
+        })
+        .await
+        .map_err(|_| Error::Storage)??;
+        slots.sort();
+        slots.dedup();
+        Ok(slots)
+    }
+
+    pub async fn metadata(
+        &self,
+        provider: ServiceProvider,
+        slot: &Slot,
+    ) -> Result<Option<Metadata>, Error> {
+        let memory = self.memory.clone();
+        let slot = slot.clone();
         tokio::task::spawn_blocking(move || match memory {
             Some(memory) => Ok(memory
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
-                .get(&provider)
+                .get(&(provider, slot))
                 .map(|(m, _)| m.clone())),
-            None => metadata(provider),
+            None => metadata(provider, &slot),
         })
         .await
         .map_err(|_| Error::Storage)?
     }
 
-    pub async fn lease(&self, provider: ServiceProvider) -> Result<Lease, Error> {
-        let index = match provider {
-            ServiceProvider::Google => 0,
-            ServiceProvider::Microsoft => 1,
-            ServiceProvider::Github => 2,
-            ServiceProvider::Gmail => 3,
-            ServiceProvider::Outlook => 4,
-        };
-        let lock = self.locks[index].clone().lock_owned().await;
+    /// Every saved slot of `provider` with its metadata, tombstones included.
+    pub async fn saved(&self, provider: ServiceProvider) -> Result<Vec<(Slot, Metadata)>, Error> {
+        let mut saved = Vec::new();
+        for slot in self.slots(provider).await? {
+            if let Some(metadata) = self.metadata(provider, &slot).await? {
+                saved.push((slot, metadata));
+            }
+        }
+        Ok(saved)
+    }
+
+    pub async fn lease(&self, provider: ServiceProvider, slot: Slot) -> Result<Lease, Error> {
+        let lock = self
+            .locks
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .entry((provider, slot.clone()))
+            .or_default()
+            .clone();
+        let lock = lock.lock_owned().await;
         let file = if self.memory.is_none() {
+            let stem = slot.stem(provider);
             Some(
                 tokio::task::spawn_blocking(move || {
                     let directory = directory()?;
@@ -151,7 +284,7 @@ impl Store {
                         options.mode(0o600).custom_flags(libc::O_NOFOLLOW);
                     }
                     let file = options
-                        .open(directory.join(format!("{}.lock", provider.id())))
+                        .open(directory.join(format!("{stem}.lock")))
                         .map_err(|_| Error::Storage)?;
                     file.lock().map_err(|_| Error::Storage)?;
                     Ok::<_, Error>(file)
@@ -165,6 +298,7 @@ impl Store {
         Ok(Lease {
             store: self.clone(),
             provider,
+            slot,
             guard: Arc::new(LeaseGuard {
                 _file: file,
                 _lock: lock,
@@ -175,7 +309,7 @@ impl Store {
 
 impl Lease {
     pub async fn metadata(&self) -> Result<Option<Metadata>, Error> {
-        self.store.metadata(self.provider).await
+        self.store.metadata(self.provider, &self.slot).await
     }
 
     pub async fn read(&self) -> Result<Option<Tokens>, Error> {
@@ -188,6 +322,7 @@ impl Lease {
         }
         let memory = self.store.memory.clone();
         let provider = self.provider;
+        let slot = self.slot.clone();
         let guard = self.guard.clone();
         tokio::task::spawn_blocking(move || {
             let _guard = guard;
@@ -195,16 +330,13 @@ impl Lease {
                 memory
                     .lock()
                     .unwrap_or_else(PoisonError::into_inner)
-                    .get(&provider)
+                    .get(&(provider, slot))
                     .and_then(|(_, value)| value.clone())
             } else {
-                if metadata(provider)?.is_none() {
+                if metadata(provider, &slot)?.is_none() {
                     return Ok(None);
                 }
-                match keyring::Entry::new("bruhs-ai-connections", provider.id())
-                    .map_err(|_| Error::Storage)?
-                    .get_password()
-                {
+                match keychain(provider, &slot)?.get_password() {
                     Ok(value) => Some(Zeroizing::new(value)),
                     Err(keyring::Error::NoEntry) => None,
                     Err(_) => return Err(Error::Storage),
@@ -222,6 +354,7 @@ impl Lease {
     pub async fn write(&self, tokens: &Tokens) -> Result<(), Error> {
         let memory = self.store.memory.clone();
         let provider = self.provider;
+        let slot = self.slot.clone();
         let value = Zeroizing::new(serde_json::to_string(tokens).map_err(|_| Error::Storage)?);
         let mut data = Metadata {
             id: tokens.id.clone(),
@@ -247,14 +380,14 @@ impl Lease {
                 memory
                     .lock()
                     .unwrap_or_else(PoisonError::into_inner)
-                    .insert(provider, (data, Some(value)));
+                    .insert((provider, slot), (data, Some(value)));
             } else {
-                persist(provider, &data)?;
-                keyring::Entry::new("bruhs-ai-connections", provider.id())
-                    .and_then(|entry| entry.set_password(&value))
+                persist(provider, &slot, &data)?;
+                keychain(provider, &slot)?
+                    .set_password(&value)
                     .map_err(|_| Error::Storage)?;
                 data.state = ConnectionState::Connected;
-                persist(provider, &data)?;
+                persist(provider, &slot, &data)?;
             }
             Ok(())
         })
@@ -265,6 +398,7 @@ impl Lease {
     pub async fn needs_sign_in(&self) -> Result<(), Error> {
         let memory = self.store.memory.clone();
         let provider = self.provider;
+        let slot = self.slot.clone();
         let guard = self.guard.clone();
         tokio::task::spawn_blocking(move || {
             let _guard = guard;
@@ -272,13 +406,13 @@ impl Lease {
                 if let Some((metadata, _)) = memory
                     .lock()
                     .unwrap_or_else(PoisonError::into_inner)
-                    .get_mut(&provider)
+                    .get_mut(&(provider, slot))
                 {
                     metadata.state = ConnectionState::NeedsSignIn;
                 }
-            } else if let Some(mut data) = metadata(provider)? {
+            } else if let Some(mut data) = metadata(provider, &slot)? {
                 data.state = ConnectionState::NeedsSignIn;
-                persist(provider, &data)?;
+                persist(provider, &slot, &data)?;
             }
             Ok(())
         })
@@ -289,6 +423,7 @@ impl Lease {
     pub async fn clear(&self) -> Result<(), Error> {
         let memory = self.store.memory.clone();
         let provider = self.provider;
+        let slot = self.slot.clone();
         let guard = self.guard.clone();
         tokio::task::spawn_blocking(move || {
             let _guard = guard;
@@ -307,18 +442,15 @@ impl Lease {
                 memory
                     .lock()
                     .unwrap_or_else(PoisonError::into_inner)
-                    .insert(provider, (tombstone, None));
+                    .insert((provider, slot), (tombstone, None));
             } else {
-                persist(provider, &tombstone)?;
-                match keyring::Entry::new("bruhs-ai-connections", provider.id())
-                    .map_err(|_| Error::Storage)?
-                    .delete_credential()
-                {
+                persist(provider, &slot, &tombstone)?;
+                match keychain(provider, &slot)?.delete_credential() {
                     Ok(()) | Err(keyring::Error::NoEntry) => {}
                     Err(_) => {
                         let mut failed = tombstone;
                         failed.state = ConnectionState::Unavailable;
-                        persist(provider, &failed)?;
+                        persist(provider, &slot, &failed)?;
                         return Err(Error::Storage);
                     }
                 }
@@ -339,7 +471,10 @@ mod tests {
         let started = Arc::new(tokio::sync::Notify::new());
         let mut store = Store::memory();
         store.before_write = Some(started.clone());
-        let lease = store.lease(ServiceProvider::Google).await.unwrap();
+        let lease = store
+            .lease(ServiceProvider::Google, Slot::Legacy)
+            .await
+            .unwrap();
         let memory = store.memory.clone().unwrap();
         let (held_tx, held_rx) = std::sync::mpsc::channel();
         let (release_tx, release_rx) = std::sync::mpsc::channel();
@@ -367,7 +502,7 @@ mod tests {
         let _ = task.await;
         assert!(tokio::time::timeout(
             std::time::Duration::from_millis(20),
-            store.lease(ServiceProvider::Google)
+            store.lease(ServiceProvider::Google, Slot::Legacy)
         )
         .await
         .is_err());
@@ -375,7 +510,7 @@ mod tests {
         gate.join().unwrap();
         let lease = tokio::time::timeout(
             std::time::Duration::from_secs(5),
-            store.lease(ServiceProvider::Google),
+            store.lease(ServiceProvider::Google, Slot::Legacy),
         )
         .await
         .unwrap()
@@ -388,7 +523,7 @@ mod tests {
     async fn a_failed_disconnect_tombstone_cannot_reveal_the_old_bundle() {
         let store = Store::memory();
         let provider = ServiceProvider::Google;
-        let lease = store.lease(provider).await.unwrap();
+        let lease = store.lease(provider, Slot::Legacy).await.unwrap();
         let tokens = Tokens {
             id: "old".into(),
             access_token: "private".into(),
@@ -403,7 +538,7 @@ mod tests {
         let memory = store.memory.as_ref().unwrap();
         {
             let mut memory = memory.lock().unwrap();
-            let (metadata, _) = memory.get_mut(&provider).unwrap();
+            let (metadata, _) = memory.get_mut(&(provider, Slot::Legacy)).unwrap();
             metadata.id = "disconnect-fence".into();
             metadata.state = ConnectionState::Unavailable;
             drop(memory);

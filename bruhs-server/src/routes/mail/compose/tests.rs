@@ -184,7 +184,7 @@ async fn native_http_drafts_keep_incomplete_text_after_disconnect_and_reject_sta
     let f = Fixture::new(ServiceProvider::Gmail).await;
     let draft = f.create("editable").await;
     f.connections
-        .disconnect(ServiceProvider::Gmail)
+        .disconnect_all(ServiceProvider::Gmail)
         .await
         .unwrap();
     let content = MailComposeContent {
