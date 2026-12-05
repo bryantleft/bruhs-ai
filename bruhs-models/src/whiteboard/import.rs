@@ -115,7 +115,7 @@ fn color(value: &str) -> BoardResult<Option<Color>> {
     }))
 }
 fn asset_data(url: &str) -> BoardResult<(Asset, AssetPayload)> {
-    use base64::{engine::general_purpose::STANDARD, Engine as _};
+    use crate::base64::STANDARD;
     let (data, payload) = url
         .split_once(',')
         .ok_or_else(|| invalid("An image needs embedded base64 raster bytes."))?;

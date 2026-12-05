@@ -1014,7 +1014,6 @@ name = "bruhs-capture"
 version = "0.1.0"
 dependencies = [
  "axum",
- "base64 0.22.1",
  "bruhs-models",
  "bruhs-os",
  "bruhs-random",
@@ -1042,7 +1041,6 @@ name = "bruhs-core"
 version = "0.1.0"
 dependencies = [
  "axum",
- "base64 0.22.1",
  "bruhs-backup",
  "bruhs-models",
  "bruhs-os",
@@ -1097,7 +1095,6 @@ version = "0.1.0"
 dependencies = [
  "alacritty_terminal",
  "async-channel",
- "base64 0.22.1",
  "block2 0.6.2",
  "bruhs-core",
  "bruhs-models",
@@ -1157,7 +1154,6 @@ dependencies = [
 name = "bruhs-models"
 version = "0.1.0"
 dependencies = [
- "base64 0.22.1",
  "bruhs-random",
  "form_urlencoded",
  "memchr",
@@ -1197,7 +1193,6 @@ version = "0.1.1"
 dependencies = [
  "async-channel",
  "axum",
- "base64 0.22.1",
  "bruhs-backup",
  "bruhs-core",
  "bruhs-models",

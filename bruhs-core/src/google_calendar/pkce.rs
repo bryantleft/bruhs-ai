@@ -7,7 +7,7 @@
 //! entropy. The state token is generated the same way but only needs to
 //! be unique and unguessable; 32 chars is plenty.
 
-use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
+use bruhs_models::base64::URL_SAFE_NO_PAD;
 use sha2::{Digest, Sha256};
 
 const VERIFIER_LEN: usize = 128;

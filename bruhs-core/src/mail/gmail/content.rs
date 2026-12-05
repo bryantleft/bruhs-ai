@@ -1,9 +1,6 @@
 use super::{wire, GmailError};
 use crate::mail::MailboxId;
-use base64::{
-    engine::general_purpose::{URL_SAFE, URL_SAFE_NO_PAD},
-    Engine as _,
-};
+use bruhs_models::base64::{URL_SAFE, URL_SAFE_NO_PAD};
 use bruhs_models::mail::{MailAddress, MailAttachment, MailEnvelope, MailHeader};
 use mail_parser::{Address, HeaderValue, MessageParser, MimeHeaders};
 

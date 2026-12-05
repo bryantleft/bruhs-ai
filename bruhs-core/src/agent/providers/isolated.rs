@@ -73,12 +73,11 @@ async fn claude(
 ) -> Result<String, SuggestionError> {
     let mut options = claude_options(prompt, model, instructions, cwd);
     if let ReplyUse::Naming(images) = purpose {
-        use base64::Engine;
         options.images = images
             .iter()
             .map(|image| claude_sdk_rs::ImageInput {
                 media_type: image.mime.into(),
-                data: base64::engine::general_purpose::STANDARD.encode(&image.bytes),
+                data: bruhs_models::base64::STANDARD.encode(&image.bytes),
             })
             .collect();
     }

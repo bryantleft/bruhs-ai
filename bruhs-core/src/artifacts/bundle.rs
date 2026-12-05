@@ -1,7 +1,7 @@
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
 
-use base64::{engine::general_purpose::STANDARD, Engine as _};
+use bruhs_models::base64::STANDARD;
 use bruhs_models::logic::attachments::{kind_for_name, mime_for, MAX_FILE_BYTES};
 use cssparser::{Parser, ParserInput, ToCss as _, Token};
 

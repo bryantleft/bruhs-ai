@@ -8,7 +8,6 @@
 
 use std::{sync::Arc, time::Duration};
 
-use base64::Engine;
 use bruhs_models::{
     crew::{LIVE_VIEW_ENDED, MAX_VIEWERS, MIN_FRAME_MS, SCREENCAST_QUALITY, VIEWERS_FULL},
     local_tools::{ComputerState, Viewport, COMPUTER_VIEWPORT},
@@ -322,7 +321,7 @@ async fn stream(
 fn show_frame(hub: &ScreencastHub, state: &watch::Sender<ComputerState>, params: &Value) {
     let frame = params["data"]
         .as_str()
-        .map(|data| base64::engine::general_purpose::STANDARD.decode(data));
+        .map(|data| bruhs_models::base64::STANDARD.decode(data));
     match frame {
         Some(Ok(frame)) if !frame.is_empty() => hub.publish(frame),
         _ => tracing::debug!("Chrome sent an unreadable live view frame"),
@@ -582,7 +581,6 @@ pub(super) mod fake_chrome {
 mod tests {
     use std::{sync::Arc, time::Duration};
 
-    use base64::Engine;
     use bruhs_models::{
         crew::{MIN_FRAME_MS, VIEWERS_FULL},
         local_tools::{ComputerState, Viewport, COMPUTER_VIEWPORT},
@@ -603,7 +601,7 @@ mod tests {
         json!({
             "method": "Page.screencastFrame",
             "params": {
-                "data": base64::engine::general_purpose::STANDARD.encode(data),
+                "data": bruhs_models::base64::STANDARD.encode(data),
                 "metadata": {"deviceWidth": width, "deviceHeight": height, "offsetTop": 0, "pageScaleFactor": 1, "scrollOffsetX": 0, "scrollOffsetY": 0},
                 "sessionId": session,
             },

@@ -1,8 +1,5 @@
 use super::*;
-use base64::{
-    engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD},
-    Engine as _,
-};
+use bruhs_models::base64::{STANDARD, URL_SAFE_NO_PAD};
 use serde_json::{json, Value};
 use sha2::{Digest as _, Sha256};
 use std::time::Duration;

@@ -1,7 +1,6 @@
 //! Purpose-bound tracker reads. Saved tokens never leave this credential boundary.
 use super::SecretStore;
 use crate::delivery::{DeliveryError, DeliveryResult};
-use base64::Engine;
 use bruhs_models::{
     api_client::PAYLOAD_BYTES,
     delivery::{Issue, TrackerConfig, TrackerProvider},
@@ -24,7 +23,7 @@ impl SecretStore {
         } else if config.provider == TrackerProvider::Jira {
             format!(
                 "Basic {}",
-                base64::engine::general_purpose::STANDARD.encode(format!(
+                bruhs_models::base64::STANDARD.encode(format!(
                     "{}:{}",
                     config.email,
                     token.as_str()
@@ -111,7 +110,7 @@ async fn tracker_json(
         token.to_owned(),
         authorization.to_owned(),
         escaped[1..escaped.len() - 1].to_owned(),
-        base64::engine::general_purpose::STANDARD.encode(token.as_bytes()),
+        bruhs_models::base64::STANDARD.encode(token.as_bytes()),
         url::form_urlencoded::byte_serialize(token.as_bytes()).collect(),
     ] {
         *text = text.replace(&pattern, "[redacted]");
@@ -306,9 +305,8 @@ mod tests {
         let request = request.await.unwrap();
         assert!(request
             .starts_with("GET /rest/api/3/issue/OPS-7?fields=summary%2Cdescription HTTP/1.1"));
-        assert!(request.contains(
-            &base64::engine::general_purpose::STANDARD.encode("owner@example.com:fixture-token")
-        ));
+        assert!(request
+            .contains(&bruhs_models::base64::STANDARD.encode("owner@example.com:fixture-token")));
         assert!(store
             .read_tracker_issue(&client, "/other-project", &config, "jira", "OPS-7")
             .await

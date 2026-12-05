@@ -6,7 +6,6 @@
 //! prints or formats one.
 
 use super::{storage, SecretError, SecretStore};
-use base64::Engine as _;
 use bruhs_backup::Key;
 use bruhs_models::{
     backup::{
@@ -167,7 +166,7 @@ pub struct KeychainItem {
 }
 
 mod base64_value {
-    use base64::{engine::general_purpose::STANDARD, Engine as _};
+    use bruhs_models::base64::STANDARD;
     use serde::{de, Deserializer, Serializer};
     use std::fmt;
     use zeroize::{Zeroize as _, Zeroizing};
@@ -202,8 +201,9 @@ mod base64_value {
 
     /// Decodes into a buffer sized once, then reuses it as the `String`.
     fn decode(text: &str) -> Option<Zeroizing<String>> {
-        let mut bytes =
-            Zeroizing::new(Vec::with_capacity(base64::decoded_len_estimate(text.len())));
+        let mut bytes = Zeroizing::new(Vec::with_capacity(
+            bruhs_models::base64::decoded_len_estimate(text.len()),
+        ));
         STANDARD.decode_vec(text, &mut bytes).ok()?;
         match String::from_utf8(std::mem::take(&mut *bytes)) {
             Ok(value) => Some(Zeroizing::new(value)),
@@ -504,7 +504,7 @@ pub fn store_seal_key(
     key: &[u8; 32],
 ) -> Result<(), SecretError> {
     check_item(BACKUP_SERVICE, account)?;
-    let text = Zeroizing::new(base64::engine::general_purpose::STANDARD.encode(key));
+    let text = Zeroizing::new(bruhs_models::base64::STANDARD.encode(key));
     store.write_item(BACKUP_SERVICE, account, &text)
 }
 
@@ -518,7 +518,7 @@ pub fn read_seal_key(
         .read_item(BACKUP_SERVICE, account)?
         .ok_or(SecretError::NotSaved)?;
     let bytes = Zeroizing::new(
-        base64::engine::general_purpose::STANDARD
+        bruhs_models::base64::STANDARD
             .decode(text.as_bytes())
             .map_err(|_| SecretError::Storage)?,
     );

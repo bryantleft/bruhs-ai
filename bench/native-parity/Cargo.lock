@@ -36,7 +36,6 @@ dependencies = [
 name = "bruhs-models"
 version = "0.1.0"
 dependencies = [
- "base64",
  "bruhs-random",
  "form_urlencoded",
  "memchr",
@@ -54,6 +53,7 @@ dependencies = [
 name = "bruhs-native-parity"
 version = "0.1.0"
 dependencies = [
+ "base64",
  "bincode",
  "bruhs-models",
  "bruhs-os",

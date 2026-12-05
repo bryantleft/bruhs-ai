@@ -36,7 +36,6 @@ workspace = true
 libc = "0.2"
 alacritty_terminal = "0.26"
 async-channel = "2"
-base64 = "0.22"
 unicode-normalization = "0.1"
 unicode-segmentation = "1"
 bruhs-core = { workspace = true }

@@ -496,7 +496,7 @@ fn segment_points(segment: &Value) -> BoardResult<Vec<Point>> {
     if let Some(points) = segment["points"].as_array() {
         return points.iter().map(point).collect();
     }
-    use base64::{engine::general_purpose::STANDARD, Engine as _};
+    use crate::base64::STANDARD;
     let bytes = STANDARD
         .decode(text(segment, "path"))
         .map_err(|_| invalid("Invalid packed draw path."))?;

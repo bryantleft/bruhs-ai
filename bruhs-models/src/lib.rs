@@ -31,6 +31,7 @@ pub mod api;
 pub mod api_client;
 pub mod apps;
 pub mod backup;
+pub mod base64;
 pub mod byte_buf;
 pub mod calendar;
 pub mod capture_auth;

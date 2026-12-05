@@ -347,13 +347,12 @@ type ScreenshotWriter =
     fn(&str, &[u8]) -> Result<bruhs_models::logic::attachments::UploadedFile, &'static str>;
 
 async fn screenshot(bytes: Vec<u8>, store: ScreenshotWriter) -> Result<ToolReply, ToolError> {
-    use base64::Engine;
     if !bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
         return Err(ToolError::Invalid(
             "The device or browser returned a non-PNG screenshot.".into(),
         ));
     }
-    let encoded = base64::engine::general_purpose::STANDARD.encode(&bytes);
+    let encoded = bruhs_models::base64::STANDARD.encode(&bytes);
     let uploaded = tokio::task::spawn_blocking(move || {
         store("verification.png", &bytes).map_err(|error| ToolError::Unavailable(error.into()))
     })

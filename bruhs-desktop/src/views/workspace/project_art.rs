@@ -1,6 +1,6 @@
 //! Small, portable project artwork shared by Settings, project selection and sidebar folders.
 use super::*;
-use base64::{engine::general_purpose::STANDARD, Engine as _};
+use bruhs_models::base64::STANDARD;
 use std::{
     io::{self, Cursor, Read},
     path::Path,
@@ -373,7 +373,6 @@ impl Workspace {
 #[cfg(test)]
 mod tests {
     use super::{project_defaults, Artwork, BTreeMap, SettingsSection, STANDARD};
-    use base64::Engine as _;
 
     #[gpui::test]
     fn project_mark_uses_the_checkout_folder_when_a_project_is_renamed(

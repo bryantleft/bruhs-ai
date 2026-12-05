@@ -1,6 +1,6 @@
 //! Portable raster payloads. Dimensions are checked before either UI decodes pixels.
 use super::*;
-use base64::{engine::general_purpose::STANDARD, Engine as _};
+use crate::base64::STANDARD;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest as _, Sha256};
 use std::collections::BTreeMap;

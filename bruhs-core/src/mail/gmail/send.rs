@@ -2,7 +2,7 @@
 
 use super::{forbidden, retry_after_seconds, GmailClient, GmailError};
 use crate::mail::{compose::*, MailSession, ProviderAcceptance};
-use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
+use bruhs_models::base64::URL_SAFE_NO_PAD;
 use bruhs_models::{connections::ServiceProvider, mail::MAIL_PREPARED_MIME_MAX_BYTES};
 use futures_util::future::BoxFuture;
 use reqwest::StatusCode;

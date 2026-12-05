@@ -59,12 +59,30 @@ pub fn run() -> Vec<Tally> {
         let random = if random == 0 { 1 } else { random };
 
         // Names in the default folder and in a given (sometimes relative) one.
-        let a = tempfile::Builder::new().prefix(prefix).suffix(suffix).rand_bytes(random).tempfile_in(&root).unwrap();
-        let b = ours::Builder::new().prefix(prefix).suffix(suffix).rand_bytes(random).tempfile_in(&root).unwrap();
-        names.eq((prefix, suffix, random), shape(a.path(), prefix, suffix), shape(b.path(), prefix, suffix));
+        let a = tempfile::Builder::new()
+            .prefix(prefix)
+            .suffix(suffix)
+            .rand_bytes(random)
+            .tempfile_in(&root)
+            .unwrap();
+        let b = ours::Builder::new()
+            .prefix(prefix)
+            .suffix(suffix)
+            .rand_bytes(random)
+            .tempfile_in(&root)
+            .unwrap();
+        names.eq(
+            (prefix, suffix, random),
+            shape(a.path(), prefix, suffix),
+            shape(b.path(), prefix, suffix),
+        );
         names.eq(round, a.path().parent(), b.path().parent());
         let (da, db) = (tempfile::tempdir().unwrap(), ours::tempdir().unwrap());
-        names.eq(round, (shape(da.path(), ".tmp", ""), da.path().parent()), (shape(db.path(), ".tmp", ""), db.path().parent()));
+        names.eq(
+            round,
+            (shape(da.path(), ".tmp", ""), da.path().parent()),
+            (shape(db.path(), ".tmp", ""), db.path().parent()),
+        );
         #[cfg(unix)]
         {
             perms.eq(round, mode(a.path()), mode(b.path()));
@@ -79,29 +97,75 @@ pub fn run() -> Vec<Tally> {
 
         // Exclusive creation with a fixed name: the second attempt fails.
         let fixed = format!("fixed-{round}");
-        let first_a = tempfile::Builder::new().prefix(&fixed).rand_bytes(0).tempfile_in(&root).unwrap();
-        let again_a = tempfile::Builder::new().prefix(&fixed).rand_bytes(0).tempfile_in(&root).map(|_| ()).map_err(|e| e.kind());
+        let first_a = tempfile::Builder::new()
+            .prefix(&fixed)
+            .rand_bytes(0)
+            .tempfile_in(&root)
+            .unwrap();
+        let again_a = tempfile::Builder::new()
+            .prefix(&fixed)
+            .rand_bytes(0)
+            .tempfile_in(&root)
+            .map(|_| ())
+            .map_err(|e| e.kind());
         drop(first_a);
-        let first_b = ours::Builder::new().prefix(&fixed).rand_bytes(0).tempfile_in(&root).unwrap();
-        let again_b = ours::Builder::new().prefix(&fixed).rand_bytes(0).tempfile_in(&root).map(|_| ()).map_err(|e| e.kind());
+        let first_b = ours::Builder::new()
+            .prefix(&fixed)
+            .rand_bytes(0)
+            .tempfile_in(&root)
+            .unwrap();
+        let again_b = ours::Builder::new()
+            .prefix(&fixed)
+            .rand_bytes(0)
+            .tempfile_in(&root)
+            .map(|_| ())
+            .map_err(|e| e.kind());
         drop(first_b);
         exclusive.eq(round, again_a, again_b);
         let dir_again = |theirs: bool| {
             let name = format!("fixeddir-{round}-{theirs}");
             if theirs {
-                let _keep = tempfile::Builder::new().prefix(&name).rand_bytes(0).tempdir_in(&root).unwrap();
-                tempfile::Builder::new().prefix(&name).rand_bytes(0).tempdir_in(&root).map(|_| ()).map_err(|e| (e.kind(), e.to_string().contains(" at path ")))
+                let _keep = tempfile::Builder::new()
+                    .prefix(&name)
+                    .rand_bytes(0)
+                    .tempdir_in(&root)
+                    .unwrap();
+                tempfile::Builder::new()
+                    .prefix(&name)
+                    .rand_bytes(0)
+                    .tempdir_in(&root)
+                    .map(|_| ())
+                    .map_err(|e| (e.kind(), e.to_string().contains(" at path ")))
             } else {
-                let _keep = ours::Builder::new().prefix(&name).rand_bytes(0).tempdir_in(&root).unwrap();
-                ours::Builder::new().prefix(&name).rand_bytes(0).tempdir_in(&root).map(|_| ()).map_err(|e| (e.kind(), e.to_string().contains(" at path ")))
+                let _keep = ours::Builder::new()
+                    .prefix(&name)
+                    .rand_bytes(0)
+                    .tempdir_in(&root)
+                    .unwrap();
+                ours::Builder::new()
+                    .prefix(&name)
+                    .rand_bytes(0)
+                    .tempdir_in(&root)
+                    .map(|_| ())
+                    .map_err(|e| (e.kind(), e.to_string().contains(" at path ")))
             }
         };
         exclusive.eq(round, dir_again(true), dir_again(false));
         let missing = root.join(format!("missing-{round}"));
         exclusive.eq(
             round,
-            tempfile::tempdir_in(&missing).map(|_| ()).map_err(|e| (e.kind(), e.to_string().ends_with(&format!("at path {missing:?}")))),
-            ours::tempdir_in(&missing).map(|_| ()).map_err(|e| (e.kind(), e.to_string().ends_with(&format!("at path {missing:?}")))),
+            tempfile::tempdir_in(&missing).map(|_| ()).map_err(|e| {
+                (
+                    e.kind(),
+                    e.to_string().ends_with(&format!("at path {missing:?}")),
+                )
+            }),
+            ours::tempdir_in(&missing).map(|_| ()).map_err(|e| {
+                (
+                    e.kind(),
+                    e.to_string().ends_with(&format!("at path {missing:?}")),
+                )
+            }),
         );
 
         // Persisting: replace, refuse, missing folder, from parts.
@@ -118,15 +182,36 @@ pub fn run() -> Vec<Tally> {
                     file.write_all(body.as_bytes()).unwrap();
                     let temp_path = file.path().to_path_buf();
                     let refused = file.persist_noclobber(&target).unwrap_err();
-                    log.push(format!("{:?} {} {}", refused.error.kind(), fs::read_to_string(&target).unwrap(), temp_path.exists()));
-                    log.push(refused.to_string().starts_with("failed to persist temporary file: ").to_string());
+                    log.push(format!(
+                        "{:?} {} {}",
+                        refused.error.kind(),
+                        fs::read_to_string(&target).unwrap(),
+                        temp_path.exists()
+                    ));
+                    log.push(
+                        refused
+                            .to_string()
+                            .starts_with("failed to persist temporary file: ")
+                            .to_string(),
+                    );
                     let file = refused.file;
                     let persisted = file.persist(&target).unwrap();
-                    log.push(format!("{} {} {}", read_all(persisted), fs::read_to_string(&target).unwrap(), temp_path.exists()));
+                    log.push(format!(
+                        "{} {} {}",
+                        read_all(persisted),
+                        fs::read_to_string(&target).unwrap(),
+                        temp_path.exists()
+                    ));
                     let fresh = dir.join("fresh");
-                    $m::NamedTempFile::new_in(&dir).unwrap().persist_noclobber(&fresh).unwrap();
+                    $m::NamedTempFile::new_in(&dir)
+                        .unwrap()
+                        .persist_noclobber(&fresh)
+                        .unwrap();
                     log.push(format!("{}", fresh.is_file()));
-                    let lost = $m::NamedTempFile::new_in(&dir).unwrap().persist(dir.join("no/such")).unwrap_err();
+                    let lost = $m::NamedTempFile::new_in(&dir)
+                        .unwrap()
+                        .persist(dir.join("no/such"))
+                        .unwrap_err();
                     let lost_path = lost.file.path().to_path_buf();
                     log.push(format!("{:?} {}", lost.error.kind(), lost_path.exists()));
                     drop(lost);
@@ -197,7 +282,11 @@ pub fn run() -> Vec<Tally> {
         let check_unnamed = |theirs: bool| -> (String, usize) {
             let dir = root.join(format!("unnamed-{round}-{theirs}"));
             fs::create_dir_all(&dir).unwrap();
-            let mut file = if theirs { tempfile::tempfile_in(&dir).unwrap() } else { ours::tempfile_in(&dir).unwrap() };
+            let mut file = if theirs {
+                tempfile::tempfile_in(&dir).unwrap()
+            } else {
+                ours::tempfile_in(&dir).unwrap()
+            };
             file.write_all(body.as_bytes()).unwrap();
             let text = read_all(&mut file);
             let entries = fs::read_dir(&dir).unwrap().count();
@@ -215,10 +304,13 @@ pub fn run() -> Vec<Tally> {
                     let path: PathBuf = file.path().to_path_buf();
                     fs::remove_file(&path).unwrap();
                     fs::write(&path, "impostor").unwrap();
-                    let replaced = file
-                        .reopen()
-                        .map(|_| ())
-                        .map_err(|e| (e.kind(), e.to_string().contains("original tempfile has been replaced")));
+                    let replaced = file.reopen().map(|_| ()).map_err(|e| {
+                        (
+                            e.kind(),
+                            e.to_string()
+                                .contains("original tempfile has been replaced"),
+                        )
+                    });
                     (text, replaced)
                 }};
             }
@@ -234,13 +326,28 @@ pub fn run() -> Vec<Tally> {
     // Relative folders resolve against the current directory.
     let cwd = std::env::current_dir().unwrap();
     std::env::set_current_dir(&root).unwrap();
-    let (a, b) = (tempfile::tempdir_in(".").unwrap(), ours::tempdir_in(".").unwrap());
-    names.eq("relative", (a.path().is_absolute(), a.path().parent().map(Path::to_path_buf)), (b.path().is_absolute(), b.path().parent().map(Path::to_path_buf)));
+    let (a, b) = (
+        tempfile::tempdir_in(".").unwrap(),
+        ours::tempdir_in(".").unwrap(),
+    );
+    names.eq(
+        "relative",
+        (
+            a.path().is_absolute(),
+            a.path().parent().map(Path::to_path_buf),
+        ),
+        (
+            b.path().is_absolute(),
+            b.path().parent().map(Path::to_path_buf),
+        ),
+    );
     drop((a, b));
     std::env::set_current_dir(cwd).unwrap();
 
     let leftover = fs::read_dir(&root).unwrap().count();
-    cleanup.check(leftover == 0, || format!("{leftover} entries left in {root:?}"));
+    cleanup.check(leftover == 0, || {
+        format!("{leftover} entries left in {root:?}")
+    });
     fs::remove_dir_all(&root).unwrap();
     vec![names, perms, exclusive, persist, cleanup, unnamed, reopen]
 }

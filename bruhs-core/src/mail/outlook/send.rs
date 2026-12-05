@@ -9,7 +9,7 @@ use crate::mail::{
     },
     ProviderAcceptance,
 };
-use base64::{engine::general_purpose::STANDARD, Engine as _};
+use bruhs_models::base64::STANDARD;
 use bruhs_models::connections::ServiceProvider;
 use futures_util::future::BoxFuture;
 use reqwest::{header, StatusCode};

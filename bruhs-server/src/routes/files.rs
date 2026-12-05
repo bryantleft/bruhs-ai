@@ -2,8 +2,8 @@
 //! `bruhs_core::files`.
 
 use axum::Json;
-use base64::{engine::general_purpose::STANDARD, Engine as _};
 use bruhs_core::files::{self, FileEntry, FileSearchError};
+use bruhs_models::base64::STANDARD;
 use bruhs_models::{ProjectIconRequest, ProjectIconResponse};
 use serde::{Deserialize, Serialize};
 

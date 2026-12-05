@@ -1,5 +1,4 @@
 use super::*;
-use base64::Engine;
 use reqwest::{Client, RequestBuilder, Url};
 use serde_json::{json, Value};
 use std::{collections::BTreeSet, time::Duration};
@@ -129,7 +128,7 @@ pub(super) async fn generate(
     let anthropic = row.preset == Preset::Anthropic;
     let mut content = vec![json!({"type":"text","text":prompt})];
     for image in images {
-        let data = base64::engine::general_purpose::STANDARD.encode(&image.bytes);
+        let data = bruhs_models::base64::STANDARD.encode(&image.bytes);
         content.push(if anthropic {json!({"type":"image","source":{"type":"base64","media_type":image.mime,"data":data}})} else {json!({"type":"image_url","image_url":{"url":format!("data:{};base64,{data}",image.mime)}})});
     }
     let (path, body) = if anthropic {

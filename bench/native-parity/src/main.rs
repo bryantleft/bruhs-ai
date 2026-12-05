@@ -8,6 +8,7 @@
 
 use std::process::ExitCode;
 
+mod base64;
 mod common;
 mod random;
 mod temp;
@@ -21,10 +22,20 @@ const SUITES: &[Suite] = &[
     ("rand random chacha", random::run),
     ("uuid", uuid::run),
     ("tempfile temp", temp::run),
+    ("base64", base64::run),
 ];
+
+/// Timing tables, printed after the parity table (or alone with `bench`).
+const BENCHES: &[(&str, fn())] = &[("base64", base64::bench)];
 
 fn main() -> ExitCode {
     let filters: Vec<String> = std::env::args().skip(1).collect();
+    if filters.len() == 1 && filters[0] == "bench" {
+        for (_, bench) in BENCHES {
+            bench();
+        }
+        return ExitCode::SUCCESS;
+    }
     let selected = |names: &str| {
         filters.is_empty()
             || filters
@@ -54,6 +65,11 @@ fn main() -> ExitCode {
         }
         for note in &t.notes {
             println!("NOTE {}: {note}", t.name);
+        }
+    }
+    for (names, bench) in BENCHES {
+        if selected(names) {
+            bench();
         }
     }
     if failed {

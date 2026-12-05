@@ -5,7 +5,7 @@
 
 use std::collections::BTreeMap;
 
-use base64::{engine::general_purpose::STANDARD, Engine as _};
+use crate::base64::STANDARD;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 

@@ -26,7 +26,6 @@ use std::{
     time::Duration,
 };
 
-use base64::Engine as _;
 use bruhs_models::crew::{is_local_host, is_local_ip, LOCAL_HOST_DENIAL};
 use futures_util::future::BoxFuture;
 use http_body_util::{combinators::BoxBody, BodyExt, Full};
@@ -173,7 +172,7 @@ impl ProxyUrl {
             let credentials = format!("{}:{}", decode(user), decode(password));
             format!(
                 "Basic {}",
-                base64::engine::general_purpose::STANDARD.encode(credentials)
+                bruhs_models::base64::STANDARD.encode(credentials)
             )
         });
         Ok(Self {

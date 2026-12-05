@@ -8,7 +8,7 @@ use crate::mail::compose::test_support::ConnectedMail;
 use crate::mail::gmail::GmailClient;
 use crate::mail::outlook::OutlookClient;
 use crate::secrets::{SecretManager, SecretStore};
-use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
+use bruhs_models::base64::URL_SAFE_NO_PAD;
 use bruhs_models::vault::{VaultCreate, VaultSecretInput};
 use std::sync::Arc;
 use wiremock::matchers::{header, method, path, query_param};

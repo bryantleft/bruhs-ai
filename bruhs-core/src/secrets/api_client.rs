@@ -1,7 +1,6 @@
 //! Credentials stay in this module through request execution and response redaction.
 use super::SecretStore;
 use crate::api_client::{ApiClientError, ApiResult};
-use base64::Engine;
 use bruhs_models::api_client::*;
 use std::{collections::BTreeMap, time::Instant};
 use zeroize::Zeroizing;
@@ -158,11 +157,9 @@ impl Redactor {
             patterns.push(Zeroizing::new(
                 url::form_urlencoded::byte_serialize(value.as_bytes()).collect(),
             ));
+            patterns.push(Zeroizing::new(bruhs_models::base64::STANDARD.encode(value)));
             patterns.push(Zeroizing::new(
-                base64::engine::general_purpose::STANDARD.encode(value),
-            ));
-            patterns.push(Zeroizing::new(
-                base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(value),
+                bruhs_models::base64::URL_SAFE_NO_PAD.encode(value),
             ));
         }
         patterns.sort_by_key(|value| std::cmp::Reverse(value.len()));

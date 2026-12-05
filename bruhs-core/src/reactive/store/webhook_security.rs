@@ -1,6 +1,6 @@
 //! Owner-only signing keys and verification before any task claims a delivery.
 use super::*;
-use base64::{engine::general_purpose::STANDARD, Engine as _};
+use bruhs_models::base64::STANDARD;
 use hmac::{Hmac, Mac};
 use sha2::Sha256;
 use std::collections::BTreeMap;

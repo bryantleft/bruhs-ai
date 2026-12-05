@@ -61,8 +61,7 @@ async fn fixture() -> Fixture {
         state.hits.fetch_add(1,Ordering::SeqCst);
         let key=headers.get("x-api-key").and_then(|value|value.to_str().ok()).unwrap_or("").to_string();
         let encoded=percent_encoding::utf8_percent_encode(&key,percent_encoding::NON_ALPHANUMERIC).to_string();
-        use base64::Engine;
-        let base64=base64::engine::general_purpose::STANDARD.encode(&key);
+        let base64=bruhs_models::base64::STANDARD.encode(&key);
         (StatusCode::CREATED,[("x-echo",key.clone()),("set-cookie","not-for-the-ui=private".into())],Json(serde_json::json!({"key":key,"encoded":encoded,"base64":base64,"body":body,"content_type":headers.get("content-type").and_then(|v|v.to_str().ok()),"nested":{"ok":true},"html":"<img src=x onerror=alert(1)>"})))
     })).route("/redirect",get(|State(state):State<WebState>,headers:HeaderMap|async move{state.hits.fetch_add(1,Ordering::SeqCst);let key=headers.get("x-api-key").and_then(|v|v.to_str().ok()).unwrap_or("");(StatusCode::FOUND,[("location",format!("/sink?token={key}"))],"redirect") }))
     .route("/sink",get(|State(state):State<WebState>|async move{state.hits.fetch_add(100,Ordering::SeqCst);"must never be followed"}))

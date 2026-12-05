@@ -7,7 +7,6 @@ use std::{
     time::Duration,
 };
 
-use base64::Engine;
 use bruhs_models::local_tools::*;
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{json, Value};
@@ -929,7 +928,7 @@ pub(super) async fn act(
             let data = value["data"]
                 .as_str()
                 .ok_or_else(|| ToolError::Invalid("Chrome returned no screenshot data.".into()))?;
-            let bytes = base64::engine::general_purpose::STANDARD
+            let bytes = bruhs_models::base64::STANDARD
                 .decode(data)
                 .map_err(|error| {
                     ToolError::Invalid(format!("Chrome returned an invalid screenshot: {error}"))

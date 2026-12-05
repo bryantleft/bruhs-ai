@@ -18,7 +18,6 @@
 
 use super::AppsError;
 use crate::secrets::AppSecret;
-use base64::Engine;
 use bruhs_models::apps::{
     app_host, host_declared, normalize_path, validate_call, AppAuth, AppCall, AppConnector,
     AppResponse, APP_BODY_MAX_BYTES, APP_BODY_TOO_LARGE, APP_BUSY, APP_CALL_TIMEOUT_MS,
@@ -476,7 +475,7 @@ fn basic_credentials(
     let email = params.get("email").ok_or(AppsError::Invalid(EMAIL_SHAPE))?;
     let plain = Zeroizing::new(format!("{email}:{}", secret.token.as_str()));
     Ok(Zeroizing::new(
-        base64::engine::general_purpose::STANDARD.encode(plain.as_bytes()),
+        bruhs_models::base64::STANDARD.encode(plain.as_bytes()),
     ))
 }
 
@@ -529,7 +528,7 @@ pub(crate) fn secret_strings(
 
 /// `bytes` in standard and URL-safe base64, padded and not.
 fn base64_forms(bytes: &[u8]) -> [Zeroizing<String>; 4] {
-    use base64::engine::general_purpose::{STANDARD, STANDARD_NO_PAD, URL_SAFE, URL_SAFE_NO_PAD};
+    use bruhs_models::base64::{STANDARD, STANDARD_NO_PAD, URL_SAFE, URL_SAFE_NO_PAD};
     [STANDARD, STANDARD_NO_PAD, URL_SAFE, URL_SAFE_NO_PAD]
         .map(|engine| Zeroizing::new(engine.encode(bytes)))
 }

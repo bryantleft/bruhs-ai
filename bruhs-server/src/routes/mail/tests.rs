@@ -1,6 +1,6 @@
 use super::*;
 mod attachments;
-use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
+use bruhs_models::base64::URL_SAFE_NO_PAD;
 use serde_json::{json, Value};
 use wiremock::{
     matchers::{header, method, path},

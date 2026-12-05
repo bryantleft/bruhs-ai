@@ -10,7 +10,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
-use base64::Engine as _;
 use bruhs_backup::{Decryptor, Encryptor, Header, Kdf, KdfParams, Key, Kind, Secret};
 use bruhs_models::backup::*;
 use bruhs_models::crew::{BruhAccess, BruhLook, CREW_PROTOCOL};
@@ -275,7 +274,7 @@ fn keychain_values(entries: &[Entry]) -> Vec<(String, String)> {
         .unwrap()
         .iter()
         .map(|item| {
-            let value = base64::engine::general_purpose::STANDARD
+            let value = bruhs_models::base64::STANDARD
                 .decode(item["value"].as_str().unwrap())
                 .unwrap();
             (
@@ -487,7 +486,7 @@ async fn keychain_values_appear_only_inside_the_ciphertext() {
     assert!(file.path.is_none());
 
     let plain = fixture.canary.as_bytes().to_vec();
-    let encoded = base64::engine::general_purpose::STANDARD
+    let encoded = bruhs_models::base64::STANDARD
         .encode(&fixture.canary)
         .into_bytes();
     let mut scanned = Vec::new();

@@ -1,6 +1,5 @@
 //! One-use pairing, device scopes, durable command high-water marks and immediate revocation.
 use super::{MobileError, MobileResult, MAX_DEVICE_LIFETIME, PAIRING_LIFETIME};
-use base64::Engine;
 use bruhs_models::mobile::*;
 use bruhs_models::Uuid;
 use serde::{Deserialize, Serialize};
@@ -877,12 +876,12 @@ fn random_token() -> MobileResult<Zeroizing<String>> {
     let mut bytes = Zeroizing::new([0u8; 32]);
     bruhs_random::try_fill(bytes.as_mut()).map_err(|_| MobileError::Unavailable)?;
     Ok(Zeroizing::new(
-        base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes.as_ref()),
+        bruhs_models::base64::URL_SAFE_NO_PAD.encode(bytes.as_ref()),
     ))
 }
 fn token_digest(token: &str) -> MobileResult<[u8; 32]> {
     if token.len() != 43
-        || base64::engine::general_purpose::URL_SAFE_NO_PAD
+        || bruhs_models::base64::URL_SAFE_NO_PAD
             .decode(token)
             .map_or(true, |bytes| bytes.len() != 32)
     {

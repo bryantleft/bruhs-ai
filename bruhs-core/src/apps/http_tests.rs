@@ -2,7 +2,6 @@
 //! URL and scrub rules with no network at all.
 
 use super::*;
-use base64::Engine;
 use bruhs_models::apps::{
     connector, AppHost, APP_BUSY, APP_CUT_NOTE, APP_HOST_REFUSED, APP_MAY_HAVE_LANDED,
     APP_NOT_TEXT, APP_RESPONSE_MAX_BYTES, APP_TIMED_OUT, APP_TOO_LARGE, APP_UNREACHABLE,
@@ -94,7 +93,7 @@ async fn each_auth_form_sends_its_header() {
     assert_eq!(header(github, "x-bruhs-app-host"), Some("api.github.com"));
 
     let jira = &requests[1];
-    let basic = base64::engine::general_purpose::STANDARD.encode(format!("me@acme.test:{token}"));
+    let basic = bruhs_models::base64::STANDARD.encode(format!("me@acme.test:{token}"));
     assert_eq!(
         header(jira, "authorization"),
         Some(format!("Basic {basic}").as_str())
@@ -130,7 +129,7 @@ async fn echoed_tokens_never_come_back() {
     let (server, http) = upstream().await;
     let (token, core) = canary();
     let account = params(&[("site", "acme"), ("email", "me@acme.test")]);
-    let basic = base64::engine::general_purpose::STANDARD.encode(format!("me@acme.test:{token}"));
+    let basic = bruhs_models::base64::STANDARD.encode(format!("me@acme.test:{token}"));
     let json_escaped = |text: &str| text.replace('/', "\\/");
     let unicode_escaped = token.replacen('A', "\\u0041", 1);
     let encoded: String = url::form_urlencoded::byte_serialize(token.as_bytes()).collect();
@@ -840,7 +839,7 @@ fn secret_strings_cover_every_form_of_the_token() {
     let account = params(&[("site", "acme"), ("email", "me@acme.test")]);
     let strings = secret_strings(app("jira"), &account, &secret(&token));
     let strings: Vec<&str> = strings.iter().map(|text| text.as_str()).collect();
-    let basic = base64::engine::general_purpose::STANDARD.encode(format!("me@acme.test:{token}"));
+    let basic = bruhs_models::base64::STANDARD.encode(format!("me@acme.test:{token}"));
     let encoded: String = url::form_urlencoded::byte_serialize(token.as_bytes()).collect();
     for form in [
         token.clone(),
@@ -860,10 +859,10 @@ fn secret_strings_cover_every_form_of_the_token() {
         assert!(strings.contains(&form.as_str()), "missing {form}");
     }
     for engine in [
-        base64::engine::general_purpose::STANDARD,
-        base64::engine::general_purpose::STANDARD_NO_PAD,
-        base64::engine::general_purpose::URL_SAFE,
-        base64::engine::general_purpose::URL_SAFE_NO_PAD,
+        bruhs_models::base64::STANDARD,
+        bruhs_models::base64::STANDARD_NO_PAD,
+        bruhs_models::base64::URL_SAFE,
+        bruhs_models::base64::URL_SAFE_NO_PAD,
     ] {
         for plain in [token.clone(), format!("me@acme.test:{token}")] {
             let form = engine.encode(&plain);

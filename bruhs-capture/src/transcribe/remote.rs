@@ -236,8 +236,7 @@ impl RemoteJob {
         });
         let request = self.remote.client.post(self.remote.endpoint.clone());
         let request = if self.cloud == Some(CloudProvider::OpenRouter) {
-            use base64::Engine as _;
-            let mut body = serde_json::json!({"model":self.model,"input_audio":{"data":base64::engine::general_purpose::STANDARD.encode(wav),"format":"wav"},"provider":{"zdr":true}});
+            let mut body = serde_json::json!({"model":self.model,"input_audio":{"data":bruhs_models::base64::STANDARD.encode(wav),"format":"wav"},"provider":{"zdr":true}});
             if let Some(language) = language {
                 body["language"] = language.into();
             }

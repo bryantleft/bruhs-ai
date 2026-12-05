@@ -27,7 +27,6 @@ pulldown-cmark = { version = "0.13.3", default-features = false }
 percent-encoding = "2"
 form_urlencoded = "1"
 sha2 = { workspace = true }
-base64 = "0.22"
 # Case-insensitive ASCII scans of workspace reads (`workspace_bridge::query`).
 memchr = "2"
 
