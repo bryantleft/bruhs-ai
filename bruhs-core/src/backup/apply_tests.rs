@@ -12,7 +12,6 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use bruhs_backup::{Encryptor, Header, Kdf, KdfParams, Key, Kind};
 use bruhs_models::backup::*;
 use bruhs_models::secrets::SavedCredentialState;
 use bruhs_models::vault::{CredentialScope, VaultEntry, VaultKind};
@@ -300,18 +299,6 @@ async fn finished(host: &BackupHost, id: &str) -> JobState {
     panic!("the job never finished");
 }
 
-/// A kind 2 part, as the browser uploads it, and its upload id.
-fn web_part_upload(host: &BackupHost, kind: UploadKind, body: &[u8]) -> (String, Vec<u8>) {
-    let header = Header::new(Kind::WebPart, Kdf::Argon2id(KdfParams::FLOOR), [5; 23]);
-    let key = Key::derive("web password!", &header).unwrap();
-    let mut part = Encryptor::new(Vec::new(), &header, &key).unwrap();
-    part.write_all(body).unwrap();
-    let part = part.finish().unwrap();
-    let mut upload = host.begin_upload(kind).unwrap();
-    upload.write(&part).unwrap();
-    (upload.finish().unwrap(), part)
-}
-
 /// What the test compares against after an apply.
 struct Before {
     staged: String,
@@ -321,36 +308,20 @@ struct Before {
     /// B's files as staged.
     staged_core: BTreeMap<PathBuf, Vec<u8>>,
     staged_desktop: BTreeMap<PathBuf, Vec<u8>>,
-    /// The web part's bytes, when the backup has one.
-    web_part: Option<Vec<u8>>,
 }
 
 /// Backs up B with `options`, swaps the live data for A and stages B.
-async fn stage_b(fixture: &Fixture, options: BackupOptions, web: bool, extra: bool) -> Before {
+async fn stage_b(fixture: &Fixture, options: BackupOptions, extra: bool) -> Before {
     write_b(fixture);
     let host = host(fixture);
-    let (web_part, part) = if web {
-        let (id, part) = web_part_upload(&host, UploadKind::WebPart, b"{\"version\":1}");
-        (host.uploaded(UploadKind::WebPart, &id), Some(part))
-    } else {
-        (None, None)
-    };
     let path = fixture.out.join("b.bruhsbak");
     let job = host
         .start_create(CreateRequest {
             password: Zeroizing::new(PASSWORD.into()),
             options,
-            app: if web {
-                BackupApp::Web
-            } else {
-                BackupApp::Desktop
-            },
-            web_db_version: web.then_some(13),
-            web_part,
-            output: Output::File {
-                path: path.clone(),
-                overwrite: false,
-            },
+            app: BackupApp::Desktop,
+            destination: path.clone(),
+            overwrite: false,
         })
         .await
         .unwrap();
@@ -360,7 +331,7 @@ async fn stage_b(fixture: &Fixture, options: BackupOptions, web: bool, extra: bo
     ));
     write_a(fixture, extra);
     let job = host
-        .start_open(path, Zeroizing::new(PASSWORD.into()), false)
+        .start_open(path, Zeroizing::new(PASSWORD.into()))
         .unwrap();
     assert!(matches!(
         finished(&host, &job.id).await,
@@ -381,7 +352,6 @@ async fn stage_b(fixture: &Fixture, options: BackupOptions, web: bool, extra: bo
             files_under(&staging_dir(roots, RootKey::Desktop, &job.id), &[])
         },
         staged: job.id,
-        web_part: part,
     }
 }
 
@@ -560,7 +530,7 @@ fn assert_applied(fixture: &Fixture, before: &Before) -> String {
 #[tokio::test]
 async fn applying_swaps_both_roots_and_keeps_today_aside() {
     let fixture = fixture(false, false);
-    let before = stage_b(&fixture, BackupOptions::default(), false, false).await;
+    let before = stage_b(&fixture, BackupOptions::default(), false).await;
     let pending_restore = schedule(&fixture.roots, &staged_source(&before), true).unwrap();
     assert_eq!(pending(&fixture.roots), Some(pending_restore));
 
@@ -581,7 +551,7 @@ async fn applying_swaps_both_roots_and_keeps_today_aside() {
 #[tokio::test]
 async fn applying_onto_one_root_moves_each_entry_once() {
     let fixture = fixture(true, false);
-    let before = stage_b(&fixture, BackupOptions::default(), false, false).await;
+    let before = stage_b(&fixture, BackupOptions::default(), false).await;
     schedule(&fixture.roots, &staged_source(&before), false).unwrap();
     // The journal plans a single pass (ruling F33).
     let stop = |step: &Step, crash: Point| *step == Step::Sealed && crash == Point::Recorded;
@@ -617,7 +587,7 @@ async fn a_linked_desktop_root_is_one_root() {
     fixture.roots.desktop = link;
     assert!(fixture.roots.same());
     assert_eq!(fixture.roots.info().desktop, fixture.roots.info().core);
-    let before = stage_b(&fixture, BackupOptions::default(), false, false).await;
+    let before = stage_b(&fixture, BackupOptions::default(), false).await;
     schedule(&fixture.roots, &staged_source(&before), false).unwrap();
     let stop = |step: &Step, crash: Point| *step == Step::Sealed && crash == Point::Recorded;
     assert!(apply_pending_with(&fixture.roots, &fixture.store, None, &no_env, &stop).is_err());
@@ -636,7 +606,7 @@ async fn a_linked_desktop_root_is_one_root() {
 #[tokio::test]
 async fn calendar_goes_back_to_the_config_root() {
     let fixture = fixture(false, true);
-    let before = stage_b(&fixture, BackupOptions::default(), false, false).await;
+    let before = stage_b(&fixture, BackupOptions::default(), false).await;
     schedule(&fixture.roots, &staged_source(&before), false).unwrap();
     assert!(matches!(
         apply_pending(&fixture.roots, &fixture.store, None).unwrap(),
@@ -694,7 +664,7 @@ fn assert_secret_sources_restored(roots: &Roots, stamp: &str, live: &Path) {
 #[tokio::test]
 async fn secret_sources_come_back_on_two_roots() {
     let fixture = fixture(false, false);
-    let before = stage_b(&fixture, BackupOptions::default(), false, false).await;
+    let before = stage_b(&fixture, BackupOptions::default(), false).await;
     assert_eq!(
         before
             .staged_core
@@ -715,7 +685,7 @@ async fn secret_sources_come_back_on_two_roots() {
 #[tokio::test]
 async fn apply_waits_for_every_writer() {
     let fixture = fixture(false, false);
-    let before = stage_b(&fixture, BackupOptions::default(), false, false).await;
+    let before = stage_b(&fixture, BackupOptions::default(), false).await;
     schedule(&fixture.roots, &staged_source(&before), false).unwrap();
     let roots = &fixture.roots;
     // A running server.
@@ -801,7 +771,7 @@ async fn apply_waits_for_every_writer() {
 #[tokio::test]
 async fn a_reactive_database_outside_the_roots_never_blocks_the_apply() {
     let fixture = fixture(false, false);
-    let before = stage_b(&fixture, BackupOptions::default(), false, false).await;
+    let before = stage_b(&fixture, BackupOptions::default(), false).await;
     let roots = &fixture.roots;
     schedule(roots, &staged_source(&before), false).unwrap();
     let outside = fixture.base.join("elsewhere");
@@ -835,7 +805,7 @@ async fn a_relative_reactive_database_refuses_a_fresh_apply_for_good() {
         |name: &str| (name == "BRUHS_REACTIVE_DB").then(|| std::ffi::OsString::from("r.sqlite3"));
     let (fresh, cut) = (fixture(false, false), fixture(false, false));
     let fixture = fresh;
-    let before = stage_b(&fixture, BackupOptions::default(), false, false).await;
+    let before = stage_b(&fixture, BackupOptions::default(), false).await;
     let roots = &fixture.roots;
     schedule(roots, &staged_source(&before), true).unwrap();
     let today = files_under(&roots.core, &["backups"]);
@@ -854,7 +824,7 @@ async fn a_relative_reactive_database_refuses_a_fresh_apply_for_good() {
 
     // Cut short after the second entry was placed: it waits.
     let fixture = cut;
-    let before = stage_b(&fixture, BackupOptions::default(), false, false).await;
+    let before = stage_b(&fixture, BackupOptions::default(), false).await;
     let roots = &fixture.roots;
     schedule(roots, &staged_source(&before), false).unwrap();
     let placed = Cell::new(0);
@@ -882,7 +852,7 @@ async fn an_interrupted_apply_finishes_on_the_next_start() {
     let first = fixture(false, false);
     let second = fixture(false, false);
     let fixture = first;
-    let before = stage_b(&fixture, BackupOptions::default(), false, false).await;
+    let before = stage_b(&fixture, BackupOptions::default(), false).await;
     schedule(&fixture.roots, &staged_source(&before), false).unwrap();
     // Killed after the second entry was placed and recorded.
     let placed = Cell::new(0);
@@ -907,7 +877,7 @@ async fn an_interrupted_apply_finishes_on_the_next_start() {
     // Killed after the items were written, before the journal said so:
     // the next start writes each once more.
     let fixture = second;
-    let before = stage_b(&fixture, BackupOptions::default(), false, false).await;
+    let before = stage_b(&fixture, BackupOptions::default(), false).await;
     schedule(&fixture.roots, &staged_source(&before), false).unwrap();
     let stop = |step: &Step, crash: Point| *step == Step::KeysWritten && crash == Point::Acted;
     assert!(apply_pending_with(&fixture.roots, &fixture.store, None, &no_env, &stop).is_err());
@@ -929,7 +899,7 @@ async fn an_interrupted_apply_finishes_on_the_next_start() {
 async fn every_crash_point_resumes_to_the_same_end() {
     for at in 0.. {
         let fixture = fixture(false, false);
-        let before = stage_b(&fixture, BackupOptions::default(), true, true).await;
+        let before = stage_b(&fixture, BackupOptions::default(), true).await;
         schedule(&fixture.roots, &staged_source(&before), false).unwrap();
         let stopped = apply_stopping_at(&fixture, at);
         if stopped {
@@ -940,8 +910,6 @@ async fn every_crash_point_resumes_to_the_same_end() {
         }
         assert_applied(&fixture, &before);
         assert_eq!(item(&fixture.store, EXTRA), None, "crash point {at}");
-        let part = waiting_web_part(&fixture.roots).unwrap();
-        assert_eq!(part.id, before.staged);
         if !stopped {
             assert!(at > 10, "too few crash points: {at}");
             break;
@@ -952,7 +920,7 @@ async fn every_crash_point_resumes_to_the_same_end() {
 #[tokio::test]
 async fn items_not_in_the_backup_go_aside() {
     let fixture = fixture(false, false);
-    let before = stage_b(&fixture, BackupOptions::default(), false, true).await;
+    let before = stage_b(&fixture, BackupOptions::default(), true).await;
     assert_eq!(item(&fixture.store, EXTRA).as_deref(), Some("extra"));
     schedule(&fixture.roots, &staged_source(&before), false).unwrap();
     assert!(matches!(
@@ -984,7 +952,7 @@ async fn items_not_in_the_backup_go_aside() {
 #[tokio::test]
 async fn an_item_that_wont_go_is_counted_not_fatal() {
     let fixture = fixture(false, false);
-    let before = stage_b(&fixture, BackupOptions::default(), false, true).await;
+    let before = stage_b(&fixture, BackupOptions::default(), true).await;
     let roots = &fixture.roots;
     schedule(roots, &staged_source(&before), false).unwrap();
     let store = fixture.store.clone();
@@ -1018,7 +986,7 @@ async fn an_item_that_wont_go_is_counted_not_fatal() {
 #[tokio::test]
 async fn restored_catalogs_that_dont_read_refuse_before_anything_moves() {
     let fixture = fixture(false, false);
-    let before = stage_b(&fixture, BackupOptions::default(), false, true).await;
+    let before = stage_b(&fixture, BackupOptions::default(), true).await;
     let roots = &fixture.roots;
     schedule(roots, &staged_source(&before), false).unwrap();
     // Damaged since the open, as a crafted or newer catalog would be.
@@ -1044,7 +1012,7 @@ async fn restored_catalogs_that_dont_read_refuse_before_anything_moves() {
 #[tokio::test]
 async fn restored_catalogs_too_large_for_the_journal_refuse_before_anything_moves() {
     let fixture = fixture(false, false);
-    let before = stage_b(&fixture, BackupOptions::default(), false, true).await;
+    let before = stage_b(&fixture, BackupOptions::default(), true).await;
     let roots = &fixture.roots;
     schedule(roots, &staged_source(&before), false).unwrap();
     // One crafted row whose keychain account alone is past the cap.
@@ -1086,7 +1054,7 @@ async fn restored_catalogs_too_large_for_the_journal_refuse_before_anything_move
 #[tokio::test]
 async fn a_journal_without_the_newer_fields_still_resumes() {
     let fixture = fixture(false, false);
-    let before = stage_b(&fixture, BackupOptions::default(), false, false).await;
+    let before = stage_b(&fixture, BackupOptions::default(), false).await;
     let roots = &fixture.roots;
     schedule(roots, &staged_source(&before), false).unwrap();
     let placed =
@@ -1128,7 +1096,7 @@ async fn a_backup_without_keychain_keeps_todays_items() {
         keychain: false,
         ..BackupOptions::default()
     };
-    let before = stage_b(&fixture, options, false, true).await;
+    let before = stage_b(&fixture, options, true).await;
     schedule(&fixture.roots, &staged_source(&before), false).unwrap();
     assert!(matches!(
         apply_pending(&fixture.roots, &fixture.store, None).unwrap(),
@@ -1142,7 +1110,7 @@ async fn a_backup_without_keychain_keeps_todays_items() {
 #[tokio::test]
 async fn putting_back_is_an_apply_of_the_kept_set() {
     let fixture = fixture(false, false);
-    let before = stage_b(&fixture, BackupOptions::default(), false, true).await;
+    let before = stage_b(&fixture, BackupOptions::default(), true).await;
     schedule(&fixture.roots, &staged_source(&before), true).unwrap();
     apply_pending(&fixture.roots, &fixture.store, None).unwrap();
     let first = assert_applied(&fixture, &before);
@@ -1190,7 +1158,7 @@ async fn putting_back_is_an_apply_of_the_kept_set() {
 #[tokio::test]
 async fn deleting_a_kept_set_removes_its_key() {
     let fixture = fixture(false, false);
-    let before = stage_b(&fixture, BackupOptions::default(), false, false).await;
+    let before = stage_b(&fixture, BackupOptions::default(), false).await;
     schedule(&fixture.roots, &staged_source(&before), false).unwrap();
     apply_pending(&fixture.roots, &fixture.store, None).unwrap();
     let stamp = assert_applied(&fixture, &before);
@@ -1217,7 +1185,7 @@ async fn deleting_a_kept_set_removes_its_key() {
 #[tokio::test]
 async fn a_kept_set_a_restore_waits_on_stays() {
     let fixture = fixture(false, false);
-    let before = stage_b(&fixture, BackupOptions::default(), false, false).await;
+    let before = stage_b(&fixture, BackupOptions::default(), false).await;
     schedule(&fixture.roots, &staged_source(&before), false).unwrap();
     apply_pending(&fixture.roots, &fixture.store, None).unwrap();
     let stamp = pre_restores(&fixture.roots)[0].stamp.clone();
@@ -1237,55 +1205,9 @@ async fn a_kept_set_a_restore_waits_on_stays() {
 }
 
 #[tokio::test]
-async fn the_web_part_waits_for_the_browser() {
-    let fixture = fixture(false, false);
-    let before = stage_b(&fixture, BackupOptions::default(), true, false).await;
-    schedule(&fixture.roots, &staged_source(&before), false).unwrap();
-    let outcome = apply_pending(&fixture.roots, &fixture.store, None).unwrap();
-    assert!(matches!(outcome, ApplyOutcome::Applied(_)), "{outcome:?}");
-    let roots = &fixture.roots;
-    let stamp = assert_applied(&fixture, &before);
-
-    let path = roots
-        .backups(RootKey::Core)
-        .join("web-part")
-        .join(format!("{}.bin", before.staged));
-    let part = before.web_part.clone().unwrap();
-    assert_eq!(std::fs::read(&path).unwrap(), part);
-    let waiting = waiting_web_part(roots).unwrap();
-    assert_eq!(waiting.id, before.staged);
-    assert_eq!(waiting.bytes, u64::try_from(part.len()).unwrap());
-    assert_eq!(result(roots).unwrap().stamp, stamp);
-
-    // The browser's data from before its own restore joins the kept set.
-    let host = host(&fixture);
-    assert!(!pre_restores(roots)[0].has_web_part);
-    let (id, previous) = web_part_upload(&host, UploadKind::PreviousWebPart, b"{\"old\":1}");
-    let upload = host.uploaded(UploadKind::PreviousWebPart, &id).unwrap();
-    keep_previous_web_part(roots, &upload).unwrap();
-    assert!(!upload.exists());
-    assert!(pre_restores(roots)[0].has_web_part);
-    assert_eq!(
-        std::fs::read(kept_dir(roots, RootKey::Core, &stamp).join("meta/web-part.bin")).unwrap(),
-        previous
-    );
-    // A second upload (a browser restore retried after its write) never
-    // replaces the first: that one holds the data from before (B Task 14 I2).
-    let (id, _) = web_part_upload(&host, UploadKind::PreviousWebPart, b"{\"restored\":1}");
-    let upload = host.uploaded(UploadKind::PreviousWebPart, &id).unwrap();
-    keep_previous_web_part(roots, &upload).unwrap();
-    assert!(!upload.exists());
-    assert_eq!(
-        std::fs::read(kept_dir(roots, RootKey::Core, &stamp).join("meta/web-part.bin")).unwrap(),
-        previous
-    );
-    assert!(host.overview().await.web_part_waiting);
-}
-
-#[tokio::test]
 async fn the_overview_names_the_waiting_restore_and_kept_sets() {
     let fixture = fixture(false, false);
-    let before = stage_b(&fixture, BackupOptions::default(), false, false).await;
+    let before = stage_b(&fixture, BackupOptions::default(), false).await;
     let host = host(&fixture);
     let scheduled = schedule(&fixture.roots, &staged_source(&before), false).unwrap();
     let overview = host.overview().await;
@@ -1296,13 +1218,12 @@ async fn the_overview_names_the_waiting_restore_and_kept_sets() {
     assert_eq!(overview.pending, None);
     assert_eq!(overview.pre_restores, pre_restores(&fixture.roots));
     assert_eq!(overview.pre_restores.len(), 1);
-    assert!(!overview.web_part_waiting);
 }
 
 #[tokio::test]
 async fn only_whole_sources_are_scheduled_or_applied() {
     let fixture = fixture(false, false);
-    let before = stage_b(&fixture, BackupOptions::default(), false, false).await;
+    let before = stage_b(&fixture, BackupOptions::default(), false).await;
     let roots = &fixture.roots;
     for source in [
         RestoreSource::Staged { id: "0".repeat(32) },
@@ -1338,7 +1259,7 @@ async fn only_whole_sources_are_scheduled_or_applied() {
 #[tokio::test]
 async fn a_linked_backups_folder_is_never_acted_on() {
     let fixture = fixture(false, false);
-    let before = stage_b(&fixture, BackupOptions::default(), false, false).await;
+    let before = stage_b(&fixture, BackupOptions::default(), false).await;
     schedule(&fixture.roots, &staged_source(&before), false).unwrap();
     // Other roots whose core `backups` is a link to the real one.
     let home = fixture.base.join("linked");
@@ -1427,7 +1348,7 @@ fn rolled_back(outcome: Result<ApplyOutcome, BackupError>) -> bool {
 async fn a_rename_that_fails_for_good_rolls_back() {
     for at in 0.. {
         let fixture = fixture(false, false);
-        let before = stage_b(&fixture, BackupOptions::default(), true, true).await;
+        let before = stage_b(&fixture, BackupOptions::default(), true).await;
         schedule(&fixture.roots, &staged_source(&before), true).unwrap();
         let renames = Cell::new(0_usize);
         let stamp = std::cell::RefCell::new(None);
@@ -1464,7 +1385,7 @@ async fn a_rename_that_fails_for_good_rolls_back() {
 async fn a_stop_during_a_rollback_resumes_the_rollback() {
     for at in 0.. {
         let fixture = fixture(false, false);
-        let before = stage_b(&fixture, BackupOptions::default(), false, true).await;
+        let before = stage_b(&fixture, BackupOptions::default(), true).await;
         schedule(&fixture.roots, &staged_source(&before), false).unwrap();
         // Fail the sixth rename (past several moves and a place), then
         // stop at the `at`-th point of the rollback.
@@ -1541,7 +1462,7 @@ async fn a_stop_during_a_rollback_resumes_the_rollback() {
 #[tokio::test]
 async fn an_entry_in_the_way_rolls_back_and_is_kept() {
     let fixture = fixture(false, false);
-    let before = stage_b(&fixture, BackupOptions::default(), false, true).await;
+    let before = stage_b(&fixture, BackupOptions::default(), true).await;
     schedule(&fixture.roots, &staged_source(&before), false).unwrap();
     let intruder = fixture.roots.core.join("server/intruder.txt");
     let planted = Cell::new(false);
@@ -1577,7 +1498,7 @@ async fn an_entry_in_the_way_rolls_back_and_is_kept() {
 #[tokio::test]
 async fn a_second_stop_while_resuming_still_finishes() {
     let fixture = fixture(false, false);
-    let before = stage_b(&fixture, BackupOptions::default(), true, true).await;
+    let before = stage_b(&fixture, BackupOptions::default(), true).await;
     schedule(&fixture.roots, &staged_source(&before), false).unwrap();
     let first =
         |step: &Step, point: Point| matches!(step, Step::Placed { .. }) && point == Point::Acted;
@@ -1617,7 +1538,7 @@ async fn permanent_refusals_clear_the_pending_restore() {
 
     // The staged items' key is gone.
     let fixture = fixture(false, false);
-    let before = stage_b(&fixture, BackupOptions::default(), false, false).await;
+    let before = stage_b(&fixture, BackupOptions::default(), false).await;
     schedule(&fixture.roots, &staged_source(&before), false).unwrap();
     crate::secrets::forget_seal_key(&fixture.store, &format!("staged:{}", before.staged)).unwrap();
     assert!(matches!(
@@ -1629,7 +1550,7 @@ async fn permanent_refusals_clear_the_pending_restore() {
 
     // A folder this user can't move (I1 f): refused before anything moves.
     let fixture = self::fixture(false, false);
-    let before = stage_b(&fixture, BackupOptions::default(), false, false).await;
+    let before = stage_b(&fixture, BackupOptions::default(), false).await;
     schedule(&fixture.roots, &staged_source(&before), false).unwrap();
     let server = fixture.roots.core.join("server");
     std::fs::set_permissions(&server, std::fs::Permissions::from_mode(0o500)).unwrap();
@@ -1649,7 +1570,7 @@ async fn permanent_refusals_clear_the_pending_restore() {
 #[tokio::test]
 async fn a_transient_refusal_keeps_the_pending_restore() {
     let fixture = fixture(false, false);
-    let before = stage_b(&fixture, BackupOptions::default(), false, false).await;
+    let before = stage_b(&fixture, BackupOptions::default(), false).await;
     schedule(&fixture.roots, &staged_source(&before), false).unwrap();
     // A key the keychain answers with something unreadable is a storage
     // error, which may pass on a retry.
@@ -1674,7 +1595,7 @@ async fn a_transient_refusal_keeps_the_pending_restore() {
 #[tokio::test]
 async fn staged_data_the_manifest_doesnt_name_is_refused() {
     let fixture = fixture(false, false);
-    let before = stage_b(&fixture, BackupOptions::default(), false, false).await;
+    let before = stage_b(&fixture, BackupOptions::default(), false).await;
     let roots = &fixture.roots;
     let staging = staging_dir(roots, RootKey::Core, &before.staged);
     write(&staging.join("smuggled/extra.json"), b"{}");
@@ -1709,7 +1630,7 @@ async fn staged_data_the_manifest_doesnt_name_is_refused() {
 #[tokio::test]
 async fn a_journal_that_doesnt_fit_is_refused() {
     let fixture = fixture(false, false);
-    let before = stage_b(&fixture, BackupOptions::default(), false, false).await;
+    let before = stage_b(&fixture, BackupOptions::default(), false).await;
     let roots = &fixture.roots;
     schedule(roots, &staged_source(&before), false).unwrap();
     let sealed = |step: &Step, point: Point| *step == Step::Sealed && point == Point::Acted;
@@ -1766,7 +1687,7 @@ async fn a_journal_that_doesnt_fit_is_refused() {
 #[tokio::test]
 async fn a_linked_desktop_backups_folder_is_never_acted_on() {
     let fixture = fixture(false, false);
-    let before = stage_b(&fixture, BackupOptions::default(), false, false).await;
+    let before = stage_b(&fixture, BackupOptions::default(), false).await;
     let roots = &fixture.roots;
     schedule(roots, &staged_source(&before), false).unwrap();
     let real = fixture.base.join("desktop-backups");
@@ -1791,7 +1712,7 @@ async fn a_linked_desktop_backups_folder_is_never_acted_on() {
 #[tokio::test]
 async fn calendar_goes_back_to_the_config_root_on_one_root() {
     let fixture = fixture(true, true);
-    let before = stage_b(&fixture, BackupOptions::default(), false, false).await;
+    let before = stage_b(&fixture, BackupOptions::default(), false).await;
     schedule(&fixture.roots, &staged_source(&before), false).unwrap();
     assert!(matches!(
         apply_pending(&fixture.roots, &fixture.store, None).unwrap(),
@@ -1820,19 +1741,17 @@ async fn calendar_goes_back_to_the_config_root_on_one_root() {
     );
 }
 
-/// While an apply holds `restore.lock`, nothing schedules a restore or
-/// changes a kept set (B Task 8 M7), and the sweep leaves its partial
-/// records alone; with the lock free, the sweep removes them (M11).
+/// While an apply holds `restore.lock`, nothing schedules a restore
+/// (B Task 8 M7), and the sweep leaves its partial records alone; with
+/// the lock free, the sweep removes them (M11).
 #[tokio::test]
-async fn the_restore_lock_holds_off_schedule_the_web_part_and_the_sweep() {
+async fn the_restore_lock_holds_off_schedule_and_the_sweep() {
     let fixture = fixture(false, false);
-    let before = stage_b(&fixture, BackupOptions::default(), true, false).await;
+    let before = stage_b(&fixture, BackupOptions::default(), false).await;
     let roots = &fixture.roots;
     schedule(roots, &staged_source(&before), false).unwrap();
     apply_pending(roots, &fixture.store, None).unwrap();
     let host = host(&fixture);
-    let (id, _) = web_part_upload(&host, UploadKind::PreviousWebPart, b"{}");
-    let upload = host.uploaded(UploadKind::PreviousWebPart, &id).unwrap();
 
     let backups = roots.backups(RootKey::Core);
     let partials: Vec<PathBuf> = ["apply.json", "pending.json", "result.json", "last.json"]
@@ -1852,15 +1771,10 @@ async fn the_restore_lock_holds_off_schedule_the_web_part_and_the_sweep() {
         schedule(roots, &staged_source(&before), false),
         Err(BackupError::Busy(BACKUP_BUSY))
     ));
-    assert!(matches!(
-        keep_previous_web_part(roots, &upload),
-        Err(BackupError::Busy(BACKUP_BUSY))
-    ));
     host.sweep();
     assert!(!partials[3].exists());
     assert!(partials[..3].iter().all(|partial| partial.exists()));
     drop(lock);
-    keep_previous_web_part(roots, &upload).unwrap();
     host.sweep();
     assert!(partials.iter().all(|partial| !partial.exists()));
 }
@@ -1875,120 +1789,10 @@ fn placed(step: &Step, wanted: &str) -> bool {
     matches!(step, Step::Placed { name, .. } if name == wanted)
 }
 
-/// A rollback leaves an earlier restore's waiting browser part waiting
-/// (B Task 8 N1).
-#[tokio::test]
-async fn a_rollback_keeps_a_waiting_web_part() {
-    let fixture = fixture(false, false);
-    let before = stage_b(&fixture, BackupOptions::default(), true, false).await;
-    schedule(&fixture.roots, &staged_source(&before), false).unwrap();
-    apply_pending(&fixture.roots, &fixture.store, None).unwrap();
-    let waiting = waiting_web_part(&fixture.roots).unwrap();
-    let stamp = pre_restores(&fixture.roots)[0].stamp.clone();
-    schedule(&fixture.roots, &RestoreSource::PreRestore { stamp }, false).unwrap();
-    apply_rolling_back(&fixture, &|_, point| point == Point::Before);
-    assert_eq!(waiting_web_part(&fixture.roots), Some(waiting));
-}
-
-/// A park never lands on an earlier one (N2), and a file written inside a
-/// restored folder after it was placed is parked, not sent back to the
-/// staging the sweep removes (N3).
-/// Final review B minor: the browser's data from before its restore joins
-/// the set that restore made, even when a later rollback wrote a newer
-/// set while the browser part still waits.
-#[tokio::test]
-async fn the_previous_web_part_joins_the_set_its_restore_made() {
-    let fixture = fixture(false, false);
-    let before = stage_b(&fixture, BackupOptions::default(), true, false).await;
-    let roots = &fixture.roots;
-    schedule(roots, &staged_source(&before), false).unwrap();
-    assert!(matches!(
-        apply_pending(roots, &fixture.store, None).unwrap(),
-        ApplyOutcome::Applied(_)
-    ));
-    let first = pre_restores(roots)[0].stamp.clone();
-    let waiting = waiting_web_part(roots).unwrap();
-
-    // Another restore rolls back, keeping what was in its way in a newer
-    // set.
-    std::fs::remove_file(fixture.out.join("b.bruhsbak")).unwrap();
-    let again = stage_b(&fixture, BackupOptions::default(), false, false).await;
-    schedule(roots, &staged_source(&again), false).unwrap();
-    let intruder = roots.core.join("server/intruder.txt");
-    let planted = Cell::new(false);
-    let plant = |step: &Step, point: Point| {
-        if matches!(step, Step::Placed { .. }) && point == Point::Recorded && !planted.get() {
-            planted.set(true);
-            write(&intruder, b"made mid-apply");
-        }
-        false
-    };
-    apply_rolling_back(&fixture, &plant);
-    let newest = pre_restores(roots)[0].stamp.clone();
-    assert_ne!(newest, first);
-    assert_eq!(waiting_web_part(roots), Some(waiting));
-
-    let host = host(&fixture);
-    let (id, previous) = web_part_upload(&host, UploadKind::PreviousWebPart, b"{\"old\":1}");
-    let upload = host.uploaded(UploadKind::PreviousWebPart, &id).unwrap();
-    keep_previous_web_part(roots, &upload).unwrap();
-    let part = |stamp: &str| kept_dir(roots, RootKey::Core, stamp).join("meta/web-part.bin");
-    assert_eq!(std::fs::read(part(&first)).unwrap(), previous);
-    assert!(!part(&newest).exists());
-}
-
-/// Final re-review m1: deleting the kept set a restore made also drops
-/// the browser part that restore brought, since the browser's data from
-/// before it has nowhere left to go. Deleting any other set leaves the
-/// part waiting.
-#[tokio::test]
-async fn deleting_the_set_a_restore_made_drops_its_waiting_web_part() {
-    let fixture = fixture(false, false);
-    let before = stage_b(&fixture, BackupOptions::default(), true, false).await;
-    let roots = &fixture.roots;
-    schedule(roots, &staged_source(&before), false).unwrap();
-    assert!(matches!(
-        apply_pending(roots, &fixture.store, None).unwrap(),
-        ApplyOutcome::Applied(_)
-    ));
-    let first = pre_restores(roots)[0].stamp.clone();
-    let waiting = waiting_web_part(roots).unwrap();
-    let file = roots
-        .backups(RootKey::Core)
-        .join("web-part")
-        .join(format!("{}.bin", waiting.id));
-    assert!(file.exists());
-
-    // A rollback writes a newer set; deleting that one keeps the part.
-    std::fs::remove_file(fixture.out.join("b.bruhsbak")).unwrap();
-    let again = stage_b(&fixture, BackupOptions::default(), false, false).await;
-    schedule(roots, &staged_source(&again), false).unwrap();
-    let intruder = roots.core.join("server/intruder.txt");
-    let planted = Cell::new(false);
-    let plant = |step: &Step, point: Point| {
-        if matches!(step, Step::Placed { .. }) && point == Point::Recorded && !planted.get() {
-            planted.set(true);
-            write(&intruder, b"made mid-apply");
-        }
-        false
-    };
-    apply_rolling_back(&fixture, &plant);
-    let newest = pre_restores(roots)[0].stamp.clone();
-    assert_ne!(newest, first);
-    delete_pre_restore(roots, &fixture.store, &newest).unwrap();
-    assert_eq!(waiting_web_part(roots), Some(waiting));
-
-    delete_pre_restore(roots, &fixture.store, &first).unwrap();
-    assert_eq!(waiting_web_part(roots), None);
-    assert!(!file.exists());
-    assert!(pre_restores(roots).is_empty());
-    assert!(!host(&fixture).overview().await.web_part_waiting);
-}
-
 #[tokio::test]
 async fn a_rollback_parks_what_was_made_mid_apply_under_free_names() {
     let fixture = fixture(false, false);
-    let before = stage_b(&fixture, BackupOptions::default(), false, true).await;
+    let before = stage_b(&fixture, BackupOptions::default(), true).await;
     schedule(&fixture.roots, &staged_source(&before), false).unwrap();
     let roots = &fixture.roots;
     let hook = |step: &Step, point: Point| {
@@ -2059,7 +1863,7 @@ async fn a_rollback_parks_what_was_made_mid_apply_under_free_names() {
 #[tokio::test]
 async fn a_put_back_carries_parked_folders_into_the_new_set() {
     let fixture = fixture(false, false);
-    let before = stage_b(&fixture, BackupOptions::default(), false, false).await;
+    let before = stage_b(&fixture, BackupOptions::default(), false).await;
     let roots = &fixture.roots;
     write(
         &roots.core.join(".in-the-way-notes/mine.txt"),
@@ -2105,7 +1909,7 @@ async fn a_put_back_carries_parked_folders_into_the_new_set() {
 #[tokio::test]
 async fn a_carry_that_fails_is_skipped_and_its_set_kept() {
     let fixture = fixture(false, false);
-    let before = stage_b(&fixture, BackupOptions::default(), false, false).await;
+    let before = stage_b(&fixture, BackupOptions::default(), false).await;
     let roots = &fixture.roots;
     schedule(roots, &staged_source(&before), false).unwrap();
     apply_pending(roots, &fixture.store, None).unwrap();
@@ -2155,7 +1959,7 @@ async fn a_carry_that_fails_is_skipped_and_its_set_kept() {
 #[tokio::test]
 async fn the_sweep_keeps_unreadable_sets_and_finishes_deletes() {
     let fixture = fixture(false, false);
-    let before = stage_b(&fixture, BackupOptions::default(), false, false).await;
+    let before = stage_b(&fixture, BackupOptions::default(), false).await;
     let roots = &fixture.roots;
     schedule(roots, &staged_source(&before), false).unwrap();
     apply_pending(roots, &fixture.store, None).unwrap();
@@ -2199,7 +2003,7 @@ async fn the_sweep_keeps_unreadable_sets_and_finishes_deletes() {
 #[tokio::test]
 async fn a_seal_that_fails_for_good_drops_the_apply() {
     let fixture = fixture(false, false);
-    let before = stage_b(&fixture, BackupOptions::default(), false, false).await;
+    let before = stage_b(&fixture, BackupOptions::default(), false).await;
     let roots = &fixture.roots;
     schedule(roots, &staged_source(&before), true).unwrap();
     std::fs::write(roots.core.join("credentials/catalog.json"), b"{damaged").unwrap();
@@ -2225,7 +2029,7 @@ async fn a_seal_that_fails_for_good_drops_the_apply() {
 #[tokio::test]
 async fn a_seal_too_large_to_read_back_drops_the_apply() {
     let fixture = fixture(false, false);
-    let before = stage_b(&fixture, BackupOptions::default(), false, false).await;
+    let before = stage_b(&fixture, BackupOptions::default(), false).await;
     let roots = &fixture.roots;
     schedule(roots, &staged_source(&before), false).unwrap();
     fixture
@@ -2251,7 +2055,7 @@ async fn a_seal_too_large_to_read_back_drops_the_apply() {
 #[tokio::test]
 async fn a_journal_that_moved_nothing_plans_again() {
     let fixture = fixture(false, false);
-    let before = stage_b(&fixture, BackupOptions::default(), false, false).await;
+    let before = stage_b(&fixture, BackupOptions::default(), false).await;
     let roots = &fixture.roots;
     schedule(roots, &staged_source(&before), false).unwrap();
     let sealed = |step: &Step, point: Point| *step == Step::Sealed && point == Point::Acted;
@@ -2276,7 +2080,7 @@ async fn a_journal_that_moved_nothing_plans_again() {
 #[tokio::test]
 async fn a_rename_not_yet_recorded_counts_as_moved() {
     let fixture = fixture(false, false);
-    let before = stage_b(&fixture, BackupOptions::default(), false, false).await;
+    let before = stage_b(&fixture, BackupOptions::default(), false).await;
     let roots = &fixture.roots;
     schedule(roots, &staged_source(&before), false).unwrap();
     let first_move =
@@ -2297,7 +2101,7 @@ async fn a_rename_not_yet_recorded_counts_as_moved() {
 #[tokio::test]
 async fn an_unreadable_folder_in_todays_data_never_stops_the_apply() {
     let fixture = fixture(false, false);
-    let before = stage_b(&fixture, BackupOptions::default(), false, false).await;
+    let before = stage_b(&fixture, BackupOptions::default(), false).await;
     let roots = &fixture.roots;
     let locked = roots.core.join("server/bruhs/a-bruh/work/pgdata");
     write(&locked.join("PG_VERSION"), b"16");
@@ -2332,7 +2136,7 @@ async fn an_unreadable_folder_in_todays_data_never_stops_the_apply() {
 #[tokio::test]
 async fn the_sweep_removes_unlisted_kept_folders_and_their_keys() {
     let fixture = fixture(false, false);
-    let before = stage_b(&fixture, BackupOptions::default(), false, false).await;
+    let before = stage_b(&fixture, BackupOptions::default(), false).await;
     let roots = &fixture.roots;
     schedule(roots, &staged_source(&before), false).unwrap();
     apply_pending(roots, &fixture.store, None).unwrap();
@@ -2399,7 +2203,7 @@ async fn the_sweep_removes_unlisted_kept_folders_and_their_keys() {
 #[tokio::test]
 async fn the_service_restart_is_taken_under_the_restore_lock() {
     let fixture = fixture(false, false);
-    let before = stage_b(&fixture, BackupOptions::default(), false, false).await;
+    let before = stage_b(&fixture, BackupOptions::default(), false).await;
     schedule(&fixture.roots, &staged_source(&before), true).unwrap();
     apply_pending(&fixture.roots, &fixture.store, None).unwrap();
     let lock = File::options()
@@ -2425,7 +2229,7 @@ async fn the_service_restart_is_taken_under_the_restore_lock() {
 #[tokio::test]
 async fn an_info_missing_fields_reads_safely() {
     let fixture = fixture(false, false);
-    let before = stage_b(&fixture, BackupOptions::default(), false, false).await;
+    let before = stage_b(&fixture, BackupOptions::default(), false).await;
     let roots = &fixture.roots;
     schedule(roots, &staged_source(&before), false).unwrap();
     apply_pending(roots, &fixture.store, None).unwrap();
@@ -2460,7 +2264,7 @@ async fn an_info_missing_fields_reads_safely() {
 #[tokio::test]
 async fn a_lock_a_forked_copy_still_holds_for_a_moment_is_free() {
     let fixture = fixture(false, false);
-    let before = stage_b(&fixture, BackupOptions::default(), false, false).await;
+    let before = stage_b(&fixture, BackupOptions::default(), false).await;
     let roots = &fixture.roots;
     let lock = File::options()
         .read(true)

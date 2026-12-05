@@ -181,12 +181,8 @@ async fn make_backup(fixture: &Fixture, name: &str) -> PathBuf {
             password: Zeroizing::new(PASSWORD.into()),
             options: BackupOptions::default(),
             app: BackupApp::Desktop,
-            web_part: None,
-            web_db_version: None,
-            output: Output::File {
-                path: path.clone(),
-                overwrite: false,
-            },
+            destination: path.clone(),
+            overwrite: false,
         })
         .await
         .unwrap();
@@ -199,7 +195,7 @@ async fn make_backup(fixture: &Fixture, name: &str) -> PathBuf {
 /// Opens `path` with `password` and answers the job's id and end state.
 async fn open_with(host: &BackupHost, path: &Path, password: &str) -> (String, JobState) {
     let job = host
-        .start_open(path.to_path_buf(), Zeroizing::new(password.into()), false)
+        .start_open(path.to_path_buf(), Zeroizing::new(password.into()))
         .unwrap();
     let state = finished(host, &job.id).await;
     (job.id, state)
@@ -445,21 +441,6 @@ async fn wrong_passwords_and_damage_change_nothing() {
         assert_eq!(live(&fixture.roots), before);
     }
     assert_eq!(host.staged(), None);
-
-    // An upload goes once its open ends, opened or not.
-    let upload = fixture.out.join("upload.bruhsbak");
-    std::fs::write(&upload, &flipped).unwrap();
-    let job = host
-        .start_open(upload.clone(), Zeroizing::new(PASSWORD.into()), true)
-        .unwrap();
-    assert_eq!(failure(finished(&host, &job.id).await), DAMAGED);
-    assert!(!upload.exists());
-    std::fs::copy(&backup, &upload).unwrap();
-    let job = host
-        .start_open(upload.clone(), Zeroizing::new(PASSWORD.into()), true)
-        .unwrap();
-    preview(finished(&host, &job.id).await);
-    assert!(!upload.exists());
 }
 
 const HEADER_SIZE: usize = bruhs_backup::HEADER_LEN;
@@ -1029,10 +1010,10 @@ async fn one_job_at_a_time_and_none_while_a_restore_waits() {
     let backup = make_backup(&fixture, "good").await;
     let host = host(&fixture);
     let first = host
-        .start_open(backup.clone(), Zeroizing::new(PASSWORD.into()), false)
+        .start_open(backup.clone(), Zeroizing::new(PASSWORD.into()))
         .unwrap();
     let again = host
-        .start_open(backup.clone(), Zeroizing::new(PASSWORD.into()), false)
+        .start_open(backup.clone(), Zeroizing::new(PASSWORD.into()))
         .unwrap_err();
     assert_eq!(again.message(), BACKUP_BUSY);
     let making = host
@@ -1040,9 +1021,8 @@ async fn one_job_at_a_time_and_none_while_a_restore_waits() {
             password: Zeroizing::new(PASSWORD.into()),
             options: BackupOptions::default(),
             app: BackupApp::Desktop,
-            web_part: None,
-            web_db_version: None,
-            output: Output::Outgoing,
+            destination: fixture.out.join("busy.bruhsbak"),
+            overwrite: false,
         })
         .await
         .unwrap_err();
@@ -1077,7 +1057,7 @@ async fn one_job_at_a_time_and_none_while_a_restore_waits() {
     )
     .unwrap();
     let waiting = host
-        .start_open(backup, Zeroizing::new(PASSWORD.into()), false)
+        .start_open(backup, Zeroizing::new(PASSWORD.into()))
         .unwrap_err();
     assert_eq!(waiting.message(), RESTORE_PENDING);
     assert_eq!(
@@ -1188,38 +1168,29 @@ async fn the_sweep_removes_old_and_unfinished_staging() {
     no_seal_key(&fixture.store, &id);
 }
 
+/// A backup the web app made still opens: its kind 2 browser part waits
+/// in `meta`, though nothing restores it any more.
 #[tokio::test]
 async fn a_web_part_waits_in_meta() {
     let fixture = fixture(false);
     let host = host(&fixture);
-    // A kind 2 part, uploaded the way the browser does.
     let header = Header::new(Kind::WebPart, Kdf::Argon2id(KdfParams::FLOOR), [5; 23]);
     let key = Key::derive("web password!", &header).unwrap();
     let mut part = Encryptor::new(Vec::new(), &header, &key).unwrap();
     part.write_all(b"{\"version\":1}").unwrap();
     let part = part.finish().unwrap();
-    let mut upload = host.begin_upload(UploadKind::WebPart).unwrap();
-    upload.write(&part).unwrap();
-    let id = upload.finish().unwrap();
+    let manifest = manifest_of(&[("web/part.bin", &part)], |manifest| {
+        manifest.made_on = BackupApp::Web;
+        manifest.web_db_version = Some(13);
+    });
     let path = fixture.out.join("web.bruhsbak");
-    let job = host
-        .start_create(CreateRequest {
-            password: Zeroizing::new(PASSWORD.into()),
-            options: BackupOptions::default(),
-            app: BackupApp::Web,
-            web_part: host.uploaded(UploadKind::WebPart, &id),
-            web_db_version: Some(13),
-            output: Output::File {
-                path: path.clone(),
-                overwrite: false,
-            },
-        })
-        .await
-        .unwrap();
-    assert!(matches!(
-        finished(&host, &job.id).await,
-        JobState::Created { .. }
-    ));
+    craft(
+        &path,
+        &[
+            (b"web/part.bin", EntryKind::File, &part),
+            (b"manifest.json", EntryKind::File, &manifest),
+        ],
+    );
 
     let (staged, state) = open_with(&host, &path, PASSWORD).await;
     let preview = preview(state);

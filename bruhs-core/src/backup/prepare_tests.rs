@@ -125,12 +125,8 @@ async fn make_backup(homes: &Homes, roots: &Roots, store: &SecretStore, name: &s
             password: Zeroizing::new(PASSWORD.into()),
             options: BackupOptions::default(),
             app: BackupApp::Desktop,
-            web_part: None,
-            web_db_version: None,
-            output: Output::File {
-                path: path.clone(),
-                overwrite: false,
-            },
+            destination: path.clone(),
+            overwrite: false,
         })
         .await
         .unwrap();
@@ -145,7 +141,7 @@ async fn a_onto_b(homes: &Homes) -> (String, RestorePreview) {
     let backup = make_backup(homes, &homes.a, &homes.store_a, "a").await;
     let host = host(&homes.b, &homes.store_b);
     let job = host
-        .start_open(backup, Zeroizing::new(PASSWORD.into()), false)
+        .start_open(backup, Zeroizing::new(PASSWORD.into()))
         .unwrap();
     match finished(&host, &job.id).await {
         JobState::Opened { preview } => (job.id, *preview),
@@ -972,7 +968,7 @@ async fn a_failed_prepare_removes_the_staging_and_its_key() {
     let backup = make_backup(&homes, &homes.a, &homes.store_a, "clash").await;
     let host = host(&homes.b, &homes.store_b);
     let job = host
-        .start_open(backup, Zeroizing::new(PASSWORD.into()), false)
+        .start_open(backup, Zeroizing::new(PASSWORD.into()))
         .unwrap();
     match finished(&host, &job.id).await {
         JobState::Failed { message } => assert_eq!(message, RESTORE_CANT_MAP),

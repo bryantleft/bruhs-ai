@@ -38,18 +38,18 @@ use std::path::{Path, PathBuf};
 
 use bruhs_models::backup::{
     backup_file_name, desktop_entry, folded_entry_key, included, items_stayed_line, valid_id,
-    valid_stamp, BackupManifest, BackupOptions, PathRewrite, PendingRestore, RestorePreview,
-    RestoreResult, RestoreSource, WebPartInfo, BACKUP_BUSY, CONFIG_ENTRIES, DAMAGED, EXCLUDED_TOP,
-    GONE, INVALID_REQUEST, KEEP_ITEMS_TOO_LARGE, KEYCHAIN_ITEM_REFUSED, KEYCHAIN_NEEDS_YOU,
-    KEYCHAIN_READ_FAILED, KEYCHAIN_SET_UNREADABLE, MANIFEST_MAX_BYTES, PARKED_STAYED,
-    REACTIVE_DB_RELATIVE, RESERVED_TOP, RESTORE_CANT_MOVE, RESTORE_PENDING,
+    valid_stamp, BackupManifest, BackupOptions, PendingRestore, RestorePreview, RestoreResult,
+    RestoreSource, BACKUP_BUSY, CONFIG_ENTRIES, DAMAGED, EXCLUDED_TOP, GONE, INVALID_REQUEST,
+    KEEP_ITEMS_TOO_LARGE, KEYCHAIN_ITEM_REFUSED, KEYCHAIN_NEEDS_YOU, KEYCHAIN_READ_FAILED,
+    KEYCHAIN_SET_UNREADABLE, MANIFEST_MAX_BYTES, PARKED_STAYED, REACTIVE_DB_RELATIVE, RESERVED_TOP,
+    RESTORE_CANT_MOVE, RESTORE_PENDING,
 };
 use bruhs_models::EpochMs;
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use zeroize::Zeroizing;
 
 use super::create::{backups_are_folders, private_dir};
-use super::host::{new_private_file, random_bytes, random_id, read_small, PENDING};
+use super::host::{new_private_file, random_bytes, read_small, PENDING};
 use super::journal::{
     full_sync, restored_fits, single_component, sync_dir, write_atomically, Journal, Pass, Step,
     JOURNAL,
@@ -65,11 +65,9 @@ mod confirm;
 mod kept;
 mod rollback;
 
-pub use confirm::{
-    check_restore, desktop_running, finish_web_part, unschedule, waiting_web_part_file,
-};
+pub use confirm::{check_restore, desktop_running, unschedule};
 use kept::{check_kept, hold_restore_lock, kept_account, kept_dir, kept_info, park};
-pub use kept::{delete_pre_restore, keep_previous_web_part, pre_restores};
+pub use kept::{delete_pre_restore, pre_restores};
 pub(super) use kept::{forget_key, sweep_restore};
 
 /// `<core>/logs/restore.log` (see [`open_restore_log`]).
@@ -84,9 +82,6 @@ const REACTIVE_DB: &str = "reactive.sqlite3";
 const REACTIVE_DB_ENV: &str = "BRUHS_REACTIVE_DB";
 const SERVER: &str = "server";
 pub(super) const RESULT: &str = "result.json";
-/// `<core>/backups/web-part/<id>.bin`: a restored browser part waiting for
-/// the browser (D19).
-const WEB_PARTS: &str = "web-part";
 const KEPT_PREFIX: &str = "pre-restore-";
 /// The folder of a staged restore or kept set that isn't data.
 const META: &str = RESERVED_TOP;
@@ -94,6 +89,8 @@ const INFO: &str = "info.json";
 const PREVIEW: &str = "preview.json";
 const MANIFEST: &str = "manifest.json";
 const SEALED: &str = "keychain.sealed";
+/// A backup's browser part from the old web app, staged with it but never
+/// restored.
 const WEB_PART: &str = "web-part.bin";
 /// The calendar folder, one of the [`CONFIG_ENTRIES`] that on Linux live
 /// in the config root.
@@ -175,12 +172,6 @@ struct ResultFile {
     stamp: String,
     warnings: Vec<String>,
     service_to_restart: bool,
-    web_part: Option<WebPartInfo>,
-    /// The kept set the restore that brought `web_part` made: the
-    /// browser's data from before that restore joins it, whatever sets
-    /// came after (final review B minor).
-    #[serde(default)]
-    web_part_stamp: Option<String>,
 }
 
 impl ResultFile {
@@ -197,8 +188,6 @@ impl ResultFile {
 struct SourceSet {
     places: Vec<(RootKey, Vec<String>)>,
     keychain: bool,
-    web_part: bool,
-    rewrites: Vec<PathRewrite>,
     /// The crew protocol of a backup's data; `None` for a kept set, which
     /// is this computer's own.
     protocol: Option<u32>,
@@ -545,23 +534,6 @@ pub fn result(roots: &Roots) -> Option<RestoreResult> {
         .map(|result| result.result())
 }
 
-/// The browser part the last restore brought, while it waits for the
-/// browser in `backups/web-part/<id>.bin` (D19).
-pub fn waiting_web_part(roots: &Roots) -> Option<WebPartInfo> {
-    let backups = backups_dir(roots)?;
-    let mut part = read_result(&backups)?.web_part?;
-    if !valid_id(&part.id) {
-        return None;
-    }
-    let path = backups.join(WEB_PARTS).join(format!("{}.bin", part.id));
-    let metadata = std::fs::symlink_metadata(path).ok()?;
-    if !metadata.is_file() {
-        return None;
-    }
-    part.bytes = metadata.len();
-    Some(part)
-}
-
 /// Whether the background service should start again after the last
 /// apply. Clears the flag, so only one caller starts it. Takes
 /// `restore.lock`, waiting up to 5 seconds for an apply that holds it:
@@ -679,10 +651,6 @@ fn plan(
     if !renames_can_happen(roots, &pending.source, &passes)? {
         return Err(refuse(backups, cant_move(), restart));
     }
-    let web_part = set.web_part.then(|| match &pending.source {
-        RestoreSource::Staged { id } => id.clone(),
-        _ => random_id(),
-    });
     let journal = Journal {
         stamp,
         source: pending.source,
@@ -694,8 +662,6 @@ fn plan(
         restored,
         sealed: Vec::new(),
         items_stayed: 0,
-        web_part,
-        rewrites: set.rewrites,
         steps: Vec::new(),
     };
     journal.save(backups)?;
@@ -755,10 +721,6 @@ impl Apply<'_> {
         if !self.journal.done(&Step::KeysPruned) {
             self.journal.items_stayed = self.prune_keys();
             self.step(Step::KeysPruned)?;
-        }
-        if !self.journal.done(&Step::WebPart) {
-            self.web_part()?;
-            self.step(Step::WebPart)?;
         }
         if !self.journal.done(&Step::Done) {
             self.finish()?;
@@ -950,22 +912,6 @@ impl Apply<'_> {
         stayed
     }
 
-    /// Moves the source's browser part to `backups/web-part/<id>.bin`.
-    fn web_part(&self) -> Result<(), BackupError> {
-        let Some(id) = &self.journal.web_part else {
-            return Ok(());
-        };
-        let from = source_dir(self.roots, &self.journal.source, RootKey::Core)?
-            .join(META)
-            .join(WEB_PART);
-        let folder = self.backups.join(WEB_PARTS);
-        new_dir(&folder)?;
-        if exists(&from)? {
-            rename_synced(&from, &folder.join(format!("{id}.bin")))?;
-        }
-        Ok(())
-    }
-
     /// Writes the kept set's `meta/info.json` from what it holds, then
     /// `result.json`, then makes it all durable with one full sync (M5).
     /// Both files are replaced whole, so doing it again is safe.
@@ -982,22 +928,11 @@ impl Apply<'_> {
         }
         warnings.extend(items_stayed_line(self.journal.items_stayed));
         self.write_info(true)?;
-        let web_part = self.journal.web_part.as_ref().and_then(|id| {
-            let path = self.backups.join(WEB_PARTS).join(format!("{id}.bin"));
-            let metadata = std::fs::symlink_metadata(path).ok()?;
-            metadata.is_file().then(|| WebPartInfo {
-                id: id.clone(),
-                bytes: metadata.len(),
-                rewrites: self.journal.rewrites.clone(),
-            })
-        });
         let result = ResultFile {
             applied_at_ms: EpochMs::now(),
             stamp: self.journal.stamp.clone(),
             warnings,
             service_to_restart: self.journal.service_to_restart,
-            web_part_stamp: web_part.as_ref().map(|_| self.journal.stamp.clone()),
-            web_part,
         };
         write_atomically(self.backups, RESULT, &to_json(&result)?)?;
         full_sync(self.backups)
@@ -1116,11 +1051,12 @@ fn check_staged(roots: &Roots, id: &str) -> Result<Option<SourceSet>, BackupErro
     if !real_dir(&meta) {
         return Ok(None);
     }
-    let Some(preview) = read_json::<RestorePreview>(&meta.join(PREVIEW), SMALL_MAX)
+    if read_json::<RestorePreview>(&meta.join(PREVIEW), SMALL_MAX)
         .filter(|preview| preview.id == id)
-    else {
+        .is_none()
+    {
         return Ok(None);
-    };
+    }
     let Some(manifest) = read_json::<BackupManifest>(&meta.join(MANIFEST), MANIFEST_MAX_BYTES)
     else {
         return Ok(None);
@@ -1176,8 +1112,6 @@ fn check_staged(roots: &Roots, id: &str) -> Result<Option<SourceSet>, BackupErro
     Ok(Some(SourceSet {
         places,
         keychain,
-        web_part,
-        rewrites: preview.rewrites,
         protocol: Some(manifest.reactive_protocol),
     }))
 }

@@ -68,8 +68,7 @@ impl Apply<'_> {
             }
         }
         // The status shows the rollback, and the service still starts
-        // again. A browser part an earlier restore left waiting still
-        // waits (N1).
+        // again.
         let previous = read_result(self.backups);
         let result = ResultFile {
             applied_at_ms: EpochMs::now(),
@@ -83,10 +82,6 @@ impl Apply<'_> {
             },
             warnings: vec![RESTORE_ROLLED_BACK.to_owned()],
             service_to_restart: self.journal.service_to_restart,
-            web_part_stamp: previous
-                .as_ref()
-                .and_then(|previous| previous.web_part_stamp.clone()),
-            web_part: previous.and_then(|previous| previous.web_part),
         };
         write_atomically(self.backups, RESULT, &to_json(&result)?)?;
         remove_if_there(&self.backups.join(PENDING))?;

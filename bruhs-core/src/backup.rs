@@ -36,21 +36,20 @@ pub mod test_support;
 
 #[cfg(unix)]
 pub use apply::{
-    apply_pending, applying, check_restore, delete_pre_restore, desktop_running, finish_web_part,
-    instance_lock_path, keep_previous_web_part, open_restore_log, pending, pre_restores,
-    reactive_lock_path, restore_waits, result, schedule, take_instance_lock, take_service_restart,
-    unschedule, waiting_web_part, waiting_web_part_file, ApplyOutcome, Holder,
+    apply_pending, applying, check_restore, delete_pre_restore, desktop_running,
+    instance_lock_path, open_restore_log, pending, pre_restores, reactive_lock_path, restore_waits,
+    result, schedule, take_instance_lock, take_service_restart, unschedule, ApplyOutcome, Holder,
 };
 #[cfg(all(test, unix))]
 use collect::snapshot_sqlite_with;
 #[cfg(unix)]
 pub use collect::{inventory, open_source, snapshot_sqlite, Inventory, RootId, SourceFile};
 #[cfg(unix)]
-pub use create::{check_destination, CancelFlag, CreateRequest, Output};
+pub use create::{check_destination, CancelFlag, CreateRequest};
 #[cfg(unix)]
 pub use disk::{free_bytes, FREE_MARGIN};
 #[cfg(unix)]
-pub use host::{BackupHost, JobHold, Upload, UploadKind};
+pub use host::{BackupHost, JobHold};
 
 #[cfg(test)]
 mod apply_tests;

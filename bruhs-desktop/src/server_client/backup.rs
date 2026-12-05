@@ -1,7 +1,6 @@
-//! The backup routes (D20) for Settings, Backup: the same calls as the
-//! web's `api/backup.rs`, minus the browser's own uploads. The desktop
-//! saves a backup to a file it chose and opens one from a path on this
-//! computer, so neither the file nor the browser's part travels over HTTP.
+//! The backup routes (D20) for Settings, Backup. The desktop saves a
+//! backup to a file it chose and opens one from a path on this computer,
+//! so the file never travels over HTTP.
 //! Making and opening start jobs the page polls with [`ServerClient::backup_job`].
 //!
 //! A body with a password is written straight into the request and the
@@ -66,7 +65,7 @@ impl ServerError {
     }
 
     /// What the Backup page shows for a failed call: the server's sentence,
-    /// else the web's wording for the same failure.
+    /// else fixed wording for the same failure.
     pub(crate) fn backup_message(&self) -> String {
         if let Some(detail) = self.backup_detail() {
             return detail;
@@ -251,7 +250,7 @@ mod tests {
     }
 
     #[test]
-    fn paths_and_bodies_match_the_web() {
+    fn paths_and_bodies_match_the_routes() {
         let canary = format!("canary-{}", bruhs_models::Uuid::new_v4());
         let running = serde_json::json!({
             "state": "running", "done_bytes": 0, "total_bytes": 10, "step": "collecting"
@@ -276,9 +275,7 @@ mod tests {
                 password: canary.clone(),
                 options: BackupOptions::default(),
                 app: BackupApp::Desktop,
-                web_part: None,
-                web_db_version: None,
-                destination: Some("/Users/me/Downloads/b.bruhsbak".into()),
+                destination: "/backups/b.bruhsbak".into(),
                 overwrite: true,
             };
             assert_eq!(client.create_backup(&create).await.unwrap().id, ID);
@@ -324,7 +321,7 @@ mod tests {
         );
         let create = body(&requests[1]);
         assert_eq!(create["app"], "desktop");
-        assert_eq!(create["destination"], "/Users/me/Downloads/b.bruhsbak");
+        assert_eq!(create["destination"], "/backups/b.bruhsbak");
         assert_eq!(create["overwrite"], true);
         assert_eq!(create["password"], canary.as_str());
         let open = body(&requests[4]);

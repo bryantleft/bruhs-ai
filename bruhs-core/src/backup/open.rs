@@ -119,8 +119,7 @@ impl BackupHost {
     /// Starts opening the backup at `source` with `password` (D8): one job
     /// at a time with making one (`BACKUP_BUSY`), none while a restore
     /// waits (`RESTORE_PENDING`). The job ends `Opened` with the preview,
-    /// or `Failed` with nothing staged. With `remove_after`, the file (an
-    /// upload) is removed when the job ends either way.
+    /// or `Failed` with nothing staged.
     ///
     /// Call it inside a Tokio runtime: the job is spawned on the current
     /// one, and outside a runtime this panics.
@@ -128,7 +127,6 @@ impl BackupHost {
         &self,
         source: PathBuf,
         password: Zeroizing<String>,
-        remove_after: bool,
     ) -> Result<BackupJob, BackupError> {
         if !cfg!(any(target_os = "macos", target_os = "linux")) {
             return Err(BackupError::Refused(UNSUPPORTED_PLATFORM));
@@ -143,17 +141,7 @@ impl BackupHost {
         }
         let host = self.clone();
         self.launch(JobStep::Checking, move |id, progress, cancel| async move {
-            match open(
-                &host,
-                &id,
-                source,
-                password,
-                remove_after,
-                &progress,
-                &cancel,
-            )
-            .await
-            {
+            match open(&host, &id, source, password, &progress, &cancel).await {
                 Ok(preview) => JobState::Opened {
                     preview: Box::new(preview),
                 },
@@ -352,18 +340,15 @@ fn finished_staging(folder: &Path, id: &str) -> Option<(SystemTime, RestorePrevi
 }
 
 /// Opens the backup at `source` into staging `id` and answers its preview.
-/// Every failure removes what it staged; the upload goes either way when
-/// `remove_after`.
+/// Every failure removes what it staged.
 async fn open(
     host: &BackupHost,
     id: &str,
     source: PathBuf,
     password: Zeroizing<String>,
-    remove_after: bool,
     progress: &watch::Sender<JobState>,
     cancel: &CancelFlag,
 ) -> Result<RestorePreview, BackupError> {
-    let _upload = remove_after.then(|| RemoveWhenDone(source.clone()));
     let config = host.config().clone();
     let roots = config.roots.clone();
 
@@ -474,15 +459,6 @@ thread_local! {
 }
 
 /// Removes an upload once its open ended.
-struct RemoveWhenDone(PathBuf);
-
-impl Drop for RemoveWhenDone {
-    fn drop(&mut self) {
-        // Best effort: the sweep removes an upload later otherwise.
-        let _ = std::fs::remove_file(&self.0);
-    }
-}
-
 /// Removes a staged restore and its key unless the open finished.
 struct Discard {
     host: BackupHost,

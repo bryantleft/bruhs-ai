@@ -1,13 +1,9 @@
 //! Settings, Backup (D24, D25): the last backup under the title, then Make
-//! a backup, Restore and Kept from earlier restores. It matches the web's
-//! `components/backup_settings.rs`: the same groups in the same order, the
-//! same states and copy, and Put back and Delete ask first. Every rule and
-//! line is `bruhs_models::backup`'s.
+//! a backup, Restore and Kept from earlier restores. Put back and Delete
+//! ask first. Every rule and line is `bruhs_models::backup`'s.
 //!
-//! The desktop holds no browser data, so Make a backup says so
-//! (`DESKTOP_NO_WEB`) and offers **Open the web app**. A backup goes to the
-//! file the save dialog names, and a restore opens the file the open
-//! dialog names; neither travels over HTTP.
+//! A backup goes to the file the save dialog names, and a restore opens
+//! the file the open dialog names; neither travels over HTTP.
 //!
 //! Passwords never sit on the page. The masked fields are never filled,
 //! are read and emptied in one step on submit, and are emptied on cancel
@@ -30,10 +26,9 @@ use bruhs_models::backup::{
     validate_password, with_backup_extension, ApplyAccepted, ApplyRestore, BackupApp, BackupFile,
     BackupJob, BackupOptions, BackupOverview, CreateBackup, JobState, JobStep, OpenBackup,
     OptionKind, PreRestoreInfo, RestoreSource, RestoreStatus, BACKUP_LOADING, BACKUP_STOPPED,
-    CANCEL, DELETE, DELETE_AGAIN, DESKTOP_NO_WEB, DESTINATION_EXISTS, INVALID_REQUEST, KEEP,
-    KEPT_GROUP, KEYCHAIN_OPTION_HINT, KEYCHAIN_SET_UNREADABLE, MAKE_BACKUP, MAKE_GROUP,
-    NOTHING_TO_PUT_BACK, OPEN_WEB_APP, PASSWORD, PASSWORD_AGAIN, PASSWORD_HINT, PUT_BACK,
-    UNSUPPORTED_PLATFORM,
+    CANCEL, DELETE, DELETE_AGAIN, DESTINATION_EXISTS, INVALID_REQUEST, KEEP, KEPT_GROUP,
+    KEYCHAIN_OPTION_HINT, KEYCHAIN_SET_UNREADABLE, MAKE_BACKUP, MAKE_GROUP, NOTHING_TO_PUT_BACK,
+    PASSWORD, PASSWORD_AGAIN, PASSWORD_HINT, PUT_BACK, UNSUPPORTED_PLATFORM,
 };
 use bruhs_models::crew::ServiceNotice;
 use bruhs_ui::input::InputContentType;
@@ -290,12 +285,6 @@ fn danger(button: Stateful<Div>) -> Stateful<Div> {
         .border_color(theme::lychee_700())
 }
 
-/// Where **Open the web app** goes: the web app's Settings, which holds
-/// Backup (D25, amended). The web routes by hash.
-fn web_settings_url(base: &str) -> String {
-    format!("{}/#/settings", base.trim_end_matches('/'))
-}
-
 /// Where the save dialog opens: Downloads when it is there, else home,
 /// else the temporary folder.
 fn downloads_dir() -> PathBuf {
@@ -373,8 +362,6 @@ pub(super) struct KeptFocus {
 
 pub(super) struct BackupSettings {
     calls: BackupCalls,
-    /// The server's address, for **Open the web app**.
-    base_url: String,
     overview: BackupOverview,
     load: Load,
     /// Which overview read an answer is for; a smoke fixture moves it on.
@@ -396,7 +383,6 @@ pub(super) struct BackupSettings {
     /// When this section was made: a restore applied since just before
     /// this launch shows its outcome once.
     made_at: EpochMs,
-    web_app_focus: FocusHandle,
     switch_focus: [FocusHandle; 3],
     make_focus: FocusHandle,
     pub(super) kept_focus: HashMap<String, KeptFocus>,
@@ -452,7 +438,6 @@ impl BackupSettings {
                 }
             },
         ));
-        let base_url = client.base_url().to_owned();
         let calls = BackupCalls::Server(client);
         // Tests never reach a server: every page starts on a stand-in that
         // never answers until a test gives it answers.
@@ -469,7 +454,6 @@ impl BackupSettings {
         let relaunch: Rc<dyn Fn(&mut App)> = Rc::new(|_| panic!("a test relaunched the app"));
         Self {
             calls,
-            base_url,
             overview: BackupOverview::default(),
             load: Load::Idle,
             load_serial: 0,
@@ -486,7 +470,6 @@ impl BackupSettings {
             notes: BTreeMap::new(),
             status_read: false,
             made_at: EpochMs::now(),
-            web_app_focus: cx.focus_handle().tab_stop(true),
             switch_focus: [
                 cx.focus_handle().tab_stop(true),
                 cx.focus_handle().tab_stop(true),
@@ -706,7 +689,7 @@ impl BackupSettings {
 
     fn made(&mut self, file: &BackupFile) {
         self.making = Making::Made {
-            line: created_line(file, BackupApp::Desktop),
+            line: created_line(file),
             warnings: file.warnings.clone(),
         };
     }
@@ -811,9 +794,7 @@ impl BackupSettings {
             password: std::mem::take(&mut *password),
             options: self.options,
             app: BackupApp::Desktop,
-            web_part: None,
-            web_db_version: None,
-            destination: Some(destination),
+            destination,
             overwrite,
         });
         drop(password);
@@ -835,10 +816,6 @@ impl BackupSettings {
         let on = option_on(&mut self.options, kind);
         *on = !*on;
         cx.notify();
-    }
-
-    fn open_web_app(&mut self, cx: &mut Context<'_, Self>) {
-        cx.open_url(&web_settings_url(&self.base_url));
     }
 
     // ── Kept from earlier restores ──────────────────────────────────────
@@ -1019,7 +996,6 @@ mod fixtures {
             stamp: STAMP.into(),
             made_at_ms: EpochMs::saturating_from_i64(MADE_AT_MS),
             bytes: 1_200_000,
-            has_web_part: false,
         }
     }
 
@@ -1242,20 +1218,6 @@ impl BackupSettings {
             }
             _ => None,
         };
-        let web_app = on_press_view(
-            button(
-                "desktop-backup-open-web",
-                "desktop-backup-open-web".into(),
-                OPEN_WEB_APP,
-                WebButtonVariant::Outline,
-                false,
-            )
-            .role(Role::Link)
-            .text_color(theme::blueberry_300())
-            .track_focus(&self.web_app_focus),
-            cx,
-            |this, _, cx| this.open_web_app(cx),
-        );
         let status = match &self.making {
             Making::Idle | Making::Choosing | Making::Working { line: None, .. } => None,
             Making::Working {
@@ -1286,23 +1248,6 @@ impl BackupSettings {
         group("desktop-backup-make-group", true)
             .aria_label(MAKE_GROUP)
             .child(group_title(MAKE_GROUP))
-            // The group's own note, above the switches, as on the web (M7):
-            // this app holds no browser data, and the web app makes one
-            // that does (D25).
-            .child(
-                div()
-                    .mt_1()
-                    .min_w_0()
-                    .flex()
-                    .flex_col()
-                    .items_start()
-                    .gap_2()
-                    .child(
-                        small(DESKTOP_NO_WEB, theme::rambutan_400())
-                            .debug_selector(|| "desktop-backup-no-web".into()),
-                    )
-                    .child(web_app),
-            )
             .child(
                 div().mt_3().min_w_0().flex().flex_col().gap_3().children(
                     OPTIONS

@@ -1,13 +1,12 @@
 //! The backup host (D6, D8, D20, ruling F25): one job at a time (making or
-//! opening a backup), the web's uploads, the downloads waiting in
-//! `backups/outgoing`, the last backup record, the sweep and the overview.
+//! opening a backup), the last backup record, the sweep and the overview.
 //!
 //! Nothing here logs or returns a password, a keychain value or a path
 //! inside a backup.
 
 use std::fs::{File, OpenOptions};
 use std::future::Future;
-use std::io::{self, Read, Write};
+use std::io::{self, Read};
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -16,39 +15,31 @@ use std::time::{Duration, SystemTime};
 
 use bruhs_backup::{Header, KdfParams, Kind, HEADER_LEN};
 use bruhs_models::backup::{
-    no_space, valid_id, validate_password, BackupJob, BackupOptions, BackupOverview, BackupSizes,
-    JobState, JobStep, LastBackup, PendingRestore, PreRestoreInfo, StagedRestore, BACKUP_BUSY,
-    INVALID_REQUEST, KEYCHAIN_MAX_BYTES, MANIFEST_MAX_BYTES, MAX_ENTRIES, MAX_TOTAL_PATH_BYTES,
-    NOT_A_BACKUP, RECORDING_FIRST, RESTORE_PENDING, UNSUPPORTED_PLATFORM, WEB_TOO_LARGE,
-    WEB_UPLOAD_MAX,
+    valid_id, validate_password, BackupJob, BackupOptions, BackupOverview, BackupSizes, JobState,
+    JobStep, LastBackup, PendingRestore, PreRestoreInfo, StagedRestore, BACKUP_BUSY,
+    KEYCHAIN_MAX_BYTES, MANIFEST_MAX_BYTES, MAX_ENTRIES, MAX_TOTAL_PATH_BYTES, RECORDING_FIRST,
+    RESTORE_PENDING, UNSUPPORTED_PLATFORM,
 };
 use futures_util::future::BoxFuture;
 use tokio::sync::watch;
 
 use super::create::{self, CancelFlag, CreateRequest};
-use super::{free_bytes, inventory, BackupError, RootKey, Roots, FREE_MARGIN};
+use super::{free_bytes, inventory, BackupError, RootKey, Roots};
 use crate::local_tools::LocalToolsHost;
 use crate::reactive::ReactiveRuntime;
 use crate::secrets::{SecretStore, VAULT_READ_WAIT};
 
 /// Folders inside `<core>/backups`.
-const OUTGOING: &str = "outgoing";
-const INCOMING: &str = "incoming";
 const TMP: &str = "tmp";
+/// Folders inside `<core>/backups` where older releases kept the web app's
+/// downloads, uploads and restored browser parts. Nothing writes them now;
+/// the sweep empties what is left.
+const LEGACY_TRANSFERS: [&str; 3] = ["outgoing", "incoming", "web-part"];
 /// The restore a start finishes (Task 8 writes it).
 pub(super) const PENDING: &str = "pending.json";
 
 /// The last backup made here.
 const LAST: &str = "last.json";
-/// A download or upload left this long is swept (D6): asked for, it is
-/// gone, and the sweep that runs while the server does removes it.
-const TRANSFER_TTL: Duration = Duration::from_secs(30 * 60);
-/// How often a running server sweeps old downloads and uploads (final
-/// review A-I2).
-const TRANSFER_SWEEP_EVERY: Duration = Duration::from_secs(10 * 60);
-/// A restore upload checks the free space each time this much more
-/// arrived.
-const SPACE_CHECK_BYTES: u64 = 64 << 20;
 /// `last.json` is a few dozen bytes; anything larger isn't ours.
 const LAST_MAX_BYTES: u64 = 4096;
 /// How long a bruh's browser may take to close before the backup leaves
@@ -309,12 +300,7 @@ impl BackupHost {
             return Err(BackupError::Refused(UNSUPPORTED_PLATFORM));
         }
         validate_password(&request.password).map_err(BackupError::Refused)?;
-        if request.web_part.is_some() && request.web_db_version.is_none() {
-            return Err(BackupError::Refused(INVALID_REQUEST));
-        }
-        if let create::Output::File { path, overwrite } = &request.output {
-            create::check_destination(self.roots(), path, *overwrite)?;
-        }
+        create::check_destination(self.roots(), &request.destination, request.overwrite)?;
         create::backups_are_folders(self.roots())?;
         if self.running() {
             return Err(BackupError::Busy(BACKUP_BUSY));
@@ -327,14 +313,7 @@ impl BackupHost {
         }
 
         let host = self.clone();
-        // The web part's upload goes when the job ends, whatever the end
-        // (final review A-I2); only one in `incoming` is ever removed.
-        let web_part = request
-            .web_part
-            .clone()
-            .filter(|path| path.parent() == Some(self.incoming_dir().as_path()));
         self.launch(JobStep::Collecting, move |_, progress, cancel| async move {
-            let _web_part = RemoveOnDrop(web_part);
             match create::create(&host, request, &progress, &cancel).await {
                 Ok(file) => JobState::Created { file },
                 Err(error) => JobState::Failed {
@@ -475,133 +454,34 @@ impl BackupHost {
             .is_some_and(|backups| std::fs::symlink_metadata(backups.join(PENDING)).is_ok())
     }
 
-    /// A finished web download's file, unless it is past its 30 minutes
-    /// (D6): then it is removed.
-    pub fn outgoing(&self, id: &str) -> Option<PathBuf> {
-        if !valid_id(id) {
-            return None;
-        }
-        let path = self
-            .private_folder(Some(OUTGOING))?
-            .join(format!("{id}.bruhsbak"));
-        fresh_transfer(path)
-    }
-
-    /// The name a finished download goes by: the file name its job
-    /// answered, while that job is still the last one.
-    pub fn download_name(&self, id: &str) -> Option<String> {
-        let url = download_url(id);
-        let state = self.lock_job().as_ref()?.state.borrow().clone();
-        match state {
-            JobState::Created { file } if file.download.as_deref() == Some(url.as_str()) => {
-                Some(file.name)
-            }
-            _ => None,
-        }
-    }
-
-    /// Removes a download once it was sent in full.
-    pub fn finish_download(&self, id: &str) {
-        if let Some(path) = self.outgoing(id) {
-            // Best effort: the sweep removes it later otherwise.
-            let _ = std::fs::remove_file(path);
-        }
-    }
-
-    pub(super) fn outgoing_dir(&self) -> PathBuf {
-        self.roots().backups(RootKey::Core).join(OUTGOING)
-    }
-
     pub(super) fn tmp_dir(&self) -> PathBuf {
         self.roots().backups(RootKey::Core).join(TMP)
     }
 
-    fn incoming_dir(&self) -> PathBuf {
-        self.roots().backups(RootKey::Core).join(INCOMING)
-    }
-
-    /// Starts an upload into `backups/incoming`. Feed it the body's frames.
-    pub fn begin_upload(&self, kind: UploadKind) -> Result<Upload, BackupError> {
-        let backups = self.roots().backups(RootKey::Core);
-        create::private_dir(&backups)?;
-        let folder = self.incoming_dir();
-        create::private_dir(&folder)?;
-        let id = random_id();
-        let path = upload_path(&folder, kind, &id);
-        let file = new_private_file(&path)?;
-        Ok(Upload {
-            kind,
-            id,
-            path,
-            folder,
-            file: Some(file),
-            bytes: 0,
-            next_check: 0,
-            head: Vec::with_capacity(HEADER_LEN),
-        })
-    }
-
-    /// A finished upload's file, unless it is past its 30 minutes (D6):
-    /// then it is removed.
-    pub fn uploaded(&self, kind: UploadKind, id: &str) -> Option<PathBuf> {
-        if !valid_id(id) {
-            return None;
-        }
-        let path = upload_path(&self.private_folder(Some(INCOMING))?, kind, id);
-        fresh_transfer(path)
-    }
-
-    /// Removes downloads and uploads older than 30 minutes (D6). Touches
-    /// no keychain item and takes no lock.
-    pub fn sweep_transfers(&self) {
-        let now = SystemTime::now();
-        for folder in [OUTGOING, INCOMING] {
+    /// Empties the folders older releases kept the web app's transfers
+    /// in, and removes each once it is empty. Touches no keychain item and
+    /// takes no lock.
+    fn sweep_legacy_transfers(&self) {
+        for folder in LEGACY_TRANSFERS {
             if let Some(folder) = self.private_folder(Some(folder)) {
-                sweep_folder(
-                    &folder,
-                    |modified| expired_transfer(modified, now),
-                    |_| true,
-                );
+                sweep_folder(&folder, |_| true, |_| true);
+                // Fails, and keeps the folder, while anything is left in it.
+                let _ = std::fs::remove_dir(&folder);
             }
         }
     }
 
-    /// Sweeps old downloads and uploads every 10 minutes for as long as
-    /// the runtime runs (final review A-I2), each sweep off the async
-    /// workers. The start's [`Self::sweep`] covers the first 10 minutes.
-    pub fn keep_sweeping_transfers(&self) {
-        self.sweep_transfers_every(TRANSFER_SWEEP_EVERY);
-    }
-
-    pub(super) fn sweep_transfers_every(&self, period: Duration) {
-        let host = self.clone();
-        tokio::spawn(async move {
-            let mut ticks = tokio::time::interval_at(tokio::time::Instant::now() + period, period);
-            ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-            loop {
-                ticks.tick().await;
-                let sweeper = host.clone();
-                if tokio::task::spawn_blocking(move || sweeper.sweep_transfers())
-                    .await
-                    .is_err()
-                {
-                    tracing::warn!("A backup transfer sweep stopped early");
-                }
-            }
-        });
-    }
-
-    /// Removes downloads and uploads older than 30 minutes and, unless a
-    /// job runs, every snapshot left in `backups/tmp`, the partial files a
-    /// stopped process left in chosen folders, and staged restores that
-    /// never finished or weren't applied within 24 hours, with their seal
-    /// keys (ruling F25).
+    /// Empties the folders older releases kept the web app's transfers in
+    /// and, unless a job runs, removes every snapshot left in
+    /// `backups/tmp`, the partial files a stopped process left in chosen
+    /// folders, and staged restores that never finished or weren't applied
+    /// within 24 hours, with their seal keys (ruling F25).
     ///
     /// The restore's part takes `restore.lock` and may remove keychain
     /// items (seal keys whose set is gone), so it can wait on the
     /// keychain: call it off the async runtime.
     pub fn sweep(&self) {
-        self.sweep_transfers();
+        self.sweep_legacy_transfers();
         if self.running() {
             return;
         }
@@ -649,7 +529,7 @@ impl BackupHost {
 
     /// What Settings shows (D23, ruling F25): sizes, keychain items,
     /// outside roots, the last backup, the job, a waiting or staged
-    /// restore, the kept sets and whether a browser part waits.
+    /// restore and the kept sets.
     pub async fn overview(&self) -> BackupOverview {
         let roots = self.roots().clone();
         let measured = tokio::task::spawn_blocking(move || {
@@ -664,7 +544,6 @@ impl BackupHost {
             let restore = Restore {
                 pending: super::pending(&roots),
                 pre_restores: super::pre_restores(&roots),
-                web_part_waiting: super::waiting_web_part(&roots).is_some(),
             };
             (sizes, u32::try_from(items).unwrap_or(u32::MAX), restore)
         })
@@ -686,7 +565,6 @@ impl BackupHost {
             pending: measured.2.pending,
             staged: self.staged().map(|preview| StagedRestore { preview }),
             pre_restores: measured.2.pre_restores,
-            web_part_waiting: measured.2.web_part_waiting,
         }
     }
 }
@@ -696,104 +574,6 @@ impl BackupHost {
 struct Restore {
     pending: Option<PendingRestore>,
     pre_restores: Vec<PreRestoreInfo>,
-    web_part_waiting: bool,
-}
-
-/// What an upload is for.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum UploadKind {
-    /// The browser's encrypted part, before it makes a backup.
-    WebPart,
-    /// A backup file to restore.
-    Restore,
-    /// The browser's data from before its own restore.
-    PreviousWebPart,
-}
-
-impl UploadKind {
-    fn extension(self) -> &'static str {
-        match self {
-            Self::WebPart => "web-part",
-            Self::Restore => "bruhsbak",
-            Self::PreviousWebPart => "previous-web-part",
-        }
-    }
-
-    fn web(self) -> bool {
-        matches!(self, Self::WebPart | Self::PreviousWebPart)
-    }
-}
-
-fn upload_path(folder: &Path, kind: UploadKind, id: &str) -> PathBuf {
-    folder.join(format!("{id}.{}", kind.extension()))
-}
-
-/// An upload being written. Dropped before [`Upload::finish`], it deletes
-/// its file.
-pub struct Upload {
-    kind: UploadKind,
-    id: String,
-    path: PathBuf,
-    folder: PathBuf,
-    file: Option<File>,
-    bytes: u64,
-    next_check: u64,
-    /// The first bytes, for a web part's header check.
-    head: Vec<u8>,
-}
-
-impl Upload {
-    /// Appends one body frame. A web part over `WEB_UPLOAD_MAX` is
-    /// refused; a restore upload stops with `NO_SPACE` once less than
-    /// `FREE_MARGIN` would be left (checked every 64 MiB).
-    pub fn write(&mut self, chunk: &[u8]) -> Result<(), BackupError> {
-        let added = u64::try_from(chunk.len()).map_err(io::Error::other)?;
-        self.bytes = self.bytes.saturating_add(added);
-        if self.kind.web() && self.bytes > WEB_UPLOAD_MAX {
-            return Err(BackupError::Refused(WEB_TOO_LARGE));
-        }
-        if self.kind == UploadKind::Restore && self.bytes >= self.next_check {
-            let free = free_bytes(&self.folder)?;
-            if free < FREE_MARGIN.saturating_add(added) {
-                return Err(BackupError::Space(no_space(
-                    FREE_MARGIN.saturating_add(added).saturating_sub(free),
-                )));
-            }
-            self.next_check = self.bytes.saturating_add(SPACE_CHECK_BYTES);
-        }
-        let room = HEADER_LEN.saturating_sub(self.head.len());
-        self.head.extend_from_slice(&chunk[..room.min(chunk.len())]);
-        let file = self
-            .file
-            .as_mut()
-            .ok_or_else(|| io::Error::other("the upload has ended"))?;
-        file.write_all(chunk)?;
-        Ok(())
-    }
-
-    /// Ends the upload and answers its id. A web part must start with a
-    /// web part header.
-    pub fn finish(mut self) -> Result<String, BackupError> {
-        if self.kind.web() && !web_part_header(&self.head) {
-            return Err(BackupError::Format(NOT_A_BACKUP));
-        }
-        let file = self
-            .file
-            .take()
-            .ok_or_else(|| io::Error::other("the upload has ended"))?;
-        file.sync_all()?;
-        drop(file);
-        Ok(std::mem::take(&mut self.id))
-    }
-}
-
-impl Drop for Upload {
-    fn drop(&mut self) {
-        if self.file.take().is_some() {
-            // Best effort: the sweep removes it later otherwise.
-            let _ = std::fs::remove_file(&self.path);
-        }
-    }
 }
 
 /// Whether `head` is a web part's header.
@@ -830,11 +610,6 @@ pub(super) fn new_private_file(path: &Path) -> io::Result<File> {
         .mode(0o600)
         .custom_flags(libc::O_NOFOLLOW)
         .open(path)
-}
-
-/// Where the web downloads the finished backup `id`.
-pub(super) fn download_url(id: &str) -> String {
-    format!("/api/backup/files/{id}")
 }
 
 /// 16 fresh OS-random bytes as 32 lowercase hex characters.
@@ -937,42 +712,6 @@ fn partial_name(name: &std::ffi::OsStr) -> bool {
                 .rsplit_once(".partial-")
                 .is_some_and(|(head, id)| head.len() > 1 && valid_id(id))
     })
-}
-
-/// Whether a download or upload last changed at `modified` is past its 30
-/// minutes at `now` (D6).
-fn expired_transfer(modified: SystemTime, now: SystemTime) -> bool {
-    now.duration_since(modified)
-        .is_ok_and(|age| age > TRANSFER_TTL)
-}
-
-/// `path` when it is a regular file within its 30 minutes. One past them
-/// is removed, so a link that waited too long never answers (final
-/// review A-I2).
-fn fresh_transfer(path: PathBuf) -> Option<PathBuf> {
-    let metadata = std::fs::symlink_metadata(&path).ok()?;
-    if !metadata.is_file() {
-        return None;
-    }
-    let modified = metadata.modified().unwrap_or(SystemTime::UNIX_EPOCH);
-    if expired_transfer(modified, SystemTime::now()) {
-        // Best effort: the sweep tries again.
-        let _ = std::fs::remove_file(&path);
-        return None;
-    }
-    Some(path)
-}
-
-/// Removes a file when dropped, for an upload a job used up.
-struct RemoveOnDrop(Option<PathBuf>);
-
-impl Drop for RemoveOnDrop {
-    fn drop(&mut self) {
-        if let Some(path) = self.0.take() {
-            // Best effort: the transfer sweep removes it later otherwise.
-            let _ = std::fs::remove_file(path);
-        }
-    }
 }
 
 /// Removes the regular files in `folder` whose UTF-8 name `named` and

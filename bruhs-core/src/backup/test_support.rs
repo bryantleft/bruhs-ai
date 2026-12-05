@@ -12,7 +12,7 @@ use bruhs_models::backup::{
 };
 use zeroize::Zeroizing;
 
-use super::{schedule, BackupError, BackupHost, CreateRequest, Output, Roots};
+use super::{schedule, BackupError, BackupHost, CreateRequest, Roots};
 use crate::secrets::SecretStore;
 
 /// `<core>/notes/note.txt` holds this once the restore is applied.
@@ -48,19 +48,14 @@ pub fn stage_restore(
             browser_profiles: false,
         },
         app: BackupApp::Desktop,
-        web_part: None,
-        web_db_version: None,
-        output: Output::File {
-            path: path.clone(),
-            overwrite: true,
-        },
+        destination: path.clone(),
+        overwrite: true,
     }))?;
     let JobState::Created { .. } = runtime.block_on(finished(&host, &job.id)) else {
         return Err(BackupError::Format(DAMAGED));
     };
     write_data(roots, TODAY)?;
-    let job = runtime
-        .block_on(async { host.start_open(path, Zeroizing::new(PASSWORD.into()), false) })?;
+    let job = runtime.block_on(async { host.start_open(path, Zeroizing::new(PASSWORD.into())) })?;
     let JobState::Opened { .. } = runtime.block_on(finished(&host, &job.id)) else {
         return Err(BackupError::Format(DAMAGED));
     };

@@ -15,9 +15,7 @@
 use std::io::{self, Write};
 use std::path::{Component, Path};
 
-use bruhs_models::backup::{
-    valid_id, valid_stamp, PathRewrite, RestoreSource, DAMAGED, KEYCHAIN_MAX_BYTES,
-};
+use bruhs_models::backup::{valid_id, valid_stamp, RestoreSource, DAMAGED, KEYCHAIN_MAX_BYTES};
 use bruhs_models::EpochMs;
 use serde::{Deserialize, Serialize};
 
@@ -81,10 +79,6 @@ pub(super) struct Journal {
     /// [`Step::KeysPruned`], for the result's warning.
     #[serde(default)]
     pub items_stayed: u32,
-    /// The id the source's browser part waits under, when it has one.
-    pub web_part: Option<String>,
-    /// The path rewrites the browser applies to its part.
-    pub rewrites: Vec<PathRewrite>,
     /// The steps done, in order.
     pub steps: Vec<Step>,
 }
@@ -113,7 +107,8 @@ pub(super) enum Step {
     KeysWritten,
     /// Today's items the restored catalogs don't name are removed.
     KeysPruned,
-    /// The source's browser part waits in `backups/web-part`.
+    /// Recorded by older releases, which set a backup's browser part
+    /// aside for the web app; a resume reads it and does nothing more.
     WebPart,
     /// The result and the pre-restore set's info are written.
     Done,
@@ -186,7 +181,6 @@ impl Journal {
             && distinct
             && names
             && steps
-            && self.web_part.as_deref().is_none_or(valid_id)
             && restored_fits(&self.restored)
     }
 

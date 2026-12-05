@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
-use bruhs_backup::{Decryptor, Encryptor, Header, Kdf, KdfParams, Key, Kind, Secret};
+use bruhs_backup::{Decryptor, Kind, Secret};
 use bruhs_models::backup::*;
 use bruhs_models::crew::{BruhAccess, BruhLook, CREW_PROTOCOL};
 use bruhs_models::reactive::{ReactiveAgent, ReactiveCommand};
@@ -159,15 +159,22 @@ fn host(fixture: &Fixture) -> BackupHost {
         .for_tests(false)
 }
 
-fn request(output: Output, options: BackupOptions) -> CreateRequest {
+fn request(destination: PathBuf, options: BackupOptions) -> CreateRequest {
     CreateRequest {
         password: Zeroizing::new(PASSWORD.into()),
         options,
         app: BackupApp::Desktop,
-        web_part: None,
-        web_db_version: None,
-        output,
+        destination,
+        overwrite: false,
     }
+}
+
+/// A new name in the fixture's folder outside the roots.
+fn fresh(fixture: &Fixture) -> PathBuf {
+    fixture.out.join(format!(
+        "{}.bruhsbak",
+        bruhs_models::Uuid::new_v4().simple()
+    ))
 }
 
 /// The job's end state.
@@ -190,15 +197,9 @@ async fn created(host: &BackupHost, request: CreateRequest) -> BackupFile {
     }
 }
 
-/// Where a made backup is: its chosen path, or its download.
-fn backup_path(host: &BackupHost, file: &BackupFile) -> PathBuf {
-    match (&file.path, &file.download) {
-        (Some(path), None) => PathBuf::from(path),
-        (None, Some(url)) => host
-            .outgoing(url.rsplit('/').next().unwrap())
-            .expect("the download waits"),
-        other => panic!("{other:?}"),
-    }
+/// Where a made backup is.
+fn backup_path(file: &BackupFile) -> PathBuf {
+    PathBuf::from(file.path.as_deref().expect("the chosen path"))
 }
 
 struct Entry {
@@ -313,19 +314,12 @@ async fn a_backup_holds_every_file_and_opens_with_its_password() {
     let host = host(&fixture).with_app_version("9.8.7".to_owned());
     let file = created(
         &host,
-        request(
-            Output::File {
-                path: fixture.out.join("mine"),
-                overwrite: false,
-            },
-            BackupOptions::default(),
-        ),
+        request(fixture.out.join("mine"), BackupOptions::default()),
     )
     .await;
     let path = fixture.out.join("mine.bruhsbak");
     assert_eq!(file.path.as_deref(), Some(path.to_str().unwrap()));
     assert_eq!(file.name, "mine.bruhsbak");
-    assert_eq!(file.download, None);
     assert!(file.warnings.is_empty(), "{:?}", file.warnings);
     let metadata = std::fs::metadata(&path).unwrap();
     assert_eq!(metadata.permissions().mode() & 0o777, 0o600);
@@ -477,13 +471,10 @@ async fn keychain_values_appear_only_inside_the_ciphertext() {
     let since = SystemTime::now() - Duration::from_secs(2);
     let fixture = fixture().await;
     let host = host(&fixture);
-    let file = created(&host, request(Output::Outgoing, BackupOptions::default())).await;
-    let path = backup_path(&host, &file);
-    assert!(path.starts_with(fixture.roots.backups(RootKey::Core).join("outgoing")));
+    let file = created(&host, request(fresh(&fixture), BackupOptions::default())).await;
+    let path = backup_path(&file);
+    assert!(path.starts_with(&fixture.out));
     assert_eq!(path.extension().unwrap(), "bruhsbak");
-    let manifest = manifest_of(&open_backup(&path));
-    assert_eq!(file.name, backup_file_name(manifest.made_at_ms));
-    assert!(file.path.is_none());
 
     let plain = fixture.canary.as_bytes().to_vec();
     let encoded = bruhs_models::base64::STANDARD
@@ -522,7 +513,7 @@ async fn options_leave_out_what_the_owner_unticks() {
     let file = created(
         &host,
         request(
-            Output::Outgoing,
+            fresh(&fixture),
             BackupOptions {
                 keychain: false,
                 audio: false,
@@ -531,7 +522,7 @@ async fn options_leave_out_what_the_owner_unticks() {
         ),
     )
     .await;
-    let entries = open_backup(&backup_path(&host, &file));
+    let entries = open_backup(&backup_path(&file));
     let manifest = manifest_of(&entries);
     assert!(entry(&entries, "keychain.json").is_none());
     assert_eq!(manifest.keychain_items, 0);
@@ -591,7 +582,7 @@ async fn options_leave_out_what_the_owner_unticks() {
     let file = created(
         &host,
         request(
-            Output::Outgoing,
+            fresh(&fixture),
             BackupOptions {
                 browser_profiles: true,
                 ..BackupOptions::default()
@@ -602,7 +593,7 @@ async fn options_leave_out_what_the_owner_unticks() {
     held.notify_one();
     let _ = step.await;
     assert_eq!(fake.closes("b1"), 1, "b1's browser was closed first");
-    let entries = open_backup(&backup_path(&host, &file));
+    let entries = open_backup(&backup_path(&file));
     assert!(entry(&entries, "core/server/bruhs/b1/browser/Default/Cookies").is_some());
     assert!(!entries
         .iter()
@@ -700,7 +691,7 @@ async fn one_job_at_a_time_and_none_while_a_restore_waits() {
     };
     let host = host(&fixture).with_before_file(hook);
     let job = host
-        .start_create(request(Output::Outgoing, BackupOptions::default()))
+        .start_create(request(fresh(&fixture), BackupOptions::default()))
         .await
         .unwrap();
     assert!(valid_id(&job.id));
@@ -712,14 +703,13 @@ async fn one_job_at_a_time_and_none_while_a_restore_waits() {
     }
     assert!(reached.load(Ordering::SeqCst), "the job reached its files");
     assert!(host.running());
-    let outgoing = fixture.roots.backups(RootKey::Core).join("outgoing");
-    let partial = names_in(&outgoing);
+    let partial = names_in(&fixture.out);
     assert!(
         partial.len() == 1 && partial[0].starts_with('.') && partial[0].contains(".partial-"),
         "{partial:?}"
     );
     assert!(matches!(
-        host.start_create(request(Output::Outgoing, BackupOptions::default()))
+        host.start_create(request(fresh(&fixture), BackupOptions::default()))
             .await,
         Err(BackupError::Busy(BACKUP_BUSY))
     ));
@@ -737,14 +727,17 @@ async fn one_job_at_a_time_and_none_while_a_restore_waits() {
         }
     );
     assert!(!host.running());
-    assert!(names_in(&outgoing).is_empty(), "the partial file is gone");
+    assert!(
+        names_in(&fixture.out).is_empty(),
+        "the partial file is gone"
+    );
     assert!(names_in(&host.tmp_dir()).is_empty());
     assert!(!host.cancel(&job.id), "a finished job can't be stopped");
 
     let pending = fixture.roots.backups(RootKey::Core).join("pending.json");
     std::fs::write(&pending, b"{}").unwrap();
     assert!(matches!(
-        host.start_create(request(Output::Outgoing, BackupOptions::default()))
+        host.start_create(request(fresh(&fixture), BackupOptions::default()))
             .await,
         Err(BackupError::Refused(RESTORE_PENDING))
     ));
@@ -760,7 +753,7 @@ async fn one_job_at_a_time_and_none_while_a_restore_waits() {
     std::fs::write(moved.join("pending.json"), b"{}").unwrap();
     std::os::unix::fs::symlink(&moved, &backups).unwrap();
     assert!(refused_up_front(
-        host.start_create(request(Output::Outgoing, BackupOptions::default()))
+        host.start_create(request(fresh(&fixture), BackupOptions::default()))
             .await
     ));
     std::fs::remove_file(&backups).unwrap();
@@ -769,7 +762,7 @@ async fn one_job_at_a_time_and_none_while_a_restore_waits() {
     let desktop_backups = fixture.roots.backups(RootKey::Desktop);
     std::fs::write(&desktop_backups, b"not a folder").unwrap();
     assert!(refused_up_front(
-        host.start_create(request(Output::Outgoing, BackupOptions::default()))
+        host.start_create(request(fresh(&fixture), BackupOptions::default()))
             .await
     ));
     std::fs::remove_file(&desktop_backups).unwrap();
@@ -783,11 +776,11 @@ async fn one_job_at_a_time_and_none_while_a_restore_waits() {
     let recording = BackupHost::new(fixture.roots.clone(), fixture.store.clone()).for_tests(true);
     assert!(matches!(
         recording
-            .start_create(request(Output::Outgoing, BackupOptions::default()))
+            .start_create(request(fresh(&fixture), BackupOptions::default()))
             .await,
         Err(BackupError::Refused(RECORDING_FIRST))
     ));
-    let mut short = request(Output::Outgoing, BackupOptions::default());
+    let mut short = request(fresh(&fixture), BackupOptions::default());
     short.password = Zeroizing::new("short".into());
     assert!(matches!(
         host.start_create(short).await,
@@ -802,10 +795,7 @@ async fn a_locked_keychain_stops_the_backup() {
     fixture.store.hold_reads(true);
     let job = host
         .start_create(request(
-            Output::File {
-                path: fixture.out.join("locked"),
-                overwrite: false,
-            },
+            fixture.out.join("locked"),
             BackupOptions::default(),
         ))
         .await
@@ -822,175 +812,23 @@ async fn a_locked_keychain_stops_the_backup() {
     assert!(names_in(&host.tmp_dir()).is_empty());
 }
 
-/// A container of `kind` holding `plain`, as the browser makes its part.
-fn container(kind: Kind, plain: &[u8]) -> Vec<u8> {
-    let header = Header::new(kind, Kdf::Argon2id(KdfParams::FLOOR), [9; 23]);
-    let key = Key::derive(&normalize_password(PASSWORD), &header).unwrap();
-    let mut writer = Encryptor::new(Vec::new(), &header, &key).unwrap();
-    std::io::Write::write_all(&mut writer, plain).unwrap();
-    writer.finish().unwrap()
-}
-
+/// The folders older releases kept the web app's downloads, uploads and
+/// waiting browser parts in are emptied and removed by the sweep.
 #[tokio::test]
-async fn a_web_part_rides_along() {
-    let fixture = fixture().await;
-    let host = host(&fixture);
-    let part = container(Kind::WebPart, b"{\"version\":1,\"stores\":{}}");
-    let mut upload = host.begin_upload(UploadKind::WebPart).unwrap();
-    upload.write(&part[..10]).unwrap();
-    upload.write(&part[10..]).unwrap();
-    let id = upload.finish().unwrap();
-    assert!(valid_id(&id));
-    let stored = host.uploaded(UploadKind::WebPart, &id).unwrap();
-    assert_eq!(std::fs::read(&stored).unwrap(), part);
-
-    let mut asked = request(Output::Outgoing, BackupOptions::default());
-    asked.app = BackupApp::Web;
-    asked.web_part = Some(stored.clone());
-    asked.web_db_version = Some(13);
-    let file = created(&host, asked).await;
-    // Final review A-I2: the job used the upload up.
-    assert!(host.uploaded(UploadKind::WebPart, &id).is_none());
-    assert!(!stored.exists(), "the web part's upload is gone");
-    let entries = open_backup(&backup_path(&host, &file));
-    let manifest = manifest_of(&entries);
-    let web = entry(&entries, "web/part.bin").unwrap();
-    assert_eq!(web.bytes, part, "byte for byte");
-    assert_eq!(manifest.web_db_version, Some(13));
-    assert_eq!(manifest.made_on, BackupApp::Web);
-    assert!(manifest
-        .files
-        .iter()
-        .any(|file| file.path == "web/part.bin" && file.sha256 == sha256(&part)));
-    let order: Vec<&str> = entries
-        .iter()
-        .rev()
-        .take(3)
-        .map(|entry| entry.path.as_str())
-        .collect();
-    assert_eq!(order, ["manifest.json", "web/part.bin", "keychain.json"]);
-
-    // A full backup's header is no web part: refused as an upload, and as
-    // a stored file.
-    let full = container(Kind::Full, b"not a web part");
-    let incoming = fixture.roots.backups(RootKey::Core).join("incoming");
-    let before = names_in(&incoming);
-    let mut upload = host.begin_upload(UploadKind::WebPart).unwrap();
-    upload.write(&full).unwrap();
-    assert!(matches!(
-        upload.finish(),
-        Err(BackupError::Format(NOT_A_BACKUP))
-    ));
-    let mut dropped = host.begin_upload(UploadKind::Restore).unwrap();
-    dropped.write(&full).unwrap();
-    drop(dropped);
-    assert_eq!(names_in(&incoming), before, "unfinished uploads are gone");
-
-    // A web part needs the IndexedDB version it was dumped from.
-    let mut upload = host.begin_upload(UploadKind::WebPart).unwrap();
-    upload.write(&part).unwrap();
-    let id = upload.finish().unwrap();
-    let mut unversioned = request(Output::Outgoing, BackupOptions::default());
-    unversioned.web_part = host.uploaded(UploadKind::WebPart, &id);
-    assert!(unversioned.web_part.is_some());
-    assert!(matches!(
-        host.start_create(unversioned).await,
-        Err(BackupError::Refused(INVALID_REQUEST))
-    ));
-
-    let wrong = fixture.out.join("part.bin");
-    std::fs::write(&wrong, &full).unwrap();
-    let mut asked = request(Output::Outgoing, BackupOptions::default());
-    asked.web_part = Some(wrong.clone());
-    asked.web_db_version = Some(13);
-    let job = host.start_create(asked).await.unwrap();
-    assert_eq!(
-        finished(&host, &job.id).await,
-        JobState::Failed {
-            message: NOT_A_BACKUP.into()
-        }
-    );
-    assert!(wrong.exists(), "a file outside `incoming` is never removed");
-}
-
-/// Final review A-I2: a job that fails removes its web part's upload too.
-#[tokio::test]
-async fn a_failed_job_removes_its_web_part() {
-    let fixture = fixture().await;
-    let host = host(&fixture).with_limits(Limits {
-        entries: 1,
-        ..Limits::BACKUP
-    });
-    let part = container(Kind::WebPart, b"{\"version\":1,\"stores\":{}}");
-    let mut upload = host.begin_upload(UploadKind::WebPart).unwrap();
-    upload.write(&part).unwrap();
-    let id = upload.finish().unwrap();
-    let stored = host.uploaded(UploadKind::WebPart, &id).unwrap();
-    let mut asked = request(Output::Outgoing, BackupOptions::default());
-    asked.app = BackupApp::Web;
-    asked.web_part = Some(stored.clone());
-    asked.web_db_version = Some(13);
-    let job = host.start_create(asked).await.unwrap();
-    assert_eq!(
-        finished(&host, &job.id).await,
-        JobState::Failed {
-            message: BACKUP_TOO_MANY.into()
-        }
-    );
-    assert!(!stored.exists(), "the web part's upload is gone");
-}
-
-/// Final review A-I2 (D6): a download or upload past its 30 minutes is
-/// gone when asked for, and the sweep a running server repeats removes
-/// it without being asked; a fresh one stays.
-#[tokio::test]
-async fn transfers_expire_after_30_minutes_while_the_server_runs() {
+async fn the_sweep_removes_the_web_apps_old_transfers() {
     let fixture = fixture().await;
     let host = host(&fixture);
     let backups = fixture.roots.backups(RootKey::Core);
-    let (outgoing, incoming) = (backups.join("outgoing"), backups.join("incoming"));
-    std::fs::create_dir_all(&outgoing).unwrap();
-    std::fs::create_dir_all(&incoming).unwrap();
-    let age = |path: &Path, minutes: u64| {
-        std::fs::write(path, b"waiting").unwrap();
-        File::options()
-            .write(true)
-            .open(path)
-            .unwrap()
-            .set_modified(SystemTime::now() - Duration::from_secs(minutes * 60))
-            .unwrap();
-    };
-    let (old, fresh) = ("a".repeat(32), "b".repeat(32));
-    let download = |id: &str| outgoing.join(format!("{id}.bruhsbak"));
-    age(&download(&old), 31);
-    age(&download(&fresh), 29);
-    let mut upload = host.begin_upload(UploadKind::Restore).unwrap();
-    upload.write(b"x").unwrap();
-    let old_upload = upload.finish().unwrap();
-    let old_upload_path = host.uploaded(UploadKind::Restore, &old_upload).unwrap();
-    age(&old_upload_path, 31);
-
-    assert!(host.outgoing(&old).is_none());
-    assert!(!download(&old).exists(), "asked for, it is removed");
-    assert_eq!(host.outgoing(&fresh), Some(download(&fresh)));
-    assert!(host.uploaded(UploadKind::Restore, &old_upload).is_none());
-    assert!(!old_upload_path.exists());
-
-    // Without being asked: the repeated sweep.
-    let stale = download(&"c".repeat(32));
-    let stale_upload = incoming.join("d".repeat(32));
-    age(&stale, 45);
-    age(&stale_upload, 45);
-    host.sweep_transfers_every(Duration::from_millis(20));
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
-    while (stale.exists() || stale_upload.exists()) && tokio::time::Instant::now() < deadline {
-        tokio::time::sleep(Duration::from_millis(20)).await;
+    let left = backups.join("web-part/kept/still.bin");
+    for name in ["outgoing/a.bruhsbak", "incoming/b", "web-part/c.bin"] {
+        write(&backups.join(name), b"waiting");
     }
-    assert!(
-        !stale.exists() && !stale_upload.exists(),
-        "swept while running"
-    );
-    assert!(download(&fresh).exists(), "a fresh download stays");
+    write(&left, b"a folder the sweep never empties");
+    host.sweep();
+    assert!(!backups.join("outgoing").exists());
+    assert!(!backups.join("incoming").exists());
+    assert!(!backups.join("web-part/c.bin").exists());
+    assert!(left.exists(), "only files directly inside are removed");
 }
 
 /// Post-merge ruling 2: a text generator's API key counts on the keychain
@@ -1021,8 +859,8 @@ async fn text_generator_keys_ride_the_keychain_switch() {
         .unwrap();
     assert_eq!(host.overview().await.keychain_items, before + 1);
 
-    let file = created(&host, request(Output::Outgoing, BackupOptions::default())).await;
-    let entries = open_backup(&backup_path(&host, &file));
+    let file = created(&host, request(fresh(&fixture), BackupOptions::default())).await;
+    let entries = open_backup(&backup_path(&file));
     assert_eq!(manifest_of(&entries).keychain_items, before + 1);
     assert!(keychain_values(&entries).contains(&(KEY.to_owned(), "generator secret".to_owned())));
     assert!(entry(&entries, "desktop/text-generators.sqlite3").is_some());
@@ -1031,8 +869,8 @@ async fn text_generator_keys_ride_the_keychain_switch() {
         keychain: false,
         ..BackupOptions::default()
     };
-    let file = created(&host, request(Output::Outgoing, off)).await;
-    let entries = open_backup(&backup_path(&host, &file));
+    let file = created(&host, request(fresh(&fixture), off)).await;
+    let entries = open_backup(&backup_path(&file));
     assert!(entry(&entries, "keychain.json").is_none());
     assert!(!entries
         .iter()
@@ -1053,10 +891,8 @@ async fn the_last_backup_is_recorded() {
     let backups = fixture.roots.backups(RootKey::Core);
     std::fs::create_dir_all(&backups).unwrap();
     std::fs::set_permissions(&backups, std::fs::Permissions::from_mode(0o755)).unwrap();
-    let mut asked = request(Output::Outgoing, BackupOptions::default());
-    asked.app = BackupApp::Web;
-    let file = created(&host, asked).await;
-    let manifest = manifest_of(&open_backup(&backup_path(&host, &file)));
+    let file = created(&host, request(fresh(&fixture), BackupOptions::default())).await;
+    let manifest = manifest_of(&open_backup(&backup_path(&file)));
     assert_eq!(file.warnings, [missing_items_line(1).unwrap()]);
     assert_eq!(manifest.keychain_items, 1);
     assert_eq!(
@@ -1068,7 +904,7 @@ async fn the_last_backup_is_recorded() {
         last,
         LastBackup {
             made_at_ms: manifest.made_at_ms,
-            app: BackupApp::Web,
+            app: BackupApp::Desktop,
             bytes: file.bytes,
         }
     );
@@ -1084,37 +920,15 @@ async fn the_last_backup_is_recorded() {
         Some(JobState::Created { .. })
     ));
 
-    // A finished download goes once it was sent.
-    let id = file
-        .download
-        .unwrap()
-        .rsplit('/')
-        .next()
-        .unwrap()
-        .to_owned();
-    assert!(host.outgoing(&id).is_some());
-    host.finish_download(&id);
-    assert!(host.outgoing(&id).is_none());
-    assert!(host.outgoing("../x").is_none());
-
-    // Neither reads through a `backups` folder that became a link, nor a
+    // It never reads through a `backups` folder that became a link, nor a
     // `last.json` that isn't a regular file.
-    let file = created(&host, request(Output::Outgoing, BackupOptions::default())).await;
-    let id = file
-        .download
-        .unwrap()
-        .rsplit('/')
-        .next()
-        .unwrap()
-        .to_owned();
     let moved = fixture.roots.core.join("elsewhere");
     std::fs::rename(&backups, &moved).unwrap();
     std::os::unix::fs::symlink(&moved, &backups).unwrap();
     assert_eq!(host.last(), None);
-    assert!(host.outgoing(&id).is_none());
     std::fs::remove_file(&backups).unwrap();
     std::fs::rename(&moved, &backups).unwrap();
-    assert!(host.last().is_some() && host.outgoing(&id).is_some());
+    assert!(host.last().is_some());
     std::fs::remove_file(backups.join("last.json")).unwrap();
     std::fs::create_dir(backups.join("last.json")).unwrap();
     assert_eq!(host.last(), None);
@@ -1133,8 +947,8 @@ async fn owner_execute_bits_survive_and_nothing_else_does() {
     )
     .unwrap();
     let host = host(&fixture);
-    let file = created(&host, request(Output::Outgoing, BackupOptions::default())).await;
-    let entries = open_backup(&backup_path(&host, &file));
+    let file = created(&host, request(fresh(&fixture), BackupOptions::default())).await;
+    let entries = open_backup(&backup_path(&file));
     let mode = |path: &str| entry(&entries, path).unwrap().mode;
     assert_eq!(mode("core/server/bruhs/b1/work/run.sh"), 0o700);
     assert_eq!(mode("core/server/bruhs/b1/work/notes.md"), 0o600);
@@ -1187,9 +1001,9 @@ async fn a_file_that_grows_while_read_keeps_its_listed_part() {
             before(at, entry);
         }))
     };
-    let file = created(&host, request(Output::Outgoing, BackupOptions::default())).await;
+    let file = created(&host, request(fresh(&fixture), BackupOptions::default())).await;
     assert_eq!(file.warnings, [changed_files_line(1).unwrap()]);
-    let entries = open_backup(&backup_path(&host, &file));
+    let entries = open_backup(&backup_path(&file));
     assert_eq!(
         entry(&entries, "core/server/bruhs/b1/work/build.log")
             .unwrap()
@@ -1221,10 +1035,7 @@ async fn a_file_that_shrinks_while_read_fails_the_backup() {
     });
     let job = host
         .start_create(request(
-            Output::File {
-                path: fixture.out.join("shrunk"),
-                overwrite: false,
-            },
+            fixture.out.join("shrunk"),
             BackupOptions::default(),
         ))
         .await
@@ -1247,7 +1058,7 @@ async fn a_root_a_restore_would_refuse_is_refused() {
     roots.home = roots.home.join("../home");
     let host = BackupHost::new(roots, fixture.store.clone()).for_tests(false);
     let job = host
-        .start_create(request(Output::Outgoing, BackupOptions::default()))
+        .start_create(request(fresh(&fixture), BackupOptions::default()))
         .await
         .unwrap();
     assert_eq!(
@@ -1286,25 +1097,15 @@ async fn roots_with_extra_slashes_still_make_a_backup_that_opens() {
         .with_reactive(fixture.runtime.clone())
         .for_tests(false);
     let path = fixture.out.join("slashes.bruhsbak");
-    let file = created(
-        &host,
-        request(
-            Output::File {
-                path: path.clone(),
-                overwrite: false,
-            },
-            BackupOptions::default(),
-        ),
-    )
-    .await;
-    assert_eq!(backup_path(&host, &file), path);
+    let file = created(&host, request(path.clone(), BackupOptions::default())).await;
+    assert_eq!(backup_path(&file), path);
     let manifest = manifest_of(&open_backup(&path));
     assert_eq!(manifest.home, home);
     assert_eq!(manifest.core_root, text(&fixture.roots.core));
     assert_eq!(manifest.desktop_root, text(&fixture.roots.desktop));
     assert!(manifest.text_fits());
     let job = host
-        .start_open(path, Zeroizing::new(PASSWORD.into()), false)
+        .start_open(path, Zeroizing::new(PASSWORD.into()))
         .unwrap();
     assert!(matches!(
         finished(&host, &job.id).await,
@@ -1325,7 +1126,7 @@ async fn a_release_name_a_restore_would_refuse_is_refused() {
             .with_app_version(version)
             .for_tests(false);
         let job = host
-            .start_create(request(Output::Outgoing, BackupOptions::default()))
+            .start_create(request(fresh(&fixture), BackupOptions::default()))
             .await
             .unwrap();
         assert_eq!(
@@ -1337,7 +1138,7 @@ async fn a_release_name_a_restore_would_refuse_is_refused() {
     }
     // The longest name a restore takes still makes a backup.
     let host = host(&fixture).with_app_version("1".repeat(MANIFEST_VERSION_MAX_BYTES));
-    created(&host, request(Output::Outgoing, BackupOptions::default())).await;
+    created(&host, request(fresh(&fixture), BackupOptions::default())).await;
 }
 
 #[tokio::test]
@@ -1348,7 +1149,7 @@ async fn a_root_that_is_not_utf8_is_refused() {
     roots.desktop = PathBuf::from(std::ffi::OsStr::from_bytes(b"/nowhere/\xff"));
     let host = BackupHost::new(roots, fixture.store.clone()).for_tests(false);
     let job = host
-        .start_create(request(Output::Outgoing, BackupOptions::default()))
+        .start_create(request(fresh(&fixture), BackupOptions::default()))
         .await
         .unwrap();
     assert_eq!(
@@ -1448,9 +1249,9 @@ async fn a_file_that_shrank_before_its_second_open_is_read_at_that_size() {
             _ => {}
         }
     }));
-    let file = created(&host, request(Output::Outgoing, BackupOptions::default())).await;
+    let file = created(&host, request(fresh(&fixture), BackupOptions::default())).await;
     assert_eq!(file.warnings, [changed_files_line(1).unwrap()]);
-    let entries = open_backup(&backup_path(&host, &file));
+    let entries = open_backup(&backup_path(&file));
     assert_eq!(
         entry(&entries, "core/server/bruhs/b1/work/run.log")
             .unwrap()
@@ -1479,9 +1280,9 @@ async fn a_rewrite_that_only_moves_the_time_is_counted() {
                 .unwrap();
         },
     );
-    let file = created(&host, request(Output::Outgoing, BackupOptions::default())).await;
+    let file = created(&host, request(fresh(&fixture), BackupOptions::default())).await;
     assert_eq!(file.warnings, [changed_files_line(1).unwrap()]);
-    let entries = open_backup(&backup_path(&host, &file));
+    let entries = open_backup(&backup_path(&file));
     assert_eq!(
         entry(&entries, "core/server/bruhs/b1/work/note.md")
             .unwrap()
@@ -1504,16 +1305,15 @@ async fn backups_past_the_restore_limits_are_refused() {
     let fixture = fixture().await;
     let first = created(
         &host(&fixture),
-        request(Output::Outgoing, BackupOptions::default()),
+        request(fresh(&fixture), BackupOptions::default()),
     )
     .await;
-    let entries = open_backup(&backup_path(&host(&fixture), &first));
+    let entries = open_backup(&backup_path(&first));
     let count = u64::try_from(entries.len()).unwrap();
     let manifest_bytes = u64::try_from(entries.last().unwrap().bytes.len()).unwrap();
     let keychain_bytes =
         u64::try_from(entry(&entries, "keychain.json").unwrap().bytes.len()).unwrap();
-    let outgoing = fixture.roots.backups(RootKey::Core).join("outgoing");
-    let waiting = || std::fs::read_dir(&outgoing).unwrap().count();
+    let waiting = || std::fs::read_dir(&fixture.out).unwrap().count();
     assert_eq!(waiting(), 1);
 
     let path_bytes = entries
@@ -1576,7 +1376,7 @@ async fn backups_past_the_restore_limits_are_refused() {
             .with_before_file(Arc::new(move |_, _| seen.store(true, Ordering::SeqCst)));
         let before = waiting();
         let job = host
-            .start_create(request(Output::Outgoing, BackupOptions::default()))
+            .start_create(request(fresh(&fixture), BackupOptions::default()))
             .await
             .unwrap();
         let state = finished(&host, &job.id).await;

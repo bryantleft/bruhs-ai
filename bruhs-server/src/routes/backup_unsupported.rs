@@ -16,24 +16,16 @@ use crate::config::{Config, ServerState};
 use crate::error::AppError;
 
 /// Every route of D20 and the methods it takes.
-const ROUTES: [(&str, MethodFilter); 12] = [
+const ROUTES: [(&str, MethodFilter); 7] = [
     ("/api/backup", MethodFilter::GET.or(MethodFilter::POST)),
-    ("/api/backup/web-parts", MethodFilter::POST),
     (
         "/api/backup/jobs/{id}",
         MethodFilter::GET.or(MethodFilter::DELETE),
     ),
-    ("/api/backup/files/{id}", MethodFilter::GET),
-    ("/api/backup/restore/uploads", MethodFilter::POST),
     ("/api/backup/restore", MethodFilter::POST),
     ("/api/backup/restore/{id}", MethodFilter::DELETE),
     ("/api/backup/restore/apply", MethodFilter::POST),
     ("/api/backup/restore/status", MethodFilter::GET),
-    (
-        "/api/backup/restore/web-part",
-        MethodFilter::GET.or(MethodFilter::DELETE),
-    ),
-    ("/api/backup/restore/web-part/previous", MethodFilter::POST),
     ("/api/backup/pre-restore/{stamp}", MethodFilter::DELETE),
 ];
 

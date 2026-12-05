@@ -1,7 +1,7 @@
 //! Backup: one encrypted file with everything Bruhs keeps, and its restore.
 //!
-//! The wire types the server, the web and the desktop share, the password
-//! rule, names and ids, and the lines both apps show. Pure and wasm-safe: the
+//! The wire types the server and the desktop share, the password rule,
+//! names and ids, and the lines the desktop shows. Pure and wasm-safe: the
 //! encryption lives in `bruhs-backup`, the file work in `bruhs-core`.
 
 use serde::{Deserialize, Deserializer, Serialize};
@@ -14,8 +14,6 @@ mod copy;
 pub use copy::*;
 mod paths;
 pub use paths::*;
-mod web;
-pub use web::*;
 
 /// The newest manifest format this build reads.
 pub const MANIFEST_FORMAT: u16 = 1;
@@ -78,16 +76,8 @@ pub struct CreateBackup {
     pub options: BackupOptions,
     #[serde(deserialize_with = "known")]
     pub app: BackupApp,
-    /// The id of the browser's encrypted part, uploaded first.
-    #[serde(default)]
-    pub web_part: Option<String>,
-    /// The IndexedDB version the browser dumped its part from. A web part
-    /// without one is refused.
-    #[serde(default)]
-    pub web_db_version: Option<u32>,
-    /// The desktop's chosen file; the web downloads instead.
-    #[serde(default)]
-    pub destination: Option<String>,
+    /// The file the desktop's save dialog chose.
+    pub destination: String,
     #[serde(default)]
     pub overwrite: bool,
 }
@@ -100,11 +90,10 @@ pub struct OpenBackup {
     pub password: String,
 }
 
-/// Where the backup to open is: an upload or a file on this computer.
+/// Where the backup to open is: a file on this computer.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum OpenSource {
-    Upload { id: String },
     Path { path: String },
 }
 
@@ -232,9 +221,6 @@ pub struct BackupFile {
     /// Where the desktop saved it.
     #[serde(default)]
     pub path: Option<String>,
-    /// The web's download URL.
-    #[serde(default)]
-    pub download: Option<String>,
     #[serde(default)]
     pub warnings: Vec<String>,
 }
@@ -435,7 +421,6 @@ pub struct PreRestoreInfo {
     pub stamp: String,
     pub made_at_ms: EpochMs,
     pub bytes: u64,
-    pub has_web_part: bool,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, Default)]
@@ -457,7 +442,6 @@ pub struct BackupOverview {
     pub pending: Option<PendingRestore>,
     pub staged: Option<StagedRestore>,
     pub pre_restores: Vec<PreRestoreInfo>,
-    pub web_part_waiting: bool,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, Default)]
@@ -468,29 +452,12 @@ pub struct RestoreResult {
     pub warnings: Vec<String>,
 }
 
-/// A restored backup's browser part, waiting for the web to take it.
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, Default)]
-#[serde(default)]
-pub struct WebPartInfo {
-    pub id: String,
-    pub bytes: u64,
-    pub rewrites: Vec<PathRewrite>,
-}
-
 /// `GET /api/backup/restore/status`.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, Default)]
 #[serde(default)]
 pub struct RestoreStatus {
     pub pending: Option<PendingRestore>,
     pub result: Option<RestoreResult>,
-    pub web_part: Option<WebPartInfo>,
-}
-
-/// The id of an upload.
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, Default)]
-#[serde(default)]
-pub struct UploadId {
-    pub id: String,
 }
 
 /// The switches in Make a backup.
@@ -503,9 +470,9 @@ pub enum OptionKind {
 
 /// The password as the key derivation takes it: Unicode NFC, so an "é"
 /// typed as one code point on one computer and as "e" plus an accent on
-/// another opens the same backup. Every create, open and web-part lock or
-/// unlock derives from this, never from the typed string. Callers hold the
-/// result in `Zeroizing` (this crate has no `zeroize`).
+/// another opens the same backup. Every create and open derives from this,
+/// never from the typed string. Callers hold the result in `Zeroizing`
+/// (this crate has no `zeroize`).
 pub fn normalize_password(password: &str) -> String {
     password.nfc().collect()
 }
@@ -731,14 +698,9 @@ pub fn preview_lines(preview: &RestorePreview) -> Vec<String> {
             &[("list", &preview.outside_home.join(", "))],
         ));
     }
-    lines.push(
-        if preview.has_web_part {
-            PREVIEW_WEB
-        } else {
-            PREVIEW_NO_WEB
-        }
-        .to_string(),
-    );
+    if preview.has_web_part {
+        lines.push(PREVIEW_WEB.to_string());
+    }
     if !preview.has_keychain {
         lines.push(PREVIEW_NO_KEYCHAIN.to_string());
     }
@@ -835,15 +797,10 @@ pub fn option_label(kind: OptionKind, amount: u64) -> String {
     }
 }
 
-/// The line once a backup is made: ready to download on the web, saved on
-/// the desktop.
-pub fn created_line(file: &BackupFile, app: BackupApp) -> String {
-    let template = match app {
-        BackupApp::Web => CREATED_WEB,
-        BackupApp::Desktop | BackupApp::Other => CREATED_DESKTOP,
-    };
+/// The line once a backup is saved.
+pub fn created_line(file: &BackupFile) -> String {
     fill(
-        template,
+        CREATED_DESKTOP,
         &[("name", &file.name), ("size", &format_bytes(file.bytes))],
     )
 }
@@ -1101,12 +1058,14 @@ mod tests {
             r#"{"source":{"type":"cloud"},"replace":true}"#
         )
         .is_err());
-        assert!(
-            serde_json::from_str::<CreateBackup>(r#"{"password":"p","app":"mobile"}"#).is_err()
-        );
-        assert!(
-            serde_json::from_str::<CreateBackup>(r#"{"password":"p","app":"desktop"}"#).is_ok()
-        );
+        assert!(serde_json::from_str::<CreateBackup>(
+            r#"{"password":"p","app":"mobile","destination":"/b"}"#
+        )
+        .is_err());
+        assert!(serde_json::from_str::<CreateBackup>(
+            r#"{"password":"p","app":"desktop","destination":"/b"}"#
+        )
+        .is_ok());
     }
 
     #[test]
@@ -1127,13 +1086,14 @@ mod tests {
             r#"{"source":{"type":"staged","id":"ab"},"replace":true,"x":1}"#
         )
         .is_err());
-        assert!(
-            serde_json::from_str::<CreateBackup>(r#"{"password":"p","app":"web","extra":1}"#)
-                .is_err()
-        );
-        let create: CreateBackup =
-            serde_json::from_str(r#"{"password":"p","app":"web","options":{"audio":false}}"#)
-                .unwrap();
+        assert!(serde_json::from_str::<CreateBackup>(
+            r#"{"password":"p","app":"desktop","destination":"/b","extra":1}"#
+        )
+        .is_err());
+        let create: CreateBackup = serde_json::from_str(
+            r#"{"password":"p","app":"desktop","destination":"/b","options":{"audio":false}}"#,
+        )
+        .unwrap();
         assert_eq!(
             create.options,
             BackupOptions {
@@ -1142,7 +1102,7 @@ mod tests {
             }
         );
         assert!(serde_json::from_str::<OpenBackup>(
-            r#"{"source":{"type":"upload","id":"ab"},"password":"p","extra":1}"#
+            r#"{"source":{"type":"path","path":"/b"},"password":"p","extra":1}"#
         )
         .is_err());
         assert_eq!(
@@ -1279,7 +1239,7 @@ mod tests {
             &"These folders are outside the old home and stay as they are: /Volumes/Work."
                 .to_string()
         ));
-        assert!(lines.contains(&"No browser data in this backup.".to_string()));
+        assert!(!lines.contains(&PREVIEW_WEB.to_string()));
         assert!(lines.contains(&PREVIEW_NO_BROWSERS.to_string()));
         assert!(!lines.contains(&PREVIEW_NO_KEYCHAIN.to_string()));
         assert!(!lines.contains(&PREVIEW_NO_AUDIO.to_string()));
@@ -1355,7 +1315,6 @@ mod tests {
             stamp: "2026-11-20-1430-ab12".into(),
             made_at_ms: EpochMs::try_from(1_795_185_000_000_i64).unwrap(),
             bytes: 3_400_000_000,
-            has_web_part: false,
         };
         assert_eq!(
             pre_restore_line(&kept),
@@ -1424,15 +1383,10 @@ mod tests {
             name: "bruhs-backup-2026-11-20-0930.bruhsbak".into(),
             bytes: 1_500_000_000,
             path: None,
-            download: None,
             warnings: Vec::new(),
         };
         assert_eq!(
-            created_line(&file, BackupApp::Web),
-            "Backup ready: bruhs-backup-2026-11-20-0930.bruhsbak, 1.5 GB."
-        );
-        assert_eq!(
-            created_line(&file, BackupApp::Desktop),
+            created_line(&file),
             "Saved bruhs-backup-2026-11-20-0930.bruhsbak, 1.5 GB."
         );
         assert_eq!(outside_roots_line(&[]), None);

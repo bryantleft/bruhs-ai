@@ -4,10 +4,7 @@
 //! data only after **Replace my data**. The desktop then says Bruhs is
 //! stopping and starts itself again, so the new instance applies the
 //! restore before it opens anything. The page never keeps the restore
-//! password: the desktop holds no browser part to put back, so while one
-//! waits (an outcome's, or the overview's on any launch) the group says to
-//! restore it in the web app and offers **Open the web app** (final review
-//! D-I3).
+//! password.
 
 use super::super::vault_settings::{button, field, labelled, small};
 use super::super::*;
@@ -17,8 +14,8 @@ use crate::server_client::ServerError;
 use bruhs_models::backup::{
     preview_lines, validate_password, ApplyAccepted, ApplyRestore, BackupOverview, OpenBackup,
     OpenSource, RestorePreview, RestoreSource, RestoreStatus, CANCEL, CHOOSE_FILE, INVALID_REQUEST,
-    OPEN_BACKUP, OPEN_WEB_APP, PASSWORD, REPLACE, REPLACE_WARNING, RESTORED, RESTORE_GROUP,
-    RESTORE_PENDING, RESTORE_ROLLED_BACK, STOPPING, WEB_PART_ON_DESKTOP,
+    OPEN_BACKUP, PASSWORD, REPLACE, REPLACE_WARNING, RESTORED, RESTORE_GROUP, RESTORE_PENDING,
+    RESTORE_ROLLED_BACK, STOPPING,
 };
 use bruhs_ui::input::InputContentType;
 use std::time::Duration;
@@ -51,8 +48,6 @@ pub(super) enum Restoring {
     Finished {
         lines: Vec<String>,
         rolled_back: bool,
-        /// The backup's browser part waits for the web app.
-        browser_waits: bool,
     },
     /// A restore waits for the next start.
     Pending,
@@ -76,8 +71,6 @@ pub(super) struct Restore {
     pub(super) choose_focus: FocusHandle,
     pub(super) cancel_focus: FocusHandle,
     replace_focus: FocusHandle,
-    /// **Open the web app** beside an outcome whose browser part waits.
-    pub(super) web_app_focus: FocusHandle,
     prompt_task: Option<Task<()>>,
     relaunch_task: Option<Task<()>>,
 }
@@ -96,7 +89,6 @@ impl Restore {
             choose_focus: cx.focus_handle().tab_stop(true),
             cancel_focus: cx.focus_handle().tab_stop(true),
             replace_focus: cx.focus_handle().tab_stop(true),
-            web_app_focus: cx.focus_handle().tab_stop(true),
             prompt_task: None,
             relaunch_task: None,
         }
@@ -147,9 +139,7 @@ impl Restore {
     }
 }
 
-/// The last restore's outcome as the group's lines (the web's `settle`).
-/// This app can't put the browser part back, so one that waits points at
-/// the web app (D-I3).
+/// The last restore's outcome as the group's lines.
 fn outcome(status: &RestoreStatus) -> Option<Restoring> {
     if status.pending.is_some() {
         return Some(Restoring::Pending);
@@ -163,15 +153,7 @@ fn outcome(status: &RestoreStatus) -> Option<Restoring> {
         lines.push(RESTORED.to_owned());
     }
     lines.extend(warnings);
-    let browser_waits = !rolled_back && status.web_part.is_some();
-    if browser_waits {
-        lines.push(WEB_PART_ON_DESKTOP.to_owned());
-    }
-    Some(Restoring::Finished {
-        lines,
-        rolled_back,
-        browser_waits,
-    })
+    Some(Restoring::Finished { lines, rolled_back })
 }
 
 impl BackupSettings {
@@ -605,51 +587,6 @@ impl BackupSettings {
         }
     }
 
-    /// **Open the web app** while a browser part waits: under an outcome
-    /// that already says so, or with its own line when the overview says
-    /// one waits, on any launch.
-    fn render_open_web(&self, cx: &Context<'_, Self>) -> Option<AnyElement> {
-        let in_outcome = matches!(
-            &self.restore.step,
-            Restoring::Finished {
-                browser_waits: true,
-                ..
-            }
-        );
-        if !in_outcome && !self.overview.web_part_waiting {
-            return None;
-        }
-        let waiting = (!in_outcome).then(|| {
-            small(WEB_PART_ON_DESKTOP, theme::rambutan_300())
-                .mt_2()
-                .debug_selector(|| "desktop-backup-web-waiting".into())
-        });
-        let open = button(
-            "desktop-backup-restore-open-web",
-            "desktop-backup-restore-open-web".into(),
-            OPEN_WEB_APP,
-            WebButtonVariant::Outline,
-            false,
-        )
-        .role(Role::Link)
-        .text_color(theme::blueberry_300())
-        .track_focus(&self.restore.web_app_focus);
-        Some(
-            div()
-                .min_w_0()
-                .flex()
-                .flex_col()
-                .items_start()
-                .children(waiting)
-                .child(
-                    div()
-                        .mt_2()
-                        .child(on_press_view(open, cx, |this, _, cx| this.open_web_app(cx))),
-                )
-                .into_any_element(),
-        )
-    }
-
     pub(super) fn render_restore(&self, cx: &Context<'_, Self>) -> AnyElement {
         let preview = match &self.restore.step {
             Restoring::Preview(preview) => Some(self.render_preview(preview, cx)),
@@ -669,7 +606,6 @@ impl BackupSettings {
                     .role(Role::Status)
                     .children(self.render_restore_status()),
             )
-            .children(self.render_open_web(cx))
             .when_some(self.restore.error.clone(), |el, message| {
                 let color = super::error_color(&message);
                 el.child(
@@ -690,15 +626,14 @@ impl BackupSettings {
 mod tests {
     use super::super::fixtures::{preview, ID};
     use super::super::tests::{
-        bounds, click, focused, page, press, rendered, requests, server, type_into, value, wait,
-        GOOD,
+        bounds, click, focused, page, rendered, requests, server, type_into, value, wait, GOOD,
     };
     use super::{outcome, Restoring};
     use crate::server_client::ServerError;
     use bruhs_models::backup::{
         preview_lines, ApplyAccepted, BackupOverview, JobState, PendingRestore, RestoreResult,
-        RestoreSource, RestoreStatus, StagedRestore, WebPartInfo, PARKED_STAYED, PASSWORD_SHORT,
-        RECORDING_FIRST, RESTORED, RESTORE_ROLLED_BACK, WEB_PART_ON_DESKTOP,
+        RestoreSource, RestoreStatus, StagedRestore, PARKED_STAYED, PASSWORD_SHORT,
+        RECORDING_FIRST, RESTORED, RESTORE_ROLLED_BACK,
     };
     use bruhs_models::EpochMs;
     use gpui::TestAppContext;
@@ -902,17 +837,12 @@ mod tests {
             stamp: "2026-11-20-0930-0a1f".into(),
             warnings,
         };
-        let status = |pending, result| RestoreStatus {
-            pending,
-            result,
-            web_part: None,
-        };
+        let status = |pending, result| RestoreStatus { pending, result };
         assert_eq!(
             outcome(&status(None, Some(result(vec![PARKED_STAYED.into()])))),
             Some(Restoring::Finished {
                 lines: vec![RESTORED.into(), PARKED_STAYED.into()],
                 rolled_back: false,
-                browser_waits: false,
             })
         );
         assert_eq!(
@@ -923,7 +853,6 @@ mod tests {
             Some(Restoring::Finished {
                 lines: vec![RESTORE_ROLLED_BACK.into()],
                 rolled_back: true,
-                browser_waits: false,
             })
         );
         assert_eq!(
@@ -931,129 +860,6 @@ mod tests {
             Some(Restoring::Pending)
         );
         assert_eq!(outcome(&status(None, None)), None);
-        // A browser part waits: the web app restores it (D-I3).
-        let waiting = |warnings| RestoreStatus {
-            web_part: Some(WebPartInfo::default()),
-            ..status(None, Some(result(warnings)))
-        };
-        assert_eq!(
-            outcome(&waiting(Vec::new())),
-            Some(Restoring::Finished {
-                lines: vec![RESTORED.into(), WEB_PART_ON_DESKTOP.into()],
-                rolled_back: false,
-                browser_waits: true,
-            })
-        );
-        assert_eq!(
-            outcome(&waiting(vec![RESTORE_ROLLED_BACK.into()])),
-            Some(Restoring::Finished {
-                lines: vec![RESTORE_ROLLED_BACK.into()],
-                rolled_back: true,
-                browser_waits: false,
-            })
-        );
-    }
-
-    /// A restore applied here from a web-made backup: the outcome says the
-    /// browser data waits and **Open the web app** goes there, by keyboard
-    /// too (D-I3).
-    #[gpui::test]
-    fn a_waiting_browser_part_points_at_the_web_app(cx: &mut TestAppContext) {
-        let (view, cx) = page(cx, true);
-        let made_at = view.read_with(cx, |view, _| view.made_at);
-        let status = RestoreStatus {
-            pending: None,
-            result: Some(RestoreResult {
-                applied_at_ms: EpochMs::saturating_from_i64(made_at.as_millis() - 5_000),
-                stamp: "2026-11-20-0930-0a1f".into(),
-                warnings: Vec::new(),
-            }),
-            web_part: Some(WebPartInfo::default()),
-        };
-        view.update(cx, |view, cx| view.status_answered(&status, cx));
-        cx.run_until_parked();
-        let lines = bounds(cx, "desktop-backup-restored");
-        let open = bounds(cx, "desktop-backup-restore-open-web");
-        assert!(lines.bottom() <= open.top(), "under the outcome's lines");
-        view.read_with(cx, |view, _| {
-            let Restoring::Finished { lines, .. } = &view.restore.step else {
-                panic!("an outcome");
-            };
-            assert_eq!(lines.last().map(String::as_str), Some(WEB_PART_ON_DESKTOP));
-        });
-        click(cx, "desktop-backup-restore-open-web");
-        assert_eq!(
-            cx.opened_url().as_deref(),
-            Some("http://127.0.0.1:9/#/settings")
-        );
-        let handle = view.read_with(cx, |view, _| view.restore.web_app_focus.clone());
-        cx.update(|window, cx| handle.focus(window, cx));
-        press(cx, "enter");
-        assert_eq!(
-            cx.opened_url().as_deref(),
-            Some("http://127.0.0.1:9/#/settings"),
-            "Enter opens it too"
-        );
-    }
-
-    /// A browser part that waits shows on any launch, not just after this
-    /// launch's own restore, and an outcome that says so isn't repeated.
-    #[gpui::test]
-    fn the_overview_says_a_browser_part_waits(cx: &mut TestAppContext) {
-        let (view, cx) = page(cx, true);
-        assert!(!rendered(cx, "desktop-backup-web-waiting"));
-        *server(&view, cx).overview.borrow_mut() = Some(BackupOverview {
-            web_part_waiting: true,
-            ..super::super::fixtures::overview()
-        });
-        view.update(cx, |view, cx| view.reload(cx));
-        cx.run_until_parked();
-        view.read_with(cx, |view, _| {
-            assert_eq!(view.restore.step, Restoring::Idle, "no outcome of its own");
-        });
-        let line = bounds(cx, "desktop-backup-web-waiting");
-        let open = bounds(cx, "desktop-backup-restore-open-web");
-        assert!(line.bottom() <= open.top());
-        click(cx, "desktop-backup-restore-open-web");
-        assert_eq!(
-            cx.opened_url().as_deref(),
-            Some("http://127.0.0.1:9/#/settings")
-        );
-        // This launch's outcome already says it: one line, one link.
-        let made_at = view.read_with(cx, |view, _| view.made_at);
-        let status = RestoreStatus {
-            pending: None,
-            result: Some(RestoreResult {
-                applied_at_ms: EpochMs::saturating_from_i64(made_at.as_millis() - 5_000),
-                stamp: "2026-11-20-0930-0a1f".into(),
-                warnings: Vec::new(),
-            }),
-            web_part: Some(WebPartInfo::default()),
-        };
-        view.update(cx, |view, cx| view.status_answered(&status, cx));
-        cx.run_until_parked();
-        assert!(rendered(cx, "desktop-backup-restored"));
-        assert!(!rendered(cx, "desktop-backup-web-waiting"));
-        assert!(rendered(cx, "desktop-backup-restore-open-web"));
-    }
-
-    #[gpui::test]
-    fn an_outcome_without_browser_data_offers_nothing_more(cx: &mut TestAppContext) {
-        let (view, cx) = page(cx, true);
-        let made_at = view.read_with(cx, |view, _| view.made_at);
-        let status = RestoreStatus {
-            pending: None,
-            result: Some(RestoreResult {
-                applied_at_ms: EpochMs::saturating_from_i64(made_at.as_millis() - 5_000),
-                stamp: "2026-11-20-0930-0a1f".into(),
-                warnings: Vec::new(),
-            }),
-            web_part: None,
-        };
-        view.update(cx, |view, cx| view.status_answered(&status, cx));
-        cx.run_until_parked();
-        assert!(rendered(cx, "desktop-backup-restored"));
-        assert!(!rendered(cx, "desktop-backup-restore-open-web"));
     }
 
     #[gpui::test]
@@ -1067,7 +873,6 @@ mod tests {
                 stamp: "2026-11-20-0930-0a1f".into(),
                 warnings: Vec::new(),
             }),
-            web_part: None,
         };
         view.update(cx, |view, cx| {
             view.status_answered(&at(24 * 60 * 60 * 1000), cx)

@@ -1,15 +1,12 @@
-//! Making a backup over HTTP (D6, D7, D20, D23), for both apps' Settings,
-//! Backup section.
+//! Making a backup over HTTP (D6, D7, D20, D23), for the desktop's
+//! Settings, Backup section.
 //!
 //! - `GET /api/backup`: the [`BackupOverview`].
-//! - `POST /api/backup/web-parts`: the browser's encrypted part, streamed
-//!   to `backups/incoming`; answers its [`UploadId`].
 //! - `POST /api/backup` (a [`CreateBackup`], at most [`MAX_BODY_BYTES`]):
-//!   starts the one job and answers it.
+//!   starts the one job, writing to the path the desktop's save dialog
+//!   chose, and answers it.
 //! - `GET` and `DELETE /api/backup/jobs/{id}`: a job's state, and stopping
 //!   it.
-//! - `GET /api/backup/files/{id}`: a finished web backup, streamed as an
-//!   attachment once and then deleted.
 //! - The restore side lives in [`restore`].
 //!
 //! Every route sits behind the shared loopback guard and checks
@@ -21,33 +18,27 @@
 //! a path inside a backup folder.
 
 use std::io;
-use std::os::unix::fs::OpenOptionsExt as _;
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use axum::{
-    body::Body,
     extract::{
         rejection::{JsonRejection, PathRejection},
-        Path, Request, State,
+        Path, State,
     },
-    http::{header, HeaderMap, HeaderValue, StatusCode},
-    response::{IntoResponse as _, Response},
-    routing::{get, post},
+    http::{HeaderMap, StatusCode},
+    routing::get,
     Extension, Json, Router,
 };
-use bruhs_core::backup::{BackupError, BackupHost, CreateRequest, Output, Roots, UploadKind};
+use bruhs_core::backup::{BackupError, BackupHost, CreateRequest, Roots};
 use bruhs_core::local_tools::LocalToolsHost;
 use bruhs_core::reactive::ReactiveRuntime;
 use bruhs_core::secrets::SecretStore;
 use bruhs_models::backup::{
-    valid_id, BackupJob, BackupOverview, CreateBackup, UploadId, BACKUP_BUSY, DESTINATION_EXISTS,
-    GONE, INVALID_REQUEST, KEYCHAIN_SET_UNREADABLE, NOTHING_TO_PUT_BACK, OWNER_ONLY_BACKUP,
-    RECORDING_FIRST, RESTORE_PENDING, SOURCE_MISSING, UNSUPPORTED_PLATFORM, WEB_PART_TYPE,
-    WEB_TOO_LARGE, WEB_UPLOAD_MAX,
+    valid_id, BackupJob, BackupOverview, CreateBackup, BACKUP_BUSY, DESTINATION_EXISTS, GONE,
+    INVALID_REQUEST, KEYCHAIN_SET_UNREADABLE, NOTHING_TO_PUT_BACK, OWNER_ONLY_BACKUP,
+    RECORDING_FIRST, RESTORE_PENDING, SOURCE_MISSING, UNSUPPORTED_PLATFORM,
 };
-use futures_util::StreamExt as _;
-use tokio::io::AsyncReadExt as _;
 use zeroize::Zeroizing;
 
 use crate::config::{Config, ServerState};
@@ -57,15 +48,6 @@ use crate::local_access::Policy;
 /// The largest `POST /api/backup` body: a password of at most 1 KiB, the
 /// options and a destination path, well under the server's 1 MiB default.
 pub const MAX_BODY_BYTES: usize = 64 << 10;
-
-/// The name a download goes by when its job is no longer the last one.
-const FALLBACK_NAME: &str = "bruhs-backup.bruhsbak";
-/// A web part is written to disk in pieces of about this many bytes.
-const WRITE_BYTES: usize = 1 << 20;
-/// A download is read from disk in pieces of this many bytes.
-const READ_BYTES: usize = 256 << 10;
-/// The one content type a web part arrives as (D20).
-const WEB_PART_CONTENT_TYPE: &str = "application/octet-stream";
 /// How long a start waits for its sweep before it serves anyway (final
 /// review C-M4): a keychain that doesn't answer only holds up backups.
 const SWEEP_WAIT: std::time::Duration = std::time::Duration::from_secs(2);
@@ -87,11 +69,7 @@ pub fn router() -> Router<ServerState> {
                 .post(create)
                 .layer(axum::extract::DefaultBodyLimit::max(MAX_BODY_BYTES)),
         )
-        // The body streams to disk: the upload refuses one past
-        // `WEB_UPLOAD_MAX`, and the handler one declared larger.
-        .route("/api/backup/web-parts", post(upload_web_part))
         .route("/api/backup/jobs/{id}", get(job).delete(cancel_job))
-        .route("/api/backup/files/{id}", get(download))
         .merge(restore::router())
 }
 
@@ -107,11 +85,7 @@ pub async fn start(
         .with_computers(tools)
         .with_reactive(reactive)
         .with_app_version(app_version().to_owned());
-    let host = sweep_at_start(host, BackupHost::sweep, SWEEP_WAIT).await;
-    // Downloads and uploads expire after 30 minutes while it runs too
-    // (final review A-I2).
-    host.keep_sweeping_transfers();
-    Ok(host)
+    Ok(sweep_at_start(host, BackupHost::sweep, SWEEP_WAIT).await)
 }
 
 /// Runs `sweep` off the async runtime (it may wait on the keychain) and
@@ -231,83 +205,6 @@ pub async fn overview(
     Ok(Json(host(backup)?.overview().await))
 }
 
-/// `POST /api/backup/web-parts`: the browser's encrypted part, sent as
-/// `application/octet-stream` (else 415 with [`WEB_PART_TYPE`]). Refused
-/// when it doesn't start with a web part's header (`NOT_A_BACKUP`) and
-/// when it is, or says it is, over `WEB_UPLOAD_MAX` (`WEB_TOO_LARGE`); a
-/// refused or cut-off upload leaves nothing behind.
-pub async fn upload_web_part(
-    State(config): State<Arc<Config>>,
-    backup: Option<Extension<BackupHost>>,
-    request: Request,
-) -> Result<Response, AppError> {
-    owner_only_backup(&config.access, request.headers())?;
-    let backup = host(backup)?;
-    if let Some(refusal) = not_raw_bytes(request.headers(), WEB_PART_TYPE) {
-        return Ok(refusal);
-    }
-    let id = receive(&backup, UploadKind::WebPart, request).await?;
-    Ok(Json(UploadId { id }).into_response())
-}
-
-/// 415 with `copy` unless the body is sent as `application/octet-stream`.
-/// `AppError` has no 415 (ruling F26): the same body, by hand.
-fn not_raw_bytes(headers: &HeaderMap, copy: &'static str) -> Option<Response> {
-    let raw_bytes = headers
-        .get(header::CONTENT_TYPE)
-        .and_then(|value| value.to_str().ok())
-        .and_then(|value| value.split(';').next())
-        .is_some_and(|kind| kind.trim().eq_ignore_ascii_case(WEB_PART_CONTENT_TYPE));
-    (!raw_bytes).then(|| {
-        (
-            StatusCode::UNSUPPORTED_MEDIA_TYPE,
-            Json(serde_json::json!({ "error": copy })),
-        )
-            .into_response()
-    })
-}
-
-/// Streams `request`'s body into a new upload of `kind` and answers its
-/// id. A browser part declared over `WEB_UPLOAD_MAX` is refused before it
-/// is read; the upload itself refuses one that grows past it, and a
-/// restore upload that would leave too little free space. A refused or
-/// cut-off upload leaves nothing behind.
-async fn receive(
-    backup: &BackupHost,
-    kind: UploadKind,
-    request: Request,
-) -> Result<String, AppError> {
-    let declared = request
-        .headers()
-        .get(header::CONTENT_LENGTH)
-        .and_then(|value| value.to_str().ok())
-        .and_then(|value| value.parse::<u64>().ok());
-    let web = matches!(kind, UploadKind::WebPart | UploadKind::PreviousWebPart);
-    if web && declared.is_some_and(|bytes| bytes > WEB_UPLOAD_MAX) {
-        return Err(AppError::BadRequest(WEB_TOO_LARGE.into()));
-    }
-    let backup = backup.clone();
-    let mut upload = blocking(move || backup.begin_upload(kind)).await?;
-    let mut frames = request.into_body().into_data_stream();
-    let mut pending = Vec::with_capacity(WRITE_BYTES);
-    loop {
-        let frame = frames.next().await;
-        let end = frame.is_none();
-        if let Some(frame) = frame {
-            let frame = frame.map_err(|_| AppError::BadRequest(INVALID_REQUEST.into()))?;
-            pending.extend_from_slice(&frame);
-        }
-        if pending.len() >= WRITE_BYTES || (end && !pending.is_empty()) {
-            let chunk = std::mem::replace(&mut pending, Vec::with_capacity(WRITE_BYTES));
-            upload = blocking(move || upload.write(&chunk).map(|()| upload)).await?;
-        }
-        if end {
-            break;
-        }
-    }
-    blocking(move || upload.finish()).await
-}
-
 /// Runs a host step that touches the disk off the async runtime.
 async fn blocking<T: Send + 'static>(
     step: impl FnOnce() -> Result<T, BackupError> + Send + 'static,
@@ -319,8 +216,8 @@ async fn blocking<T: Send + 'static>(
 }
 
 /// `POST /api/backup`: starts making a backup and answers the job. The
-/// password moves into a wiped buffer at once; a desktop destination is
-/// checked before the job starts.
+/// password moves into a wiped buffer at once; the destination is checked
+/// before the job starts.
 pub async fn create(
     State(config): State<Arc<Config>>,
     backup: Option<Extension<BackupHost>>,
@@ -333,8 +230,6 @@ pub async fn create(
         password,
         options,
         app,
-        web_part,
-        web_db_version,
         destination,
         overwrite,
     })) = body
@@ -342,25 +237,13 @@ pub async fn create(
         return Err(AppError::BadRequest(INVALID_REQUEST.into()));
     };
     let password = Zeroizing::new(password);
-    let web_part = match web_part {
-        Some(id) => Some(backup.uploaded(UploadKind::WebPart, &id).ok_or_else(gone)?),
-        None => None,
-    };
-    let output = match destination {
-        Some(path) => Output::File {
-            path: PathBuf::from(path),
-            overwrite,
-        },
-        None => Output::Outgoing,
-    };
     let job = backup
         .start_create(CreateRequest {
             password,
             options,
             app,
-            web_part,
-            web_db_version,
-            output,
+            destination: PathBuf::from(destination),
+            overwrite,
         })
         .await
         .map_err(backup_error)?;
@@ -397,93 +280,4 @@ pub async fn cancel_job(
     }
     backup.cancel(&id);
     Ok(StatusCode::NO_CONTENT)
-}
-
-/// `GET /api/backup/files/{id}`: a finished web backup as an attachment,
-/// streamed from disk. It is deleted once its last byte went out; a
-/// download cut short leaves it for another try until the sweep.
-pub async fn download(
-    State(config): State<Arc<Config>>,
-    backup: Option<Extension<BackupHost>>,
-    headers: HeaderMap,
-    id: Result<Path<String>, PathRejection>,
-) -> Result<Response, AppError> {
-    owner_only_backup(&config.access, &headers)?;
-    let backup = host(backup)?;
-    let id = checked_id(id)?;
-    let path = backup.outgoing(&id).ok_or_else(gone)?;
-    let file = std::fs::OpenOptions::new()
-        .read(true)
-        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-        .open(path)
-        .map_err(|_| gone())?;
-    let metadata = file.metadata().map_err(|_| gone())?;
-    if !metadata.is_file() {
-        return Err(gone());
-    }
-    let bytes = metadata.len();
-    let name = backup
-        .download_name(&id)
-        .filter(|name| plain_name(name))
-        .unwrap_or_else(|| FALLBACK_NAME.to_owned());
-    let disposition = HeaderValue::from_str(&format!("attachment; filename=\"{name}\""))
-        .map_err(|_| backup_error(BackupError::Io(io::Error::other("a bad file name"))))?;
-
-    let stream = bruhs_stream::generate(|out| async move {
-        let mut sent = Sent {
-            backup,
-            id,
-            bytes,
-            sent: 0,
-        };
-        let mut chunks =
-            bruhs_stream::read_chunks(tokio::fs::File::from_std(file).take(bytes), READ_BYTES);
-        while let Some(chunk) = chunks.next().await {
-            match chunk {
-                Ok(chunk) => {
-                    let length = u64::try_from(chunk.len()).unwrap_or(u64::MAX);
-                    sent.sent = sent.sent.saturating_add(length);
-                    out.emit(Ok::<_, io::Error>(chunk)).await;
-                }
-                Err(error) => {
-                    out.emit(Err(error)).await;
-                    break;
-                }
-            }
-        }
-    });
-    Response::builder()
-        .status(StatusCode::OK)
-        .header(header::CONTENT_TYPE, "application/octet-stream")
-        .header(header::CONTENT_DISPOSITION, disposition)
-        .header(header::CONTENT_LENGTH, bytes)
-        .header(header::CACHE_CONTROL, "no-store")
-        .body(Body::from_stream(stream))
-        .map_err(|_| backup_error(BackupError::Io(io::Error::other("a bad response"))))
-}
-
-/// Whether `name` needs no quoting inside a `Content-Disposition` header.
-fn plain_name(name: &str) -> bool {
-    !name.is_empty()
-        && name
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'-' | b'_'))
-}
-
-/// Counts what a download handed to the connection. Dropped once every
-/// byte went out, which the connection does right after it took the
-/// last one, it removes the file (`finish_download`).
-struct Sent {
-    backup: BackupHost,
-    id: String,
-    bytes: u64,
-    sent: u64,
-}
-
-impl Drop for Sent {
-    fn drop(&mut self) {
-        if self.sent == self.bytes {
-            self.backup.finish_download(&self.id);
-        }
-    }
 }

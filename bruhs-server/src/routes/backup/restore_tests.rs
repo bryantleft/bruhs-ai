@@ -13,7 +13,7 @@ use axum::Extension;
 use bruhs_backup::{Header, Kdf, KdfParams, Kind};
 use bruhs_core::backup::{
     apply_pending, pending, pre_restores, restore_waits, ApplyOutcome, BackupHost, CreateRequest,
-    JobHold, Output, Roots, UploadKind,
+    JobHold, Roots,
 };
 use bruhs_core::local_tools::{BruhComputer, FakePages, LocalToolsHost};
 use bruhs_core::reactive::ReactiveRuntime;
@@ -21,10 +21,10 @@ use bruhs_core::secrets::SecretStore;
 use bruhs_core::AppState;
 use bruhs_models::backup::{
     ApplyAccepted, BackupApp, BackupJob, BackupOptions, BackupOverview, JobState, RestorePreview,
-    RestoreSource, RestoreStatus, UploadId, BACKUP_BUSY, CONFIRM_REPLACE, GONE, INVALID_REQUEST,
+    RestoreSource, RestoreStatus, BACKUP_BUSY, CONFIRM_REPLACE, GONE, INVALID_REQUEST,
     KEYCHAIN_SET_UNREADABLE, NOTHING_TO_PUT_BACK, QUIT_DESKTOP_FIRST, REACTIVE_DB_RELATIVE,
     RECORDING_FIRST, RESTORE_AT_NEXT_START, RESTORE_NOT_STARTED, RESTORE_PENDING,
-    SERVICE_NOT_STOPPED, SERVICE_TOO_OLD, UPLOAD_TYPE, WRONG_PASSWORD,
+    SERVICE_NOT_STOPPED, SERVICE_TOO_OLD, WRONG_PASSWORD,
 };
 use bruhs_models::crew::{BruhStatus, CREW_PROTOCOL};
 use bruhs_models::reactive::{ReactiveAgent, ReactiveChange, ReactiveCommand};
@@ -32,7 +32,7 @@ use reqwest::Method;
 use serde_json::{json, Value};
 use zeroize::Zeroizing;
 
-use super::tests::{canary, container, error, write, PASSWORD, WEB_DB_VERSION};
+use super::tests::{canary, error, write, PASSWORD};
 use crate::restore_control::{Control, RestoreControl};
 
 const BRUH: &str = "bruh-1";
@@ -355,39 +355,35 @@ impl Fixture {
         panic!("the job never finished");
     }
 
-    /// A web backup of the data as it is now, as the browser downloads it.
-    async fn backup_file(&self) -> Vec<u8> {
+    /// A new backup file name in the home folder, outside both roots.
+    fn destination(&self) -> PathBuf {
+        let name = format!("{}.bruhsbak", bruhs_models::Uuid::new_v4().simple());
+        self.roots.home.join(name)
+    }
+
+    /// A backup of the data as it is now, saved where the desktop's
+    /// dialog would: its path.
+    async fn backup_file(&self) -> PathBuf {
+        let destination = self.destination();
         let (status, text) = self
             .post(
                 "/api/backup",
-                &json!({ "password": PASSWORD, "app": "web" }),
+                &json!({ "password": PASSWORD, "app": "desktop", "destination": destination }),
             )
             .await;
         assert_eq!(status, StatusCode::OK, "{text}");
         let job: BackupJob = serde_json::from_str(&text).unwrap();
-        let JobState::Created { file } = self.finished(&job.id).await else {
+        let JobState::Created { .. } = self.finished(&job.id).await else {
             panic!("the backup wasn't made");
         };
-        let response = self
-            .request("GET", &file.download.unwrap())
-            .send()
-            .await
-            .unwrap();
-        assert_eq!(response.status(), StatusCode::OK);
-        response.bytes().await.unwrap().to_vec()
+        destination
     }
 
-    /// Uploads a backup file to restore: its id.
-    async fn upload(&self, file: Vec<u8>) -> String {
-        let (status, text) = Self::send(
-            self.request("POST", "/api/backup/restore/uploads")
-                .header("content-type", "application/octet-stream")
-                .body(file),
-        )
-        .await;
-        assert_eq!(status, StatusCode::OK, "{text}");
-        let UploadId { id } = serde_json::from_str(&text).unwrap();
-        id
+    /// `bytes` as a file the desktop's dialog could name: its path.
+    fn place(&self, bytes: &[u8]) -> PathBuf {
+        let path = self.destination();
+        write(&path, bytes);
+        path
     }
 
     /// Opens `source` with `password` and waits for the job to end.
@@ -410,17 +406,13 @@ impl Fixture {
         write(&self.roots.core.join(NOTE), b"restored");
         let file = self.backup_file().await;
         write(&self.roots.core.join(NOTE), b"today");
-        let id = self.upload(file).await;
         let (_, state) = self
-            .open(json!({ "type": "upload", "id": id }), PASSWORD)
+            .open(json!({ "type": "path", "path": file }), PASSWORD)
             .await;
         let JobState::Opened { preview } = state else {
             panic!("the backup didn't open: {state:?}");
         };
-        assert!(
-            self.host.uploaded(UploadKind::Restore, &id).is_none(),
-            "the upload goes once opened"
-        );
+        assert!(file.is_file(), "the chosen file stays where it is");
         *preview
     }
 
@@ -534,12 +526,8 @@ async fn stage_beside(fixture: &Fixture) -> String {
             password: Zeroizing::new(PASSWORD.into()),
             options: BackupOptions::default(),
             app: BackupApp::Desktop,
-            web_part: None,
-            web_db_version: None,
-            output: Output::File {
-                path: path.clone(),
-                overwrite: false,
-            },
+            destination: path.clone(),
+            overwrite: false,
         })
         .await
         .unwrap();
@@ -548,7 +536,7 @@ async fn stage_beside(fixture: &Fixture) -> String {
         JobState::Created { .. }
     ));
     let job = host
-        .start_open(path, Zeroizing::new(PASSWORD.into()), false)
+        .start_open(path, Zeroizing::new(PASSWORD.into()))
         .unwrap();
     assert!(matches!(
         ended(&host, &job.id).await,
@@ -580,7 +568,7 @@ fn kept(stamp: &str) -> Value {
 async fn a_restore_opens_previews_and_applies_only_when_confirmed() {
     let fixture = Fixture::new().await;
     let preview = fixture.staged().await;
-    assert_eq!(preview.made_on, BackupApp::Web);
+    assert_eq!(preview.made_on, BackupApp::Desktop);
     let (_, text) = Fixture::send(fixture.request("GET", "/api/backup")).await;
     let overview: BackupOverview = serde_json::from_str(&text).unwrap();
     assert_eq!(
@@ -681,11 +669,11 @@ async fn apply_refuses_unsafe_moments() {
     );
     let mut file = slow.to_bytes().to_vec();
     file.extend_from_slice(&[0; 64]);
-    let id = fixture.upload(file).await;
+    let file = fixture.place(&file);
     let (status, text) = fixture
         .post(
             "/api/backup/restore",
-            &json!({ "source": { "type": "upload", "id": id }, "password": PASSWORD }),
+            &json!({ "source": { "type": "path", "path": file }, "password": PASSWORD }),
         )
         .await;
     assert_eq!(status, StatusCode::OK, "{text}");
@@ -701,7 +689,7 @@ async fn apply_refuses_unsafe_moments() {
         }
     );
 
-    // The desktop runs and the web asks.
+    // The desktop runs and another client asks.
     let lock = bruhs_core::backup::take_instance_lock(&bruhs_core::backup::instance_lock_path(
         &fixture.roots.desktop,
     ))
@@ -787,7 +775,11 @@ async fn no_job_starts_while_an_apply_checks() {
         let answer = fixture
             .post(
                 "/api/backup",
-                &json!({ "password": PASSWORD, "app": "web" }),
+                &json!({
+                    "password": PASSWORD,
+                    "app": "desktop",
+                    "destination": fixture.destination(),
+                }),
             )
             .await;
         fixture.control.set_status_gate(true);
@@ -926,12 +918,11 @@ async fn a_wrong_password_answers_without_echo() {
     let fixture = Fixture::new().await;
     let secret = canary();
     let file = fixture.backup_file().await;
-    let id = fixture.upload(file.clone()).await;
     let mut answers = Vec::new();
     let (status, text) = fixture
         .post(
             "/api/backup/restore",
-            &json!({ "source": { "type": "upload", "id": id }, "password": secret }),
+            &json!({ "source": { "type": "path", "path": file }, "password": secret }),
         )
         .await;
     assert_eq!(status, StatusCode::OK, "{text}");
@@ -956,7 +947,7 @@ async fn a_wrong_password_answers_without_echo() {
     );
     // Bodies that aren't requests.
     for body in [
-        json!({ "source": { "type": "upload", "id": id }, "password": secret, "surprise": 1 }),
+        json!({ "source": { "type": "path", "path": file }, "password": secret, "surprise": 1 }),
         json!({ "source": { "type": "elsewhere" }, "password": secret }),
     ] {
         let (status, text) = fixture.post("/api/backup/restore", &body).await;
@@ -975,9 +966,8 @@ async fn a_wrong_password_answers_without_echo() {
     assert!(fixture.host.staged().is_none(), "nothing was staged");
 
     // The right password opens it; a staged restore can be dropped once.
-    let id = fixture.upload(file).await;
     let (job, state) = fixture
-        .open(json!({ "type": "upload", "id": id }), PASSWORD)
+        .open(json!({ "type": "path", "path": file }), PASSWORD)
         .await;
     assert!(matches!(state, JobState::Opened { .. }), "{state:?}");
     let path = format!("/api/backup/restore/{job}");
@@ -993,23 +983,8 @@ async fn a_wrong_password_answers_without_echo() {
 }
 
 #[tokio::test]
-async fn uploads_take_raw_bytes_only() {
+async fn only_regular_files_at_absolute_paths_open() {
     let fixture = Fixture::new().await;
-    let incoming = fixture.roots.core.join("backups/incoming");
-    for kind in [Some("application/json"), None] {
-        let mut request = fixture
-            .request("POST", "/api/backup/restore/uploads")
-            .body(b"BRUHSBAK".to_vec());
-        if let Some(kind) = kind {
-            request = request.header("content-type", kind);
-        }
-        assert_eq!(
-            Fixture::send(request).await,
-            (StatusCode::UNSUPPORTED_MEDIA_TYPE, error(UPLOAD_TYPE)),
-            "{kind:?}"
-        );
-    }
-    assert!(!incoming.exists() || std::fs::read_dir(&incoming).unwrap().count() == 0);
     // A file the desktop names must be a regular file at an absolute path.
     for path in ["relative.bruhsbak", "/nowhere/at/all.bruhsbak"] {
         let (status, _) = fixture
@@ -1031,9 +1006,8 @@ async fn uploads_take_raw_bytes_only() {
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
 
-/// Home A, where a backup with a browser part is made: its file and the
-/// part's bytes.
-async fn backup_from_another_home(out: &Path) -> (PathBuf, Vec<u8>) {
+/// Home A, where a backup is made: its file, in `out`.
+async fn backup_from_another_home(out: &Path) -> PathBuf {
     let directory = bruhs_os::temp::tempdir().unwrap();
     let base = std::fs::canonicalize(directory.path()).unwrap();
     let home = base.join("home-a");
@@ -1048,22 +1022,14 @@ async fn backup_from_another_home(out: &Path) -> (PathBuf, Vec<u8>) {
     }
     write(&roots.core.join(NOTE), b"restored");
     let host = BackupHost::new(roots, SecretStore::in_memory()).for_tests(false);
-    let part = container(Kind::WebPart, br#"{"version":1,"stores":{}}"#);
-    let mut upload = host.begin_upload(UploadKind::WebPart).unwrap();
-    upload.write(&part).unwrap();
-    let id = upload.finish().unwrap();
     let path = out.join("from-a.bruhsbak");
     let job = host
         .start_create(CreateRequest {
             password: Zeroizing::new(PASSWORD.into()),
             options: BackupOptions::default(),
-            app: BackupApp::Web,
-            web_part: host.uploaded(UploadKind::WebPart, &id),
-            web_db_version: Some(WEB_DB_VERSION),
-            output: Output::File {
-                path: path.clone(),
-                overwrite: false,
-            },
+            app: BackupApp::Desktop,
+            destination: path.clone(),
+            overwrite: false,
         })
         .await
         .unwrap();
@@ -1076,21 +1042,20 @@ async fn backup_from_another_home(out: &Path) -> (PathBuf, Vec<u8>) {
         }
     }
     drop(directory);
-    (path, part)
+    path
 }
 
 #[tokio::test]
-async fn status_and_the_web_part() {
+async fn status_names_the_waiting_and_the_last_restore() {
     let fixture = Fixture::new().await;
-    let (file, part) = backup_from_another_home(&fixture.roots.home).await;
+    let file = backup_from_another_home(&fixture.roots.home).await;
     // The desktop names a file on this computer; it stays where it is.
     let (id, state) = fixture
         .open(json!({ "type": "path", "path": file }), PASSWORD)
         .await;
-    let JobState::Opened { preview } = state else {
+    let JobState::Opened { .. } = state else {
         panic!("the backup didn't open: {state:?}");
     };
-    assert!(preview.has_web_part);
     assert!(file.is_file());
     let (status, text) = fixture.apply(staged(&id), true, false).await;
     assert_eq!(status, StatusCode::OK, "{text}");
@@ -1099,87 +1064,16 @@ async fn status_and_the_web_part() {
         waiting.pending.map(|pending| pending.source),
         Some(RestoreSource::Staged { id: id.clone() })
     );
-    assert!(waiting.web_part.is_none());
+    assert!(waiting.result.is_none());
     assert!(matches!(
         fixture.apply_pending().await,
         ApplyOutcome::Applied(_)
     ));
     assert_eq!(fixture.note(), "restored");
 
-    // The status names the part with the rewrites from home A to here.
     let done = fixture.status().await;
     assert!(done.pending.is_none());
     assert!(done.result.is_some());
-    let web = done.web_part.unwrap();
-    assert_eq!(web.bytes, u64::try_from(part.len()).unwrap());
-    assert!(
-        web.rewrites
-            .iter()
-            .any(|rule| rule.to == fixture.roots.home.to_string_lossy()),
-        "{:?}",
-        web.rewrites
-    );
-    let response = fixture
-        .request("GET", "/api/backup/restore/web-part")
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(response.status(), StatusCode::OK);
-    assert_eq!(
-        response.headers()["content-type"],
-        "application/octet-stream"
-    );
-    assert_eq!(response.headers()["cache-control"], "no-store");
-    assert_eq!(
-        response.bytes().await.unwrap().to_vec(),
-        part,
-        "byte for byte"
-    );
-
-    // The browser's data from before its restore joins the newest set.
-    let before = container(Kind::WebPart, br#"{"version":1,"before":true}"#);
-    let (status, text) = Fixture::send(
-        fixture
-            .request("POST", "/api/backup/restore/web-part/previous")
-            .header("content-type", "application/octet-stream")
-            .body(before.clone()),
-    )
-    .await;
-    assert_eq!(status, StatusCode::NO_CONTENT, "{text}");
-    let newest = pre_restores(&fixture.roots).remove(0);
-    assert!(newest.has_web_part);
-    let kept_part = fixture.roots.core.join(format!(
-        "backups/pre-restore-{}/meta/web-part.bin",
-        newest.stamp
-    ));
-    assert_eq!(std::fs::read(kept_part).unwrap(), before);
-    // Anything but a browser part is refused.
-    let (status, _) = Fixture::send(
-        fixture
-            .request("POST", "/api/backup/restore/web-part/previous")
-            .header("content-type", "application/octet-stream")
-            .body(container(Kind::Full, b"not a part")),
-    )
-    .await;
-    assert_eq!(status, StatusCode::BAD_REQUEST);
-
-    // Once restored, the browser drops the server's copy.
-    assert_eq!(
-        Fixture::send(fixture.request("DELETE", "/api/backup/restore/web-part"))
-            .await
-            .0,
-        StatusCode::NO_CONTENT
-    );
-    assert!(fixture.status().await.web_part.is_none());
-    assert!(fixture.status().await.result.is_some());
-    assert_eq!(
-        Fixture::send(fixture.request("GET", "/api/backup/restore/web-part")).await,
-        (StatusCode::NOT_FOUND, error(GONE))
-    );
-    assert_eq!(
-        Fixture::send(fixture.request("DELETE", "/api/backup/restore/web-part")).await,
-        (StatusCode::NOT_FOUND, error(GONE))
-    );
 }
 
 #[tokio::test]

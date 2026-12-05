@@ -11,7 +11,7 @@
 
 use std::collections::{BTreeMap, HashSet};
 use std::fs::{File, Metadata, OpenOptions};
-use std::io::{self, BufWriter, Read, Seek, Write};
+use std::io::{self, BufWriter, Read, Write};
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -19,14 +19,13 @@ use std::sync::Arc;
 
 use bruhs_backup::{Encryptor, Kdf, Key, Kind};
 use bruhs_models::backup::{
-    backup_file_name, browser_busy_line, changed_files_line, missing_items_line, no_space,
-    normalize_password, release_name_fits, root_text_fits, skipped_names_line, validate_password,
-    BackupApp, BackupCounts, BackupFile, BackupManifest, BackupOptions, JobState, JobStep,
-    LastBackup, ManifestFile, BACKUP_EXTENSION, BACKUP_STOPPED, BACKUP_TOO_MANY, BRUHS_UNCOUNTED,
-    DESTINATION_EXISTS, DESTINATION_INSIDE, DESTINATION_MISSING, DESTINATION_NAME_LONG,
-    FILE_CHANGED, INVALID_REQUEST, KEYCHAIN_ITEM_REFUSED, KEYCHAIN_NEEDS_YOU, KEYCHAIN_READ_FAILED,
-    KEYCHAIN_TOO_LARGE, MANIFEST_FORMAT, NOT_A_BACKUP, RELEASE_NAME_REFUSED, ROOT_NAME_REFUSED,
-    WEB_TOO_LARGE, WEB_UPLOAD_MAX,
+    browser_busy_line, changed_files_line, missing_items_line, no_space, normalize_password,
+    release_name_fits, root_text_fits, skipped_names_line, validate_password, BackupApp,
+    BackupCounts, BackupFile, BackupManifest, BackupOptions, JobState, JobStep, LastBackup,
+    ManifestFile, BACKUP_STOPPED, BACKUP_TOO_MANY, BRUHS_UNCOUNTED, DESTINATION_EXISTS,
+    DESTINATION_INSIDE, DESTINATION_MISSING, DESTINATION_NAME_LONG, FILE_CHANGED,
+    KEYCHAIN_ITEM_REFUSED, KEYCHAIN_NEEDS_YOU, KEYCHAIN_READ_FAILED, KEYCHAIN_TOO_LARGE,
+    MANIFEST_FORMAT, RELEASE_NAME_REFUSED, ROOT_NAME_REFUSED,
 };
 use bruhs_models::crew::CREW_PROTOCOL;
 use bruhs_models::EpochMs;
@@ -35,8 +34,8 @@ use tokio::sync::watch;
 use zeroize::Zeroizing;
 
 use super::host::{
-    download_url, marker_text, new_private_file, random_bytes, random_id, web_part_header,
-    BackupHost, Config, Limits, PARTIAL_MARKER,
+    marker_text, new_private_file, random_bytes, random_id, BackupHost, Config, Limits,
+    PARTIAL_MARKER,
 };
 use super::{
     free_bytes, inventory, open_source, snapshot_sqlite, BackupError, RootId, RootKey, Roots,
@@ -50,23 +49,11 @@ pub struct CreateRequest {
     pub password: Zeroizing<String>,
     pub options: BackupOptions,
     pub app: BackupApp,
-    /// The browser's encrypted part, a finished `UploadKind::WebPart`
-    /// upload.
-    pub web_part: Option<PathBuf>,
-    /// The IndexedDB version the browser dumped its part from, as its
-    /// caller names it.
-    pub web_db_version: Option<u32>,
-    pub output: Output,
-}
-
-/// Where a backup goes.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Output {
-    /// The file the desktop's save dialog chose. `overwrite` only after
-    /// the dialog's own confirmation.
-    File { path: PathBuf, overwrite: bool },
-    /// `backups/outgoing/<id>.bruhsbak`, for the web to download.
-    Outgoing,
+    /// The file the desktop's save dialog chose.
+    pub destination: PathBuf,
+    /// Replace an existing file there; only after the dialog's own
+    /// confirmation.
+    pub overwrite: bool,
 }
 
 /// Stops a job between files and between chunks.
@@ -226,9 +213,8 @@ pub(crate) async fn create(
         password,
         options,
         app,
-        web_part,
-        web_db_version,
-        output,
+        destination,
+        overwrite,
     } = request;
     let info = utf8_roots(&roots)?;
     // A release name a restore would refuse makes a backup that never
@@ -237,9 +223,6 @@ pub(crate) async fn create(
         return Err(BackupError::Refused(RELEASE_NAME_REFUSED));
     }
     validate_password(&password).map_err(BackupError::Refused)?;
-    if web_part.is_some() && web_db_version.is_none() {
-        return Err(BackupError::Refused(INVALID_REQUEST));
-    }
     let made_at = EpochMs::now();
 
     // Neither root's `backups` may be a link (B Task 5 I1 ruling).
@@ -247,23 +230,7 @@ pub(crate) async fn create(
     private_dir(&roots.backups(RootKey::Core))?;
     let tmp = host.tmp_dir();
     private_dir(&tmp)?;
-    let (target, overwrite, download) = match &output {
-        Output::File { path, overwrite } => (
-            check_destination(&roots, path, *overwrite)?,
-            *overwrite,
-            None,
-        ),
-        Output::Outgoing => {
-            let folder = host.outgoing_dir();
-            private_dir(&folder)?;
-            let id = random_id();
-            (
-                folder.join(format!("{id}.{BACKUP_EXTENSION}")),
-                false,
-                Some(id),
-            )
-        }
-    };
+    let target = check_destination(&roots, &destination, overwrite)?;
 
     send(progress, 0, 0, JobStep::Collecting);
     let bruhs = bruhs_here(&config).await;
@@ -295,21 +262,16 @@ pub(crate) async fn create(
                 .any(|id| file.rel.starts_with(&format!("server/bruhs/{id}/browser/")))
     });
     warnings.extend(skipped_names_line(walked.skipped_names));
-    let web = web_part.as_deref().map(open_web_part).transpose()?;
-    let beside = [
-        options.keychain.then_some("keychain.json"),
-        web.as_ref().map(|_| "web/part.bin"),
-    ];
-    fits(
-        &files,
-        &beside.into_iter().flatten().collect::<Vec<_>>(),
-        config.limits,
-    )?;
+    let beside: Vec<&str> = options
+        .keychain
+        .then_some("keychain.json")
+        .into_iter()
+        .collect();
+    fits(&files, &beside, config.limits)?;
 
     let total = files
         .iter()
         .map(|file| file.bytes)
-        .chain(web.as_ref().map(|(_, bytes)| *bytes))
         .fold(0_u64, u64::saturating_add);
     let folder = target
         .parent()
@@ -357,7 +319,7 @@ pub(crate) async fn create(
         made_at_ms: made_at,
         made_on: app,
         reactive_protocol: CREW_PROTOCOL,
-        web_db_version: web.as_ref().and(web_db_version),
+        web_db_version: None,
         os: std::env::consts::OS.to_owned(),
         home: info.home,
         core_root: info.core,
@@ -379,7 +341,6 @@ pub(crate) async fn create(
     let writer = Writer {
         files,
         keychain: keychain.map(|(json, ..)| json),
-        web,
         password,
         kdf: config.kdf,
         limits: config.limits,
@@ -413,21 +374,12 @@ pub(crate) async fn create(
     {
         tracing::warn!("Bruhs couldn't record the last backup");
     }
-    let (name, path, download) = match download {
-        Some(id) => (backup_file_name(made_at), None, Some(download_url(&id))),
-        None => (
-            target
-                .file_name()
-                .map_or_else(String::new, |name| name.to_string_lossy().into_owned()),
-            Some(target.to_string_lossy().into_owned()),
-            None,
-        ),
-    };
     Ok(BackupFile {
-        name,
+        name: target
+            .file_name()
+            .map_or_else(String::new, |name| name.to_string_lossy().into_owned()),
         bytes,
-        path,
-        download,
+        path: Some(target.to_string_lossy().into_owned()),
         warnings,
     })
 }
@@ -665,28 +617,6 @@ fn vault_entries(roots: &Roots) -> u32 {
         .fold(0, u32::saturating_add)
 }
 
-/// Opens the browser's stored part: a regular file, at most
-/// `WEB_UPLOAD_MAX`, starting with a web part header.
-fn open_web_part(path: &Path) -> Result<(File, u64), BackupError> {
-    let mut file = OpenOptions::new()
-        .read(true)
-        .custom_flags(libc::O_NOFOLLOW)
-        .open(path)?;
-    let metadata = file.metadata()?;
-    if !metadata.is_file() {
-        return Err(BackupError::Format(NOT_A_BACKUP));
-    }
-    if metadata.len() > WEB_UPLOAD_MAX {
-        return Err(BackupError::Refused(WEB_TOO_LARGE));
-    }
-    let mut head = [0_u8; bruhs_backup::HEADER_LEN];
-    if file.read_exact(&mut head).is_err() || !web_part_header(&head) {
-        return Err(BackupError::Format(NOT_A_BACKUP));
-    }
-    file.rewind()?;
-    Ok((file, metadata.len()))
-}
-
 /// The job's progress, sent every megabyte.
 struct Progress {
     sender: watch::Sender<JobState>,
@@ -718,7 +648,6 @@ impl Progress {
 struct Writer {
     files: Vec<SourceFile>,
     keychain: Option<Zeroizing<Vec<u8>>>,
-    web: Option<(File, u64)>,
     password: Zeroizing<String>,
     kdf: bruhs_backup::KdfParams,
     limits: Limits,
@@ -845,9 +774,6 @@ impl Writer {
         self.manifest.counts.files = u64::try_from(archive.listed.len()).unwrap_or(u64::MAX);
         if let Some(json) = self.keychain.take() {
             archive.secret("keychain.json", &json)?;
-        }
-        if let Some((part, bytes)) = self.web.take() {
-            self.stream(&mut archive, "web/part.bin", part, bytes, PRIVATE)?;
         }
         // The exact count and size, so nothing made here fails to open (B
         // Task 7 I1): the folders, the listed files and the manifest.

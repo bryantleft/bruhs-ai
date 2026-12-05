@@ -1,6 +1,5 @@
-//! Kept pre-restore sets (D18): listing, deleting and checking them, the
-//! browser part kept with one, what a rollback parks in one, and the
-//! sweep of what a stopped apply or delete left behind.
+//! Kept pre-restore sets (D18): listing, deleting and checking them, what
+//! a rollback parks in one, and the sweep of what a stopped apply or delete left behind.
 //!
 //! A set is `<root>/backups/pre-restore-<stamp>/` in each root. Its
 //! manifest is the core folder's `meta/info.json`: a folder without one
@@ -97,11 +96,6 @@ pub fn pre_restores(roots: &Roots) -> Vec<PreRestoreInfo> {
                 stamp: info.stamp,
                 made_at_ms: info.made_at_ms,
                 bytes: info.bytes,
-                has_web_part: is_file(
-                    &kept_dir(roots, RootKey::Core, stamp)
-                        .join(META)
-                        .join(WEB_PART),
-                ),
             })
         })
         .collect();
@@ -153,14 +147,6 @@ pub fn delete_pre_restore(
     // the sweep removes without judging any set (R2-I1).
     forget_seal_key(store, &kept_account(stamp))
         .map_err(|_| BackupError::Keychain(KEYCHAIN_NEEDS_YOU))?;
-    // The browser part the restore that made this set brought goes with
-    // it: the browser's data from before that restore had nowhere left to
-    // go, so its restore could never finish (final re-review m1).
-    if let Some(result) = super::read_result(&backups)
-        .filter(|result| result.web_part_stamp.as_deref() == Some(stamp))
-    {
-        super::confirm::drop_web_part(&backups, result)?;
-    }
     for root in pass_roots(roots) {
         let folder = kept_dir(roots, *root, stamp);
         if !real_dir(&folder) {
@@ -172,37 +158,6 @@ pub fn delete_pre_restore(
         remove_tree(&doomed)?;
     }
     Ok(())
-}
-
-/// Moves a finished upload of the browser's data from before its own
-/// restore into `meta/web-part.bin` of the kept set that restore made
-/// (D18, D19), never a newer one a rollback wrote (final review B minor).
-/// The first upload stays: a later one is dropped, since a browser restore
-/// retried after its write would send the restored data, not the data from
-/// before (B Task 14 I2). `BACKUP_BUSY` while an apply holds
-/// `restore.lock`.
-pub fn keep_previous_web_part(roots: &Roots, upload: &Path) -> Result<(), BackupError> {
-    let gone = || BackupError::Refused(GONE);
-    let backups = backups_dir(roots).ok_or_else(gone)?;
-    let Lock::Free(_restore_lock) = lock(open_lock_file(&backups.join(RESTORE_LOCK))?)? else {
-        return Err(BackupError::Busy(BACKUP_BUSY));
-    };
-    if !is_file(upload) {
-        return Err(gone());
-    }
-    let stamp = super::read_result(&backups)
-        .and_then(|result| result.web_part_stamp)
-        .filter(|stamp| valid_stamp(stamp) && kept_info(roots, stamp).is_some())
-        .ok_or_else(gone)?;
-    let meta = kept_dir(roots, RootKey::Core, &stamp).join(META);
-    if !real_dir(&meta) {
-        return Err(gone());
-    }
-    let kept = meta.join(WEB_PART);
-    if exists(&kept)? {
-        return remove_if_there(upload);
-    }
-    rename_synced(upload, &kept)
 }
 
 pub(super) fn check_kept(roots: &Roots, stamp: &str) -> Result<Option<SourceSet>, BackupError> {
@@ -254,8 +209,6 @@ pub(super) fn check_kept(roots: &Roots, stamp: &str) -> Result<Option<SourceSet>
     Ok(Some(SourceSet {
         places,
         keychain,
-        web_part: is_file(&meta.join(WEB_PART)),
-        rewrites: Vec::new(),
         protocol: None,
     }))
 }

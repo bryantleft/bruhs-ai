@@ -1,21 +1,15 @@
 //! Restoring a backup over HTTP (D8, D15, D18 to D20; rulings F19, F21,
-//! F22, F24), for both apps' Settings, Backup section.
+//! F22, F24), for the desktop's Settings, Backup section.
 //!
-//! - `POST /api/backup/restore/uploads`: a backup file from the browser,
-//!   streamed to `backups/incoming` with no body limit; answers its
-//!   [`UploadId`].
 //! - `POST /api/backup/restore` (an [`OpenBackup`]): starts the job that
-//!   checks and stages it, ending `Opened` with the preview.
+//!   checks and stages the file the desktop's dialog chose, ending
+//!   `Opened` with the preview.
 //! - `DELETE /api/backup/restore/{id}`: drops a staged restore.
 //! - `POST /api/backup/restore/apply` (an [`ApplyRestore`]): after the
 //!   owner's confirmation, schedules it, stops this server, its bruhs and
 //!   the background service, and leaves the swap to the detached applier.
-//! - `GET /api/backup/restore/status`: a waiting restore, the last one
-//!   applied and a browser part that waits.
-//! - `GET` and `DELETE /api/backup/restore/web-part`: that browser part,
-//!   and dropping it once the browser restored it.
-//! - `POST /api/backup/restore/web-part/previous`: the browser's data from
-//!   before its own restore, kept with the newest pre-restore set.
+//! - `GET /api/backup/restore/status`: a waiting restore and the last one
+//!   applied.
 //! - `DELETE /api/backup/pre-restore/{stamp}`: deletes a kept set.
 //!
 //! Every route checks [`super::owner_only_backup`] first. Ids are 32
@@ -25,7 +19,6 @@
 //! logged or echoed.
 
 use std::io;
-use std::os::unix::fs::OpenOptionsExt as _;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -33,7 +26,7 @@ use axum::{
     body::{Body, Bytes},
     extract::{
         rejection::{JsonRejection, PathRejection},
-        DefaultBodyLimit, Path, Request, State,
+        DefaultBodyLimit, Path, State,
     },
     http::{header, HeaderMap, StatusCode},
     response::{IntoResponse as _, Response},
@@ -41,26 +34,20 @@ use axum::{
     Extension, Json, Router,
 };
 use bruhs_core::backup::{
-    desktop_running, finish_web_part, keep_previous_web_part, pending, result, schedule,
-    unschedule, waiting_web_part, waiting_web_part_file, BackupError, BackupHost, Roots,
-    UploadKind,
+    desktop_running, pending, result, schedule, unschedule, BackupError, BackupHost, Roots,
 };
 use bruhs_core::local_tools::LocalToolsHost;
 use bruhs_core::reactive::ReactiveRuntime;
 use bruhs_core::AppState;
 use bruhs_models::backup::{
     valid_stamp, ApplyAccepted, ApplyRestore, BackupJob, OpenBackup, OpenSource, RestoreStatus,
-    UploadId, CONFIRM_REPLACE, GONE, INVALID_REQUEST, QUIT_DESKTOP_FIRST, REACTIVE_DB_RELATIVE,
-    RECORDING_FIRST, RESTORE_AT_NEXT_START, RESTORE_NOT_STARTED, SERVICE_NOT_STOPPED,
-    SERVICE_TOO_OLD, SOURCE_MISSING, UPLOAD_TYPE, WEB_PART_TYPE,
+    CONFIRM_REPLACE, INVALID_REQUEST, QUIT_DESKTOP_FIRST, REACTIVE_DB_RELATIVE, RECORDING_FIRST,
+    RESTORE_AT_NEXT_START, RESTORE_NOT_STARTED, SERVICE_NOT_STOPPED, SERVICE_TOO_OLD,
+    SOURCE_MISSING,
 };
-use tokio::io::AsyncReadExt as _;
 use zeroize::Zeroizing;
 
-use super::{
-    backup_error, blocking, checked_id, gone, host, not_raw_bytes, owner_only_backup, receive,
-    MAX_BODY_BYTES, READ_BYTES,
-};
+use super::{backup_error, blocking, checked_id, gone, host, owner_only_backup, MAX_BODY_BYTES};
 use crate::config::{Config, ServerState};
 use crate::error::AppError;
 use crate::restore_control::Control;
@@ -68,12 +55,6 @@ use crate::restore_control::Control;
 /// The restore side's routes (D20), each with its body limit.
 pub(super) fn router() -> Router<ServerState> {
     Router::new()
-        // Streamed to disk with no limit; the upload stops when the disk
-        // would fill (D8).
-        .route(
-            "/api/backup/restore/uploads",
-            post(upload).layer(DefaultBodyLimit::disable()),
-        )
         .route(
             "/api/backup/restore",
             post(open).layer(DefaultBodyLimit::max(MAX_BODY_BYTES)),
@@ -84,15 +65,6 @@ pub(super) fn router() -> Router<ServerState> {
             post(apply).layer(DefaultBodyLimit::max(MAX_BODY_BYTES)),
         )
         .route("/api/backup/restore/status", get(status))
-        .route(
-            "/api/backup/restore/web-part",
-            get(web_part).delete(web_part_done),
-        )
-        // Capped like the browser's backup part, by the upload itself.
-        .route(
-            "/api/backup/restore/web-part/previous",
-            post(web_part_previous),
-        )
         .route("/api/backup/pre-restore/{stamp}", delete(delete_kept))
 }
 
@@ -104,25 +76,8 @@ fn control(control: Option<Extension<Control>>) -> Result<Control, AppError> {
         .ok_or_else(|| AppError::Unavailable(RESTORE_NOT_STARTED.into()))
 }
 
-/// `POST /api/backup/restore/uploads`: a backup file sent as
-/// `application/octet-stream` (else 415 with [`UPLOAD_TYPE`]).
-pub async fn upload(
-    State(config): State<Arc<Config>>,
-    backup: Option<Extension<BackupHost>>,
-    request: Request,
-) -> Result<Response, AppError> {
-    owner_only_backup(&config.access, request.headers())?;
-    let backup = host(backup)?;
-    if let Some(refusal) = not_raw_bytes(request.headers(), UPLOAD_TYPE) {
-        return Ok(refusal);
-    }
-    let id = receive(&backup, UploadKind::Restore, request).await?;
-    Ok(Json(UploadId { id }).into_response())
-}
-
-/// `POST /api/backup/restore`: starts opening an upload (removed when the
-/// job ends) or a file the desktop's dialog chose, which must be a regular
-/// file at an absolute path.
+/// `POST /api/backup/restore`: starts opening the file the desktop's
+/// dialog chose, which must be a regular file at an absolute path.
 pub async fn open(
     State(config): State<Arc<Config>>,
     backup: Option<Extension<BackupHost>>,
@@ -135,19 +90,10 @@ pub async fn open(
         return Err(AppError::BadRequest(INVALID_REQUEST.into()));
     };
     let password = Zeroizing::new(password);
-    let (path, remove_after) = match source {
-        OpenSource::Upload { id } => {
-            let host = backup.clone();
-            let found = blocking(move || {
-                host.uploaded(UploadKind::Restore, &id)
-                    .ok_or(BackupError::Refused(GONE))
-            });
-            (found.await?, true)
-        }
-        OpenSource::Path { path } => (blocking(move || regular_file(&path)).await?, false),
-    };
+    let OpenSource::Path { path } = source;
+    let path = blocking(move || regular_file(&path)).await?;
     backup
-        .start_open(path, password, remove_after)
+        .start_open(path, password)
         .map(Json)
         .map_err(backup_error)
 }
@@ -401,9 +347,8 @@ fn answer_then(accepted: ApplyAccepted, after: impl FnOnce() + Send + 'static) -
         .unwrap_or_else(|_| StatusCode::OK.into_response())
 }
 
-/// `GET /api/backup/restore/status`: a waiting restore, the last restore
-/// applied and the browser part that waits, with the path rewrites the
-/// browser applies to its records (D19).
+/// `GET /api/backup/restore/status`: a waiting restore and the last
+/// restore applied.
 pub async fn status(
     State(config): State<Arc<Config>>,
     backup: Option<Extension<BackupHost>>,
@@ -415,90 +360,10 @@ pub async fn status(
         Ok(RestoreStatus {
             pending: pending(&roots),
             result: result(&roots),
-            web_part: waiting_web_part(&roots),
         })
     })
     .await
     .map(Json)
-}
-
-/// `GET /api/backup/restore/web-part`: the waiting browser part's
-/// ciphertext, exactly as the backup held it, streamed from disk. It stays
-/// until the browser deletes it.
-pub async fn web_part(
-    State(config): State<Arc<Config>>,
-    backup: Option<Extension<BackupHost>>,
-    headers: HeaderMap,
-) -> Result<Response, AppError> {
-    owner_only_backup(&config.access, &headers)?;
-    let roots = host(backup)?.roots().clone();
-    let (file, bytes) = blocking(move || {
-        let gone = || BackupError::Refused(GONE);
-        let (_, path) = waiting_web_part_file(&roots).ok_or_else(gone)?;
-        let file = std::fs::OpenOptions::new()
-            .read(true)
-            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-            .open(path)
-            .map_err(|_| gone())?;
-        let metadata = file.metadata().map_err(|_| gone())?;
-        if !metadata.is_file() {
-            return Err(gone());
-        }
-        Ok((file, metadata.len()))
-    })
-    .await?;
-    let chunks = bruhs_stream::read_chunks(tokio::fs::File::from_std(file).take(bytes), READ_BYTES);
-    Response::builder()
-        .status(StatusCode::OK)
-        .header(header::CONTENT_TYPE, "application/octet-stream")
-        .header(header::CONTENT_LENGTH, bytes)
-        .header(header::CACHE_CONTROL, "no-store")
-        .body(Body::from_stream(chunks))
-        .map_err(|_| backup_error(BackupError::Io(io::Error::other("a bad response"))))
-}
-
-/// `DELETE /api/backup/restore/web-part`: the browser restored its part.
-pub async fn web_part_done(
-    State(config): State<Arc<Config>>,
-    backup: Option<Extension<BackupHost>>,
-    headers: HeaderMap,
-) -> Result<StatusCode, AppError> {
-    owner_only_backup(&config.access, &headers)?;
-    let roots = host(backup)?.roots().clone();
-    blocking(move || finish_web_part(&roots)).await?;
-    Ok(StatusCode::NO_CONTENT)
-}
-
-/// `POST /api/backup/restore/web-part/previous`: the browser's data from
-/// before its own restore, encrypted in the browser, sent as
-/// `application/octet-stream` (else 415 with [`WEB_PART_TYPE`]). It goes
-/// into the newest pre-restore set. The first one kept stays: a later
-/// upload is dropped and still answers 204 (B Task 14 I2).
-pub async fn web_part_previous(
-    State(config): State<Arc<Config>>,
-    backup: Option<Extension<BackupHost>>,
-    request: Request,
-) -> Result<Response, AppError> {
-    owner_only_backup(&config.access, request.headers())?;
-    let backup = host(backup)?;
-    if let Some(refusal) = not_raw_bytes(request.headers(), WEB_PART_TYPE) {
-        return Ok(refusal);
-    }
-    let id = receive(&backup, UploadKind::PreviousWebPart, request).await?;
-    let path = backup
-        .uploaded(UploadKind::PreviousWebPart, &id)
-        .ok_or_else(gone)?;
-    let roots = backup.roots().clone();
-    blocking(move || {
-        let kept = keep_previous_web_part(&roots, &path);
-        if kept.is_err() {
-            // Best effort: the sweep removes it later otherwise.
-            let _ = std::fs::remove_file(&path);
-        }
-        kept
-    })
-    .await?;
-    Ok(StatusCode::NO_CONTENT.into_response())
 }
 
 /// `DELETE /api/backup/pre-restore/{stamp}`: deletes a kept set, its

@@ -4,8 +4,8 @@
 
 use super::fixtures::{overview, ID, STAMP};
 use super::{
-    destination, downloads_dir, error_color, web_settings_url, BackupCalls, BackupSettings,
-    KeptNote, Load, Making, PairCheck,
+    destination, downloads_dir, error_color, BackupCalls, BackupSettings, KeptNote, Load, Making,
+    PairCheck,
 };
 use crate::server_client::backup::{job_path, kept_path, staged_path, Wiped};
 use crate::server_client::{ServerClient, ServerError};
@@ -14,8 +14,8 @@ use bruhs_models::backup::{
     created_line, option_label, ApplyAccepted, ApplyRestore, BackupApp, BackupFile, BackupJob,
     BackupOptions, BackupOverview, CreateBackup, JobState, JobStep, OpenBackup, OpenSource,
     OptionKind, RestoreSource, RestoreStatus, BACKUP_DESCRIPTION, BACKUP_STOPPED, BACKUP_TITLE,
-    DESKTOP_NO_WEB, DESTINATION_EXISTS, KEYCHAIN_SET_UNREADABLE, NOTHING_TO_PUT_BACK,
-    PASSWORDS_DIFFER, PASSWORD_SHORT, WEB_INCLUDED,
+    DESTINATION_EXISTS, KEYCHAIN_SET_UNREADABLE, NOTHING_TO_PUT_BACK, PASSWORDS_DIFFER,
+    PASSWORD_SHORT,
 };
 use gpui::{
     AppContext as _, Entity, FocusHandle, Focusable as _, Modifiers, TestAppContext,
@@ -84,7 +84,7 @@ impl FakeServer {
     ) -> Option<Result<BackupJob, ServerError>> {
         self.record("POST /api/backup".into());
         *self.last_create.borrow_mut() = Some(SentCreate {
-            destination: body.destination.clone(),
+            destination: Some(body.destination.clone()),
             overwrite: body.overwrite,
             options: body.options,
             password_chars: body.password.chars().count(),
@@ -105,9 +105,8 @@ impl FakeServer {
 
     pub(super) fn open(&self, body: Wiped<OpenBackup>) -> Option<Result<BackupJob, ServerError>> {
         self.record("POST /api/backup/restore".into());
-        if let OpenSource::Path { path } = &body.source {
-            *self.last_open.borrow_mut() = Some(path.clone());
-        }
+        let OpenSource::Path { path } = &body.source;
+        *self.last_open.borrow_mut() = Some(path.clone());
         drop(body);
         self.next_job()
     }
@@ -421,26 +420,6 @@ fn the_password_fields_stack_in_a_narrow_window(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn the_desktop_says_web_data_is_not_in(cx: &mut TestAppContext) {
-    let (_view, cx) = page(cx, true);
-    assert!(rendered(cx, "desktop-backup-no-web"));
-    assert!(DESKTOP_NO_WEB != WEB_INCLUDED);
-    // The note opens the group, above the switches (web M7's order).
-    let note = bounds(cx, "desktop-backup-no-web");
-    let keychain = bounds(cx, super::option_selector(OptionKind::Keychain));
-    assert!(note.bottom() <= keychain.top());
-    click(cx, "desktop-backup-open-web");
-    assert_eq!(
-        cx.opened_url().as_deref(),
-        Some("http://127.0.0.1:9/#/settings")
-    );
-    assert_eq!(
-        web_settings_url("http://127.0.0.1:3001/"),
-        "http://127.0.0.1:3001/#/settings"
-    );
-}
-
-#[gpui::test]
 fn masked_fields_clear_on_cancel(cx: &mut TestAppContext) {
     let (view, cx) = page(cx, true);
     let [first, second, restore] = fields(&view, cx);
@@ -487,21 +466,18 @@ fn the_keyboard_reaches_every_control_in_order(cx: &mut TestAppContext) {
     let [first, second, _] = fields(&view, cx);
     type_into(cx, &first, GOOD);
     type_into(cx, &second, GOOD);
-    let (web, switches, make, choose, first_focus, second_focus) =
-        view.read_with(cx, |view, cx| {
-            (
-                view.web_app_focus.clone(),
-                view.switch_focus.clone(),
-                view.make_focus.clone(),
-                view.restore.choose_focus.clone(),
-                view.first.focus_handle(cx),
-                view.second.focus_handle(cx),
-            )
-        });
+    let (switches, make, choose, first_focus, second_focus) = view.read_with(cx, |view, cx| {
+        (
+            view.switch_focus.clone(),
+            view.make_focus.clone(),
+            view.restore.choose_focus.clone(),
+            view.first.focus_handle(cx),
+            view.second.focus_handle(cx),
+        )
+    });
     let page_focus = view.read_with(cx, |view, _| view.page_focus.clone());
     cx.update(|window, cx| page_focus.focus(window, cx));
-    let mut order = vec![web];
-    order.extend(switches);
+    let mut order = switches.to_vec();
     order.extend([first_focus, second_focus, make, choose]);
     for (step, expected) in order.iter().enumerate() {
         press(cx, "tab");
@@ -509,7 +485,7 @@ fn the_keyboard_reaches_every_control_in_order(cx: &mut TestAppContext) {
     }
     // Back on Make backup, Enter opens the save dialog.
     press(cx, "shift-tab");
-    assert_eq!(focused(cx).as_ref(), order.get(6));
+    assert_eq!(focused(cx).as_ref(), order.get(5));
     press(cx, "enter");
     assert!(cx.did_prompt_for_new_path());
     let downloads = bruhs_os::temp::tempdir().unwrap();
@@ -561,7 +537,6 @@ fn a_made_backup_is_followed_to_the_saved_file(cx: &mut TestAppContext) {
         name: "bruhs-backup-2026-11-20-0930.bruhsbak".into(),
         bytes: 2_000_000,
         path: Some("/Users/me/Downloads/bruhs-backup-2026-11-20-0930.bruhsbak".into()),
-        download: None,
         warnings: vec!["1 link was left out.".into()],
     };
     fake.jobs.borrow_mut().extend([
@@ -605,13 +580,13 @@ fn a_made_backup_is_followed_to_the_saved_file(cx: &mut TestAppContext) {
         assert_eq!(
             view.making,
             Making::Made {
-                line: created_line(&file, BackupApp::Desktop),
+                line: created_line(&file),
                 warnings: file.warnings.clone(),
             }
         );
     });
     assert_eq!(
-        created_line(&file, BackupApp::Desktop),
+        created_line(&file),
         "Saved bruhs-backup-2026-11-20-0930.bruhsbak, 2.0 MB."
     );
     // Done: no more reads.
@@ -913,9 +888,9 @@ fn group_rules_span_the_card_like_the_web(cx: &mut TestAppContext) {
         assert_eq!(at.right(), width, "{group} ends at the card's edge");
     }
     let make = bounds(cx, "desktop-backup-make-group");
-    let note = bounds(cx, "desktop-backup-no-web");
+    let field = bounds(cx, "desktop-backup-first-field");
     assert_eq!(
-        note.left() - make.left(),
+        field.left() - make.left(),
         gpui::px(16.0),
         "content stays 16 px in"
     );
