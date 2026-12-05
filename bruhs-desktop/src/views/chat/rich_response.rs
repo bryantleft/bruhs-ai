@@ -769,24 +769,12 @@ impl ChatView {
                         .text_color(theme::lychee_400())
                         .child(format!("Preview unavailable: {error}")),
                 );
-                element = element.child(runtime::action_button(
-                    "open-rich-web",
-                    "Open web app",
-                    cx,
-                    |_, _, cx| cx.open_url(&server_base()),
-                ));
             } else if !NativeEmbed::available() {
                 element = element.child(
                     crate::webview_platform::inline_unavailable_reason().unwrap_or(
                         "The embedded browser is unavailable. Source remains available.",
                     ),
                 );
-                element = element.child(runtime::action_button(
-                    "open-rich-web",
-                    "Open web app",
-                    cx,
-                    |_, _, cx| cx.open_url(&server_base()),
-                ));
             }
             let fence = "`".repeat(
                 source

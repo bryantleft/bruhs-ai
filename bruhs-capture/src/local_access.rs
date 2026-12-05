@@ -2,9 +2,9 @@
 //! requests that CORS alone cannot prevent and loopback DNS rebinding via a
 //! foreign Host.
 //!
-//! No browser talks to the daemon: the web app goes through bruhs-server's
-//! `/api/capture/*` proxy, which holds the daemon token. So no Origin is
-//! allowed at all (there is no CORS layer), and native clients, which send no
+//! No browser talks to the daemon: only native clients holding the daemon
+//! token call it, and bruhs-server reads its status for its own pages. So no
+//! Origin is allowed at all (there is no CORS layer), and native clients, which send no
 //! Origin, must still present the bearer token (see `auth`).
 use axum::{
     extract::Request,

@@ -1,5 +1,4 @@
-//! Visited pages. Desktop owns the stack. The web app uses the browser's
-//! history, because every view is already a hash.
+//! Visited pages. Desktop owns the stack.
 
 use crate::AppView;
 

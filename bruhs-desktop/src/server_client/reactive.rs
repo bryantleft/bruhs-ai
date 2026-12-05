@@ -1,4 +1,4 @@
-//! Reactive automation shares the local server's durable state with the web app.
+//! Reactive automation: the local server keeps its durable state.
 use super::{ServerClient, ServerError};
 use bruhs_models::api::{BackgroundService, BackgroundServiceAction};
 use bruhs_models::reactive::{ReactiveCommand, ReactiveRun, ReactiveSnapshot};

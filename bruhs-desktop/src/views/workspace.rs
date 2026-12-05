@@ -1098,7 +1098,7 @@ struct PersistedWorkspaceState {
     terminal_drawer_height: Option<f32>,
     /// Web `bruhs.rightPanelWidth`.
     right_panel_width: Option<f32>,
-    /// Page zoom (⌘+ / ⌘− / ⌘0), the browser zoom of the web app. Absent
+    /// Page zoom (⌘+ / ⌘− / ⌘0), stepped like a browser's zoom. Absent
     /// means 100%.
     #[serde(skip_serializing_if = "Option::is_none")]
     zoom: Option<f32>,

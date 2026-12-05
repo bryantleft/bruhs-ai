@@ -71,7 +71,7 @@ pub(crate) fn inline_unavailable_reason() -> Option<&'static str> {
     }
     #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
     {
-        Some("This platform has no embedded browser. Open the web app for an interactive preview.")
+        Some("This platform has no embedded browser. Source remains available.")
     }
 }
 

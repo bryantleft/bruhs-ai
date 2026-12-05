@@ -195,8 +195,8 @@ if workbench is not None:
     assert normalized.count('.merge(routes::remote_hosts::router(hosts))') == 1
     assert not re.search(r'\.(?:route|nest|nest_service|route_service)\s*\(', helper), 'Resolve direct routes in workbench composition'
     expected = {
-        '(workbench_services(delivery,remote_hosts.clone(),config.access.clone(),))',
-        '(workbench_services(delivery,remote_hosts.clone(),config.access.clone()))',
+        '(workbench_services(delivery,remote_hosts.clone(),config.access,))',
+        '(workbench_services(delivery,remote_hosts.clone(),config.access))',
         '(routes::remote_hosts::router(hosts))',
     }
     calls = [(merge, re.sub(r'\s+', '', balanced(text, text.index('(', merge.start())))) for merge in merges if merge not in mail_merges]

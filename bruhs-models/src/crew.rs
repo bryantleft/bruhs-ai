@@ -1,6 +1,6 @@
 //! Crew: the bruhs a person runs, how each looks, what each may do and
-//! what each is doing now. Shared by the web app, the desktop app and the
-//! background service.
+//! what each is doing now. Shared by the desktop app and the background
+//! service.
 
 use serde::{Deserialize, Serialize};
 

@@ -46,14 +46,14 @@ use serde::de::DeserializeOwned;
 use serde::Serialize;
 use tokio::sync::mpsc::UnboundedSender;
 
-/// Web `BASE_URL` default; `BRUHS_SERVER_URL` overrides at runtime.
+/// The local server's default address; `BRUHS_SERVER_URL` overrides at runtime.
 pub const DEFAULT_SERVER_URL: &str = "http://127.0.0.1:3001";
 /// Capture daemon default; `BRUHS_CAPTURE_URL` overrides. The desktop talks
-/// to the daemon directly with the bearer token from the daemon's token file
-/// (the web goes through the server's `/api/capture/*` proxy instead).
+/// to the daemon directly with the bearer token from the daemon's token
+/// file.
 pub const DEFAULT_CAPTURE_URL: &str = "http://127.0.0.1:3002";
 
-/// Web `meetings_stream.rs` reconnect backoff: 1s doubling to 30s.
+/// SSE reconnect backoff: 1s doubling to 30s.
 pub const SSE_BACKOFF_INITIAL_MS: u64 = 1_000;
 pub const SSE_BACKOFF_MAX_MS: u64 = 30_000;
 
@@ -981,7 +981,7 @@ impl ServerClient {
     // ── Server-sent events ──────────────────────────────────────────────
 
     /// Read `path` as an SSE stream forever, sending every decoded `data:`
-    /// payload to `tx`; reconnects with the web's backoff. Before each retry
+    /// payload to `tx`; reconnects with backoff. Before each retry
     /// `tx` receives [`SseMessage::Disconnected`] (for the "reconnecting…"
     /// notice); a payload that does not decode is logged and, once per
     /// connection, reported as [`SseMessage::Undecodable`] so the UI can say

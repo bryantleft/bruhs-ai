@@ -1,4 +1,4 @@
-//! PM-57: the desktop zooms like a browser zooms the web app. ⌘+ / ⌘− / ⌘0
+//! PM-57: the desktop zooms like a browser zooms a page. ⌘+ / ⌘− / ⌘0
 //! step through Chrome's levels, the level survives a restart, design lengths
 //! (and the rem size) scale with it, and a zoomed window switches layouts at
 //! the web's widths in CSS pixels.

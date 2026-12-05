@@ -1,8 +1,7 @@
 //! The capture daemon's per-launch bearer token: where the daemon writes it
 //! and what it looks like. The daemon (`bruhs-capture`) writes a fresh token
 //! at every launch; native clients (`bruhs-core`, `bruhs-desktop`) read it and
-//! send `Authorization: Bearer <token>`. Browsers never see it: the web app
-//! reaches the daemon through bruhs-server's `/api/capture/*` proxy.
+//! send `Authorization: Bearer <token>`. Browsers never see it.
 
 /// Overrides the token file location for the daemon and every client.
 pub const TOKEN_FILE_ENV: &str = "BRUHS_CAPTURE_TOKEN_FILE";

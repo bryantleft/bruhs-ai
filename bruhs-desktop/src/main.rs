@@ -268,7 +268,7 @@ fn main() {
                         OsAction::SelectAll,
                     ),
                 ]),
-                // The web app's browser zoom, as a browser's View menu offers it.
+                // Page zoom, as a browser's View menu offers it.
                 Menu::new("View").items([
                     MenuItem::action("Zoom In", ZoomIn),
                     MenuItem::action("Zoom Out", ZoomOut),
@@ -369,7 +369,7 @@ fn main() {
             // so the jump-thread index does not move.
             bindings.push(KeyBinding::new("cmd-[", NavigateBack, None));
             bindings.push(KeyBinding::new("cmd-]", NavigateForward, None));
-            // Zoom, as a browser zooms the web app: ⌘+ (or ⌘=) in, ⌘− out,
+            // Zoom, as a browser zooms a page: ⌘+ (or ⌘=) in, ⌘− out,
             // ⌘0 back to 100%. Also out of DESKTOP_GLOBAL_SHORTCUTS.
             bindings.push(KeyBinding::new("cmd-=", ZoomIn, None));
             bindings.push(KeyBinding::new("cmd-+", ZoomIn, None));
