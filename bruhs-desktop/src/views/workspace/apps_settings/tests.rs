@@ -44,6 +44,7 @@ fn listing() -> AppsListing {
                 apps: Vec::new(),
                 mail: Vec::new(),
                 unavailable: None,
+                look: Default::default(),
             },
             AppsBruh {
                 agent_id: "cody".into(),
@@ -51,6 +52,7 @@ fn listing() -> AppsListing {
                 apps: Vec::new(),
                 mail: Vec::new(),
                 unavailable: Some(APPS_NEED_ASK.into()),
+                look: Default::default(),
             },
         ],
         protocol: APPS_PROTOCOL,

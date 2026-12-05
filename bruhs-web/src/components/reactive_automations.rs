@@ -701,7 +701,7 @@ mod tests {
             query: bruhs_models::apps::AppQuery::GithubIssues { repo: "o/r".into() },
             poll_ms: 300_000,
         };
-        assert_eq!(source_label(&app), "App");
+        assert_eq!(source_label(&app), "Plugin");
         assert_eq!(source_label(&SourceKind::Other), "Other");
         assert_eq!(
             source_read_only(&app).as_deref(),
@@ -733,7 +733,7 @@ mod tests {
         );
         assert_eq!(
             source_type_options("app_poll").last(),
-            Some(&("app_poll", "App"))
+            Some(&("app_poll", "Plugin"))
         );
         assert_eq!(source_type_options("folder").len(), 9);
     }

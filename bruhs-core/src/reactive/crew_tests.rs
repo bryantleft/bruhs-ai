@@ -2309,7 +2309,7 @@ async fn set_app_grant_toggles_one_grant_and_keeps_everything_else() {
 
     let bad = runtime.command(app_grant("a", token("../x"), true)).await;
     assert!(
-        matches!(&bad, Err(ReactiveError::Invalid(message)) if message == "That isn't an app account."),
+        matches!(&bad, Err(ReactiveError::Invalid(message)) if message == "That isn't a plugin account."),
         "{bad:?}"
     );
     let missing = runtime

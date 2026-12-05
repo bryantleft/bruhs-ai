@@ -12,10 +12,12 @@
 
 mod catalog;
 mod guides;
+mod logos;
 mod page;
 mod poll;
 mod rules;
 pub use catalog::*;
+pub use logos::*;
 pub use page::*;
 pub use poll::*;
 pub use rules::*;

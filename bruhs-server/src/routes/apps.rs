@@ -223,6 +223,7 @@ async fn bruhs(runtime: &ReactiveRuntime) -> Result<Vec<AppsBruh>, ReactiveError
                 name: bruh.name,
                 apps: bruh.apps,
                 mail: bruh.mail,
+                look: bruh.look,
             }
         })
         .collect())
