@@ -1,5 +1,5 @@
 //! What the native bruhs apps ask the OS about the user: where per-user
-//! files go ([`dirs`]), where an executable is ([`which`]) and which
+//! files go ([`dirs`]), where an executable is ([`which()`]) and which
 //! languages they prefer ([`locale`]).
 //!
 //! Each module replaces a third-party crate with the same results
