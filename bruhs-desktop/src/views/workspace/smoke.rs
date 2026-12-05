@@ -841,6 +841,16 @@ impl Workspace {
             // calendars, one calendar only) and a Microsoft mailbox (run
             // after `settings-inbox`).
             "inbox-fixture" => self.smoke_inbox_fixture(cx),
+            // Settings, Inbox asking whether to disconnect the first account
+            // (run after `inbox-fixture`).
+            "inbox-asking" => {
+                self.apps_settings.update(cx, |apps, cx| {
+                    let first = apps.inbox_ids(cx).into_iter().next();
+                    if let Some(key) = first {
+                        apps.ask_inbox_disconnect(key, window, cx);
+                    }
+                });
+            }
             // Settings, Apps with an app's Connect form open (run after
             // `settings-apps`, once the listing is in).
             scene if scene.starts_with("apps-connect:") => {

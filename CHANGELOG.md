@@ -11,7 +11,7 @@ and [bruhs.ai/changelog](https://bruhs.ai/changelog) shows the same entries.
 
 ### Added
 
-- Settings → Inbox lists every Google and Microsoft account. Add as many Gmail and Outlook mailboxes and Google Calendar accounts as you like; each account has its own Mail switch, and each Google account a Calendar switch and the calendars it syncs.
+- Settings → Inbox lists every Google and Microsoft account. Add as many Gmail and Outlook mailboxes and Google Calendar accounts as you like; each account has its own Mail switch, and each Google account a Calendar switch and the calendars it syncs. Each shows Gmail, Outlook and Google Calendar by their own marks, Disconnect account asks before it removes anything, and an empty page offers Add Google account and Add Microsoft account.
 
 ### Changed
 

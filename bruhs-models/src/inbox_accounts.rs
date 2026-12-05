@@ -58,15 +58,13 @@ impl InboxProvider {
 
 // Settings, Inbox copy.
 pub const INBOX_TITLE: &str = "Inbox";
-pub const INBOX_DESCRIPTION: &str = "Mail and calendars from your Google and Microsoft accounts.";
+pub const INBOX_DESCRIPTION: &str = "Your Gmail, Outlook and Google Calendar accounts.";
 pub const INBOX_ADD_ACCOUNT: &str = "Add account";
 pub const INBOX_ACCOUNTS: &str = "Accounts";
 pub const NO_INBOX_ACCOUNTS: &str = "No accounts yet.";
 pub const INBOX_LOADING: &str = "Loading accounts.";
 pub const INBOX_MAIL: &str = "Mail";
 pub const INBOX_CALENDAR: &str = "Calendar";
-/// A Microsoft account's Calendar line: Bruhs syncs Google calendars only.
-pub const CALENDAR_NOT_AVAILABLE: &str = "Not available yet";
 pub const CALENDAR_NOT_SYNCED: &str = "Not synced yet";
 pub const PRIMARY_CALENDAR: &str = "Primary";
 pub const DISCONNECT_ACCOUNT: &str = "Disconnect account";
@@ -75,6 +73,22 @@ pub const RECONNECT_MAIL: &str = "Reconnect mail";
 pub const MAIL_NEEDS_SIGN_IN: &str = "Needs sign-in";
 pub const MAIL_KEYCHAIN: &str = "Keychain needs attention";
 pub const MAIL_SIGNING_IN: &str = "Waiting for browser sign-in.";
+
+/// An empty Inbox's button that adds a `provider` account: "Add Google account".
+pub fn add_provider_account(provider: InboxProvider) -> String {
+    format!("Add {} account", provider.name())
+}
+
+/// What Disconnect account asks before it removes `address`, naming the
+/// sides it ends.
+pub fn disconnect_account_confirm(address: &str, mail: bool, calendar: bool) -> String {
+    let ends = match (mail, calendar) {
+        (true, true) => "Bruhs stops reading its mail and removes its calendar events.",
+        (true, false) => "Bruhs stops reading its mail.",
+        (false, _) => "Bruhs removes its calendar events.",
+    };
+    format!("Disconnect {address}? {ends}")
+}
 
 /// The Calendar line's detail once it synced: "Synced 2m ago".
 pub fn calendar_synced(ago: &str) -> String {
@@ -169,10 +183,21 @@ mod tests {
     #[test]
     fn the_inbox_copy_reads_as_written() {
         assert_eq!(calendar_synced("2m ago"), "Synced 2m ago");
+        assert_eq!(
+            add_provider_account(InboxProvider::Microsoft),
+            "Add Microsoft account"
+        );
+        assert_eq!(
+            disconnect_account_confirm("me@gmail.com", true, true),
+            "Disconnect me@gmail.com? Bruhs stops reading its mail and removes its calendar events."
+        );
+        assert_eq!(
+            disconnect_account_confirm("me@outlook.com", true, false),
+            "Disconnect me@outlook.com? Bruhs stops reading its mail."
+        );
         for copy in [
             INBOX_DESCRIPTION,
             NO_INBOX_ACCOUNTS,
-            CALENDAR_NOT_AVAILABLE,
             MAIL_SIGNING_IN,
             DISCONNECT_ACCOUNT,
         ] {

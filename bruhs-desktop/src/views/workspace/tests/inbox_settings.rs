@@ -70,6 +70,13 @@ fn the_inbox_tab_lists_each_account_with_its_mail_and_calendars(cx: &mut gpui::T
     rendered_bounds(cx, "desktop-apps-access-sample-mail");
     rendered_bounds(cx, "desktop-apps-access-sample-outlook-mail");
     assert_no_rendered_bounds(cx, "desktop-inbox-empty");
+    // A Mail line's bruhs and a Calendar line's calendars start in its
+    // name's column, under the line's mark.
+    let mail_line = rendered_bounds(cx, selector(format!("desktop-inbox-mail-{GMAIL}")));
+    let calendars = rendered_bounds(cx, selector(format!("desktop-inbox-calendars-{GMAIL}")));
+    let access = rendered_bounds(cx, "desktop-apps-access-sample-mail");
+    assert!(calendars.left() < mail_line.left());
+    assert!(access.left() < mail_line.left());
 }
 
 #[gpui::test]
@@ -105,12 +112,20 @@ fn mail_switches_and_menus_sign_in_or_disconnect_one_account(cx: &mut gpui::Test
     click_debug_selector(cx, "desktop-inbox-cancel");
     cx.run_until_parked();
     assert_no_rendered_bounds(cx, "desktop-inbox-signing-in");
-    // Disconnect account on Outlook's menu disconnects its mail alone.
+    // Disconnect account on Outlook's menu asks first, then disconnects
+    // its mail alone.
     let menu = format!("desktop-apps-actions-{OUTLOOK}");
     click_debug_selector(cx, selector(menu.clone()));
     cx.run_until_parked();
     click_debug_selector(cx, selector(format!("{menu}-option-disconnect")));
     cx.run_until_parked();
+    rendered_bounds(cx, "desktop-inbox-question");
+    assert!(!inbox_requests(&workspace, cx)
+        .iter()
+        .any(|request| request.starts_with("DISCONNECT")));
+    click_debug_selector(cx, "desktop-inbox-confirm");
+    cx.run_until_parked();
+    assert_no_rendered_bounds(cx, "desktop-inbox-question");
     let requests = inbox_requests(&workspace, cx);
     assert_eq!(
         requests.last().map(String::as_str),
@@ -119,6 +134,39 @@ fn mail_switches_and_menus_sign_in_or_disconnect_one_account(cx: &mut gpui::Test
     assert!(!requests
         .iter()
         .any(|request| request.starts_with("CALENDAR")));
+}
+
+#[gpui::test]
+fn keep_and_escape_leave_the_account_connected(cx: &mut gpui::TestAppContext) {
+    let (workspace, cx) = inbox_page(cx);
+    let menu = format!("desktop-apps-actions-{GMAIL}");
+    for leave in ["keep", "escape"] {
+        click_debug_selector(cx, selector(menu.clone()));
+        cx.run_until_parked();
+        click_debug_selector(cx, selector(format!("{menu}-option-disconnect")));
+        cx.run_until_parked();
+        rendered_bounds(cx, "desktop-inbox-question");
+        // Keep holds focus, so Enter or Escape never disconnects by
+        // accident.
+        let keep_focused = workspace.update_in(cx, |ws, window, cx| {
+            ws.apps_settings
+                .read(cx)
+                .inbox_keep_focused_for_test(window, cx)
+        });
+        assert!(keep_focused);
+        if leave == "keep" {
+            click_debug_selector(cx, "desktop-inbox-keep");
+        } else {
+            press_key(cx, "escape");
+        }
+        cx.run_until_parked();
+        assert_no_rendered_bounds(cx, "desktop-inbox-question");
+        // Settings stays open on Inbox.
+        rendered_bounds(cx, selector(format!("desktop-inbox-account-{GMAIL}")));
+    }
+    assert!(!inbox_requests(&workspace, cx)
+        .iter()
+        .any(|request| request.contains("DISCONNECT") || request.contains("disconnect")));
 }
 
 #[gpui::test]
@@ -161,6 +209,27 @@ fn tab_reaches_add_account_every_switch_and_menu(cx: &mut gpui::TestAppContext) 
     rendered_bounds(cx, "desktop-inbox-add-option-microsoft");
     press_key(cx, "down");
     press_key(cx, "enter");
+    assert_eq!(
+        inbox_requests(&workspace, cx).last().map(String::as_str),
+        Some("ADD outlook")
+    );
+}
+
+#[gpui::test]
+fn an_empty_inbox_offers_each_family_by_its_mark(cx: &mut gpui::TestAppContext) {
+    let (workspace, cx, _, _) = thread_menu_workspace(cx);
+    cx.simulate_resize(gpui::size(gpui::px(1400.0), gpui::px(2000.0)));
+    workspace.update_in(cx, |ws, window, cx| {
+        ws.open_settings(&OpenSettings, window, cx);
+        ws.set_settings_section(super::super::SettingsSection::Inbox, cx);
+        ws.apps_settings
+            .update(cx, |apps, cx| apps.smoke_inbox_fixture(Vec::new(), cx));
+    });
+    cx.run_until_parked();
+    rendered_bounds(cx, "desktop-inbox-empty");
+    rendered_bounds(cx, "desktop-inbox-add-google");
+    click_debug_selector(cx, "desktop-inbox-add-microsoft");
+    cx.run_until_parked();
     assert_eq!(
         inbox_requests(&workspace, cx).last().map(String::as_str),
         Some("ADD outlook")

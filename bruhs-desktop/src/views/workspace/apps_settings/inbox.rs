@@ -14,10 +14,11 @@ use crate::assets::inbox_logos;
 use crate::views::service_connections::browser_login;
 use bruhs_models::connections::{ConnectionState, ServiceConnection, ServiceProvider};
 use bruhs_models::inbox_accounts::{
-    inbox_accounts, mail_needs_attention, InboxAccount, InboxProvider, CALENDAR_NOT_AVAILABLE,
-    DISCONNECT_ACCOUNT, INBOX_ACCOUNTS, INBOX_ADD_ACCOUNT, INBOX_CALENDAR, INBOX_DESCRIPTION,
-    INBOX_LOADING, INBOX_MAIL, MAIL_KEYCHAIN, MAIL_NEEDS_SIGN_IN, MAIL_SIGNING_IN,
-    NO_INBOX_ACCOUNTS, PRIMARY_CALENDAR, RECONNECT_MAIL, SYNC_CALENDAR,
+    add_provider_account, disconnect_account_confirm, inbox_accounts, mail_needs_attention,
+    InboxAccount, InboxProvider, DISCONNECT_ACCOUNT, INBOX_ACCOUNTS, INBOX_ADD_ACCOUNT,
+    INBOX_CALENDAR, INBOX_DESCRIPTION, INBOX_LOADING, INBOX_MAIL, MAIL_KEYCHAIN,
+    MAIL_NEEDS_SIGN_IN, MAIL_SIGNING_IN, NO_INBOX_ACCOUNTS, PRIMARY_CALENDAR, RECONNECT_MAIL,
+    SYNC_CALENDAR,
 };
 
 const ADD_MENU: &str = "desktop-inbox-add";
@@ -42,6 +43,10 @@ pub(in crate::views::workspace) struct InboxState {
     task: Option<Task<()>>,
     add_open: bool,
     add_focus: FocusHandle,
+    /// The row whose Disconnect account is asking, by its key.
+    asking: Option<String>,
+    /// The question's Keep button, focused while it asks.
+    keep_focus: FocusHandle,
     page_focus: FocusHandle,
     /// Each Mail and Calendar switch, by `mail:{row}` or `calendar:{row}`.
     switch_focus: HashMap<String, FocusHandle>,
@@ -60,6 +65,8 @@ impl InboxState {
             task: None,
             add_open: false,
             add_focus: cx.focus_handle().tab_stop(true),
+            asking: None,
+            keep_focus: cx.focus_handle().tab_stop(true),
             page_focus: cx.focus_handle(),
             switch_focus: HashMap::new(),
             #[cfg(test)]
@@ -76,6 +83,11 @@ fn row_key(account: &InboxAccount) -> String {
         account.address.to_lowercase()
     )
 }
+
+/// A Mail or Calendar line's gap between its mark and its name.
+const SIDE_GAP_PX: f32 = 8.0;
+/// What sits under a Mail or Calendar line starts in its name's column.
+const SIDE_INDENT_PX: f32 = theme::ICON_PX + SIDE_GAP_PX;
 
 /// A full-color mark from `assets/inbox/`, `size` px square.
 fn color_mark(path: &'static str, size: f32) -> AnyElement {
@@ -122,7 +134,7 @@ impl AppsSettings {
     }
 
     /// Every Inbox row's key, for its menu's focus.
-    pub(super) fn inbox_ids(&self, cx: &App) -> Vec<String> {
+    pub(in crate::views::workspace) fn inbox_ids(&self, cx: &App) -> Vec<String> {
         self.inbox_rows(cx).iter().map(row_key).collect()
     }
 
@@ -354,13 +366,51 @@ impl AppsSettings {
         }
     }
 
-    /// Settings hid: the Add account menu closes.
+    /// Disconnect account asks first, its Keep focused.
+    pub(in crate::views::workspace) fn ask_inbox_disconnect(
+        &mut self,
+        key: String,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.inbox.asking = Some(key);
+        self.inbox.keep_focus.clone().focus(window, cx);
+        cx.notify();
+    }
+
+    /// Keep the account: the question closes and its menu takes focus.
+    fn keep_inbox_account(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if let Some(key) = self.inbox.asking.take() {
+            if let Some(focus) = self.rows_focus.get(&key) {
+                focus.menu.clone().focus(window, cx);
+            }
+        }
+        cx.notify();
+    }
+
+    /// The asked account goes.
+    fn confirm_inbox_disconnect(&mut self, cx: &mut Context<'_, Self>) {
+        let Some(key) = self.inbox.asking.take() else {
+            return;
+        };
+        if let Some(row) = self
+            .inbox_rows(cx)
+            .into_iter()
+            .find(|row| row_key(row) == key)
+        {
+            self.disconnect_inbox_account(&row, cx);
+        }
+        cx.notify();
+    }
+
+    /// Settings hid: the Add account menu and any question close.
     pub(super) fn leave_inbox(&mut self) {
         self.inbox.add_open = false;
+        self.inbox.asking = None;
     }
 
     pub(super) fn inbox_holds_visit(&self) -> bool {
-        self.inbox.add_open
+        self.inbox.add_open || self.inbox.asking.is_some()
     }
 
     /// `BRUHS_DESKTOP_SMOKE_SCENE=inbox-fixture`: mail accounts as the
@@ -377,6 +427,15 @@ impl AppsSettings {
         self.inbox.loaded = true;
         self.inbox.mail = mail;
         cx.notify();
+    }
+
+    #[cfg(test)]
+    pub(in crate::views::workspace) fn inbox_keep_focused_for_test(
+        &self,
+        window: &Window,
+        _: &App,
+    ) -> bool {
+        self.inbox.keep_focus.is_focused(window)
     }
 
     #[cfg(test)]
@@ -469,6 +528,33 @@ impl AppsSettings {
         .into_any_element()
     }
 
+    /// An empty Inbox's way in: one button per family, with its mark, that
+    /// starts its mail sign-in.
+    fn render_add_provider(
+        &self,
+        provider: InboxProvider,
+        busy: bool,
+        cx: &Context<'_, Self>,
+    ) -> AnyElement {
+        let selector = format!("desktop-inbox-add-{}", provider.id());
+        let label = add_provider_account(provider);
+        let pressable = web_button(
+            SharedString::from(selector.clone()),
+            WebButtonVariant::Outline,
+            WebButtonSize::Small,
+            ButtonState::disabled_if(busy),
+        )
+        .debug_selector(move || selector)
+        .aria_label(label.clone())
+        .gap_2()
+        .child(color_mark(provider_mark(provider), theme::ICON_PX))
+        .child(label);
+        on_press_view(pressable, cx, move |this, _, cx| {
+            this.sign_in_mail(provider.mail(), None, None, cx);
+        })
+        .into_any_element()
+    }
+
     /// A Mail or Calendar line: its name and detail, then its switch (or
     /// nothing, for a side Bruhs can't sync).
     fn side_line(
@@ -490,7 +576,7 @@ impl AppsSettings {
                     .min_w_0()
                     .flex()
                     .items_center()
-                    .gap_2()
+                    .gap(px(SIDE_GAP_PX))
                     .child(color_mark(logo, theme::ICON_PX))
                     .child(small(label, theme::rambutan_200()).flex_none())
                     .children(detail.map(|(text, color)| small(text, color).truncate())),
@@ -542,7 +628,12 @@ impl AppsSettings {
             .filter(|mail| mail.state == ConnectionState::Connected)
             .and_then(|mail| mail.mailbox_id.clone())
         {
-            lines.push(self.render_access(&AppGrant::Mailbox { mailbox_id }, cx));
+            lines.push(
+                div()
+                    .pl(px(SIDE_INDENT_PX))
+                    .child(self.render_access(&AppGrant::Mailbox { mailbox_id }, cx))
+                    .into_any_element(),
+            );
         }
         lines
     }
@@ -554,16 +645,9 @@ impl AppsSettings {
         account: &InboxAccount,
         cx: &Context<'_, Self>,
     ) -> Vec<AnyElement> {
+        // Bruhs syncs Google calendars only; a Microsoft account shows mail.
         if !account.provider.has_calendar() {
-            let detail = Some((CALENDAR_NOT_AVAILABLE.to_owned(), theme::rambutan_400()));
-            return vec![self
-                .side_line(
-                    calendar_mark(account.provider),
-                    INBOX_CALENDAR,
-                    detail,
-                    None,
-                )
-                .into_any_element()];
+            return Vec::new();
         }
         let key = row_key(account);
         let state = account.calendar.as_ref();
@@ -614,7 +698,7 @@ impl AppsSettings {
                 .debug_selector(move || list_selector)
                 .role(Role::Group)
                 .aria_label(CALENDARS_HEADING)
-                .pl(px(LOGO_GAP_PX))
+                .pl(px(SIDE_INDENT_PX))
                 .flex()
                 .flex_col();
             if calendars.is_empty() {
@@ -666,45 +750,109 @@ impl AppsSettings {
         }
         actions.push(("disconnect", DISCONNECT_ACCOUNT));
         let row = account.clone();
+        let asked = key.clone();
         let menu = self.actions_menu(
             &key,
             format!("Actions for {address}"),
             &actions,
             false,
-            move |this, action, _, cx| match action {
+            move |this, action, window, cx| match action {
                 "reconnect" => {
                     if let Some(id) = row.mail.as_ref().and_then(|mail| mail.id.clone()) {
                         this.sign_in_mail(row.provider.mail(), Some(id), None, cx);
                     }
                 }
                 "refresh" => this.sync_calendars(cx),
-                "disconnect" => this.disconnect_inbox_account(&row, cx),
+                "disconnect" => this.ask_inbox_disconnect(asked.clone(), window, cx),
                 _ => {}
             },
             cx,
         );
+        let confirm = (self.inbox.asking.as_deref() == Some(key.as_str()))
+            .then(|| self.render_disconnect_question(account, cx));
         let selector = format!("desktop-inbox-account-{key}");
         div()
             .id(SharedString::from(selector.clone()))
             .debug_selector(move || selector)
             .role(Role::Group)
-            .aria_label(address.clone())
+            // The mark says whose account it is; a screen reader hears it.
+            .aria_label(format!("{address}, {}", account.provider.name()))
             .min_w_0()
             .flex()
             .flex_col()
             .child(entry_row(
                 color_mark(provider_mark(account.provider), LOGO_PX),
                 address,
-                Some(account.provider.name().to_owned()),
+                None,
                 vec![menu],
             ))
             .child(
                 under()
-                    .mt_1()
                     .children(self.render_mail_side(account, cx))
-                    .children(self.render_calendar_side(account, cx)),
+                    .children(self.render_calendar_side(account, cx))
+                    .children(confirm),
             )
             .into_any_element()
+    }
+
+    /// Disconnect account's question: what goes, then Disconnect or Keep.
+    /// Escape keeps.
+    fn render_disconnect_question(
+        &self,
+        account: &InboxAccount,
+        cx: &Context<'_, Self>,
+    ) -> Stateful<Div> {
+        let question = disconnect_account_confirm(
+            &review_text(&account.address),
+            account.mail.is_some(),
+            account.calendar.is_some(),
+        );
+        let busy = matches!(
+            self.inbox.work,
+            Some(MailWork::SignIn(_) | MailWork::Disconnect(_))
+        );
+        let keep = button(
+            "desktop-inbox-keep",
+            "desktop-inbox-keep".into(),
+            KEEP,
+            WebButtonVariant::Outline,
+            false,
+        )
+        .track_focus(&self.inbox.keep_focus);
+        panel()
+            .id("desktop-inbox-question")
+            .debug_selector(|| "desktop-inbox-question".into())
+            .role(Role::Group)
+            .aria_label(question.clone())
+            .on_action(cx.listener(|this, _: &CloseOverlays, window, cx| {
+                this.keep_inbox_account(window, cx);
+            }))
+            .child(
+                div()
+                    .text_size(px(theme::APP_BODY_TEXT_SIZE_PX))
+                    .text_color(theme::rambutan_200())
+                    .child(question),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .child(on_press_view(
+                        button(
+                            "desktop-inbox-confirm",
+                            "desktop-inbox-confirm".into(),
+                            DISCONNECT,
+                            WebButtonVariant::Destructive,
+                            busy,
+                        ),
+                        cx,
+                        |this, _, cx| this.confirm_inbox_disconnect(cx),
+                    ))
+                    .child(on_press_view(keep, cx, |this, window, cx| {
+                        this.keep_inbox_account(window, cx);
+                    })),
+            )
     }
 
     /// The page: Add account, what is waiting or failed, then each account.
@@ -764,9 +912,19 @@ impl AppsSettings {
             .map(|account| self.render_inbox_account(account, cx))
             .collect();
         let empty = (accounts.is_empty() && !loading).then(|| {
-            small(NO_INBOX_ACCOUNTS, theme::rambutan_400())
+            div()
                 .mt_5()
+                .flex()
+                .flex_col()
+                .gap_3()
                 .debug_selector(|| "desktop-inbox-empty".into())
+                .child(small(NO_INBOX_ACCOUNTS, theme::rambutan_400()))
+                .child(
+                    div().flex().flex_wrap().gap_2().children(
+                        InboxProvider::ALL
+                            .map(|provider| self.render_add_provider(provider, signing_in, cx)),
+                    ),
+                )
         });
         let leftover = leftover.then(|| {
             let hub = self.hub().cloned();
@@ -812,7 +970,10 @@ impl AppsSettings {
                     .justify_between()
                     .gap_3()
                     .child(small(INBOX_DESCRIPTION, theme::rambutan_400()).flex_1())
-                    .child(div().flex_none().child(self.render_add_account(cx))),
+                    // An empty page offers each family below instead.
+                    .when(empty.is_none(), |el| {
+                        el.child(div().flex_none().child(self.render_add_account(cx)))
+                    }),
             )
             .children(waiting)
             .children(errors)
