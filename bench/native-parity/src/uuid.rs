@@ -178,6 +178,16 @@ pub fn run() -> Vec<Tally> {
                 .map(|u| u.into_bytes())
                 .map_err(|e| e.to_string()),
         );
+        let as_value = serde_json::json!(raw.to_vec());
+        json.eq(
+            &as_seq,
+            serde_json::from_value::<Theirs>(as_value.clone())
+                .map(|u| u.into_bytes())
+                .map_err(|e| e.to_string()),
+            serde_json::from_value::<Ours>(as_value)
+                .map(|u| u.into_bytes())
+                .map_err(|e| e.to_string()),
+        );
 
         let theirs = bincode::serialize(&a).unwrap();
         let ours = bincode::serialize(&b).unwrap();

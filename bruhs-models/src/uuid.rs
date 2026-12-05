@@ -589,9 +589,16 @@ mod tests {
             error.starts_with("UUID parsing failed: invalid length: found 4"),
             "{error}"
         );
+        // Like uuid: a human-readable format asks for a string, so a JSON
+        // array of the 16 bytes is refused.
         let bytes: Vec<u8> = id.as_bytes().to_vec();
-        let from_seq: Uuid = serde_json::from_value(serde_json::json!(bytes)).unwrap();
-        assert_eq!(from_seq, id);
+        let error = serde_json::from_value::<Uuid>(serde_json::json!(bytes))
+            .unwrap_err()
+            .to_string();
+        assert_eq!(
+            error,
+            "invalid type: sequence, expected a formatted UUID string"
+        );
     }
 
     #[test]
