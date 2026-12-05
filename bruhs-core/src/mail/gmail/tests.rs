@@ -7,12 +7,12 @@ use crate::{
     connections::Connections,
     mail::{CacheError, MailRuntime},
 };
-use bruhs_models::base64::URL_SAFE_NO_PAD;
-use serde_json::{json, Value};
-use wiremock::{
+use bruhs_mock_http::{
     matchers::{header, method, path, query_param},
     Mock, MockServer, ResponseTemplate,
 };
+use bruhs_models::base64::URL_SAFE_NO_PAD;
+use serde_json::{json, Value};
 
 const API: &str = "/gmail/v1/users/me";
 const TOKEN: &str = "synthetic-gmail-token";

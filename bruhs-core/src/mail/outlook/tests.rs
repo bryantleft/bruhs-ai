@@ -3,12 +3,12 @@ use crate::{
     connections::Connections,
     mail::{CacheError, CursorScope, MailRuntime, SyncBatch, ThreadWrite},
 };
-use bruhs_models::mail::ConnectedMailThread;
-use serde_json::{json, Value};
-use wiremock::{
+use bruhs_mock_http::{
     matchers::{header, headers, method, path, query_param},
     Mock, MockServer, ResponseTemplate,
 };
+use bruhs_models::mail::ConnectedMailThread;
+use serde_json::{json, Value};
 
 const API: &str = "/v1.0/me";
 const TOKEN: &str = "synthetic-outlook-token";
@@ -961,7 +961,7 @@ async fn deletion_during_initial_scan_is_caught_from_earlier_delta_anchor() {
     Mock::given(method("GET"))
         .and(path(format!("{API}/messages")))
         .and(query_param("$select", "id,conversationId"))
-        .respond_with(move |_: &wiremock::Request| {
+        .respond_with(move |_: &bruhs_mock_http::Request| {
             ResponseTemplate::new(200).set_body_json(
                 if counted.fetch_add(1, Ordering::SeqCst) == 0 {
                     json!({"value":[{"id":"message-a","conversationId":"thread-a"}]})

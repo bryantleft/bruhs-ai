@@ -8,12 +8,12 @@ use bruhs_core::{
     secret_sources::{self, Change, SecretReference, Source},
     text_generators::{self as api, CredentialEdit, Draft, Preset},
 };
-use serde_json::json;
-use std::{fs, os::unix::fs::PermissionsExt, path::Path, process::Command};
-use wiremock::{
+use bruhs_mock_http::{
     matchers::{header, method, path},
     Mock, MockServer, ResponseTemplate,
 };
+use serde_json::json;
+use std::{fs, os::unix::fs::PermissionsExt, path::Path, process::Command};
 
 const SOURCE: &str = "work-account";
 const FIELD: &str = "op://Team Vault/Model API/credentials/key";

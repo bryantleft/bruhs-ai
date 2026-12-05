@@ -1,5 +1,5 @@
 use super::*;
-use wiremock::{
+use bruhs_mock_http::{
     matchers::{body_json, body_partial_json, header, method, path},
     Mock, MockServer, ResponseTemplate,
 };
@@ -32,7 +32,7 @@ async fn listed(s: &MockServer, file: Value, reads: u64) {
 fn wrapper(data: Value) -> ResponseTemplate {
     ResponseTemplate::new(200).set_body_json(json!({"status_code":200,"body":data.to_string()}))
 }
-fn consume() -> wiremock::MockBuilder {
+fn consume() -> bruhs_mock_http::MockBuilder {
     let data =
         json!({"credit_id":"oldest","redeem_request_id":"e777f91b-f807-5d99-a8e9-7a97d0a6bf9f"});
     Mock::given(method("POST")).and(path("/team/v0/management/api-call")).and(header("authorization","Bearer fixture")).and(body_json(json!({"auth_index":"current-slot","method":"POST","url":CONSUME,"header":codex_headers(&file()),"data":data.to_string()})))

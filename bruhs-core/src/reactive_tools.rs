@@ -411,10 +411,10 @@ mod tests {
 
     #[tokio::test]
     async fn validation_messages_return_to_the_agent_without_an_opaque_status() {
-        let server = wiremock::MockServer::start().await;
-        wiremock::Mock::given(wiremock::matchers::method("POST"))
+        let server = bruhs_mock_http::MockServer::start().await;
+        bruhs_mock_http::Mock::given(bruhs_mock_http::matchers::method("POST"))
             .respond_with(
-                wiremock::ResponseTemplate::new(400)
+                bruhs_mock_http::ResponseTemplate::new(400)
                     .set_body_json(json!({"error":"Choose an existing absolute folder path."})),
             )
             .mount(&server)
@@ -427,10 +427,10 @@ mod tests {
 
     #[tokio::test]
     async fn proposal_acknowledgment_does_not_dump_other_pending_changes() {
-        let server = wiremock::MockServer::start().await;
+        let server = bruhs_mock_http::MockServer::start().await;
         let change =
             json!({"type":"set_memory","agent_id":"a","memory":"Owner-approved preference"});
-        wiremock::Mock::given(wiremock::matchers::method("POST")).respond_with(wiremock::ResponseTemplate::new(200).set_body_json(json!({"proposals":[{"id":"new","status":"pending","change":change.clone()},{"id":"old","status":"pending","change":{"type":"set_memory","agent_id":"b","memory":"x".repeat(16_000)}}]}))).mount(&server).await;
+        bruhs_mock_http::Mock::given(bruhs_mock_http::matchers::method("POST")).respond_with(bruhs_mock_http::ResponseTemplate::new(200).set_body_json(json!({"proposals":[{"id":"new","status":"pending","change":change.clone()},{"id":"old","status":"pending","change":{"type":"set_memory","agent_id":"b","memory":"x".repeat(16_000)}}]}))).mount(&server).await;
         let result = call(
             &reqwest::Client::new(),
             &server.uri(),

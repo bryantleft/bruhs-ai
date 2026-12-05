@@ -1,5 +1,5 @@
 //! The Apps routes over HTTP, through the real router and its guard: an
-//! in-memory keychain, a wiremock upstream standing in for every app, and
+//! in-memory keychain, a mock HTTP upstream standing in for every app, and
 //! bruh `a`. Every response is read as text and checked for the tokens
 //! sent. The bruh route's tests share this fixture.
 
@@ -15,6 +15,8 @@ use bruhs_core::mail::gmail::GmailClient;
 use bruhs_core::mail::outlook::OutlookClient;
 use bruhs_core::reactive::ReactiveRuntime;
 use bruhs_core::AppState;
+use bruhs_mock_http::matchers::{header, method, path};
+use bruhs_mock_http::{Mock, MockServer, ResponseTemplate};
 use bruhs_models::apps::INVALID_APP_ACCOUNT;
 use bruhs_models::crew::{
     AccessLevel, AppGrant, BruhAccess, BruhLook, CREW_PROTOCOL, OWNER_ONLY_APPS,
@@ -22,8 +24,6 @@ use bruhs_models::crew::{
 use bruhs_models::reactive::{ReactiveAgent, ReactiveChange, ReactiveCommand};
 use reqwest::Method;
 use serde_json::{json, Value};
-use wiremock::matchers::{header, method, path};
-use wiremock::{Mock, MockServer, ResponseTemplate};
 
 /// A page the shared guard lets through but that isn't the owner's app.
 pub(crate) const OTHER_PAGE: &str = "http://127.0.0.1:5173";

@@ -230,7 +230,7 @@ async fn fetch(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use wiremock::{
+    use bruhs_mock_http::{
         matchers::{header, method, path},
         Mock, MockServer, ResponseTemplate,
     };

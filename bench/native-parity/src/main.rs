@@ -12,6 +12,7 @@ mod base64;
 mod byte_search;
 mod byte_search_candidate;
 mod common;
+mod mock_http;
 mod random;
 mod reader_stream;
 mod temp;
@@ -30,6 +31,7 @@ const SUITES: &[Suite] = &[
     ("memchr byte_search", byte_search::run),
     ("tokio-util reader_stream", reader_stream::run),
     ("toml", toml::run),
+    ("wiremock mock_http", mock_http::run),
 ];
 
 /// Timing tables, printed after the parity table (or alone with `bench`).

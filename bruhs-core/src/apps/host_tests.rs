@@ -1,10 +1,12 @@
-//! `AppsHost` against an in-memory vault and wiremock upstreams: a token is
+//! `AppsHost` against an in-memory vault and mock HTTP upstreams: a token is
 //! saved only after its test call passes, and no listing, result or error
 //! holds it.
 
 use super::*;
 use crate::connections::Connections;
 use crate::secrets::SecretStore;
+use bruhs_mock_http::matchers::{header, method, path};
+use bruhs_mock_http::{Mock, MockServer, ResponseTemplate};
 use bruhs_models::apps::{AppCall, ACCOUNT_CONNECTED, ANOTHER_ACCOUNT, UNKNOWN_APP};
 use bruhs_models::crew::KEYCHAIN_NEEDS_OWNER;
 use bruhs_models::vault::{
@@ -13,8 +15,6 @@ use bruhs_models::vault::{
 use serde_json::json;
 use std::collections::BTreeMap;
 use std::time::Duration;
-use wiremock::matchers::{header, method, path};
-use wiremock::{Mock, MockServer, ResponseTemplate};
 
 /// A random token of the shape the catalog accepts.
 fn canary() -> String {
@@ -212,8 +212,8 @@ async fn failures_say_whether_the_app_answered() {
         meta.account.chars().count(),
         bruhs_models::vault::MAX_APP_ACCOUNT_CHARS
     );
-    // A port nothing listens on: wiremock pools its servers, so a dropped
-    // one would still answer.
+    // A port nothing listens on, bound and released here so no server
+    // answers on it.
     let closed = std::net::TcpListener::bind("127.0.0.1:0")
         .unwrap()
         .local_addr()

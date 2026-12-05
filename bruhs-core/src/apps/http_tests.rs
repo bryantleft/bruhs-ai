@@ -1,7 +1,9 @@
-//! `AppHttp` against wiremock upstreams (D24's mapping) and its resolver,
+//! `AppHttp` against mock HTTP upstreams (D24's mapping) and its resolver,
 //! URL and scrub rules with no network at all.
 
 use super::*;
+use bruhs_mock_http::matchers::{method, path};
+use bruhs_mock_http::{Mock, MockServer, ResponseTemplate};
 use bruhs_models::apps::{
     connector, AppHost, APP_BUSY, APP_CUT_NOTE, APP_HOST_REFUSED, APP_MAY_HAVE_LANDED,
     APP_NOT_TEXT, APP_RESPONSE_MAX_BYTES, APP_TIMED_OUT, APP_TOO_LARGE, APP_UNREACHABLE,
@@ -9,8 +11,6 @@ use bruhs_models::apps::{
 };
 use serde_json::json;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use wiremock::matchers::{method, path};
-use wiremock::{Mock, MockServer, ResponseTemplate};
 
 fn app(id: &str) -> &'static AppConnector {
     connector(id).unwrap()
@@ -43,7 +43,7 @@ async fn upstream() -> (MockServer, AppHttp) {
     (server, http)
 }
 
-fn header<'a>(request: &'a wiremock::Request, name: &str) -> Option<&'a str> {
+fn header<'a>(request: &'a bruhs_mock_http::Request, name: &str) -> Option<&'a str> {
     request
         .headers
         .get(name)

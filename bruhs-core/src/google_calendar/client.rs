@@ -219,8 +219,8 @@ fn urlencode(s: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use wiremock::matchers::{method, path};
-    use wiremock::{Mock, MockServer, ResponseTemplate};
+    use bruhs_mock_http::matchers::{method, path};
+    use bruhs_mock_http::{Mock, MockServer, ResponseTemplate};
 
     #[tokio::test]
     async fn list_events_happy_path_returns_items_and_next_sync_token() {

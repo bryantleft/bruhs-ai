@@ -414,7 +414,7 @@ fn windows(v: &Value, provider: &str, account: &str, plan: Option<&str>) -> Vec<
 #[cfg(test)]
 mod tests {
     use super::*;
-    use wiremock::{
+    use bruhs_mock_http::{
         matchers::{body_partial_json, header, method, path},
         Mock, MockServer, ResponseTemplate,
     };

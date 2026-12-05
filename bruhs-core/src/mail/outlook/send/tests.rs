@@ -3,6 +3,10 @@ use crate::{
     connections::Connections,
     mail::{compose::ComposeError, DraftAttachmentUpload, MailRuntime, MailboxId},
 };
+use bruhs_mock_http::{
+    matchers::{header, headers, method, path, query_param},
+    Mock, MockServer, ResponseTemplate,
+};
 use bruhs_models::mail::{
     MailComposeContent, MailComposeDraft, MailDispatchState, MailDraftCreate, MailDraftSave,
     MailReviewRequest, MailSendRequest, MailSendStatus, MAIL_PREPARED_MIME_MAX_BYTES,
@@ -10,10 +14,6 @@ use bruhs_models::mail::{
 use serde_json::json;
 use sha2::{Digest as _, Sha256};
 use std::{sync::Arc, time::Duration};
-use wiremock::{
-    matchers::{header, headers, method, path, query_param},
-    Mock, MockServer, ResponseTemplate,
-};
 
 const TOKEN: &str = "synthetic-outlook-send-token";
 const CLIENT: &str = "draft-a";
@@ -216,7 +216,7 @@ impl Fixture {
         (session, dispatch)
     }
 
-    async fn posts(&self) -> Vec<wiremock::Request> {
+    async fn posts(&self) -> Vec<bruhs_mock_http::Request> {
         self.server
             .received_requests()
             .await

@@ -1,11 +1,11 @@
 use super::*;
 mod attachments;
-use bruhs_models::base64::URL_SAFE_NO_PAD;
-use serde_json::{json, Value};
-use wiremock::{
+use bruhs_mock_http::{
     matchers::{header, method, path},
     Mock, MockServer, ResponseTemplate,
 };
+use bruhs_models::base64::URL_SAFE_NO_PAD;
+use serde_json::{json, Value};
 
 const TOKEN: &str = "synthetic-mail-api-token";
 

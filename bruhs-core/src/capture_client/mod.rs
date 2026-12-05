@@ -588,11 +588,11 @@ mod tests {
     /// calling handler forever. Paused time jumps to the first timeout.
     #[tokio::test(start_paused = true)]
     async fn shared_client_times_out_stalled_requests() {
-        use wiremock::{Mock, MockServer, ResponseTemplate};
+        use bruhs_mock_http::{Mock, MockServer, ResponseTemplate};
         static SLOT: SharedClient = OnceLock::new();
         let client = build(&SLOT, REQUEST_TIMEOUT).unwrap();
         let server = MockServer::start().await;
-        Mock::given(wiremock::matchers::any())
+        Mock::given(bruhs_mock_http::matchers::any())
             .respond_with(ResponseTemplate::new(200).set_delay(REQUEST_TIMEOUT * 10))
             .mount(&server)
             .await;
@@ -647,8 +647,8 @@ mod tests {
 
     #[tokio::test]
     async fn proxy_attaches_the_token_and_relays_the_reply_unchanged() {
-        use wiremock::matchers::{body_string, header, method, path};
-        use wiremock::{Mock, MockServer, ResponseTemplate};
+        use bruhs_mock_http::matchers::{body_string, header, method, path};
+        use bruhs_mock_http::{Mock, MockServer, ResponseTemplate};
         let server = MockServer::start().await;
         let token = "c".repeat(64);
         Mock::given(method("POST"))
@@ -689,9 +689,9 @@ mod tests {
 
     #[tokio::test]
     async fn oversized_proxy_reply_is_refused() {
-        use wiremock::{Mock, MockServer, ResponseTemplate};
+        use bruhs_mock_http::{Mock, MockServer, ResponseTemplate};
         let server = MockServer::start().await;
-        Mock::given(wiremock::matchers::any())
+        Mock::given(bruhs_mock_http::matchers::any())
             .respond_with(
                 ResponseTemplate::new(200).set_body_bytes(vec![b'x'; PROXY_REPLY_LIMIT + 1]),
             )

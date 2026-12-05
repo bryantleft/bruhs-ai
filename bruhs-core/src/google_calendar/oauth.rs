@@ -202,8 +202,8 @@ pub async fn revoke_refresh_token(cfg: &OAuthConfig, refresh_token: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use wiremock::matchers::{method, path};
-    use wiremock::{Mock, MockServer, ResponseTemplate};
+    use bruhs_mock_http::matchers::{method, path};
+    use bruhs_mock_http::{Mock, MockServer, ResponseTemplate};
 
     #[test]
     fn build_auth_url_includes_required_params() {

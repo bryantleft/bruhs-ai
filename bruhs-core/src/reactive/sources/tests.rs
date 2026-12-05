@@ -1,5 +1,5 @@
 use super::*;
-use wiremock::{matchers::method, Mock, MockServer, ResponseTemplate};
+use bruhs_mock_http::{matchers::method, Mock, MockServer, ResponseTemplate};
 
 fn folder_source(root: &Path, settle_ms: u64) -> EventSource {
     EventSource {
@@ -560,9 +560,9 @@ async fn poll_failures_set_status_without_a_checkpoint() {
     use crate::apps::{AppHttp, AppsHost};
     use crate::mail::{gmail::GmailClient, outlook::OutlookClient};
     use crate::secrets::{SecretManager, SecretStore};
+    use bruhs_mock_http::matchers::path;
     use bruhs_models::apps::{APPS_NOT_ON_SERVER, APP_POLL_ACCOUNT_GONE};
     use bruhs_models::vault::{CredentialScope, VaultCreate, VaultSecretInput};
-    use wiremock::matchers::path;
 
     let server = MockServer::start().await;
     let origin = format!("http://{}", server.address());
@@ -645,8 +645,8 @@ async fn event_text_can_not_close_the_event_fence() {
     use crate::apps::{AppHttp, AppsHost};
     use crate::mail::{gmail::GmailClient, outlook::OutlookClient};
     use crate::secrets::{SecretManager, SecretStore};
+    use bruhs_mock_http::matchers::path;
     use bruhs_models::vault::{CredentialScope, VaultCreate, VaultSecretInput};
-    use wiremock::matchers::path;
 
     let server = MockServer::start().await;
     let origin = format!("http://{}", server.address());
@@ -716,10 +716,10 @@ async fn app_polls_fit_the_run_queue() {
     use crate::apps::{AppHttp, AppsHost};
     use crate::mail::{gmail::GmailClient, outlook::OutlookClient};
     use crate::secrets::{SecretManager, SecretStore};
+    use bruhs_mock_http::matchers::path;
     use bruhs_models::apps::APP_POLL_WAITING;
     use bruhs_models::reactive::{ReactiveChange, ReactiveCommand, RunStatus, Subscription};
     use bruhs_models::vault::{CredentialScope, VaultCreate, VaultSecretInput};
-    use wiremock::matchers::path;
 
     let server = MockServer::start().await;
     let origin = format!("http://{}", server.address());

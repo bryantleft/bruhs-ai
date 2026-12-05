@@ -1,4 +1,4 @@
-//! App polls against wiremock upstreams and a synthetic Gmail connection:
+//! App polls against mock HTTP upstreams and a synthetic Gmail connection:
 //! a first poll only records where things stand, later ones emit what is
 //! new, oldest first, at most `APP_POLL_MAX_ITEMS` at a time.
 
@@ -8,11 +8,11 @@ use crate::mail::compose::test_support::ConnectedMail;
 use crate::mail::gmail::GmailClient;
 use crate::mail::outlook::OutlookClient;
 use crate::secrets::{SecretManager, SecretStore};
+use bruhs_mock_http::matchers::{header, method, path, query_param};
+use bruhs_mock_http::{Mock, MockServer, ResponseTemplate};
 use bruhs_models::base64::URL_SAFE_NO_PAD;
 use bruhs_models::vault::{VaultCreate, VaultSecretInput};
 use std::sync::Arc;
-use wiremock::matchers::{header, method, path, query_param};
-use wiremock::{Mock, MockServer, ResponseTemplate};
 
 fn canary() -> String {
     format!("tok_{}", bruhs_models::Uuid::new_v4().simple())

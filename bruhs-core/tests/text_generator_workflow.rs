@@ -1,11 +1,11 @@
 //! The isolated test executable shares one on-disk store across the feature's entry points.
 use bruhs_core::{dictation_cleanup, text_generators as generators, thread_title};
-use generators::{Draft, Preset};
-use serde_json::json;
-use wiremock::{
+use bruhs_mock_http::{
     matchers::{body_partial_json, method, path},
     Mock, MockServer, ResponseTemplate,
 };
+use generators::{Draft, Preset};
+use serde_json::json;
 
 #[tokio::test]
 async fn configured_endpoint_drives_titles_and_cleanup_through_its_saved_lifecycle() {
@@ -50,7 +50,7 @@ async fn configured_endpoint_drives_titles_and_cleanup_through_its_saved_lifecyc
     Mock::given(method("POST"))
         .and(path("/v1/chat/completions"))
         .and(body_partial_json(json!({"model":"vendor/editor"})))
-        .respond_with(|r: &wiremock::Request| {
+        .respond_with(|r: &bruhs_mock_http::Request| {
             let body: serde_json::Value = r.body_json().unwrap();
             let system = body["messages"][0]["content"].as_str().unwrap();
             let reply = if system.contains("transcript") {

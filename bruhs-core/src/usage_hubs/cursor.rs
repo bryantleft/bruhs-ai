@@ -249,11 +249,11 @@ impl Dashboard {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
-    use wiremock::{
+    use bruhs_mock_http::{
         matchers::{body_json, header, method, path},
         Mock, MockServer, ResponseTemplate,
     };
+    use serde_json::json;
 
     const RPC: &str = "/aiserver.v1.DashboardService/GetCurrentPeriodUsage";
 

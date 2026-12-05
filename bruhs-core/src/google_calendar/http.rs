@@ -33,8 +33,8 @@ pub(super) fn client() -> Result<&'static reqwest::Client, OAuthError> {
 mod tests {
     use super::super::client::CalendarClient;
     use super::*;
-    use wiremock::matchers::path;
-    use wiremock::{Mock, MockServer, ResponseTemplate};
+    use bruhs_mock_http::matchers::path;
+    use bruhs_mock_http::{Mock, MockServer, ResponseTemplate};
 
     /// A stalled Google request used to hang the sync loop forever. With the
     /// clock paused, tokio jumps straight to whichever timeout fires first.

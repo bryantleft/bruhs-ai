@@ -19,6 +19,7 @@ use crate::mail::{SyncBatch, ThreadWrite};
 use crate::secrets::{SecretManager, SecretStore};
 use crate::workbench_tools::BruhTools;
 use crate::PermissionDecision;
+use bruhs_mock_http::MockServer;
 use bruhs_models::agent::AgentProvider;
 use bruhs_models::apps::{AppMailbox, MAX_ACCOUNT_CHARS};
 use bruhs_models::connections::ServiceProvider;
@@ -35,7 +36,6 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
-use wiremock::MockServer;
 
 /// A random value no listing may hold.
 fn canary() -> String {
@@ -49,7 +49,7 @@ fn bruh(agent_id: &str) -> CredentialScope {
 }
 
 /// Claude bruhs `a` (Ask first) and `b`, a vault and an apps host on a
-/// wiremock upstream whose mail is a synthetic Gmail mailbox.
+/// mock HTTP upstream whose mail is a synthetic Gmail mailbox.
 struct Fixture {
     _dir: bruhs_os::temp::TempDir,
     _server: MockServer,

@@ -337,7 +337,7 @@ mod tests {
     use serde_json::json;
     #[tokio::test]
     async fn billing_reports_privacy_mode_and_sanitizes_other_failures() {
-        use wiremock::{
+        use bruhs_mock_http::{
             matchers::{header, method, path},
             Mock, MockServer, ResponseTemplate,
         };

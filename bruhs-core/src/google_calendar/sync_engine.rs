@@ -593,9 +593,9 @@ mod tick_tests {
     use super::*;
     use crate::google_calendar::config::OAuthConfig;
     use crate::google_calendar::tokens::TokenSet;
+    use bruhs_mock_http::matchers::{method, path, query_param, query_param_is_missing};
+    use bruhs_mock_http::{Mock, MockServer, ResponseTemplate};
     use bruhs_models::{Calendar, EventSource};
-    use wiremock::matchers::{method, path, query_param, query_param_is_missing};
-    use wiremock::{Mock, MockServer, ResponseTemplate};
 
     struct Fixture {
         dir: bruhs_os::temp::TempDir,

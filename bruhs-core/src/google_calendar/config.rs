@@ -2,7 +2,7 @@
 //! client. In production, users set `BRUHS_GOOGLE_CLIENT_ID` and
 //! `BRUHS_GOOGLE_CLIENT_SECRET` themselves (they provide their own Google
 //! Cloud project, per the README setup steps). In tests, we override the
-//! token endpoint to point at a wiremock server.
+//! token endpoint to point at a mock HTTP server.
 
 pub const REDIRECT_URI: &str = "http://127.0.0.1:3001/api/calendar/google/oauth/callback";
 pub const AUTH_ENDPOINT_DEFAULT: &str = "https://accounts.google.com/o/oauth2/v2/auth";
@@ -56,7 +56,7 @@ impl OAuthConfig {
         })
     }
 
-    /// Test-only constructor that points all endpoints at a wiremock host.
+    /// Test-only constructor that points all endpoints at a mock HTTP host.
     #[cfg(test)]
     pub fn for_test(base_url: &str) -> Self {
         Self {

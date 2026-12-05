@@ -480,11 +480,11 @@ pub async fn save_model_prices(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
-    use wiremock::{
+    use bruhs_mock_http::{
         matchers::{header, method, path},
         Mock, MockServer, ResponseTemplate,
     };
+    use serde_json::json;
 
     #[tokio::test]
     async fn price_destinations_exclude_history_only_and_legacy_links() {

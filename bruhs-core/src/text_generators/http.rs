@@ -169,7 +169,7 @@ pub(super) async fn generate(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use wiremock::{
+    use bruhs_mock_http::{
         matchers::{body_partial_json, header, method, path, query_param},
         Mock, MockServer, ResponseTemplate,
     };

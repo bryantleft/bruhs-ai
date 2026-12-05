@@ -1,12 +1,12 @@
 use super::*;
+use bruhs_mock_http::{
+    matchers::{header, method, path},
+    Mock, MockServer, ResponseTemplate,
+};
 use bruhs_models::base64::{STANDARD, URL_SAFE_NO_PAD};
 use serde_json::{json, Value};
 use sha2::{Digest as _, Sha256};
 use std::time::Duration;
-use wiremock::{
-    matchers::{header, method, path},
-    Mock, MockServer, ResponseTemplate,
-};
 
 mod prequeue;
 mod reconciliation;
@@ -171,7 +171,7 @@ impl Fixture {
             digest: review.digest.clone(),
         }
     }
-    async fn posts(&self) -> Vec<wiremock::Request> {
+    async fn posts(&self) -> Vec<bruhs_mock_http::Request> {
         self.provider
             .received_requests()
             .await

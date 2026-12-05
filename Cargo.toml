@@ -32,6 +32,7 @@ members = [
     "bruhs-os",
     "bruhs-stream",
     "bruhs-random",
+    "bruhs-mock-http",
 ]
 exclude = ["third_party/gpui-windows"]
 
@@ -50,6 +51,7 @@ rust-version = "1.98"
 # Internal crates
 bruhs-backup = { path = "bruhs-backup" }
 bruhs-core = { path = "bruhs-core" }
+bruhs-mock-http = { path = "bruhs-mock-http" }
 bruhs-models = { path = "bruhs-models" }
 bruhs-os = { path = "bruhs-os" }
 bruhs-random = { path = "bruhs-random" }

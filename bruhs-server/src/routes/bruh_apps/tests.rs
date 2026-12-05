@@ -1,5 +1,5 @@
 //! The bruh's app and mail route over HTTP: claimed runs whose calls the
-//! gate let through (`gate_app_call_for_tests`), a wiremock upstream for
+//! gate let through (`gate_app_call_for_tests`), a mock HTTP upstream for
 //! every app, and the shared fake mail transport. Nothing reaches a real
 //! app or mailbox.
 
@@ -8,6 +8,8 @@ use std::time::Duration;
 use axum::http::StatusCode;
 use bruhs_core::mail::compose::test_support::{FakeTransport, Mode};
 use bruhs_core::PermissionDecision;
+use bruhs_mock_http::matchers::{method, path};
+use bruhs_mock_http::{Mock, ResponseTemplate};
 use bruhs_models::apps::{APP_OUT_OF_TIME, REDACTED};
 use bruhs_models::crew::{
     AccessLevel, AppGrant, APP_NOT_GRANTED, APP_REQUEST_TOOL, BRUH_NO_TOOLS, CALL_FROM_A_PAGE,
@@ -19,8 +21,6 @@ use bruhs_models::vault::OWNER_ONLY_CARD;
 use reqwest::Method;
 use serde_json::{json, Value};
 use tokio::time::Instant;
-use wiremock::matchers::{method, path};
-use wiremock::{Mock, ResponseTemplate};
 
 use super::{answer, fits, Budget, RouteError, APP_READ_BUDGET, ROUTE_BUDGET};
 use crate::routes::apps::tests::{canary, github_user, Body, Fixture, Logs, MailSetup, OTHER_PAGE};
@@ -78,7 +78,7 @@ impl Fixture {
     async fn echo_issues(&self) {
         Mock::given(method("GET"))
             .and(path("/repos/o/r/issues"))
-            .respond_with(|request: &wiremock::Request| {
+            .respond_with(|request: &bruhs_mock_http::Request| {
                 let auth = request
                     .headers
                     .get("authorization")

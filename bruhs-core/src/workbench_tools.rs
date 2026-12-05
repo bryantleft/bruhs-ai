@@ -1127,8 +1127,8 @@ mod tests {
 
     #[tokio::test]
     async fn the_bruh_helper_calls_its_own_computer_route() {
-        use wiremock::matchers::{body_json, method, path};
-        use wiremock::{Mock, MockServer, ResponseTemplate};
+        use bruhs_mock_http::matchers::{body_json, method, path};
+        use bruhs_mock_http::{Mock, MockServer, ResponseTemplate};
         let server = MockServer::start().await;
         Mock::given(method("POST"))
             .and(path("/api/reactive/agents/a/computer/command"))
@@ -1165,8 +1165,8 @@ mod tests {
 
     #[tokio::test]
     async fn the_bruh_helper_returns_the_route_refusal() {
-        use wiremock::matchers::{method, path};
-        use wiremock::{Mock, MockServer, ResponseTemplate};
+        use bruhs_mock_http::matchers::{method, path};
+        use bruhs_mock_http::{Mock, MockServer, ResponseTemplate};
         let server = MockServer::start().await;
         let off = bruhs_models::crew::COMPUTER_OFF_DENIAL;
         Mock::given(method("POST"))
@@ -1183,8 +1183,8 @@ mod tests {
 
     #[tokio::test]
     async fn the_bruh_helper_sends_app_calls_to_its_own_route() {
-        use wiremock::matchers::{body_json, method, path};
-        use wiremock::{Mock, MockServer, ResponseTemplate};
+        use bruhs_mock_http::matchers::{body_json, method, path};
+        use bruhs_mock_http::{Mock, MockServer, ResponseTemplate};
         let server = MockServer::start().await;
         // The input goes through as the bruh wrote it: the gate's one-shot
         // allowance is matched on it.

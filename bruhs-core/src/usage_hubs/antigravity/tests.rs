@@ -1,5 +1,5 @@
 use super::*;
-use wiremock::{
+use bruhs_mock_http::{
     matchers::{body_json, header, method, path},
     Mock, MockServer, ResponseTemplate,
 };

@@ -1,5 +1,5 @@
 use super::*;
-use wiremock::matchers::query_param;
+use bruhs_mock_http::matchers::query_param;
 
 async fn uncertain() -> (Fixture, MailSendRequest, MailSendReview, Vec<u8>) {
     let f = Fixture::new(ServiceProvider::Gmail).await;

@@ -1,11 +1,11 @@
 use super::*;
 use bruhs_core::{connections::Connections, mail::MailRuntime};
-use bruhs_models::{mail::*, InboxFilter};
-use serde_json::{json, Value};
-use wiremock::{
+use bruhs_mock_http::{
     matchers::{header, method, path, query_param},
     Mock, MockServer, ResponseTemplate,
 };
+use bruhs_models::{mail::*, InboxFilter};
+use serde_json::{json, Value};
 
 const API: &str = "/v1.0/me";
 const TOKEN: &str = "synthetic-outlook-http-token";
