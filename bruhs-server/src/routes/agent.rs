@@ -657,6 +657,7 @@ mod tests {
                         account: Some("octocat".into()),
                         scopes: vec!["repo".into()],
                         state: bruhs_models::connections::ConnectionState::Connected,
+                        mailbox_id: None,
                     })),
                     saved_source: None,
                 };

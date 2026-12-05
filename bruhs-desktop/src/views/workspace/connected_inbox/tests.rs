@@ -133,7 +133,7 @@ impl Server {
                     let (status, body) = if path == "/api/mail" {
                         ("200 OK", serde_json::to_value(MailboxesSnapshot { host_id: "host-a".into(), mailboxes: vec![MailboxSummary { mailbox_id: "mailbox-a".into(), provider, last_connection_id: "old-generation".into(), account_label: "you@example.test".into(), revision: 1, threads: 1, drafts: 0 }] }).unwrap())
                     } else if path == format!("/api/connections/{}",provider.id()) {
-                        ("200 OK", serde_json::to_value(ServiceConnection { id: Some("current-generation".into()), provider, configured: true, account: Some("you@example.test".into()), scopes: vec![], state: ConnectionState::Connected }).unwrap())
+                        ("200 OK", serde_json::to_value(ServiceConnection { id: Some("current-generation".into()), provider, configured: true, account: Some("you@example.test".into()), scopes: vec![], state: ConnectionState::Connected, mailbox_id: None }).unwrap())
                     } else if path == format!("/api/mail/{}/sync",provider.id()) {
                         let request: GmailSyncRequest = serde_json::from_slice(&bytes[header_end..header_end+length]).unwrap();
                         assert_eq!(request.connection_id, "current-generation", "Never reuse cached authorization metadata");

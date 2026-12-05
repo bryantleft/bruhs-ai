@@ -48,6 +48,7 @@ pub mod dictation_runtime;
 pub mod environment_parity;
 pub mod ids;
 pub mod imports;
+pub mod inbox_accounts;
 pub mod local_tools;
 pub mod logic;
 pub mod mail;

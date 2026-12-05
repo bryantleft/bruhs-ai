@@ -144,7 +144,9 @@ impl Connections {
             .metadata(provider)
             .await?
             .filter(|m| m.state != ConnectionState::Disconnected);
+        let mailbox_id = saved.as_ref().and_then(|m| mailbox_id(provider, m));
         Ok(ServiceConnection {
+            mailbox_id,
             id: saved.as_ref().map(|m| m.id.clone()),
             provider,
             configured: config.is_some(),
@@ -303,6 +305,15 @@ impl Connections {
             _lease: lease,
         })
     }
+}
+
+/// The cached mailbox a saved Gmail or Outlook account reads, from the same
+/// identity the mail session derives (registration and stable subject).
+fn mailbox_id(provider: ServiceProvider, metadata: &storage::Metadata) -> Option<String> {
+    let subject = metadata.account_id.as_deref()?;
+    crate::mail::MailboxId::from_broker_identity(provider, &metadata.registration, subject)
+        .ok()
+        .map(|mailbox| mailbox.as_str().to_owned())
 }
 
 #[cfg(test)]

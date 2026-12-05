@@ -719,6 +719,7 @@ proptest! {
                 account: None,
                 scopes: vec![],
                 state: ConnectionState::Connected,
+                mailbox_id: None,
             };
             prop_assert!(target.request(&empty_snap, conn).is_err());
         } else {

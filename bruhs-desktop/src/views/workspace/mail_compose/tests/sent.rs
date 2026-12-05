@@ -115,7 +115,7 @@ impl Fixture {
                     ("200 OK",serde_json::to_value(snapshot(provider)).unwrap())
                 } else if method == "GET" && path == connection_path {
                     if hold == Hold::Connection { arrived.notify_one(); resume.notified().await; }
-                    ("200 OK",serde_json::to_value(ServiceConnection {id:Some("renewed-generation".into()),provider,configured:true,account:Some("you@example.test".into()),scopes:vec![],state:ConnectionState::Connected}).unwrap())
+                    ("200 OK",serde_json::to_value(ServiceConnection {id:Some("renewed-generation".into()),provider,configured:true,account:Some("you@example.test".into()),scopes:vec![],state:ConnectionState::Connected,mailbox_id:None}).unwrap())
                 } else if method == "GET" && path.contains("/sends/uncertain-operation?") {
                     ("200 OK",serde_json::to_value(send_status(MailDispatchState::Uncertain)).unwrap())
                 } else if method == "GET" && path.contains("/drafts?") {

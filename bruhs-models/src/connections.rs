@@ -72,6 +72,19 @@ pub struct ServiceConnection {
     pub account: Option<String>,
     pub scopes: Vec<String>,
     pub state: ConnectionState,
+    /// The cached mailbox this Gmail or Outlook account reads, when the
+    /// broker knows the account's stable identity. Several accounts of one
+    /// provider can be connected; this ties each one to its mailbox.
+    #[serde(default)]
+    pub mailbox_id: Option<String>,
+}
+
+impl ServiceProvider {
+    /// Whether this provider keeps several accounts side by side. Only the
+    /// mail providers do; the others keep one account each.
+    pub const fn multi_account(self) -> bool {
+        matches!(self, Self::Gmail | Self::Outlook)
+    }
 }
 
 /// Private UI response; do not forward this authorization URL to model events.

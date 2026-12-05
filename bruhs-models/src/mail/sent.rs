@@ -125,6 +125,14 @@ impl SentLookupTarget {
         if connection.provider != self.provider || connection.state != ConnectionState::Connected {
             return Err(SENT_RECONNECT.into());
         }
+        // Another account of the same provider never reconciles this send.
+        if connection
+            .mailbox_id
+            .as_ref()
+            .is_some_and(|mailbox| mailbox != &self.mailbox)
+        {
+            return Err(SENT_WRONG_ACCOUNT.into());
+        }
         let connection_id = connection
             .id
             .filter(|id| !id.is_empty())
@@ -188,6 +196,7 @@ mod tests {
             account: Some("display-only@example.test".into()),
             scopes: vec![],
             state: ConnectionState::Connected,
+            mailbox_id: None,
         }
     }
 
@@ -300,6 +309,15 @@ mod tests {
         let mut changed = connection();
         changed.state = ConnectionState::NeedsSignIn;
         assert!(target.request(&snapshot(), changed).is_err());
+        let mut changed = connection();
+        changed.mailbox_id = Some("another-mailbox".into());
+        assert_eq!(
+            target.request(&snapshot(), changed).err().as_deref(),
+            Some(SENT_WRONG_ACCOUNT)
+        );
+        let mut same = connection();
+        same.mailbox_id = Some(target.mailbox.clone());
+        assert!(target.request(&snapshot(), same).is_ok());
     }
 
     #[test]
