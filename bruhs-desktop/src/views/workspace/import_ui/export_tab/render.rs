@@ -342,9 +342,8 @@ impl Workspace {
                             el.bg(theme::selection())
                                 .border_color(gpui::transparent_black())
                         } else {
-                            el.border_color(gpui::transparent_black()).hover(|el| {
-                                el.bg(theme::longan_700().opacity(IMPORT_HOVER_ROW_BG_OPACITY))
-                            })
+                            el.border_color(gpui::transparent_black())
+                                .hover(|el| el.bg(theme::fill_hover()))
                         }
                     })
                     .on_hover(cx.listener(move |this, hovered, _window, cx| {

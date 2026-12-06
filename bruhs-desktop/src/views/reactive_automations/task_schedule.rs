@@ -354,7 +354,7 @@ impl ReactiveAutomations {
                     })
                     .when(!selected, |b| {
                         b.text_color(theme::rambutan_400())
-                            .hover(|b| b.bg(theme::longan_800()).text_color(theme::rambutan_100()))
+                            .hover(|b| b.bg(theme::fill_hover()).text_color(theme::rambutan_100()))
                     })
                     .focus_visible(|b| b.border_color(theme::persimmon_400()))
                     .when(!self.busy, |b| b.cursor_pointer())

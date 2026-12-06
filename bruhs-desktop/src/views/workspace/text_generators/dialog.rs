@@ -537,7 +537,7 @@ impl Workspace {
                     .py_1()
                     .rounded_md()
                     .text_sm()
-                    .when(current, |el| el.bg(theme::longan_800()))
+                    .when(current, |el| el.bg(theme::selection()))
                     .text_color(if current {
                         theme::rambutan_100()
                     } else {

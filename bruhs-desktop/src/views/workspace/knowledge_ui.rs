@@ -1007,7 +1007,7 @@ impl Workspace {
             .aria_label(format!("Open document {}", card.title))
             .hover(|element| {
                 element
-                    .bg(theme::longan_900())
+                    .bg(theme::fill_hover())
                     .border_color(theme::longan_700())
             })
             .focus_visible(|element| element.border_color(theme::persimmon_400()))
@@ -1086,7 +1086,7 @@ impl Workspace {
             .tab_index(0)
             .role(Role::Button)
             .aria_label(format!("Open source {}", card.title))
-            .hover(|element| element.bg(theme::longan_900().opacity(0.7)))
+            .hover(|element| element.bg(theme::fill_hover()))
             .focus_visible(|element| element.border_color(theme::persimmon_400()))
             .map(|el| {
                 on_press_view(el, cx, move |this, window, cx| {
@@ -1164,7 +1164,7 @@ impl Workspace {
                     .flex()
                     .justify_between()
                     .cursor_pointer()
-                    .hover(|element| element.bg(theme::longan_800().opacity(0.6)))
+                    .hover(|element| element.bg(theme::fill_hover()))
                     .on_click(cx.listener(move |this, _event, _window, cx| {
                         this.remove_knowledge_link(&document_id, index, cx);
                     }))
@@ -1201,7 +1201,7 @@ impl Workspace {
                         .px_2()
                         .py_1()
                         .cursor_pointer()
-                        .hover(|element| element.bg(theme::longan_800().opacity(0.6)))
+                        .hover(|element| element.bg(theme::fill_hover()))
                         .on_click(cx.listener(move |this, _event, _window, cx| {
                             this.remove_citation(&document_id, &clip_id, cx);
                         }))
@@ -1253,7 +1253,7 @@ impl Workspace {
                     .px_2()
                     .py_1()
                     .cursor_pointer()
-                    .hover(|element| element.bg(theme::longan_800().opacity(0.6)))
+                    .hover(|element| element.bg(theme::fill_hover()))
                     .on_click(cx.listener(move |this, _event, window, cx| {
                         this.restore_document_version(&document_id, &version_id, window, cx);
                     }))
@@ -1283,7 +1283,7 @@ impl Workspace {
                     .px_2()
                     .py_1()
                     .cursor_pointer()
-                    .hover(|element| element.bg(theme::longan_800().opacity(0.6)))
+                    .hover(|element| element.bg(theme::fill_hover()))
                     .on_click(move |_event, _window, cx| {
                         if let Some(path) = path.as_ref() {
                             cx.open_with_system(path);

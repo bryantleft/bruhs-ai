@@ -621,10 +621,21 @@ impl Workspace {
                             } else {
                                 "Agent access off"
                             },
-                            theme::blueberry_300(),
-                            theme::blueberry_500().opacity(0.25),
+                            // On is a pressed toggle, so it takes the accent like the
+                            // theme's toggles; off is neutral chrome.
+                            if enabled {
+                                theme::accent_soft_text()
+                            } else {
+                                theme::rambutan_400()
+                            },
+                            if enabled {
+                                theme::accent_soft_hover()
+                            } else {
+                                theme::longan_700()
+                            },
                             true,
                         )
+                        .when(enabled, |el| el.bg(theme::accent_soft()))
                         .aria_toggled(enabled.into())
                         .aria_label(if enabled {
                             "Disable agent access"
@@ -662,10 +673,20 @@ impl Workspace {
                                 } else {
                                     "Amounts redacted"
                                 },
-                                theme::rambutan_400(),
-                                theme::longan_700(),
+                                // Pressed like the agent-access toggle above.
+                                if exact {
+                                    theme::accent_soft_text()
+                                } else {
+                                    theme::rambutan_400()
+                                },
+                                if exact {
+                                    theme::accent_soft_hover()
+                                } else {
+                                    theme::longan_700()
+                                },
                                 enabled,
                             )
+                            .when(exact, |el| el.bg(theme::accent_soft()))
                             .aria_toggled(exact.into())
                             .aria_label(if exact {
                                 "Hide exact amounts from agents"

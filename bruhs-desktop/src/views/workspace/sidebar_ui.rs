@@ -491,9 +491,6 @@ const SIDEBAR_APP_SPECS: [SidebarAppSpec; 12] = [
         selector: "desktop-sidebar-nav-agent-workflows",
     },
 ];
-const HOVER_BG_OPACITY_40: f32 = 0.40;
-const HOVER_BG_OPACITY_50: f32 = 0.50;
-const ACTIVE_BG_OPACITY_60: f32 = 0.60;
 const RING_WHITE_10: f32 = 0.10;
 
 pub const SIDEBAR_BRAND_LABEL: &str = "bruhs";
@@ -974,10 +971,7 @@ impl Workspace {
             .justify_center()
             .flex_shrink_0()
             .text_color(theme::rambutan_400())
-            .hover(|el| {
-                el.bg(theme::longan_800().opacity(HOVER_BG_OPACITY_50))
-                    .text_color(theme::rambutan_100())
-            })
+            .hover(|el| el.bg(theme::fill_hover()).text_color(theme::rambutan_100()))
             .tab_index(0)
             .role(Role::Button)
             .aria_label(label)
@@ -1011,7 +1005,7 @@ impl Workspace {
                     .items_center()
                     .gap_2()
                     .text_color(theme::rambutan_400())
-                    .hover(|el| el.bg(theme::longan_800().opacity(HOVER_BG_OPACITY_40)))
+                    .hover(|el| el.bg(theme::fill_hover()))
                     .child(icon(
                         assets::TOOL_SEARCH_ICON_PATH,
                         SIDEBAR_ICON_PX,
@@ -1553,7 +1547,7 @@ impl Workspace {
                 .mt(px(SIDEBAR_CARD_LINE_GAP_PX))
         });
 
-        // Web: an `ellipsis` icon button, `hover:bg-longan-700/60
+        // Web: an `ellipsis` icon button, `hover:bg-fill-hover
         // hover:text-rambutan-100`. Enter and Space click it too (GPUI
         // keyboard clicks), and the menu takes focus when it opens.
         let menu_button = div()
@@ -1573,10 +1567,9 @@ impl Workspace {
             .when(!quick_actions, |el| {
                 el.group_hover(row_group.clone(), |el| el.visible())
             })
-            .hover(|el| el.bg(theme::longan_700().opacity(ACTIVE_BG_OPACITY_60)))
+            .hover(|el| el.bg(theme::fill_hover()))
             .when(menu_open && !snooze_open, |el| {
-                el.visible()
-                    .bg(theme::longan_700().opacity(ACTIVE_BG_OPACITY_60))
+                el.visible().bg(theme::fill_hover())
             })
             .tab_index(0)
             .role(Role::Button)
@@ -1649,20 +1642,14 @@ impl Workspace {
                     .tooltip(move |_, cx| cx.new(|_| hover.clone()).into())
             })
             .when(is_active, |el| {
-                el.bg(theme::longan_800())
+                el.bg(theme::selection())
                     .border_1()
                     .border_color(gpui::white().opacity(RING_WHITE_10))
             })
             .when(!is_active, |el| {
                 el.border_1()
                     .border_color(gpui::transparent_black())
-                    .hover(move |el| {
-                        el.bg(theme::longan_800().opacity(if quick_actions {
-                            ACTIVE_BG_OPACITY_60
-                        } else {
-                            HOVER_BG_OPACITY_40
-                        }))
-                    })
+                    .hover(move |el| el.bg(theme::fill_hover()))
             })
             .drag_over::<ExternalPaths>(|el, _, _, _| {
                 el.bg(theme::longan_800())
@@ -1813,13 +1800,13 @@ impl Workspace {
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .cursor_pointer()
                 .text_color(theme::rambutan_400())
-                .hover(|el| el.bg(theme::longan_700()).text_color(theme::rambutan_100()))
+                .hover(|el| el.bg(theme::fill_hover()).text_color(theme::rambutan_100()))
         };
         let snooze = button("desktop-thread-quick-snooze", "Snooze thread")
             .debug_selector(move || format!("desktop-thread-quick-snooze-{debug_key}"))
             .w(px(SIDEBAR_CARD_DELETE_PX))
             .aria_expanded(snooze_open)
-            .when(snooze_open, |el| el.bg(theme::longan_700()))
+            .when(snooze_open, |el| el.bg(theme::fill_hover()))
             .child(icon(
                 assets::CLOCK_ICON_PATH,
                 SIDEBAR_SMALL_ICON_PX,
@@ -2339,7 +2326,7 @@ impl Workspace {
                         el.bg(if danger {
                             theme::lychee_500().opacity(0.1)
                         } else {
-                            theme::longan_800().opacity(0.6)
+                            theme::fill_hover()
                         })
                     })
                     .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
@@ -2583,10 +2570,8 @@ impl Workspace {
             .justify_between()
             .gap(px(8.0))
             .cursor_pointer()
-            .when(active, |el| el.bg(theme::longan_800().opacity(0.75)))
-            .when(!active, |el| {
-                el.hover(|el| el.bg(theme::longan_800().opacity(0.55)))
-            })
+            .when(active, |el| el.bg(theme::selection()))
+            .when(!active, |el| el.hover(|el| el.bg(theme::fill_hover())))
             .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
                 cx.stop_propagation();
                 if !event.is_keyboard() {
@@ -2762,16 +2747,20 @@ impl Workspace {
                 .role(Role::Button)
                 .aria_label(trigger_aria)
                 .when(trigger_highlighted, |el| {
-                    el.bg(theme::longan_800().opacity(ACTIVE_BG_OPACITY_60))
-                        .border_color(theme::longan_700().opacity(0.75))
-                        .text_color(theme::rambutan_100())
+                    el.bg(if active_app.is_some() {
+                        theme::selection()
+                    } else {
+                        theme::fill_hover()
+                    })
+                    .border_color(theme::longan_700().opacity(0.75))
+                    .text_color(theme::rambutan_100())
                 })
                 .when(!trigger_highlighted, |el| {
                     el.bg(theme::longan_800().opacity(0.32))
                         .border_color(theme::longan_800().opacity(0.70))
                         .text_color(theme::rambutan_200())
                         .hover(|el| {
-                            el.bg(theme::longan_800().opacity(0.55))
+                            el.bg(theme::fill_hover())
                                 .border_color(theme::longan_700().opacity(0.65))
                                 .text_color(theme::rambutan_100())
                         })
@@ -2867,14 +2856,9 @@ impl Workspace {
             } else {
                 theme::rambutan_500()
             })
-            .when(settings_active, |el| {
-                el.bg(theme::longan_800().opacity(ACTIVE_BG_OPACITY_60))
-            })
+            .when(settings_active, |el| el.bg(theme::selection()))
             .when(!settings_active, |el| {
-                el.hover(|el| {
-                    el.bg(theme::longan_800().opacity(HOVER_BG_OPACITY_40))
-                        .text_color(theme::rambutan_100())
-                })
+                el.hover(|el| el.bg(theme::fill_hover()).text_color(theme::rambutan_100()))
             })
             .tab_index(0)
             .role(Role::Tab)
@@ -2913,7 +2897,7 @@ impl Workspace {
                     .items_center()
                     .justify_center()
                     .rounded(px(SIDEBAR_RADIUS_GRAPE_PX))
-                    .hover(|el| el.bg(theme::longan_800().opacity(HOVER_BG_OPACITY_40)))
+                    .hover(|el| el.bg(theme::fill_hover()))
                     .child(icon(
                         bruhs_ui::icons::GAUGE,
                         SIDEBAR_ICON_PX,

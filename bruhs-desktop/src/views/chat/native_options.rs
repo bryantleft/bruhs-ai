@@ -210,12 +210,12 @@ impl ChatView {
                         .text_size(px(12.))
                         .text_color(theme::rambutan_300())
                         .when(enabled, |el| {
-                            el.bg(theme::longan_800())
+                            el.bg(theme::selection())
                                 .text_color(theme::rambutan_100())
                                 .child(svg().path(assets::CHECK_ICON_PATH).size(px(12.)))
                         })
                         .child(label)
-                        .hover(|el| el.bg(theme::longan_800())),
+                        .when(!enabled, |el| el.hover(|el| el.bg(theme::fill_hover()))),
                     Role::Switch,
                     label,
                     bruhs_ui::press::Interactivity::Enabled,
@@ -233,10 +233,15 @@ impl ChatView {
                 );
                 continue;
             }
-            let mut chips = div().flex().flex_wrap().items_center().gap(px(2.)).when(
-                matches!(kind, OptionKind::ServiceTier | OptionKind::FastMode),
-                |el| el.p(px(2.)).rounded(px(6.)).bg(theme::longan_900()),
-            );
+            let segmented = matches!(kind, OptionKind::ServiceTier | OptionKind::FastMode);
+            let mut chips = div()
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .gap(px(2.))
+                .when(segmented, |el| {
+                    el.p(px(2.)).rounded(px(6.)).bg(theme::longan_900())
+                });
             let mut choices: Vec<_> = spec.choices.iter().collect();
             if kind == OptionKind::FastMode {
                 choices.sort_by_key(|choice| choice.value != "off");
@@ -267,9 +272,15 @@ impl ChatView {
                     .border_1()
                     .border_color(transparent_black())
                     .when(checked, |el| {
-                        el.text_color(theme::rambutan_100()).bg(theme::longan_800())
+                        // In the Fast/tier track the chosen item is a segmented
+                        // control's raised step; elsewhere it is a selection.
+                        el.text_color(theme::rambutan_100()).bg(if segmented {
+                            theme::longan_800()
+                        } else {
+                            theme::selection()
+                        })
                     })
-                    .hover(|el| el.bg(theme::longan_800()))
+                    .when(!checked, |el| el.hover(|el| el.bg(theme::fill_hover())))
                     .tab_index(0)
                     .role(Role::RadioButton)
                     .aria_toggled(if checked {
@@ -394,7 +405,7 @@ impl ChatView {
                         })
                         .border_1()
                         .border_color(transparent_black())
-                        .hover(|el| el.bg(theme::longan_800()))
+                        .hover(|el| el.bg(theme::fill_hover()))
                         .focus_visible(|el| el.border_color(theme::persimmon_400()))
                         .tab_index(0)
                         .tab_stop(checked)

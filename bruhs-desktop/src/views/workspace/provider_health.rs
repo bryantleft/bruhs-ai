@@ -389,7 +389,7 @@ impl Workspace {
             .py_2()
             .debug_selector(move || selector)
             .aria_label(format!("Show {name} settings"))
-            .when(selected == id, |el| el.bg(theme::longan_700()))
+            .when(selected == id, |el| el.bg(theme::selection()))
             .child(label);
             on_press_view(button, cx, move |ws, _, cx| {
                 ws.selected_provider_id = value.clone();

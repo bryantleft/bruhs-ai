@@ -17,7 +17,6 @@ const COPIED_FOR: Duration = Duration::from_millis(2_000);
 const ANSWER_FIELD_PX: f32 = 139.0;
 /// The bruh list's option radius and hover, as the New bruh role list.
 const OPTION_RADIUS_PX: f32 = 6.0;
-const OPTION_HOVER_OPACITY: f32 = 0.60;
 /// Web `max-h-40`: the prompt scrolls in its own box, so the fields below
 /// it fit at 640 by 480.
 const PROMPT_MAX_HEIGHT_PX: f32 = 160.0;
@@ -370,10 +369,8 @@ impl Workspace {
                                 } else {
                                     theme::rambutan_300()
                                 })
-                                .when(chosen, |el| el.bg(theme::longan_700()))
-                                .hover(|el| {
-                                    el.bg(theme::longan_700().opacity(OPTION_HOVER_OPACITY))
-                                })
+                                .when(chosen, |el| el.bg(theme::selection()))
+                                .hover(|el| el.bg(theme::fill_hover()))
                                 .border_1()
                                 .border_color(gpui::transparent_black())
                                 .focus_visible(|el| el.border_color(theme::persimmon_400()))

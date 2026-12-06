@@ -460,7 +460,7 @@ impl Render for QuestionPrompt {
             .when(selected, |button| {
                 button
                     .border_color(theme::persimmon_400())
-                    .bg(theme::longan_800())
+                    .bg(theme::selection())
             })
             .child(
                 div()

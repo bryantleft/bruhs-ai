@@ -36,7 +36,6 @@ const ROLE_OPTION_RADIUS_PX: f32 = 6.0;
 /// Web `bg-white/5 inset-ring-white/10` on fields.
 const FIELD_FILL_OPACITY: f32 = 0.05;
 const FIELD_RING_OPACITY: f32 = 0.10;
-const OPTION_HOVER_OPACITY: f32 = 0.60;
 pub(super) const ERROR_FILL_OPACITY: f32 = 0.10;
 
 /// The dialog's state while it is open.
@@ -417,10 +416,8 @@ impl ReactiveAutomations {
                                 } else {
                                     theme::rambutan_300()
                                 })
-                                .when(chosen, |el| el.bg(theme::longan_700()))
-                                .hover(|el| {
-                                    el.bg(theme::longan_700().opacity(OPTION_HOVER_OPACITY))
-                                })
+                                .when(chosen, |el| el.bg(theme::selection()))
+                                .when(!chosen, |el| el.hover(|el| el.bg(theme::fill_hover())))
                                 .border_1()
                                 .border_color(gpui::transparent_black())
                                 .focus_visible(|el| el.border_color(theme::persimmon_400()))

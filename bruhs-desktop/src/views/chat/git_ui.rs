@@ -150,7 +150,7 @@ impl ChatView {
                         .border_color(gpui::hsla(0.0, 0.0, 0.0, 0.0))
                         .focus_visible(|el| el.border_color(theme::persimmon_400()))
                         .cursor_pointer()
-                        .hover(|el| el.bg(theme::longan_800()))
+                        .hover(|el| el.bg(theme::fill_hover()))
                         .map(|el| {
                             on_press_view(el, cx, move |this, _window, cx| {
                                 this.checkout_branch(&branch_for_click, cx);

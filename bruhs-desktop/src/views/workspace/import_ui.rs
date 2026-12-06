@@ -40,8 +40,6 @@ pub(super) const IMPORT_LABEL_SM_TEXT_SIZE_PX: f32 = 12.0;
 pub(super) const IMPORT_LABEL_TEXT_SIZE_PX: f32 = 14.0;
 /// Web `rounded-grape`.
 pub(super) const IMPORT_RADIUS_PX: f32 = 8.0;
-pub(super) const IMPORT_SELECTED_ROW_BG_OPACITY: f32 = 0.60;
-pub(super) const IMPORT_HOVER_ROW_BG_OPACITY: f32 = 0.40;
 pub(super) const IMPORT_FOOTER_BORDER_OPACITY: f32 = 0.50;
 
 pub(super) mod export_tab;
@@ -838,11 +836,9 @@ impl Workspace {
                     .cursor_pointer()
                     .map(|el| {
                         if chosen {
-                            el.bg(theme::longan_800().opacity(IMPORT_SELECTED_ROW_BG_OPACITY))
+                            el.bg(theme::selection())
                         } else {
-                            el.hover(|el| {
-                                el.bg(theme::longan_800().opacity(IMPORT_HOVER_ROW_BG_OPACITY))
-                            })
+                            el.hover(|el| el.bg(theme::fill_hover()))
                         }
                     })
                     .on_hover(cx.listener(move |this, hovered, _window, cx| {

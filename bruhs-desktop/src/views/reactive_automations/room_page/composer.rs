@@ -481,7 +481,7 @@ impl ReactiveAutomations {
                         .text_size(px(SMALL_TEXT_PX))
                         .map(|el| {
                             if chosen {
-                                el.bg(theme::longan_800()).text_color(theme::rambutan_100())
+                                el.bg(theme::fill_hover()).text_color(theme::rambutan_100())
                             } else {
                                 el.text_color(theme::rambutan_300())
                             }

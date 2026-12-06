@@ -18,7 +18,6 @@ const PROJECT_PICKER_SECTION_TEXT_SIZE_PX: f32 = 12.0;
 const PROJECT_PICKER_RECENT_ROW_GAP_PX: f32 = 8.0;
 const PROJECT_PICKER_RECENT_ROW_X_PADDING_PX: f32 = 8.0;
 const PROJECT_PICKER_RECENT_ROW_Y_PADDING_PX: f32 = 6.0;
-const PROJECT_PICKER_RECENT_ROW_HOVER_BG_OPACITY: f32 = 0.50;
 const PROJECT_PICKER_LIST_ERROR: &str = "Could not list directory";
 const PROJECT_PICKER_SEARCH_LABEL: &str = "Search projects";
 pub(super) const MAX_RECENT_PROJECTS: usize = 5;
@@ -267,7 +266,7 @@ fn projectless_option(id: &'static str, label: &'static str, icon: &'static str)
         .border_1()
         .border_color(gpui::transparent_black())
         .focus_visible(|el| el.border_color(theme::persimmon_400()))
-        .hover(|el| el.bg(theme::longan_800().opacity(0.5)))
+        .hover(|el| el.bg(theme::fill_hover()))
         .cursor_pointer()
         .child(
             svg()
@@ -1136,7 +1135,7 @@ impl Workspace {
                     .border_1()
                     .border_color(gpui::transparent_black())
                     .focus_visible(|el| el.border_color(theme::persimmon_400()))
-                    .hover(|el| el.bg(theme::longan_800()))
+                    .hover(|el| el.bg(theme::fill_hover()))
                     .text_size(px(PROJECT_PICKER_SECTION_TEXT_SIZE_PX))
                     .text_color(theme::rambutan_300())
                     .child(
@@ -1220,10 +1219,7 @@ impl Workspace {
             .border_color(gpui::transparent_black())
             .focus_visible(|el| el.border_color(theme::persimmon_400()))
             .cursor_pointer()
-            .hover(|el| {
-                el.bg(theme::longan_800().opacity(PROJECT_PICKER_RECENT_ROW_HOVER_BG_OPACITY))
-                    .text_color(theme::rambutan_200())
-            })
+            .hover(|el| el.bg(theme::fill_hover()).text_color(theme::rambutan_200()))
             .child(self.project_icon(&scope, PROJECT_PICKER_ICON_SIZE_PX, cx))
             .child(div().min_w_0().flex_1().truncate().child(display))
     }

@@ -245,7 +245,7 @@ impl Workspace {
                         theme::ring_panel()
                     })
                     .bg(if is_active {
-                        theme::longan_700()
+                        theme::selection()
                     } else {
                         theme::longan_800()
                     })
@@ -414,7 +414,7 @@ impl Workspace {
                 .border_color(gpui::transparent_black())
                 .focus_visible(|el| el.border_color(theme::persimmon_400()))
                 .cursor_pointer()
-                .hover(|el| el.bg(theme::longan_800()))
+                .hover(|el| el.bg(theme::fill_hover()))
                 .map(|el| {
                     on_press_view(el, cx, move |this, _window, cx| {
                         this.update_work_item_project(&item_id, None, cx);
@@ -461,7 +461,7 @@ impl Workspace {
                     .border_color(gpui::transparent_black())
                     .focus_visible(|el| el.border_color(theme::persimmon_400()))
                     .cursor_pointer()
-                    .hover(|el| el.bg(theme::longan_800()))
+                    .hover(|el| el.bg(theme::fill_hover()))
                     .map(|el| {
                         on_press_view(el, cx, move |this, _window, cx| {
                             this.update_work_item_project(&item_id, Some(project_id.clone()), cx);
@@ -523,7 +523,7 @@ impl Workspace {
                     .border_color(gpui::transparent_black())
                     .focus_visible(|el| el.border_color(theme::persimmon_400()))
                     .cursor_pointer()
-                    .hover(|el| el.bg(theme::longan_800()))
+                    .hover(|el| el.bg(theme::fill_hover()))
                     .map(|el| {
                         on_press_view(el, cx, move |this, _window, cx| {
                             this.select_task_detail_status_option(&item_id, status, cx);
@@ -585,7 +585,7 @@ impl Workspace {
                     .border_color(gpui::transparent_black())
                     .focus_visible(|el| el.border_color(theme::persimmon_400()))
                     .cursor_pointer()
-                    .hover(|el| el.bg(theme::longan_800()))
+                    .hover(|el| el.bg(theme::fill_hover()))
                     .map(|el| {
                         on_press_view(el, cx, move |this, _window, cx| {
                             this.update_work_item_priority(&item_id, priority, cx);
@@ -645,7 +645,7 @@ impl Workspace {
                 .border_color(gpui::transparent_black())
                 .focus_visible(|el| el.border_color(theme::persimmon_400()))
                 .cursor_pointer()
-                .hover(|el| el.bg(theme::longan_800()))
+                .hover(|el| el.bg(theme::fill_hover()))
                 .child(div().flex_1().min_w_0().truncate().child(label))
         };
         // Like the web's select, the placeholder is the current value.
@@ -1176,7 +1176,7 @@ impl Workspace {
                 .border_color(gpui::transparent_black())
                 .focus_visible(|el| el.border_color(theme::persimmon_400()))
                 .cursor_pointer()
-                .hover(|el| el.bg(theme::longan_800()))
+                .hover(|el| el.bg(theme::fill_hover()))
                 .map(|el| {
                     on_press_view(el, cx, |this, _window, cx| {
                         this.set_task_create_project(None, cx);
@@ -1219,7 +1219,7 @@ impl Workspace {
                     .border_color(gpui::transparent_black())
                     .focus_visible(|el| el.border_color(theme::persimmon_400()))
                     .cursor_pointer()
-                    .hover(|el| el.bg(theme::longan_800()))
+                    .hover(|el| el.bg(theme::fill_hover()))
                     .map(|el| {
                         on_press_view(el, cx, move |this, _window, cx| {
                             this.set_task_create_project(Some(project_id.clone()), cx);
@@ -1277,7 +1277,7 @@ impl Workspace {
                     .border_color(gpui::transparent_black())
                     .focus_visible(|el| el.border_color(theme::persimmon_400()))
                     .cursor_pointer()
-                    .hover(|el| el.bg(theme::longan_800()))
+                    .hover(|el| el.bg(theme::fill_hover()))
                     .map(|el| {
                         on_press_view(el, cx, move |this, _window, cx| {
                             this.set_task_create_status(status, cx);
@@ -1339,7 +1339,7 @@ impl Workspace {
                     .border_color(gpui::transparent_black())
                     .focus_visible(|el| el.border_color(theme::persimmon_400()))
                     .cursor_pointer()
-                    .hover(|el| el.bg(theme::longan_800()))
+                    .hover(|el| el.bg(theme::fill_hover()))
                     .map(|el| {
                         on_press_view(el, cx, move |this, _window, cx| {
                             this.set_task_create_priority(priority, cx);

@@ -1157,6 +1157,14 @@ mod tests {
         let destination = win.debug_bounds("project-thread-destination").unwrap();
         let send = win.debug_bounds("project-thread-send").unwrap();
         assert!(destination.top() <= send.bottom() && destination.bottom() >= send.top());
+        // Like a local thread: attach on the left, model and send on the
+        // right, and the breadcrumb in the window's top bar.
+        let attach = win.debug_bounds("linked-attach-files").unwrap();
+        assert!(attach.right() <= destination.left());
+        assert!(destination.right() <= send.left());
+        let header = win.debug_bounds("project-thread-header").unwrap();
+        let bar = win.debug_bounds("desktop-workspace-navigation").unwrap();
+        assert!(header.top() >= bar.top() && header.bottom() <= bar.bottom());
         let png_path = dir.path().join("diagram.png");
         let png_bytes = vec![0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0xFE];
         std::fs::write(&png_path, &png_bytes).unwrap();

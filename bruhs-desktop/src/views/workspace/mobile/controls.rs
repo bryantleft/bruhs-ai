@@ -402,7 +402,7 @@ impl Workspace {
                             .flex_1()
                             .when(selected, |button| {
                                 button
-                                    .bg(theme::longan_700())
+                                    .bg(theme::selection())
                                     .text_color(theme::rambutan_100())
                             })
                             .child(label)

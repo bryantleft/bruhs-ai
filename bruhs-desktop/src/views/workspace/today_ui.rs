@@ -495,7 +495,7 @@ impl Workspace {
     }
 
     /// A Today row that opens a record: web's `w-full rounded-grape px-2
-    /// py-2 text-left hover:bg-longan-800/60` button.
+    /// py-2 text-left hover:bg-fill-hover` button.
     fn today_record_row(id: ElementId, label: String) -> Stateful<Div> {
         div()
             .id(id)
@@ -505,7 +505,7 @@ impl Workspace {
             .py_2()
             .flex()
             .flex_col()
-            .hover(|element| element.bg(theme::longan_800().opacity(0.6)))
+            .hover(|element| element.bg(theme::fill_hover()))
             .cursor_pointer()
             .tab_index(0)
             .role(Role::Button)
@@ -841,7 +841,7 @@ impl Workspace {
             .py_2()
             .flex()
             .flex_col()
-            .hover(|element| element.bg(theme::longan_800().opacity(0.6)))
+            .hover(|element| element.bg(theme::fill_hover()))
             .cursor_pointer()
             .tab_index(0)
             .role(Role::Button)
@@ -901,7 +901,7 @@ impl Workspace {
             .flex()
             .items_center()
             .gap_3()
-            .hover(|element| element.bg(theme::longan_800().opacity(0.6)))
+            .hover(|element| element.bg(theme::fill_hover()))
             .cursor_pointer()
             .tab_index(0)
             .role(Role::Button)
@@ -1129,7 +1129,7 @@ impl Workspace {
                     .flex()
                     .items_center()
                     .gap_3()
-                    .hover(|element| element.bg(theme::longan_800().opacity(0.6)))
+                    .hover(|element| element.bg(theme::fill_hover()))
                     .cursor_pointer()
                     .tab_index(0)
                     .role(Role::Button)

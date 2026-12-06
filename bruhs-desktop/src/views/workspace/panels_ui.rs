@@ -830,9 +830,7 @@ impl Workspace {
                             .focus_visible(|el| el.border_color(theme::persimmon_400()))
                             .cursor_pointer()
                             .hover(|el| {
-                                el.bg(theme::longan_800()
-                                    .opacity(WORKSPACE_THREAD_ROW_HOVER_BG_OPACITY))
-                                    .text_color(theme::rambutan_200())
+                                el.bg(theme::fill_hover()).text_color(theme::rambutan_200())
                             })
                             .map(|el| {
                                 on_press_view(el, cx, |this, window, cx| {
@@ -913,7 +911,7 @@ impl Workspace {
                                     .rounded(px(6.))
                                     .text_size(px(14.))
                                     .text_color(theme::rambutan_300())
-                                    .hover(|el| el.bg(theme::longan_800()))
+                                    .hover(|el| el.bg(theme::fill_hover()))
                                     .focus_visible(|el| {
                                         el.bg(theme::longan_800()).text_color(theme::rambutan_100())
                                     })
@@ -1115,12 +1113,9 @@ impl Workspace {
             } else {
                 theme::rambutan_400()
             })
-            .when(active, |el| el.bg(theme::longan_800()))
+            .when(active, |el| el.bg(theme::selection()))
             .when(!active, |el| {
-                el.hover(|el| {
-                    el.bg(theme::longan_800().opacity(WORKSPACE_THREAD_ROW_HOVER_BG_OPACITY))
-                        .text_color(theme::rambutan_100())
-                })
+                el.hover(|el| el.bg(theme::fill_hover()).text_color(theme::rambutan_100()))
             })
             .tab_index(0)
             .role(Role::Tab)
@@ -1491,11 +1486,7 @@ impl Workspace {
                         .text_size(px(12.0))
                         .font_family(theme::UI_SMALL_FONT_FAMILY)
                         .text_color(theme::rambutan_300())
-                        .hover(|el| {
-                            el.bg(theme::longan_800()
-                                    .opacity(WORKSPACE_THREAD_ROW_HOVER_BG_OPACITY))
-                                    .text_color(theme::rambutan_100())
-                        })
+                        .hover(|el| el.bg(theme::fill_hover()).text_color(theme::rambutan_100()))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.open_files_entry(
                                 is_dir,
@@ -1728,9 +1719,7 @@ impl Workspace {
                     .text_color(theme::rambutan_100())
                     .border_1()
                     .border_color(theme::longan_800())
-                    .hover(|el| {
-                        el.bg(theme::longan_800().opacity(WORKSPACE_THREAD_ROW_HOVER_BG_OPACITY))
-                    })
+                    .hover(|el| el.bg(theme::fill_hover()))
                     .child("Open on GitHub")
                     .on_click(cx.listener(move |_, _, _, _| {
                         spawn_detached(browser_open_command(&url));

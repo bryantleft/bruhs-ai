@@ -1450,7 +1450,6 @@ const WORKSPACE_RIGHT_PANEL_WIDTH_PX: f32 = 540.0;
 const RIGHT_PANEL_MIN_WIDTH_PX: f32 = 360.0;
 const WORKSPACE_SIDEBAR_BORDER_OPACITY: f32 = 0.50;
 const WORKSPACE_SIDEBAR_TAB_RADIUS_PX: f32 = 4.0;
-const WORKSPACE_THREAD_ROW_HOVER_BG_OPACITY: f32 = 0.30;
 const FORM_FIELD_GAP_PX: f32 = 6.0;
 const FORM_CONTROL_RADIUS_PX: f32 = 8.0;
 const FORM_SELECT_BODY_FONT_FAMILY: &str = "Monaspace Neon";
@@ -3924,7 +3923,7 @@ impl Workspace {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .hover(|el| el.bg(theme::longan_800().opacity(0.5)))
+                    .hover(|el| el.bg(theme::fill_hover()))
                     .tab_index(0)
                     .role(Role::Button)
                     .aria_label("Toggle sidebar (⌘B)")

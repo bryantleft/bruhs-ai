@@ -454,7 +454,7 @@ impl Workspace {
                             .aria_label("Close record picker")
                             .tab_index(0)
                             .cursor_pointer()
-                            .hover(|el| el.bg(theme::longan_700()))
+                            .hover(|el| el.bg(theme::fill_hover()))
                             .focus_visible(|el| el.border_color(theme::persimmon_400()))
                             .map(|el| {
                                 on_press_view(el, cx, |this, _window, cx| {
@@ -531,7 +531,7 @@ impl Workspace {
                 } else {
                     el.border_color(gpui::transparent_black())
                         .text_color(theme::rambutan_200())
-                        .hover(|el| el.bg(theme::longan_700()))
+                        .hover(|el| el.bg(theme::fill_hover()))
                 }
             })
             .on_click(cx.listener(move |this, _ev, _window, cx| {

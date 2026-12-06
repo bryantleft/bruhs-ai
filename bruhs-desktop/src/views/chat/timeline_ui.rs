@@ -274,7 +274,7 @@ fn activity_row_button(id: impl Into<ElementId>) -> Stateful<Div> {
         .px(px(2.0))
         .py(px(2.0))
         .cursor_pointer()
-        .hover(|el| el.bg(theme::longan_800().opacity(0.3)))
+        .hover(|el| el.bg(theme::fill_hover()))
 }
 
 pub(crate) fn user_message_bubble(cx: &App) -> Div {
@@ -642,7 +642,7 @@ impl ChatView {
             .border_1()
             .border_color(gpui::hsla(0.0, 0.0, 0.0, 0.0))
             .focus_visible(|el| el.border_color(theme::persimmon_400()))
-            .hover(|el| el.bg(theme::longan_700()).text_color(theme::rambutan_100()))
+            .hover(|el| el.bg(theme::fill_hover()).text_color(theme::rambutan_100()))
             .on_click(on_click)
             .child(text)
             .into_any_element()
@@ -677,7 +677,7 @@ impl ChatView {
             .border_color(gpui::hsla(0.0, 0.0, 0.0, 0.0))
             .focus_visible(|el| el.border_color(theme::persimmon_400()))
             .cursor_pointer()
-            .hover(|el| el.bg(theme::longan_800()).text_color(theme::rambutan_200()))
+            .hover(|el| el.bg(theme::fill_hover()).text_color(theme::rambutan_200()))
             .tooltip(move |window, cx| Tooltip::new(label).build(window, cx))
             .on_click(cx.listener(move |this, _, _, cx| {
                 cx.write_to_clipboard(ClipboardItem::new_string(text.clone()));
@@ -1116,7 +1116,7 @@ impl ChatView {
                 .aria_label(title.clone())
                 .focus_visible(|el| el.border_color(theme::persimmon_400()))
                 .cursor_pointer()
-                .hover(|el| el.bg(theme::longan_800().opacity(0.3)))
+                .hover(|el| el.bg(theme::fill_hover()))
                 .tooltip(move |window, cx| Tooltip::new(title.clone()).build(window, cx))
                 .map(|el| {
                     on_press_view(el, cx, move |this, _window, cx| {
@@ -1327,7 +1327,7 @@ impl ChatView {
                             .border_color(gpui::hsla(0.0, 0.0, 0.0, 0.0))
                             .focus_visible(|el| el.border_color(theme::persimmon_400()))
                             .cursor_pointer()
-                            .hover(|el| el.bg(theme::longan_800().opacity(0.4)))
+                            .hover(|el| el.bg(theme::fill_hover()))
                             .map(|el| {
                                 on_press_view(el, cx, move |this, _window, cx| {
                                     this.toggle_row(key_for_click.clone(), latest, cx);
@@ -1416,8 +1416,7 @@ impl ChatView {
                             .focus_visible(|el| el.border_color(theme::persimmon_400()))
                             .cursor_pointer()
                             .hover(|el| {
-                                el.bg(theme::longan_800().opacity(0.6))
-                                    .text_color(theme::rambutan_100())
+                                el.bg(theme::fill_hover()).text_color(theme::rambutan_100())
                             })
                             .map(|el| {
                                 on_press_view(el, cx, move |_, _window, cx| {
@@ -1458,7 +1457,7 @@ impl ChatView {
                             .border_color(gpui::hsla(0.0, 0.0, 0.0, 0.0))
                             .focus_visible(|el| el.border_color(theme::persimmon_400()))
                             .cursor_pointer()
-                            .hover(|el| el.bg(theme::longan_800().opacity(0.4)))
+                            .hover(|el| el.bg(theme::fill_hover()))
                             .on_click(cx.listener(move |_, _, _, cx| {
                                 cx.emit(ChatViewEvent::OpenDiff {
                                     message_index: index,
@@ -1725,7 +1724,7 @@ impl ChatView {
                         .rounded(px(4.0))
                         .text_color(theme::persimmon_400())
                         .cursor_pointer()
-                        .hover(|el| el.bg(theme::longan_800().opacity(0.6)))
+                        .hover(|el| el.bg(theme::fill_hover()))
                         .role(Role::Button)
                         .aria_label("Cite in composer")
                         .tab_index(0)

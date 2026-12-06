@@ -108,6 +108,22 @@ fn entry_row(
 }
 
 /// The lines under a row, in its name's column.
+/// The column an access line's chevron is centered in, and the gap
+/// before its label.
+#[derive(Clone, Copy)]
+struct AccessColumn {
+    width: f32,
+    gap: f32,
+}
+
+impl AccessColumn {
+    /// A row's logo, on Apps.
+    const LOGO: Self = Self {
+        width: LOGO_PX,
+        gap: LOGO_GAP_PX,
+    };
+}
+
 fn under() -> Div {
     div()
         .pl(px(LOGO_PX + LOGO_GAP_PX))
@@ -1041,7 +1057,15 @@ impl AppsSettings {
     /// Under a shared account or mailbox: a line naming the bruhs that have
     /// it, which opens one switch per bruh on a wrapping line, each beside
     /// the bruh's name with why it can't use apps yet.
-    fn render_access(&self, grant: &AppGrant, cx: &Context<'_, Self>) -> AnyElement {
+    /// `column` is the width the chevron is centered in and the gap after
+    /// it: a row's logo on Apps, a calendar's checkbox on Inbox, so the
+    /// chevron lines up with what sits above or below it.
+    fn render_access(
+        &self,
+        grant: &AppGrant,
+        column: AccessColumn,
+        cx: &Context<'_, Self>,
+    ) -> AnyElement {
         let target = grant_target(grant).to_owned();
         if self.listing.bruhs.is_empty() {
             return under()
@@ -1083,13 +1107,17 @@ impl AppsSettings {
         .debug_selector(move || selector)
         .min_h(px(ROW_PX))
         .px_0()
-        .gap(px(LOGO_GAP_PX))
+        .gap(px(column.gap))
         .justify_start()
         .aria_label(format!("{GRANTS_LABEL}: {}", bruh_access_names(&names)))
         .aria_expanded(open)
         .child(
             div()
-                .w(px(LOGO_PX))
+                .debug_selector({
+                    let selector = format!("desktop-apps-access-chevron-{target}");
+                    move || selector
+                })
+                .w(px(column.width))
                 .flex_none()
                 .flex()
                 .justify_center()
@@ -1544,7 +1572,11 @@ impl AppsSettings {
             )
             // A bruh's own account is its own; only shared ones are granted.
             .when(account.scope == CredentialScope::Global, |el| {
-                el.child(self.render_access(&AppGrant::Token { entry_id: id }, cx))
+                el.child(self.render_access(
+                    &AppGrant::Token { entry_id: id },
+                    AccessColumn::LOGO,
+                    cx,
+                ))
             })
             .into_any_element()
     }

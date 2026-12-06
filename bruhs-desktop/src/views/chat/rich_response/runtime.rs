@@ -61,7 +61,7 @@ fn export_checkbox(
         .bg(theme::longan_950().opacity(0.5))
         .border_1()
         .border_color(theme::longan_800().opacity(0.8))
-        .hover(|el| el.bg(theme::longan_800().opacity(0.4)))
+        .hover(|el| el.bg(theme::fill_hover()))
         .focus_visible(|el| el.border_color(theme::persimmon_400()))
         .cursor_pointer()
         .on_click(cx.listener(move |this, event: &ClickEvent, _, cx| {

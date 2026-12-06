@@ -25,6 +25,7 @@ impl Workspace {
                 chat.render_header(cx)
             })
         });
+        let chat_header = chat_header.or_else(|| self.linked_project_thread_header(cx));
         div()
             .id("workspace-navigation")
             .debug_selector(|| "desktop-workspace-navigation".to_string())

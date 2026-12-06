@@ -2221,10 +2221,7 @@ impl ChatView {
                 .font_family(theme::UI_SMALL_FONT_FAMILY)
                 .text_color(theme::rambutan_400())
                 .cursor_pointer()
-                .hover(|el| {
-                    el.bg(theme::longan_800().opacity(0.6))
-                        .text_color(theme::rambutan_100())
-                })
+                .hover(|el| el.bg(theme::fill_hover()).text_color(theme::rambutan_100()))
                 .tab_index(0)
                 .role(Role::Button)
                 .aria_label(label)
@@ -2297,10 +2294,7 @@ impl ChatView {
                     .font_family(theme::UI_SMALL_FONT_FAMILY)
                     .text_color(theme::rambutan_400())
                     .cursor_pointer()
-                    .hover(|el| {
-                        el.bg(theme::longan_800().opacity(0.6))
-                            .text_color(theme::rambutan_100())
-                    })
+                    .hover(|el| el.bg(theme::fill_hover()).text_color(theme::rambutan_100()))
                     .tab_index(0)
                     .role(Role::Button)
                     .aria_label("Close find")

@@ -742,7 +742,7 @@ impl Workspace {
             .border_color(theme::longan_800())
             .px_3()
             .py_3()
-            .hover(|element| element.bg(theme::longan_800().opacity(0.6)))
+            .hover(|element| element.bg(theme::fill_hover()))
             .focus_visible(|element| element.border_color(theme::persimmon_400()))
             .map(|el| {
                 on_press_view(el, cx, move |this, window, cx| {

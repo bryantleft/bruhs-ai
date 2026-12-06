@@ -451,11 +451,11 @@ impl Workspace {
                     theme::ring_modal()
                 })
                 .bg(if selected {
-                    theme::longan_700()
+                    theme::selection()
                 } else {
                     theme::longan_900()
                 })
-                .hover(|el| el.bg(theme::longan_700()))
+                .when(!selected, |el| el.hover(|el| el.bg(theme::fill_hover())))
                 .child(
                     div()
                         .absolute()

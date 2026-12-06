@@ -333,10 +333,7 @@ fn settings_button(
         .when(disabled, |el| el.opacity(0.5))
         .when(!disabled, |el| {
             el.cursor_pointer()
-                .hover(|el| {
-                    el.bg(theme::longan_800().opacity(0.6))
-                        .text_color(theme::rambutan_100())
-                })
+                .hover(|el| el.bg(theme::fill_hover()).text_color(theme::rambutan_100()))
                 .map(|el| on_press_view(el, cx, on_press))
         })
         .child(label)

@@ -507,7 +507,6 @@ pub(super) const CALENDAR_NAV_GROUP_GAP_PX: f32 = 4.0;
 pub(super) const CALENDAR_NAV_BUTTON_SIZE_PX: f32 = theme::CONTROL_PX;
 pub(super) const CALENDAR_CONTROL_RADIUS_PX: f32 = 8.0;
 pub(super) const CALENDAR_NAV_TEXT_SIZE_PX: f32 = 13.0;
-pub(super) const CALENDAR_NAV_HOVER_BG_OPACITY: f32 = 0.40;
 /// Web `px-2` less the 1px border that stands in for its focus outline.
 pub(super) const CALENDAR_TODAY_X_PADDING_PX: f32 = 7.0;
 /// Web `text-label`.
@@ -518,7 +517,6 @@ pub(super) const CALENDAR_MODE_SWITCHER_GAP_PX: f32 = 2.0;
 pub(super) const CALENDAR_MODE_SWITCHER_PADDING_PX: f32 = 1.0;
 pub(super) const CALENDAR_MODE_SWITCHER_BORDER_OPACITY: f32 = 0.60;
 pub(super) const CALENDAR_MODE_SWITCHER_BG_OPACITY: f32 = 0.40;
-pub(super) const CALENDAR_MODE_HOVER_BG_OPACITY: f32 = 0.40;
 /// Web `min-h-[28px]`.
 pub(super) const CALENDAR_MODE_HEIGHT_PX: f32 = theme::CONTROL_SM_PX;
 /// Web `px-2` less the 1px border.
@@ -540,7 +538,6 @@ pub(super) const CALENDAR_SCHEDULE_HOVER_BG_OPACITY: f32 = 0.10;
 pub(super) const CALENDAR_MONTH_TODAY_SIZE_PX: f32 = 20.0;
 pub(super) const CALENDAR_MONTH_TODAY_RADIUS_PX: f32 = 999.0;
 pub(super) const CALENDAR_MONTH_CELL_PADDING_PX: f32 = 6.0;
-pub(super) const CALENDAR_MONTH_CELL_HOVER_BG_OPACITY: f32 = 0.20;
 pub(super) const CALENDAR_MONTH_CELL_BORDER_OPACITY: f32 = 0.30;
 pub(super) const CALENDAR_WEEKDAY_X_PADDING_PX: f32 = 8.0;
 pub(super) const CALENDAR_WEEKDAY_Y_PADDING_PX: f32 = 6.0;
@@ -561,7 +558,6 @@ pub(super) const CALENDAR_TIMEGRID_HOUR_X_PADDING_PX: f32 = 6.0;
 pub(super) const CALENDAR_TIMEGRID_HOUR_TOP_PADDING_PX: f32 = 2.0;
 pub(super) const CALENDAR_TIMEGRID_HOUR_LABEL_BORDER_OPACITY: f32 = 0.40;
 pub(super) const CALENDAR_TIMEGRID_HOUR_SLOT_BORDER_OPACITY: f32 = 0.30;
-pub(super) const CALENDAR_TIMEGRID_HOUR_SLOT_HOVER_BG_OPACITY: f32 = 0.15;
 pub(super) const CALENDAR_TIMEGRID_HOUR_TEXT_SIZE_PX: f32 = 12.0;
 pub(super) const CALENDAR_TIMEGRID_NOW_LINE_HEIGHT_PX: f32 = 1.0;
 pub(super) const CALENDAR_TIMEGRID_NOW_DOT_OFFSET_PX: f32 = -4.0;
@@ -836,10 +832,7 @@ impl Workspace {
                 .border_color(gpui::transparent_black())
                 .focus_visible(|el| el.border_color(theme::persimmon_400()))
                 .cursor_pointer()
-                .hover(|el| {
-                    el.bg(theme::longan_800().opacity(CALENDAR_NAV_HOVER_BG_OPACITY))
-                        .text_color(theme::rambutan_300())
-                })
+                .hover(|el| el.bg(theme::fill_hover()).text_color(theme::rambutan_300()))
                 .tooltip(move |window, cx| Tooltip::new(label).build(window, cx))
                 .map(|el| {
                     on_press_view(el, cx, move |this, _window, cx| {
@@ -911,9 +904,7 @@ impl Workspace {
                                     .focus_visible(|el| el.border_color(theme::persimmon_400()))
                                     .cursor_pointer()
                                     .hover(|el| {
-                                        el.bg(theme::longan_800()
-                                            .opacity(CALENDAR_NAV_HOVER_BG_OPACITY))
-                                            .text_color(theme::rambutan_200())
+                                        el.bg(theme::fill_hover()).text_color(theme::rambutan_200())
                                     })
                                     .map(|el| {
                                         on_press_view(el, cx, |this, _window, cx| {
@@ -1073,10 +1064,7 @@ impl Workspace {
             .focus_visible(|el| el.border_color(theme::persimmon_400()))
             .cursor_pointer()
             .when(!is_active, |el| {
-                el.hover(|el| {
-                    el.bg(theme::longan_800().opacity(CALENDAR_MODE_HOVER_BG_OPACITY))
-                        .text_color(theme::rambutan_200())
-                })
+                el.hover(|el| el.bg(theme::fill_hover()).text_color(theme::rambutan_200()))
             })
             .map(|el| {
                 on_press_view(el, cx, move |this, _window, cx| {
@@ -1297,7 +1285,7 @@ impl Workspace {
             .flex()
             .flex_col()
             .gap_1()
-            .hover(|el| el.bg(theme::longan_800().opacity(CALENDAR_MONTH_CELL_HOVER_BG_OPACITY)))
+            .hover(|el| el.bg(theme::fill_hover()))
             .child(
                 div()
                     .absolute()
@@ -1617,10 +1605,7 @@ impl Workspace {
                             .bg(theme::longan_800()
                                 .opacity(CALENDAR_TIMEGRID_HOUR_SLOT_BORDER_OPACITY)),
                     )
-                    .hover(|el| {
-                        el.bg(theme::longan_800()
-                            .opacity(CALENDAR_TIMEGRID_HOUR_SLOT_HOVER_BG_OPACITY))
-                    })
+                    .hover(|el| el.bg(theme::fill_hover()))
                     .map(|el| {
                         on_press_view(el, cx, move |this, window, cx| {
                             this.open_event_create(Some(start_for_new), window, cx);
@@ -1807,7 +1792,6 @@ const CALENDAR_DAY_LIST_ROW_GAP_PX: f32 = 2.0;
 const CALENDAR_DAY_LIST_PADDING_PX: f32 = 8.0;
 const CALENDAR_DAY_LIST_ROW_RADIUS_PX: f32 = 8.0;
 const CALENDAR_DAY_LIST_DATE_TEXT_SIZE_PX: f32 = 13.0;
-const CALENDAR_DAY_LIST_HOVER_BG_OPACITY: f32 = 0.6;
 
 /// The accessible name of a day's list triggers, as on the web.
 pub(super) fn calendar_day_list_label(total: usize, date: Date) -> String {
@@ -1916,10 +1900,7 @@ impl Workspace {
             .border_color(gpui::transparent_black())
             .focus_visible(|el| el.border_color(theme::persimmon_400()))
             .cursor_pointer()
-            .hover(|el| {
-                el.bg(theme::longan_700().opacity(CALENDAR_DAY_LIST_HOVER_BG_OPACITY))
-                    .text_color(theme::rambutan_100())
-            })
+            .hover(|el| el.bg(theme::fill_hover()).text_color(theme::rambutan_100()))
     }
 
     fn render_calendar_day_list_event(

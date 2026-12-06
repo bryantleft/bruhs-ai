@@ -3,7 +3,12 @@
 //! Warm `longan-950/70` scrim,
 //! `22px` (`mango`) card radius, `longan-800` modal tone, and `ring_modal()` border
 //! with no drop shadows.
+//!
+//! The scrim and its card enter together over [`motion::DIALOG_ENTER`]
+//! (theme `animate-pop-in`, as a fade: gpui cannot scale a subtree). The
+//! window's native blur lands at once, since it is not drawn by gpui.
 
+use crate::motion::{self, Enter};
 use crate::native_blur::BlurScrimHandle;
 use crate::theme::{self, ActiveTheme};
 use crate::zoom::px;
@@ -25,8 +30,10 @@ pub const DIALOG_EDGE_GAP_PX: f32 = 32.0;
 pub const DIALOG_MAX_WIDTH_RATIO: f32 = 0.92;
 
 /// Full-window modal scrim that centers the dialog and blocks clicks underneath.
-pub fn dialog_backdrop(id: impl Into<ElementId>) -> Stateful<Div> {
-    div()
+/// It and everything in it fade in when it opens; clicks and focus are live
+/// from its first frame.
+pub fn dialog_backdrop(id: impl Into<ElementId>) -> Enter<Stateful<Div>> {
+    let backdrop = div()
         .absolute()
         .top_0()
         .right_0()
@@ -38,10 +45,11 @@ pub fn dialog_backdrop(id: impl Into<ElementId>) -> Stateful<Div> {
         .flex()
         .items_center()
         .justify_center()
-        .py(px(DIALOG_EDGE_GAP_PX))
+        .py(px(DIALOG_EDGE_GAP_PX));
+    motion::enter(backdrop, motion::DIALOG_ENTER)
 }
 
-fn centered_dialog_backdrop(id: impl Into<ElementId>) -> Stateful<Div> {
+fn centered_dialog_backdrop(id: impl Into<ElementId>) -> Enter<Stateful<Div>> {
     dialog_backdrop(id)
 }
 

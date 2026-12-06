@@ -391,7 +391,7 @@ impl Workspace {
                     .border_color(gpui::transparent_black())
                     .focus_visible(|el| el.border_color(theme::persimmon_400()))
                     .cursor_pointer()
-                    .hover(|el| el.bg(theme::longan_800()))
+                    .hover(|el| el.bg(theme::fill_hover()))
                     .map(|el| {
                         on_press_view(el, cx, move |this, _window, cx| {
                             this.set_event_color(token, cx);

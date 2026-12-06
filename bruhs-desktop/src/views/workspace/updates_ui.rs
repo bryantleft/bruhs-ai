@@ -812,7 +812,7 @@ impl Workspace {
                             .items_center()
                             .justify_center()
                             .cursor_pointer()
-                            .hover(|el| el.bg(theme::longan_800().opacity(0.6)))
+                            .hover(|el| el.bg(theme::fill_hover()))
                             .tooltip(|window, cx| {
                                 Tooltip::new("Dismiss until provider status changes")
                                     .build(window, cx)

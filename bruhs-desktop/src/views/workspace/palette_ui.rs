@@ -1134,7 +1134,7 @@ impl Workspace {
             .text_size(px(COMMAND_BAR_GROUP_TEXT_SIZE_PX))
             .font_weight(FontWeight::MEDIUM)
             .text_color(theme::rambutan_300())
-            .child(label.to_ascii_uppercase())
+            .child(label)
     }
 }
 

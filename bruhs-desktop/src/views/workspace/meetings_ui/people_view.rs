@@ -240,7 +240,7 @@ fn kind_button(
         })
         .when(!pressed, |el| {
             el.text_color(theme::rambutan_500())
-                .hover(|el| el.bg(theme::longan_800()))
+                .hover(|el| el.bg(theme::fill_hover()))
         })
         .child(kind.label())
 }
@@ -2191,7 +2191,7 @@ impl Workspace {
                 .role(Role::Button)
                 .aria_label(name)
                 .cursor_pointer()
-                .hover(|el| el.bg(theme::longan_800().opacity(0.7)))
+                .hover(|el| el.bg(theme::fill_hover()))
         };
         let hub = self.meetings_hub.read(cx);
         let meetings = person_meetings(profile, &hub.meetings)
@@ -2496,7 +2496,7 @@ impl Workspace {
                             .tab_index(0)
                             .role(Role::Button)
                             .cursor_pointer()
-                            .hover(|el| el.bg(theme::longan_800()))
+                            .hover(|el| el.bg(theme::fill_hover()))
                             .aria_label("Save details")
                             .child("Save details")
                             .on_click(cx.listener(move |this, _event, window, cx| {
@@ -2659,7 +2659,7 @@ impl Workspace {
                     .rounded(px(4.0))
                     .px_2()
                     .py_1()
-                    .hover(|element| element.bg(theme::longan_800().opacity(0.7)))
+                    .hover(|element| element.bg(theme::fill_hover()))
                     .border_1()
                     .border_color(gpui::transparent_black())
                     .focus_visible(|element| element.border_color(theme::persimmon_400()))

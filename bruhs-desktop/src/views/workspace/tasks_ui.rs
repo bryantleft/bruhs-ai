@@ -225,7 +225,6 @@ pub(super) const TASKS_HEADER_CONTROL_GAP_PX: f32 = 4.0;
 pub(super) const TASKS_HEADER_CONTROL_RADIUS_PX: f32 = 8.0;
 pub(super) const TASKS_HEADER_CONTROL_X_PADDING_PX: f32 = 10.0;
 pub(super) const TASKS_HEADER_CONTROL_Y_PADDING_PX: f32 = 4.0;
-pub(super) const TASKS_HEADER_MODE_ACTIVE_BG_OPACITY: f32 = 0.70;
 pub(super) const TASKS_HEADER_TITLE_TEXT_SIZE_PX: f32 = 12.0;
 pub(super) const TASKS_HEADER_MODE_TEXT_SIZE_PX: f32 = 12.0;
 pub(super) const TASKS_HEADER_NEW_TASK_LEFT_MARGIN_PX: f32 = 4.0;
@@ -243,8 +242,6 @@ pub(super) const PROJECT_SIDEBAR_ROW_HEIGHT_PX: f32 = theme::CONTROL_PX;
 pub(super) const PROJECT_SIDEBAR_ROW_RADIUS_PX: f32 = 8.0;
 pub(super) const PROJECT_SIDEBAR_ROW_GAP_PX: f32 = 6.0;
 pub(super) const PROJECT_SIDEBAR_ROW_X_PADDING_PX: f32 = 8.0;
-pub(super) const PROJECT_SIDEBAR_ROW_ACTIVE_BG_OPACITY: f32 = 0.40;
-pub(super) const PROJECT_SIDEBAR_ROW_HOVER_BG_OPACITY: f32 = 0.30;
 pub(super) const PROJECT_SIDEBAR_ROW_TEXT_SIZE_PX: f32 = 12.0;
 pub(super) const PROJECT_SIDEBAR_FOOTER_TEXT_SIZE_PX: f32 = 12.0;
 pub(super) const PROJECT_SIDEBAR_FOOTER_ICON_TEXT_SIZE_PX: f32 = 12.0;
@@ -259,7 +256,6 @@ pub(super) const PROJECT_SIDEBAR_FOOTER_HOVER_BORDER_OPACITY: f32 = 0.50;
 pub(super) const PROJECT_SIDEBAR_DELETE_ICON_SIZE_PX: f32 = theme::ICON_PX;
 pub(super) const PROJECT_SIDEBAR_ROW_ACTION_RADIUS_PX: f32 = 4.0;
 pub(super) const PROJECT_SIDEBAR_ROW_ACTION_PADDING_PX: f32 = 2.0;
-pub(super) const PROJECT_SIDEBAR_ROW_ACTION_HOVER_BG_OPACITY: f32 = 0.50;
 pub(super) const TASK_LIST_BODY_FONT_FAMILY: &str = "Monaspace Neon";
 pub(super) const TASK_LIST_HEADER_HEIGHT_PX: f32 = 34.0;
 pub(super) const TASK_LIST_HEADER_X_PADDING_PX: f32 = 12.0;
@@ -277,8 +273,6 @@ pub(super) const TASK_ROW_RADIUS_PX: f32 = 8.0;
 pub(super) const TASK_ROW_X_PADDING_PX: f32 = 12.0;
 pub(super) const TASK_ROW_Y_PADDING_PX: f32 = 8.0;
 pub(super) const TASK_ROW_GAP_PX: f32 = 8.0;
-pub(super) const TASK_ROW_SELECTED_BG_OPACITY: f32 = 0.40;
-pub(super) const TASK_ROW_HOVER_BG_OPACITY: f32 = 0.30;
 pub(super) const TASK_ROW_STATUS_DOT_SIZE_PX: f32 = 10.0;
 pub(super) const TASK_ROW_STATUS_DOT_RADIUS_PX: f32 = 999.0;
 pub(super) const TASK_ROW_TITLE_TEXT_SIZE_PX: f32 = 12.0;
@@ -317,7 +311,6 @@ pub(super) const TASK_CARD_PADDING_PX: f32 = 12.0;
 pub(super) const TASK_CARD_GAP_PX: f32 = 8.0;
 pub(super) const TASK_CARD_TOP_ROW_GAP_PX: f32 = 8.0;
 pub(super) const TASK_CARD_BORDER_OPACITY: f32 = 0.30;
-pub(super) const TASK_CARD_SELECTED_BG_OPACITY: f32 = 0.50;
 pub(super) const TASK_CARD_BG_OPACITY: f32 = 0.60;
 pub(super) const TASK_CARD_HOVER_BORDER_OPACITY: f32 = 0.50;
 pub(super) const TASK_DRAG_PREVIEW_RADIUS_PX: f32 = 6.0;
@@ -1015,14 +1008,11 @@ impl Workspace {
                             .focus_visible(|el| el.border_color(theme::persimmon_400()))
                             .cursor_pointer()
                             .when(self.selected_project_id.is_none(), |el| {
-                                el.bg(theme::longan_800()
-                                    .opacity(PROJECT_SIDEBAR_ROW_ACTIVE_BG_OPACITY))
+                                el.bg(theme::selection())
                             })
                             .when(self.selected_project_id.is_some(), |el| {
                                 el.hover(|el| {
-                                    el.bg(theme::longan_800()
-                                        .opacity(PROJECT_SIDEBAR_ROW_HOVER_BG_OPACITY))
-                                        .text_color(theme::rambutan_300())
+                                    el.bg(theme::fill_hover()).text_color(theme::rambutan_300())
                                 })
                             })
                             .map(|el| {
@@ -1132,14 +1122,9 @@ impl Workspace {
             .border_color(gpui::transparent_black())
             .focus_visible(|el| el.border_color(theme::persimmon_400()))
             .cursor_pointer()
-            .when(is_active, |el| {
-                el.bg(theme::longan_800().opacity(PROJECT_SIDEBAR_ROW_ACTIVE_BG_OPACITY))
-            })
+            .when(is_active, |el| el.bg(theme::selection()))
             .when(!is_active, |el| {
-                el.hover(|el| {
-                    el.bg(theme::longan_800().opacity(PROJECT_SIDEBAR_ROW_HOVER_BG_OPACITY))
-                        .text_color(theme::rambutan_300())
-                })
+                el.hover(|el| el.bg(theme::fill_hover()).text_color(theme::rambutan_300()))
             })
             .map(|el| {
                 on_press_view(el, cx, move |this, _window, cx| {
@@ -1177,11 +1162,7 @@ impl Workspace {
                     .focus_visible(|el| el.border_color(theme::persimmon_400()).opacity(1.0))
                     .cursor_pointer()
                     .group_hover(hover_group, |el| el.opacity(1.0))
-                    .hover(|el| {
-                        el.bg(theme::longan_700()
-                            .opacity(PROJECT_SIDEBAR_ROW_ACTION_HOVER_BG_OPACITY))
-                            .text_color(theme::lychee_400())
-                    })
+                    .hover(|el| el.bg(theme::fill_hover()).text_color(theme::lychee_400()))
                     .tooltip(|window, cx| Tooltip::new(PROJECT_DELETE_LABEL).build(window, cx))
                     .map(|el| {
                         on_press_view(el, cx, move |this, window, cx| {
@@ -1351,9 +1332,7 @@ impl Workspace {
             .border_color(gpui::transparent_black())
             .focus_visible(|el| el.border_color(theme::persimmon_400()))
             .cursor_pointer()
-            .when(is_active, |el| {
-                el.bg(theme::longan_800().opacity(TASKS_HEADER_MODE_ACTIVE_BG_OPACITY))
-            })
+            .when(is_active, |el| el.bg(theme::selection()))
             .when(!is_active, |el| {
                 el.hover(|el| el.text_color(theme::rambutan_400()))
             })
@@ -1528,12 +1507,8 @@ impl Workspace {
             .border_color(gpui::transparent_black())
             .focus_visible(|el| el.border_color(theme::persimmon_400()))
             .cursor_pointer()
-            .when(is_selected, |el| {
-                el.bg(theme::longan_800().opacity(TASK_ROW_SELECTED_BG_OPACITY))
-            })
-            .when(!is_selected, |el| {
-                el.hover(|el| el.bg(theme::longan_800().opacity(TASK_ROW_HOVER_BG_OPACITY)))
-            })
+            .when(is_selected, |el| el.bg(theme::selection()))
+            .when(!is_selected, |el| el.hover(|el| el.bg(theme::fill_hover())))
             .map(|el| {
                 on_press_view(el, cx, move |this, window, cx| {
                     this.select_work_item_by_id(&item_id, window, cx);
@@ -1823,7 +1798,7 @@ impl Workspace {
                 theme::longan_700().opacity(TASK_CARD_BORDER_OPACITY)
             })
             .bg(if is_selected {
-                theme::longan_800().opacity(TASK_CARD_SELECTED_BG_OPACITY)
+                theme::selection()
             } else {
                 theme::longan_900().opacity(TASK_CARD_BG_OPACITY)
             })

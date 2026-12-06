@@ -643,8 +643,8 @@ impl Workspace {
                 .focus_visible(|el| el.border_color(theme::persimmon_400()))
                 .cursor_pointer()
                 .rounded(px(6.0))
-                .hover(|el| el.bg(theme::longan_800()))
-                .when(selected, |el| el.bg(theme::longan_800()))
+                .hover(|el| el.bg(theme::fill_hover()))
+                .when(selected, |el| el.bg(theme::selection()))
                 .map(|el| {
                     on_press_view(el, cx, move |this, _, cx| {
                         this.toggle_live_chunk(segment_id.clone(), cx);

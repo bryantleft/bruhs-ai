@@ -448,8 +448,8 @@ impl ChatView {
                             theme::rambutan_300()
                         })
                         .cursor_pointer()
-                        .when(is_selected, |el| el.bg(theme::longan_800()))
-                        .hover(|el| el.bg(theme::longan_800()).text_color(theme::rambutan_100()))
+                        .when(is_selected, |el| el.bg(theme::fill_hover()))
+                        .hover(|el| el.bg(theme::fill_hover()).text_color(theme::rambutan_100()))
                         .on_hover(cx.listener(move |this, hovered, _window, cx| {
                             if select_composer_hint_index_on_hover(
                                 &mut this.composer_hint_selected_index,
@@ -1109,8 +1109,8 @@ impl ChatView {
                             theme::rambutan_300()
                         })
                         .cursor_pointer()
-                        .when(is_selected, |el| el.bg(theme::longan_800()))
-                        .hover(|el| el.bg(theme::longan_800()).text_color(theme::rambutan_100()))
+                        .when(is_selected, |el| el.bg(theme::fill_hover()))
+                        .hover(|el| el.bg(theme::fill_hover()).text_color(theme::rambutan_100()))
                         .on_hover(cx.listener(move |this, hovered, _window, cx| {
                             if select_composer_hint_index_on_hover(
                                 &mut this.composer_hint_selected_index,
@@ -1184,8 +1184,8 @@ impl ChatView {
                         theme::rambutan_300()
                     })
                     .cursor_pointer()
-                    .when(is_selected, |el| el.bg(theme::longan_800()))
-                    .hover(|el| el.bg(theme::longan_800()).text_color(theme::rambutan_100()))
+                    .when(is_selected, |el| el.bg(theme::fill_hover()))
+                    .hover(|el| el.bg(theme::fill_hover()).text_color(theme::rambutan_100()))
                     .on_hover(cx.listener(move |this, hovered, _window, cx| {
                         if select_composer_hint_index_on_hover(
                             &mut this.composer_hint_selected_index,
@@ -1337,8 +1337,8 @@ impl ChatView {
                             theme::rambutan_300()
                         })
                         .cursor_pointer()
-                        .when(is_selected, |el| el.bg(theme::longan_800()))
-                        .hover(|el| el.bg(theme::longan_800()).text_color(theme::rambutan_100()))
+                        .when(is_selected, |el| el.bg(theme::fill_hover()))
+                        .hover(|el| el.bg(theme::fill_hover()).text_color(theme::rambutan_100()))
                         .on_hover(cx.listener(move |this, hovered, _window, cx| {
                             if select_composer_hint_index_on_hover(
                                 &mut this.composer_hint_selected_index,
@@ -1473,8 +1473,8 @@ impl ChatView {
                             theme::rambutan_300()
                         })
                         .cursor_pointer()
-                        .when(is_selected, |el| el.bg(theme::longan_800()))
-                        .hover(|el| el.bg(theme::longan_800()).text_color(theme::rambutan_100()))
+                        .when(is_selected, |el| el.bg(theme::fill_hover()))
+                        .hover(|el| el.bg(theme::fill_hover()).text_color(theme::rambutan_100()))
                         .on_hover(cx.listener(move |this, hovered, _window, cx| {
                             if select_composer_hint_index_on_hover(
                                 &mut this.composer_hint_selected_index,

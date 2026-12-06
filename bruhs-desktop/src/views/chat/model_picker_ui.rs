@@ -728,12 +728,14 @@ impl ChatView {
                             .rounded(px(3.))
                             .text_size(px(MODEL_PICKER_ROW_TEXT_SIZE_PX))
                             .text_color(theme::rambutan_100())
-                            .bg(if selected || highlighted {
-                                theme::longan_700()
+                            .bg(if selected {
+                                theme::selection()
+                            } else if highlighted {
+                                theme::fill_hover()
                             } else {
                                 theme::longan_900()
                             })
-                            .hover(|el| el.bg(theme::longan_700()))
+                            .when(!selected, |el| el.hover(|el| el.bg(theme::fill_hover())))
                             .child(effort)
                             .aria_selected(selected)
                             .on_mouse_move(cx.listener(move |this, _: &MouseMoveEvent, _, cx| {
@@ -808,7 +810,7 @@ impl ChatView {
                     .flex()
                     .items_center()
                     .gap_2()
-                    .when(is_highlighted, |el| el.bg(theme::longan_800()))
+                    .when(is_highlighted, |el| el.bg(theme::fill_hover()))
                     .tab_index(0)
                     .role(if consolidated {
                         Role::Group
@@ -822,7 +824,7 @@ impl ChatView {
                     .border_color(gpui::hsla(0.0, 0.0, 0.0, 0.0))
                     .focus_visible(|el| el.border_color(theme::persimmon_400()))
                     .cursor_pointer()
-                    .hover(|el| el.bg(theme::longan_800()))
+                    .hover(|el| el.bg(theme::fill_hover()))
                     .on_mouse_move(cx.listener(move |this, _: &MouseMoveEvent, _, cx| {
                         if this.model_picker_index != index || !this.model_picker_show_highlight {
                             this.model_picker_index = index;
@@ -901,7 +903,7 @@ impl ChatView {
                     .gap_3()
                     .when(
                         self.model_picker_show_highlight && index == highlighted,
-                        |el| el.bg(theme::longan_800()),
+                        |el| el.bg(theme::fill_hover()),
                     )
                     .tab_index(0)
                     .role(Role::ListBoxOption)
@@ -911,7 +913,7 @@ impl ChatView {
                     .border_color(gpui::transparent_black())
                     .focus_visible(|el| el.border_color(theme::persimmon_400()))
                     .cursor_pointer()
-                    .hover(|el| el.bg(theme::longan_800()))
+                    .hover(|el| el.bg(theme::fill_hover()))
                     .on_mouse_move(cx.listener(move |this, _: &MouseMoveEvent, _, cx| {
                         if this.model_picker_index != index || !this.model_picker_show_highlight {
                             this.model_picker_index = index;
@@ -978,9 +980,9 @@ impl ChatView {
                         .border_color(gpui::transparent_black())
                         .when(
                             self.model_picker_show_highlight && highlighted == model_count,
-                            |el| el.bg(theme::longan_800()).text_color(theme::rambutan_100()),
+                            |el| el.bg(theme::fill_hover()).text_color(theme::rambutan_100()),
                         )
-                        .hover(|el| el.bg(theme::longan_800()).text_color(theme::rambutan_100()))
+                        .hover(|el| el.bg(theme::fill_hover()).text_color(theme::rambutan_100()))
                         .focus_visible(|el| el.border_color(theme::persimmon_400()))
                         .text_color(theme::rambutan_400())
                         .text_size(px(MODEL_PICKER_LABEL_TEXT_SIZE_PX))

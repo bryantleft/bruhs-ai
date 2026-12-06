@@ -490,7 +490,7 @@ impl Workspace {
             .aria_label(meeting.title.clone())
             .focus_visible(|el| el.border_color(theme::persimmon_400()))
             .cursor_pointer()
-            .hover(|el| el.bg(theme::longan_900().opacity(0.6)))
+            .hover(|el| el.bg(theme::fill_hover()))
             .on_click(cx.listener(move |this, _ev, _window, cx| {
                 this.open_meeting_detail(id_for_click.clone(), cx);
             }))
@@ -1429,7 +1429,7 @@ impl Workspace {
                         .role(Role::Button)
                         .aria_label(format!("Link to {}", person.display_name))
                         .cursor_pointer()
-                        .hover(|el| el.bg(theme::longan_800()))
+                        .hover(|el| el.bg(theme::fill_hover()))
                         .on_click(cx.listener(move |this, _ev, _window, cx| {
                             this.speaker_menu = None;
                             let (mid, sid, pid, name) =
@@ -1458,7 +1458,7 @@ impl Workspace {
                 .role(Role::Button)
                 .aria_label("Cancel")
                 .cursor_pointer()
-                .hover(|el| el.bg(theme::longan_800()))
+                .hover(|el| el.bg(theme::fill_hover()))
                 .on_click(cx.listener(|this, _ev, _window, cx| {
                     this.speaker_menu = None;
                     cx.notify();
@@ -2316,7 +2316,7 @@ impl Workspace {
                         .focus_visible(|element| element.border_color(theme::persimmon_400()))
                         .hover(|element| {
                             element
-                                .bg(theme::longan_900().opacity(0.7))
+                                .bg(theme::fill_hover())
                                 .border_1()
                                 .border_color(theme::longan_700())
                         })
@@ -2720,7 +2720,7 @@ impl Workspace {
                                     .role(Role::Button)
                                     .aria_label("Try again")
                                     .cursor_pointer()
-                                    .hover(|el| el.bg(theme::longan_700()))
+                                    .hover(|el| el.bg(theme::fill_hover()))
                                     .on_click(cx.listener(|this, _ev, _window, cx| {
                                         this.meetings_hub
                                             .update(cx, |hub, cx| hub.enroll_reset(cx));
@@ -2795,7 +2795,7 @@ impl Workspace {
                                 .rounded(px(4.0))
                                 .px(px(6.0))
                                 .py(px(2.0))
-                                .hover(|el| el.bg(theme::longan_700().opacity(0.5)))
+                                .hover(|el| el.bg(theme::fill_hover()))
                                 .on_click(cx.listener(
                                     |this, _ev, _window, cx| {
                                         this.meetings_hub

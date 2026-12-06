@@ -389,7 +389,7 @@ impl ReactiveAutomations {
                     .when(n == current, |e| {
                         e.bg(theme::persimmon_500()).text_color(theme::longan_950())
                     })
-                    .when(n != current, |e| e.hover(|e| e.bg(theme::longan_700())))
+                    .when(n != current, |e| e.hover(|e| e.bg(theme::fill_hover())))
                     .on_click(cx.listener(move |this, _, window, cx| {
                         cx.stop_propagation();
                         this.select_clock(part, n, window, cx);
@@ -503,7 +503,7 @@ impl ReactiveAutomations {
                         .aria_selected(m == month)
                         .when(m == month, |el| {
                             el.track_focus(&editor.date_time_picker.month)
-                                .bg(theme::longan_700())
+                                .bg(theme::selection())
                         })
                         .on_activate(cx, move |this, window, cx| {
                             this.choose_schedule_month(year, m, window, cx)

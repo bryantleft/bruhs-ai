@@ -602,7 +602,7 @@ impl Workspace {
                         .rounded(px(GRAPE_RADIUS_PX))
                         .px_2()
                         .py_1()
-                        .hover(|el| el.bg(theme::longan_800().opacity(0.4)))
+                        .hover(|el| el.bg(theme::fill_hover()))
                         .child(
                             code_text(key, CODE_SM_PX, theme::rambutan_300())
                                 .min_w_0()

@@ -56,8 +56,6 @@ pub const CHAT_HEADER_TOGGLE_X_PADDING_PX: f32 = 8.0;
 pub const CHAT_HEADER_TOGGLE_GAP_PX: f32 = 4.0;
 pub const CHAT_HEADER_TOGGLE_TEXT_SIZE_PX: f32 = 12.0;
 pub const CHAT_HEADER_ICON_SIZE_PX: f32 = theme::ICON_PX;
-pub const CHAT_HEADER_TOGGLE_ACTIVE_BG_OPACITY: f32 = 0.60;
-pub const CHAT_HEADER_TOGGLE_HOVER_BG_OPACITY: f32 = 0.40;
 
 // Composer.
 pub const CHAT_COMPOSER_RADIUS_PX: f32 = 16.0;
@@ -86,7 +84,6 @@ pub const CHIP_RADIUS_PX: f32 = 8.0;
 pub const CHIP_TEXT_SIZE_PX: f32 = 12.0;
 /// Icons in the composer's square buttons, such as Attach and Options.
 pub const CHIP_ICON_SIZE_PX: f32 = theme::ICON_PX;
-pub const CHIP_HOVER_BG_OPACITY: f32 = 0.50;
 pub const CHIP_MODEL_MAX_WIDTH_PX: f32 = 220.0;
 
 // Send / stop (web `size-control rounded-orb`).
@@ -247,15 +244,14 @@ fn panel_control(
         .role(Role::Button)
         .aria_label(label)
         .when(selected, |el| {
-            el.bg(theme::longan_800()).text_color(theme::rambutan_100())
+            el.bg(theme::selection()).text_color(theme::rambutan_100())
         })
         .when(enabled, |el| {
             el.tab_index(0)
                 .cursor_pointer()
                 .focus_visible(|el| el.border_color(theme::persimmon_400()))
-                .hover(|el| {
-                    el.bg(theme::longan_800().opacity(0.60))
-                        .text_color(theme::rambutan_100())
+                .when(!selected, |el| {
+                    el.hover(|el| el.bg(theme::fill_hover()).text_color(theme::rambutan_100()))
                 })
         })
         .when(!enabled, |el| el.opacity(0.5).cursor_not_allowed())
@@ -829,7 +825,7 @@ impl ChatView {
             .rounded(px(4.0))
             .opacity(0.)
             .group_hover(CHAT_HEADER_GROUP, |el| el.opacity(1.))
-            .hover(|el| el.bg(theme::longan_800().opacity(0.50)))
+            .hover(|el| el.bg(theme::fill_hover()))
             .focus_visible(|el| el.opacity(1.))
             .tab_index(0)
             .role(Role::Button)
@@ -922,14 +918,9 @@ impl ChatView {
             .text_size(px(CHAT_HEADER_TOGGLE_TEXT_SIZE_PX))
             .font_family(theme::UI_SMALL_FONT_FAMILY)
             .text_color(color)
-            .when(active, |el| {
-                el.bg(theme::longan_800().opacity(CHAT_HEADER_TOGGLE_ACTIVE_BG_OPACITY))
-            })
+            .when(active, |el| el.bg(theme::selection()))
             .when(!active, |el| {
-                el.hover(|el| {
-                    el.bg(theme::longan_800().opacity(CHAT_HEADER_TOGGLE_HOVER_BG_OPACITY))
-                        .text_color(theme::rambutan_100())
-                })
+                el.hover(|el| el.bg(theme::fill_hover()).text_color(theme::rambutan_100()))
             })
             .tab_index(0)
             .role(Role::Button)
@@ -1356,10 +1347,9 @@ impl ChatView {
             } else {
                 theme::rambutan_400()
             })
-            .when(active, |el| el.bg(theme::longan_800()))
-            .hover(|el| {
-                el.bg(theme::longan_800().opacity(CHIP_HOVER_BG_OPACITY))
-                    .text_color(theme::rambutan_100())
+            .when(active, |el| el.bg(theme::selection()))
+            .when(!active, |el| {
+                el.hover(|el| el.bg(theme::fill_hover()).text_color(theme::rambutan_100()))
             })
             .tab_index(0)
             .role(Role::Button)
@@ -1528,8 +1518,7 @@ impl ChatView {
                             .font_family(theme::UI_SMALL_FONT_FAMILY)
                             .text_color(theme::rambutan_400())
                             .hover(|el| {
-                                el.bg(theme::longan_800().opacity(CHIP_HOVER_BG_OPACITY))
-                                    .text_color(theme::rambutan_100())
+                                el.bg(theme::fill_hover()).text_color(theme::rambutan_100())
                             })
                             .tab_index(0)
                             .role(Role::Button)
@@ -1609,7 +1598,7 @@ impl ChatView {
                                     theme::rambutan_200(),
                                     theme::longan_800().opacity(0.70),
                                     gpui::white().opacity(0.10),
-                                    theme::longan_800(),
+                                    theme::fill_hover(),
                                     "Accept edits is active. Change mode or access",
                                 )
                             };
@@ -1674,10 +1663,7 @@ impl ChatView {
                                         .flex()
                                         .items_center()
                                         .justify_center()
-                                        .hover(|el| {
-                                            el.bg(theme::longan_800()
-                                                .opacity(CHIP_HOVER_BG_OPACITY))
-                                        })
+                                        .hover(|el| el.bg(theme::fill_hover()))
                                         .tab_index(0)
                                         .role(Role::Button)
                                         .aria_label(label)
@@ -1746,10 +1732,7 @@ impl ChatView {
             .items_center()
             .justify_center()
             .text_color(theme::rambutan_400())
-            .hover(|el| {
-                el.bg(theme::longan_800().opacity(CHIP_HOVER_BG_OPACITY))
-                    .text_color(theme::rambutan_100())
-            })
+            .hover(|el| el.bg(theme::fill_hover()).text_color(theme::rambutan_100()))
             .tab_index(0)
             .role(Role::Button)
             .aria_label(label)
@@ -1884,10 +1867,7 @@ impl ChatView {
             .border_1()
             .border_color(hsla(0.0, 0.0, 0.0, 0.0))
             .text_color(theme::rambutan_400())
-            .hover(|el| {
-                el.bg(theme::longan_800().opacity(0.60))
-                    .text_color(theme::rambutan_100())
-            })
+            .hover(|el| el.bg(theme::fill_hover()).text_color(theme::rambutan_100()))
             .cursor_pointer()
             .tab_index(0)
             .role(Role::Button)
@@ -2042,10 +2022,7 @@ impl ChatView {
             .text_size(px(COMPOSER_PANEL_TEXT_PX))
             .font_family(theme::UI_SMALL_FONT_FAMILY)
             .text_color(theme::rambutan_300())
-            .hover(|el| {
-                el.bg(theme::longan_800().opacity(0.60))
-                    .text_color(theme::rambutan_100())
-            })
+            .hover(|el| el.bg(theme::fill_hover()).text_color(theme::rambutan_100()))
             .cursor_pointer()
             .tab_index(0)
             .role(Role::Button)
@@ -2087,10 +2064,7 @@ impl ChatView {
             .text_size(px(COMPOSER_PANEL_TEXT_PX))
             .font_family(theme::UI_SMALL_FONT_FAMILY)
             .text_color(theme::rambutan_300())
-            .hover(|el| {
-                el.bg(theme::longan_800().opacity(0.60))
-                    .text_color(theme::rambutan_100())
-            })
+            .hover(|el| el.bg(theme::fill_hover()).text_color(theme::rambutan_100()))
             .cursor_pointer()
             .tab_index(0)
             .role(Role::Button)
@@ -2241,8 +2215,7 @@ impl ChatView {
                                 .items_center()
                                 .text_color(theme::rambutan_300())
                                 .hover(|el| {
-                                    el.bg(theme::longan_800().opacity(0.60))
-                                        .text_color(theme::rambutan_100())
+                                    el.bg(theme::fill_hover()).text_color(theme::rambutan_100())
                                 })
                                 .tab_index(0)
                                 .role(Role::Button)
@@ -2494,10 +2467,7 @@ impl ChatView {
                         .role(Role::Button)
                         .aria_label("Retry upload")
                         .text_color(theme::rambutan_300())
-                        .hover(|el| {
-                            el.bg(theme::longan_700().opacity(0.60))
-                                .text_color(theme::rambutan_100())
-                        })
+                        .hover(|el| el.bg(theme::fill_hover()).text_color(theme::rambutan_100()))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             cx.stop_propagation();
                             this.retry_file_offer(&retry_id, cx);
@@ -2577,9 +2547,7 @@ impl ChatView {
             .border_color(hsla(0.0, 0.0, 0.0, 0.0))
             // The row being edited is the current item: the selection tint.
             .when(editing, |el| el.bg(theme::selection()))
-            .when(!editing, |el| {
-                el.hover(|el| el.bg(theme::longan_800().opacity(0.40)))
-            })
+            .when(!editing, |el| el.hover(|el| el.bg(theme::fill_hover())))
             .flex()
             .items_center()
             .gap_1p5()
@@ -2904,11 +2872,10 @@ impl ChatView {
             .font_family(theme::UI_SMALL_FONT_FAMILY)
             .text_color(theme::rambutan_300())
             .when(selected, |el| {
-                el.bg(theme::longan_800()).text_color(theme::rambutan_100())
+                el.bg(theme::selection()).text_color(theme::rambutan_100())
             })
-            .hover(|el| {
-                el.bg(theme::longan_800().opacity(0.6))
-                    .text_color(theme::rambutan_100())
+            .when(!selected, |el| {
+                el.hover(|el| el.bg(theme::fill_hover()).text_color(theme::rambutan_100()))
             })
             .tab_index(0)
             .role(Role::MenuItem)
@@ -2947,10 +2914,7 @@ impl ChatView {
             .flex()
             .items_center()
             .gap(px(6.0))
-            .hover(|el| {
-                el.bg(theme::longan_800().opacity(0.5))
-                    .text_color(theme::rambutan_200())
-            })
+            .hover(|el| el.bg(theme::fill_hover()).text_color(theme::rambutan_200()))
             .tab_index(0)
             .role(Role::Button)
             .aria_label(title)
@@ -3006,8 +2970,8 @@ impl ChatView {
                 .text_size(px(MENU_ROW_TEXT_SIZE_PX))
                 .font_family(theme::UI_SMALL_FONT_FAMILY)
                 .text_color(theme::rambutan_200())
-                .when(selected, |el| el.bg(theme::longan_800().opacity(0.5)))
-                .hover(|el| el.bg(theme::longan_800().opacity(0.6)))
+                .when(selected, |el| el.bg(theme::selection()))
+                .when(!selected, |el| el.hover(|el| el.bg(theme::fill_hover())))
                 .tab_index(0)
                 .role(Role::MenuItem)
                 .aria_label(choice.label())
@@ -3085,10 +3049,7 @@ impl ChatView {
                         .flex()
                         .items_center()
                         .gap(px(6.0))
-                        .hover(|el| {
-                            el.bg(theme::longan_800().opacity(0.5))
-                                .text_color(theme::rambutan_200())
-                        })
+                        .hover(|el| el.bg(theme::fill_hover()).text_color(theme::rambutan_200()))
                         .tab_index(0)
                         .role(Role::Button)
                         .aria_label("Change project")
@@ -3122,8 +3083,7 @@ impl ChatView {
                             .items_center()
                             .gap(px(6.0))
                             .hover(|el| {
-                                el.bg(theme::longan_800().opacity(0.5))
-                                    .text_color(theme::rambutan_200())
+                                el.bg(theme::fill_hover()).text_color(theme::rambutan_200())
                             })
                             .tab_index(0)
                             .role(Role::Button)
@@ -3220,7 +3180,7 @@ impl ChatView {
                             .text_size(px(COMPOSER_PANEL_TEXT_PX))
                             .font_family(theme::UI_SMALL_FONT_FAMILY)
                             .text_color(theme::rambutan_300())
-                            .hover(|el| el.bg(theme::longan_800().opacity(0.6)))
+                            .hover(|el| el.bg(theme::fill_hover()))
                             .tab_index(0)
                             .role(Role::MenuItem)
                             .aria_label(format!("Insert saved prompt: {preview}"))

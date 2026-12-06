@@ -77,6 +77,19 @@ fn the_inbox_tab_lists_each_account_with_its_mail_and_calendars(cx: &mut gpui::T
     let access = rendered_bounds(cx, "desktop-apps-access-sample-mail");
     assert!(calendars.left() < mail_line.left());
     assert!(access.left() < mail_line.left());
+    // The bruhs line's chevron is centered on the calendar checkboxes'
+    // column (a 16px box at the checkbox's left edge).
+    let chevron = rendered_bounds(cx, "desktop-apps-access-chevron-sample-mail");
+    let checkbox = rendered_bounds(
+        cx,
+        selector(format!("desktop-inbox-calendar-sync-{GMAIL}-primary")),
+    );
+    let chevron_center = chevron.left() + chevron.size.width / 2.0;
+    let box_center = checkbox.left() + gpui::px(8.0);
+    assert!(
+        (chevron_center - box_center).abs() < gpui::px(0.5),
+        "chevron center {chevron_center:?} vs checkbox center {box_center:?}"
+    );
 }
 
 #[gpui::test]

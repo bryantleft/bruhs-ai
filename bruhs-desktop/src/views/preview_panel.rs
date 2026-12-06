@@ -821,7 +821,7 @@ impl PreviewPanelView {
             .text_size(px(EMPTY_HINT_TEXT_SIZE_PX))
             .font_family(theme::UI_SMALL_FONT_FAMILY)
             .text_color(theme::rambutan_200())
-            .hover(|el| el.bg(theme::longan_800().opacity(0.7)))
+            .hover(|el| el.bg(theme::fill_hover()))
             .tab_index(0)
             .role(Role::Button)
             .aria_label(format!("Preview {label}"))

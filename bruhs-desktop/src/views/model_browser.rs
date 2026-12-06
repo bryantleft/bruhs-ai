@@ -155,7 +155,7 @@ impl Browser {
                     .items_center()
                     .justify_center()
                     .rounded(px(6.))
-                    .hover(|el| el.bg(theme::longan_800()))
+                    .hover(|el| el.bg(theme::fill_hover()))
                     .tooltip(move |window, cx| {
                         bruhs_ui::tooltip::Tooltip::new(tip.clone()).build(window, cx)
                     })
@@ -339,7 +339,7 @@ pub(super) fn star(
         .items_center()
         .justify_center()
         .rounded(px(4.))
-        .hover(|s| s.bg(theme::longan_700()))
+        .hover(|s| s.bg(theme::fill_hover()))
         .when_some(reveal_on_hover, |el, row| {
             el.opacity(0.)
                 .group_hover(row, |el| el.opacity(1.))

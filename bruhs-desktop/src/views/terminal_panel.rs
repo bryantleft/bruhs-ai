@@ -35,7 +35,6 @@ const EMPTY_TEXT_SIZE_PX: f32 = 14.0;
 const EMPTY_HINT_TEXT_SIZE_PX: f32 = 12.0;
 const EMPTY_ROW_WIDTH_PX: f32 = 448.0;
 const BORDER_OPACITY: f32 = 0.7;
-const HOVER_BG_OPACITY: f32 = 0.5;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TerminalPanelMode {
@@ -500,12 +499,9 @@ impl TerminalPanelView {
             } else {
                 theme::rambutan_400()
             })
-            .when(active, |el| el.bg(theme::longan_800()))
+            .when(active, |el| el.bg(theme::selection()))
             .when(!active, |el| {
-                el.hover(|el| {
-                    el.bg(theme::longan_800().opacity(HOVER_BG_OPACITY))
-                        .text_color(theme::rambutan_100())
-                })
+                el.hover(|el| el.bg(theme::fill_hover()).text_color(theme::rambutan_100()))
             })
             .tab_index(0)
             .role(Role::Tab)
@@ -573,7 +569,7 @@ impl TerminalPanelView {
             .items_center()
             .justify_center()
             .rounded(px(TAB_RADIUS_PX))
-            .hover(|el| el.bg(theme::longan_800()))
+            .hover(|el| el.bg(theme::fill_hover()))
             .focus_visible(|el| el.bg(theme::longan_800()))
             .tooltip(move |window, cx| bruhs_ui::tooltip::Tooltip::new(label).build(window, cx))
             .child(
@@ -635,10 +631,7 @@ impl TerminalPanelView {
                         .items_center()
                         .flex_shrink_0()
                         .text_color(theme::rambutan_400())
-                        .hover(|el| {
-                            el.bg(theme::longan_800().opacity(HOVER_BG_OPACITY))
-                                .text_color(theme::rambutan_100())
-                        })
+                        .hover(|el| el.bg(theme::fill_hover()).text_color(theme::rambutan_100()))
                         .tab_index(0)
                         .role(Role::Button)
                         .aria_label("Cite in composer")

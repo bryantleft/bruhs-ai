@@ -60,8 +60,8 @@ pub(in crate::views::workspace) fn project_dropdown_row(
             if chosen {
                 el.bg(theme::selection())
             } else {
-                el.when(highlighted, |el| el.bg(theme::longan_800()))
-                    .hover(|el| el.bg(theme::longan_800()))
+                el.when(highlighted, |el| el.bg(theme::fill_hover()))
+                    .hover(|el| el.bg(theme::fill_hover()))
             }
         })
 }

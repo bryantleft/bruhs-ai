@@ -905,7 +905,7 @@ impl ConnectedInbox {
                             .border_b_1()
                             .border_color(theme::longan_800())
                             .cursor_pointer()
-                            .hover(|el| el.bg(theme::longan_900()))
+                            .hover(|el| el.bg(theme::fill_hover()))
                             .focus_visible(|el| el.bg(theme::fill_hover()))
                             .child(
                                 div()

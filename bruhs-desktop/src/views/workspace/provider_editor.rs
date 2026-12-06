@@ -692,7 +692,7 @@ impl Workspace {
                 .min_w_0()
                 .justify_start()
                 .gap_2()
-                .when(current, |step| step.bg(theme::longan_800()))
+                .when(current, |step| step.bg(theme::selection()))
                 .child(
                     div()
                         .size(px(20.))

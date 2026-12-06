@@ -43,7 +43,6 @@ const GAP_TEXT_SIZE_PX: f32 = 12.0;
 const ACTION_SIZE_PX: f32 = theme::CONTROL_SM_PX;
 const RADIUS_PX: f32 = 8.0;
 const DIVIDER_OPACITY: f32 = 0.50;
-const HOVER_BG_OPACITY: f32 = 0.50;
 
 actions!(diff_panel, [FindInDiff]);
 const EMPTY_TEXT_SIZE_PX: f32 = 12.0;
@@ -858,8 +857,8 @@ impl DiffPanelView {
         cx.notify();
     }
 
-    /// Web `icon_btn`: `size-7 rounded-grape`, `bg-longan-800/60 text-rambutan-100`
-    /// while active, `text-rambutan-400` otherwise, both on hover.
+    /// Web `icon_btn`: `size-7 rounded-grape`, the selection tint and
+    /// `text-rambutan-100` while active, `text-rambutan-400` otherwise, both on hover.
     fn render_toolbar_icon_button(
         &self,
         id: &'static str,
@@ -883,9 +882,7 @@ impl DiffPanelView {
             .flex_shrink_0()
             .items_center()
             .justify_center()
-            .when(active, |el| {
-                el.bg(theme::longan_800().opacity(HOVER_BG_OPACITY))
-            })
+            .when(active, |el| el.bg(theme::selection()))
             .tab_index(0)
             .role(Role::Button)
             .aria_label(label)
@@ -893,7 +890,7 @@ impl DiffPanelView {
             .border_color(gpui::hsla(0.0, 0.0, 0.0, 0.0))
             .focus_visible(|el| el.border_color(theme::persimmon_400()))
             .cursor_pointer()
-            .hover(|el| el.bg(theme::longan_800().opacity(HOVER_BG_OPACITY)))
+            .when(!active, |el| el.hover(|el| el.bg(theme::fill_hover())))
             .tooltip(move |window, cx| Tooltip::new(label).build(window, cx))
             .map(|el| on_press_view(el, cx, action))
             .child(
@@ -977,7 +974,7 @@ impl DiffPanelView {
             .text_size(px(TOOLBAR_TEXT_SIZE_PX))
             .font_family(crate::theme::FontFace::Interface.with_default(PANEL_LABEL_FONT_FAMILY))
             .when(active, |el| {
-                el.bg(theme::longan_800()).text_color(theme::rambutan_100())
+                el.bg(theme::selection()).text_color(theme::rambutan_100())
             })
             .when(!active, |el| el.text_color(theme::rambutan_400()))
             .tab_index(0)
@@ -992,9 +989,8 @@ impl DiffPanelView {
             .border_color(gpui::hsla(0.0, 0.0, 0.0, 0.0))
             .focus_visible(|el| el.border_color(theme::persimmon_400()))
             .cursor_pointer()
-            .hover(|el| {
-                el.bg(theme::longan_800().opacity(HOVER_BG_OPACITY))
-                    .text_color(theme::rambutan_100())
+            .when(!active, |el| {
+                el.hover(|el| el.bg(theme::fill_hover()).text_color(theme::rambutan_100()))
             })
             .map(|el| {
                 on_press_view(el, cx, move |this, _, cx| {
@@ -1030,10 +1026,7 @@ impl DiffPanelView {
             .border_color(gpui::hsla(0.0, 0.0, 0.0, 0.0))
             .focus_visible(|el| el.border_color(theme::persimmon_400()))
             .cursor_pointer()
-            .hover(|el| {
-                el.bg(theme::longan_800().opacity(HOVER_BG_OPACITY))
-                    .text_color(theme::rambutan_100())
-            })
+            .hover(|el| el.bg(theme::fill_hover()).text_color(theme::rambutan_100()))
             .map(|el| {
                 on_press_view(el, cx, |this, _, cx| {
                     this.toggle_reviewed_fold(cx);
@@ -1121,10 +1114,7 @@ impl DiffPanelView {
                     )
                     .text_color(theme::rambutan_400())
                     .cursor_pointer()
-                    .hover(|el| {
-                        el.bg(theme::longan_800().opacity(0.6))
-                            .text_color(theme::rambutan_100())
-                    })
+                    .hover(|el| el.bg(theme::fill_hover()).text_color(theme::rambutan_100()))
                     .tab_index(0)
                     .role(Role::Button)
                     .aria_label("Close find")
@@ -1170,10 +1160,7 @@ impl DiffPanelView {
             .font_family(crate::theme::FontFace::Interface.with_default(PANEL_LABEL_FONT_FAMILY))
             .text_color(theme::rambutan_400())
             .cursor_pointer()
-            .hover(|el| {
-                el.bg(theme::longan_800().opacity(0.6))
-                    .text_color(theme::rambutan_100())
-            })
+            .hover(|el| el.bg(theme::fill_hover()).text_color(theme::rambutan_100()))
             .tab_index(0)
             .role(Role::Button)
             .aria_label(label)
@@ -1310,7 +1297,7 @@ impl DiffPanelView {
             .aria_label(format!("Toggle {}", file.path))
             .focus_visible(|el| el.border_color(theme::persimmon_400()))
             .cursor_pointer()
-            .hover(|el| el.bg(theme::longan_800().opacity(HOVER_BG_OPACITY)))
+            .hover(|el| el.bg(theme::fill_hover()))
             .map(|el| {
                 on_press_view(el, cx, move |this, _window, cx| {
                     this.toggle_file(&path_for_toggle, cx);
@@ -1399,10 +1386,7 @@ impl DiffPanelView {
                     .border_color(gpui::hsla(0.0, 0.0, 0.0, 0.0))
                     .focus_visible(|el| el.border_color(theme::persimmon_400()))
                     .cursor_pointer()
-                    .hover(|el| {
-                        el.bg(theme::longan_700().opacity(HOVER_BG_OPACITY))
-                            .text_color(theme::rambutan_100())
-                    })
+                    .hover(|el| el.bg(theme::fill_hover()).text_color(theme::rambutan_100()))
                     .tooltip(|window, cx| Tooltip::new(OPEN_LABEL).build(window, cx))
                     .on_click(cx.listener(move |_this, _ev, _window, cx| {
                         cx.stop_propagation();

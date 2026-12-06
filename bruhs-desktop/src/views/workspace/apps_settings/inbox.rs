@@ -88,6 +88,13 @@ fn row_key(account: &InboxAccount) -> String {
 const SIDE_GAP_PX: f32 = 8.0;
 /// What sits under a Mail or Calendar line starts in its name's column.
 const SIDE_INDENT_PX: f32 = theme::ICON_PX + SIDE_GAP_PX;
+/// A calendar checkbox's box and the gap before its label (bruhs-ui's
+/// `Checkbox`), so the Mail line's chevron sits over the checkboxes and its
+/// label starts where the calendar names do.
+const CHECKBOX_COLUMN: AccessColumn = AccessColumn {
+    width: 16.0,
+    gap: 8.0,
+};
 
 /// A full-color mark from `assets/inbox/`, `size` px square.
 fn color_mark(path: &'static str, size: f32) -> AnyElement {
@@ -645,8 +652,14 @@ impl AppsSettings {
         {
             lines.push(
                 div()
-                    .pl(px(SIDE_INDENT_PX))
-                    .child(self.render_access(&AppGrant::Mailbox { mailbox_id }, cx))
+                    // Less the access button's 1px border, so its chevron
+                    // and label share the checkboxes' columns.
+                    .pl(px(SIDE_INDENT_PX - 1.0))
+                    .child(self.render_access(
+                        &AppGrant::Mailbox { mailbox_id },
+                        CHECKBOX_COLUMN,
+                        cx,
+                    ))
                     .into_any_element(),
             );
         }

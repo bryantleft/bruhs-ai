@@ -36,7 +36,6 @@ const CHECK_RADIUS_SEED_PX: f32 = 4.0;
 /// Web `bg-white/5 inset-ring-white/15` on an unchecked box.
 const CHECK_FILL_OPACITY: f32 = 0.05;
 const CHECK_RING_OPACITY: f32 = 0.15;
-const MEMBER_HOVER_OPACITY: f32 = 0.40;
 const LEAD_DROPDOWN: &str = "desktop-room-lead";
 
 /// What the dialog sent and is waiting on.
@@ -382,7 +381,7 @@ impl ReactiveAutomations {
             .border(px(MEMBER_BORDER_PX))
             .border_color(gpui::transparent_black())
             .focus_visible(|el| el.border_color(theme::persimmon_400()))
-            .hover(|el| el.bg(theme::longan_700().opacity(MEMBER_HOVER_OPACITY)))
+            .hover(|el| el.bg(theme::fill_hover()))
             .child(
                 div()
                     .size(px(theme::CONTROL_XS_PX))

@@ -45,7 +45,6 @@ const TASKS_PANEL_STATUS_TEXT_SIZE_PX: f32 = 12.0;
 const TASKS_PANEL_LOG_TEXT_SIZE_PX: f32 = 12.0;
 const TASKS_PANEL_RADIUS_PX: f32 = 8.0;
 const TASKS_PANEL_LOG_MAX_HEIGHT_PX: f32 = 128.0;
-const TASKS_PANEL_HOVER_BG_OPACITY: f32 = 0.50;
 const TASKS_PANEL_RUNNING_DOT_GAP_PX: f32 = 2.0;
 const TASKS_PANEL_RUNNING_DOT_SIZE_PX: f32 = 4.0;
 
@@ -262,7 +261,7 @@ impl TasksPanelView {
                     .rounded(px(TASKS_PANEL_RADIUS_PX))
                     .px_3()
                     .py_2()
-                    .hover(|el| el.bg(theme::longan_800().opacity(TASKS_PANEL_HOVER_BG_OPACITY)))
+                    .hover(|el| el.bg(theme::fill_hover()))
                     .child(
                         div()
                             .id(("desktop-task-expand-row", element_key(&task.id)))
@@ -569,10 +568,9 @@ mod tests {
         desktop_task_completion_mark, desktop_task_success_like_web, relative_time_from,
         tasks_panel_snapshot_like_web, tasks_panel_timestamp_like_web, EpochMs,
         TASKS_PANEL_BODY_FONT_FAMILY, TASKS_PANEL_DISMISS_TOOLTIP, TASKS_PANEL_EMPTY_LABEL,
-        TASKS_PANEL_EMPTY_TEXT_SIZE_PX, TASKS_PANEL_HOVER_BG_OPACITY,
-        TASKS_PANEL_LABEL_FONT_FAMILY, TASKS_PANEL_LOG_FONT_FAMILY, TASKS_PANEL_LOG_MAX_HEIGHT_PX,
-        TASKS_PANEL_LOG_TEXT_SIZE_PX, TASKS_PANEL_RADIUS_PX, TASKS_PANEL_RECENT_EMPTY_LOG,
-        TASKS_PANEL_RECENT_LABEL, TASKS_PANEL_ROW_LABEL_TEXT_SIZE_PX,
+        TASKS_PANEL_EMPTY_TEXT_SIZE_PX, TASKS_PANEL_LABEL_FONT_FAMILY, TASKS_PANEL_LOG_FONT_FAMILY,
+        TASKS_PANEL_LOG_MAX_HEIGHT_PX, TASKS_PANEL_LOG_TEXT_SIZE_PX, TASKS_PANEL_RADIUS_PX,
+        TASKS_PANEL_RECENT_EMPTY_LOG, TASKS_PANEL_RECENT_LABEL, TASKS_PANEL_ROW_LABEL_TEXT_SIZE_PX,
         TASKS_PANEL_RUNNING_DOT_GAP_PX, TASKS_PANEL_RUNNING_DOT_SIZE_PX,
         TASKS_PANEL_RUNNING_EMPTY_LOG, TASKS_PANEL_RUNNING_LABEL, TASKS_PANEL_SECTION_TEXT_SIZE_PX,
         TASKS_PANEL_STATUS_TEXT_SIZE_PX, TASKS_PANEL_TIME_TEXT_SIZE_PX,
@@ -675,7 +673,6 @@ mod tests {
     fn desktop_tasks_panel_metrics_should_match_web_panel() {
         assert_eq!(TASKS_PANEL_RADIUS_PX, 8.0);
         assert_eq!(TASKS_PANEL_LOG_MAX_HEIGHT_PX, 128.0);
-        assert_eq!(TASKS_PANEL_HOVER_BG_OPACITY, 0.50);
         assert_eq!(TASKS_PANEL_RUNNING_DOT_GAP_PX, 2.0);
         assert_eq!(TASKS_PANEL_RUNNING_DOT_SIZE_PX, 4.0);
     }

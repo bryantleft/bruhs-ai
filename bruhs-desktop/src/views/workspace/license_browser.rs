@@ -202,7 +202,7 @@ impl LicenseBrowser {
                 .px_2()
                 .rounded_sm()
                 .focus_visible(|el| el.bg(theme::longan_800()))
-                .hover(|el| el.bg(theme::longan_800()))
+                .hover(|el| el.bg(theme::fill_hover()))
                 .child(
                     svg()
                         .path(if open {

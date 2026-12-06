@@ -64,7 +64,7 @@ pub(super) fn picker_button(id: String, label: String, selected: bool) -> Statef
         el.border_color(theme::rambutan_100())
             .bg(theme::longan_700())
     })
-    .hover(|el| el.bg(theme::longan_800()))
+    .hover(|el| el.bg(theme::fill_hover()))
 }
 
 pub(super) fn selection_check() -> Div {
@@ -119,7 +119,7 @@ impl Workspace {
                     active,
                 )
                 .when(!active, |el| el.border_color(gpui::transparent_black()))
-                .when(active, |el| el.bg(theme::longan_800()))
+                .when(active, |el| el.bg(theme::selection()))
                 .rounded(px(6.))
                 .px_2()
                 .h(px(30.))
@@ -210,7 +210,7 @@ impl Workspace {
                     .justify_center()
                     .items_center()
                     .text_sm()
-                    .hover(|el| el.bg(theme::longan_800()))
+                    .hover(|el| el.bg(theme::fill_hover()))
                     .child(
                         gpui::canvas(
                             |_, _, _| (),

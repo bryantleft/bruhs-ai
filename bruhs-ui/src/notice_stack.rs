@@ -5,10 +5,12 @@
 //! the bruhs `toast`: a whole floating surface (`surface-floating`, the
 //! floating ring, `rounded-lychee`, no drop shadow) where only the icon takes
 //! the tone. The stack announces with `Role::Status`; an error notice is an
-//! `Role::Alert`. Actions and dismissal are keyboard accessible.
+//! `Role::Alert`. Actions and dismissal are keyboard accessible. A notice
+//! rises in as the toast does ([`motion::NOTICE_ENTER`]); it leaves at once.
 
 use crate::banner::BannerTone;
 use crate::icons;
+use crate::motion;
 use crate::press::{focus_ring, on_press};
 use crate::theme;
 use crate::zoom::px;
@@ -173,7 +175,7 @@ impl NoticeCard {
             )
         });
 
-        div()
+        let card = div()
             .id(self.id)
             .when_some(self.debug_selector, |el, sel| {
                 el.debug_selector(move || sel.to_string())
@@ -210,7 +212,9 @@ impl NoticeCard {
             )
             .child(div().min_w_0().flex_1().child(self.message))
             .children(action_el)
-            .children(dismiss_el)
+            .children(dismiss_el);
+        motion::enter(card, motion::NOTICE_ENTER)
+            .rise(motion::ENTER_DISTANCE_PX)
             .into_any_element()
     }
 }

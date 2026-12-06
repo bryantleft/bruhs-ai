@@ -246,7 +246,6 @@ pub(super) const SETTINGS_ROW_DISABLED_OPACITY: f32 = 0.6;
 /// 1px border, so 15px keeps the same 672px content box.
 pub(super) const SETTINGS_ROW_X_PADDING_PX: f32 = 15.0;
 pub(super) const SETTINGS_SECTION_GAP_PX: f32 = 8.0;
-pub(super) const SETTINGS_CLOSE_HOVER_BG_OPACITY: f32 = 0.50;
 pub(super) const SETTINGS_BODY_TEXT_SIZE_PX: f32 = 12.0;
 pub(super) const SETTINGS_META_TEXT_SIZE_PX: f32 = 12.0;
 pub(super) const SETTINGS_CODE_RADIUS_PX: f32 = 4.0;
@@ -1509,7 +1508,7 @@ impl Workspace {
                         .rounded(px(8.))
                         .border_1()
                         .border_color(gpui::transparent_black())
-                        .hover(|el| el.bg(theme::longan_800().opacity(0.6)))
+                        .hover(|el| el.bg(theme::fill_hover()))
                         .focus_visible(|el| el.border_color(theme::persimmon_400()))
                         .role(Role::Button)
                         .aria_label(self.ui_language().text("Search settings"))
@@ -1711,9 +1710,9 @@ impl Workspace {
                         .p_2()
                         .rounded(px(8.0))
                         .when(index == self.settings_search_index, |el| {
-                            el.bg(theme::longan_800())
+                            el.bg(theme::fill_hover())
                         })
-                        .hover(|el| el.bg(theme::longan_800()))
+                        .hover(|el| el.bg(theme::fill_hover()))
                         .child(
                             svg()
                                 .path(hit.section.icon_path())
@@ -1795,17 +1794,10 @@ impl Workspace {
                         theme::rambutan_400()
                     })
                     .when(active, |el| {
-                        el.theme_background(
-                            "sidebarRowSelected",
-                            theme::longan_800().opacity(0.6),
-                            cx,
-                        )
+                        el.theme_background("sidebarRowSelected", theme::selection(), cx)
                     })
                     .when(!active, |el| {
-                        el.hover(|el| {
-                            el.bg(theme::longan_800().opacity(0.4))
-                                .text_color(theme::rambutan_100())
-                        })
+                        el.hover(|el| el.bg(theme::fill_hover()).text_color(theme::rambutan_100()))
                     })
                     .track_focus(&self.settings_nav_focus[position])
                     .on_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {
@@ -2280,7 +2272,7 @@ impl Workspace {
             .font_family(theme::UI_SMALL_FONT_FAMILY)
             .text_color(theme::rambutan_200())
             .cursor_pointer()
-            .hover(|el| el.bg(theme::longan_800()).text_color(theme::rambutan_100()))
+            .hover(|el| el.bg(theme::fill_hover()).text_color(theme::rambutan_100()))
             .on_click(cx.listener(|_, _, _, cx| cx.open_url(SETTINGS_DESIGN_SYSTEM_URL)))
             .child("design.bruhs.dev")
             .child(
@@ -2817,8 +2809,7 @@ impl Workspace {
                                                 })
                                                 .cursor_pointer()
                                                 .hover(|el| {
-                                                    el.bg(theme::longan_800()
-                                                        .opacity(SETTINGS_CLOSE_HOVER_BG_OPACITY))
+                                                    el.bg(theme::fill_hover())
                                                         .text_color(theme::rambutan_100())
                                                 })
                                                 .tooltip(|window, cx| {

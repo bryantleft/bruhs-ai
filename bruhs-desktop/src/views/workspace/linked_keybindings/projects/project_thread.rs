@@ -5,7 +5,10 @@ use crate::views::chat::{
         chat_header, composer_hero_heading, composer_send_control, composer_surface,
         composer_textarea, prompt_input, CHAT_COMPOSER_FOOTER_BOTTOM_PADDING_PX,
         CHAT_COMPOSER_FOOTER_GAP_PX, CHAT_COMPOSER_FOOTER_X_PADDING_PX,
-        CHAT_COMPOSER_PAGE_X_PADDING_PX,
+        CHAT_COMPOSER_PAGE_X_PADDING_PX, CHAT_HEADER_CRUMB_MAX_WIDTH_PX, CHAT_HEADER_ICON_SIZE_PX,
+        CHAT_HEADER_ROLE_MAX_WIDTH_PX, CHAT_HEADER_ROLE_TEXT_SIZE_PX, CHAT_HEADER_TEXT_SIZE_PX,
+        CHAT_HEADER_TOGGLE_GAP_PX, CHAT_HEADER_TOGGLE_HEIGHT_PX, CHIP_ICON_SIZE_PX,
+        CHIP_MODEL_MAX_WIDTH_PX, CHIP_RADIUS_PX, SEND_BUTTON_SIZE_PX,
     },
     desktop_markdown_style,
     streaming::pasted_image_name,
@@ -988,6 +991,24 @@ impl Workspace {
                 })
                 .into_any_element(),
         )
+    }
+
+    /// The open linked thread's header, for the workspace's top bar.
+    pub(in crate::views::workspace) fn linked_project_thread_header(
+        &self,
+        cx: &mut Context<'_, Self>,
+    ) -> Option<AnyElement> {
+        let AppView::LinkedProjectThread { host, .. } = &self.active_view else {
+            return None;
+        };
+        let open = self
+            .linked_projects
+            .project_thread
+            .as_ref()
+            .filter(|open| {
+                open.route == self.active_view && self.linked_project_host(*host).is_some()
+            })?;
+        Some(open.panel.update(cx, |panel, cx| panel.render_header(cx)))
     }
 
     pub(in crate::views::workspace) fn render_linked_project_thread(
@@ -2194,47 +2215,39 @@ impl Render for Composer {
         let destination = div()
             .id("project-thread-destination")
             .debug_selector(|| "project-thread-destination".into())
-            .flex()
-            .flex_wrap()
-            .items_center()
             .min_w_0()
             .flex_1()
-            .gap_2()
-            .text_sm()
+            .flex()
+            .items_center()
+            .justify_end()
+            .gap_1p5()
+            .text_size(px(12.0))
+            .font_family(theme::UI_SMALL_FONT_FAMILY)
             .text_color(theme::rambutan_400())
-            .child(self.host.name())
             .when_some(self.checkout.as_ref(), |el, checkout| {
-                let label = bruhs_models::agent::model_label(&checkout.model);
-                let provider = bruhs_models::agent::AgentProvider::for_model(&checkout.model);
-                let el = el.child(
-                    div()
-                        .px(px(6.0))
-                        .py(px(1.5))
-                        .rounded(px(4.0))
-                        .bg(theme::longan_800())
-                        .text_xs()
-                        .text_color(theme::rambutan_300())
-                        .child(
-                            checkout
-                                .branch
-                                .as_deref()
-                                .unwrap_or("No active branch")
-                                .to_owned(),
-                        ),
-                );
-                let model = div()
-                    .flex()
-                    .items_center()
-                    .gap_1()
-                    .child(crate::views::workspace::provider_mark(provider, cx))
-                    .child(label);
                 if !self.can_select_model() {
-                    return el.child(model);
+                    let label = bruhs_models::agent::model_label(&checkout.model);
+                    let provider = bruhs_models::agent::AgentProvider::for_model(&checkout.model);
+                    return el.child(
+                        div()
+                            .min_w_0()
+                            .flex()
+                            .items_center()
+                            .gap_1()
+                            .child(crate::views::workspace::provider_mark(provider, cx))
+                            .child(div().truncate().child(label)),
+                    );
                 }
-                el.child(self.model_picker(checkout, cx)).children(
+                el.children(
                     model_options(&checkout.model)
                         .into_iter()
                         .map(|option| self.model_option_picker(checkout.model.clone(), option, cx)),
+                )
+                .child(
+                    div()
+                        .min_w_0()
+                        .max_w(px(CHIP_MODEL_MAX_WIDTH_PX))
+                        .child(self.model_picker(checkout, cx)),
                 )
             });
 
@@ -2643,148 +2656,83 @@ impl Render for Composer {
                                     )
                                     .tab_index(0)
                                     .cursor_pointer()
-                                    .size(px(theme::CONTROL_SM_PX))
+                                    .flex_shrink_0()
+                                    .size(px(SEND_BUTTON_SIZE_PX))
                                     .flex()
                                     .items_center()
                                     .justify_center()
-                                    .rounded_md()
-                                    .hover(|el| el.bg(theme::longan_800()))
-                                    .focus_visible(|el| el.bg(theme::longan_800()))
+                                    .rounded(px(CHIP_RADIUS_PX))
+                                    .border_1()
+                                    .border_color(gpui::transparent_black())
+                                    .hover(|el| el.bg(theme::fill_hover()))
+                                    .focus_visible(|el| el.border_color(theme::persimmon_400()))
+                                    .tooltip(|window, cx| {
+                                        Tooltip::new("Attach files").build(window, cx)
+                                    })
                                     .child(
                                         svg()
                                             .path(bruhs_ui::icons::PAPERCLIP)
-                                            .size(px(theme::ICON_PX))
+                                            .size(px(CHIP_ICON_SIZE_PX))
                                             .text_color(theme::rambutan_400()),
                                     ),
                                 cx,
                                 |panel, window, cx| panel.attach_files(window, cx),
                             ))
-                            .child(destination)
-                            .child(composer_send_control(
-                                "project-thread-send",
-                                "project-thread-send",
-                                if running {
-                                    ComposerAction::Interrupt
-                                } else {
-                                    ComposerAction::Send
-                                },
-                                enabled || (running && !self.acting && self.load_error.is_none()),
-                                cx,
-                                |this, w, cx| {
-                                    if this.running() {
-                                        this.act(LinkedThreadAction::Stop, cx);
-                                    } else {
-                                        this.send(w, cx);
-                                    }
-                                },
-                            )),
+                            .child(
+                                div()
+                                    .min_w_0()
+                                    .flex_1()
+                                    .flex()
+                                    .items_center()
+                                    .justify_end()
+                                    .gap_1p5()
+                                    .child(destination)
+                                    .child(composer_send_control(
+                                        "project-thread-send",
+                                        "project-thread-send",
+                                        if running {
+                                            ComposerAction::Interrupt
+                                        } else {
+                                            ComposerAction::Send
+                                        },
+                                        enabled
+                                            || (running
+                                                && !self.acting
+                                                && self.load_error.is_none()),
+                                        cx,
+                                        |this, w, cx| {
+                                            if this.running() {
+                                                this.act(LinkedThreadAction::Stop, cx);
+                                            } else {
+                                                this.send(w, cx);
+                                            }
+                                        },
+                                    )),
+                            ),
                     ),
             );
-        let project = self.project_name.as_deref().or_else(|| {
-            self.checkout
-                .as_ref()
-                .and_then(|c| c.path.rsplit(['/', '\\']).find(|part| !part.is_empty()))
-        });
-        let show_share = self.guest_links_enabled && self.can_share() && self.thread.is_some();
         #[cfg(unix)]
-        let tunnel_path = self
-            .checkout
-            .as_ref()
-            .filter(|_| self.host.0.tunnel.is_some())
-            .map(|checkout| checkout.path.clone());
+        let preview_row = self.preview_open.then(|| {
+            div()
+                .flex()
+                .justify_end()
+                .items_center()
+                .gap_2()
+                .px_3()
+                .py_2()
+                .child(div().w(px(132.)).child(Input::new(&self.preview_port)))
+                .child(on_press_view(
+                    button(
+                        "linked-preview-open",
+                        "Open in browser",
+                        self.preview_forwarding,
+                    ),
+                    cx,
+                    |panel, _, cx| panel.forward_preview(cx),
+                ))
+        });
         #[cfg(not(unix))]
-        let tunnel_path: Option<String> = None;
-        let show_actions = show_share || tunnel_path.is_some();
-        let header = chat_header(cx)
-            .when_some(project, |el, name| {
-                el.child(
-                    svg()
-                        .path(crate::assets::FOLDER_ICON_PATH)
-                        .size(px(theme::ICON_PX))
-                        .flex_shrink_0()
-                        .text_color(theme::rambutan_400()),
-                )
-                .child(
-                    div()
-                        .min_w_0()
-                        .truncate()
-                        .text_color(theme::rambutan_400())
-                        .child(name.to_owned()),
-                )
-                .child(div().text_color(theme::rambutan_500()).child("/"))
-            })
-            .child(
-                div()
-                    .min_w_0()
-                    .truncate()
-                    .text_color(theme::rambutan_100())
-                    .child(if hero {
-                        "New thread".into()
-                    } else {
-                        title.to_owned()
-                    }),
-            )
-            .when(show_actions, |header| {
-                let actions = div()
-                    .ml_auto()
-                    .flex_shrink_0()
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .when(show_share, |actions| {
-                        actions.child(on_press_view(
-                            button("linked-copy-guest-link", "Copy guest link", self.sharing),
-                            cx,
-                            |panel, _, cx| panel.copy_guest_link(cx),
-                        ))
-                    });
-                #[cfg(unix)]
-                let actions = actions.when_some(tunnel_path, |actions, path| {
-                    actions
-                        .child(on_press_view(
-                            button("linked-open-terminal", "SSH terminal", false),
-                            cx,
-                            move |_, _, cx| cx.emit(ComposerEvent::OpenTerminal(path.clone())),
-                        ))
-                        .child(on_press_view(
-                            button("linked-preview-toggle", "Preview", false)
-                                .aria_expanded(self.preview_open),
-                            cx,
-                            |panel, window, cx| {
-                                panel.preview_open = !panel.preview_open;
-                                if panel.preview_open {
-                                    panel
-                                        .preview_port
-                                        .update(cx, |input, cx| input.focus(window, cx));
-                                }
-                                cx.notify();
-                            },
-                        ))
-                });
-                header.child(actions)
-            });
-        #[cfg(unix)]
-        let header = div().child(header).when(self.preview_open, |el| {
-            el.child(
-                div()
-                    .flex()
-                    .justify_end()
-                    .items_center()
-                    .gap_2()
-                    .px_3()
-                    .pb_2()
-                    .child(div().w(px(132.)).child(Input::new(&self.preview_port)))
-                    .child(on_press_view(
-                        button(
-                            "linked-preview-open",
-                            "Open in browser",
-                            self.preview_forwarding,
-                        ),
-                        cx,
-                        |panel, _, cx| panel.forward_preview(cx),
-                    )),
-            )
-        });
+        let preview_row: Option<Div> = None;
         div()
             .id("linked-project-thread")
             .debug_selector(|| "linked-project-thread".into())
@@ -2793,7 +2741,7 @@ impl Render for Composer {
             .min_w_0()
             .flex()
             .flex_col()
-            .child(header)
+            .children(preview_row)
             .child(
                 div()
                     .flex_1()
@@ -2813,5 +2761,226 @@ impl Render for Composer {
                             .child(composer.when(hero, |el| el.my_auto())),
                     ),
             )
+    }
+}
+
+/// One icon button in the linked thread's header, sized and styled like the
+/// chat header's panel toggles.
+fn header_icon_button(
+    id: &'static str,
+    label: &'static str,
+    path: &'static str,
+    active: bool,
+    disabled: bool,
+) -> Stateful<Div> {
+    let color = if active {
+        theme::rambutan_100()
+    } else {
+        theme::rambutan_400()
+    };
+    div()
+        .id(id)
+        .debug_selector(move || id.to_string())
+        .size(px(CHAT_HEADER_TOGGLE_HEIGHT_PX))
+        .flex_shrink_0()
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(px(CHIP_RADIUS_PX))
+        .border_1()
+        .border_color(gpui::transparent_black())
+        .when(active, |el| el.bg(theme::selection()))
+        .when(!disabled && !active, |el| {
+            el.hover(|el| el.bg(theme::fill_hover()).text_color(theme::rambutan_100()))
+        })
+        .when(!disabled, |el| el.cursor_pointer())
+        .when(disabled, |el| el.opacity(0.5))
+        .tab_index(0)
+        .role(Role::Button)
+        .aria_label(label)
+        .focus_visible(|el| el.border_color(theme::persimmon_400()))
+        .tooltip(move |window, cx| Tooltip::new(label).build(window, cx))
+        .child(
+            svg()
+                .path(path)
+                .size(px(CHAT_HEADER_ICON_SIZE_PX))
+                .text_color(color),
+        )
+}
+
+impl Composer {
+    /// The thread's breadcrumb and actions, drawn in the workspace's top bar
+    /// the way a local thread's header is: host / project / title, the
+    /// branch, then the share, terminal and preview buttons.
+    pub(super) fn render_header(&self, cx: &Context<'_, Self>) -> AnyElement {
+        let hero = self.draft.is_some();
+        let title = self
+            .thread
+            .as_ref()
+            .map(|t| t.title.as_str())
+            .or_else(|| self.draft.as_ref().map(|(_, name)| name.as_str()))
+            .unwrap_or("Linked conversation");
+        let project = self.project_name.as_deref().or_else(|| {
+            self.checkout
+                .as_ref()
+                .and_then(|c| c.path.rsplit(['/', '\\']).find(|part| !part.is_empty()))
+        });
+        let branch = self
+            .checkout
+            .as_ref()
+            .map(|c| c.branch.as_deref().unwrap_or("No active branch").to_owned());
+        let show_share = self.guest_links_enabled && self.can_share() && self.thread.is_some();
+        #[cfg(unix)]
+        let tunnel_path = self
+            .checkout
+            .as_ref()
+            .filter(|_| self.host.0.tunnel.is_some())
+            .map(|checkout| checkout.path.clone());
+        #[cfg(not(unix))]
+        let tunnel_path: Option<String> = None;
+        let separator = || {
+            div()
+                .flex_shrink_0()
+                .text_color(theme::rambutan_600())
+                .child("/")
+        };
+        let crumb = |path: &'static str, name: String| {
+            div()
+                .max_w(px(CHAT_HEADER_CRUMB_MAX_WIDTH_PX))
+                .min_w_0()
+                .flex()
+                .items_center()
+                .gap(px(6.0))
+                .text_color(theme::rambutan_400())
+                .child(
+                    svg()
+                        .path(path)
+                        .size(px(CHAT_HEADER_ICON_SIZE_PX))
+                        .flex_shrink_0()
+                        .text_color(theme::rambutan_400()),
+                )
+                .child(div().min_w_0().truncate().child(name))
+        };
+        let trail = div()
+            .id("project-thread-header")
+            .debug_selector(|| "project-thread-header".into())
+            .min_w_0()
+            .flex_1()
+            .h_full()
+            .flex()
+            .items_center()
+            .gap_2()
+            .text_size(px(CHAT_HEADER_TEXT_SIZE_PX))
+            .child(crumb(bruhs_ui::icons::SERVER, self.host.name()))
+            .child(separator())
+            .when_some(project, |el, name| {
+                el.child(crumb(crate::assets::FOLDER_ICON_PATH, name.to_owned()))
+                    .child(separator())
+            })
+            .child(
+                div()
+                    .min_w_0()
+                    .truncate()
+                    .text_color(theme::rambutan_100())
+                    .child(if hero {
+                        "New thread".to_owned()
+                    } else {
+                        title.to_owned()
+                    }),
+            )
+            .when_some(branch, |el, branch| {
+                el.child(
+                    div()
+                        .id("project-thread-branch")
+                        .debug_selector(|| "project-thread-branch".into())
+                        .flex_shrink_0()
+                        .max_w(px(CHAT_HEADER_ROLE_MAX_WIDTH_PX))
+                        .flex()
+                        .items_center()
+                        .gap_1()
+                        .rounded(px(4.0))
+                        .bg(theme::fill())
+                        .px(px(6.0))
+                        .text_size(px(CHAT_HEADER_ROLE_TEXT_SIZE_PX))
+                        .text_color(theme::rambutan_300())
+                        .child(
+                            svg()
+                                .path(bruhs_ui::icons::GIT_BRANCH)
+                                .size(px(12.0))
+                                .flex_shrink_0()
+                                .text_color(theme::rambutan_400()),
+                        )
+                        .child(div().min_w_0().truncate().child(branch)),
+                )
+            })
+            .child(
+                div()
+                    .flex_1()
+                    .h_full()
+                    .window_control_area(WindowControlArea::Drag),
+            );
+        let actions = div()
+            .flex_shrink_0()
+            .flex()
+            .items_center()
+            .gap(px(CHAT_HEADER_TOGGLE_GAP_PX))
+            .when(show_share, |actions| {
+                let sharing = self.sharing;
+                let button = header_icon_button(
+                    "linked-copy-guest-link",
+                    "Copy guest link",
+                    bruhs_ui::icons::COPY,
+                    false,
+                    sharing,
+                );
+                actions.child(if sharing {
+                    button
+                } else {
+                    on_press_view(button, cx, |panel, _, cx| panel.copy_guest_link(cx))
+                })
+            });
+        #[cfg(unix)]
+        let actions = actions.when_some(tunnel_path, |actions, path| {
+            actions
+                .child(on_press_view(
+                    header_icon_button(
+                        "linked-open-terminal",
+                        "SSH terminal",
+                        bruhs_ui::icons::SQUARE_TERMINAL,
+                        false,
+                        false,
+                    ),
+                    cx,
+                    move |_, _, cx| cx.emit(ComposerEvent::OpenTerminal(path.clone())),
+                ))
+                .child(on_press_view(
+                    header_icon_button(
+                        "linked-preview-toggle",
+                        "Preview a host port",
+                        bruhs_ui::icons::GLOBE,
+                        self.preview_open,
+                        false,
+                    )
+                    .aria_expanded(self.preview_open),
+                    cx,
+                    |panel, window, cx| {
+                        panel.preview_open = !panel.preview_open;
+                        if panel.preview_open {
+                            panel
+                                .preview_port
+                                .update(cx, |input, cx| input.focus(window, cx));
+                        }
+                        cx.notify();
+                    },
+                ))
+        });
+        chat_header(cx)
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .px_0()
+            .child(trail)
+            .child(actions)
+            .into_any_element()
     }
 }

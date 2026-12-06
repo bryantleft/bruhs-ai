@@ -41,7 +41,6 @@ const ROWS_MAX_HEIGHT_PX: f32 = 192.0;
 /// Web `bg-longan-950/60 inset-ring-longan-700/50` around the preview.
 const PANEL_FILL_OPACITY: f32 = 0.6;
 const PANEL_RING_OPACITY: f32 = 0.5;
-const ROW_HOVER_BG_OPACITY: f32 = 0.40;
 /// Web `aria-disabled:opacity-50`: a button that waits keeps its focus.
 pub(super) const WAITING_OPACITY: f32 = 0.5;
 
@@ -819,9 +818,8 @@ impl Workspace {
                                 el.bg(theme::selection())
                                     .border_color(gpui::transparent_black())
                             } else {
-                                el.border_color(gpui::transparent_black()).hover(|el| {
-                                    el.bg(theme::longan_700().opacity(ROW_HOVER_BG_OPACITY))
-                                })
+                                el.border_color(gpui::transparent_black())
+                                    .hover(|el| el.bg(theme::fill_hover()))
                             }
                         })
                         .child(

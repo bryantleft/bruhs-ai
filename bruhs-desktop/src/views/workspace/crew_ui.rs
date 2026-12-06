@@ -44,9 +44,6 @@ const CREW_RADIUS_SEED_PX: f32 = 4.0;
 const CREW_LABEL_TEXT_PX: f32 = 12.0;
 const CREW_NAME_TEXT_PX: f32 = theme::APP_UI_TEXT_SIZE_PX;
 const CREW_UNREAD_X_PADDING_PX: f32 = 6.0;
-const CREW_HOVER_OPACITY: f32 = 0.40;
-const CREW_CURRENT_OPACITY: f32 = 0.60;
-const CREW_ACTION_HOVER_OPACITY: f32 = 0.50;
 const CREW_HAIRLINE_OPACITY: f32 = 0.80;
 const CREW_DISABLED_OPACITY: f32 = 0.50;
 
@@ -213,7 +210,7 @@ fn small_action(id: &'static str, label: &'static str, disabled: bool) -> Statef
                     .cursor_pointer()
                     .focus_visible(|el| el.border_color(theme::persimmon_400()))
                     .hover(|el| {
-                        el.bg(theme::longan_800().opacity(CREW_ACTION_HOVER_OPACITY))
+                        el.bg(theme::fill_hover())
                             .text_color(theme::blueberry_200())
                     })
             }
@@ -385,10 +382,7 @@ impl Workspace {
                                     .tab_index(0)
                                     .cursor_pointer()
                                     .focus_visible(|el| el.border_color(theme::persimmon_400()))
-                                    .hover(|el| {
-                                        el.bg(theme::longan_800()
-                                            .opacity(CREW_ACTION_HOVER_OPACITY))
-                                    }),
+                                    .hover(|el| el.bg(theme::fill_hover())),
                                 cx,
                                 |this, window, cx| this.open_create_bruh_dialog(window, cx),
                             )
@@ -678,7 +672,7 @@ impl Workspace {
                                         .border_1()
                                         .border_color(gpui::transparent_black())
                                         .focus_visible(|el| el.border_color(theme::persimmon_400()))
-                                        .hover(|el| el.bg(theme::longan_800().opacity(0.6)))
+                                        .hover(|el| el.bg(theme::fill_hover()))
                                         .tab_index(0)
                                         .cursor_pointer()
                                         .child(
@@ -741,9 +735,9 @@ impl Workspace {
                 .focus_visible(|el| el.border_color(theme::persimmon_400()))
                 .map(|el| {
                     if current {
-                        el.bg(theme::longan_800().opacity(CREW_CURRENT_OPACITY))
+                        el.bg(theme::selection())
                     } else {
-                        el.hover(|el| el.bg(theme::longan_800().opacity(CREW_HOVER_OPACITY)))
+                        el.hover(|el| el.bg(theme::fill_hover()))
                     }
                 })
                 .child(bruh_face(
@@ -844,9 +838,7 @@ impl Workspace {
                         el.tab_index(0)
                             .cursor_pointer()
                             .focus_visible(|el| el.border_color(theme::persimmon_400()))
-                            .hover(|el| {
-                                el.bg(theme::longan_800().opacity(CREW_ACTION_HOVER_OPACITY))
-                            }),
+                            .hover(|el| el.bg(theme::fill_hover())),
                         cx,
                         |this, window, cx| this.open_room_dialog(None, window, cx),
                     )
@@ -889,9 +881,9 @@ impl Workspace {
                 .focus_visible(|el| el.border_color(theme::persimmon_400()))
                 .map(|el| {
                     if current {
-                        el.bg(theme::longan_800().opacity(CREW_CURRENT_OPACITY))
+                        el.bg(theme::selection())
                     } else {
-                        el.hover(|el| el.bg(theme::longan_800().opacity(CREW_HOVER_OPACITY)))
+                        el.hover(|el| el.bg(theme::fill_hover()))
                     }
                 })
                 .child(
