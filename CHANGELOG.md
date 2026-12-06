@@ -11,7 +11,7 @@ and [bruhs.ai/changelog](https://bruhs.ai/changelog) shows the same entries.
 
 ### Added
 
-- Settings → Inbox lists every Google and Microsoft account. Add as many Gmail and Outlook mailboxes and Google Calendar accounts as you like; each account has its own Mail switch, and each Google account a Calendar switch and the calendars it syncs. Each shows Gmail, Outlook and Google Calendar by their own marks, Disconnect account asks before it removes anything, and an empty page offers Add Google account and Add Microsoft account.
+- Settings → Inbox lists every Google and Microsoft account. Add as many Gmail and Outlook mailboxes and Google Calendar accounts as you like; each account has its own Mail switch, and each Google account a Calendar switch and the calendars it syncs. Each shows Gmail, Outlook and Google Calendar by their own marks, Disconnect account asks before it removes anything, and an empty page offers Add Google account and Add Microsoft account. Turning a Calendar switch off now pauses that account: it keeps its sign-in, its events hide until you turn it back on, and nothing needs a browser. Each calendar's checkbox takes the calendar's Google color, and unchecking a calendar hides its events too. Switches and checkboxes across Settings are blue (selection) instead of orange, and a plugin's or mailbox's bruhs line now reads "Bruhs with access".
 
 ### Changed
 

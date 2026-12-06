@@ -32,7 +32,8 @@ pub const GET_TOKEN: &str = "Get a token";
 pub const SCOPE_SHARED: &str = "Bruhs you grant it to";
 pub const NO_MAILBOXES: &str = "No mail accounts connected.";
 pub const NO_BRUHS_FOR_APPS: &str = "Make a bruh to grant it plugins.";
-pub const GRANTS_LABEL: &str = "Bruhs";
+/// Names the line of bruhs that may use a plugin, account or mailbox.
+pub const GRANTS_LABEL: &str = "Bruhs with access";
 /// The page's three groups: accounts that failed, accounts that work, and
 /// plugins with no account.
 pub const ATTENTION_GROUP: &str = "Needs attention";
@@ -226,7 +227,7 @@ pub fn plugin_groups(
 /// How many bruhs a plugin's line names before it counts the rest.
 pub const BRUH_ACCESS_SHOWN: usize = 3;
 /// A plugin's line when no bruh has it.
-pub const NO_BRUH_ACCESS: &str = "No bruhs";
+pub const NO_BRUH_ACCESS: &str = "None";
 
 /// What follows the named bruhs when `count` have the plugin.
 #[must_use]

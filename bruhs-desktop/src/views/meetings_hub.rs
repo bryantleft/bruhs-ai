@@ -5,6 +5,7 @@
 //! runtime, and applies results on the UI thread through a job channel.
 
 use bruhs_models::num::ToIntSaturating;
+use std::borrow::Cow;
 use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
 use std::time::Duration;
@@ -1098,11 +1099,55 @@ impl MeetingsHub {
             .any(GoogleCalendarSyncState::is_connected)
     }
 
+    /// The Google events that show: not in an unchecked calendar or a
+    /// paused account. An event whose calendar is unknown shows.
+    pub fn shown_google_events(&self) -> impl Iterator<Item = &CalendarEvent> {
+        let hidden: HashSet<&str> = self
+            .calendars
+            .iter()
+            .filter(|calendar| !calendar.sync_enabled)
+            .map(|calendar| calendar.id.as_str())
+            .collect();
+        let paused: Vec<&str> = self
+            .google_accounts
+            .iter()
+            .filter(|state| state.paused)
+            .map(GoogleCalendarSyncState::account_id)
+            .collect();
+        self.google_events.iter().filter(move |event| {
+            let id = event.calendar_id.as_deref();
+            if id.is_some_and(|id| hidden.contains(id)) {
+                return false;
+            }
+            paused.is_empty() || !paused.contains(&google_account_of_calendar(&self.calendars, id))
+        })
+    }
+
+    /// [`Self::shown_google_events`] as a slice, borrowed while every event
+    /// shows.
+    fn shown_google_event_list(&self) -> Cow<'_, [CalendarEvent]> {
+        let nothing_hidden = self.calendars.iter().all(|calendar| calendar.sync_enabled)
+            && !self.google_accounts.iter().any(|state| state.paused);
+        if nothing_hidden {
+            Cow::Borrowed(&self.google_events)
+        } else {
+            Cow::Owned(self.shown_google_events().cloned().collect())
+        }
+    }
+
+    /// Which Google events show changed: the calendar and search read them
+    /// again.
+    fn google_events_shown_changed(&mut self, cx: &mut Context<'_, Self>) {
+        self.bump_search_revision();
+        cx.emit(HubEvent::GoogleEventsChanged);
+        cx.notify();
+    }
+
     /// The Google events to draw: one per Google event id, so an invitation
     /// seen through two accounts shows once (the first account's copy).
     pub fn distinct_google_events(&self) -> impl Iterator<Item = &CalendarEvent> {
         let mut seen = HashSet::new();
-        self.google_events.iter().filter(move |event| {
+        self.shown_google_events().filter(move |event| {
             event
                 .google_event_id
                 .as_deref()
@@ -1695,6 +1740,49 @@ impl MeetingsHub {
         );
     }
 
+    /// Pause or resume one Google Calendar account. It keeps its sign-in,
+    /// calendars and events; they hide while it is paused, and resuming
+    /// syncs it at once.
+    pub fn set_google_paused(&mut self, account: String, paused: bool, cx: &mut Context<'_, Self>) {
+        if self.google_busy {
+            return;
+        }
+        self.google_error = None;
+        self.set_google_paused_locally(&account, paused, cx);
+        let client = self.client.clone();
+        self.run(
+            {
+                let account = account.clone();
+                async move { client.set_google_paused(&account, paused).await }
+            },
+            move |hub, result, cx| {
+                if let Err(e) = result {
+                    hub.set_google_paused_locally(&account, !paused, cx);
+                    let verb = if paused { "Pause" } else { "Resume" };
+                    hub.google_error = Some(format!("{verb} failed: {e}"));
+                }
+                hub.refresh_google(cx);
+                cx.notify();
+            },
+        );
+    }
+
+    fn set_google_paused_locally(
+        &mut self,
+        account: &str,
+        paused: bool,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if let Some(state) = self
+            .google_accounts
+            .iter_mut()
+            .find(|state| state.account_id() == account)
+        {
+            state.paused = paused;
+        }
+        self.google_events_shown_changed(cx);
+    }
+
     pub fn refresh_google_sync(&mut self, cx: &mut Context<'_, Self>) {
         if self.google_busy {
             return;
@@ -1725,7 +1813,7 @@ impl MeetingsHub {
         if let Some(c) = self.calendars.iter_mut().find(|c| c.id == calendar_id) {
             c.sync_enabled = enabled;
         }
-        cx.notify();
+        self.google_events_shown_changed(cx);
         let client = self.client.clone();
         self.run(
             async move {
@@ -1737,7 +1825,7 @@ impl MeetingsHub {
             |hub, rollback, cx| {
                 if let Some(calendars) = rollback {
                     hub.calendars = calendars;
-                    cx.notify();
+                    hub.google_events_shown_changed(cx);
                 }
             },
         );
@@ -1981,11 +2069,12 @@ impl MeetingsHub {
     /// by the workspace (local events have no attendees, as on the web).
     pub fn auto_record_tick(&mut self, cx: &mut Context<'_, Self>) {
         let suppressed = self.suppressed_events();
+        let events = self.shown_google_event_list();
         let decision = decide(&TickInput {
             now_ms: EpochMs::now().as_f64(),
             settings: &self.prefs.auto_record,
             capture_running: self.capture_status.is_running(),
-            events: &self.google_events,
+            events: &events,
             meetings: &self.meetings,
             live_meeting_id: self.live_meeting_id.as_deref(),
             pending: self.pending_auto_record.as_ref(),

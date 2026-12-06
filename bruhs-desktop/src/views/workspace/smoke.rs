@@ -260,18 +260,19 @@ impl Workspace {
     /// `inbox-fixture`: sample Inbox accounts with no server or keychain.
     pub(super) fn smoke_inbox_fixture(&mut self, cx: &mut Context<'_, Self>) {
         use bruhs_models::connections::{ConnectionState, ServiceConnection, ServiceProvider};
-        let calendar =
-            |id: &str, name: &str, primary: bool, account: Option<&str>| bruhs_models::Calendar {
+        let calendar = |id: &str, name: &str, primary: bool, account: Option<&str>, color: &str| {
+            bruhs_models::Calendar {
                 id: id.into(),
                 source: bruhs_models::EventSource::Google,
                 provider_id: Some(id.into()),
                 name: name.into(),
-                color: None,
+                color: Some(color.into()),
                 sync_enabled: primary,
                 primary,
                 last_synced_at: None,
                 account: account.map(str::to_owned),
-            };
+            }
+        };
         self.meetings_hub.update(cx, |hub, cx| {
             let ago = |ms: i64| Some(EpochMs::now().as_millis().saturating_sub(ms));
             hub.google_accounts = vec![
@@ -290,13 +291,14 @@ impl Workspace {
                 },
             ];
             hub.calendars = vec![
-                calendar("primary", "sample@gmail.com", true, None),
-                calendar("team", "Team", false, None),
+                calendar("primary", "sample@gmail.com", true, None, "blueberry"),
+                calendar("team", "Team", false, None, "pandan"),
                 calendar(
                     "work-primary",
                     "work@example.com",
                     true,
                     Some("sample-work"),
+                    "mangosteen",
                 ),
             ];
             hub.google_busy = false;
@@ -843,6 +845,16 @@ impl Workspace {
             "inbox-fixture" => self.smoke_inbox_fixture(cx),
             // Settings, Inbox asking whether to disconnect the first account
             // (run after `inbox-fixture`).
+            // Settings, Inbox with the second Google account's calendar
+            // paused (run after `inbox-fixture`).
+            "inbox-paused" => {
+                self.meetings_hub.update(cx, |hub, cx| {
+                    if let Some(state) = hub.google_accounts.get_mut(1) {
+                        state.paused = true;
+                    }
+                    cx.notify();
+                });
+            }
             "inbox-asking" => {
                 self.apps_settings.update(cx, |apps, cx| {
                     let first = apps.inbox_ids(cx).into_iter().next();

@@ -1109,6 +1109,7 @@ impl AppsSettings {
                 .flex()
                 .gap_2()
                 .items_center()
+                .child(small(GRANTS_LABEL, theme::rambutan_200()).flex_none())
                 .when(granted.is_empty(), |el| {
                     el.child(small(NO_BRUH_ACCESS, theme::rambutan_400()))
                 })

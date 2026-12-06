@@ -15,8 +15,8 @@ use crate::views::service_connections::browser_login;
 use bruhs_models::connections::{ConnectionState, ServiceConnection, ServiceProvider};
 use bruhs_models::inbox_accounts::{
     add_provider_account, disconnect_account_confirm, inbox_accounts, mail_needs_attention,
-    InboxAccount, InboxProvider, DISCONNECT_ACCOUNT, INBOX_ACCOUNTS, INBOX_ADD_ACCOUNT,
-    INBOX_CALENDAR, INBOX_DESCRIPTION, INBOX_LOADING, INBOX_MAIL, MAIL_KEYCHAIN,
+    InboxAccount, InboxProvider, CALENDAR_PAUSED, DISCONNECT_ACCOUNT, INBOX_ACCOUNTS,
+    INBOX_ADD_ACCOUNT, INBOX_CALENDAR, INBOX_DESCRIPTION, INBOX_LOADING, INBOX_MAIL, MAIL_KEYCHAIN,
     MAIL_NEEDS_SIGN_IN, MAIL_SIGNING_IN, NO_INBOX_ACCOUNTS, PRIMARY_CALENDAR, RECONNECT_MAIL,
     SYNC_CALENDAR,
 };
@@ -319,8 +319,8 @@ impl AppsSettings {
         }
     }
 
-    /// Turn a Google account's calendar on (sign in, the address offered)
-    /// or off (that account alone).
+    /// The Calendar switch: on resumes a paused account, or signs one in
+    /// (the address offered); off pauses it, keeping its sign-in.
     fn set_calendar(&mut self, account: &InboxAccount, on: bool, cx: &mut Context<'_, Self>) {
         let Some(hub) = self.hub().cloned() else {
             return;
@@ -328,19 +328,36 @@ impl AppsSettings {
         if hub.read(cx).google_busy {
             return;
         }
-        if on {
-            let hint = (!account.address.is_empty()).then(|| account.address.clone());
-            self.record_inbox(format!("CALENDAR connect {}", account.address));
-            if cfg!(test) {
-                return;
+        let Some(state) = &account.calendar else {
+            if on {
+                let hint = (!account.address.is_empty()).then(|| account.address.clone());
+                self.record_inbox(format!("CALENDAR connect {}", account.address));
+                if !cfg!(test) {
+                    hub.update(cx, |hub, cx| hub.connect_google(hint, cx));
+                }
             }
-            hub.update(cx, |hub, cx| hub.connect_google(hint, cx));
-        } else if let Some(state) = &account.calendar {
-            let id = state.account_id().to_owned();
-            self.record_inbox(format!("CALENDAR disconnect {id}"));
-            if cfg!(test) {
-                return;
-            }
+            return;
+        };
+        let id = state.account_id().to_owned();
+        let verb = if on { "resume" } else { "pause" };
+        self.record_inbox(format!("CALENDAR {verb} {id}"));
+        if !cfg!(test) {
+            hub.update(cx, |hub, cx| hub.set_google_paused(id, !on, cx));
+        }
+    }
+
+    /// Disconnect account's calendar side: its sign-in, calendars and
+    /// events go.
+    fn disconnect_calendar(&mut self, account: &InboxAccount, cx: &mut Context<'_, Self>) {
+        let (Some(hub), Some(state)) = (self.hub().cloned(), &account.calendar) else {
+            return;
+        };
+        if hub.read(cx).google_busy {
+            return;
+        }
+        let id = state.account_id().to_owned();
+        self.record_inbox(format!("CALENDAR disconnect {id}"));
+        if !cfg!(test) {
             hub.update(cx, |hub, cx| hub.disconnect_google(id, cx));
         }
     }
@@ -361,9 +378,7 @@ impl AppsSettings {
         if let Some(id) = account.mail.as_ref().and_then(|mail| mail.id.clone()) {
             self.disconnect_mail(account.provider.mail(), id, cx);
         }
-        if account.calendar.is_some() {
-            self.set_calendar(account, false, cx);
-        }
+        self.disconnect_calendar(account, cx);
     }
 
     /// Disconnect account asks first, its Keep focused.
@@ -651,27 +666,29 @@ impl AppsSettings {
         }
         let key = row_key(account);
         let state = account.calendar.as_ref();
+        let paused = state.is_some_and(|state| state.paused);
         let detail = state.map(|state| match &state.last_error {
+            _ if state.paused => (CALENDAR_PAUSED.into(), theme::rambutan_400()),
             Some(error) => (error.clone(), theme::lychee_300()),
             None => (
                 super::super::settings_ui::calendar_detail(state, EpochMs::now()),
                 theme::rambutan_400(),
             ),
         });
+        let on = state.is_some() && !paused;
         let selector = format!("desktop-inbox-calendar-{key}");
         let mut toggle = switch(
             crate::views::kept_selector(selector),
             format!("{INBOX_CALENDAR}: {}", review_text(&account.address)),
-            state.is_some(),
+            on,
             Interactivity::Enabled,
         );
         if let Some(handle) = self.inbox.switch_focus.get(&format!("calendar:{key}")) {
             toggle = toggle.track_focus(handle);
         }
         let row = account.clone();
-        let on = state.is_none();
         let toggle = on_press_view(toggle, cx, move |this, _, cx| {
-            this.set_calendar(&row, on, cx);
+            this.set_calendar(&row, !on, cx);
         });
         let mut lines = vec![self
             .side_line(
@@ -681,7 +698,7 @@ impl AppsSettings {
                 Some(toggle),
             )
             .into_any_element()];
-        if let (Some(state), Some(hub)) = (state, self.hub()) {
+        if let (Some(state), Some(hub), false) = (state, self.hub(), paused) {
             let account_id = state.account_id().to_owned();
             let calendars: Vec<_> = hub
                 .read(cx)
@@ -719,6 +736,13 @@ impl AppsSettings {
                                 .debug_selector(selector)
                                 .label(calendar.name.clone())
                                 .checked(enabled)
+                                .when_some(calendar.color.as_deref(), |el, color| {
+                                    el.color(
+                                        super::super::calendar_ui::event_timegrid_surface_color(
+                                            Some(color),
+                                        ),
+                                    )
+                                })
                                 .on_click(move |_, _, cx| {
                                     let id = id.clone();
                                     hub.update(cx, |hub, cx| {
@@ -745,7 +769,7 @@ impl AppsSettings {
         if account.mail.as_ref().is_some_and(mail_needs_attention) {
             actions.push(("reconnect", RECONNECT_MAIL));
         }
-        if account.calendar.is_some() {
+        if account.calendar.as_ref().is_some_and(|state| !state.paused) {
             actions.push(("refresh", SYNC_CALENDAR));
         }
         actions.push(("disconnect", DISCONNECT_ACCOUNT));

@@ -93,6 +93,8 @@ fn legacy_calendar_id(id: &str) -> String {
 
 const CALENDARS_FILENAME: &str = "calendars.json";
 const CURSORS_DIR: &str = "cursors";
+/// `true` while the account's sync is paused; absent while it runs.
+const PAUSED_FILENAME: &str = "paused.json";
 
 /// Read and parse `path`; `Ok(None)` when it does not exist.
 fn read_json<T: serde::de::DeserializeOwned>(path: &Path) -> Result<Option<T>, CursorError> {
@@ -154,6 +156,10 @@ impl Dir {
 
     fn calendars_path(&self) -> PathBuf {
         self.0.join(CALENDARS_FILENAME)
+    }
+
+    fn paused_path(&self) -> PathBuf {
+        self.0.join(PAUSED_FILENAME)
     }
 
     fn load_cursor(&self, calendar_id: &str) -> Result<SyncCursor, CursorError> {
@@ -295,6 +301,7 @@ impl CalendarFiles {
             match slot {
                 AccountSlot::Legacy => {
                     remove(&dir.join(CALENDARS_FILENAME), false)?;
+                    remove(&dir.join(PAUSED_FILENAME), false)?;
                     remove(&dir.join(CURSORS_DIR), true)
                 }
                 AccountSlot::Account(_) => remove(&dir, true),
@@ -312,6 +319,29 @@ impl CalendarFiles {
         let dir = self.dir.clone().ok_or(CursorError::NoDataDir)?;
         let _guard = self.lock.lock().await;
         tokio::task::spawn_blocking(move || op(&dir)).await?
+    }
+
+    /// Whether this account's sync is paused; a missing file reads as
+    /// running.
+    pub async fn paused(&self) -> Result<bool, CursorError> {
+        self.run(|dir| Ok(read_json::<bool>(&dir.paused_path())?.unwrap_or(false)))
+            .await
+    }
+
+    /// Pause or resume this account's sync.
+    pub async fn set_paused(&self, paused: bool) -> Result<(), CursorError> {
+        self.run(move |dir| {
+            let path = dir.paused_path();
+            if paused {
+                return write_json(&path, &true);
+            }
+            match std::fs::remove_file(&path) {
+                Ok(()) => Ok(()),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+                Err(e) => Err(io_err(&path)(e)),
+            }
+        })
+        .await
     }
 
     pub async fn load_cursor(&self, calendar_id: &str) -> Result<SyncCursor, CursorError> {

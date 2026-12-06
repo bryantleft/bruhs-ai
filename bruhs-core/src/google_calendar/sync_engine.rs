@@ -252,6 +252,8 @@ fn window_relist_due(cursor: &SyncCursor, now_ms: i64) -> bool {
 enum AccountTick {
     /// The legacy slot holds no tokens: nothing to sync.
     NotConnected,
+    /// The account is connected but paused: nothing to sync.
+    Paused,
     /// The account synced; `complete` when every change reached a
     /// subscriber and nothing failed.
     Ran { complete: bool },
@@ -290,6 +292,8 @@ impl SyncEngine {
         for account in self.accounts_or_legacy(now_ms).await {
             match self.sync_account(cfg, client, &account, now_ms, full).await {
                 AccountTick::NotConnected => {}
+                // Connected: no stand-in sync time for every account.
+                AccountTick::Paused => any_connected = true,
                 AccountTick::Ran { complete } => {
                     any_connected = true;
                     all_complete &= complete;
@@ -362,6 +366,9 @@ impl SyncEngine {
         let stored = Self::stored_tokens(account).await;
         if matches!(stored, Err(None)) {
             return AccountTick::NotConnected;
+        }
+        if account.files.paused().await.unwrap_or(false) {
+            return AccountTick::Paused;
         }
         self.emit(CalendarSyncEvent::SyncStarted {
             at_ms: EpochMs::saturating_from_i64(now_ms).as_f64(),
@@ -642,6 +649,9 @@ impl SyncEngine {
     pub(super) async fn refresh_calendars(&self, cfg: &OAuthConfig, client: &CalendarClient) {
         let now_ms = Timestamp::now().as_millis();
         for account in self.accounts_or_legacy(now_ms).await {
+            if account.files.paused().await.unwrap_or(false) {
+                continue;
+            }
             let current = match Self::stored_tokens(&account).await {
                 Ok(tokens) => tokens,
                 Err(None) => continue,
@@ -758,7 +768,11 @@ fn merge_calendar_list(
                     .clone()
                     .or_else(|| raw.summary.clone())
                     .unwrap_or_else(|| raw.id.clone()),
-                color: None,
+                color: raw
+                    .background_color
+                    .as_deref()
+                    .and_then(bruhs_models::calendar_color_token)
+                    .map(str::to_owned),
                 sync_enabled: prior.map_or(raw.primary, |p| p.sync_enabled),
                 primary: raw.primary,
                 last_synced_at: prior.and_then(|p| p.last_synced_at),
@@ -894,6 +908,25 @@ mod tick_tests {
         assert_eq!(stored_token(&f).await.as_deref(), Some("tok-1"));
     }
 
+    /// A paused account keeps its sign-in but is neither synced nor
+    /// listed, and no stand-in sync time is announced for it.
+    #[tokio::test]
+    async fn a_paused_account_is_skipped() {
+        let f = fixture().await;
+        Mock::given(method("GET"))
+            .respond_with(one_event_page("tok-1"))
+            .expect(0)
+            .mount(&f.server)
+            .await;
+        f.engine.files.set_paused(true).await.unwrap();
+
+        let mut rx = f.engine.subscribe();
+        f.engine.run_tick(&f.cfg, &f.client).await;
+        f.engine.refresh_calendars(&f.cfg, &f.client).await;
+        assert!(drain(&mut rx).is_empty());
+        assert_eq!(stored_token(&f).await, None);
+    }
+
     /// With nobody subscribed the fetched changes went nowhere, so the next
     /// tick must fetch them again instead of continuing past them.
     #[tokio::test]
@@ -1008,8 +1041,10 @@ mod tick_tests {
             .and(path("/users/me/calendarList"))
             .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
                 "items": [
-                    { "id": "me@example.com", "summary": "Me", "primary": true },
-                    { "id": "team@group.calendar.google.com", "summary": "Team" }
+                    { "id": "me@example.com", "summary": "Me", "primary": true,
+                      "backgroundColor": "#9fe1e7" },
+                    { "id": "team@group.calendar.google.com", "summary": "Team",
+                      "backgroundColor": "#616161" }
                 ]
             })))
             .mount(&f.server)
@@ -1035,7 +1070,13 @@ mod tick_tests {
         let list = f.engine.files.load_calendars().await.unwrap();
         assert_eq!(list.len(), 2);
         assert!(list[0].primary && list[0].sync_enabled);
+        assert_eq!(
+            list[0].color.as_deref(),
+            Some("blueberry"),
+            "Google's color"
+        );
         let team = list.iter().find(|c| c.id == "local-team").unwrap();
+        assert_eq!(team.color, None, "a grey calendar draws neutral");
         assert!(team.sync_enabled, "user toggle must survive a refresh");
         assert_eq!(team.last_synced_at, Some(7));
 

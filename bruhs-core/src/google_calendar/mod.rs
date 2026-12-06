@@ -203,6 +203,8 @@ impl GoogleCalendarHandle {
             .put(&tokens)
             .await
             .map_err(HandleError::Token)?;
+        // Signing in again resumes a paused account.
+        account.files.set_paused(false).await?;
         if let (AccountSlot::Account(key), Some(subject)) = (&slot, who.sub) {
             self.engine
                 .files()
@@ -264,6 +266,35 @@ impl GoogleCalendarHandle {
     /// The grant is not revoked at Google: the same OAuth client may serve
     /// other features, and a revoke would end those too.
     pub async fn disconnect(&self, account: &str) -> Result<(), HandleError> {
+        let slot = self.known_slot(account).await?;
+        let store = self.engine.account(&slot);
+        store.tokens.delete().await.map_err(HandleError::Token)?;
+        if let AccountSlot::Account(key) = &slot {
+            self.engine.files().remove_account(key).await?;
+        }
+        self.engine.files().clear_slot(&slot).await?;
+        // Status only: clients also poll `state()`.
+        self.engine.emit(CalendarSyncEvent::Disconnected {
+            account: Some(slot.id().to_owned()),
+        });
+        Ok(())
+    }
+
+    /// Pause or resume one account's sync. A paused account keeps its
+    /// sign-in, calendars and events; the sync skips it until it resumes,
+    /// which syncs it at once.
+    pub async fn set_paused(&self, account: &str, paused: bool) -> Result<(), HandleError> {
+        let slot = self.known_slot(account).await?;
+        self.engine.account(&slot).files.set_paused(paused).await?;
+        if !paused {
+            self.engine.force_sync();
+        }
+        Ok(())
+    }
+
+    /// The slot `account` names, when it is the legacy slot or in the
+    /// registry.
+    async fn known_slot(&self, account: &str) -> Result<AccountSlot, HandleError> {
         let slot = AccountSlot::from_id(account)
             .ok_or_else(|| HandleError::UnknownAccount(account.to_owned()))?;
         if let AccountSlot::Account(key) = &slot {
@@ -278,17 +309,7 @@ impl GoogleCalendarHandle {
                 return Err(HandleError::UnknownAccount(account.to_owned()));
             }
         }
-        let store = self.engine.account(&slot);
-        store.tokens.delete().await.map_err(HandleError::Token)?;
-        if let AccountSlot::Account(key) = &slot {
-            self.engine.files().remove_account(key).await?;
-        }
-        self.engine.files().clear_slot(&slot).await?;
-        // Status only: clients also poll `state()`.
-        self.engine.emit(CalendarSyncEvent::Disconnected {
-            account: Some(slot.id().to_owned()),
-        });
-        Ok(())
+        Ok(slot)
     }
 
     /// Every account's stored calendars, each naming its account. An
@@ -408,9 +429,17 @@ impl GoogleCalendarHandle {
                 .ok()
                 .and_then(|cursor| cursor.last_synced_at_ms);
         }
+        let paused = match account.files.paused().await {
+            Ok(paused) => paused,
+            Err(e) => {
+                tracing::warn!("could not read whether the account is paused: {e}");
+                false
+            }
+        };
         GoogleCalendarSyncState {
             last_synced_at,
             calendars,
+            paused,
             ..GoogleCalendarSyncState::connected(email).with_account(account.slot.id())
         }
     }
@@ -506,8 +535,21 @@ mod tests {
         assert_eq!(state[0].email(), Some("me@example.com"));
         assert_eq!(state[0].account_id(), bruhs_models::LEGACY_GOOGLE_ACCOUNT);
 
+        assert!(!state[0].paused);
+
+        handle.set_paused("default", true).await.unwrap();
+        assert!(handle.state().await[0].paused, "pausing keeps the account");
+        handle.set_paused("default", false).await.unwrap();
+        assert!(!handle.state().await[0].paused);
+        handle.set_paused("default", true).await.unwrap();
+        assert!(handle.set_paused("0123456789abcdef", true).await.is_err());
+
         handle.disconnect("default").await.unwrap();
         assert!(handle.state().await.is_empty());
+        assert!(
+            !handle.engine.files().paused().await.unwrap(),
+            "disconnecting forgets the pause"
+        );
     }
 
     #[tokio::test]

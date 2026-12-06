@@ -1,5 +1,6 @@
-//! The web's `Switch`: a persimmon track when on, longan with a white/10
-//! ring when off, and a rambutan thumb.
+//! The web's `Switch`: a blueberry track when on (blueberry marks
+//! selection; persimmon is the brand's), longan with a white/10 ring when
+//! off, and a rambutan thumb.
 //!
 //! The switch is drawn and named here; the caller attaches the press, e.g.
 //! `switch(..).when(enabled, |el| on_press_view(el, cx, toggle))`.
@@ -53,7 +54,7 @@ pub fn switch(
     .rounded_full()
     .map(|el| {
         if checked {
-            el.bg(theme::persimmon_500())
+            el.bg(theme::blueberry_500())
         } else {
             el.bg(theme::longan_700()).border_color(theme::ring_card())
         }

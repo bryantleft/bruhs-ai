@@ -80,21 +80,94 @@ fn the_inbox_tab_lists_each_account_with_its_mail_and_calendars(cx: &mut gpui::T
 }
 
 #[gpui::test]
-fn turning_a_calendar_off_disconnects_that_account_alone(cx: &mut gpui::TestAppContext) {
+fn turning_a_calendar_off_pauses_that_account_alone(cx: &mut gpui::TestAppContext) {
     let (workspace, cx) = inbox_page(cx);
-    click_debug_selector(cx, selector(format!("desktop-inbox-calendar-{WORK}")));
+    let switch = selector(format!("desktop-inbox-calendar-{WORK}"));
+    click_debug_selector(cx, switch);
+    cx.run_until_parked();
+    assert_eq!(
+        inbox_requests(&workspace, cx).last().map(String::as_str),
+        Some("CALENDAR pause sample-work")
+    );
+    assert!(!inbox_requests(&workspace, cx)
+        .iter()
+        .any(|request| request.to_lowercase().contains("disconnect")));
+    // Paused (as the hub records it), the switch is off, its calendars
+    // hide, and turning it on resumes without a sign-in.
+    workspace.update_in(cx, |ws, window, cx| {
+        assert!(ws.smoke_scene("inbox-paused", window, cx));
+    });
+    cx.run_until_parked();
+    assert_no_rendered_bounds(cx, selector(format!("desktop-inbox-calendars-{WORK}")));
+    rendered_bounds(cx, selector(format!("desktop-inbox-calendars-{GMAIL}")));
+    click_debug_selector(cx, switch);
     cx.run_until_parked();
     let requests = inbox_requests(&workspace, cx);
     assert_eq!(
-        requests
-            .iter()
-            .filter(|request| request.contains("disconnect") || request.contains("DISCONNECT"))
-            .collect::<Vec<_>>(),
-        ["CALENDAR disconnect sample-work"]
+        requests.last().map(String::as_str),
+        Some("CALENDAR resume sample-work")
     );
-    // Tests never reach the hub's server, so both accounts stay.
+    assert!(!requests.iter().any(|request| request.contains("connect ")));
     workspace.read_with(cx, |ws, cx| {
         assert_eq!(ws.meetings_hub.read(cx).google_accounts.len(), 2);
+    });
+}
+
+fn provider_event(id: &str, calendar: &str) -> bruhs_models::CalendarEvent {
+    bruhs_models::CalendarEvent {
+        id: id.into(),
+        title: id.into(),
+        start_at_ms: 0.0,
+        end_at_ms: 3_600_000.0,
+        all_day: false,
+        color: None,
+        notes: None,
+        created_at: 1,
+        updated_at: 1,
+        source: bruhs_models::EventSource::Google,
+        google_event_id: Some(format!("g-{id}")),
+        calendar_id: Some(calendar.into()),
+        attendees: Vec::new(),
+        organizer: None,
+        location: None,
+        conferencing: None,
+        recurring_event_id: None,
+        html_link: None,
+    }
+}
+
+/// A paused account's events and an unchecked calendar's hide from the
+/// calendar and search; they stay stored.
+#[gpui::test]
+fn paused_and_unchecked_calendars_hide_their_events(cx: &mut gpui::TestAppContext) {
+    let (workspace, cx) = inbox_page(cx);
+    let shown = |workspace: &Entity<Workspace>, cx: &mut gpui::VisualTestContext| {
+        workspace.read_with(cx, |ws, cx| {
+            ws.meetings_hub
+                .read(cx)
+                .distinct_google_events()
+                .map(|event| event.id.clone())
+                .collect::<Vec<_>>()
+        })
+    };
+    workspace.update(cx, |ws, cx| {
+        ws.meetings_hub.update(cx, |hub, _| {
+            hub.google_events = vec![
+                provider_event("home", "primary"),
+                provider_event("team", "team"),
+                provider_event("work", "work-primary"),
+                provider_event("unknown", "elsewhere"),
+            ];
+        });
+    });
+    // Team is unchecked in the fixture.
+    assert_eq!(shown(&workspace, cx), ["home", "work", "unknown"]);
+    workspace.update_in(cx, |ws, window, cx| {
+        assert!(ws.smoke_scene("inbox-paused", window, cx));
+    });
+    assert_eq!(shown(&workspace, cx), ["home", "unknown"]);
+    workspace.read_with(cx, |ws, cx| {
+        assert_eq!(ws.meetings_hub.read(cx).google_events.len(), 4, "kept");
     });
 }
 

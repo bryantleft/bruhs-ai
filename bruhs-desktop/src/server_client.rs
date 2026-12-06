@@ -926,6 +926,16 @@ impl ServerClient {
 
     /// Disconnect one Google Calendar account; the others stay.
     pub async fn disconnect_google(&self, account: &str) -> Result<(), ServerError> {
+        self.post_google_account(account, "disconnect").await
+    }
+
+    /// Pause or resume one Google Calendar account's sync.
+    pub async fn set_google_paused(&self, account: &str, paused: bool) -> Result<(), ServerError> {
+        self.post_google_account(account, if paused { "pause" } else { "resume" })
+            .await
+    }
+
+    async fn post_google_account(&self, account: &str, verb: &str) -> Result<(), ServerError> {
         if !account
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
@@ -936,7 +946,7 @@ impl ServerClient {
         }
         self.send_empty::<()>(
             reqwest::Method::POST,
-            &format!("/api/calendar/google/accounts/{account}/disconnect"),
+            &format!("/api/calendar/google/accounts/{account}/{verb}"),
             None,
         )
         .await

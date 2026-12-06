@@ -66,6 +66,8 @@ pub const INBOX_LOADING: &str = "Loading accounts.";
 pub const INBOX_MAIL: &str = "Mail";
 pub const INBOX_CALENDAR: &str = "Calendar";
 pub const CALENDAR_NOT_SYNCED: &str = "Not synced yet";
+/// A paused Google calendar account's line: it keeps its sign-in.
+pub const CALENDAR_PAUSED: &str = "Paused. Its events are hidden.";
 pub const PRIMARY_CALENDAR: &str = "Primary";
 pub const DISCONNECT_ACCOUNT: &str = "Disconnect account";
 pub const SYNC_CALENDAR: &str = "Sync calendars now";

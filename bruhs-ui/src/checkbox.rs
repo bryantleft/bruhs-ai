@@ -1,5 +1,5 @@
-//! The web's `Checkbox`: a 24px `role="checkbox"` box, persimmon with a
-//! check when checked, the input tone with a ring otherwise, and an optional
+//! The web's `Checkbox`: a 24px `role="checkbox"` box, blueberry (or the
+//! caller's color) with a check when checked, the input tone with a ring otherwise, and an optional
 //! label beside it that toggles it too.
 //!
 //! ```ignore
@@ -45,6 +45,7 @@ pub struct Checkbox {
     aria_label: Option<SharedString>,
     checked: bool,
     disabled: bool,
+    color: Option<gpui::Hsla>,
     on_click: Option<ChangeHandler>,
 }
 
@@ -57,6 +58,7 @@ impl Checkbox {
             aria_label: None,
             checked: false,
             disabled: false,
+            color: None,
             on_click: None,
         }
     }
@@ -85,6 +87,13 @@ impl Checkbox {
         self
     }
 
+    /// The checked fill, for a box that stands for something colored (a
+    /// calendar); blueberry otherwise.
+    pub fn color(mut self, color: gpui::Hsla) -> Self {
+        self.color = Some(color);
+        self
+    }
+
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
         self
@@ -102,6 +111,7 @@ impl RenderOnce for Checkbox {
         let checked = self.checked;
         let state = Interactivity::disabled_if(self.disabled);
         let next = !checked;
+        let fill = self.color.unwrap_or_else(theme::blueberry_500);
         let handler = self.on_click.filter(|_| !self.disabled);
         let label = self
             .aria_label
@@ -132,7 +142,7 @@ impl RenderOnce for Checkbox {
         .justify_center()
         .map(|el| {
             if checked {
-                el.bg(theme::persimmon_500())
+                el.bg(fill)
             } else {
                 // Semantic outline keeps unchecked boxes above 3:1 contrast in
                 // both light and dark modes until keyboard focus takes over.

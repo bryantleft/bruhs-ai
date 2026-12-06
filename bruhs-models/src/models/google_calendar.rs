@@ -51,6 +51,9 @@ pub struct GoogleCalendarSyncState {
     pub last_synced_at: Option<i64>,
     pub last_error: Option<String>,
     pub calendars: Vec<Calendar>,
+    /// The account is connected but its sync is paused: its events stay
+    /// stored and hidden until it resumes.
+    pub paused: bool,
 }
 
 impl GoogleCalendarSyncState {
@@ -142,6 +145,8 @@ struct GoogleCalendarSyncStateWire {
     last_error: Option<String>,
     #[serde(default)]
     calendars: Vec<Calendar>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    paused: bool,
 }
 
 impl From<GoogleCalendarSyncStateWire> for GoogleCalendarSyncState {
@@ -156,6 +161,7 @@ impl From<GoogleCalendarSyncStateWire> for GoogleCalendarSyncState {
             last_synced_at: wire.last_synced_at,
             last_error: wire.last_error,
             calendars: wire.calendars,
+            paused: wire.paused,
         }
     }
 }
@@ -173,6 +179,7 @@ impl From<GoogleCalendarSyncState> for GoogleCalendarSyncStateWire {
             last_synced_at: state.last_synced_at,
             last_error: state.last_error,
             calendars: state.calendars,
+            paused: state.paused,
         }
     }
 }
@@ -347,10 +354,17 @@ mod tests {
                 last_synced_at: Some(1_700_000_000_000),
                 account: Some("0123456789abcdef".into()),
             }],
+            paused: false,
         };
         let json = serde_json::to_string(&s).unwrap();
+        assert!(!json.contains("paused"), "a running account omits it");
         let back: GoogleCalendarSyncState = serde_json::from_str(&json).unwrap();
         assert_eq!(s, back);
+        let paused = GoogleCalendarSyncState { paused: true, ..s };
+        let json = serde_json::to_string(&paused).unwrap();
+        assert!(json.contains("\"paused\":true"), "{json}");
+        let back: GoogleCalendarSyncState = serde_json::from_str(&json).unwrap();
+        assert_eq!(paused, back);
     }
 
     #[test]

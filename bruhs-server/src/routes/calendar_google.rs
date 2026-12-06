@@ -72,6 +72,32 @@ pub async fn disconnect_account(
         .map_err(handle_err_to_app)
 }
 
+/// POST /api/calendar/google/accounts/{account}/pause — stop syncing one
+/// account; its sign-in, calendars and events stay.
+pub async fn pause_account(
+    State(state): State<Arc<AppState>>,
+    Path(account): Path<String>,
+) -> Result<(), AppError> {
+    state
+        .google_calendar()
+        .set_paused(&account, true)
+        .await
+        .map_err(handle_err_to_app)
+}
+
+/// POST /api/calendar/google/accounts/{account}/resume — sync a paused
+/// account again, at once.
+pub async fn resume_account(
+    State(state): State<Arc<AppState>>,
+    Path(account): Path<String>,
+) -> Result<(), AppError> {
+    state
+        .google_calendar()
+        .set_paused(&account, false)
+        .await
+        .map_err(handle_err_to_app)
+}
+
 /// GET /api/calendar/google/state — one entry per connected account; `[]`
 /// when none is connected.
 pub async fn get_state(State(state): State<Arc<AppState>>) -> Json<Vec<GoogleCalendarSyncState>> {
@@ -263,6 +289,20 @@ mod tests {
         let calendars = list_calendars(State(app.clone())).await.unwrap().0;
         assert_eq!(calendars.len(), 2);
         assert_ne!(calendars[0].id, calendars[1].id);
+
+        pause_account(State(app.clone()), Path(work.id().to_owned()))
+            .await
+            .unwrap();
+        let state = get_state(State(app.clone())).await.0;
+        assert_eq!(state.len(), 2, "a paused account stays connected");
+        assert!(!state[0].paused && state[1].paused);
+        resume_account(State(app.clone()), Path(work.id().to_owned()))
+            .await
+            .unwrap();
+        assert!(!get_state(State(app.clone())).await.0[1].paused);
+        assert!(pause_account(State(app.clone()), Path("../etc".to_owned()))
+            .await
+            .is_err());
 
         disconnect_account(State(app.clone()), Path(work.id().to_owned()))
             .await

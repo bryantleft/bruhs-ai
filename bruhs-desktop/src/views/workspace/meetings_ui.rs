@@ -1848,7 +1848,7 @@ impl Workspace {
                 self.life_context.health.updated_at_ms,
             )
         }));
-        documents.extend(hub.google_events.iter().map(|event| {
+        documents.extend(hub.shown_google_events().map(|event| {
             SearchDocument::new(
                 &event.id,
                 SearchKind::Event,

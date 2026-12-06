@@ -913,6 +913,14 @@ fn router_with_capture_daemon(
             post(routes::calendar_google::disconnect_account),
         )
         .route(
+            "/api/calendar/google/accounts/{account}/pause",
+            post(routes::calendar_google::pause_account),
+        )
+        .route(
+            "/api/calendar/google/accounts/{account}/resume",
+            post(routes::calendar_google::resume_account),
+        )
+        .route(
             "/api/calendar/google/state",
             get(routes::calendar_google::get_state),
         )
