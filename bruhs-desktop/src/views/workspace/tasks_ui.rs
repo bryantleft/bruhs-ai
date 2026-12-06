@@ -1393,7 +1393,7 @@ impl Workspace {
                             .text_size(px(TASK_LIST_HEADER_TEXT_SIZE_PX))
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(theme::rambutan_500())
-                            .child("TITLE"),
+                            .child("Title"),
                     )
                     .child(
                         div()
@@ -1407,7 +1407,7 @@ impl Workspace {
                             .text_size(px(TASK_LIST_HEADER_TEXT_SIZE_PX))
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(theme::rambutan_500())
-                            .child("PRI"),
+                            .child("Pri"),
                     )
                     .child(
                         div()
@@ -1421,7 +1421,7 @@ impl Workspace {
                             .text_size(px(TASK_LIST_HEADER_TEXT_SIZE_PX))
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(theme::rambutan_500())
-                            .child("DUE"),
+                            .child("Due"),
                     ),
             )
             .child(
