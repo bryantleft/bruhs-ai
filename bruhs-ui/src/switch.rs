@@ -57,8 +57,13 @@ pub fn switch(
             el.bg(theme::persimmon_500())
                 .border_color(theme::persimmon_500())
         } else {
+            // Off and enabled, a hover lifts the track to `fill-hover`; the
+            // caller's press wiring is untouched.
             el.bg(theme::control_surface())
                 .border_color(theme::ring_modal())
+                .when(state == Interactivity::Enabled, |el| {
+                    el.hover(|el| el.bg(theme::fill_hover()))
+                })
         }
     })
     .when(state == Interactivity::Disabled, |el| {

@@ -1,7 +1,11 @@
 //! Floating top-right notification stack reusing [`BannerTone`] semantics.
 //!
-//! Keeps notices clear of bottom composers while providing accessible `Role::Status`
-//! announcements, optional action triggers, and keyboard-accessible dismissal.
+//! The web's toaster sits at the bottom right; the desktop keeps its notices
+//! at the top right on purpose, clear of the bottom composers. Each notice is
+//! the bruhs `toast`: a whole floating surface (`surface-floating`, the
+//! floating ring, `rounded-lychee`, no drop shadow) where only the icon takes
+//! the tone. The stack announces with `Role::Status`; an error notice is an
+//! `Role::Alert`. Actions and dismissal are keyboard accessible.
 
 use crate::banner::BannerTone;
 use crate::icons;
@@ -9,7 +13,7 @@ use crate::press::{focus_ring, on_press};
 use crate::theme;
 use crate::zoom::px;
 use gpui::prelude::*;
-use gpui::{div, relative, svg, AnyElement, App, Hsla, Role, SharedString, Window};
+use gpui::{div, relative, svg, AnyElement, App, FontWeight, Hsla, Role, SharedString, Window};
 use std::rc::Rc;
 
 /// Handler invoked when a notice's action or dismiss button is activated.
@@ -17,31 +21,17 @@ pub type NoticeHandler = Rc<dyn Fn(&mut Window, &mut App)>;
 
 /// Maximum width of a floating notice card.
 pub const NOTICE_MAX_WIDTH_PX: f32 = 360.0;
-const NOTICE_RADIUS_PX: f32 = 10.0;
+/// `rounded-lychee`, as the web's toast.
+const NOTICE_RADIUS_PX: f32 = 14.0;
 
-fn tone_chrome(tone: BannerTone) -> (Hsla, Hsla, &'static str) {
+/// The tone's icon and its color. The card itself stays neutral.
+fn tone_icon(tone: BannerTone) -> (Hsla, &'static str) {
     match tone {
-        BannerTone::Error => (
-            theme::lychee_500().opacity(0.40),
-            theme::lychee_400(),
-            icons::CIRCLE_ALERT,
-        ),
-        BannerTone::Warning => (
-            theme::durian_500().opacity(0.40),
-            theme::durian_300(),
-            icons::ALERT_TRIANGLE,
-        ),
-        BannerTone::Info => (
-            theme::blueberry_500().opacity(0.40),
-            theme::blueberry_300(),
-            icons::HELP_CIRCLE,
-        ),
-        BannerTone::Success => (
-            theme::pandan_500().opacity(0.40),
-            theme::pandan_400(),
-            icons::CHECK,
-        ),
-        BannerTone::Neutral => (theme::ring_floating(), theme::rambutan_300(), icons::CHECK),
+        BannerTone::Error => (theme::status_critical(), icons::CIRCLE_ALERT),
+        BannerTone::Warning => (theme::status_warning(), icons::ALERT_TRIANGLE),
+        BannerTone::Info => (theme::blueberry_300(), icons::HELP_CIRCLE),
+        BannerTone::Success => (theme::status_normal(), icons::CHECK),
+        BannerTone::Neutral => (theme::rambutan_400(), icons::CHECK),
     }
 }
 
@@ -112,12 +102,14 @@ impl NoticeCard {
     }
 
     fn render_card(self, window: &Window) -> AnyElement {
-        let (ring, accent, icon_path) = tone_chrome(self.tone);
-        let bg = theme::longan_900();
+        let (accent, icon_path) = tone_icon(self.tone);
+        let alert = self.tone == BannerTone::Error;
         let fg = theme::rambutan_100();
 
         let action_el = self.action.map(|action| {
             let on_action = action.on_press;
+            // A quiet small button (`btn-ghost btn-sm`), centered on the
+            // first line of the message like the dismiss button.
             on_press(
                 div()
                     .id(action.id)
@@ -128,11 +120,10 @@ impl NoticeCard {
                     .aria_label(action.label.clone())
                     .tab_index(0)
                     .cursor_pointer()
-                    .mt(px(-6.0))
-                    .min_h(px(theme::CONTROL_PX))
-                    .min_w(px(theme::CONTROL_PX))
-                    .px_1p5()
-                    .rounded(px(6.0))
+                    .mt(px(-4.0))
+                    .min_h(px(theme::CONTROL_SM_PX))
+                    .px_2()
+                    .rounded(px(8.0))
                     .border_1()
                     .border_color(gpui::transparent_black())
                     .focus_visible(focus_ring)
@@ -140,8 +131,11 @@ impl NoticeCard {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .text_color(theme::persimmon_300())
-                    .hover(|el| el.text_color(theme::persimmon_200()))
+                    .font_family(theme::FontFace::Small)
+                    .text_size(px(12.0))
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(theme::rambutan_100())
+                    .hover(|el| el.bg(theme::fill_hover()))
                     .child(action.label),
                 move |window, cx| on_action(window, cx),
             )
@@ -167,7 +161,7 @@ impl NoticeCard {
                     .rounded(px(6.0))
                     .border_1()
                     .border_color(gpui::transparent_black())
-                    .hover(|el| el.bg(theme::longan_800()))
+                    .hover(|el| el.bg(theme::fill_hover()))
                     .focus_visible(focus_ring)
                     .child(
                         svg()
@@ -185,6 +179,7 @@ impl NoticeCard {
                 el.debug_selector(move || sel.to_string())
             })
             .occlude()
+            .when(alert, |el| el.role(Role::Alert))
             .w_full()
             .min_w_0()
             .max_w(px(NOTICE_MAX_WIDTH_PX))
@@ -192,10 +187,9 @@ impl NoticeCard {
             .overflow_y_scroll()
             .flex_shrink_0()
             .rounded(px(NOTICE_RADIUS_PX))
-            .bg(bg)
+            .bg(theme::surface_floating())
             .border_1()
-            .border_color(ring)
-            .shadow_md()
+            .border_color(theme::ring_floating())
             .pl_3()
             .pr_2()
             .py_2()

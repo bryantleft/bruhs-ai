@@ -2574,12 +2574,9 @@ impl ChatView {
             .id(SharedString::from(format!("queued-{}", prompt.id)))
             .rounded(px(4.0))
             .border_1()
-            .border_color(if editing {
-                theme::blueberry_400().opacity(0.25)
-            } else {
-                hsla(0.0, 0.0, 0.0, 0.0)
-            })
-            .when(editing, |el| el.bg(theme::blueberry_500().opacity(0.10)))
+            .border_color(hsla(0.0, 0.0, 0.0, 0.0))
+            // The row being edited is the current item: the selection tint.
+            .when(editing, |el| el.bg(theme::selection()))
             .when(!editing, |el| {
                 el.hover(|el| el.bg(theme::longan_800().opacity(0.40)))
             })

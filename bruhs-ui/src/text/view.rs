@@ -34,12 +34,15 @@ const QUOTE_BORDER_PX: f32 = 2.0;
 const QUOTE_PADDING_PX: f32 = 12.0;
 const TABLE_CELL_X_PX: f32 = 10.0;
 const TABLE_CELL_Y_PX: f32 = 6.0;
-const TABLE_TEXT_PX: f32 = 14.0;
+/// Theme `.prose table`: 0.875em of the body, 12px beside 13px desktop body.
+const TABLE_TEXT_PX: f32 = 12.0;
 const HEADING_LINE_HEIGHT: f32 = 1.3;
 const HEADING_GAP_REM: f32 = 0.75;
 const HEADING_BOTTOM_REM: f32 = 0.25;
 const BLOCK_GAP_REM: f32 = 0.5;
-const ITEM_GAP_REM: f32 = 0.125;
+/// Space between list items (theme `.prose ul { gap: 0.5em }`, 6px beside
+/// 13px desktop body).
+const ITEM_GAP_PX: f32 = 6.0;
 const RULE_GAP_REM: f32 = 0.75;
 
 /// Rich text: Markdown (or HTML) drawn as gpui elements.
@@ -453,18 +456,20 @@ fn render_blocks(
             let gap = |el: gpui::Div, _rem: f32| if top > 0.0 { el.mt(rems(top)) } else { el };
             match block {
                 Block::Paragraph(inline) => gap(div(), paragraph_gap)
-                    .child(segment(inline, frame, color, None, cx))
+                    .child(segment(inline, frame, color, None, None, cx))
                     .into_any_element(),
                 Block::Heading(level, inline) => {
                     let size = frame.style.heading_size(*level, frame.font_size);
                     gap(div(), HEADING_GAP_REM)
                         .text_size(size)
                         .line_height(relative(HEADING_LINE_HEIGHT))
+                        // Theme `.prose h1`–`h4`: the heading face, medium.
                         .child(segment(
                             inline,
                             frame,
                             Some(frame.style.heading_color),
-                            Some(FontWeight::SEMIBOLD),
+                            Some(&frame.style.heading_font_family),
+                            Some(FontWeight::MEDIUM),
                             cx,
                         ))
                         .into_any_element()
@@ -515,9 +520,11 @@ fn render_blocks(
                                 }
                                 (None, None) => marker_text("•", frame),
                             };
-                            // `li { margin-top: 0.125rem }`, the first one too.
+                            // Items sit `ITEM_GAP_PX` apart; a list nested in
+                            // an item or a quote keeps that space above its
+                            // first item too, as the theme's nested list does.
                             div()
-                                .mt(rems(ITEM_GAP_REM))
+                                .when(ix > 0 || !top_level, |el| el.mt(px(ITEM_GAP_PX)))
                                 .flex()
                                 .flex_row()
                                 .child(
@@ -544,7 +551,7 @@ fn render_blocks(
                     .flex()
                     .flex_col()
                     .border_l(px(QUOTE_BORDER_PX))
-                    .border_color(frame.style.border_color)
+                    .border_color(frame.style.quote_bar_color)
                     .pl(px(QUOTE_PADDING_PX))
                     .children(render_blocks(
                         blocks,
@@ -587,6 +594,7 @@ fn render_blocks(
                                         } else {
                                             frame.style.table_text_color
                                         }),
+                                        None,
                                         head.then_some(FontWeight::MEDIUM),
                                         cx,
                                     ))
@@ -663,11 +671,15 @@ fn segment(
     inline: &Inline,
     frame: &Frame,
     color: Option<Hsla>,
+    family: Option<&SharedString>,
     weight: Option<FontWeight>,
     cx: &App,
 ) -> AnyElement {
     let base_color = color.unwrap_or(frame.base_color);
     let mut font = frame.base_font.clone();
+    if let Some(family) = family {
+        font.family = family.clone();
+    }
     if let Some(weight) = weight {
         font.weight = weight;
     }
@@ -700,9 +712,10 @@ fn segment(
         if let Some(link) = &style.link {
             if frame.link(link, cx).is_some() {
                 run_color = frame.style.link_color;
+                // The theme's `.link` underline: its color at 40%.
                 underline = Some(UnderlineStyle {
                     thickness: px(1.0),
-                    color: Some(run_color),
+                    color: Some(run_color.opacity(0.4)),
                     wavy: false,
                 });
             }

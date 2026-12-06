@@ -393,8 +393,9 @@ impl ReactiveAutomations {
                     .rounded(px(CHECK_RADIUS_SEED_PX))
                     .map(|el| {
                         if checked {
-                            // Blueberry marks a selection; persimmon stays the brand's.
-                            el.bg(theme::blueberry_400()).child(
+                            // A checked box fills with the accent, as the
+                            // shared checkbox does: selection follows the theme.
+                            el.bg(theme::persimmon_500()).child(
                                 svg()
                                     .path(crate::assets::CHECK_ICON_PATH)
                                     .size(px(theme::ICON_INLINE_PX))

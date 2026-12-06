@@ -90,6 +90,8 @@ struct Chrome {
     bordered: bool,
     focus_bordered: bool,
     disabled: bool,
+    /// Web `aria-invalid`: a critical tint and edge.
+    invalid: bool,
     /// Web `readonly`: focusable, selectable and copyable, never edited.
     readonly: bool,
     aria_label: Option<SharedString>,
@@ -108,6 +110,7 @@ impl Default for Chrome {
             bordered: true,
             focus_bordered: true,
             disabled: false,
+            invalid: false,
             readonly: false,
             aria_label: None,
             tab_index: 0,
@@ -137,7 +140,11 @@ impl Chrome {
 
 const LINE_HEIGHT_REM: f32 = 1.25;
 const RADIUS_PX: f32 = 8.0;
-const DISABLED_OPACITY: f32 = 0.5;
+const DISABLED_OPACITY: f32 = 0.6;
+/// An invalid field's tint and its edge at rest (`status-critical` at 5% and
+/// 40%).
+const INVALID_FILL_OPACITY: f32 = 0.05;
+const INVALID_RING_OPACITY: f32 = 0.40;
 const BUTTON_ICON_PX: f32 = 14.0;
 
 /// The drawn text: the value (masked, with its ghost), or the placeholder.
@@ -152,6 +159,10 @@ fn text_element<K: FieldKind>(
     let mut font: Font = base.font();
     if let Some(family) = chrome.style.text.font_family.clone() {
         font.family = family;
+    } else if !K::MULTI_LINE {
+        // The theme's `.input` is set in Neon, the body face, as the
+        // dropdown's field trigger is.
+        font.family = theme::FontFace::Code.into();
     }
     let color = chrome.style.text.color.unwrap_or(theme::rambutan_100());
     if s.core.text.is_empty() && s.inline_completion.is_none() {
@@ -271,7 +282,7 @@ fn text_element<K: FieldKind>(
                     syntax_color.unwrap_or(color)
                 },
                 background_color: (!in_ghost && inside(&Some(selection.clone())))
-                    .then(|| theme::persimmon_500().opacity(0.3))
+                    .then(theme::selection)
                     .or_else(|| (face.code && !face.block).then(theme::longan_800)),
                 underline: inside(&marked).then_some(UnderlineStyle {
                     thickness: px(1.0),
@@ -352,16 +363,22 @@ fn frame<K: FieldKind>(
         .line_height(rems(LINE_HEIGHT_REM))
         .text_size(css_px(theme::APP_INPUT_TEXT_SIZE_PX))
         .when(chrome.appearance, |el| {
-            el.bg(theme::control_surface())
-                .rounded(css_px(RADIUS_PX))
-                .when(chrome.bordered, |el| {
-                    el.border_1()
-                        .border_color(if focused && chrome.focus_bordered {
-                            theme::persimmon_400()
-                        } else {
-                            theme::ring_card()
-                        })
-                })
+            el.bg(if chrome.invalid {
+                theme::status_critical().opacity(INVALID_FILL_OPACITY)
+            } else {
+                theme::control_surface()
+            })
+            .rounded(css_px(RADIUS_PX))
+            .when(chrome.bordered, |el| {
+                el.border_1().border_color(
+                    match (focused && chrome.focus_bordered, chrome.invalid) {
+                        (true, true) => theme::status_critical(),
+                        (true, false) => theme::persimmon_400(),
+                        (false, true) => theme::status_critical().opacity(INVALID_RING_OPACITY),
+                        (false, false) => theme::ring_card(),
+                    },
+                )
+            })
         })
         .when(chrome.disabled, |el| el.opacity(DISABLED_OPACITY));
     if !chrome.disabled && !chrome.readonly && state.read(cx).markdown_enabled() {
@@ -575,6 +592,13 @@ impl<K: FieldKind> EditorField<K> {
 
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.chrome.disabled = disabled;
+        self
+    }
+
+    /// Marks the value as wrong (web `aria-invalid`): a critical tint, a
+    /// critical edge, and a critical focus border.
+    pub fn invalid(mut self, invalid: bool) -> Self {
+        self.chrome.invalid = invalid;
         self
     }
 

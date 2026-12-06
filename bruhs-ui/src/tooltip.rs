@@ -1,5 +1,5 @@
 //! The tooltip a hovered element shows: the web's `Tooltip` bubble
-//! (`rounded-grape bg-longan-700 inset-ring-white/15 px-2 py-1
+//! (`rounded-grape bg-surface-floating inset-ring-white/15 px-2 py-1
 //! text-label-sm text-rambutan-100`), with no shadow.
 //!
 //! ```ignore
@@ -52,7 +52,7 @@ impl Tooltip {
             .role(gpui::Role::Tooltip)
             .max_w(Self::max_bubble_width(window.viewport_size().width))
             .rounded(px(RADIUS_PX))
-            .bg(theme::longan_700())
+            .bg(theme::surface_floating())
             .border_1()
             .border_color(theme::ring_floating())
             .px(px(X_PADDING_PX))

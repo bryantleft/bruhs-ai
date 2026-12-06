@@ -1,7 +1,7 @@
 // Bruhs design system color palette as GPUI Hsla values.
 // Approximates the OKLCH values from https://design.bruhs.dev/llms.txt
 
-use gpui::{hsla, px, rgb, App, FontFeatures, Global, Hsla, Pixels, SharedString, Window};
+use gpui::{hsla, px, rgb, App, FontFeatures, Global, Hsla, Pixels, Rgba, SharedString, Window};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 mod fonts;
@@ -104,6 +104,27 @@ fn surface_ring(alpha: f32) -> Hsla {
         },
         alpha,
     )
+}
+
+/// `dark` in the dark appearance, `light` in the light one.
+fn by_mode<T>(dark: T, light: T) -> T {
+    match PALETTE_MODE.get() {
+        ThemeMode::Dark => dark,
+        ThemeMode::Light => light,
+    }
+}
+
+/// `a` mixed with `b`: `weight` 0 is all `a`, 1 all `b` (bruhs `MixRef`).
+fn mix(a: Hsla, b: Hsla, weight: f32) -> Hsla {
+    let (a, b) = (a.to_rgb(), b.to_rgb());
+    let lerp = |from: f32, to: f32| from + (to - from) * weight;
+    Rgba {
+        r: lerp(a.r, b.r),
+        g: lerp(a.g, b.g),
+        b: lerp(a.b, b.b),
+        a: lerp(a.a, b.a),
+    }
+    .into()
 }
 
 /// Apply a device contrast setting without changing its color scheme or zoom.
@@ -257,6 +278,51 @@ color_tokens! {
     ring_floating = surface_ring(0.15);
     /// white at 20% — Modal/dialog ring
     ring_modal = surface_ring(0.20);
+
+    // Semantic roles (bruhs `semantic.ts`). The desktop palette names its
+    // light steps by role, so `rambutan_100` is the light ink in light and
+    // `persimmon_200`/`lychee_200` are the dark soft texts there.
+    /// `surface-floating` — Menus, popovers, tooltips and notices: one step
+    /// above a card (dark: longan-800 with 10% longan-700; light: the
+    /// lightest raised tone, rambutan-50).
+    surface_floating = by_mode(mix(longan_800(), longan_700(), 0.10), longan_900());
+    /// `fill` — Fields, tracks and inline code (rambutan-100 at 5% dark,
+    /// longan-950 at 4% light).
+    fill = rambutan_100().opacity(by_mode(0.05, 0.04));
+    /// `fill-hover` — Hovered and highlighted rows, quiet button hover: an
+    /// overlay that shows on any surface (10% ink).
+    fill_hover = rambutan_100().opacity(0.10);
+    /// `hairline` — Separators inside a surface (10% ink).
+    hairline = rambutan_100().opacity(0.10);
+    /// `selection` — The chosen row or item: persimmon-500 at 24% dark, 18%
+    /// light. Selection follows the theme accent, not blueberry.
+    selection = persimmon_500().opacity(by_mode(0.24, 0.18));
+    /// `accent-soft` — Soft accent fill (persimmon-500 at 16% dark, 14% light).
+    accent_soft = persimmon_500().opacity(by_mode(0.16, 0.14));
+    /// `accent-soft-hover` — Hovered soft accent fill (persimmon-500 at 25%
+    /// dark, 22% light).
+    accent_soft_hover = persimmon_500().opacity(by_mode(0.25, 0.22));
+    /// `accent-fill-active` — A pressed primary button: persimmon-500 and
+    /// persimmon-600 mixed half and half.
+    accent_fill_active = mix(persimmon_500(), persimmon_600(), 0.5);
+    /// `accent-soft-text` — Text on `accent_soft` (persimmon-200 dark,
+    /// persimmon-800 light).
+    accent_soft_text = persimmon_200();
+    /// `danger-soft` — Soft destructive fill (lychee-500 at 16% dark, 12% light).
+    danger_soft = lychee_500().opacity(by_mode(0.16, 0.12));
+    /// `danger-soft-hover` — Hovered soft destructive fill (lychee-500 at
+    /// 25% dark, 20% light).
+    danger_soft_hover = lychee_500().opacity(by_mode(0.25, 0.20));
+    /// `danger-soft-text` — Text on `danger_soft` (lychee-200 dark,
+    /// lychee-800 light).
+    danger_soft_text = lychee_200();
+    /// `status-normal` — Success marks and text (pandan-400 dark, pandan-700 light).
+    status_normal = pandan_400();
+    /// `status-warning` — Warning marks and text (durian-400 dark, durian-800 light).
+    status_warning = durian_400();
+    /// `status-critical` — Error marks and destructive text at rest
+    /// (lychee-400 dark, lychee-700 light).
+    status_critical = lychee_400();
 }
 
 // =====================================================================
@@ -613,6 +679,60 @@ mod tests {
         assert_eq!(persimmon_400(), rgb(0xec7f2c).into());
         assert_eq!(persimmon_500(), rgb(0xdf6815).into());
         assert_eq!(persimmon_600(), rgb(0xbd5310).into());
+    }
+
+    fn assert_rgba_close(actual: Hsla, expected: u32, alpha: f32) {
+        let actual = actual.to_rgb();
+        let expected = rgb(expected);
+        for (a, e) in [
+            (actual.r, expected.r),
+            (actual.g, expected.g),
+            (actual.b, expected.b),
+            (actual.a, alpha),
+        ] {
+            assert!(
+                (a - e).abs() <= 1.5 / 255.,
+                "{actual:?} != {expected:?} @ {alpha}"
+            );
+        }
+    }
+
+    #[test]
+    fn role_tokens_should_match_bruhs_semantic_dark_values() {
+        // longan-800 0x2f2922 mixed 90/10 with longan-700 0x443a2c.
+        assert_rgba_close(surface_floating(), 0x312b23, 1.0);
+        assert_rgba_close(fill(), 0xf5ede7, 0.05);
+        assert_rgba_close(fill_hover(), 0xf5ede7, 0.10);
+        assert_rgba_close(hairline(), 0xf5ede7, 0.10);
+        assert_rgba_close(selection(), 0xdf6815, 0.24);
+        assert_rgba_close(accent_soft(), 0xdf6815, 0.16);
+        assert_eq!(accent_soft_text(), persimmon_200());
+        assert_rgba_close(danger_soft(), 0xdf3f37, 0.16);
+        assert_rgba_close(accent_soft_hover(), 0xdf6815, 0.25);
+        assert_rgba_close(danger_soft_hover(), 0xdf3f37, 0.25);
+        // persimmon-500 0xdf6815 and persimmon-600 0xbd5310, half and half.
+        assert_rgba_close(accent_fill_active(), 0xce5e13, 1.0);
+        assert_eq!(danger_soft_text(), lychee_200());
+        assert_eq!(status_normal(), rgb(0x5ab44a).into());
+        assert_eq!(status_warning(), rgb(0xe9aa1e).into());
+        assert_eq!(status_critical(), rgb(0xf06b65).into());
+    }
+
+    #[gpui::test]
+    fn role_tokens_follow_the_light_appearance(cx: &mut gpui::TestAppContext) {
+        cx.update(|cx| {
+            Theme::change(ThemeMode::Light, None, cx);
+            assert_eq!(surface_floating(), longan_900());
+            assert!(surface_floating().l > longan_950().l);
+            assert!((fill().a - 0.04).abs() < 1e-6);
+            assert!(fill_hover().l < 0.5, "light ink is dark");
+            assert!((selection().a - 0.18).abs() < 1e-6);
+            assert!((accent_soft().a - 0.14).abs() < 1e-6);
+            assert!((danger_soft().a - 0.12).abs() < 1e-6);
+            assert!(danger_soft_text().l < 0.5);
+            Theme::change(ThemeMode::Dark, None, cx);
+            assert!((selection().a - 0.24).abs() < 1e-6);
+        });
     }
 
     #[test]

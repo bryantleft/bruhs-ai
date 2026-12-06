@@ -41,9 +41,6 @@ const ROWS_MAX_HEIGHT_PX: f32 = 192.0;
 /// Web `bg-longan-950/60 inset-ring-longan-700/50` around the preview.
 const PANEL_FILL_OPACITY: f32 = 0.6;
 const PANEL_RING_OPACITY: f32 = 0.5;
-/// Web `bg-blueberry-600/20 inset-ring-blueberry-500/30`: the selection.
-const ROW_SELECTED_BG_OPACITY: f32 = 0.20;
-const ROW_SELECTED_RING_OPACITY: f32 = 0.30;
 const ROW_HOVER_BG_OPACITY: f32 = 0.40;
 /// Web `aria-disabled:opacity-50`: a button that waits keeps its focus.
 pub(super) const WAITING_OPACITY: f32 = 0.5;
@@ -600,7 +597,7 @@ impl Workspace {
         bruhs_ui::tabs::Tabs::new(
             "desktop-move-in-tabs",
             MOVE_IN_TITLE,
-            bruhs_ui::tabs::TabStyle::Pill,
+            bruhs_ui::tabs::TabStyle::Line,
             selected_index,
         )
         .mt_2()
@@ -817,12 +814,10 @@ impl Workspace {
                         .cursor_pointer()
                         .focus_visible(|el| el.border_color(theme::persimmon_400()))
                         .map(|el| {
-                            // Blueberry marks the selection (design rule).
+                            // The chosen row takes the theme's selection tint.
                             if chosen {
-                                el.bg(theme::blueberry_600().opacity(ROW_SELECTED_BG_OPACITY))
-                                    .border_color(
-                                        theme::blueberry_500().opacity(ROW_SELECTED_RING_OPACITY),
-                                    )
+                                el.bg(theme::selection())
+                                    .border_color(gpui::transparent_black())
                             } else {
                                 el.border_color(gpui::transparent_black()).hover(|el| {
                                     el.bg(theme::longan_700().opacity(ROW_HOVER_BG_OPACITY))

@@ -85,14 +85,12 @@ pub(super) const COMMAND_BAR_ACTION_RADIUS_PX: f32 = 8.0;
 pub(super) const COMMAND_BAR_ACTION_TEXT_SIZE_PX: f32 = 12.0;
 pub(super) const COMMAND_BAR_ACTION_X_PADDING_PX: f32 = 12.0;
 pub(super) const COMMAND_BAR_ACTION_Y_PADDING_PX: f32 = 8.0;
-pub(super) const COMMAND_BAR_ACTION_HOVER_BG_OPACITY: f32 = 0.70;
 pub(super) const COMMAND_BAR_GROUP_TEXT_SIZE_PX: f32 = 12.0;
 pub(super) const COMMAND_BAR_GROUP_X_PADDING_PX: f32 = 12.0;
 pub(super) const COMMAND_BAR_GROUP_BOTTOM_PADDING_PX: f32 = 4.0;
 pub(super) const COMMAND_BAR_FOOTER_TEXT_SIZE_PX: f32 = 12.0;
 pub(super) const COMMAND_BAR_FOOTER_X_PADDING_PX: f32 = 16.0;
 pub(super) const COMMAND_BAR_FOOTER_Y_PADDING_PX: f32 = 8.0;
-pub(super) const COMMAND_BAR_FOOTER_BORDER_OPACITY: f32 = 0.50;
 pub(super) const COMMAND_BAR_FOOTER_HINT_GAP_PX: f32 = 4.0;
 pub(super) const NEW_PROJECT_LABEL: &str = "New project";
 
@@ -103,7 +101,8 @@ pub(super) fn palette_footer(leading: impl IntoElement, trailing: impl IntoEleme
         .px(px(COMMAND_BAR_FOOTER_X_PADDING_PX))
         .py(px(COMMAND_BAR_FOOTER_Y_PADDING_PX))
         .border_t_1()
-        .border_color(theme::longan_800().opacity(COMMAND_BAR_FOOTER_BORDER_OPACITY))
+        // Theme `hairline`: longan-800 vanished on the longan-800 panel.
+        .border_color(theme::hairline())
         .flex()
         .flex_wrap()
         .items_center()
@@ -922,13 +921,14 @@ impl Workspace {
             .border_color(gpui::transparent_black())
             .focus_visible(|el| el.border_color(theme::persimmon_400()))
             .cursor_pointer()
+            // Theme `.palette`: the arrow-key row is the choice and takes the
+            // selection tint, kept under the pointer; other rows hover with
+            // the plain fill.
             .when(is_selected, |el| {
-                el.bg(theme::longan_700().opacity(COMMAND_BAR_ACTION_HOVER_BG_OPACITY))
-                    .text_color(theme::rambutan_100())
+                el.bg(theme::selection()).text_color(theme::rambutan_100())
             })
-            .hover(|el| {
-                el.bg(theme::longan_800().opacity(COMMAND_BAR_ACTION_HOVER_BG_OPACITY))
-                    .text_color(theme::rambutan_100())
+            .when(!is_selected, |el| {
+                el.hover(|el| el.bg(theme::fill_hover()).text_color(theme::rambutan_100()))
             })
             .on_hover(cx.listener(move |this, hovered, _window, cx| {
                 if *hovered && this.command_selected_index != index {
@@ -992,13 +992,14 @@ impl Workspace {
             .border_color(gpui::transparent_black())
             .focus_visible(|el| el.border_color(theme::persimmon_400()))
             .cursor_pointer()
+            // Theme `.palette`: the arrow-key row is the choice and takes the
+            // selection tint, kept under the pointer; other rows hover with
+            // the plain fill.
             .when(is_selected, |el| {
-                el.bg(theme::longan_700().opacity(COMMAND_BAR_ACTION_HOVER_BG_OPACITY))
-                    .text_color(theme::rambutan_100())
+                el.bg(theme::selection()).text_color(theme::rambutan_100())
             })
-            .hover(|el| {
-                el.bg(theme::longan_800().opacity(COMMAND_BAR_ACTION_HOVER_BG_OPACITY))
-                    .text_color(theme::rambutan_100())
+            .when(!is_selected, |el| {
+                el.hover(|el| el.bg(theme::fill_hover()).text_color(theme::rambutan_100()))
             })
             .on_hover(cx.listener(move |this, hovered, _window, cx| {
                 if *hovered && this.command_selected_index != action_index {
@@ -1086,7 +1087,7 @@ impl Workspace {
                         .px(px(COMMAND_BAR_INPUT_X_PADDING_PX))
                         .py(px(COMMAND_BAR_INPUT_Y_PADDING_PX))
                         .border_b_1()
-                        .border_color(theme::longan_800())
+                        .border_color(theme::hairline())
                         .child({
                             let input = Input::new(&self.command_input)
                                 .aria_label("Command search")

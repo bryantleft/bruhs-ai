@@ -498,6 +498,7 @@ impl UsageWindow {
         section
             .child(model_row(
                 narrow,
+                true,
                 muted("#"),
                 muted("Model"),
                 muted("Cost"),
@@ -560,6 +561,7 @@ impl UsageWindow {
                 };
                 model_row(
                     narrow,
+                    false,
                     muted((index + 1).to_string()),
                     name,
                     cost_cell,
@@ -1012,7 +1014,7 @@ fn usage_bar(
                     .flex()
                     .overflow_hidden()
                     .rounded_full()
-                    .bg(theme::longan_800())
+                    .bg(theme::fill())
                     .children(
                         parts
                             .into_iter()
@@ -1154,8 +1156,12 @@ fn time_breakdown(
         }))
 }
 
+/// A row of the models table. Theme `.table`: the header sits on a hairline
+/// and takes no hover; body rows sit on the 5% panel line and hover with the
+/// plain fill.
 fn model_row(
     narrow: bool,
+    header: bool,
     rank: impl IntoElement,
     model: impl IntoElement,
     cost: impl IntoElement,
@@ -1177,8 +1183,14 @@ fn model_row(
         .px_2()
         .py_2()
         .border_b_1()
-        .border_color(theme::longan_800())
-        .hover(|el| el.bg(theme::longan_900()))
+        .map(|el| {
+            if header {
+                el.border_color(theme::hairline())
+            } else {
+                el.border_color(theme::ring_panel())
+                    .hover(|el| el.bg(theme::fill_hover()))
+            }
+        })
         .child(div().w(px(26.)).flex_none().child(rank))
         .child(div().min_w_0().flex_1().child(model))
         .child(numeric(if narrow { 74. } else { 102. }).child(cost))
@@ -1186,13 +1198,14 @@ fn model_row(
         .child(numeric(if narrow { 62. } else { 90. }).child(tokens))
 }
 
+/// Theme `.meter`: a 6px `fill` track.
 fn share_bar(value: Option<f64>, color: Hsla) -> Div {
     div()
         .mx(px(6.))
-        .h(px(3.))
+        .h(px(6.))
         .rounded_full()
         .overflow_hidden()
-        .bg(theme::longan_800())
+        .bg(theme::fill())
         .children(value.map(|value| {
             div()
                 .h_full()

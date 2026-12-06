@@ -1380,9 +1380,7 @@ impl ReactiveAutomations {
                             label,
                             self.busy,
                         )
-                        .when(current == topic, |button| {
-                            button.bg(theme::blueberry_500().opacity(0.15))
-                        })
+                        .when(current == topic, |button| button.bg(theme::selection()))
                         .on_activate(cx, move |this, window, cx| {
                             if let Some(Editor::Source(editor)) = &mut this.editor {
                                 editor.value.set_value(topic, window, cx);
@@ -1415,9 +1413,7 @@ impl ReactiveAutomations {
                                     label,
                                     self.busy,
                                 )
-                                .when(editor.kind == kind, |button| {
-                                    button.bg(theme::blueberry_500().opacity(0.15))
-                                })
+                                .when(editor.kind == kind, |button| button.bg(theme::selection()))
                                 .on_activate(
                                     cx,
                                     move |this, _, cx| {
@@ -1486,7 +1482,7 @@ impl ReactiveAutomations {
                                     self.busy,
                                 )
                                 .when(editor.subscription.agent_id == id, |b| {
-                                    b.bg(theme::blueberry_500().opacity(0.15))
+                                    b.bg(theme::selection())
                                 })
                                 .on_activate(
                                     cx,
@@ -1510,7 +1506,7 @@ impl ReactiveAutomations {
                                     self.busy,
                                 )
                                 .when(editor.subscription.source_id == id, |b| {
-                                    b.bg(theme::blueberry_500().opacity(0.15))
+                                    b.bg(theme::selection())
                                 })
                                 .on_activate(
                                     cx,

@@ -999,12 +999,11 @@ impl Workspace {
         .border_1()
         .map(|toggle| {
             if on {
-                // Web `bg-blueberry-500/15 text-blueberry-200
-                // inset-ring-blueberry-400/20`.
+                // A granted access is the choice made: the selection tint.
                 toggle
-                    .bg(theme::blueberry_500().opacity(0.15))
-                    .border_color(theme::blueberry_400().opacity(0.2))
-                    .text_color(theme::blueberry_200())
+                    .bg(theme::selection())
+                    .border_color(gpui::transparent_black())
+                    .text_color(theme::rambutan_100())
             } else {
                 toggle
                     .bg(theme::longan_950().opacity(0.6))

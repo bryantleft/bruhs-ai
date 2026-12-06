@@ -20,6 +20,8 @@ pub struct TextViewStyle {
     /// Refines the code block's box and its text (family, size, color).
     pub code_block: StyleRefinement,
     pub code_font_family: gpui::SharedString,
+    /// The heading face (theme `.prose h1`–`h4`: Xenon, medium).
+    pub heading_font_family: gpui::SharedString,
     pub heading_color: Hsla,
     pub strong_color: Hsla,
     pub muted_color: Hsla,
@@ -27,6 +29,8 @@ pub struct TextViewStyle {
     pub inline_code_color: Hsla,
     pub inline_code_background: Hsla,
     pub quote_color: Hsla,
+    /// The quote's left bar (theme `.prose blockquote`: `accent-fill`).
+    pub quote_bar_color: Hsla,
     pub border_color: Hsla,
     pub table_text_color: Hsla,
     pub table_head_color: Hsla,
@@ -44,13 +48,14 @@ impl Default for TextViewStyle {
                 2 => px(16.0),
                 _ => px(14.0),
             }),
-            // `.prose-msg pre`: longan-950, a longan-800 border, grape
-            // corners, 10px 12px padding, 0.75rem text at 1.55.
+            // Theme `.prose pre`: the `surface` tone in a 5% ring, lychee
+            // corners, 0.75rem text. Desktop keeps its compact 10px 12px
+            // padding and the 1.55 line.
             code_block: StyleRefinement::default()
-                .bg(theme::longan_950())
+                .bg(theme::longan_900())
                 .border_1()
-                .border_color(theme::longan_800())
-                .rounded(px(8.0))
+                .border_color(theme::ring_panel())
+                .rounded(px(14.0))
                 .px(px(12.0))
                 .py(px(10.0))
                 .text_size(px(12.0))
@@ -58,19 +63,24 @@ impl Default for TextViewStyle {
                 .font_family(theme::FontFace::Code)
                 .text_color(theme::rambutan_300()),
             code_font_family: theme::FontFace::Code.into(),
+            heading_font_family: theme::FontFace::Heading.into(),
             heading_color: theme::rambutan_100(),
-            strong_color: theme::rambutan_200(),
+            // Theme `.prose strong`: the text color at 600.
+            strong_color: theme::rambutan_100(),
             muted_color: theme::rambutan_500(),
-            link_color: theme::persimmon_300(),
-            inline_code_color: theme::rambutan_200(),
-            // The web's chip is longan-900/50 inside a longan-800/50 border;
-            // a run cannot draw a border, so the fill takes the border's tone.
-            inline_code_background: theme::longan_800().opacity(0.6),
+            // `role-accent`, the theme's `.link`.
+            link_color: theme::persimmon_400(),
+            // Theme `.prose :not(pre) > code`: a `fill` chip in the text
+            // color. A text run cannot round its background, so the chip
+            // keeps square corners.
+            inline_code_color: theme::rambutan_100(),
+            inline_code_background: theme::fill(),
             quote_color: theme::rambutan_400(),
+            quote_bar_color: theme::persimmon_500(),
             border_color: theme::longan_800(),
             table_text_color: theme::rambutan_300(),
-            table_head_color: theme::rambutan_400(),
-            selection_color: theme::persimmon_500().opacity(0.3),
+            table_head_color: theme::rambutan_100(),
+            selection_color: theme::selection(),
         }
     }
 }

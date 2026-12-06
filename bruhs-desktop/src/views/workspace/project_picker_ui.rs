@@ -1626,7 +1626,7 @@ impl Workspace {
                     )
                 }
             };
-            let row = project_dropdown_row(index, label.clone(), index == selected)
+            let row = project_dropdown_row(index, label.clone(), index == selected, false)
                 .aria_selected(checked)
                 .child(mark)
                 .child(div().flex_1().min_w_0().truncate().child(label))

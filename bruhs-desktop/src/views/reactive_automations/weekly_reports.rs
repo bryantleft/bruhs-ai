@@ -436,9 +436,7 @@ impl ReactiveAutomations {
                             disabled,
                         )
                         .role(Role::CheckBox)
-                        .when(checked, |button| {
-                            button.bg(theme::blueberry_500().opacity(0.15))
-                        })
+                        .when(checked, |button| button.bg(theme::selection()))
                         .aria_toggled(if checked {
                             Toggled::True
                         } else {
@@ -611,9 +609,7 @@ impl ReactiveAutomations {
                             disabled,
                         )
                         .aria_selected(selected)
-                        .when(selected, |button| {
-                            button.bg(theme::blueberry_500().opacity(0.15))
-                        })
+                        .when(selected, |button| button.bg(theme::selection()))
                         .on_activate(cx, move |this, _, cx| {
                             if let Some(WeeklyEditor::Preset { schedule, .. }) =
                                 this.weekly.editor.as_deref_mut()
@@ -639,9 +635,7 @@ impl ReactiveAutomations {
                                     disabled,
                                 )
                                 .aria_selected(selected)
-                                .when(selected, |button| {
-                                    button.bg(theme::blueberry_500().opacity(0.15))
-                                })
+                                .when(selected, |button| button.bg(theme::selection()))
                                 .on_activate(
                                     cx,
                                     move |this, _, cx| {

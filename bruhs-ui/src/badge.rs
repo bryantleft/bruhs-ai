@@ -6,7 +6,7 @@
 use crate::theme;
 use crate::zoom::px;
 use gpui::prelude::*;
-use gpui::{div, img, relative, svg, App, Div, Hsla, SharedString, Window};
+use gpui::{div, img, relative, svg, App, Div, FontWeight, Hsla, SharedString, Window};
 
 /// Semantic color tone for a [`Badge`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -19,31 +19,97 @@ pub enum BadgeTone {
     Accent,
 }
 
+/// A badge's colors: the soft fill, the words on it, and its 1px ring.
+struct ToneColors {
+    soft: Hsla,
+    soft_text: Hsla,
+    ring: Hsla,
+    /// The tone's ink, for an inline badge drawn without its fill.
+    ink: Hsla,
+}
+
+/// A tone's soft fill (`--tone-soft`): its 500 step at 16%.
+const TONE_SOFT_OPACITY: f32 = 0.16;
+/// A tone's ring (`--tone-ring`): its ink at 20%.
+const TONE_RING_OPACITY: f32 = 0.20;
+/// `rounded-grape`.
+const BADGE_RADIUS_PX: f32 = 8.0;
+/// The theme's 8px by 4px padding at the desktop's density, 8px by 2px. The
+/// web's ring is an inset shadow; gpui's border takes 1px of each.
+const BADGE_PADDING_X_PX: f32 = 7.0;
+const BADGE_PADDING_Y_PX: f32 = 1.0;
+const BADGE_TEXT_PX: f32 = 12.0;
+
 impl BadgeTone {
-    fn colors(self) -> (Hsla, Hsla) {
+    fn colors(self) -> ToneColors {
+        let toned = |soft: Hsla, soft_text: Hsla, ink: Hsla| ToneColors {
+            soft: soft.opacity(TONE_SOFT_OPACITY),
+            soft_text,
+            ring: ink.opacity(TONE_RING_OPACITY),
+            ink,
+        };
         match self {
-            Self::Neutral => (theme::longan_800(), theme::rambutan_300()),
-            Self::Info => (theme::blueberry_500().opacity(0.15), theme::blueberry_200()),
-            Self::Success => (theme::pandan_500().opacity(0.15), theme::pandan_400()),
-            Self::Warning => (theme::durian_500().opacity(0.15), theme::durian_300()),
-            Self::Error => (theme::lychee_500().opacity(0.15), theme::lychee_300()),
-            Self::Accent => (theme::persimmon_500().opacity(0.15), theme::persimmon_300()),
+            // Pith's neutral badge: the field fill, secondary text, the
+            // card ring.
+            Self::Neutral => ToneColors {
+                soft: theme::fill(),
+                soft_text: theme::rambutan_400(),
+                ring: theme::ring_card(),
+                ink: theme::rambutan_400(),
+            },
+            Self::Info => toned(
+                theme::blueberry_500(),
+                theme::blueberry_200(),
+                theme::blueberry_400(),
+            ),
+            Self::Success => toned(
+                theme::pandan_500(),
+                theme::pandan_200(),
+                theme::pandan_400(),
+            ),
+            Self::Warning => toned(
+                theme::durian_500(),
+                theme::durian_200(),
+                theme::durian_400(),
+            ),
+            Self::Error => toned(
+                theme::lychee_500(),
+                theme::lychee_200(),
+                theme::lychee_400(),
+            ),
+            Self::Accent => toned(
+                theme::persimmon_500(),
+                theme::persimmon_200(),
+                theme::persimmon_400(),
+            ),
         }
     }
 }
 
-/// Filled semantic badge pill as a composable [`Div`].
-pub fn badge(label: impl Into<SharedString>, tone: BadgeTone) -> Div {
-    let (bg, fg) = tone.colors();
+/// The theme's `badge` box: soft fill, inset ring and grape corners.
+fn badge_box(colors: &ToneColors) -> Div {
     div()
         .flex_shrink_0()
-        .px(px(6.0))
-        .rounded(px(4.0))
-        .bg(bg)
-        .text_size(px(12.0))
+        .px(px(BADGE_PADDING_X_PX))
+        .py(px(BADGE_PADDING_Y_PX))
+        .rounded(px(BADGE_RADIUS_PX))
+        .border_1()
+        .border_color(colors.ring)
+        .bg(colors.soft)
+        .text_color(colors.soft_text)
+}
+
+/// The small label face at medium weight, 12px.
+fn badge_text(el: Div) -> Div {
+    el.font_family(theme::FontFace::Small)
+        .font_weight(FontWeight::MEDIUM)
+        .text_size(px(BADGE_TEXT_PX))
         .line_height(relative(1.5))
-        .text_color(fg)
-        .child(label.into())
+}
+
+/// Filled semantic badge pill as a composable [`Div`].
+pub fn badge(label: impl Into<SharedString>, tone: BadgeTone) -> Div {
+    badge_text(badge_box(&tone.colors())).child(label.into())
 }
 
 enum BadgeIcon {
@@ -90,16 +156,21 @@ impl Badge {
 
 impl RenderOnce for Badge {
     fn render(self, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
-        let (bg, fg) = self.tone.colors();
-        div()
-            .flex_shrink_0()
+        let colors = self.tone.colors();
+        let fg = if self.inline {
+            colors.ink
+        } else {
+            colors.soft_text
+        };
+        let el = if self.inline {
+            div().flex_shrink_0().text_color(fg)
+        } else {
+            badge_box(&colors)
+        };
+        badge_text(el)
             .flex()
             .items_center()
             .gap(px(4.0))
-            .text_size(px(12.0))
-            .line_height(relative(1.5))
-            .text_color(fg)
-            .when(!self.inline, |el| el.px(px(6.0)).rounded(px(4.0)).bg(bg))
             .when_some(self.icon, |el, icon| match icon {
                 BadgeIcon::Themed(path) => el.child(
                     svg()
@@ -164,8 +235,14 @@ mod tests {
         ) -> impl IntoElement {
             div()
                 .flex()
+                .items_start()
                 .gap_2()
-                .child(Badge::new("Synced", BadgeTone::Info))
+                .child(
+                    div()
+                        .flex()
+                        .debug_selector(|| "badge-synced".to_string())
+                        .child(Badge::new("Synced", BadgeTone::Info)),
+                )
                 .child(
                     Badge::new("Up to date", BadgeTone::Success)
                         .icon(icons::CHECK)
@@ -179,5 +256,8 @@ mod tests {
     fn badges_render_in_light_and_dark_themes(cx: &mut TestAppContext) {
         let (_, cx) = cx.add_window_view(|_, _| BadgeHarness);
         cx.run_until_parked();
+        // 12px at 1.5, 1px of padding and a 1px ring above and below.
+        let bounds = cx.debug_bounds("badge-synced").expect("badge");
+        assert_eq!(bounds.size.height, gpui::px(22.0));
     }
 }

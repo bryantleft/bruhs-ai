@@ -7,7 +7,6 @@ use gpui::{
     percentage, svg, Animation, AnimationExt, AnyElement, App, Hsla, IntoElement, Pixels,
     RenderOnce, Styled, Transformation, Window,
 };
-use std::time::Duration;
 
 // GPUI caches SVG masks by path. Generate the outline and fill masks from the same shape.
 macro_rules! star_svg {
@@ -262,11 +261,13 @@ pub fn refresh_icon(size: Pixels, color: Hsla, busy: bool, cx: &App) -> AnyEleme
         .size(size)
         .flex_shrink_0()
         .text_color(color);
-    if busy && !crate::motion::reduce_motion(cx) {
+    // Theme `.spinner`: 600ms a turn, slowed rather than stopped under
+    // reduced motion.
+    if busy {
         return icon
             .with_animation(
                 "refresh-icon",
-                Animation::new(Duration::from_secs(1)).repeat(),
+                Animation::new(crate::motion::spinner_turn(cx)).repeat(),
                 |icon, turn| icon.with_transformation(Transformation::rotate(percentage(turn))),
             )
             .into_any_element();

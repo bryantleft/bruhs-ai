@@ -1,8 +1,9 @@
 //! Accessible tab lists, triggers, and panels (`role="tablist"` / `role="tab"` /
 //! `role="tabpanel"`).
 //!
-//! Covers both pill tabs (used in import/move-in pickers) and segmented tabs
-//! (used in compact destination switchers like Capture). Prefer [`Tabs`] over
+//! Covers text tabs on a hairline (the theme's `.tabs`, used in the import
+//! and move-in pickers) and segmented tabs (`.segmented`, used in compact
+//! switchers like Capture). Prefer [`Tabs`] over
 //! raw [`tab_list`] + [`tab_trigger`] so the list owns roving focus and
 //! Left/Right/Home/End keyboard movement per the W3C APG tabs pattern.
 
@@ -17,16 +18,29 @@ use gpui::{
     SharedString, Stateful, StyleRefinement, Window,
 };
 
-const TAB_RADIUS_PX: f32 = 8.0;
-const SEGMENTED_TRIGGER_RADIUS_PX: f32 = 6.0;
-const TAB_TEXT_SIZE_PX: f32 = 12.0;
+/// The segmented track's corners (`radius-grape`).
+const SEGMENTED_RADIUS_PX: f32 = 8.0;
+/// A segmented item's and a text tab's corners (`radius-seed`): the focus
+/// ring follows them.
+const TRIGGER_RADIUS_PX: f32 = 4.0;
+/// The web's 14px tab labels, one step down for desktop density.
+const TAB_TEXT_SIZE_PX: f32 = theme::APP_UI_TEXT_SIZE_PX;
+/// Space between text tabs (web `gap: --spacing(5)`).
+const LINE_TAB_GAP_PX: f32 = 20.0;
+/// A text tab's side padding (web `--spacing(0.5)`).
+const LINE_TAB_PADDING_X_PX: f32 = 2.0;
+/// The chosen text tab's accent line.
+const LINE_TAB_MARK_PX: f32 = 2.0;
 
 /// Visual treatment for a tab list and its triggers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TabStyle {
-    /// Scrollable row of pill tabs (`blueberry` active tint), for dialog source pickers.
-    Pill,
-    /// Recessed track (`longan-900/50`) with raised active tab (`longan-700`).
+    /// Scrollable row of text tabs on a hairline (the theme's `.tabs`): the
+    /// chosen tab takes the text color and a 2px accent line under it. For
+    /// dialog source pickers.
+    Line,
+    /// A `fill` track in a 10% ring with the chosen item raised
+    /// (`longan-700` in a 10% ring), the theme's `.segmented`.
     Segmented,
 }
 
@@ -264,15 +278,23 @@ pub fn tab_list(
         .role(Role::TabList)
         .aria_orientation(Orientation::Horizontal)
         .aria_label(aria_label.into())
-        .flex()
-        .gap_1();
+        .flex();
     match style {
-        TabStyle::Pill => base.overflow_x_scroll(),
+        // The hairline is the list's own bottom border. gpui clips a
+        // sideways-scrolling element's children to inside a colored border,
+        // so the chosen tab's line sits on the hairline, not over it as on
+        // the web.
+        TabStyle::Line => base
+            .gap(px(LINE_TAB_GAP_PX))
+            .overflow_x_scroll()
+            .border_b_1()
+            .border_color(theme::hairline()),
         TabStyle::Segmented => base
-            .rounded(px(TAB_RADIUS_PX))
-            .bg(theme::longan_900().opacity(0.5))
+            .gap_1()
+            .rounded(px(SEGMENTED_RADIUS_PX))
+            .bg(theme::fill())
             .border_1()
-            .border_color(gpui::transparent_black())
+            .border_color(theme::ring_card())
             .focus_visible(crate::press::focus_ring)
             .p_1(),
     }
@@ -300,48 +322,59 @@ pub fn tab_trigger(
         .aria_selected(selected)
         .tab_index(0)
         .border_1()
+        .border_color(gpui::transparent_black())
+        .rounded(px(TRIGGER_RADIUS_PX))
+        .font_family(FontFace::Interface)
+        .font_weight(FontWeight::MEDIUM)
+        .text_size(px(TAB_TEXT_SIZE_PX))
         .cursor_pointer()
         .focus_visible(crate::press::focus_ring);
+    // Hover changes the text color only: no fill, as in the theme.
+    let resting = |el: Stateful<Div>| {
+        el.text_color(theme::rambutan_400())
+            .hover(|el| el.text_color(theme::rambutan_100()))
+    };
     match style {
-        TabStyle::Pill => base
+        TabStyle::Line => base
+            .relative()
             .flex_shrink_0()
+            .flex()
+            .items_center()
+            .min_h(px(theme::CONTROL_PX))
+            .px(px(LINE_TAB_PADDING_X_PX))
             .whitespace_nowrap()
-            .rounded(px(TAB_RADIUS_PX))
-            .px(px(10.0))
-            .py_1()
-            .font_family(FontFace::Small)
-            .font_weight(FontWeight::MEDIUM)
-            .text_size(px(TAB_TEXT_SIZE_PX))
             .map(|el| {
                 if selected {
-                    el.bg(theme::blueberry_600().opacity(0.20))
-                        .border_color(theme::blueberry_500().opacity(0.30))
-                        .text_color(theme::blueberry_200())
+                    // Over the tab's own bottom border, flush with the list's
+                    // hairline; the focus ring keeps all four sides.
+                    el.text_color(theme::rambutan_100()).child(
+                        div()
+                            .absolute()
+                            .left(px(-1.0))
+                            .right(px(-1.0))
+                            .bottom(px(-1.0))
+                            .h(px(LINE_TAB_MARK_PX))
+                            .bg(theme::persimmon_400()),
+                    )
                 } else {
-                    el.border_color(gpui::transparent_black())
-                        .text_color(theme::rambutan_400())
-                        .hover(|el| {
-                            el.bg(theme::longan_800().opacity(0.50))
-                                .text_color(theme::rambutan_200())
-                        })
+                    resting(el)
                 }
             }),
         TabStyle::Segmented => base
-            .border_color(gpui::transparent_black())
             .flex_1()
             .min_w_0()
-            .rounded(px(SEGMENTED_TRIGGER_RADIUS_PX))
             .px_1()
             .py_2()
-            .text_xs()
             .text_center()
-            .text_color(if selected {
-                theme::rambutan_100()
-            } else {
-                theme::rambutan_500()
-            })
-            .when(selected, |el| el.bg(theme::longan_700()))
-            .hover(|el| el.bg(theme::longan_800()).text_color(theme::rambutan_200())),
+            .map(|el| {
+                if selected {
+                    el.bg(theme::longan_700())
+                        .border_color(theme::ring_card())
+                        .text_color(theme::rambutan_100())
+                } else {
+                    resting(el)
+                }
+            }),
     }
 }
 
@@ -366,14 +399,14 @@ mod tests {
                 .flex_col()
                 .gap_2()
                 .child(
-                    tab_list("pills", "Sources", TabStyle::Pill)
+                    tab_list("pills", "Sources", TabStyle::Line)
                         .child(
-                            tab_trigger("p1", "First", true, TabStyle::Pill)
+                            tab_trigger("p1", "First", true, TabStyle::Line)
                                 .debug_selector(|| "tab-p1".to_owned())
                                 .child("First"),
                         )
                         .child(
-                            tab_trigger("p2", "Second", false, TabStyle::Pill)
+                            tab_trigger("p2", "Second", false, TabStyle::Line)
                                 .debug_selector(|| "tab-p2".to_owned())
                                 .child("Second"),
                         ),

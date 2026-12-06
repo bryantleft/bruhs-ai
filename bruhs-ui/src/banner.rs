@@ -1,8 +1,8 @@
 //! Semantic inline and full-width notification banners.
 //!
-//! Uses tone-and-ring styling (no drop shadows) with semantic fruit tokens
-//! (`durian` warning, `lychee` error, `blueberry` info, `pandan` success,
-//! `longan`/`rambutan` neutral) matching `docs/ui-standards.md`.
+//! The theme's `.alert`: tone-and-ring styling (no drop shadows) with
+//! semantic fruit tokens (`durian` warning, `lychee` error, `blueberry`
+//! info, `pandan` success, `fill` neutral) matching `docs/ui-standards.md`.
 
 use crate::icons;
 use crate::theme;
@@ -10,8 +10,8 @@ use crate::zoom::px;
 use gpui::prelude::*;
 use gpui::{div, svg, AnyElement, ElementId, FontWeight, Hsla, Role, SharedString};
 
-/// Corner radius for an inline banner card.
-pub const BANNER_RADIUS_PX: f32 = 10.0;
+/// Corner radius for an inline banner card (`radius-lychee`).
+pub const BANNER_RADIUS_PX: f32 = 14.0;
 /// Leading icon size inside a banner.
 pub const BANNER_ICON_SIZE_PX: f32 = theme::ICON_PX;
 /// Primary message font size.
@@ -20,6 +20,10 @@ pub const BANNER_TITLE_TEXT_SIZE_PX: f32 = theme::APP_UI_TEXT_SIZE_PX;
 pub const BANNER_DETAIL_TEXT_SIZE_PX: f32 = 12.0;
 /// Minimum height of a full-width strip banner.
 pub const BANNER_STRIP_MIN_HEIGHT_PX: f32 = 40.0;
+/// A tone's soft fill: its 500 step at 16%.
+const TONE_SOFT_OPACITY: f32 = 0.16;
+/// A tone's ring: its ink at 20%.
+const TONE_RING_OPACITY: f32 = 0.20;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BannerTone {
@@ -40,52 +44,51 @@ pub enum BannerStyle {
 }
 
 impl BannerTone {
-    fn palette(self, style: BannerStyle) -> BannerPalette {
-        let strip = style == BannerStyle::Strip;
+    /// The theme's `.alert` tones: the tone's 500 at 16% for the soft fill,
+    /// its ink (400) at 20% for the ring, the ink for the icon and its 200
+    /// step for the words. Neutral is a `fill` in a 10% ring.
+    fn palette(self) -> BannerPalette {
+        let tone = |soft: Hsla, ink: Hsla, text: Hsla, icon, role| BannerPalette {
+            bg: soft.opacity(TONE_SOFT_OPACITY),
+            border: ink.opacity(TONE_RING_OPACITY),
+            icon: ink,
+            title: text,
+            detail: text,
+            default_icon: icon,
+            default_role: role,
+        };
         match self {
-            Self::Warning => BannerPalette {
-                bg: theme::durian_500().opacity(if strip { 0.16 } else { 0.10 }),
-                border: theme::durian_400().opacity(if strip { 0.55 } else { 0.28 }),
-                icon: theme::durian_300(),
-                title: theme::durian_100(),
-                detail: theme::durian_200().opacity(0.82),
-                default_icon: icons::ALERT_TRIANGLE,
-                default_role: Role::Alert,
-            },
-            Self::Error => BannerPalette {
-                bg: theme::lychee_500().opacity(if strip { 0.16 } else { 0.11 }),
-                border: theme::lychee_400().opacity(if strip { 0.55 } else { 0.32 }),
-                icon: theme::lychee_300(),
-                title: theme::lychee_100(),
-                detail: theme::lychee_200().opacity(0.85),
-                default_icon: icons::CIRCLE_ALERT,
-                default_role: Role::Alert,
-            },
-            Self::Info => BannerPalette {
-                bg: theme::blueberry_500().opacity(if strip { 0.16 } else { 0.10 }),
-                border: theme::blueberry_400().opacity(if strip { 0.50 } else { 0.30 }),
-                icon: theme::blueberry_300(),
-                title: theme::blueberry_200(),
-                detail: theme::blueberry_300().opacity(0.85),
-                default_icon: icons::HELP_CIRCLE,
-                default_role: Role::Status,
-            },
-            Self::Success => BannerPalette {
-                bg: theme::pandan_500().opacity(if strip { 0.16 } else { 0.10 }),
-                border: theme::pandan_400().opacity(if strip { 0.50 } else { 0.30 }),
-                icon: theme::pandan_300(),
-                title: theme::pandan_100(),
-                detail: theme::pandan_200().opacity(0.85),
-                default_icon: icons::CHECK,
-                default_role: Role::Status,
-            },
+            Self::Warning => tone(
+                theme::durian_500(),
+                theme::durian_400(),
+                theme::durian_200(),
+                icons::ALERT_TRIANGLE,
+                Role::Alert,
+            ),
+            Self::Error => tone(
+                theme::lychee_500(),
+                theme::lychee_400(),
+                theme::lychee_200(),
+                icons::CIRCLE_ALERT,
+                Role::Alert,
+            ),
+            Self::Info => tone(
+                theme::blueberry_500(),
+                theme::blueberry_400(),
+                theme::blueberry_200(),
+                icons::HELP_CIRCLE,
+                Role::Status,
+            ),
+            Self::Success => tone(
+                theme::pandan_500(),
+                theme::pandan_400(),
+                theme::pandan_200(),
+                icons::CHECK,
+                Role::Status,
+            ),
             Self::Neutral => BannerPalette {
-                bg: theme::longan_800().opacity(if strip { 0.90 } else { 0.72 }),
-                border: if strip {
-                    theme::ring_floating()
-                } else {
-                    theme::ring_card()
-                },
+                bg: theme::fill(),
+                border: theme::ring_card(),
                 icon: theme::rambutan_400(),
                 title: theme::rambutan_100(),
                 detail: theme::rambutan_400(),
@@ -196,14 +199,16 @@ impl IntoElement for Banner {
     type Element = AnyElement;
 
     fn into_element(self) -> Self::Element {
-        let palette = self.tone.palette(self.style);
+        let palette = self.tone.palette();
         let role = self.role.unwrap_or(palette.default_role);
         let icon_path = self.icon.unwrap_or(palette.default_icon);
         let has_detail = self.detail.is_some();
 
         let title_node = self.title_element.unwrap_or_else(|| {
+            // `.alert-title`: Argon, medium.
             div()
                 .min_w_0()
+                .font_family(theme::FontFace::Interface)
                 .font_weight(FontWeight::MEDIUM)
                 .text_size(px(BANNER_TITLE_TEXT_SIZE_PX))
                 .text_color(palette.title)
@@ -219,8 +224,10 @@ impl IntoElement for Banner {
                 .flex_col()
                 .child(title_node)
                 .child(
+                    // The alert's words are Neon, the body face.
                     div()
                         .mt(px(2.0))
+                        .font_family(theme::FontFace::Code)
                         .text_size(px(BANNER_DETAIL_TEXT_SIZE_PX))
                         .text_color(palette.detail)
                         .child(detail),

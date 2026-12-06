@@ -23,12 +23,17 @@ use navigation::{DropdownKeyboard, ListFocus};
 
 const TRIGGER_HEIGHT_PX: f32 = theme::CONTROL_PX;
 const TRIGGER_RADIUS_PX: f32 = 8.0;
+/// A disabled trigger, as the bruhs `.select:has(> select:disabled)`.
+const TRIGGER_DISABLED_OPACITY: f32 = 0.6;
 const LIST_MAX_HEIGHT_PX: f32 = 420.0;
-const LIST_RADIUS_PX: f32 = 8.0;
-const OPTION_TEXT_SIZE_PX: f32 = 12.0;
-const OPTION_RADIUS_PX: f32 = 6.0;
+/// Menu and listbox surface radius (`rounded-lychee`, the bruhs `.popover`).
+const LIST_RADIUS_PX: f32 = 14.0;
+/// Row labels use the interface label size; descriptions the small size.
+const OPTION_TEXT_SIZE_PX: f32 = theme::APP_UI_TEXT_SIZE_PX;
+const OPTION_DESCRIPTION_TEXT_SIZE_PX: f32 = 12.0;
+/// Row radius (`rounded-grape`, the bruhs `.menu-item`).
+const OPTION_RADIUS_PX: f32 = 8.0;
 const GROUP_TEXT_SIZE_PX: f32 = 12.0;
-const HOVER_BG_OPACITY: f32 = 0.60;
 
 pub struct DropdownOption {
     pub value: SharedString,
@@ -54,7 +59,7 @@ impl DropdownOption {
 }
 
 pub struct DropdownGroup {
-    /// Uppercase header above the group; `None` for a flat list.
+    /// Header above the group, shown as written; `None` for a flat list.
     pub label: Option<SharedString>,
     /// Glyph rendered before the header (provider logo).
     pub mark: Option<AnyElement>,
@@ -256,6 +261,7 @@ pub struct Dropdown {
     empty_label: &'static str,
     trigger_label: Option<String>,
     unavailable: Option<SharedString>,
+    disabled: bool,
 }
 
 impl Dropdown {
@@ -292,7 +298,14 @@ impl Dropdown {
             empty_label: "No matches",
             trigger_label: None,
             unavailable: None,
+            disabled: false,
         }
+    }
+
+    /// Dim the trigger and ignore presses and keys; the listbox stays closed.
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
     }
 
     /// Display the effective selection when the saved preference falls back.
@@ -481,7 +494,8 @@ impl RenderOnce for Dropdown {
         } else {
             0
         };
-        let open = self.listbox != Listbox::Closed;
+        let disabled = self.disabled;
+        let open = self.listbox != Listbox::Closed && !disabled;
         let action_menu = matches!(self.trigger_icon, Some(TriggerIcon::Actions(_)));
         let has_accessories = self.accessory.is_some();
         let keyboard = Rc::new(DropdownKeyboard::new(
@@ -514,12 +528,19 @@ impl RenderOnce for Dropdown {
                 open,
                 compact: self.compact,
                 variant: self.trigger_variant,
+                disabled,
             },
             &trigger_focus,
         )
         .when_some(self.roving_focus.as_ref(), |el, (_, tab_stop)| {
             el.tab_stop(*tab_stop)
-        });
+        })
+        .when(disabled, |el| el.tab_stop(false));
+        let trigger = if disabled {
+            trigger
+        } else {
+            keyboard.bind_trigger(trigger)
+        };
 
         let container = div()
             .relative()
@@ -536,7 +557,7 @@ impl RenderOnce for Dropdown {
             .gap_1();
         keyboard
             .bind_container(container)
-            .child(keyboard.bind_trigger(trigger))
+            .child(trigger)
             .when(open, |el| {
                 el.child(self.render_panel(grouped.as_ref(), &keyboard, bounds, window))
             })
@@ -609,7 +630,7 @@ impl Dropdown {
                 .flex()
                 .flex_col()
                 .rounded(px(LIST_RADIUS_PX))
-                .bg(theme::longan_900())
+                .bg(theme::surface_floating())
                 .child(search)
                 .when(empty, |el| {
                     el.child(
@@ -628,7 +649,7 @@ impl Dropdown {
             div()
                 .flex()
                 .rounded(px(LIST_RADIUS_PX))
-                .bg(theme::longan_900())
+                .bg(theme::surface_floating())
                 .child(sidebar)
                 .child(div().flex_1().min_w_0().child(list))
                 .into_any_element()
@@ -662,7 +683,7 @@ impl Dropdown {
                         .overflow_hidden()
                         .border_1()
                         .border_color(theme::ring_floating())
-                        .bg(theme::longan_900())
+                        .bg(theme::surface_floating())
                 })
                 .w(width)
                 .on_mouse_down_out(move |event, window, cx| {
@@ -698,6 +719,7 @@ struct TriggerProps {
     open: bool,
     compact: bool,
     variant: DropdownTriggerVariant,
+    disabled: bool,
 }
 
 fn dropdown_trigger(props: TriggerProps, focus: &FocusHandle) -> Stateful<Div> {
@@ -710,6 +732,7 @@ fn dropdown_trigger(props: TriggerProps, focus: &FocusHandle) -> Stateful<Div> {
         open,
         compact,
         variant,
+        disabled,
     } = props;
     let action_menu = matches!(icon, Some(TriggerIcon::Actions(_)));
     let toolbar = variant == DropdownTriggerVariant::Toolbar;
@@ -732,12 +755,17 @@ fn dropdown_trigger(props: TriggerProps, focus: &FocusHandle) -> Stateful<Div> {
         .rounded(px(TRIGGER_RADIUS_PX))
         .border_1()
         .border_color(theme::ring_card())
-        .bg(theme::longan_900())
+        // The field fill and face match Input (the bruhs `.select`: `fill`, Neon).
+        .bg(theme::control_surface())
         .flex()
         .items_center()
         .justify_between()
         .gap(px(8.))
-        .font_family(theme::FontFace::Interface)
+        .font_family(if toolbar || submenu || action_menu {
+            theme::FontFace::Interface
+        } else {
+            theme::FontFace::Code
+        })
         .text_size(px(theme::APP_INPUT_TEXT_SIZE_PX))
         .text_color(theme::rambutan_100())
         .tab_index(0)
@@ -764,13 +792,17 @@ fn dropdown_trigger(props: TriggerProps, focus: &FocusHandle) -> Stateful<Div> {
         .aria_label(aria_label.clone())
         .aria_expanded(open)
         .focus_visible(crate::press::focus_ring)
-        .cursor_pointer()
-        .hover(move |el| {
-            if action_menu || toolbar || submenu {
-                el.bg(theme::longan_800())
-            } else {
-                el.border_color(theme::rambutan_500().opacity(0.5))
-            }
+        .when(disabled, |el| {
+            el.opacity(TRIGGER_DISABLED_OPACITY).cursor_not_allowed()
+        })
+        .when(!disabled, |el| {
+            el.cursor_pointer().hover(move |el| {
+                if action_menu || toolbar || submenu {
+                    el.bg(theme::fill_hover())
+                } else {
+                    el.border_color(theme::ring_floating())
+                }
+            })
         })
         .children(mark)
         .map(|el| match icon {
@@ -920,13 +952,14 @@ fn render_dropdown_list(
                     .items_center()
                     .gap_2()
                     .px_3()
-                    .pt_2()
+                    .pt_3()
                     .pb_1()
                     .text_size(px(GROUP_TEXT_SIZE_PX))
                     .font_family(theme::FontFace::Small)
+                    .font_weight(FontWeight::MEDIUM)
                     .text_color(theme::rambutan_500())
                     .children(group.mark)
-                    .child(header.to_ascii_uppercase())
+                    .child(header)
                     .into_any_element(),
             );
         }
@@ -977,13 +1010,13 @@ fn render_dropdown_list(
             el.rounded(px(LIST_RADIUS_PX))
                 .border_1()
                 .border_color(theme::ring_floating())
-                .bg(theme::glass_surface(theme::longan_700()))
+                .bg(theme::glass_surface(theme::surface_floating()))
         })
         .when(navigation.action_menu, |el| {
-            el.occlude().bg(theme::longan_800())
+            el.occlude().bg(theme::surface_floating())
         })
         .when(navigation.accessory.is_some(), |el| {
-            el.border_t_1().border_color(theme::longan_700())
+            el.border_t_1().border_color(theme::hairline())
         })
         .py_1()
         .children(rows);
@@ -1009,10 +1042,13 @@ fn option_chrome(selector: String) -> Stateful<Div> {
         .id(ElementId::Name(selector.clone().into()))
         .debug_selector(move || selector)
         .mx_1()
+        .min_h(px(theme::CONTROL_PX))
+        .flex()
+        .items_center()
         .px_2()
-        .py_1p5()
+        .py_1()
         .text_size(px(OPTION_TEXT_SIZE_PX))
-        .font_family(theme::FontFace::Small)
+        .font_family(theme::FontFace::Interface)
 }
 
 fn option_row(
@@ -1049,11 +1085,19 @@ fn option_row(
         .items_center()
         .gap_2()
         .text_color(if is_destructive {
-            theme::lychee_300()
+            theme::status_critical()
         } else if is_current {
             theme::rambutan_100()
         } else {
             theme::rambutan_300()
+        })
+        // The choice keeps the selection tint under the pointer; a
+        // destructive row takes the soft danger fill instead.
+        .when(is_current && !is_destructive, |el| {
+            el.bg(theme::selection())
+        })
+        .when(is_current && is_destructive, |el| {
+            el.bg(theme::danger_soft())
         })
         .tab_index(0)
         .tab_stop(navigation.tab_stops)
@@ -1072,9 +1116,13 @@ fn option_row(
         })
         .border_1()
         .border_color(gpui::hsla(0.0, 0.0, 0.0, 0.0))
-        .focus_visible(crate::press::focus_ring)
+        // The keyboard-highlighted row keeps its focus ring and also takes
+        // the pointer's fill.
+        .focus_visible(move |el| {
+            highlight(crate::press::focus_ring(el), is_current, is_destructive)
+        })
         .cursor_pointer()
-        .hover(|el| el.bg(theme::longan_800().opacity(HOVER_BG_OPACITY)));
+        .hover(move |el| highlight(el, is_current, is_destructive));
     navigation
         .focus
         .bind_option(row, index, has_action, on_select)
@@ -1102,18 +1150,20 @@ fn option_row(
                                     .flex_shrink_0()
                                     .px_1()
                                     .rounded(px(3.))
-                                    .bg(theme::longan_800())
+                                    .bg(theme::fill_hover())
                                     .text_size(px(10.))
                                     .text_color(theme::rambutan_400())
                                     .child("Default"),
                             )
                         }),
                 )
-                .children(
-                    option
-                        .description
-                        .map(|d| div().text_color(theme::rambutan_400()).child(d)),
-                ),
+                .children(option.description.map(|d| {
+                    div()
+                        .text_size(px(OPTION_DESCRIPTION_TEXT_SIZE_PX))
+                        .font_family(theme::FontFace::Small)
+                        .text_color(theme::rambutan_400())
+                        .child(d)
+                })),
         )
         // Web: the chosen row's check sits at the right.
         .when(is_current, |el| {
@@ -1130,13 +1180,30 @@ fn option_row(
         .map(|row| {
             if index > 0 && is_destructive {
                 div()
-                    .child(div().h(px(1.)).my_1().bg(theme::ring_modal()))
+                    .child(div().h(px(1.)).my_1().bg(theme::hairline()))
                     .child(row)
                     .into_any_element()
             } else {
                 row.into_any_element()
             }
         })
+}
+
+/// The row under the pointer or the arrow keys (bruhs `.menu-item`): the
+/// plain `fill-hover`, except that the choice keeps its selection tint and a
+/// destructive row takes the soft danger fill and its text.
+fn highlight(style: StyleRefinement, is_current: bool, is_destructive: bool) -> StyleRefinement {
+    if is_destructive {
+        style
+            .bg(theme::danger_soft())
+            .text_color(theme::danger_soft_text())
+    } else if is_current {
+        style.bg(theme::selection())
+    } else {
+        style
+            .bg(theme::fill_hover())
+            .text_color(theme::rambutan_100())
+    }
 }
 
 #[cfg(test)]
@@ -1444,6 +1511,7 @@ mod tests {
                         open: false,
                         compact: false,
                         variant: super::DropdownTriggerVariant::Field,
+                        disabled: false,
                     },
                     &self.focus,
                 )

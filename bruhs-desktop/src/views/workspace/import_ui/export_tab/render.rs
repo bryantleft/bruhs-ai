@@ -17,9 +17,6 @@ use bruhs_ui::zoom::px;
 const EXPORT_LIST_MAX_HEIGHT_PX: f32 = 256.0;
 /// Web `px-4`: the list reaches the dialog's edges, as the web's `-mx-4`.
 const EXPORT_EDGE_PX: f32 = 16.0;
-/// Web `bg-blueberry-600/20 inset-ring-blueberry-500/30`: the selection.
-const EXPORT_SELECTED_BG_OPACITY: f32 = 0.20;
-const EXPORT_SELECTED_RING_OPACITY: f32 = 0.30;
 /// Web `focus:inset-ring-persimmon-500/60` on the search field.
 const EXPORT_SEARCH_FOCUS_OPACITY: f32 = 0.60;
 /// Web `aria-disabled:opacity-50`: a button that waits keeps its focus.
@@ -340,12 +337,10 @@ impl Workspace {
                     .border_1()
                     .cursor_pointer()
                     .map(|el| {
-                        // Blueberry marks the selection (design rule).
+                        // The chosen row takes the theme's selection tint.
                         if chosen {
-                            el.bg(theme::blueberry_600().opacity(EXPORT_SELECTED_BG_OPACITY))
-                                .border_color(
-                                    theme::blueberry_500().opacity(EXPORT_SELECTED_RING_OPACITY),
-                                )
+                            el.bg(theme::selection())
+                                .border_color(gpui::transparent_black())
                         } else {
                             el.border_color(gpui::transparent_black()).hover(|el| {
                                 el.bg(theme::longan_700().opacity(IMPORT_HOVER_ROW_BG_OPACITY))

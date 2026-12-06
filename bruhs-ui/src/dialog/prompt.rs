@@ -127,7 +127,7 @@ impl Render for PromptDialog {
             .on_key_down(cx.listener(|this, event, window, cx| this.handle_key(event, window, cx)))
             .w(px(384.0))
             .max_h(relative(1.0))
-            .p(px(16.0))
+            .p(px(super::DIALOG_PADDING_PX))
             .gap(px(16.0))
             .child(
                 div()

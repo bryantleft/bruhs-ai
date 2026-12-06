@@ -759,7 +759,7 @@ impl Workspace {
         bruhs_ui::tabs::Tabs::new(
             "desktop-import-sources",
             "Import from",
-            bruhs_ui::tabs::TabStyle::Pill,
+            bruhs_ui::tabs::TabStyle::Line,
             selected_index,
         )
         .mt_2()

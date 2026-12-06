@@ -626,23 +626,27 @@ fn tone_failed() -> Tone {
     )
 }
 
-/// Web `animate-spin`: one turn a second.
-const SPINNER_TURN_MS: u64 = 1000;
-
-/// The running pill's loader. Like web's `motion-safe:animate-spin`, it
-/// turns unless the system asks for reduced motion.
+/// The running pill's loader. Like theme `.spinner`, it turns once every
+/// 600ms, linear, and slows to 1.2s under reduced motion rather than stopping.
 fn update_spinner(color: gpui::Hsla, cx: &App) -> AnyElement {
     let loader = icon_svg(assets::LOADER_ICON_PATH, theme::ICON_PX, color);
-    if crate::motion::reduce_motion(cx) {
-        return loader
-            .debug_selector(|| "desktop-sidebar-update-spinner-static".into())
-            .into_any_element();
-    }
-    loader
-        .debug_selector(|| "desktop-sidebar-update-spinner-animated".into())
-        .with_animation(
+    let reduced = crate::motion::reduce_motion(cx);
+    let (selector, id) = if reduced {
+        (
+            "desktop-sidebar-update-spinner-reduced",
+            "desktop-sidebar-update-spinner-slow",
+        )
+    } else {
+        (
+            "desktop-sidebar-update-spinner-animated",
             "desktop-sidebar-update-spinner",
-            Animation::new(std::time::Duration::from_millis(SPINNER_TURN_MS)).repeat(),
+        )
+    };
+    loader
+        .debug_selector(move || selector.into())
+        .with_animation(
+            id,
+            Animation::new(crate::motion::spinner_turn(cx)).repeat(),
             |loader, delta| loader.with_transformation(Transformation::rotate(percentage(delta))),
         )
         .into_any_element()
@@ -2607,7 +2611,7 @@ fn confirm_cli_provider_row(
                 .items_center()
                 .pl(px(12.0))
                 .when(last && !expanded, |el| el.rounded_b(inner_radius))
-                .hover(|style| style.bg(theme::longan_800()))
+                .hover(|style| style.bg(theme::fill_hover()))
                 .child(choice)
                 .child(on_press_view(toggle, cx, move |ws, _, cx| {
                     if let Some(Overlay::UpdateConfirm {

@@ -775,7 +775,8 @@ fn provider_color(provider: &str) -> Hsla {
     match provider {
         "Codex" => theme::blueberry_400(),
         "Grok" => theme::pandan_400(),
-        "Claude" => theme::lychee_400(),
+        // Not lychee: that says critical. Claude takes the accent.
+        "Claude" => theme::persimmon_500(),
         "Antigravity" => theme::mangosteen_400(),
         "Cursor" => theme::rambutan_400(),
         _ => theme::blueberry_400(),

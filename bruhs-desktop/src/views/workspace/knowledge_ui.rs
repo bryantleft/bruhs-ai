@@ -906,8 +906,7 @@ impl Workspace {
                                     gpui::Toggled::False
                                 })
                                 .when(selected, |el| {
-                                    el.bg(theme::blueberry_500().opacity(0.15))
-                                        .text_color(theme::blueberry_300())
+                                    el.bg(theme::selection()).text_color(theme::rambutan_100())
                                 })
                                 .child(kind.label())
                                 .map(|el| {

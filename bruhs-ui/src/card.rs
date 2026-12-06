@@ -2,20 +2,25 @@
 //!
 //! Uses tone-and-ring elevation (no drop shadows), per `docs/ui-standards.md`.
 
-use crate::button::{web_button, ButtonState, WebButtonSize, WebButtonVariant};
+use crate::button::ButtonState;
 use crate::theme;
 use crate::zoom::px;
 use gpui::prelude::*;
-use gpui::{div, svg, Div, ElementId, FontWeight, SharedString, Stateful};
+use gpui::{div, relative, svg, Div, ElementId, FontWeight, Role, SharedString, Stateful};
 
 /// Radius of a panel or card (`rounded-lychee`).
 pub const CARD_RADIUS_PX: f32 = 14.0;
-/// Radius of a floating popover or details card.
-pub const POPOVER_RADIUS_PX: f32 = 10.0;
-/// Standard menu/action row height inside popovers and cards.
-pub const MENU_ROW_HEIGHT_PX: f32 = 28.0;
-const MENU_ROW_ICON_PX: f32 = 14.0;
-const MENU_ROW_TEXT_PX: f32 = 12.5;
+/// Radius of a floating popover, menu or details card (`rounded-lychee`).
+pub const POPOVER_RADIUS_PX: f32 = 14.0;
+/// Minimum menu/action row height inside popovers and cards: the shared
+/// control size, so larger text grows the row instead of clipping it.
+pub const MENU_ROW_HEIGHT_PX: f32 = theme::CONTROL_PX;
+/// Radius of a menu row (`rounded-grape`).
+pub const MENU_ROW_RADIUS_PX: f32 = 8.0;
+const MENU_ROW_ICON_PX: f32 = theme::ICON_INLINE_PX;
+const MENU_ROW_TEXT_PX: f32 = theme::APP_UI_TEXT_SIZE_PX;
+/// A disabled menu row (bruhs `.menu-item:disabled`).
+const MENU_ROW_DISABLED_OPACITY: f32 = 0.5;
 const POPOVER_HEADER_HEIGHT_PX: f32 = 36.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -43,7 +48,8 @@ pub fn card(variant: CardVariant) -> Div {
         .border_color(border)
 }
 
-/// A floating popover or card surface with tone-and-ring elevation (no drop shadow).
+/// A floating popover or card surface with tone-and-ring elevation (no drop
+/// shadow): the `surface-floating` role inside the floating ring.
 pub fn popover_card(id: impl Into<ElementId>) -> Stateful<Div> {
     div()
         .id(id)
@@ -51,7 +57,7 @@ pub fn popover_card(id: impl Into<ElementId>) -> Stateful<Div> {
         .rounded(px(POPOVER_RADIUS_PX))
         .border_1()
         .border_color(theme::ring_floating())
-        .bg(theme::longan_900())
+        .bg(theme::surface_floating())
         .overflow_hidden()
         .flex()
         .flex_col()
@@ -65,7 +71,7 @@ pub fn popover_header(title: impl Into<SharedString>) -> Div {
         .pl_3()
         .pr_2()
         .border_b_1()
-        .border_color(theme::longan_800().opacity(0.8))
+        .border_color(theme::hairline())
         .flex()
         .items_center()
         .justify_between()
@@ -79,7 +85,9 @@ pub fn popover_header(title: impl Into<SharedString>) -> Div {
         )
 }
 
-/// A full-width left-aligned action row with a leading 14px icon for menus and popovers.
+/// A full-width left-aligned action row with a leading 14px icon for menus
+/// and popovers: 13px label, `fill-hover` under the pointer and while
+/// keyboard-highlighted (with the focus ring).
 pub fn menu_row(
     id: impl Into<SharedString>,
     icon_path: &'static str,
@@ -89,18 +97,37 @@ pub fn menu_row(
     let id = id.into();
     let selector = id.to_string();
     let label = label.into();
-    web_button(id, WebButtonVariant::Ghost, WebButtonSize::Small, state)
+    let enabled = state == ButtonState::Enabled;
+    div()
+        .id(id)
+        .role(Role::Button)
         .debug_selector(move || selector)
         .aria_label(label.clone())
-        .h(px(MENU_ROW_HEIGHT_PX))
+        .border_1()
+        .border_color(gpui::transparent_black())
+        .flex()
+        .items_center()
+        .line_height(relative(1.5))
+        .min_h(px(MENU_ROW_HEIGHT_PX))
         .w_full()
         .min_w_0()
         .px_2()
-        .rounded(px(6.0))
+        .py_1()
+        .rounded(px(MENU_ROW_RADIUS_PX))
         .justify_start()
         .gap_2()
+        .font_family(theme::FontFace::Interface)
         .text_size(px(MENU_ROW_TEXT_PX))
         .text_color(theme::rambutan_200())
+        .when(enabled, |el| {
+            el.tab_index(0)
+                .cursor_pointer()
+                .hover(|el| el.bg(theme::fill_hover()).text_color(theme::rambutan_100()))
+                .focus_visible(|el| crate::press::focus_ring(el).bg(theme::fill_hover()))
+        })
+        .when(!enabled, |el| {
+            el.opacity(MENU_ROW_DISABLED_OPACITY).cursor_not_allowed()
+        })
         .child(
             svg()
                 .path(icon_path)

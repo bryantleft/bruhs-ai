@@ -1,6 +1,13 @@
 //! App-owned motion follows the OS preference without polling or reading any
 //! desktop content. Unknown/unsupported preferences use static feedback.
 use gpui::{App, Global};
+use std::time::Duration;
+
+/// One turn of a loading spinner: theme `.spinner`, 600ms, linear.
+pub const SPINNER_TURN: Duration = Duration::from_millis(600);
+/// A spinner's turn under reduced motion: theme `.spinner` at 1.2s. It slows
+/// instead of stopping, so the loader still says work is under way.
+pub const SPINNER_TURN_REDUCED: Duration = Duration::from_millis(1200);
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 enum Preference {
@@ -13,6 +20,15 @@ impl Global for Preference {}
 
 pub fn reduce_motion(cx: &App) -> bool {
     cx.try_global::<Preference>().copied().unwrap_or_default() == Preference::Reduced
+}
+
+/// How long a spinner takes for one turn under the current preference.
+pub fn spinner_turn(cx: &App) -> Duration {
+    if reduce_motion(cx) {
+        SPINNER_TURN_REDUCED
+    } else {
+        SPINNER_TURN
+    }
 }
 
 pub fn init(cx: &mut App) {

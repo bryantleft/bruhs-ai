@@ -403,9 +403,7 @@ impl ReactiveAutomations {
                         control(selector, watch_label(watch), off)
                             .debug_selector(move || selector.to_string())
                             .aria_selected(chosen)
-                            .when(chosen, |button| {
-                                button.bg(theme::blueberry_500().opacity(0.15))
-                            })
+                            .when(chosen, |button| button.bg(theme::selection()))
                             .when(!off, |button| {
                                 button.on_activate(cx, move |this, _, cx| {
                                     this.choose_poll_watch(watch, cx)
@@ -451,9 +449,7 @@ impl ReactiveAutomations {
                         control(SharedString::from(selector.clone()), &label, off)
                             .debug_selector(move || selector)
                             .aria_selected(chosen)
-                            .when(chosen, |button| {
-                                button.bg(theme::blueberry_500().opacity(0.15))
-                            })
+                            .when(chosen, |button| button.bg(theme::selection()))
                             .when(!off, |button| {
                                 button.on_activate(cx, move |this, _, cx| {
                                     this.choose_poll_account(id.clone(), cx)

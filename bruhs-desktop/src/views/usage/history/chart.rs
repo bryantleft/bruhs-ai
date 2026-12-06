@@ -5,7 +5,8 @@ use bruhs_ui::line_chart::{
 
 pub(super) fn provider_color(provider: AgentProvider) -> Hsla {
     match provider {
-        AgentProvider::Claude => theme::lychee_400(),
+        // Not lychee: that says critical. Claude takes the accent.
+        AgentProvider::Claude => theme::persimmon_500(),
         AgentProvider::Codex => theme::blueberry_400(),
         AgentProvider::Cursor => theme::rambutan_400(),
         AgentProvider::Antigravity => theme::mangosteen_400(),

@@ -27,6 +27,8 @@ const CHECK_PX: f32 = 14.0;
 const LABEL_GAP_PX: f32 = 8.0;
 const LABEL_TEXT_PX: f32 = 13.0;
 const DISABLED_OPACITY: f32 = 0.6;
+/// The indeterminate bar's thickness (`0.125rem`).
+const MIXED_BAR_PX: f32 = 2.0;
 
 /// Semantic border color for an unchecked checkbox box. Clears the 3:1
 /// non-text contrast benchmark across every theme family and surface.
@@ -46,6 +48,8 @@ pub struct Checkbox {
     label: Option<SharedString>,
     aria_label: Option<SharedString>,
     checked: bool,
+    indeterminate: bool,
+    invalid: bool,
     disabled: bool,
     color: Option<gpui::Hsla>,
     on_click: Option<ChangeHandler>,
@@ -59,6 +63,8 @@ impl Checkbox {
             label: None,
             aria_label: None,
             checked: false,
+            indeterminate: false,
+            invalid: false,
             disabled: false,
             color: None,
             on_click: None,
@@ -89,6 +95,21 @@ impl Checkbox {
         self
     }
 
+    /// Some but not all of what it stands for is chosen: the box takes the
+    /// fill with a bar in place of the check, and reads as mixed. A press
+    /// asks for checked, as a select-all box does.
+    pub fn indeterminate(mut self, indeterminate: bool) -> Self {
+        self.indeterminate = indeterminate;
+        self
+    }
+
+    /// Marks an unchecked box as wrong (`aria-invalid`): its edge turns
+    /// `status-critical`.
+    pub fn invalid(mut self, invalid: bool) -> Self {
+        self.invalid = invalid;
+        self
+    }
+
     /// The checked fill, for a box that stands for something colored (a
     /// calendar); the accent otherwise.
     pub fn color(mut self, color: gpui::Hsla) -> Self {
@@ -111,8 +132,10 @@ impl Checkbox {
 impl RenderOnce for Checkbox {
     fn render(self, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
         let checked = self.checked;
+        let mixed = self.indeterminate;
+        let filled = checked || mixed;
         let state = Interactivity::disabled_if(self.disabled);
-        let next = !checked;
+        let next = mixed || !checked;
         let fill = self.color.unwrap_or_else(theme::persimmon_500);
         let handler = self.on_click.filter(|_| !self.disabled);
         let label = self
@@ -131,7 +154,9 @@ impl RenderOnce for Checkbox {
             label,
             state,
         )
-        .aria_toggled(if checked {
+        .aria_toggled(if mixed {
+            Toggled::Mixed
+        } else if checked {
             Toggled::True
         } else {
             Toggled::False
@@ -143,34 +168,46 @@ impl RenderOnce for Checkbox {
         .items_center()
         .justify_center()
         .map(|el| {
-            if checked {
+            if filled {
                 el.bg(fill)
             } else {
                 // Semantic outline keeps unchecked boxes above 3:1 contrast in
                 // both light and dark modes until keyboard focus takes over.
                 el.bg(theme::control_surface())
-                    .border_color(unchecked_border_color())
+                    .border_color(if self.invalid {
+                        theme::status_critical()
+                    } else {
+                        unchecked_border_color()
+                    })
                     .when(state == Interactivity::Enabled, |el| {
                         el.hover(|el| el.bg(theme::ring_card()))
                     })
             }
         })
-        .when(checked, |el| {
+        .when(checked && !mixed, |el| {
             el.child(
                 svg()
                     .path(icons::CHECK)
                     .size(px(CHECK_PX))
                     .text_color(theme::longan_950()),
             )
-        });
+        })
+        // The bar is measured from the whole box: half its width, 2px tall.
+        .when(mixed, |el| {
+            el.child(
+                div()
+                    .w(px(BOX_PX / 2.0))
+                    .h(px(MIXED_BAR_PX))
+                    .bg(theme::longan_950()),
+            )
+        })
+        .when(self.disabled, |el| el.opacity(DISABLED_OPACITY));
         if let Some(handler) = handler.clone() {
             check = on_press(check, move |window, cx| handler(&next, window, cx));
         }
 
         let Some(text) = self.label else {
-            return check
-                .when(self.disabled, |el| el.opacity(DISABLED_OPACITY))
-                .into_any_element();
+            return check.into_any_element();
         };
         // Like a `<label>`, the text toggles the box; it takes no focus of its
         // own, so Tab stops on the box only.
@@ -179,13 +216,20 @@ impl RenderOnce for Checkbox {
             .flex()
             .items_center()
             .gap(px(LABEL_GAP_PX))
-            .when(self.disabled, |el| el.opacity(DISABLED_OPACITY))
+            .when(self.disabled, |el| el.cursor_not_allowed())
             .child(check)
+            // The theme's `choice`: the words in the body face, and the
+            // secondary text color while disabled (the box alone fades).
             .child(
                 div()
+                    .font_family(theme::FontFace::Code)
                     .text_size(px(LABEL_TEXT_PX))
                     .font_weight(FontWeight::NORMAL)
-                    .text_color(theme::rambutan_200())
+                    .text_color(if self.disabled {
+                        theme::rambutan_400()
+                    } else {
+                        theme::rambutan_100()
+                    })
                     .child(text),
             )
             .when_some(handler, |el, handler| {
@@ -292,6 +336,35 @@ mod tests {
             Modifiers::none(),
         );
         assert!(changes.borrow().is_empty());
+    }
+
+    struct Mixed {
+        changes: Rc<RefCell<Vec<bool>>>,
+    }
+
+    impl Render for Mixed {
+        fn render(&mut self, _: &mut Window, _: &mut Context<'_, Self>) -> impl IntoElement {
+            let changes = self.changes.clone();
+            div()
+                .size_full()
+                .child(
+                    Checkbox::new("all")
+                        .label("Select all")
+                        .checked(true)
+                        .indeterminate(true)
+                        .on_click(move |checked, _, _| changes.borrow_mut().push(*checked)),
+                )
+                .child(Checkbox::new("terms").label("Accept").invalid(true))
+        }
+    }
+
+    #[gpui::test]
+    fn a_mixed_box_asks_for_checked(cx: &mut TestAppContext) {
+        let changes = Rc::new(RefCell::new(Vec::new()));
+        let shared = changes.clone();
+        let (_, cx) = cx.add_window_view(move |_, _| Mixed { changes: shared });
+        cx.simulate_click(gpui::point(px(12.0), px(12.0)), Modifiers::none());
+        assert_eq!(*changes.borrow(), vec![true]);
     }
 
     fn relative_luminance(color: gpui::Rgba) -> f32 {

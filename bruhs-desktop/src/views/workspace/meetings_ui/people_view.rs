@@ -236,8 +236,7 @@ fn kind_button(
         .line_height(relative(1.5))
         .cursor_pointer()
         .when(pressed, |el| {
-            el.bg(theme::blueberry_500().opacity(0.15))
-                .text_color(theme::blueberry_300())
+            el.bg(theme::selection()).text_color(theme::rambutan_100())
         })
         .when(!pressed, |el| {
             el.text_color(theme::rambutan_500())

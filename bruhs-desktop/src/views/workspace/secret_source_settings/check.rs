@@ -112,10 +112,11 @@ impl RenderOnce for CheckButton {
         let disabled = self.disabled || matches!(current, Status::Checking(_));
         let hint = hint.to_owned();
         let mark = icon_svg(icon, 14., color);
-        let mark = if matches!(current, Status::Checking(_)) && !crate::motion::reduce_motion(cx) {
+        // Theme `.spinner`: slower, not still, under reduced motion.
+        let mark = if matches!(current, Status::Checking(_)) {
             mark.with_animation(
                 "secret-check-spin",
-                Animation::new(std::time::Duration::from_secs(1)).repeat(),
+                Animation::new(crate::motion::spinner_turn(cx)).repeat(),
                 |el, delta| el.with_transformation(Transformation::rotate(percentage(delta))),
             )
             .into_any_element()

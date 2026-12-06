@@ -132,14 +132,14 @@ impl Workspace {
         .text_size(px(12.0))
         .rounded(px(4.0))
         .border_color(if selected {
-            theme::blueberry_500().opacity(0.3)
+            gpui::transparent_black()
         } else {
             theme::longan_700()
         })
         .when(selected, |button| {
             button
-                .bg(theme::blueberry_500().opacity(0.15))
-                .text_color(theme::blueberry_400())
+                .bg(theme::selection())
+                .text_color(theme::rambutan_100())
         })
         .when(!selected, |button| button.text_color(theme::rambutan_400()))
         .child(source.label())
@@ -664,7 +664,7 @@ impl Workspace {
             Toggled::False
         })
         // Web: a 32px `px-2.5 py-1.5 text-label-sm` pill, rambutan-400 until
-        // selected, then blueberry with a ring.
+        // selected, then the theme's selection tint.
         .font_family(theme::UI_SMALL_FONT_FAMILY)
         .font_weight(FontWeight::MEDIUM)
         .text_size(px(12.0))
@@ -675,9 +675,8 @@ impl Workspace {
         .text_color(theme::rambutan_400())
         .when(selected, |button| {
             button
-                .bg(theme::blueberry_500().opacity(0.15))
-                .border_color(theme::blueberry_500().opacity(0.3))
-                .text_color(theme::blueberry_400())
+                .bg(theme::selection())
+                .text_color(theme::rambutan_100())
         })
         .child(value.label())
         .map(|el| {

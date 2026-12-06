@@ -1,7 +1,7 @@
 //! Modal dialog backdrop and card chrome (`role="dialog"` / `role="alertdialog"`).
 //!
 //! Warm `longan-950/70` scrim,
-//! `14px` (`lychee`) card radius, `longan-800` modal tone, and `ring_modal()` border
+//! `22px` (`mango`) card radius, `longan-800` modal tone, and `ring_modal()` border
 //! with no drop shadows.
 
 use crate::native_blur::BlurScrimHandle;
@@ -15,8 +15,10 @@ pub(crate) use prompt::render_prompt;
 
 /// Modal scrim opacity (`bg-longan-950/70`).
 pub const DIALOG_OVERLAY_OPACITY: f32 = 0.70;
-/// Modal card corner radius (`rounded-lychee`).
-pub const DIALOG_RADIUS_PX: f32 = 14.0;
+/// Modal card corner radius (`rounded-mango`, as the bruhs `.dialog`).
+pub const DIALOG_RADIUS_PX: f32 = 22.0;
+/// Inside padding of a modal card (`.dialog`: `--spacing(6)`).
+pub const DIALOG_PADDING_PX: f32 = 24.0;
 /// Vertical edge padding for centered modals (`2rem` = 32px).
 pub const DIALOG_EDGE_GAP_PX: f32 = 32.0;
 /// Maximum horizontal share of the window a modal may occupy.

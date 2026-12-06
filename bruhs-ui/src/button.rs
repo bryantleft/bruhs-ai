@@ -36,10 +36,19 @@ impl WebButtonSize {
 #[derive(Clone, Copy)]
 pub enum WebButtonVariant {
     Primary,
+    /// The accent at a soft fill (`btn-soft`): a secondary action that still
+    /// reads as the theme's.
+    Soft,
     Ghost,
     Outline,
     Destructive,
+    /// Destructive but not the page's main action (`btn-soft-danger`): the
+    /// default for delete buttons.
+    SoftDanger,
 }
+
+/// The ring a soft button draws at rest: its ink at 20% (`--ring-20`).
+const WEB_BUTTON_SOFT_RING_OPACITY: f32 = 0.20;
 
 pub fn web_button(
     id: impl Into<ElementId>,
@@ -64,10 +73,12 @@ pub fn web_button(
         // ring outside the button, so the desktop's 1px inner ring turns
         // light on Primary instead.
         .focus_visible(move |el| {
-            el.border_color(if matches!(variant, WebButtonVariant::Primary) {
-                theme::rambutan_100()
-            } else {
-                theme::persimmon_400()
+            el.border_color(match variant {
+                WebButtonVariant::Primary => theme::rambutan_100(),
+                WebButtonVariant::Destructive | WebButtonVariant::SoftDanger => {
+                    theme::status_critical()
+                }
+                _ => theme::persimmon_400(),
             })
         })
         .flex()
@@ -93,18 +104,29 @@ pub fn web_button(
                 .bg(theme::persimmon_500())
                 .text_color(theme::longan_950())
                 .when(!disabled, |el| {
+                    // Only the fill changes, so the focus ring keeps the edge.
                     el.hover(|el| el.bg(theme::persimmon_400()))
-                        .active(|el| el.bg(theme::persimmon_600()))
+                        .active(|el| el.bg(theme::accent_fill_active()))
                 }),
-            WebButtonVariant::Ghost => el.text_color(theme::rambutan_200()).when(!disabled, |el| {
-                el.hover(|el| el.bg(theme::longan_800()).text_color(theme::rambutan_100()))
-            }),
+            WebButtonVariant::Soft => el
+                .border_1()
+                .border_color(theme::persimmon_400().opacity(WEB_BUTTON_SOFT_RING_OPACITY))
+                .bg(theme::accent_soft())
+                .text_color(theme::accent_soft_text())
+                .when(!disabled, |el| {
+                    el.hover(|el| el.bg(theme::accent_soft_hover()))
+                }),
+            // `fill-hover` is an ink overlay, so the hover shows on a card or
+            // a menu as well as on the canvas.
+            WebButtonVariant::Ghost => el
+                .text_color(theme::rambutan_100())
+                .when(!disabled, |el| el.hover(|el| el.bg(theme::fill_hover()))),
             WebButtonVariant::Outline => el
                 .border_1()
                 .border_color(theme::rambutan_100().opacity(WEB_BUTTON_OUTLINE_RING_OPACITY))
                 .bg(hsla(0.0, 0.0, 0.0, 0.0))
                 .text_color(theme::rambutan_100())
-                .when(!disabled, |el| el.hover(|el| el.bg(theme::longan_800()))),
+                .when(!disabled, |el| el.hover(|el| el.bg(theme::fill_hover()))),
             WebButtonVariant::Destructive => el
                 .border_1()
                 .border_color(theme::lychee_600())
@@ -113,6 +135,14 @@ pub fn web_button(
                 .when(!disabled, |el| {
                     el.hover(|el| el.bg(theme::lychee_500()))
                         .active(|el| el.bg(theme::lychee_600()))
+                }),
+            WebButtonVariant::SoftDanger => el
+                .border_1()
+                .border_color(theme::status_critical().opacity(WEB_BUTTON_SOFT_RING_OPACITY))
+                .bg(theme::danger_soft())
+                .text_color(theme::danger_soft_text())
+                .when(!disabled, |el| {
+                    el.hover(|el| el.bg(theme::danger_soft_hover()))
                 }),
         })
         .when(disabled, |el| {
@@ -191,6 +221,56 @@ mod tests {
         assert_eq!(cx.debug_bounds("alignment-button"), Some(bounds));
         assert_eq!(cx.debug_bounds("alignment-label"), Some(label));
         assert!(bounds.size.height >= px(32.0));
+    }
+
+    fn luminance(color: gpui::Hsla) -> f32 {
+        let c = color.to_rgb();
+        let linear = |c: f32| {
+            if c <= 0.04045 {
+                c / 12.92
+            } else {
+                ((c + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        0.2126 * linear(c.r) + 0.7152 * linear(c.g) + 0.0722 * linear(c.b)
+    }
+
+    #[test]
+    fn a_pressed_primary_button_keeps_its_label_readable() {
+        let (fill, label) = (
+            luminance(crate::theme::accent_fill_active()),
+            luminance(crate::theme::longan_950()),
+        );
+        let ratio = (fill + 0.05) / (label + 0.05);
+        assert!(ratio >= 4.5, "pressed primary label {ratio:.2}:1");
+    }
+
+    struct Variants;
+
+    impl Render for Variants {
+        fn render(&mut self, _: &mut Window, _: &mut Context<'_, Self>) -> impl IntoElement {
+            use super::WebButtonVariant::*;
+            div().flex().children(
+                [Primary, Soft, Ghost, Outline, Destructive, SoftDanger]
+                    .into_iter()
+                    .enumerate()
+                    .map(|(index, variant)| {
+                        super::web_button(
+                            ("variant", index),
+                            variant,
+                            WebButtonSize::Default,
+                            super::ButtonState::Enabled,
+                        )
+                        .child("Delete")
+                    }),
+            )
+        }
+    }
+
+    #[gpui::test]
+    fn every_variant_renders(cx: &mut TestAppContext) {
+        let (_, cx) = cx.add_window_view(|_, _| Variants);
+        cx.run_until_parked();
     }
 
     #[test]

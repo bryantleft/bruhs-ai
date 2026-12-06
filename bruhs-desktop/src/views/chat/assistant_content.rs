@@ -18,15 +18,18 @@ pub(super) const CHAT_MERMAID_MIN_WIDTH_PX: f32 = 180.0;
 pub(super) const CHAT_CONTENT_BLOCK_MAX_WIDTH: f32 = 1.0;
 pub(super) const CHAT_MATH_DISPLAY_Y_PADDING_PX: f32 = 3.0;
 pub(super) const CHAT_PROSE_PARAGRAPH_GAP_REM: f32 = 0.5;
-pub(super) const CHAT_PROSE_HEADING_1_TEXT_SIZE_PX: f32 = 14.0;
-pub(super) const CHAT_PROSE_HEADING_2_TEXT_SIZE_PX: f32 = 13.0;
-pub(super) const CHAT_PROSE_HEADING_FALLBACK_TEXT_SIZE_PX: f32 = 12.0;
-pub(super) const CHAT_PROSE_CODE_TEXT_SIZE_PX: f32 = 10.5;
-pub(super) const CHAT_PROSE_CODE_RADIUS_PX: f32 = 8.0;
+// Theme `.prose-sm` headings one step down for the 13px chat body; none is
+// smaller than the body.
+pub(super) const CHAT_PROSE_HEADING_1_TEXT_SIZE_PX: f32 = 18.0;
+pub(super) const CHAT_PROSE_HEADING_2_TEXT_SIZE_PX: f32 = 16.0;
+pub(super) const CHAT_PROSE_HEADING_3_TEXT_SIZE_PX: f32 = 14.0;
+pub(super) const CHAT_PROSE_HEADING_FALLBACK_TEXT_SIZE_PX: f32 = 13.0;
+pub(super) const CHAT_PROSE_CODE_TEXT_SIZE_PX: f32 = 12.0;
+/// `radius-lychee`, the theme's `.prose pre`.
+pub(super) const CHAT_PROSE_CODE_RADIUS_PX: f32 = 14.0;
 pub(super) const CHAT_PROSE_CODE_X_PADDING_PX: f32 = 12.0;
 pub(super) const CHAT_PROSE_CODE_Y_PADDING_PX: f32 = 10.0;
 pub(super) const CHAT_PROSE_CODE_LINE_HEIGHT: f32 = 1.55;
-pub(super) const CHAT_PROSE_CODE_BORDER_OPACITY: f32 = 1.0;
 
 pub(crate) fn desktop_markdown_style(_cx: &App) -> TextViewStyle {
     TextViewStyle::default()
@@ -34,13 +37,15 @@ pub(crate) fn desktop_markdown_style(_cx: &App) -> TextViewStyle {
         .heading_font_size(|level, _base| match level {
             1 => px(CHAT_PROSE_HEADING_1_TEXT_SIZE_PX),
             2 => px(CHAT_PROSE_HEADING_2_TEXT_SIZE_PX),
+            3 => px(CHAT_PROSE_HEADING_3_TEXT_SIZE_PX),
             _ => px(CHAT_PROSE_HEADING_FALLBACK_TEXT_SIZE_PX),
         })
+        // Theme `.prose pre`: the `surface` tone in a 5% ring.
         .code_block(
             StyleRefinement::default()
-                .bg(theme::longan_950())
+                .bg(theme::longan_900())
                 .border_1()
-                .border_color(theme::longan_800().opacity(CHAT_PROSE_CODE_BORDER_OPACITY))
+                .border_color(theme::ring_panel())
                 .rounded(px(CHAT_PROSE_CODE_RADIUS_PX))
                 .px(px(CHAT_PROSE_CODE_X_PADDING_PX))
                 .py(px(CHAT_PROSE_CODE_Y_PADDING_PX))

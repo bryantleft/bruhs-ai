@@ -1083,7 +1083,7 @@ impl Workspace {
                             .gap_2()
                             .min_h(px(40.))
                             .rounded_md()
-                            .when(selected, |el| el.bg(theme::persimmon_500().opacity(0.13)))
+                            .when(selected, |el| el.bg(theme::selection()))
                             .child(self.theme_swatch(draft, field, label, cx))
                             .child(on_press_view(usage, cx, move |ws, _, cx| {
                                 ws.select_theme_usage(role, true, cx)

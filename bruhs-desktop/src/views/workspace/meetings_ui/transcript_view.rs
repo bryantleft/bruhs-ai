@@ -602,7 +602,8 @@ impl Workspace {
                 el.opacity(if detail { 0.5 } else { 0.6 })
             })
             .when(!detail, |el| el.pl_3())
-            .when(revealed, |el| el.bg(theme::blueberry_500().opacity(0.1)))
+            // A located segment is highlighted, not chosen: the hover fill.
+            .when(revealed, |el| el.bg(theme::fill_hover()))
             .when(detail, |row| {
                 row.rounded(px(4.0)).px_2().py_1().child(
                     label(segment.time_label(), LABEL_SM_PX, theme::rambutan_400())

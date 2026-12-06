@@ -42,6 +42,7 @@ pub(in crate::views::workspace) fn project_dropdown_row(
     index: usize,
     name: String,
     highlighted: bool,
+    chosen: bool,
 ) -> Stateful<Div> {
     div()
         .id(("project-dropdown-row", index))
@@ -54,8 +55,15 @@ pub(in crate::views::workspace) fn project_dropdown_row(
         .px_2()
         .rounded(px(SIDEBAR_RADIUS_GRAPE_PX))
         .cursor_pointer()
-        .when(highlighted, |el| el.bg(theme::longan_800()))
-        .hover(|el| el.bg(theme::longan_800()))
+        // The choice takes the selection tint and keeps it under the pointer.
+        .map(|el| {
+            if chosen {
+                el.bg(theme::selection())
+            } else {
+                el.when(highlighted, |el| el.bg(theme::longan_800()))
+                    .hover(|el| el.bg(theme::longan_800()))
+            }
+        })
 }
 
 pub(in crate::views::workspace) struct ProjectFilterMenu {
@@ -335,9 +343,7 @@ impl Workspace {
             )
             .track_focus(&self.sidebar_project_filter_focus)
             .aria_expanded(self.sidebar_project_menu.is_some())
-            .when(!scoped.is_empty(), |el| {
-                el.bg(theme::blueberry_500().opacity(0.20))
-            })
+            .when(!scoped.is_empty(), |el| el.bg(theme::selection()))
             .tooltip(move |window, cx| Tooltip::new(label.clone()).build(window, cx));
         let Some(menu) = &self.sidebar_project_menu else {
             return div().child(trigger);
@@ -388,7 +394,7 @@ impl Workspace {
                         } else {
                             assets::FOLDER_ICON_PATH
                         };
-                        project_dropdown_row(index, name.clone(), index == highlighted)
+                        project_dropdown_row(index, name.clone(), index == highlighted, selected)
                             .debug_selector(move || {
                                 format!("desktop-sidebar-project-filter-row-{index}")
                             })
@@ -405,7 +411,7 @@ impl Workspace {
                                 el.child(icon(
                                     assets::CHECK_ICON_PATH,
                                     SIDEBAR_ICON_PX,
-                                    theme::blueberry_400(),
+                                    theme::rambutan_100(),
                                 ))
                             })
                             .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {

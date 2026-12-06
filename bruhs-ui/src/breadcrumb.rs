@@ -1,29 +1,42 @@
-//! Breadcrumb navigation row with consistent slash separators.
+//! Breadcrumb navigation row (the theme's `.breadcrumb`): ancestors in the
+//! secondary text, the current place in the text color, a caret between.
 //!
 //! Supports static labels, clickable ancestor buttons, and custom interactive
 //! segments (such as toolbar filter dropdowns) in a single horizontal rail.
 
-use crate::button::{web_button, ButtonState, WebButtonSize, WebButtonVariant};
+use crate::icons;
 use crate::press::on_press;
-use crate::theme;
+use crate::theme::{self, FontFace};
 use crate::zoom::px;
 use gpui::prelude::*;
-use gpui::{div, AnyElement, App, Role, SharedString, Window};
+use gpui::{div, svg, AnyElement, App, FontWeight, Role, SharedString, Window};
 use std::rc::Rc;
+
+/// Crumb text: the web's 14px, one step down for desktop density.
+const CRUMB_TEXT_SIZE_PX: f32 = theme::APP_UI_TEXT_SIZE_PX;
+/// A link or the current place: room under a finger (web `--spacing(0.5)
+/// --spacing(1.5)`).
+const CRUMB_PADDING_X_PX: f32 = 6.0;
+const CRUMB_PADDING_Y_PX: f32 = 2.0;
+/// `radius-seed`.
+const CRUMB_RADIUS_PX: f32 = 4.0;
+/// The caret between crumbs, beside 13px text that is not clickable.
+const CARET_SIZE_PX: f32 = theme::ICON_INLINE_SM_PX;
 
 /// Handler invoked when a clickable [`BreadcrumbItem::Action`] is activated.
 pub type BreadcrumbActionHandler = Rc<dyn Fn(&mut Window, &mut App)>;
 
 /// One segment in a [`Breadcrumb`] trail.
 pub enum BreadcrumbItem {
-    /// Non-interactive root or ancestor label (`rambutan-100`).
+    /// Non-interactive root or ancestor label (`rambutan-400`).
     Root { label: SharedString },
-    /// Current-location trailing label (`rambutan-400`, truncates to fit).
+    /// Current-location trailing label (`rambutan-100`, medium, truncates
+    /// to fit).
     Current {
         label: SharedString,
         debug_selector: Option<SharedString>,
     },
-    /// Clickable ghost button segment.
+    /// Clickable ancestor (`rambutan-400`, `fill-hover` on hover).
     Action {
         id: SharedString,
         label: SharedString,
@@ -80,7 +93,7 @@ impl BreadcrumbItem {
     }
 }
 
-/// Horizontal breadcrumb bar with `/` separators and `Role::Navigation`.
+/// Horizontal breadcrumb bar with caret separators and `Role::Navigation`.
 #[derive(IntoElement)]
 pub struct Breadcrumb {
     id: SharedString,
@@ -94,7 +107,7 @@ impl Breadcrumb {
         Self {
             id: id.into(),
             aria_label: "Breadcrumb".into(),
-            gap_px: 8.0,
+            gap_px: 2.0,
             items,
         }
     }
@@ -119,26 +132,27 @@ impl RenderOnce for Breadcrumb {
             .flex()
             .items_center()
             .min_w_0()
-            .gap(px(self.gap_px));
+            .gap(px(self.gap_px))
+            .font_family(FontFace::Code)
+            .text_size(px(CRUMB_TEXT_SIZE_PX))
+            .text_color(theme::rambutan_400());
 
         for (index, item) in self.items.into_iter().enumerate() {
             if index > 0 {
+                // Drawn, not written: an svg with no role or label is not
+                // read out, as the web's `::before` caret is not.
                 row = row.child(
-                    div()
+                    svg()
+                        .path(icons::CHEVRON_RIGHT)
+                        .size(px(CARET_SIZE_PX))
                         .flex_shrink_0()
-                        .text_size(px(12.0))
-                        .font_family(theme::UI_SMALL_FONT_FAMILY)
-                        .text_color(theme::rambutan_600())
-                        .child("/"),
+                        .text_color(theme::rambutan_500()),
                 );
             }
             let node: AnyElement = match item {
-                BreadcrumbItem::Root { label } => div()
-                    .flex_shrink_0()
-                    .text_size(px(14.0))
-                    .text_color(theme::rambutan_100())
-                    .child(label)
-                    .into_any_element(),
+                BreadcrumbItem::Root { label } => {
+                    div().flex_shrink_0().child(label).into_any_element()
+                }
                 BreadcrumbItem::Current {
                     label,
                     debug_selector,
@@ -149,9 +163,10 @@ impl RenderOnce for Breadcrumb {
                     .flex_1()
                     .min_w_0()
                     .truncate()
-                    .text_size(px(12.0))
-                    .font_family(theme::UI_SMALL_FONT_FAMILY)
-                    .text_color(theme::rambutan_400())
+                    .px(px(CRUMB_PADDING_X_PX))
+                    .py(px(CRUMB_PADDING_Y_PX))
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(theme::rambutan_100())
                     .child(label)
                     .into_any_element(),
                 BreadcrumbItem::Action {
@@ -161,17 +176,27 @@ impl RenderOnce for Breadcrumb {
                     debug_selector,
                     on_press: handler,
                 } => on_press(
-                    web_button(
-                        id,
-                        WebButtonVariant::Ghost,
-                        WebButtonSize::Small,
-                        ButtonState::Enabled,
-                    )
-                    .when_some(debug_selector, |el, selector| {
-                        el.debug_selector(move || selector.to_string())
-                    })
-                    .aria_label(aria_label)
-                    .child(label),
+                    div()
+                        .id(id)
+                        .role(Role::Button)
+                        .tab_index(0)
+                        .when_some(debug_selector, |el, selector| {
+                            el.debug_selector(move || selector.to_string())
+                        })
+                        .aria_label(aria_label)
+                        .flex_shrink_0()
+                        .whitespace_nowrap()
+                        // The focus ring's 1px border is part of the padding,
+                        // so a link's label lines up with the current place's.
+                        .px(px(CRUMB_PADDING_X_PX - 1.0))
+                        .py(px(CRUMB_PADDING_Y_PX - 1.0))
+                        .rounded(px(CRUMB_RADIUS_PX))
+                        .border_1()
+                        .border_color(gpui::transparent_black())
+                        .cursor_pointer()
+                        .hover(|el| el.bg(theme::fill_hover()).text_color(theme::rambutan_100()))
+                        .focus_visible(crate::press::focus_ring)
+                        .child(label),
                     move |window, cx| handler(window, cx),
                 )
                 .into_any_element(),

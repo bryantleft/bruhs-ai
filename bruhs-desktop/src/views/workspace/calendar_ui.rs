@@ -518,8 +518,6 @@ pub(super) const CALENDAR_MODE_SWITCHER_GAP_PX: f32 = 2.0;
 pub(super) const CALENDAR_MODE_SWITCHER_PADDING_PX: f32 = 1.0;
 pub(super) const CALENDAR_MODE_SWITCHER_BORDER_OPACITY: f32 = 0.60;
 pub(super) const CALENDAR_MODE_SWITCHER_BG_OPACITY: f32 = 0.40;
-pub(super) const CALENDAR_MODE_ACTIVE_BORDER_OPACITY: f32 = 0.30;
-pub(super) const CALENDAR_MODE_ACTIVE_BG_OPACITY: f32 = 0.15;
 pub(super) const CALENDAR_MODE_HOVER_BG_OPACITY: f32 = 0.40;
 /// Web `min-h-[28px]`.
 pub(super) const CALENDAR_MODE_HEIGHT_PX: f32 = theme::CONTROL_SM_PX;
@@ -1035,9 +1033,8 @@ impl Workspace {
             )
     }
 
-    /// Web's mode pill: blueberry marks the selected view (persimmon is the
-    /// brand's), 28px tall, announced as a pressed toggle like web's
-    /// `aria-pressed`.
+    /// Web's mode pill: the theme's selection tint marks the chosen view,
+    /// 28px tall, announced as a pressed toggle like web's `aria-pressed`.
     pub(super) fn render_calendar_mode_button(
         &self,
         mode: DesktopCalendarMode,
@@ -1053,21 +1050,15 @@ impl Workspace {
             .justify_center()
             .rounded(px(CALENDAR_CONTROL_RADIUS_PX))
             .border_1()
-            .border_color(if is_active {
-                theme::blueberry_500().opacity(CALENDAR_MODE_ACTIVE_BORDER_OPACITY)
-            } else {
-                gpui::transparent_black()
-            })
-            .when(is_active, |el| {
-                el.bg(theme::blueberry_500().opacity(CALENDAR_MODE_ACTIVE_BG_OPACITY))
-            })
+            .border_color(gpui::transparent_black())
+            .when(is_active, |el| el.bg(theme::selection()))
             .px(px(CALENDAR_MODE_X_PADDING_PX))
             .text_size(px(CALENDAR_MODE_TEXT_SIZE_PX))
             .font_family(theme::UI_FONT_FAMILY)
             .font_weight(FontWeight::MEDIUM)
             .line_height(relative(1.5))
             .text_color(if is_active {
-                theme::blueberry_300()
+                theme::rambutan_100()
             } else {
                 theme::rambutan_500()
             })

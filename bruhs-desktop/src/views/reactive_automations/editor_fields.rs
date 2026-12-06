@@ -107,7 +107,7 @@ impl ReactiveAutomations {
                         )
                         .role(Role::CheckBox)
                         .aria_toggled(if on { Toggled::True } else { Toggled::False })
-                        .when(on, |button| button.bg(theme::blueberry_500().opacity(0.15)))
+                        .when(on, |button| button.bg(theme::selection()))
                         .on_activate(cx, move |this, _, cx| {
                             if let Some(source) = this.source_editor_mut() {
                                 toggle_weekday(&mut source.weekdays, day);
@@ -136,9 +136,7 @@ impl ReactiveAutomations {
                         self.busy,
                     )
                     .aria_selected(selected)
-                    .when(selected, |button| {
-                        button.bg(theme::blueberry_500().opacity(0.15))
-                    })
+                    .when(selected, |button| button.bg(theme::selection()))
                     .on_activate(cx, move |this, _, cx| {
                         if let Some(editor) = this.subscription_editor_mut() {
                             editor.subscription.on_busy = choice;

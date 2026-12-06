@@ -1269,8 +1269,7 @@ impl Workspace {
                             gpui::Toggled::False
                         })
                         .when(self.library_pages.hide_completed_tasks, |el| {
-                            el.bg(theme::blueberry_500().opacity(0.15))
-                                .text_color(theme::blueberry_300())
+                            el.bg(theme::selection()).text_color(theme::rambutan_100())
                         })
                         .child("Open only")
                         .map(|el| {

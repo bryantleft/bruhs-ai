@@ -20,8 +20,6 @@ const RECORD_PICKER_META_TEXT_PX: f32 = 12.0;
 /// Web `max-w-24` on a row's group.
 const RECORD_PICKER_GROUP_MAX_WIDTH_PX: f32 = 96.0;
 const RECORD_PICKER_RADIUS_PX: f32 = 8.0;
-const RECORD_PICKER_HIGHLIGHT_BG_OPACITY: f32 = 0.15;
-const RECORD_PICKER_HIGHLIGHT_RING_OPACITY: f32 = 0.30;
 const RECORD_PICKER_TRIGGER_BG_OPACITY: f32 = 0.05;
 const RECORD_PICKER_TRIGGER_HOVER_BG_OPACITY: f32 = 0.07;
 const RECORD_PICKER_TRIGGER_RING_OPACITY: f32 = 0.10;
@@ -525,11 +523,11 @@ impl Workspace {
             .cursor_pointer()
             .map(|el| {
                 if selected {
-                    el.bg(theme::blueberry_500().opacity(RECORD_PICKER_HIGHLIGHT_BG_OPACITY))
-                        .border_color(
-                            theme::blueberry_400().opacity(RECORD_PICKER_HIGHLIGHT_RING_OPACITY),
-                        )
-                        .text_color(theme::blueberry_200())
+                    // The arrow-key row is the picker's choice: the
+                    // selection tint, as in the command palette.
+                    el.bg(theme::selection())
+                        .border_color(gpui::transparent_black())
+                        .text_color(theme::rambutan_100())
                 } else {
                     el.border_color(gpui::transparent_black())
                         .text_color(theme::rambutan_200())

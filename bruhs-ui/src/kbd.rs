@@ -3,30 +3,34 @@
 use crate::theme::{self, FontFace};
 use crate::zoom::px;
 use gpui::prelude::*;
-use gpui::{div, Div, SharedString};
+use gpui::{div, Div, FontWeight, SharedString};
 
 const KBD_RADIUS_PX: f32 = 4.0;
 const KBD_MIN_WIDTH_PX: f32 = 18.0;
 const KBD_HEIGHT_PX: f32 = 18.0;
 const KBD_TEXT_SIZE_PX: f32 = 11.0;
 
-/// A monospace keycap pill for inline shortcut hints.
+const KBD_PADDING_X_PX: f32 = 6.0;
+
+/// A keycap pill for inline shortcut hints: the theme's `kbd`, a card tone
+/// with the card ring and the interface face at medium weight.
 pub fn kbd(label: impl Into<SharedString>) -> Div {
     div()
         .min_w(px(KBD_MIN_WIDTH_PX))
         .h(px(KBD_HEIGHT_PX))
-        .px(px(5.0))
+        .px(px(KBD_PADDING_X_PX))
         .rounded(px(KBD_RADIUS_PX))
-        .bg(theme::longan_800().opacity(0.65))
+        .bg(theme::longan_800())
         .border_1()
         .border_color(theme::ring_card())
         .flex()
         .items_center()
         .justify_center()
         .flex_shrink_0()
-        .font_family(FontFace::Code)
+        .font_family(FontFace::Interface)
+        .font_weight(FontWeight::MEDIUM)
         .text_size(px(KBD_TEXT_SIZE_PX))
-        .text_color(theme::rambutan_400())
+        .text_color(theme::rambutan_100())
         .child(label.into())
 }
 

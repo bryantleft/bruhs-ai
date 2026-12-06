@@ -31,7 +31,8 @@ pub fn page_header(title: impl Into<SharedString>, subtitle: Option<SharedString
                 .debug_selector(|| "desktop-page-title".to_string())
                 .min_w_0()
                 .child(
-                    // Web `text-h3`: Xenon 18px, weight 500, the page's `h1`.
+                    // Web `text-h3`: Xenon 18px, weight 500, line height
+                    // 1.3, the page's `h1`.
                     div()
                         .id("page-title")
                         .role(Role::Heading)
@@ -40,7 +41,7 @@ pub fn page_header(title: impl Into<SharedString>, subtitle: Option<SharedString
                         .font_family(theme::FontFace::Heading)
                         .text_size(px(18.0))
                         .font_weight(FontWeight::MEDIUM)
-                        .line_height(relative(1.5))
+                        .line_height(relative(1.3))
                         .text_color(theme::rambutan_100())
                         .child(title),
                 )

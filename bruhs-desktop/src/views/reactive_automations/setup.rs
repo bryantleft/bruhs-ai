@@ -717,7 +717,7 @@ impl ReactiveAutomations {
                                 )
                                 .aria_selected(editor.source.kind == kind)
                                 .when(editor.source.kind == kind, |button| {
-                                    button.bg(theme::blueberry_500().opacity(0.15))
+                                    button.bg(theme::selection())
                                 })
                                 .on_activate(
                                     cx,
@@ -742,7 +742,7 @@ impl ReactiveAutomations {
             "command"=>body.child(field("Command to run",&editor.source.value,true,self.busy)).child(muted("This command runs on your machine once you enable the automation.")),
             "once"=>body.child(field("Run at (YYYY-MM-DD HH:MM)", &editor.source.value, false, self.busy)),
             "schedule"=>body.child(field("Run every, in seconds",&editor.source.interval,false,self.busy)),
-            "app_event"=>body.child(div().flex().flex_wrap().gap_2().children([("meeting.completed","Meeting completed"),("meeting.transcribed","Final transcript updated"),("meeting.summary","Summary ready")].into_iter().map(|(topic,label)|{let selected=value(&editor.source.value,cx)==topic;control(SharedString::from(format!("automation-topic-{topic}")),label,self.busy).aria_selected(selected).when(selected,|button|button.bg(theme::blueberry_500().opacity(0.15))).on_activate(cx,move |this,window,cx|{if let Some(Editor::Automation(editor))=&mut this.editor{editor.source.value.set_value(topic,window,cx);}cx.notify();})}))),
+            "app_event"=>body.child(div().flex().flex_wrap().gap_2().children([("meeting.completed","Meeting completed"),("meeting.transcribed","Final transcript updated"),("meeting.summary","Summary ready")].into_iter().map(|(topic,label)|{let selected=value(&editor.source.value,cx)==topic;control(SharedString::from(format!("automation-topic-{topic}")),label,self.busy).aria_selected(selected).when(selected,|button|button.bg(theme::selection())).on_activate(cx,move |this,window,cx|{if let Some(Editor::Automation(editor))=&mut this.editor{editor.source.value.set_value(topic,window,cx);}cx.notify();})}))),
             "calendar"=>body.child(self.render_calendar_fields(&editor.source, cx)),
             "webhook"=>body.child(if editor.scheduled_form && self.snapshot.as_ref().is_some_and(|s| s.can_address_task_webhooks) {
                 match &editor.webhook_url {

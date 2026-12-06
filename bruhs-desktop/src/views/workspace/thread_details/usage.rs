@@ -229,8 +229,10 @@ pub(in crate::views::workspace) fn window_row(w: &QuotaWindow, now: i64) -> AnyE
         "Under pace" => "↘",
         _ => "→",
     });
+    // Theme `.meter`: a 6px `fill` track. Lychee would say critical, so
+    // Claude takes the accent and Codex its blueberry data tone.
     let accent = if w.provider == "claude" {
-        theme::lychee_400()
+        theme::persimmon_500()
     } else {
         theme::blueberry_400()
     };
@@ -238,9 +240,9 @@ pub(in crate::views::workspace) fn window_row(w: &QuotaWindow, now: i64) -> AnyE
         .relative()
         .flex_1()
         .min_w(px(20.))
-        .h(px(8.))
+        .h(px(6.))
         .rounded_full()
-        .bg(theme::longan_700())
+        .bg(theme::fill())
         .when(left > 0., |el| {
             el.child(
                 div()
@@ -259,7 +261,8 @@ pub(in crate::views::workspace) fn window_row(w: &QuotaWindow, now: i64) -> AnyE
                     .left(relative(bruhs_models::num::ToFloatLossy::to_f32_lossy(
                         f.clamp(0., 0.99),
                     )))
-                    .top(px(-2.))
+                    // Centred on the 6px track.
+                    .top(px(-3.))
                     .w(px(2.))
                     .h(px(12.))
                     .bg(theme::rambutan_100()),

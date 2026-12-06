@@ -859,8 +859,8 @@ impl ConnectedInbox {
                         .aria_selected(self.filter == filter)
                         .when(self.filter == filter, |button| {
                             button
-                                .bg(theme::blueberry_500().opacity(0.15))
-                                .text_color(theme::blueberry_400())
+                                .bg(theme::selection())
+                                .text_color(theme::rambutan_100())
                         })
                     })),
             )
@@ -906,7 +906,7 @@ impl ConnectedInbox {
                             .border_color(theme::longan_800())
                             .cursor_pointer()
                             .hover(|el| el.bg(theme::longan_900()))
-                            .focus_visible(|el| el.bg(theme::blueberry_500().opacity(0.15)))
+                            .focus_visible(|el| el.bg(theme::fill_hover()))
                             .child(
                                 div()
                                     .flex()
@@ -1254,7 +1254,7 @@ impl Render for ConnectedInbox {
                             let label = if mailbox.account_label.is_empty() { mailbox.provider.name().to_string() } else { mailbox.account_label.clone() };
                             self.button(("mailbox", element_key(&mailbox.mailbox_id)), format!("{label}: {} threads", mailbox.threads), Action::Mailbox(mailbox.mailbox_id.clone()), !syncing, cx)
                                 .aria_selected(self.mailbox.as_ref() == Some(&mailbox.mailbox_id))
-                                .when(self.mailbox.as_ref() == Some(&mailbox.mailbox_id), |el| el.bg(theme::blueberry_500().opacity(0.15)).text_color(theme::blueberry_400()))
+                                .when(self.mailbox.as_ref() == Some(&mailbox.mailbox_id), |el| el.bg(theme::selection()).text_color(theme::rambutan_100()))
                         }))
                         .child(div().self_center().px_2().child(meta(sync_status))))
                     .when(self.selected_thread.is_none() || split, |el| el.child(self.render_browse_controls(cx)))
