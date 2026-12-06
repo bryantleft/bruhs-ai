@@ -462,6 +462,25 @@ impl Workspace {
     }
 
     /// Web `SettingsRowBody` with a slider and its two end labels.
+    /// A settings row with its slider under it, as one card row: the card
+    /// draws a hairline between rows, which must not split a label from its
+    /// slider.
+    fn render_settings_slider_row(
+        &self,
+        row: AnyElement,
+        kind: SettingsSlider,
+        low_label: &'static str,
+        high_label: &'static str,
+        cx: &Context<'_, Self>,
+    ) -> AnyElement {
+        div()
+            .flex()
+            .flex_col()
+            .child(row)
+            .child(self.render_settings_slider_body(kind, low_label, high_label, cx))
+            .into_any_element()
+    }
+
     fn render_settings_slider_body(
         &self,
         kind: SettingsSlider,
@@ -471,7 +490,7 @@ impl Workspace {
     ) -> AnyElement {
         div()
             .px_4()
-            .pb_4()
+            .pb_3()
             .flex()
             .flex_col()
             .child(self.render_settings_slider(kind, cx))
@@ -791,20 +810,19 @@ impl Workspace {
             ),
         )];
         if diarize.subspeaker_enabled {
-            rows.push(
-                self.settings_row(
-                    "desktop-settings-row-max-speakers",
-                    "Max speakers",
-                    "Higher finds more people on large calls.",
-                    code_text(
-                        diarize.max_speakers.to_string(),
-                        CODE_SM_PX,
-                        theme::rambutan_200(),
-                    )
-                    .into_any_element(),
-                ),
+            let row = self.settings_row(
+                "desktop-settings-row-max-speakers",
+                "Max speakers",
+                "Higher finds more people on large calls.",
+                code_text(
+                    diarize.max_speakers.to_string(),
+                    CODE_SM_PX,
+                    theme::rambutan_200(),
+                )
+                .into_any_element(),
             );
-            rows.push(self.render_settings_slider_body(
+            rows.push(self.render_settings_slider_row(
+                row,
                 SettingsSlider::MaxSpeakers,
                 "2, faster",
                 "20, more resolution",
@@ -851,20 +869,19 @@ impl Workspace {
             ),
         ));
         if diarize.cross_meeting_linking_auto {
-            rows.push(
-                self.settings_row(
-                    "desktop-settings-row-link-threshold",
-                    "Linking threshold",
-                    "Higher reduces false matches. Default 0.75.",
-                    code_text(
-                        format!("{:.2}", diarize.cross_meeting_linking_threshold),
-                        CODE_SM_PX,
-                        theme::rambutan_200(),
-                    )
-                    .into_any_element(),
-                ),
+            let row = self.settings_row(
+                "desktop-settings-row-link-threshold",
+                "Linking threshold",
+                "Higher reduces false matches. Default 0.75.",
+                code_text(
+                    format!("{:.2}", diarize.cross_meeting_linking_threshold),
+                    CODE_SM_PX,
+                    theme::rambutan_200(),
+                )
+                .into_any_element(),
             );
-            rows.push(self.render_settings_slider_body(
+            rows.push(self.render_settings_slider_row(
+                row,
                 SettingsSlider::LinkThreshold,
                 "0.50, looser",
                 "0.95, stricter",

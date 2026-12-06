@@ -429,7 +429,10 @@ impl RenderOnce for SettingsRow {
                         el.child(meta(self.description))
                     })
                     .children(self.label_action.map(|action| div().flex().child(action)))
-                    .when_some(self.live_description, |el, live| el.child(meta(live)))
+                    .when_some(
+                        self.live_description.filter(|live| !live.is_empty()),
+                        |el, live| el.child(meta(live)),
+                    )
                     .into_any_element()
             }))
             .when_some(self.control, |row, control| {
