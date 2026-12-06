@@ -1,5 +1,6 @@
-//! The web's `Checkbox`: a 24px `role="checkbox"` box, blueberry (or the
-//! caller's color) with a check when checked, the input tone with a ring otherwise, and an optional
+//! The theme's `checkbox` (design.bruhs.dev §10.15): a 16px
+//! `role="checkbox"` box, the accent fill (or the caller's color) with a
+//! check when checked, the input tone with a ring otherwise, and an optional
 //! label beside it that toggles it too.
 //!
 //! ```ignore
@@ -18,13 +19,14 @@ use crate::press::{focusable_control, on_press, Interactivity};
 use crate::zoom::px;
 use crate::{icons, theme};
 
-const BOX_PX: f32 = 24.0;
+const BOX_PX: f32 = 16.0;
 /// `rounded-seed`.
 const BOX_RADIUS_PX: f32 = 4.0;
+/// A sixteenth in from each edge, so the check's tip clears the corner.
 const CHECK_PX: f32 = 14.0;
 const LABEL_GAP_PX: f32 = 8.0;
 const LABEL_TEXT_PX: f32 = 13.0;
-const DISABLED_OPACITY: f32 = 0.5;
+const DISABLED_OPACITY: f32 = 0.6;
 
 /// Semantic border color for an unchecked checkbox box. Clears the 3:1
 /// non-text contrast benchmark across every theme family and surface.
@@ -88,7 +90,7 @@ impl Checkbox {
     }
 
     /// The checked fill, for a box that stands for something colored (a
-    /// calendar); blueberry otherwise.
+    /// calendar); the accent otherwise.
     pub fn color(mut self, color: gpui::Hsla) -> Self {
         self.color = Some(color);
         self
@@ -111,7 +113,7 @@ impl RenderOnce for Checkbox {
         let checked = self.checked;
         let state = Interactivity::disabled_if(self.disabled);
         let next = !checked;
-        let fill = self.color.unwrap_or_else(theme::blueberry_500);
+        let fill = self.color.unwrap_or_else(theme::persimmon_500);
         let handler = self.on_click.filter(|_| !self.disabled);
         let label = self
             .aria_label
