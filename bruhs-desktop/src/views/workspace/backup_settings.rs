@@ -24,15 +24,15 @@ use crate::app_state::spawn_tokio;
 use crate::server_client::backup::Wiped;
 use crate::server_client::ServerError;
 use bruhs_models::backup::{
-    backup_file_name, created_line, delete_pre_restore_confirm, format_bytes, job_line,
-    last_backup_line, option_amount_line, option_label, outside_roots_line, password_pair_error,
-    pre_restore_line, pre_restore_title, put_back_confirm, validate_password,
-    with_backup_extension, ApplyAccepted, ApplyRestore, BackupApp, BackupFile, BackupJob,
-    BackupOptions, BackupOverview, CreateBackup, JobState, JobStep, OpenBackup, OptionKind,
-    PreRestoreInfo, RestoreSource, RestoreStatus, BACKUP_DESCRIPTION, BACKUP_LOADING,
-    BACKUP_STOPPED, BACKUP_TITLE, CANCEL, DELETE, DELETE_AGAIN, DESTINATION_EXISTS,
-    INVALID_REQUEST, KEEP, KEPT_GROUP, KEYCHAIN_SET_UNREADABLE, MAKE_BACKUP, MAKE_GROUP,
-    NOTHING_TO_PUT_BACK, PASSWORD, PASSWORD_AGAIN, PASSWORD_HINT, PUT_BACK, UNSUPPORTED_PLATFORM,
+    backup_file_name, created_line, format_bytes, job_line, last_backup_line, option_amount_line,
+    option_label, outside_roots_line, password_pair_error, pre_restore_line, pre_restore_title,
+    validate_password, with_backup_extension, ApplyAccepted, ApplyRestore, BackupApp, BackupFile,
+    BackupJob, BackupOptions, BackupOverview, CreateBackup, JobState, JobStep, OpenBackup,
+    OptionKind, PreRestoreInfo, RestoreSource, RestoreStatus, BACKUP_DESCRIPTION, BACKUP_LOADING,
+    BACKUP_STOPPED, BACKUP_TITLE, CANCEL, DELETE, DELETE_AGAIN, DELETE_PRE_RESTORE_CONFIRM,
+    DESTINATION_EXISTS, INVALID_REQUEST, KEEP, KEPT_GROUP, KEYCHAIN_SET_UNREADABLE, MAKE_BACKUP,
+    MAKE_GROUP, NOTHING_TO_PUT_BACK, PASSWORD, PASSWORD_AGAIN, PASSWORD_HINT, PUT_BACK,
+    PUT_BACK_CONFIRM, UNSUPPORTED_PLATFORM,
 };
 use bruhs_models::crew::ServiceNotice;
 use bruhs_ui::input::InputContentType;
@@ -1453,8 +1453,8 @@ impl BackupSettings {
         });
         let confirm = asking.map(|ask| {
             let (question, confirm, decline) = match ask {
-                Ask::Delete => (delete_pre_restore_confirm(info), DELETE, KEEP),
-                Ask::PutBack => (put_back_confirm(info), PUT_BACK, CANCEL),
+                Ask::Delete => (DELETE_PRE_RESTORE_CONFIRM, DELETE, KEEP),
+                Ask::PutBack => (PUT_BACK_CONFIRM, PUT_BACK, CANCEL),
             };
             let mut decline_button = button(
                 SharedString::from(selector("decline")),
@@ -1473,7 +1473,7 @@ impl BackupSettings {
                     move || selector
                 })
                 .role(Role::Group)
-                .aria_label(question.clone())
+                .aria_label(question)
                 // Escape keeps the set before it can close Settings.
                 .on_action(cx.listener(|this, _: &CloseOverlays, window, cx| {
                     this.keep(window, cx);

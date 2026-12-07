@@ -11,7 +11,7 @@ pub const KEPT_GROUP: &str = "Kept from earlier restores";
 // Fields and buttons.
 pub const PASSWORD: &str = "Password";
 pub const PASSWORD_AGAIN: &str = "Password again";
-pub const PASSWORD_HINT: &str = "At least 12 characters. Bruhs never keeps it, and nobody can open the backup without it, Bruhs included.";
+pub const PASSWORD_HINT: &str = "At least 12 characters. Without it the backup can't be opened.";
 pub const MAKE_BACKUP: &str = "Make backup";
 pub const CHOOSE_FILE: &str = "Choose backup file";
 pub const OPEN_BACKUP: &str = "Open backup";
@@ -24,20 +24,16 @@ pub const KEEP: &str = "Keep";
 /// are gone, so it can't be put back (B Task 8 R3-M2).
 pub const DELETE_AGAIN: &str = "Delete it again";
 
-// Options. `{n}` is a count of keychain items, `{size}` a byte size.
+// Options.
 pub const KEYCHAIN_OPTION: &str = "Saved logins, keys and app tokens";
 pub const AUDIO_OPTION: &str = "Meeting audio";
 pub const BROWSERS_OPTION: &str = "Bruh browser sign-ins";
-/// The line under each switch: how much it adds to a backup.
-pub const KEYCHAIN_OPTION_AMOUNT: &str =
-    "{n} in your keychain. Copied into the encrypted file only.";
-pub const AUDIO_OPTION_AMOUNT: &str = "{size} of recordings.";
-pub const BROWSERS_OPTION_AMOUNT: &str = "{size} of saved sign-ins.";
-pub const KEYCHAIN_OPTION_NONE: &str = "Nothing in your keychain yet.";
-pub const AUDIO_OPTION_NONE: &str = "No recordings yet.";
-pub const BROWSERS_OPTION_NONE: &str = "No saved sign-ins yet.";
-pub const OUTSIDE_ROOTS: &str =
-    "Some data lives outside Bruhs' folders and isn't in a backup: {list}.";
+/// Under a switch when there is nothing to add; else its item count or
+/// size.
+pub const OPTION_NONE: &str = "None yet";
+pub const COUNT_ITEM: &str = "item";
+pub const COUNT_ITEMS: &str = "items";
+pub const OUTSIDE_ROOTS: &str = "Not backed up, outside Bruhs' folders: {list}.";
 
 // Progress.
 pub const JOB_COLLECTING: &str = "Reading your data: {done} of {total}";
@@ -72,10 +68,12 @@ pub const MISSING_ITEMS: &str =
 pub const BRUHS_UNCOUNTED: &str =
     "Bruhs couldn't count your bruhs, so this backup's summary shows none. They are in it.";
 
-// What a backup holds, shown before a restore.
-pub const PREVIEW_MADE: &str = "Made {date} on the {app} app, Bruhs {version}.";
+// What a backup holds, shown before a restore: a label, then its value.
+pub const PREVIEW_MADE_LABEL: &str = "Made";
+pub const PREVIEW_MADE: &str = "{date}, {app} app, Bruhs {version}";
+pub const PREVIEW_HOLDS_LABEL: &str = "Holds";
 /// Each value is a count with its noun, from the `COUNT_*` pairs.
-pub const PREVIEW_COUNTS: &str = "{bruhs}, {entries}, {items}, {files}, {size}.";
+pub const PREVIEW_COUNTS: &str = "{bruhs}, {entries}, {items}, {files}, {size}";
 pub const COUNT_BRUH: &str = "bruh";
 pub const COUNT_BRUHS: &str = "bruhs";
 pub const COUNT_VAULT_ENTRY: &str = "vault entry";
@@ -84,23 +82,28 @@ pub const COUNT_KEYCHAIN_ITEM: &str = "keychain item";
 pub const COUNT_KEYCHAIN_ITEMS: &str = "keychain items";
 pub const COUNT_FILE: &str = "file";
 pub const COUNT_FILES: &str = "files";
-pub const PREVIEW_REWRITE: &str = "Paths under {from} become {to}.";
-pub const PREVIEW_OUTSIDE: &str =
-    "These folders are outside the old home and stay as they are: {list}.";
+pub const PREVIEW_PATHS_LABEL: &str = "Paths";
+pub const PREVIEW_REWRITE: &str = "{from} becomes {to}";
+/// Folders outside the old home, which a restore leaves where they are.
+pub const PREVIEW_OUTSIDE_LABEL: &str = "Not moved";
+pub const PREVIEW_MISSING_LABEL: &str = "Not included";
 /// A backup made by the old web app holds its browser data, which no
 /// app restores any more.
-pub const PREVIEW_WEB: &str = "Browser data from the web app isn't restored.";
-pub const PREVIEW_NO_KEYCHAIN: &str =
-    "No keychain items in this backup. Restored vault entries need their values again.";
-pub const PREVIEW_NO_AUDIO: &str = "Meeting audio isn't in this backup.";
-pub const PREVIEW_NO_BROWSERS: &str = "Bruh browser sign-ins aren't in this backup.";
-pub const PREVIEW_SKIPPED_LINK: &str = "{n} link was left out.";
-pub const PREVIEW_SKIPPED_LINKS: &str = "{n} links were left out.";
-/// Over the preview lines about what the backup lacks or may lack.
-pub const PREVIEW_GAPS: &str = "Missing or incomplete";
+pub const PREVIEW_WEB: &str = "web app browser data";
+pub const PREVIEW_NO_KEYCHAIN: &str = "keychain items (vault entries need their values again)";
+pub const PREVIEW_NO_AUDIO: &str = "meeting audio";
+pub const PREVIEW_NO_BROWSERS: &str = "Bruh browser sign-ins";
+pub const PREVIEW_SKIPPED_LINK: &str = "{n} link";
+pub const PREVIEW_SKIPPED_LINKS: &str = "{n} links";
+pub const PREVIEW_SKIPPED_NAME: &str = "{n} file with a name a backup can't hold";
+pub const PREVIEW_SKIPPED_NAMES: &str = "{n} files with names a backup can't hold";
+pub const PREVIEW_CHANGED_LABEL: &str = "May be incomplete";
+pub const PREVIEW_CHANGED_FILE: &str = "{n} file changed while it was read";
+pub const PREVIEW_CHANGED_FILES: &str = "{n} files changed while they were read";
 
 // Restoring.
-pub const REPLACE_WARNING: &str = "Restoring replaces the data on this computer. Bruhs stops, swaps the data in and keeps today's data aside until you delete it.";
+pub const REPLACE_WARNING: &str =
+    "Bruhs restarts to replace this computer's data. Today's data is kept until you delete it.";
 pub const STOPPING: &str =
     "Bruhs is stopping to finish the restore. This page reconnects when it's back.";
 pub const RESTORED: &str = "Restored. Your bruhs are paused: resume them on their pages.";
@@ -109,10 +112,8 @@ pub const RESTORED: &str = "Restored. Your bruhs are paused: resume them on thei
 pub const PRE_RESTORE_LINE: &str = "From before the restore on {date}: {size}.";
 /// A kept set's row: this title over its size.
 pub const PRE_RESTORE_TITLE: &str = "Before the restore on {date}";
-pub const DELETE_PRE_RESTORE_CONFIRM: &str =
-    "Delete the data from before the restore on {date}? It can't be brought back.";
-pub const PUT_BACK_CONFIRM: &str =
-    "Put back the data from before the restore on {date}? Today's data is kept aside the same way.";
+pub const DELETE_PRE_RESTORE_CONFIRM: &str = "Delete this copy? It can't be brought back.";
+pub const PUT_BACK_CONFIRM: &str = "Put this copy back? Today's data is kept aside.";
 pub const LAST_BACKUP_LINE: &str = "Last backup: {date} from the {app} app, {size}.";
 
 // Errors.
@@ -241,12 +242,9 @@ pub const ALL_COPY: &[&str] = &[
     KEYCHAIN_OPTION,
     AUDIO_OPTION,
     BROWSERS_OPTION,
-    KEYCHAIN_OPTION_AMOUNT,
-    AUDIO_OPTION_AMOUNT,
-    BROWSERS_OPTION_AMOUNT,
-    KEYCHAIN_OPTION_NONE,
-    AUDIO_OPTION_NONE,
-    BROWSERS_OPTION_NONE,
+    OPTION_NONE,
+    COUNT_ITEM,
+    COUNT_ITEMS,
     OUTSIDE_ROOTS,
     JOB_COLLECTING,
     JOB_KEYCHAIN,
@@ -265,7 +263,9 @@ pub const ALL_COPY: &[&str] = &[
     MISSING_ITEM,
     MISSING_ITEMS,
     BRUHS_UNCOUNTED,
+    PREVIEW_MADE_LABEL,
     PREVIEW_MADE,
+    PREVIEW_HOLDS_LABEL,
     PREVIEW_COUNTS,
     COUNT_BRUH,
     COUNT_BRUHS,
@@ -275,15 +275,21 @@ pub const ALL_COPY: &[&str] = &[
     COUNT_KEYCHAIN_ITEMS,
     COUNT_FILE,
     COUNT_FILES,
+    PREVIEW_PATHS_LABEL,
     PREVIEW_REWRITE,
-    PREVIEW_OUTSIDE,
+    PREVIEW_OUTSIDE_LABEL,
+    PREVIEW_MISSING_LABEL,
     PREVIEW_WEB,
     PREVIEW_NO_KEYCHAIN,
     PREVIEW_NO_AUDIO,
     PREVIEW_NO_BROWSERS,
     PREVIEW_SKIPPED_LINK,
     PREVIEW_SKIPPED_LINKS,
-    PREVIEW_GAPS,
+    PREVIEW_SKIPPED_NAME,
+    PREVIEW_SKIPPED_NAMES,
+    PREVIEW_CHANGED_LABEL,
+    PREVIEW_CHANGED_FILE,
+    PREVIEW_CHANGED_FILES,
     REPLACE_WARNING,
     STOPPING,
     RESTORED,

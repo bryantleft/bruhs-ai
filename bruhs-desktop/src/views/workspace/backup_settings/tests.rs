@@ -363,11 +363,11 @@ fn make_needs_matching_passwords(cx: &mut TestAppContext) {
         assert_eq!(amount(OptionKind::Keychain), 7);
         assert_eq!(
             option_amount_line(OptionKind::Audio, amount(OptionKind::Audio)),
-            "2.5 MB of recordings."
+            "2.5 MB"
         );
         assert_eq!(
             option_amount_line(OptionKind::Browsers, amount(OptionKind::Browsers)),
-            "700 KB of saved sign-ins."
+            "700 KB"
         );
     });
     let [first, second, _] = fields(&view, cx);

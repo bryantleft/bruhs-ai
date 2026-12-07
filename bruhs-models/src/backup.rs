@@ -646,96 +646,90 @@ fn fill(template: &str, values: &[(&str, &str)]) -> String {
     out
 }
 
-/// What an opened backup holds, one sentence per line: the summary, then
-/// [`preview_gaps`].
-pub fn preview_lines(preview: &RestorePreview) -> Vec<String> {
-    let mut lines = preview_summary(preview);
-    lines.extend(preview_gaps(preview));
-    lines
-}
-
-/// When and where a backup was made, what it holds and how its paths move.
-pub fn preview_summary(preview: &RestorePreview) -> Vec<String> {
+/// What an opened backup holds, as label and value pairs: when it was
+/// made, what it holds, how its paths move, and what it lacks.
+pub fn preview_facts(preview: &RestorePreview) -> Vec<(&'static str, String)> {
     let counts = preview.counts;
-    let mut lines = vec![
-        fill(
-            PREVIEW_MADE,
-            &[
-                ("date", &format_utc(preview.made_at_ms)),
-                ("app", preview.made_on.label()),
-                ("version", &preview.app_version),
-            ],
-        ),
-        fill(
-            PREVIEW_COUNTS,
-            &[
-                (
-                    "bruhs",
-                    &plural(u64::from(counts.bruhs), COUNT_BRUH, COUNT_BRUHS),
+    let holds = fill(
+        PREVIEW_COUNTS,
+        &[
+            (
+                "bruhs",
+                &plural(u64::from(counts.bruhs), COUNT_BRUH, COUNT_BRUHS),
+            ),
+            (
+                "entries",
+                &plural(
+                    u64::from(counts.vault_entries),
+                    COUNT_VAULT_ENTRY,
+                    COUNT_VAULT_ENTRIES,
                 ),
-                (
-                    "entries",
-                    &plural(
-                        u64::from(counts.vault_entries),
-                        COUNT_VAULT_ENTRY,
-                        COUNT_VAULT_ENTRIES,
-                    ),
+            ),
+            (
+                "items",
+                &plural(
+                    u64::from(counts.keychain_items),
+                    COUNT_KEYCHAIN_ITEM,
+                    COUNT_KEYCHAIN_ITEMS,
                 ),
-                (
-                    "items",
-                    &plural(
-                        u64::from(counts.keychain_items),
-                        COUNT_KEYCHAIN_ITEM,
-                        COUNT_KEYCHAIN_ITEMS,
-                    ),
-                ),
-                ("files", &plural(counts.files, COUNT_FILE, COUNT_FILES)),
-                ("size", &format_bytes(preview.bytes)),
-            ],
-        ),
-    ];
-    lines.extend(preview.rewrites.iter().map(|rewrite| {
-        fill(
-            PREVIEW_REWRITE,
-            &[("from", &rewrite.from), ("to", &rewrite.to)],
+            ),
+            ("files", &plural(counts.files, COUNT_FILE, COUNT_FILES)),
+            ("size", &format_bytes(preview.bytes)),
+        ],
+    );
+    let made = fill(
+        PREVIEW_MADE,
+        &[
+            ("date", &format_utc(preview.made_at_ms)),
+            ("app", preview.made_on.label()),
+            ("version", &preview.app_version),
+        ],
+    );
+    let mut facts = vec![(PREVIEW_MADE_LABEL, made), (PREVIEW_HOLDS_LABEL, holds)];
+    facts.extend(preview.rewrites.iter().map(|rewrite| {
+        (
+            PREVIEW_PATHS_LABEL,
+            fill(
+                PREVIEW_REWRITE,
+                &[("from", &rewrite.from), ("to", &rewrite.to)],
+            ),
         )
     }));
     if !preview.outside_home.is_empty() {
-        lines.push(fill(
-            PREVIEW_OUTSIDE,
-            &[("list", &preview.outside_home.join(", "))],
-        ));
+        facts.push((PREVIEW_OUTSIDE_LABEL, preview.outside_home.join(", ")));
     }
-    lines
-}
-
-/// What an opened backup lacks or may lack, one sentence per line.
-pub fn preview_gaps(preview: &RestorePreview) -> Vec<String> {
-    let mut lines = Vec::new();
-    if preview.has_web_part {
-        lines.push(PREVIEW_WEB.to_string());
+    let mut missing: Vec<String> = [
+        (preview.has_web_part, PREVIEW_WEB),
+        (!preview.has_keychain, PREVIEW_NO_KEYCHAIN),
+        (!preview.has_audio, PREVIEW_NO_AUDIO),
+        (!preview.has_browser_profiles, PREVIEW_NO_BROWSERS),
+    ]
+    .into_iter()
+    .filter(|&(lacks, _)| lacks)
+    .map(|(_, what)| what.to_owned())
+    .collect();
+    missing.extend(counted(
+        preview.skipped_links,
+        PREVIEW_SKIPPED_LINK,
+        PREVIEW_SKIPPED_LINKS,
+    ));
+    missing.extend(counted(
+        preview.skipped_names,
+        PREVIEW_SKIPPED_NAME,
+        PREVIEW_SKIPPED_NAMES,
+    ));
+    if !missing.is_empty() {
+        facts.push((PREVIEW_MISSING_LABEL, missing.join(", ")));
     }
-    if !preview.has_keychain {
-        lines.push(PREVIEW_NO_KEYCHAIN.to_string());
-    }
-    if !preview.has_audio {
-        lines.push(PREVIEW_NO_AUDIO.to_string());
-    }
-    if !preview.has_browser_profiles {
-        lines.push(PREVIEW_NO_BROWSERS.to_string());
-    }
-    if preview.skipped_links > 0 {
-        let template = if preview.skipped_links == 1 {
-            PREVIEW_SKIPPED_LINK
-        } else {
-            PREVIEW_SKIPPED_LINKS
-        };
-        lines.push(fill(template, &[("n", &preview.skipped_links.to_string())]));
-    }
-    // What the backup's maker was warned about (final review A minor).
-    lines.extend(skipped_names_line(preview.skipped_names));
-    lines.extend(changed_files_line(preview.changed_files));
-    lines
+    facts.extend(
+        counted(
+            preview.changed_files,
+            PREVIEW_CHANGED_FILE,
+            PREVIEW_CHANGED_FILES,
+        )
+        .map(|line| (PREVIEW_CHANGED_LABEL, line)),
+    );
+    facts
 }
 
 /// The progress line of a running job; `None` once it has finished.
@@ -793,19 +787,6 @@ pub fn last_backup_line(last: &LastBackup) -> String {
     )
 }
 
-/// The confirm before a kept set is deleted.
-pub fn delete_pre_restore_confirm(info: &PreRestoreInfo) -> String {
-    fill(
-        DELETE_PRE_RESTORE_CONFIRM,
-        &[("date", &format_utc(info.made_at_ms))],
-    )
-}
-
-/// The confirm before a kept set is put back.
-pub fn put_back_confirm(info: &PreRestoreInfo) -> String {
-    fill(PUT_BACK_CONFIRM, &[("date", &format_utc(info.made_at_ms))])
-}
-
 /// A switch's label.
 pub fn option_label(kind: OptionKind) -> &'static str {
     match kind {
@@ -815,16 +796,13 @@ pub fn option_label(kind: OptionKind) -> &'static str {
     }
 }
 
-/// The line under a switch. `amount` is the item count for
-/// [`OptionKind::Keychain`] and a byte size for the others.
+/// The line under a switch: its item count or size. `amount` is the item
+/// count for [`OptionKind::Keychain`] and a byte size for the others.
 pub fn option_amount_line(kind: OptionKind, amount: u64) -> String {
     match kind {
-        OptionKind::Keychain if amount == 0 => KEYCHAIN_OPTION_NONE.into(),
-        OptionKind::Audio if amount == 0 => AUDIO_OPTION_NONE.into(),
-        OptionKind::Browsers if amount == 0 => BROWSERS_OPTION_NONE.into(),
-        OptionKind::Keychain => fill(KEYCHAIN_OPTION_AMOUNT, &[("n", &amount.to_string())]),
-        OptionKind::Audio => fill(AUDIO_OPTION_AMOUNT, &[("size", &format_bytes(amount))]),
-        OptionKind::Browsers => fill(BROWSERS_OPTION_AMOUNT, &[("size", &format_bytes(amount))]),
+        _ if amount == 0 => OPTION_NONE.into(),
+        OptionKind::Keychain => plural(amount, COUNT_ITEM, COUNT_ITEMS),
+        OptionKind::Audio | OptionKind::Browsers => format_bytes(amount),
     }
 }
 
@@ -1032,26 +1010,28 @@ mod tests {
 
     #[test]
     fn counts_and_links_agree_with_their_number() {
+        let holds = |n: u32| preview_facts(&preview_with(u64::from(n), n))[1].1.clone();
         assert_eq!(
-            preview_lines(&preview_with(0, 0))[1],
-            "0 bruhs, 0 vault entries, 0 keychain items, 0 files, 0 B."
+            holds(0),
+            "0 bruhs, 0 vault entries, 0 keychain items, 0 files, 0 B"
         );
         assert_eq!(
-            preview_lines(&preview_with(1, 1))[1],
-            "1 bruh, 1 vault entry, 1 keychain item, 1 file, 0 B."
+            holds(1),
+            "1 bruh, 1 vault entry, 1 keychain item, 1 file, 0 B"
         );
         assert_eq!(
-            preview_lines(&preview_with(2, 2))[1],
-            "2 bruhs, 2 vault entries, 2 keychain items, 2 files, 0 B."
+            holds(2),
+            "2 bruhs, 2 vault entries, 2 keychain items, 2 files, 0 B"
         );
-        let link_line = |links| {
-            preview_lines(&preview_with(0, links))
+        let missing = |links| {
+            preview_facts(&preview_with(0, links))
                 .into_iter()
-                .find(|line| line.contains("left out"))
+                .find(|(label, _)| *label == PREVIEW_MISSING_LABEL)
+                .map(|(_, value)| value)
         };
-        assert_eq!(link_line(0), None);
-        assert_eq!(link_line(1).as_deref(), Some("1 link was left out."));
-        assert_eq!(link_line(2).as_deref(), Some("2 links were left out."));
+        assert!(missing(0).is_none_or(|value| !value.contains("link")));
+        assert!(missing(1).is_some_and(|value| value.ends_with("1 link")));
+        assert!(missing(2).is_some_and(|value| value.ends_with("2 links")));
     }
 
     #[test]
@@ -1257,23 +1237,23 @@ mod tests {
             skipped_names: 0,
             changed_files: 0,
         };
-        let lines = preview_lines(&preview);
+        let fact = |label: &'static str, value: &str| (label, value.to_owned());
         assert_eq!(
-            lines[0],
-            "Made 2026-11-20 14:30 UTC on the desktop app, Bruhs 0.1.1."
+            preview_facts(&preview),
+            [
+                fact(
+                    PREVIEW_MADE_LABEL,
+                    "2026-11-20 14:30 UTC, desktop app, Bruhs 0.1.1"
+                ),
+                fact(
+                    PREVIEW_HOLDS_LABEL,
+                    "2 bruhs, 3 vault entries, 4 keychain items, 120 files, 1.2 MB"
+                ),
+                fact(PREVIEW_PATHS_LABEL, "/home/ada becomes /Users/ada"),
+                fact(PREVIEW_OUTSIDE_LABEL, "/Volumes/Work"),
+                fact(PREVIEW_MISSING_LABEL, PREVIEW_NO_BROWSERS),
+            ]
         );
-        assert!(lines.contains(
-            &"2 bruhs, 3 vault entries, 4 keychain items, 120 files, 1.2 MB.".to_string()
-        ));
-        assert!(lines.contains(&"Paths under /home/ada become /Users/ada.".to_string()));
-        assert!(lines.contains(
-            &"These folders are outside the old home and stay as they are: /Volumes/Work."
-                .to_string()
-        ));
-        assert!(!lines.contains(&PREVIEW_WEB.to_string()));
-        assert!(lines.contains(&PREVIEW_NO_BROWSERS.to_string()));
-        assert!(!lines.contains(&PREVIEW_NO_KEYCHAIN.to_string()));
-        assert!(!lines.contains(&PREVIEW_NO_AUDIO.to_string()));
 
         let bare = RestorePreview {
             rewrites: vec![PathRewrite {
@@ -1290,18 +1270,17 @@ mod tests {
             changed_files: 1,
             ..preview
         };
-        let lines = preview_lines(&bare);
+        let facts = preview_facts(&bare);
         assert_eq!(
-            lines[1..],
+            facts[2..],
             [
-                "2 bruhs, 3 vault entries, 4 keychain items, 120 files, 1.2 MB.",
-                "Paths under /home/{to} become /Users/x.",
-                PREVIEW_WEB,
-                PREVIEW_NO_KEYCHAIN,
-                PREVIEW_NO_AUDIO,
-                "3 links were left out.",
-                "2 files or folders with names a backup can't hold were left out.",
-                "1 file changed while Bruhs read it, so its copy may be incomplete.",
+                fact(PREVIEW_PATHS_LABEL, "/home/{to} becomes /Users/x"),
+                fact(
+                    PREVIEW_MISSING_LABEL,
+                    "web app browser data, keychain items (vault entries need their values again), \
+                     meeting audio, 3 links, 2 files with names a backup can't hold"
+                ),
+                fact(PREVIEW_CHANGED_LABEL, "1 file changed while it was read"),
             ]
         );
 
@@ -1332,20 +1311,12 @@ mod tests {
         assert_eq!(option_label(OptionKind::Audio), "Meeting audio");
         assert_eq!(
             option_amount_line(OptionKind::Audio, 1_200_000_000),
-            "1.2 GB of recordings."
+            "1.2 GB"
         );
-        assert_eq!(
-            option_amount_line(OptionKind::Audio, 0),
-            "No recordings yet."
-        );
-        assert_eq!(
-            option_amount_line(OptionKind::Keychain, 7),
-            "7 in your keychain. Copied into the encrypted file only."
-        );
-        assert_eq!(
-            option_amount_line(OptionKind::Browsers, 512_000),
-            "512 KB of saved sign-ins."
-        );
+        assert_eq!(option_amount_line(OptionKind::Audio, 0), "None yet");
+        assert_eq!(option_amount_line(OptionKind::Keychain, 1), "1 item");
+        assert_eq!(option_amount_line(OptionKind::Keychain, 7), "7 items");
+        assert_eq!(option_amount_line(OptionKind::Browsers, 512_000), "512 KB");
 
         let kept = PreRestoreInfo {
             stamp: "2026-11-20-1430-ab12".into(),
@@ -1357,12 +1328,8 @@ mod tests {
             "From before the restore on 2026-11-20 14:30 UTC: 3.4 GB."
         );
         assert_eq!(
-            delete_pre_restore_confirm(&kept),
-            "Delete the data from before the restore on 2026-11-20 14:30 UTC? It can't be brought back."
-        );
-        assert_eq!(
-            put_back_confirm(&kept),
-            "Put back the data from before the restore on 2026-11-20 14:30 UTC? Today's data is kept aside the same way."
+            pre_restore_title(&kept),
+            "Before the restore on 2026-11-20 14:30 UTC"
         );
         assert_eq!(
             last_backup_line(&LastBackup {
@@ -1428,7 +1395,7 @@ mod tests {
         assert_eq!(outside_roots_line(&[]), None);
         assert_eq!(
             outside_roots_line(&["/data/{x}".into(), "/srv/meetings.db".into()]).as_deref(),
-            Some("Some data lives outside Bruhs' folders and isn't in a backup: /data/{x}, /srv/meetings.db.")
+            Some("Not backed up, outside Bruhs' folders: /data/{x}, /srv/meetings.db.")
         );
     }
 }

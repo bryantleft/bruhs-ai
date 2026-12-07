@@ -12,10 +12,10 @@ use super::{block, button, card, danger, line, small, BackupSettings, Slot};
 use crate::server_client::backup::Wiped;
 use crate::server_client::ServerError;
 use bruhs_models::backup::{
-    preview_gaps, preview_summary, validate_password, ApplyAccepted, ApplyRestore, BackupOverview,
-    OpenBackup, OpenSource, RestorePreview, RestoreSource, RestoreStatus, CANCEL, CHOOSE_FILE,
-    INVALID_REQUEST, OPEN_BACKUP, PASSWORD, PREVIEW_GAPS, REPLACE, REPLACE_WARNING, RESTORED,
-    RESTORE_GROUP, RESTORE_PENDING, RESTORE_ROLLED_BACK, STOPPING,
+    preview_facts, validate_password, ApplyAccepted, ApplyRestore, BackupOverview, OpenBackup,
+    OpenSource, RestorePreview, RestoreSource, RestoreStatus, CANCEL, CHOOSE_FILE, INVALID_REQUEST,
+    OPEN_BACKUP, PASSWORD, REPLACE, REPLACE_WARNING, RESTORED, RESTORE_GROUP, RESTORE_PENDING,
+    RESTORE_ROLLED_BACK, STOPPING,
 };
 use bruhs_ui::input::InputContentType;
 use std::time::Duration;
@@ -29,6 +29,8 @@ const RECENT_RESULT_MS: i64 = 10 * 60 * 1000;
 const RESULT_SKEW_MS: i64 = 60 * 1000;
 /// Web `sm:w-80`.
 const PASSWORD_WIDTH_PX: f32 = 320.0;
+/// The preview's label column: fits "May be incomplete".
+const FACT_LABEL_WIDTH_PX: f32 = 144.0;
 
 /// The Restore group's progress.
 #[derive(Clone, PartialEq, Debug)]
@@ -497,37 +499,44 @@ impl BackupSettings {
             this.apply(RestoreSource::Staged { id: id.clone() }, window, cx);
         });
         let cancel = on_press_view(cancel, cx, |this, window, cx| this.discard(window, cx));
-        // One index across both lists, top to bottom.
-        let summary = preview_summary(preview);
-        let first_gap = summary.len();
-        let item = |index: usize, text: String, color: Hsla| {
-            let selector = format!("desktop-backup-preview-line-{index}");
-            div()
-                .id(SharedString::from(selector.clone()))
-                .role(Role::ListItem)
-                .min_w_0()
-                .text_size(px(theme::APP_UI_TEXT_SIZE_PX))
-                .line_height(px(20.))
-                .text_color(color)
-                .debug_selector(move || selector)
-                .child(text)
-        };
-        let summary = summary
-            .into_iter()
-            .enumerate()
-            .map(|(index, text)| item(index, text, theme::rambutan_100()));
-        let gaps: Vec<_> = preview_gaps(preview)
-            .into_iter()
-            .enumerate()
-            .map(|(index, text)| item(first_gap + index, text, theme::rambutan_400()))
-            .collect();
+        // Short facts, label then value, as a description list.
+        let facts =
+            preview_facts(preview)
+                .into_iter()
+                .enumerate()
+                .map(|(index, (label, value))| {
+                    let selector = format!("desktop-backup-preview-line-{index}");
+                    div()
+                        .id(SharedString::from(selector.clone()))
+                        .role(Role::ListItem)
+                        .aria_label(format!("{label}: {value}"))
+                        .debug_selector(move || selector)
+                        .min_w_0()
+                        .flex()
+                        .gap_4()
+                        .text_size(px(theme::APP_UI_TEXT_SIZE_PX))
+                        .line_height(px(20.))
+                        .child(
+                            div()
+                                .w(px(FACT_LABEL_WIDTH_PX))
+                                .flex_shrink_0()
+                                .text_color(theme::rambutan_400())
+                                .child(label),
+                        )
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .text_color(theme::rambutan_100())
+                                .child(value),
+                        )
+                });
         div()
             .id("desktop-backup-preview")
             .debug_selector(|| "desktop-backup-preview".into())
             .min_w_0()
             .flex()
             .flex_col()
-            // The web's `<ul>`: the lines are its items.
             .child(
                 div()
                     .id("desktop-backup-preview-lines")
@@ -536,30 +545,8 @@ impl BackupSettings {
                     .flex()
                     .flex_col()
                     .gap_1()
-                    .children(summary),
+                    .children(facts),
             )
-            // What the backup lacks, apart and quieter than what it holds.
-            .when(!gaps.is_empty(), |el| {
-                el.child(
-                    div()
-                        .mt_4()
-                        .text_size(px(theme::APP_UI_TEXT_SIZE_PX))
-                        .text_color(theme::rambutan_100())
-                        .child(PREVIEW_GAPS),
-                )
-                .child(
-                    div()
-                        .id("desktop-backup-preview-gaps")
-                        .mt_1()
-                        .role(Role::List)
-                        .aria_label(PREVIEW_GAPS)
-                        .min_w_0()
-                        .flex()
-                        .flex_col()
-                        .gap_1()
-                        .children(gaps),
-                )
-            })
             .child(
                 div().mt_4().child(
                     bruhs_ui::banner::banner(
@@ -687,7 +674,7 @@ mod tests {
     use super::{outcome, Restoring};
     use crate::server_client::ServerError;
     use bruhs_models::backup::{
-        preview_lines, ApplyAccepted, BackupOverview, JobState, PendingRestore, RestoreResult,
+        preview_facts, ApplyAccepted, BackupOverview, JobState, PendingRestore, RestoreResult,
         RestoreSource, RestoreStatus, StagedRestore, PARKED_STAYED, PASSWORD_SHORT,
         RECORDING_FIRST, RESTORED, RESTORE_ROLLED_BACK,
     };
@@ -710,8 +697,8 @@ mod tests {
         *server(&view, cx).overview.borrow_mut() = Some(staged());
         view.update(cx, |view, cx| view.reload(cx));
         cx.run_until_parked();
-        let lines = preview_lines(&preview());
-        assert!(lines.len() >= 6, "{lines:?}");
+        let lines = preview_facts(&preview());
+        assert!(lines.len() >= 5, "{lines:?}");
         let mut last = None;
         for index in 0..lines.len() {
             let at = bounds(cx, &format!("desktop-backup-preview-line-{index}"));
