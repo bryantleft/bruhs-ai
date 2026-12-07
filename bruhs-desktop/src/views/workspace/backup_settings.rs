@@ -396,6 +396,16 @@ pub(super) struct BackupSettings {
     _subscriptions: Vec<Subscription>,
 }
 
+/// A finished backup's warnings, split into what it left out (a warning)
+/// and notes that only its summary is off (the bruhs it couldn't count are
+/// still in it).
+fn split_made_warnings(warnings: &[String]) -> (Vec<String>, Vec<String>) {
+    warnings
+        .iter()
+        .cloned()
+        .partition(|warning| warning != bruhs_models::backup::BRUHS_UNCOUNTED)
+}
+
 impl BackupSettings {
     pub(super) fn new(
         client: ServerClient,
@@ -1237,17 +1247,37 @@ impl BackupSettings {
                             .mt_2()
                             .debug_selector(|| "desktop-backup-made".into()),
                     )
-                    // What the new backup left out: the theme's warning alert.
-                    .children(warnings.iter().enumerate().map(|(index, warning)| {
-                        div().mt_2().child(
-                            bruhs_ui::banner::banner(
-                                ("desktop-backup-made-warning", index),
-                                bruhs_ui::banner::BannerTone::Warning,
-                                warning.clone(),
-                            )
-                            .role(Role::Status),
-                        )
-                    }))
+                    .map(|column| {
+                        let (missing, notes) = split_made_warnings(warnings);
+                        column
+                            // Notes about the summary, not the backup: plain
+                            // secondary lines, as the last-backup line is.
+                            .children(notes.into_iter().map(|note| {
+                                small(note, theme::rambutan_400())
+                                    .mt_1()
+                                    .debug_selector(|| "desktop-backup-made-note".into())
+                            }))
+                            // What the new backup left out: one warning alert,
+                            // a line for each thing missing.
+                            .when(!missing.is_empty(), |column| {
+                                let label = missing.join(" ");
+                                column.child(
+                                    div().mt_2().child(
+                                        bruhs_ui::banner::banner(
+                                            "desktop-backup-made-warning",
+                                            bruhs_ui::banner::BannerTone::Warning,
+                                            label.clone(),
+                                        )
+                                        .title_element(
+                                            div().flex().flex_col().gap_1().children(missing),
+                                        )
+                                        .aria_label(label)
+                                        .role(Role::Status)
+                                        .debug_selector("desktop-backup-made-warning"),
+                                    ),
+                                )
+                            })
+                    })
                     .into_any_element(),
             ),
         };

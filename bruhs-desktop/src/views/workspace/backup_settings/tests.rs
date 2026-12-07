@@ -895,3 +895,17 @@ fn group_rules_span_the_card_like_the_web(cx: &mut TestAppContext) {
         "content stays 16 px in"
     );
 }
+
+#[test]
+fn a_made_backup_warns_only_about_what_it_left_out() {
+    let busy = bruhs_models::backup::browser_busy_line("Scout");
+    let (missing, notes) = super::split_made_warnings(&[
+        busy.clone(),
+        bruhs_models::backup::BRUHS_UNCOUNTED.to_owned(),
+    ]);
+    assert_eq!(missing, vec![busy]);
+    assert_eq!(
+        notes,
+        vec![bruhs_models::backup::BRUHS_UNCOUNTED.to_owned()]
+    );
+}
