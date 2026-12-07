@@ -15,20 +15,24 @@ mod restore;
 #[cfg(test)]
 mod tests;
 
-use super::vault_settings::{button, field, labelled, panel, small};
+use super::settings_page_ui::{
+    plain_settings_row, settings_heading_label, settings_titled_card, SETTINGS_ROW_X_PADDING_PX,
+};
+use super::vault_settings::{field, labelled, panel};
 use super::*;
 use crate::app_state::spawn_tokio;
 use crate::server_client::backup::Wiped;
 use crate::server_client::ServerError;
 use bruhs_models::backup::{
-    backup_file_name, created_line, delete_pre_restore_confirm, job_line, last_backup_line,
-    option_label, outside_roots_line, password_pair_error, pre_restore_line, put_back_confirm,
-    validate_password, with_backup_extension, ApplyAccepted, ApplyRestore, BackupApp, BackupFile,
-    BackupJob, BackupOptions, BackupOverview, CreateBackup, JobState, JobStep, OpenBackup,
-    OptionKind, PreRestoreInfo, RestoreSource, RestoreStatus, BACKUP_LOADING, BACKUP_STOPPED,
-    CANCEL, DELETE, DELETE_AGAIN, DESTINATION_EXISTS, INVALID_REQUEST, KEEP, KEPT_GROUP,
-    KEYCHAIN_OPTION_HINT, KEYCHAIN_SET_UNREADABLE, MAKE_BACKUP, MAKE_GROUP, NOTHING_TO_PUT_BACK,
-    PASSWORD, PASSWORD_AGAIN, PASSWORD_HINT, PUT_BACK, UNSUPPORTED_PLATFORM,
+    backup_file_name, created_line, delete_pre_restore_confirm, format_bytes, job_line,
+    last_backup_line, option_amount_line, option_label, outside_roots_line, password_pair_error,
+    pre_restore_line, pre_restore_title, put_back_confirm, validate_password,
+    with_backup_extension, ApplyAccepted, ApplyRestore, BackupApp, BackupFile, BackupJob,
+    BackupOptions, BackupOverview, CreateBackup, JobState, JobStep, OpenBackup, OptionKind,
+    PreRestoreInfo, RestoreSource, RestoreStatus, BACKUP_DESCRIPTION, BACKUP_LOADING,
+    BACKUP_STOPPED, BACKUP_TITLE, CANCEL, DELETE, DELETE_AGAIN, DESTINATION_EXISTS,
+    INVALID_REQUEST, KEEP, KEPT_GROUP, KEYCHAIN_SET_UNREADABLE, MAKE_BACKUP, MAKE_GROUP,
+    NOTHING_TO_PUT_BACK, PASSWORD, PASSWORD_AGAIN, PASSWORD_HINT, PUT_BACK, UNSUPPORTED_PLATFORM,
 };
 use bruhs_models::crew::ServiceNotice;
 use bruhs_ui::input::InputContentType;
@@ -1055,13 +1059,36 @@ mod fixtures {
 
 // ── Drawing ─────────────────────────────────────────────────────────────
 
-/// Web `text-label text-rambutan-100`, for a group's title.
-fn group_title(text: &'static str) -> Div {
+/// Secondary text at the settings rows' size: the line under a row's
+/// title, a hint or a status.
+pub(super) fn small(text: impl Into<SharedString>, color: Hsla) -> Div {
     div()
         .min_w_0()
+        .font_family(theme::CODE_FONT_FAMILY)
         .text_size(px(theme::APP_UI_TEXT_SIZE_PX))
-        .text_color(theme::rambutan_100())
-        .child(text)
+        .line_height(px(20.))
+        .text_color(color)
+        .child(text.into())
+}
+
+/// A page button at the controls' 32px size.
+pub(super) fn button(
+    id: impl Into<ElementId>,
+    selector: String,
+    label: &'static str,
+    variant: WebButtonVariant,
+    disabled: bool,
+) -> Stateful<Div> {
+    web_button(
+        id,
+        variant,
+        WebButtonSize::Default,
+        ButtonState::disabled_if(disabled),
+    )
+    .debug_selector(move || selector)
+    .flex_shrink_0()
+    .aria_label(label)
+    .child(label)
 }
 
 /// A status or alert line with its own id, for `role`.
@@ -1073,32 +1100,46 @@ fn line(selector: String, text: impl Into<SharedString>, color: Hsla, role: Role
         .role(role)
 }
 
-/// One group: web `px-4 py-3`, ruled from the one above. It carries its own
-/// side padding, so the rule runs the card's full width as on the web.
-fn group(id: &'static str, first: bool) -> Stateful<Div> {
+/// One of the page's cards: its heading over ruled rows, as every
+/// Settings card draws. The group keeps its id and name for assistive
+/// technology and tests.
+fn card(
+    id: &'static str,
+    title: &'static str,
+    description: Option<&'static str>,
+    rows: Vec<AnyElement>,
+) -> Stateful<Div> {
     div()
         .id(id)
         .debug_selector(move || id.to_owned())
         .role(Role::Group)
+        .aria_label(title)
         .min_w_0()
-        .px_4()
+        .child(settings_titled_card(
+            settings_heading_label(title.into(), description.map(Into::into)),
+            rows,
+        ))
+}
+
+/// A card cell that is not a title-and-control row (fields, a preview):
+/// padded as the rows are.
+fn block() -> Div {
+    div()
+        .min_w_0()
+        .px(px(SETTINGS_ROW_X_PADDING_PX))
         .py_3()
-        .when(!first, |el| {
-            el.border_t_1()
-                .border_color(theme::longan_800().opacity(0.7))
-        })
         .flex()
         .flex_col()
 }
 
 impl BackupSettings {
     fn render_option(&self, index: usize, kind: OptionKind, cx: &Context<'_, Self>) -> AnyElement {
-        let label = option_label(kind, option_amount(&self.overview, kind));
+        let label = option_label(kind);
         let mut options = self.options;
         let checked = *option_on(&mut options, kind);
         let mut toggle = switch(
             option_selector(kind),
-            label.clone(),
+            label,
             checked,
             Interactivity::disabled_if(self.busy),
         );
@@ -1106,30 +1147,12 @@ impl BackupSettings {
             toggle = toggle.track_focus(&self.switch_focus[index]);
         }
         let toggle = on_press_view(toggle, cx, move |this, _, cx| this.flip(kind, cx));
-        div()
-            .min_h(px(theme::CONTROL_PX))
-            .min_w_0()
-            .flex()
-            .items_center()
-            .justify_between()
-            .gap_3()
-            .child(
-                div()
-                    .min_w_0()
-                    .flex()
-                    .flex_col()
-                    .child(
-                        div()
-                            .text_size(px(theme::APP_UI_TEXT_SIZE_PX))
-                            .text_color(theme::rambutan_200())
-                            .child(label),
-                    )
-                    .when(kind == OptionKind::Keychain, |el| {
-                        el.child(small(KEYCHAIN_OPTION_HINT, theme::rambutan_500()))
-                    }),
-            )
-            .child(toggle)
-            .into_any_element()
+        plain_settings_row(
+            format!("{}-row", option_selector(kind)),
+            label,
+            option_amount_line(kind, option_amount(&self.overview, kind)),
+            Some(toggle.into_any_element()),
+        )
     }
 
     /// Password and Password again: side by side from 640 px, stacked
@@ -1160,8 +1183,7 @@ impl BackupSettings {
                 .flex_col()
                 .when(!narrow, |el| el.flex_1())
         };
-        div()
-            .mt_3()
+        let fields = div()
             .min_w_0()
             .flex()
             .when(narrow, |el| el.flex_col())
@@ -1178,7 +1200,6 @@ impl BackupSettings {
                             Some(InputContentType::NewPassword),
                         ),
                     ))
-                    .child(small(PASSWORD_HINT, theme::rambutan_500()).mt_1())
                     .children(first_error),
             )
             .child(
@@ -1194,6 +1215,16 @@ impl BackupSettings {
                         ),
                     ))
                     .children(second_error),
+            );
+        div()
+            .min_w_0()
+            .flex()
+            .flex_col()
+            .child(fields)
+            .child(
+                small(PASSWORD_HINT, theme::rambutan_400())
+                    .mt_2()
+                    .debug_selector(|| "desktop-backup-password-hint".into()),
             )
             .into_any_element()
     }
@@ -1204,13 +1235,16 @@ impl BackupSettings {
             "desktop-backup-make",
             "desktop-backup-make".into(),
             MAKE_BACKUP,
-            WebButtonVariant::Outline,
+            WebButtonVariant::Primary,
             disabled,
         );
         if !disabled {
             make = make.track_focus(&self.make_focus);
         }
-        let make = on_press_view(make, cx, |this, window, cx| this.make(window, cx));
+        // A running backup trades Make backup for its Cancel.
+        let working = matches!(self.making, Making::Working { .. });
+        let make =
+            (!working).then(|| on_press_view(make, cx, |this, window, cx| this.make(window, cx)));
         let cancel = match &self.making {
             Making::Working { job: Some(id), .. } => {
                 let id = id.clone();
@@ -1229,13 +1263,22 @@ impl BackupSettings {
             _ => None,
         };
         let status = match &self.making {
-            Making::Idle | Making::Choosing | Making::Working { line: None, .. } => None,
-            Making::Working {
-                line: Some(text), ..
-            } => Some(
-                small(text.clone(), theme::rambutan_300())
+            Making::Idle | Making::Choosing => None,
+            Making::Working { line, .. } => Some(
+                div()
                     .mt_2()
-                    .debug_selector(|| "desktop-backup-make-progress".into())
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .child(
+                        bruhs_ui::spinner::Spinner::new()
+                            .size(px(14.))
+                            .color(theme::rambutan_400()),
+                    )
+                    .children(line.clone().map(|text| {
+                        small(text, theme::rambutan_300())
+                            .debug_selector(|| "desktop-backup-make-progress".into())
+                    }))
                     .into_any_element(),
             ),
             Making::Made { line, warnings } => Some(
@@ -1281,25 +1324,15 @@ impl BackupSettings {
                     .into_any_element(),
             ),
         };
-        group("desktop-backup-make-group", true)
-            .aria_label(MAKE_GROUP)
-            .child(group_title(MAKE_GROUP))
-            .child(
-                div().mt_3().min_w_0().flex().flex_col().gap_3().children(
-                    OPTIONS
-                        .iter()
-                        .enumerate()
-                        .map(|(index, kind)| self.render_option(index, *kind, cx)),
-                ),
-            )
+        let form = block()
             .child(self.render_passwords(narrow))
             .child(
                 div()
-                    .mt_3()
+                    .mt_4()
                     .flex()
                     .items_center()
                     .gap_2()
-                    .child(make)
+                    .children(make)
                     .children(cancel),
             )
             .child(
@@ -1319,16 +1352,53 @@ impl BackupSettings {
                     )
                     .mt_1(),
                 )
-            })
-            .into_any_element()
+            });
+        let mut rows: Vec<AnyElement> = self.render_intro().into_iter().collect();
+        rows.extend(
+            OPTIONS
+                .iter()
+                .enumerate()
+                .map(|(index, kind)| self.render_option(index, *kind, cx)),
+        );
+        rows.push(form.into_any_element());
+        card(
+            "desktop-backup-make-group",
+            MAKE_GROUP,
+            Some(BACKUP_DESCRIPTION),
+            rows,
+        )
+        .into_any_element()
     }
 
-    fn render_kept_row(
-        &self,
-        index: usize,
-        info: &PreRestoreInfo,
-        cx: &Context<'_, Self>,
-    ) -> AnyElement {
+    /// The last backup and the data no backup holds, over the switches.
+    fn render_intro(&self) -> Option<AnyElement> {
+        let last = self.overview.last.as_ref().map(last_backup_line);
+        let outside = outside_roots_line(&self.overview.outside_roots);
+        if last.is_none() && outside.is_none() {
+            return None;
+        }
+        Some(
+            block()
+                .gap_2()
+                .children(last.map(|text| {
+                    small(text, theme::rambutan_400())
+                        .debug_selector(|| "desktop-backup-last".into())
+                }))
+                // Data a backup leaves out: the theme's warning alert.
+                .children(outside.map(|text| {
+                    bruhs_ui::banner::banner(
+                        "desktop-backup-outside",
+                        bruhs_ui::banner::BannerTone::Warning,
+                        text,
+                    )
+                    .role(Role::Status)
+                    .debug_selector("desktop-backup-outside")
+                }))
+                .into_any_element(),
+        )
+    }
+
+    fn render_kept_row(&self, info: &PreRestoreInfo, cx: &Context<'_, Self>) -> AnyElement {
         let stamp = info.stamp.clone();
         let note = self.notes.get(&stamp).cloned().unwrap_or_default();
         let asking = self
@@ -1374,12 +1444,12 @@ impl BackupSettings {
                 this.ask(stamp.clone(), Ask::Delete, window, cx);
             });
             div()
-                .mt_3()
                 .flex()
                 .items_center()
                 .gap_2()
                 .children(put_back)
                 .child(delete)
+                .into_any_element()
         });
         let confirm = asking.map(|ask| {
             let (question, confirm, decline) = match ask {
@@ -1410,8 +1480,8 @@ impl BackupSettings {
                 }))
                 .child(
                     div()
-                        .text_size(px(theme::APP_BODY_TEXT_SIZE_PX))
-                        .text_color(theme::rambutan_200())
+                        .text_size(px(theme::APP_UI_TEXT_SIZE_PX))
+                        .text_color(theme::rambutan_100())
                         .child(question),
                 )
                 .child(
@@ -1435,6 +1505,7 @@ impl BackupSettings {
                         })),
                 )
         });
+        let extra = confirm.is_some() || note.error.is_some();
         div()
             .id(SharedString::from(selector("row")))
             .debug_selector({
@@ -1444,22 +1515,26 @@ impl BackupSettings {
             .role(Role::Group)
             .aria_label(pre_restore_line(info))
             .min_w_0()
-            .py_3()
-            .when(index > 0, |el| {
-                el.border_t_1().border_color(theme::longan_800())
-            })
             .flex()
             .flex_col()
-            .child(
-                div()
-                    .text_size(px(theme::APP_BODY_TEXT_SIZE_PX))
-                    .text_color(theme::rambutan_200())
-                    .child(pre_restore_line(info)),
-            )
-            .children(actions)
-            .children(confirm)
-            .when_some(note.error, |el, message| {
-                el.child(line(selector("error"), message, theme::lychee_300(), Role::Alert).mt_1())
+            .child(plain_settings_row(
+                selector("summary"),
+                pre_restore_title(info),
+                format_bytes(info.bytes),
+                actions,
+            ))
+            .when(extra, |el| {
+                el.child(
+                    block()
+                        .pt_0()
+                        .children(confirm)
+                        .when_some(note.error, |el, message| {
+                            el.child(
+                                line(selector("error"), message, theme::lychee_300(), Role::Alert)
+                                    .mt_1(),
+                            )
+                        }),
+                )
             })
             .into_any_element()
     }
@@ -1472,52 +1547,15 @@ impl BackupSettings {
             .overview
             .pre_restores
             .iter()
-            .enumerate()
-            .map(|(index, info)| self.render_kept_row(index, info, cx))
+            .map(|info| self.render_kept_row(info, cx))
             .collect();
-        Some(
-            group("desktop-backup-kept-group", false)
-                .aria_label(KEPT_GROUP)
-                .child(group_title(KEPT_GROUP))
-                .child(div().min_w_0().flex().flex_col().children(rows))
-                .into_any_element(),
-        )
+        Some(card("desktop-backup-kept-group", KEPT_GROUP, None, rows).into_any_element())
     }
 
     fn render_ready(&self, narrow: bool, cx: &Context<'_, Self>) -> Vec<AnyElement> {
-        let last = self.overview.last.as_ref().map(last_backup_line);
-        let outside = outside_roots_line(&self.overview.outside_roots);
-        let mut parts = Vec::new();
-        if last.is_some() || outside.is_some() {
-            parts.push(
-                div()
-                    .px_4()
-                    .pb_2()
-                    .flex()
-                    .flex_col()
-                    .children(last.map(|text| {
-                        small(text, theme::rambutan_400())
-                            .debug_selector(|| "desktop-backup-last".into())
-                    }))
-                    // Data a backup leaves out: the theme's warning alert.
-                    .children(outside.map(|text| {
-                        div().mt_2().child(
-                            bruhs_ui::banner::banner(
-                                "desktop-backup-outside",
-                                bruhs_ui::banner::BannerTone::Warning,
-                                text,
-                            )
-                            .role(Role::Status)
-                            .debug_selector("desktop-backup-outside"),
-                        )
-                    }))
-                    .into_any_element(),
-            );
-        }
-        parts.push(self.render_make(narrow, cx));
-        parts.push(self.render_restore(cx));
-        parts.extend(self.render_kept(cx));
-        parts
+        let mut cards = vec![self.render_make(narrow, cx), self.render_restore(cx)];
+        cards.extend(self.render_kept(cx));
+        cards
     }
 }
 
@@ -1539,50 +1577,46 @@ impl Render for BackupSettings {
         }
         // A breakpoint is a design number: compare in CSS pixels.
         let narrow = bruhs_ui::zoom::css_px(window.viewport_size().width) < NARROW_PX;
-        // The groups pad themselves; a single status line takes the card's.
-        let groups = self.load == Load::Ready && self.overview.supported;
+        // Before the page is ready, one card says why.
+        let status = |text: SharedString, color: Hsla, role: Role| {
+            vec![card(
+                "desktop-backup-status-group",
+                BACKUP_TITLE,
+                Some(BACKUP_DESCRIPTION),
+                vec![block()
+                    .child(line("desktop-backup-status".into(), text, color, role))
+                    .into_any_element()],
+            )
+            .into_any_element()]
+        };
         let body: Vec<AnyElement> = match &self.load {
-            Load::Idle | Load::Loading => vec![line(
-                "desktop-backup-status".into(),
-                BACKUP_LOADING,
-                theme::rambutan_400(),
-                Role::Status,
-            )
-            .into_any_element()],
-            Load::Failed(message) => vec![line(
-                "desktop-backup-status".into(),
-                message.clone(),
-                theme::lychee_300(),
-                Role::Alert,
-            )
-            .into_any_element()],
-            Load::ServingOld => vec![line(
-                "desktop-backup-status".into(),
-                ServiceNotice::ServingOld.message(),
+            Load::Idle | Load::Loading => {
+                status(BACKUP_LOADING.into(), theme::rambutan_400(), Role::Status)
+            }
+            Load::Failed(message) => {
+                status(message.clone().into(), theme::lychee_300(), Role::Alert)
+            }
+            Load::ServingOld => status(
+                ServiceNotice::ServingOld.message().into(),
                 theme::durian_300(),
                 Role::Status,
-            )
-            .into_any_element()],
-            Load::Ready if !self.overview.supported => vec![line(
-                "desktop-backup-status".into(),
-                UNSUPPORTED_PLATFORM,
+            ),
+            Load::Ready if !self.overview.supported => status(
+                UNSUPPORTED_PLATFORM.into(),
                 theme::durian_300(),
                 Role::Status,
-            )
-            .into_any_element()],
+            ),
             Load::Ready => self.render_ready(narrow, cx),
         };
         div()
             .id("desktop-backup")
             .track_focus(&self.page_focus)
-            .when(!groups, |el| el.px_4())
-            .py_1()
             .min_w_0()
-            .font_family(theme::UI_SMALL_FONT_FAMILY)
-            .text_size(px(theme::APP_BODY_TEXT_SIZE_PX))
-            .text_color(theme::rambutan_200())
+            .text_size(px(theme::APP_UI_TEXT_SIZE_PX))
+            .text_color(theme::rambutan_100())
             .flex()
             .flex_col()
+            .gap(px(24.))
             .children(body)
     }
 }

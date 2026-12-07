@@ -646,8 +646,16 @@ fn fill(template: &str, values: &[(&str, &str)]) -> String {
     out
 }
 
-/// What an opened backup holds, one sentence per line.
+/// What an opened backup holds, one sentence per line: the summary, then
+/// [`preview_gaps`].
 pub fn preview_lines(preview: &RestorePreview) -> Vec<String> {
+    let mut lines = preview_summary(preview);
+    lines.extend(preview_gaps(preview));
+    lines
+}
+
+/// When and where a backup was made, what it holds and how its paths move.
+pub fn preview_summary(preview: &RestorePreview) -> Vec<String> {
     let counts = preview.counts;
     let mut lines = vec![
         fill(
@@ -698,6 +706,12 @@ pub fn preview_lines(preview: &RestorePreview) -> Vec<String> {
             &[("list", &preview.outside_home.join(", "))],
         ));
     }
+    lines
+}
+
+/// What an opened backup lacks or may lack, one sentence per line.
+pub fn preview_gaps(preview: &RestorePreview) -> Vec<String> {
+    let mut lines = Vec::new();
     if preview.has_web_part {
         lines.push(PREVIEW_WEB.to_string());
     }
@@ -762,6 +776,11 @@ pub fn pre_restore_line(info: &PreRestoreInfo) -> String {
     )
 }
 
+/// A kept set's row title; its size goes under it.
+pub fn pre_restore_title(info: &PreRestoreInfo) -> String {
+    fill(PRE_RESTORE_TITLE, &[("date", &format_utc(info.made_at_ms))])
+}
+
 /// The line under the title.
 pub fn last_backup_line(last: &LastBackup) -> String {
     fill(
@@ -787,13 +806,25 @@ pub fn put_back_confirm(info: &PreRestoreInfo) -> String {
     fill(PUT_BACK_CONFIRM, &[("date", &format_utc(info.made_at_ms))])
 }
 
-/// A switch's label. `amount` is the item count for
-/// [`OptionKind::Keychain`] and a byte size for the others.
-pub fn option_label(kind: OptionKind, amount: u64) -> String {
+/// A switch's label.
+pub fn option_label(kind: OptionKind) -> &'static str {
     match kind {
-        OptionKind::Keychain => fill(KEYCHAIN_OPTION, &[("n", &amount.to_string())]),
-        OptionKind::Audio => fill(AUDIO_OPTION, &[("size", &format_bytes(amount))]),
-        OptionKind::Browsers => fill(BROWSERS_OPTION, &[("size", &format_bytes(amount))]),
+        OptionKind::Keychain => KEYCHAIN_OPTION,
+        OptionKind::Audio => AUDIO_OPTION,
+        OptionKind::Browsers => BROWSERS_OPTION,
+    }
+}
+
+/// The line under a switch. `amount` is the item count for
+/// [`OptionKind::Keychain`] and a byte size for the others.
+pub fn option_amount_line(kind: OptionKind, amount: u64) -> String {
+    match kind {
+        OptionKind::Keychain if amount == 0 => KEYCHAIN_OPTION_NONE.into(),
+        OptionKind::Audio if amount == 0 => AUDIO_OPTION_NONE.into(),
+        OptionKind::Browsers if amount == 0 => BROWSERS_OPTION_NONE.into(),
+        OptionKind::Keychain => fill(KEYCHAIN_OPTION_AMOUNT, &[("n", &amount.to_string())]),
+        OptionKind::Audio => fill(AUDIO_OPTION_AMOUNT, &[("size", &format_bytes(amount))]),
+        OptionKind::Browsers => fill(BROWSERS_OPTION_AMOUNT, &[("size", &format_bytes(amount))]),
     }
 }
 
@@ -1298,17 +1329,22 @@ mod tests {
             }),
             None
         );
+        assert_eq!(option_label(OptionKind::Audio), "Meeting audio");
         assert_eq!(
-            option_label(OptionKind::Audio, 1_200_000_000),
-            "Meeting audio (1.2 GB)"
+            option_amount_line(OptionKind::Audio, 1_200_000_000),
+            "1.2 GB of recordings."
         );
         assert_eq!(
-            option_label(OptionKind::Keychain, 7),
-            "Saved logins, keys and app tokens (7)"
+            option_amount_line(OptionKind::Audio, 0),
+            "No recordings yet."
         );
         assert_eq!(
-            option_label(OptionKind::Browsers, 512_000),
-            "Bruh browser sign-ins (512 KB)"
+            option_amount_line(OptionKind::Keychain, 7),
+            "7 in your keychain. Copied into the encrypted file only."
+        );
+        assert_eq!(
+            option_amount_line(OptionKind::Browsers, 512_000),
+            "512 KB of saved sign-ins."
         );
 
         let kept = PreRestoreInfo {

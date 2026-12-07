@@ -25,10 +25,17 @@ pub const KEEP: &str = "Keep";
 pub const DELETE_AGAIN: &str = "Delete it again";
 
 // Options. `{n}` is a count of keychain items, `{size}` a byte size.
-pub const KEYCHAIN_OPTION: &str = "Saved logins, keys and app tokens ({n})";
-pub const AUDIO_OPTION: &str = "Meeting audio ({size})";
-pub const BROWSERS_OPTION: &str = "Bruh browser sign-ins ({size})";
-pub const KEYCHAIN_OPTION_HINT: &str = "Read from your keychain into the encrypted file only.";
+pub const KEYCHAIN_OPTION: &str = "Saved logins, keys and app tokens";
+pub const AUDIO_OPTION: &str = "Meeting audio";
+pub const BROWSERS_OPTION: &str = "Bruh browser sign-ins";
+/// The line under each switch: how much it adds to a backup.
+pub const KEYCHAIN_OPTION_AMOUNT: &str =
+    "{n} in your keychain. Copied into the encrypted file only.";
+pub const AUDIO_OPTION_AMOUNT: &str = "{size} of recordings.";
+pub const BROWSERS_OPTION_AMOUNT: &str = "{size} of saved sign-ins.";
+pub const KEYCHAIN_OPTION_NONE: &str = "Nothing in your keychain yet.";
+pub const AUDIO_OPTION_NONE: &str = "No recordings yet.";
+pub const BROWSERS_OPTION_NONE: &str = "No saved sign-ins yet.";
 pub const OUTSIDE_ROOTS: &str =
     "Some data lives outside Bruhs' folders and isn't in a backup: {list}.";
 
@@ -89,6 +96,8 @@ pub const PREVIEW_NO_AUDIO: &str = "Meeting audio isn't in this backup.";
 pub const PREVIEW_NO_BROWSERS: &str = "Bruh browser sign-ins aren't in this backup.";
 pub const PREVIEW_SKIPPED_LINK: &str = "{n} link was left out.";
 pub const PREVIEW_SKIPPED_LINKS: &str = "{n} links were left out.";
+/// Over the preview lines about what the backup lacks or may lack.
+pub const PREVIEW_GAPS: &str = "Missing or incomplete";
 
 // Restoring.
 pub const REPLACE_WARNING: &str = "Restoring replaces the data on this computer. Bruhs stops, swaps the data in and keeps today's data aside until you delete it.";
@@ -98,6 +107,8 @@ pub const RESTORED: &str = "Restored. Your bruhs are paused: resume them on thei
 
 // Kept sets and the last backup.
 pub const PRE_RESTORE_LINE: &str = "From before the restore on {date}: {size}.";
+/// A kept set's row: this title over its size.
+pub const PRE_RESTORE_TITLE: &str = "Before the restore on {date}";
 pub const DELETE_PRE_RESTORE_CONFIRM: &str =
     "Delete the data from before the restore on {date}? It can't be brought back.";
 pub const PUT_BACK_CONFIRM: &str =
@@ -230,7 +241,12 @@ pub const ALL_COPY: &[&str] = &[
     KEYCHAIN_OPTION,
     AUDIO_OPTION,
     BROWSERS_OPTION,
-    KEYCHAIN_OPTION_HINT,
+    KEYCHAIN_OPTION_AMOUNT,
+    AUDIO_OPTION_AMOUNT,
+    BROWSERS_OPTION_AMOUNT,
+    KEYCHAIN_OPTION_NONE,
+    AUDIO_OPTION_NONE,
+    BROWSERS_OPTION_NONE,
     OUTSIDE_ROOTS,
     JOB_COLLECTING,
     JOB_KEYCHAIN,
@@ -267,10 +283,12 @@ pub const ALL_COPY: &[&str] = &[
     PREVIEW_NO_BROWSERS,
     PREVIEW_SKIPPED_LINK,
     PREVIEW_SKIPPED_LINKS,
+    PREVIEW_GAPS,
     REPLACE_WARNING,
     STOPPING,
     RESTORED,
     PRE_RESTORE_LINE,
+    PRE_RESTORE_TITLE,
     DELETE_PRE_RESTORE_CONFIRM,
     PUT_BACK_CONFIRM,
     LAST_BACKUP_LINE,

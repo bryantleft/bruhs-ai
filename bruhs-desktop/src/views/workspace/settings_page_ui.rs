@@ -2521,8 +2521,11 @@ impl Workspace {
                     .child(self.inbox_settings.clone())
                     .into_any_element()
             }
+            // Backup draws its own cards: Make a backup, Restore, Kept.
             SettingsSection::Backup => {
-                vec![div().child(self.backup_settings.clone()).into_any_element()]
+                return container
+                    .child(self.backup_settings.clone())
+                    .into_any_element()
             }
             SettingsSection::Notifications => {
                 return container

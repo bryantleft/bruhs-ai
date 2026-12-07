@@ -6,16 +6,16 @@
 //! restore before it opens anything. The page never keeps the restore
 //! password.
 
-use super::super::vault_settings::{button, field, labelled, small};
+use super::super::vault_settings::{field, labelled};
 use super::super::*;
-use super::{danger, group, group_title, line, BackupSettings, Slot};
+use super::{block, button, card, danger, line, small, BackupSettings, Slot};
 use crate::server_client::backup::Wiped;
 use crate::server_client::ServerError;
 use bruhs_models::backup::{
-    preview_lines, validate_password, ApplyAccepted, ApplyRestore, BackupOverview, OpenBackup,
-    OpenSource, RestorePreview, RestoreSource, RestoreStatus, CANCEL, CHOOSE_FILE, INVALID_REQUEST,
-    OPEN_BACKUP, PASSWORD, REPLACE, REPLACE_WARNING, RESTORED, RESTORE_GROUP, RESTORE_PENDING,
-    RESTORE_ROLLED_BACK, STOPPING,
+    preview_gaps, preview_summary, validate_password, ApplyAccepted, ApplyRestore, BackupOverview,
+    OpenBackup, OpenSource, RestorePreview, RestoreSource, RestoreStatus, CANCEL, CHOOSE_FILE,
+    INVALID_REQUEST, OPEN_BACKUP, PASSWORD, PREVIEW_GAPS, REPLACE, REPLACE_WARNING, RESTORED,
+    RESTORE_GROUP, RESTORE_PENDING, RESTORE_ROLLED_BACK, STOPPING,
 };
 use bruhs_ui::input::InputContentType;
 use std::time::Duration;
@@ -410,7 +410,7 @@ impl BackupSettings {
                 "desktop-backup-open",
                 "desktop-backup-open".into(),
                 OPEN_BACKUP,
-                WebButtonVariant::Outline,
+                WebButtonVariant::Primary,
                 open_disabled,
             ),
             cx,
@@ -433,12 +433,13 @@ impl BackupSettings {
             }
             _ => None,
         };
+        // The password and Open backup wait for a file to open.
+        let picked = restore.chosen.is_some();
         div()
-            .mt_3()
             .min_w_0()
             .flex()
             .flex_col()
-            .gap_3()
+            .gap_4()
             .child(
                 div()
                     .min_w_0()
@@ -448,23 +449,27 @@ impl BackupSettings {
                     .child(choose)
                     .children(chosen),
             )
-            .child(div().max_w(px(PASSWORD_WIDTH_PX)).min_w_0().child(labelled(
-                PASSWORD,
-                field(
-                    &restore.password,
+            .when(picked, |el| {
+                el.child(div().max_w(px(PASSWORD_WIDTH_PX)).min_w_0().child(labelled(
                     PASSWORD,
-                    false,
-                    Some(InputContentType::Password),
-                ),
-            )))
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .child(open)
-                    .children(cancel),
-            )
+                    field(
+                        &restore.password,
+                        PASSWORD,
+                        false,
+                        Some(InputContentType::Password),
+                    ),
+                )))
+            })
+            .when(picked || cancel.is_some(), |el| {
+                el.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_2()
+                        .when(picked, |el| el.child(open))
+                        .children(cancel),
+                )
+            })
             .into_any_element()
     }
 
@@ -492,24 +497,33 @@ impl BackupSettings {
             this.apply(RestoreSource::Staged { id: id.clone() }, window, cx);
         });
         let cancel = on_press_view(cancel, cx, |this, window, cx| this.discard(window, cx));
-        let lines = preview_lines(preview)
+        // One index across both lists, top to bottom.
+        let summary = preview_summary(preview);
+        let first_gap = summary.len();
+        let item = |index: usize, text: String, color: Hsla| {
+            let selector = format!("desktop-backup-preview-line-{index}");
+            div()
+                .id(SharedString::from(selector.clone()))
+                .role(Role::ListItem)
+                .min_w_0()
+                .text_size(px(theme::APP_UI_TEXT_SIZE_PX))
+                .line_height(px(20.))
+                .text_color(color)
+                .debug_selector(move || selector)
+                .child(text)
+        };
+        let summary = summary
             .into_iter()
             .enumerate()
-            .map(|(index, text)| {
-                let selector = format!("desktop-backup-preview-line-{index}");
-                div()
-                    .id(SharedString::from(selector.clone()))
-                    .role(Role::ListItem)
-                    .min_w_0()
-                    .text_size(px(theme::APP_BODY_TEXT_SIZE_PX))
-                    .text_color(theme::rambutan_200())
-                    .debug_selector(move || selector)
-                    .child(text)
-            });
+            .map(|(index, text)| item(index, text, theme::rambutan_100()));
+        let gaps: Vec<_> = preview_gaps(preview)
+            .into_iter()
+            .enumerate()
+            .map(|(index, text)| item(first_gap + index, text, theme::rambutan_400()))
+            .collect();
         div()
             .id("desktop-backup-preview")
             .debug_selector(|| "desktop-backup-preview".into())
-            .mt_3()
             .min_w_0()
             .flex()
             .flex_col()
@@ -522,16 +536,43 @@ impl BackupSettings {
                     .flex()
                     .flex_col()
                     .gap_1()
-                    .children(lines),
+                    .children(summary),
             )
+            // What the backup lacks, apart and quieter than what it holds.
+            .when(!gaps.is_empty(), |el| {
+                el.child(
+                    div()
+                        .mt_4()
+                        .text_size(px(theme::APP_UI_TEXT_SIZE_PX))
+                        .text_color(theme::rambutan_100())
+                        .child(PREVIEW_GAPS),
+                )
+                .child(
+                    div()
+                        .id("desktop-backup-preview-gaps")
+                        .mt_1()
+                        .role(Role::List)
+                        .aria_label(PREVIEW_GAPS)
+                        .min_w_0()
+                        .flex()
+                        .flex_col()
+                        .gap_1()
+                        .children(gaps),
+                )
+            })
             .child(
-                small(REPLACE_WARNING, theme::durian_300())
-                    .mt_3()
-                    .debug_selector(|| "desktop-backup-replace-warning".into()),
+                div().mt_4().child(
+                    bruhs_ui::banner::banner(
+                        "desktop-backup-replace-warning",
+                        bruhs_ui::banner::BannerTone::Warning,
+                        REPLACE_WARNING,
+                    )
+                    .debug_selector("desktop-backup-replace-warning"),
+                ),
             )
             .child(
                 div()
-                    .mt_3()
+                    .mt_4()
                     .flex()
                     .items_center()
                     .gap_2()
@@ -549,9 +590,20 @@ impl BackupSettings {
             Restoring::Working {
                 line: Some(text), ..
             } => Some(
-                small(text.clone(), theme::rambutan_300())
+                div()
                     .mt_2()
-                    .debug_selector(|| "desktop-backup-restore-progress".into())
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .child(
+                        bruhs_ui::spinner::Spinner::new()
+                            .size(px(14.))
+                            .color(theme::rambutan_400()),
+                    )
+                    .child(
+                        small(text.clone(), theme::rambutan_300())
+                            .debug_selector(|| "desktop-backup-restore-progress".into()),
+                    )
                     .into_any_element(),
             ),
             Restoring::Applying | Restoring::Stopping => Some(
@@ -592,9 +644,7 @@ impl BackupSettings {
             Restoring::Preview(preview) => Some(self.render_preview(preview, cx)),
             _ => None,
         };
-        group("desktop-backup-restore-group", false)
-            .aria_label(RESTORE_GROUP)
-            .child(group_title(RESTORE_GROUP))
+        let body = block()
             .when(self.restore.picking(), |el| {
                 el.child(self.render_open_form(cx))
             })
@@ -617,8 +667,14 @@ impl BackupSettings {
                     )
                     .mt_1(),
                 )
-            })
-            .into_any_element()
+            });
+        card(
+            "desktop-backup-restore-group",
+            RESTORE_GROUP,
+            None,
+            vec![body.into_any_element()],
+        )
+        .into_any_element()
     }
 }
 
@@ -774,12 +830,9 @@ mod tests {
     fn a_chosen_file_opens_with_its_password(cx: &mut TestAppContext) {
         let (view, cx) = page(cx, true);
         let fake = server(&view, cx);
-        assert!(rendered(cx, "desktop-backup-open"));
-        // Nothing chosen: Open backup does nothing.
-        click(cx, "desktop-backup-open");
-        assert!(!requests(&view, cx)
-            .iter()
-            .any(|r| r == "POST /api/backup/restore"));
+        // Nothing chosen: no password field and no Open backup yet.
+        assert!(rendered(cx, "desktop-backup-choose"));
+        assert!(!rendered(cx, "desktop-backup-open"));
         click(cx, "desktop-backup-choose");
         assert!(cx.did_prompt_for_paths());
         cx.simulate_path_prompt_response(|options| {

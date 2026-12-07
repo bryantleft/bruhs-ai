@@ -11,11 +11,11 @@ use crate::server_client::backup::{job_path, kept_path, staged_path, Wiped};
 use crate::server_client::{ServerClient, ServerError};
 use crate::{app_state::DesktopState, assets, theme};
 use bruhs_models::backup::{
-    created_line, option_label, ApplyAccepted, ApplyRestore, BackupApp, BackupFile, BackupJob,
-    BackupOptions, BackupOverview, CreateBackup, JobState, JobStep, OpenBackup, OpenSource,
-    OptionKind, RestoreSource, RestoreStatus, BACKUP_DESCRIPTION, BACKUP_STOPPED, BACKUP_TITLE,
-    DESTINATION_EXISTS, KEYCHAIN_SET_UNREADABLE, NOTHING_TO_PUT_BACK, PASSWORDS_DIFFER,
-    PASSWORD_SHORT,
+    created_line, option_amount_line, ApplyAccepted, ApplyRestore, BackupApp, BackupFile,
+    BackupJob, BackupOptions, BackupOverview, CreateBackup, JobState, JobStep, OpenBackup,
+    OpenSource, OptionKind, RestoreSource, RestoreStatus, BACKUP_DESCRIPTION, BACKUP_STOPPED,
+    BACKUP_TITLE, DESTINATION_EXISTS, KEYCHAIN_SET_UNREADABLE, NOTHING_TO_PUT_BACK,
+    PASSWORDS_DIFFER, PASSWORD_SHORT,
 };
 use gpui::{
     AppContext as _, Entity, FocusHandle, Focusable as _, Modifiers, TestAppContext,
@@ -362,12 +362,12 @@ fn make_needs_matching_passwords(cx: &mut TestAppContext) {
         let amount = |kind| super::option_amount(&view.overview, kind);
         assert_eq!(amount(OptionKind::Keychain), 7);
         assert_eq!(
-            option_label(OptionKind::Audio, amount(OptionKind::Audio)),
-            "Meeting audio (2.5 MB)"
+            option_amount_line(OptionKind::Audio, amount(OptionKind::Audio)),
+            "2.5 MB of recordings."
         );
         assert_eq!(
-            option_label(OptionKind::Browsers, amount(OptionKind::Browsers)),
-            "Bruh browser sign-ins (700 KB)"
+            option_amount_line(OptionKind::Browsers, amount(OptionKind::Browsers)),
+            "700 KB of saved sign-ins."
         );
     });
     let [first, second, _] = fields(&view, cx);
@@ -827,7 +827,11 @@ fn the_page_shows_where_it_stands(cx: &mut TestAppContext) {
     let make = bounds(cx, "desktop-backup-make-group");
     let restore = bounds(cx, "desktop-backup-restore-group");
     let kept = bounds(cx, "desktop-backup-kept-group");
-    assert!(last.top() < outside.top() && outside.bottom() <= make.top());
+    // The last backup and the outside note open the Make a backup card,
+    // above its switches.
+    let first_switch = bounds(cx, "desktop-backup-option-keychain-row");
+    assert!(make.top() < last.top() && last.top() < outside.top());
+    assert!(outside.bottom() <= first_switch.top() && first_switch.bottom() <= make.bottom());
     assert!(make.bottom() <= restore.top() && restore.bottom() <= kept.top());
 }
 
