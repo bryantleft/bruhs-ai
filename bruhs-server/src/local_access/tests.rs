@@ -406,3 +406,64 @@ async fn api_responses_served_as_documents_are_inert() {
     assert!(!worktrees.headers().contains_key("content-security-policy"));
     server.abort();
 }
+
+/// The workbench's `@font-face` fetches (same-origin `font` destination)
+/// pass the guard; a foreign Host or another site still doesn't, and only
+/// the three named fonts exist.
+#[tokio::test]
+async fn page_fonts_pass_the_guard_only_from_the_page() {
+    let config =
+        crate::config::Config::from_settings(crate::config::Settings { port: Some("0") }).unwrap();
+    let app = crate::router(crate::config::ServerState {
+        app: std::sync::Arc::new(
+            bruhs_core::AppState::builder()
+                .secret_store(bruhs_core::secrets::SecretStore::in_memory())
+                .connections(bruhs_core::connections::Connections::in_memory())
+                .build(),
+        ),
+        config: std::sync::Arc::new(config),
+        updates: bruhs_core::updates::UpdateChecker::new(bruhs_core::updates::BuildInfo::new(
+            "", "", "unused",
+        )),
+    });
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    let client = reqwest::Client::builder().no_proxy().build().unwrap();
+
+    for name in ["Argon", "Neon", "Xenon"] {
+        let response = client
+            .get(format!("{base}/fonts/Monaspace{name}Variable.woff2"))
+            .header("sec-fetch-dest", "font")
+            .header("sec-fetch-mode", "cors")
+            .header("sec-fetch-site", "same-origin")
+            .header(header::REFERER, format!("{base}/api/workbench/ui"))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), reqwest::StatusCode::OK, "{name}");
+        assert_eq!(response.headers()[header::CONTENT_TYPE], "font/woff2");
+        assert!(response.bytes().await.unwrap().starts_with(b"wOF2"));
+    }
+    let unknown = client
+        .get(format!("{base}/fonts/MonaspaceRadonVariable.woff2"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(unknown.status(), reqwest::StatusCode::NOT_FOUND);
+    let rebound = client
+        .get(format!("{base}/fonts/MonaspaceNeonVariable.woff2"))
+        .header(header::HOST, "attacker.example")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(rebound.status(), reqwest::StatusCode::FORBIDDEN);
+    let foreign = client
+        .get(format!("{base}/fonts/MonaspaceNeonVariable.woff2"))
+        .header(header::ORIGIN, "https://attacker.example")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(foreign.status(), reqwest::StatusCode::FORBIDDEN);
+    server.abort();
+}

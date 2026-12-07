@@ -408,6 +408,8 @@ fn router_with_capture_daemon(
             "/api/workbench/ui",
             get(routes::agent_extensions::workbench),
         )
+        // The web fonts the server's own pages name; behind the guard.
+        .route(routes::fonts::PATH, get(routes::fonts::font))
         .route(
             "/api/agent-extensions/ui",
             get(routes::agent_extensions::ui),

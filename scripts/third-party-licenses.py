@@ -74,6 +74,8 @@ def generate(destination):
 
     section("Bruhs design tokens", "MIT", "Assets", "bruhs-ui/assets/BRUHS-LICENSE")
     section("Lucide icons", "ISC / MIT", "Assets", "bruhs-ui/assets/icons/LICENSE-LUCIDE")
+    # bruhs-server/assets/fonts (the Workbench pages' variable web fonts)
+    # ships the same Monaspace release under this same license.
     section("Monaspace fonts", "OFL-1.1", "Assets", "bruhs-desktop/assets/fonts/LICENSE",
             "https://github.com/githubnext/monaspace")
 

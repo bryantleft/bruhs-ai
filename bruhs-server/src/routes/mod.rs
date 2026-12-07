@@ -25,6 +25,7 @@ pub mod database;
 pub mod delivery;
 pub mod environment_parity;
 pub mod events_stream;
+pub mod fonts;
 pub mod git;
 pub mod health;
 pub mod import;

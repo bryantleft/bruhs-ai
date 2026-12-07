@@ -326,6 +326,8 @@ fn remote_router_with_state(
         .layer(tower_http::set_header::SetResponseHeaderLayer::overriding(header::REFERRER_POLICY, axum::http::HeaderValue::from_static("no-referrer")))
         .layer(tower_http::set_header::SetResponseHeaderLayer::overriding(header::CONTENT_SECURITY_POLICY, axum::http::HeaderValue::from_static("default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")))
         .with_state(Arc::new(RemoteState { runtime, links, desktop_state, workbench_dir, projects: Default::default() }))
+        // The page's web fonts, outside the no-store layer so phones cache them.
+        .merge(super::fonts::router())
         .layer(remote_response_compression())
 }
 
@@ -1998,6 +2000,19 @@ mod tests {
             icon.headers().get(header::CONTENT_TYPE).unwrap(),
             "image/png"
         );
+        // The board's web fonts load without a token and stay cacheable.
+        let font = client
+            .get(format!("{base}/fonts/MonaspaceNeonVariable.woff2"))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(font.status(), StatusCode::OK);
+        assert_eq!(font.headers()[header::CONTENT_TYPE], "font/woff2");
+        assert!(font.headers()[header::CACHE_CONTROL]
+            .to_str()
+            .unwrap()
+            .contains("immutable"));
+        assert!(font.bytes().await.unwrap().starts_with(b"wOF2"));
         assert_eq!(
             client
                 .get(format!("{base}/api/tasks"))
