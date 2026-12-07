@@ -883,43 +883,40 @@ impl Workspace {
                                 "Search knowledge. Use a number sign to filter by tag.",
                             )),
                     )
-                    .child(
-                        div()
-                            .id("knowledge-record-type")
-                            .role(Role::Group)
-                            .aria_label("Record type")
-                            .flex()
-                            .gap_1()
-                            .w_full()
-                            .max_w(px(LIBRARY_CONTENT_PX))
-                            .children(KnowledgeKindFilter::ALL.into_iter().map(|kind| {
-                                let selected = self.library_pages.knowledge_kind == kind;
-                                web_button(
+                    .child({
+                        let view = cx.entity().downgrade();
+                        div().w_full().max_w(px(LIBRARY_CONTENT_PX)).flex().child(
+                            bruhs_ui::tabs::Tabs::new(
+                                "knowledge-record-type",
+                                "Record type",
+                                bruhs_ui::tabs::TabStyle::Segmented,
+                                KnowledgeKindFilter::ALL
+                                    .iter()
+                                    .position(|kind| *kind == self.library_pages.knowledge_kind)
+                                    .unwrap_or(0),
+                            )
+                            .items(KnowledgeKindFilter::ALL.into_iter().map(|kind| {
+                                bruhs_ui::tabs::TabItem::new(
                                     ("knowledge-kind", element_key(kind.label())),
-                                    WebButtonVariant::Ghost,
-                                    WebButtonSize::Small,
-                                    ButtonState::Enabled,
+                                    kind.label(),
                                 )
-                                .aria_toggled(if selected {
-                                    gpui::Toggled::True
-                                } else {
-                                    gpui::Toggled::False
-                                })
-                                .when(selected, |el| {
-                                    el.bg(theme::selection()).text_color(theme::rambutan_100())
-                                })
+                                .debug_selector(format!("desktop-knowledge-kind-{}", kind.label()))
                                 .child(kind.label())
-                                .map(|el| {
-                                    bruhs_ui::press::on_press_view(el, cx, move |this, _, cx| {
+                            }))
+                            .on_select(move |index, _, cx| {
+                                if let Some(&kind) = KnowledgeKindFilter::ALL.get(index) {
+                                    view.update(cx, |this, cx| {
                                         this.library_pages.knowledge_kind = kind;
                                         this.library_pages
                                             .knowledge_scroll
                                             .set_offset(gpui::Point::default());
                                         cx.notify();
                                     })
-                                })
-                            })),
-                    )
+                                    .ok();
+                                }
+                            }),
+                        )
+                    })
                     .when(
                         self.library_pages.knowledge_kind != KnowledgeKindFilter::Sources,
                         |col| {

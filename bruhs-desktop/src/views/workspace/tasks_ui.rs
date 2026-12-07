@@ -226,7 +226,6 @@ pub(super) const TASKS_HEADER_CONTROL_RADIUS_PX: f32 = 8.0;
 pub(super) const TASKS_HEADER_CONTROL_X_PADDING_PX: f32 = 10.0;
 pub(super) const TASKS_HEADER_CONTROL_Y_PADDING_PX: f32 = 4.0;
 pub(super) const TASKS_HEADER_TITLE_TEXT_SIZE_PX: f32 = 12.0;
-pub(super) const TASKS_HEADER_MODE_TEXT_SIZE_PX: f32 = 12.0;
 pub(super) const TASKS_HEADER_NEW_TASK_LEFT_MARGIN_PX: f32 = 4.0;
 pub(super) const TASKS_HEADER_NEW_TASK_BORDER_OPACITY: f32 = 0.20;
 pub(super) const TASKS_HEADER_NEW_TASK_BG_OPACITY: f32 = 0.15;
@@ -1232,8 +1231,7 @@ impl Workspace {
                     .flex()
                     .items_center()
                     .gap(px(TASKS_HEADER_CONTROL_GAP_PX))
-                    .child(self.render_task_view_mode_button(DesktopTaskViewMode::List, cx))
-                    .child(self.render_task_view_mode_button(DesktopTaskViewMode::Board, cx))
+                    .child(self.render_task_view_mode_tabs(cx))
                     .child(
                         web_button(
                             "tasks-hide-completed",
@@ -1299,46 +1297,35 @@ impl Workspace {
             )
     }
 
-    pub(super) fn render_task_view_mode_button(
+    /// The List / Board switcher: the theme's segmented control.
+    pub(super) fn render_task_view_mode_tabs(
         &self,
-        mode: DesktopTaskViewMode,
         cx: &Context<'_, Self>,
-    ) -> Stateful<Div> {
-        let is_active = self.task_view_mode == mode;
-        div()
-            .id(("tasks-view-mode", mode as usize))
-            .debug_selector(move || format!("desktop-task-view-{}", mode.as_str()))
-            .rounded(px(TASKS_HEADER_CONTROL_RADIUS_PX))
-            .px(px(TASKS_HEADER_CONTROL_X_PADDING_PX))
-            .py(px(TASKS_HEADER_CONTROL_Y_PADDING_PX))
-            .font_family(
-                crate::theme::FontFace::Interface.with_default(TASKS_HEADER_BODY_FONT_FAMILY),
-            )
-            .text_size(px(TASKS_HEADER_MODE_TEXT_SIZE_PX))
-            .font_weight(FontWeight::MEDIUM)
-            .text_color(if is_active {
-                theme::rambutan_200()
-            } else {
-                theme::rambutan_500()
-            })
-            .tab_index(0)
-            .role(Role::Tab)
-            .aria_label(mode.label())
-            .aria_selected(is_active)
-            .border_1()
-            .border_color(gpui::transparent_black())
-            .focus_visible(|el| el.border_color(theme::persimmon_400()))
-            .cursor_pointer()
-            .when(is_active, |el| el.bg(theme::selection()))
-            .when(!is_active, |el| {
-                el.hover(|el| el.text_color(theme::rambutan_400()))
-            })
-            .map(|el| {
-                on_press_view(el, cx, move |this, _window, cx| {
-                    this.set_task_view_mode(mode, cx);
-                })
-            })
-            .child(mode.label())
+    ) -> bruhs_ui::tabs::Tabs {
+        const MODES: [DesktopTaskViewMode; 2] =
+            [DesktopTaskViewMode::List, DesktopTaskViewMode::Board];
+        let selected = MODES
+            .iter()
+            .position(|mode| *mode == self.task_view_mode)
+            .unwrap_or(0);
+        let view = cx.entity().downgrade();
+        bruhs_ui::tabs::Tabs::new(
+            "tasks-view-mode",
+            "Task view",
+            bruhs_ui::tabs::TabStyle::Segmented,
+            selected,
+        )
+        .items(MODES.into_iter().map(|mode| {
+            bruhs_ui::tabs::TabItem::new(("tasks-view-mode", mode as usize), mode.label())
+                .debug_selector(format!("desktop-task-view-{}", mode.as_str()))
+                .child(mode.label())
+        }))
+        .on_select(move |index, _window, cx| {
+            if let Some(&mode) = MODES.get(index) {
+                view.update(cx, |this, cx| this.set_task_view_mode(mode, cx))
+                    .ok();
+            }
+        })
     }
 
     pub(super) fn render_tasks_body(&self, cx: &Context<'_, Self>) -> AnyElement {

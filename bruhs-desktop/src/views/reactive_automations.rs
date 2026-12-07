@@ -1396,6 +1396,7 @@ impl ReactiveAutomations {
                             label,
                             self.busy,
                         )
+                        .aria_selected(current == topic)
                         .when(current == topic, |button| button.bg(theme::selection()))
                         .on_activate(cx, move |this, window, cx| {
                             if let Some(Editor::Source(editor)) = &mut this.editor {
@@ -1429,6 +1430,7 @@ impl ReactiveAutomations {
                                     label,
                                     self.busy,
                                 )
+                                .aria_selected(editor.kind == kind)
                                 .when(editor.kind == kind, |button| button.bg(theme::selection()))
                                 .on_activate(
                                     cx,
@@ -1497,6 +1499,7 @@ impl ReactiveAutomations {
                                     &agent.name,
                                     self.busy,
                                 )
+                                .aria_selected(editor.subscription.agent_id == id)
                                 .when(editor.subscription.agent_id == id, |b| {
                                     b.bg(theme::selection())
                                 })
@@ -1521,6 +1524,7 @@ impl ReactiveAutomations {
                                     &source.name,
                                     self.busy,
                                 )
+                                .aria_selected(editor.subscription.source_id == id)
                                 .when(editor.subscription.source_id == id, |b| {
                                     b.bg(theme::selection())
                                 })

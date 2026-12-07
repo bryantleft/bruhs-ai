@@ -63,7 +63,6 @@ const BUBBLE_SHARE: f32 = 0.8;
 pub(super) const RADIUS_GRAPE_PX: f32 = 8.0;
 /// Web `max-h-64` on an approval's full request.
 const DETAIL_MAX_PX: f32 = 256.0;
-const RADIUS_SEED_PX: f32 = 4.0;
 /// Web `border-longan-800/50` hairlines.
 pub(super) const HAIRLINE_OPACITY: f32 = 0.5;
 /// Web `inset-ring-longan-700/50` on bruh bubbles and settings sections.
@@ -75,10 +74,6 @@ const TABS_Y_PADDING_PX: f32 = 6.0;
 /// Web `Textarea rows=2` and `rows=5`: 21px lines, `py-1.5` and the ring.
 const TWO_ROWS_PX: f32 = 55.0;
 const FIVE_ROWS_PX: f32 = 118.0;
-/// Web `p-0.5` around the access segments.
-const SEGMENT_GROUP_PADDING_PX: f32 = 2.0;
-/// Web `Switch`.
-const DISABLED_OPACITY: f32 = 0.5;
 const EFFORT_DROPDOWN: &str = "desktop-bruh-effort";
 const DELIVER_NEEDS_FULL: &str = "Needs Full access.";
 
@@ -1535,54 +1530,39 @@ impl ReactiveAutomations {
     }
 
     fn render_bruh_tabs(&self, tab: BruhTab, layout: Layout, cx: &Context<'_, Self>) -> Div {
+        let view = cx.entity().downgrade();
         div()
             .flex_shrink_0()
+            .flex()
             .border_b_1()
             .border_color(theme::longan_800().opacity(HAIRLINE_OPACITY))
             .px(px(layout.padding))
             .py(px(TABS_Y_PADDING_PX))
             .child(
-                div()
-                    .id("desktop-bruh-tabs")
-                    .role(Role::TabList)
-                    .aria_label("Bruh sections")
-                    .flex()
-                    .gap_1()
-                    .children(BruhTab::ALL.into_iter().map(|option| {
-                        let chosen = option == tab;
-                        let selector = format!("desktop-bruh-tab-{}", option.key());
-                        on_press_view(
-                            div()
-                                .id(SharedString::from(selector.clone()))
-                                .debug_selector(move || selector)
-                                .role(Role::Tab)
-                                .aria_label(option.label())
-                                .aria_selected(chosen)
-                                .tab_index(0)
-                                .min_h(px(theme::CONTROL_PX))
-                                .px_3()
-                                .flex()
-                                .items_center()
-                                .rounded(px(RADIUS_SEED_PX))
-                                .border_1()
-                                .border_color(gpui::transparent_black())
-                                .focus_visible(|el| el.border_color(theme::persimmon_400()))
-                                .cursor_pointer()
-                                .font_family(theme::UI_SMALL_FONT_FAMILY)
-                                .text_size(px(LABEL_TEXT_PX))
-                                .map(|el| {
-                                    if chosen {
-                                        el.bg(theme::longan_700()).text_color(theme::rambutan_100())
-                                    } else {
-                                        el.text_color(theme::rambutan_500())
-                                            .hover(|el| el.text_color(theme::rambutan_300()))
-                                    }
-                                })
-                                .child(option.label()),
-                            cx,
-                            move |this, _, cx| this.set_bruh_tab(option, cx),
-                        )
-                    })),
+                bruhs_ui::tabs::Tabs::new(
+                    "desktop-bruh-tabs",
+                    "Bruh sections",
+                    bruhs_ui::tabs::TabStyle::Segmented,
+                    BruhTab::ALL
+                        .iter()
+                        .position(|option| *option == tab)
+                        .unwrap_or(0),
+                )
+                .items(BruhTab::ALL.into_iter().map(|option| {
+                    let selector = format!("desktop-bruh-tab-{}", option.key());
+                    bruhs_ui::tabs::TabItem::new(
+                        SharedString::from(selector.clone()),
+                        option.label(),
+                    )
+                    .debug_selector(selector)
+                    .child(option.label())
+                }))
+                .on_select(move |index, _, cx| {
+                    if let Some(&option) = BruhTab::ALL.get(index) {
+                        view.update(cx, |this, cx| this.set_bruh_tab(option, cx))
+                            .ok();
+                    }
+                }),
             )
     }
 
@@ -2183,78 +2163,53 @@ impl ReactiveAutomations {
                         )),
                 )
             })
-            .child(
-                div()
-                    .id("desktop-bruh-access")
-                    .role(Role::RadioGroup)
-                    .aria_label("Access")
-                    .min_w_0()
-                    .flex()
-                    .flex_wrap()
-                    .gap_1()
-                    .p(px(SEGMENT_GROUP_PADDING_PX))
-                    .rounded(px(RADIUS_GRAPE_PX))
-                    .bg(theme::longan_900())
-                    .border_1()
-                    .border_color(theme::longan_800())
-                    .children(options.into_iter().map(|(option, reason)| {
-                        let chosen = form.level == option;
-                        let selector = format!(
-                            "desktop-bruh-access-{}",
-                            option.label().to_lowercase().replace(' ', "-")
-                        );
-                        let segment = div()
-                            .id(SharedString::from(selector.clone()))
-                            .debug_selector(move || selector)
-                            .role(Role::RadioButton)
-                            .aria_label(option.label())
-                            .aria_toggled(chosen.into())
-                            .flex_1()
-                            .min_h(px(theme::CONTROL_PX))
-                            .px_3()
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .rounded(px(RADIUS_SEED_PX))
-                            .border_1()
-                            .border_color(gpui::transparent_black())
-                            .font_family(theme::UI_SMALL_FONT_FAMILY)
-                            .text_size(px(LABEL_TEXT_PX))
-                            .map(|el| {
-                                if chosen {
-                                    el.bg(theme::longan_700()).text_color(theme::rambutan_100())
-                                } else {
-                                    el.text_color(theme::rambutan_400())
+            .child({
+                let view = cx.entity().downgrade();
+                let level = form.level;
+                let levels: Vec<AccessLevel> = options.iter().map(|(option, _)| *option).collect();
+                bruhs_ui::tabs::Tabs::new(
+                    "desktop-bruh-access",
+                    "Access",
+                    bruhs_ui::tabs::TabStyle::Segmented,
+                    levels
+                        .iter()
+                        .position(|option| *option == level)
+                        .unwrap_or(usize::MAX),
+                )
+                .radio()
+                .fill()
+                .min_w_0()
+                .items(options.iter().map(|(option, reason)| {
+                    let selector = format!(
+                        "desktop-bruh-access-{}",
+                        option.label().to_lowercase().replace(' ', "-")
+                    );
+                    bruhs_ui::tabs::TabItem::new(
+                        SharedString::from(selector.clone()),
+                        option.label(),
+                    )
+                    .debug_selector(selector)
+                    .disabled(reason.is_some() || locks.level(*option, level))
+                    .child(option.label())
+                }))
+                .on_select(move |index, _, cx| {
+                    let Some(&option) = levels.get(index) else {
+                        return;
+                    };
+                    view.update(cx, |this, cx| {
+                        this.edit_bruh_settings(
+                            |form| {
+                                form.level = option;
+                                if option != AccessLevel::Full {
+                                    form.can_deliver = false;
                                 }
-                            })
-                            .child(option.label());
-                        if reason.is_some() || locks.level(option, form.level) {
-                            segment.opacity(DISABLED_OPACITY).cursor_not_allowed()
-                        } else {
-                            on_press_view(
-                                segment
-                                    .tab_index(0)
-                                    .cursor_pointer()
-                                    .focus_visible(|el| el.border_color(theme::persimmon_400()))
-                                    .when(!chosen, |el| {
-                                        el.hover(|el| el.text_color(theme::rambutan_200()))
-                                    }),
-                                cx,
-                                move |this, _, cx| {
-                                    this.edit_bruh_settings(
-                                        |form| {
-                                            form.level = option;
-                                            if option != AccessLevel::Full {
-                                                form.can_deliver = false;
-                                            }
-                                        },
-                                        cx,
-                                    )
-                                },
-                            )
-                        }
-                    })),
-            )
+                            },
+                            cx,
+                        )
+                    })
+                    .ok();
+                })
+            })
             .children(reasons.into_iter().map(hint))
             .child(
                 div()

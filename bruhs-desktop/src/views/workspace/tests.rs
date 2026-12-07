@@ -38,17 +38,14 @@ use super::{
     CALENDAR_BODY_FONT_FAMILY, CALENDAR_CONTROL_RADIUS_PX, CALENDAR_DATE_TEXT_SIZE_PX,
     CALENDAR_HEADER_BORDER_OPACITY, CALENDAR_HEADER_MIN_HEIGHT_PX,
     CALENDAR_HEADER_TITLE_GROUP_GAP_PX, CALENDAR_HEADER_TITLE_TEXT_SIZE_PX,
-    CALENDAR_HEADER_X_PADDING_PX, CALENDAR_HEADER_Y_PADDING_PX, CALENDAR_MODE_HEIGHT_PX,
-    CALENDAR_MODE_SWITCHER_BG_OPACITY, CALENDAR_MODE_SWITCHER_BORDER_OPACITY,
-    CALENDAR_MODE_SWITCHER_GAP_PX, CALENDAR_MODE_SWITCHER_PADDING_PX, CALENDAR_MODE_TEXT_SIZE_PX,
-    CALENDAR_MODE_X_PADDING_PX, CALENDAR_MONTH_CELL_BORDER_OPACITY, CALENDAR_MONTH_CELL_PADDING_PX,
-    CALENDAR_MONTH_TODAY_RADIUS_PX, CALENDAR_MONTH_TODAY_SIZE_PX, CALENDAR_NAV_BUTTON_SIZE_PX,
-    CALENDAR_NAV_GROUP_GAP_PX, CALENDAR_NAV_TEXT_SIZE_PX, CALENDAR_NEW_EVENT_BG_OPACITY,
-    CALENDAR_NEW_EVENT_BORDER_OPACITY, CALENDAR_NEW_EVENT_HOVER_BG_OPACITY,
-    CALENDAR_NEW_EVENT_LABEL, CALENDAR_NEW_EVENT_TEXT_SIZE_PX, CALENDAR_NEW_EVENT_X_PADDING_PX,
-    CALENDAR_NEW_EVENT_Y_PADDING_PX, CALENDAR_NEXT_LABEL, CALENDAR_PILL_DOT_RADIUS_PX,
-    CALENDAR_PILL_DOT_SIZE_PX, CALENDAR_PILL_TEXT_SIZE_PX, CALENDAR_PREVIOUS_LABEL,
-    CALENDAR_TASK_DUE_LABEL, CALENDAR_TIMEGRID_AXIS_WIDTH_PX,
+    CALENDAR_HEADER_X_PADDING_PX, CALENDAR_HEADER_Y_PADDING_PX, CALENDAR_MONTH_CELL_BORDER_OPACITY,
+    CALENDAR_MONTH_CELL_PADDING_PX, CALENDAR_MONTH_TODAY_RADIUS_PX, CALENDAR_MONTH_TODAY_SIZE_PX,
+    CALENDAR_NAV_BUTTON_SIZE_PX, CALENDAR_NAV_GROUP_GAP_PX, CALENDAR_NAV_TEXT_SIZE_PX,
+    CALENDAR_NEW_EVENT_BG_OPACITY, CALENDAR_NEW_EVENT_BORDER_OPACITY,
+    CALENDAR_NEW_EVENT_HOVER_BG_OPACITY, CALENDAR_NEW_EVENT_LABEL, CALENDAR_NEW_EVENT_TEXT_SIZE_PX,
+    CALENDAR_NEW_EVENT_X_PADDING_PX, CALENDAR_NEW_EVENT_Y_PADDING_PX, CALENDAR_NEXT_LABEL,
+    CALENDAR_PILL_DOT_RADIUS_PX, CALENDAR_PILL_DOT_SIZE_PX, CALENDAR_PILL_TEXT_SIZE_PX,
+    CALENDAR_PREVIOUS_LABEL, CALENDAR_TASK_DUE_LABEL, CALENDAR_TIMEGRID_AXIS_WIDTH_PX,
     CALENDAR_TIMEGRID_COLUMN_BORDER_OPACITY, CALENDAR_TIMEGRID_EVENT_BG_OPACITY,
     CALENDAR_TIMEGRID_EVENT_BORDER_OPACITY, CALENDAR_TIMEGRID_EVENT_HOVER_BG_OPACITY,
     CALENDAR_TIMEGRID_EVENT_INSET_PX, CALENDAR_TIMEGRID_EVENT_RADIUS_PX,
@@ -115,7 +112,7 @@ use super::{
     SETTINGS_SECTION_GAP_PX, TASKS_ALL_PROJECTS_LABEL, TASKS_HEADER_BODY_FONT_FAMILY,
     TASKS_HEADER_BORDER_OPACITY, TASKS_HEADER_CONTROL_GAP_PX, TASKS_HEADER_CONTROL_RADIUS_PX,
     TASKS_HEADER_CONTROL_X_PADDING_PX, TASKS_HEADER_CONTROL_Y_PADDING_PX,
-    TASKS_HEADER_MIN_HEIGHT_PX, TASKS_HEADER_MODE_TEXT_SIZE_PX, TASKS_HEADER_NEW_TASK_BG_OPACITY,
+    TASKS_HEADER_MIN_HEIGHT_PX, TASKS_HEADER_NEW_TASK_BG_OPACITY,
     TASKS_HEADER_NEW_TASK_BORDER_OPACITY, TASKS_HEADER_NEW_TASK_HOVER_BG_OPACITY,
     TASKS_HEADER_NEW_TASK_LEFT_MARGIN_PX, TASKS_HEADER_NEW_TASK_TEXT_SIZE_PX,
     TASKS_HEADER_TITLE_TEXT_SIZE_PX, TASKS_HEADER_X_PADDING_PX, TASKS_HEADER_Y_PADDING_PX,
@@ -7381,7 +7378,6 @@ fn desktop_tasks_header_typography_should_match_web_reference() {
     assert_eq!(TASKS_HEADER_CONTROL_X_PADDING_PX, 10.0);
     assert_eq!(TASKS_HEADER_CONTROL_Y_PADDING_PX, 4.0);
     assert_eq!(TASKS_HEADER_TITLE_TEXT_SIZE_PX, 12.0);
-    assert_eq!(TASKS_HEADER_MODE_TEXT_SIZE_PX, 12.0);
     assert_eq!(TASKS_HEADER_NEW_TASK_LEFT_MARGIN_PX, 4.0);
     assert_eq!(TASKS_HEADER_NEW_TASK_BORDER_OPACITY, 0.20);
     assert_eq!(TASKS_HEADER_NEW_TASK_BG_OPACITY, 0.15);
@@ -7559,7 +7555,6 @@ fn desktop_calendar_modes_should_match_web_reference() {
     assert_eq!(CALENDAR_HEADER_TITLE_TEXT_SIZE_PX, 13.0);
     assert_eq!(CALENDAR_NAV_TEXT_SIZE_PX, 13.0);
     assert_eq!(CALENDAR_TODAY_TEXT_SIZE_PX, 13.0);
-    assert_eq!(CALENDAR_MODE_TEXT_SIZE_PX, 13.0);
     assert_eq!(CALENDAR_NEW_EVENT_TEXT_SIZE_PX, 13.0);
     assert_eq!(CALENDAR_WEEKDAY_TEXT_SIZE_PX, 12.0);
     assert_eq!(CALENDAR_DATE_TEXT_SIZE_PX, 13.0);
@@ -7598,12 +7593,6 @@ fn desktop_calendar_metrics_should_match_web_reference() {
     // Web's padding less the 1px border that stands in for its focus ring.
     assert_eq!(CALENDAR_TODAY_X_PADDING_PX, 7.0);
     assert_eq!(CALENDAR_ACTION_GROUP_GAP_PX, 8.0);
-    assert_eq!(CALENDAR_MODE_SWITCHER_GAP_PX, 2.0);
-    assert_eq!(CALENDAR_MODE_SWITCHER_PADDING_PX, 1.0);
-    assert_eq!(CALENDAR_MODE_SWITCHER_BORDER_OPACITY, 0.60);
-    assert_eq!(CALENDAR_MODE_SWITCHER_BG_OPACITY, 0.40);
-    assert_eq!(CALENDAR_MODE_HEIGHT_PX, 28.0);
-    assert_eq!(CALENDAR_MODE_X_PADDING_PX, 7.0);
     assert_eq!(CALENDAR_NEW_EVENT_X_PADDING_PX, 9.0);
     assert_eq!(CALENDAR_NEW_EVENT_Y_PADDING_PX, 3.0);
     assert_eq!(CALENDAR_NEW_EVENT_BORDER_OPACITY, 0.20);
@@ -8722,7 +8711,6 @@ fn desktop_update_retries_on_demand_and_retains_a_staged_restart(cx: &mut gpui::
 
 struct TaskControlGeometryHarness {
     workspace: Entity<Workspace>,
-    focus: [gpui::FocusHandle; 2],
 }
 
 impl gpui::Render for TaskControlGeometryHarness {
@@ -8731,24 +8719,13 @@ impl gpui::Render for TaskControlGeometryHarness {
         _: &mut gpui::Window,
         cx: &mut gpui::Context<'_, Self>,
     ) -> impl gpui::IntoElement {
+        use gpui::div;
         use gpui::prelude::*;
-        use gpui::{div, InteractiveElement};
 
-        let controls = self.workspace.update(cx, |workspace, cx| {
-            [
-                workspace.render_task_view_mode_button(DesktopTaskViewMode::List, cx),
-                workspace.render_task_view_mode_button(DesktopTaskViewMode::Board, cx),
-            ]
-        });
-        div().size_full().flex().items_start().gap_2().children(
-            controls.into_iter().enumerate().map(|(index, control)| {
-                control.track_focus(&self.focus[index]).child(
-                    div()
-                        .debug_selector(move || format!("focus-task-content-{index}"))
-                        .size(gpui::px(8.0)),
-                )
-            }),
-        )
+        let tabs = self
+            .workspace
+            .update(cx, |workspace, cx| workspace.render_task_view_mode_tabs(cx));
+        div().size_full().flex().items_start().child(tabs)
     }
 }
 
@@ -8760,41 +8737,35 @@ fn native_task_tabs_keep_content_still_during_keyboard_focus(cx: &mut gpui::Test
         theme::apply_bruhs_theme(cx);
         cx.set_global(DesktopState::new().unwrap());
     });
-    let captured = Rc::new(RefCell::new(None));
-    let capture = captured.clone();
     let (_root, cx) = cx.add_window_view(|window, cx| {
         let harness = cx.new(|cx| TaskControlGeometryHarness {
             workspace: cx.new(|cx| Workspace::new(window, cx)),
-            focus: std::array::from_fn(|_| cx.focus_handle()),
         });
-        *capture.borrow_mut() = Some(harness.clone());
         bruhs_ui::Root::new(harness, window, cx)
     });
-    let view = captured.borrow().clone().unwrap();
     cx.run_until_parked();
-    for (index, selector) in ["desktop-task-view-list", "desktop-task-view-board"]
-        .into_iter()
-        .enumerate()
-    {
-        let before = cx.debug_bounds(selector).unwrap();
-        let content_selector = ["focus-task-content-0", "focus-task-content-1"][index];
-        let children = cx.debug_bounds(content_selector).unwrap();
-        cx.simulate_mouse_move(before.center(), None, gpui::Modifiers::default());
+    let selectors = ["desktop-task-view-list", "desktop-task-view-board"];
+    let before = selectors.map(|selector| cx.debug_bounds(selector).unwrap());
+    for (index, selector) in selectors.into_iter().enumerate() {
+        cx.simulate_mouse_move(before[index].center(), None, gpui::Modifiers::default());
         cx.run_until_parked();
-        assert_eq!(cx.debug_bounds(selector), Some(before));
-        assert_eq!(cx.debug_bounds(content_selector).unwrap(), children);
-        cx.simulate_keystrokes("right");
-        view.update_in(cx, |view, window, cx| {
-            view.focus[index].focus(window, cx);
-            assert!(window.last_input_was_keyboard());
-        });
+        assert_eq!(cx.debug_bounds(selector), Some(before[index]));
+    }
+    // A click focuses the first item; the arrow keys then move keyboard focus
+    // (and the focus ring) across both without resizing either.
+    cx.simulate_click(before[0].center(), gpui::Modifiers::default());
+    cx.run_until_parked();
+    for key in ["right", "left"] {
+        cx.simulate_keystrokes(key);
         cx.run_until_parked();
-        assert_eq!(
-            cx.debug_bounds(selector),
-            Some(before),
-            "focus resized {selector}"
-        );
-        assert_eq!(cx.debug_bounds(content_selector).unwrap(), children);
+        cx.update(|window, _| assert!(window.last_input_was_keyboard()));
+        for (index, selector) in selectors.into_iter().enumerate() {
+            assert_eq!(
+                cx.debug_bounds(selector),
+                Some(before[index]),
+                "focus resized {selector}"
+            );
+        }
     }
 }
 

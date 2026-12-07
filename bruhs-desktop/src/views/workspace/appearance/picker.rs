@@ -94,57 +94,58 @@ impl Workspace {
         self.persist_and_notify(cx);
     }
 
+    /// System / Light / Dark: the theme's segmented control, as radios.
     fn scheme_picker(&self, cx: &Context<'_, Self>) -> AnyElement {
         use bruhs_ui::icons;
-        let choices = [
+        const CHOICES: [(&str, ColorScheme, &str); 3] = [
             ("System", ColorScheme::System, icons::MONITOR),
             ("Light", ColorScheme::Light, icons::SUN),
             ("Dark", ColorScheme::Dark, icons::MOON),
         ];
-        div()
-            .id("settings-theme-mode")
-            .role(Role::Group)
-            .aria_label("Color scheme")
-            .flex()
-            .rounded(px(9.))
-            .p(px(3.))
-            .gap(px(3.))
-            .bg(theme::longan_900())
-            .flex_wrap()
-            .children(choices.map(|(label, scheme, icon)| {
-                let active = self.appearance.scheme == scheme;
-                let button = picker_button(
-                    format!("settings-scheme-{}", scheme.id()),
-                    format!("Use {label} appearance"),
-                    active,
-                )
-                .when(!active, |el| el.border_color(gpui::transparent_black()))
-                .when(active, |el| el.bg(theme::selection()))
-                .rounded(px(6.))
-                .px_2()
-                .h(px(30.))
-                .flex()
-                .items_center()
-                .justify_center()
-                .gap_2()
+        let current = self.appearance.scheme;
+        let view = cx.entity().downgrade();
+        bruhs_ui::tabs::Tabs::new(
+            "settings-theme-mode",
+            "Color scheme",
+            bruhs_ui::tabs::TabStyle::Segmented,
+            CHOICES
+                .iter()
+                .position(|(_, scheme, _)| *scheme == current)
+                .unwrap_or(0),
+        )
+        .radio()
+        .items(CHOICES.map(|(label, scheme, icon)| {
+            let active = current == scheme;
+            let group = SharedString::from(format!("settings-scheme-{}", scheme.id()));
+            bruhs_ui::tabs::TabItem::new(group.clone(), format!("Use {label} appearance"))
+                .debug_selector(group.clone())
+                .group(group.clone())
                 .child(
                     svg()
                         .path(icon)
-                        .size(px(17.))
+                        .size(px(16.))
                         .flex_shrink_0()
                         .text_color(if active {
                             theme::rambutan_100()
                         } else {
                             theme::rambutan_400()
+                        })
+                        .when(!active, |el| {
+                            el.group_hover(group, |el| el.text_color(theme::rambutan_100()))
                         }),
                 )
-                .child(label);
-                on_press_view(button, cx, move |ws, window, cx| {
+                .child(label)
+        }))
+        .on_select(move |index, window, cx| {
+            if let Some(&(_, scheme, _)) = CHOICES.get(index) {
+                view.update(cx, |ws, cx| {
                     ws.appearance.scheme = scheme;
                     ws.apply_picker_change(window, cx);
                 })
-            }))
-            .into_any_element()
+                .ok();
+            }
+        })
+        .into_any_element()
     }
 
     pub(in crate::views::workspace) fn theme_library(

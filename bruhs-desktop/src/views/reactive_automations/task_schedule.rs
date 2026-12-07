@@ -18,42 +18,28 @@ const DAYS: [(&str, &str); 7] = [
 ];
 pub(super) const MAX_EXACT_MS: u64 = (1 << 53) - 1;
 
-#[derive(Clone, Copy)]
-enum Group {
-    Mode,
-    Day,
-}
-
+/// Roving focus across the Days group. The schedule type is a segmented
+/// control that owns its own.
 pub(super) struct ScheduleFocus {
-    modes: [FocusHandle; 4],
     days: [FocusHandle; 7],
-    mode_index: usize,
     day_index: usize,
 }
 
 impl ScheduleFocus {
     pub(super) fn new(cx: &mut App) -> Self {
         Self {
-            modes: std::array::from_fn(|_| cx.focus_handle()),
             days: std::array::from_fn(|_| cx.focus_handle()),
-            mode_index: 0,
             day_index: 0,
         }
     }
 
-    fn items(&self, group: Group) -> (&[FocusHandle], usize) {
-        match group {
-            Group::Mode => (&self.modes, self.mode_index),
-            Group::Day => (&self.days, self.day_index),
-        }
+    fn items(&self) -> (&[FocusHandle], usize) {
+        (&self.days, self.day_index)
     }
 
-    fn focus(&mut self, group: Group, index: usize, window: &mut Window, cx: &mut App) {
-        match group {
-            Group::Mode => self.mode_index = index,
-            Group::Day => self.day_index = index,
-        }
-        self.items(group).0[index].focus(window, cx);
+    fn focus(&mut self, index: usize, window: &mut Window, cx: &mut App) {
+        self.day_index = index;
+        self.days[index].focus(window, cx);
     }
 }
 
@@ -112,10 +98,6 @@ impl AutomationEditor {
         if self.is_new {
             self.source.kind = "calendar";
         }
-        self.schedule_focus.mode_index = MODES
-            .iter()
-            .position(|(kind, _)| *kind == self.source.kind)
-            .unwrap_or_default();
         let minutes = self.schedule_uses_minutes();
         let source = &mut self.source;
         let times = if matches!(source.source.kind, SourceKind::Calendar { .. }) {
@@ -284,20 +266,52 @@ impl ReactiveAutomations {
             .justify_between()
             .gap_2()
             .child(heading("Schedule"))
-            .child(self.schedule_group(editor, Group::Mode, cx))
+            .child(self.schedule_type(editor, cx))
     }
 
-    fn schedule_group(
+    /// At a time / Once / Every interval / On webhook: the theme's
+    /// segmented control, as radios.
+    fn schedule_type(
         &self,
         editor: &AutomationEditor,
-        group: Group,
         cx: &Context<'_, Self>,
-    ) -> Stateful<Div> {
-        let (handles, cursor) = editor.schedule_focus.items(group);
-        let (id, label) = match group {
-            Group::Mode => ("task-schedule-type", "Schedule type"),
-            Group::Day => ("task-schedule-days", "Days to run"),
-        };
+    ) -> bruhs_ui::tabs::Tabs {
+        let view = cx.entity().downgrade();
+        bruhs_ui::tabs::Tabs::new(
+            "task-schedule-type",
+            "Schedule type",
+            bruhs_ui::tabs::TabStyle::Segmented,
+            MODES
+                .iter()
+                .position(|(kind, _)| *kind == editor.source.kind)
+                .unwrap_or(0),
+        )
+        .radio()
+        .min_w_0()
+        .items(MODES.iter().enumerate().map(|(index, (_, name))| {
+            let key = format!("task-schedule-type-{index}");
+            bruhs_ui::tabs::TabItem::new(SharedString::from(key.clone()), *name)
+                .debug_selector(key)
+                .disabled(self.busy)
+                .child(*name)
+        }))
+        .on_select(move |index, window, cx| {
+            let Some(&(kind, _)) = MODES.get(index) else {
+                return;
+            };
+            view.update(cx, |this, cx| {
+                if let Some(Editor::Automation(editor)) = &mut this.editor {
+                    editor.select_trigger(kind, window, cx);
+                    cx.notify();
+                }
+            })
+            .ok();
+        })
+    }
+
+    fn schedule_days(&self, editor: &AutomationEditor, cx: &Context<'_, Self>) -> Stateful<Div> {
+        let (handles, cursor) = editor.schedule_focus.items();
+        let (id, label) = ("task-schedule-days", "Days to run");
         div()
             .id(id)
             .debug_selector(move || id.into())
@@ -313,20 +327,9 @@ impl ReactiveAutomations {
             .border_1()
             .border_color(theme::longan_700())
             .children(handles.iter().enumerate().map(|(index, handle)| {
-                let (text, name, selected) = match group {
-                    Group::Mode => (
-                        MODES[index].1,
-                        MODES[index].1,
-                        editor.source.kind == MODES[index].0,
-                    ),
-                    Group::Day => (
-                        DAYS[index].0,
-                        DAYS[index].1,
-                        editor.source.weekdays.is_empty()
-                            || u8::try_from(index)
-                                .is_ok_and(|i| editor.source.weekdays.contains(&(i + 1))),
-                    ),
-                };
+                let (text, name) = DAYS[index];
+                let selected = editor.source.weekdays.is_empty()
+                    || u8::try_from(index).is_ok_and(|i| editor.source.weekdays.contains(&(i + 1)));
                 let stop = cursor == index && !self.busy;
                 let key = format!("{id}-{index}");
                 div()
@@ -363,21 +366,16 @@ impl ReactiveAutomations {
                         let Some(Editor::Automation(editor)) = &mut this.editor else {
                             return;
                         };
-                        editor.schedule_focus.focus(group, index, window, cx);
-                        match group {
-                            Group::Mode => editor.select_trigger(MODES[index].0, window, cx),
-                            Group::Day => {
-                                let day = u8::try_from(index).unwrap_or(0) + 1;
-                                let days = &mut editor.source.weekdays;
-                                if days.is_empty() {
-                                    *days = (1..=7).collect();
-                                }
-                                if days.len() != 1 || days[0] != day {
-                                    editor_fields::toggle_weekday(days, day);
-                                    if days.len() == 7 {
-                                        days.clear();
-                                    }
-                                }
+                        editor.schedule_focus.focus(index, window, cx);
+                        let day = u8::try_from(index).unwrap_or(0) + 1;
+                        let days = &mut editor.source.weekdays;
+                        if days.is_empty() {
+                            *days = (1..=7).collect();
+                        }
+                        if days.len() != 1 || days[0] != day {
+                            editor_fields::toggle_weekday(days, day);
+                            if days.len() == 7 {
+                                days.clear();
                             }
                         }
                         cx.notify();
@@ -397,14 +395,14 @@ impl ReactiveAutomations {
                 let Some(Editor::Automation(editor)) = &mut this.editor else {
                     return;
                 };
-                let (handles, _) = editor.schedule_focus.items(group);
+                let (handles, _) = editor.schedule_focus.items();
                 let current = handles.iter().position(|handle| handle.is_focused(window));
                 if let Some(index) =
                     bruhs_models::logic::menu::menu_step(current, handles.len(), key)
                 {
                     window.prevent_default();
                     cx.stop_propagation();
-                    editor.schedule_focus.focus(group, index, window, cx);
+                    editor.schedule_focus.focus(index, window, cx);
                     cx.notify();
                 }
             }))
@@ -437,7 +435,7 @@ impl ReactiveAutomations {
                 .child(self.schedule_datetime_input(editor, cx))
                 .child(muted(value(&editor.source.time_zone, cx)))
                 .child(muted("on"))
-                .child(self.schedule_group(editor, Group::Day, cx)),
+                .child(self.schedule_days(editor, cx)),
             "once" => row
                 .child(muted("Run on"))
                 .child(self.schedule_datetime_input(editor, cx)),

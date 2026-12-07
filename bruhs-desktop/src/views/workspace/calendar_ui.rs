@@ -512,17 +512,6 @@ pub(super) const CALENDAR_TODAY_X_PADDING_PX: f32 = 7.0;
 /// Web `text-label`.
 pub(super) const CALENDAR_TODAY_TEXT_SIZE_PX: f32 = 13.0;
 pub(super) const CALENDAR_ACTION_GROUP_GAP_PX: f32 = 8.0;
-pub(super) const CALENDAR_MODE_SWITCHER_GAP_PX: f32 = 2.0;
-/// Web `p-0.5` less the 1px border that stands in for its inset ring.
-pub(super) const CALENDAR_MODE_SWITCHER_PADDING_PX: f32 = 1.0;
-pub(super) const CALENDAR_MODE_SWITCHER_BORDER_OPACITY: f32 = 0.60;
-pub(super) const CALENDAR_MODE_SWITCHER_BG_OPACITY: f32 = 0.40;
-/// Web `min-h-[28px]`.
-pub(super) const CALENDAR_MODE_HEIGHT_PX: f32 = theme::CONTROL_SM_PX;
-/// Web `px-2` less the 1px border.
-pub(super) const CALENDAR_MODE_X_PADDING_PX: f32 = 7.0;
-/// Web `text-label`.
-pub(super) const CALENDAR_MODE_TEXT_SIZE_PX: f32 = 13.0;
 /// Web `px-2.5 py-1` less the 1px border that stands in for its inset ring;
 /// Schedule uses the same.
 pub(super) const CALENDAR_NEW_EVENT_X_PADDING_PX: f32 = 9.0;
@@ -962,27 +951,7 @@ impl Workspace {
                             })
                             .child("Schedule"),
                     )
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(CALENDAR_MODE_SWITCHER_GAP_PX))
-                            .id("calendar-view-modes")
-                            .role(Role::Group)
-                            .aria_label("Calendar view")
-                            .rounded(px(CALENDAR_CONTROL_RADIUS_PX))
-                            .border_1()
-                            .border_color(
-                                theme::longan_800().opacity(CALENDAR_MODE_SWITCHER_BORDER_OPACITY),
-                            )
-                            .bg(theme::longan_900().opacity(CALENDAR_MODE_SWITCHER_BG_OPACITY))
-                            .p(px(CALENDAR_MODE_SWITCHER_PADDING_PX))
-                            .child(self.render_calendar_mode_button(DesktopCalendarMode::Day, cx))
-                            .child(self.render_calendar_mode_button(DesktopCalendarMode::Week, cx))
-                            .child(
-                                self.render_calendar_mode_button(DesktopCalendarMode::Month, cx),
-                            ),
-                    )
+                    .child(self.render_calendar_mode_tabs(cx))
                     .child(
                         div()
                             .id("calendar-new-event")
@@ -1024,55 +993,35 @@ impl Workspace {
             )
     }
 
-    /// Web's mode pill: the theme's selection tint marks the chosen view,
-    /// 28px tall, announced as a pressed toggle like web's `aria-pressed`.
-    pub(super) fn render_calendar_mode_button(
-        &self,
-        mode: DesktopCalendarMode,
-        cx: &Context<'_, Self>,
-    ) -> AnyElement {
-        let is_active = self.calendar_mode == mode;
-        div()
-            .id(("calendar-mode", mode as usize))
-            .debug_selector(move || format!("desktop-calendar-mode-{}", mode.as_str()))
-            .min_h(px(CALENDAR_MODE_HEIGHT_PX))
-            .flex()
-            .items_center()
-            .justify_center()
-            .rounded(px(CALENDAR_CONTROL_RADIUS_PX))
-            .border_1()
-            .border_color(gpui::transparent_black())
-            .when(is_active, |el| el.bg(theme::selection()))
-            .px(px(CALENDAR_MODE_X_PADDING_PX))
-            .text_size(px(CALENDAR_MODE_TEXT_SIZE_PX))
-            .font_family(theme::UI_FONT_FAMILY)
-            .font_weight(FontWeight::MEDIUM)
-            .line_height(relative(1.5))
-            .text_color(if is_active {
-                theme::rambutan_100()
-            } else {
-                theme::rambutan_500()
-            })
-            .tab_index(0)
-            .role(Role::Button)
-            .aria_label(mode.label())
-            .aria_toggled(if is_active {
-                Toggled::True
-            } else {
-                Toggled::False
-            })
-            .focus_visible(|el| el.border_color(theme::persimmon_400()))
-            .cursor_pointer()
-            .when(!is_active, |el| {
-                el.hover(|el| el.bg(theme::fill_hover()).text_color(theme::rambutan_200()))
-            })
-            .map(|el| {
-                on_press_view(el, cx, move |this, _window, cx| {
-                    this.set_calendar_mode(mode, cx);
-                })
-            })
-            .child(mode.label())
-            .into_any_element()
+    /// The Day / Week / Month switcher: the theme's segmented control.
+    pub(super) fn render_calendar_mode_tabs(&self, cx: &Context<'_, Self>) -> bruhs_ui::tabs::Tabs {
+        const MODES: [DesktopCalendarMode; 3] = [
+            DesktopCalendarMode::Day,
+            DesktopCalendarMode::Week,
+            DesktopCalendarMode::Month,
+        ];
+        let selected = MODES
+            .iter()
+            .position(|mode| *mode == self.calendar_mode)
+            .unwrap_or(0);
+        let view = cx.entity().downgrade();
+        bruhs_ui::tabs::Tabs::new(
+            "calendar-view-modes",
+            "Calendar view",
+            bruhs_ui::tabs::TabStyle::Segmented,
+            selected,
+        )
+        .items(MODES.into_iter().map(|mode| {
+            bruhs_ui::tabs::TabItem::new(("calendar-mode", mode as usize), mode.label())
+                .debug_selector(format!("desktop-calendar-mode-{}", mode.as_str()))
+                .child(mode.label())
+        }))
+        .on_select(move |index, _window, cx| {
+            if let Some(&mode) = MODES.get(index) {
+                view.update(cx, |this, cx| this.set_calendar_mode(mode, cx))
+                    .ok();
+            }
+        })
     }
 
     pub(super) fn render_calendar_body(&self, cx: &Context<'_, Self>) -> AnyElement {

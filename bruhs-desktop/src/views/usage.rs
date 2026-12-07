@@ -816,16 +816,6 @@ impl UsageWindow {
         )
     }
 
-    fn control_group() -> Div {
-        div()
-            .flex()
-            .items_center()
-            .gap(px(2.))
-            .p(px(2.))
-            .rounded(px(8.))
-            .bg(theme::longan_900())
-    }
-
     fn header(&self, cx: &Context<'_, Self>) -> Div {
         // Match the compact dropdown's horizontal padding and border.
         let filter_inset = px(9.);
@@ -840,30 +830,31 @@ impl UsageWindow {
         } else {
             "Refresh usage"
         };
-        let views =
-            Self::control_group().children([View::Cost, View::Tokens, View::Limits].map(|view| {
-                let selected = view == self.view;
-                Self::button(
-                    view.label(),
-                    view.label(),
-                    WebButtonVariant::Ghost,
-                    self.credit.pending,
-                    cx,
-                    move |this, _, cx| this.switch_view(view, cx),
-                )
-                .min_h(px(24.))
-                .px(px(11.))
-                .py_0()
-                .text_size(px(14.))
-                .text_color(if selected {
-                    theme::rambutan_100()
-                } else {
-                    theme::rambutan_400()
-                })
-                .when(selected, |el| el.bg(theme::longan_700()))
-                .aria_selected(selected)
-                .debug_selector(move || format!("usage-view-{}", view.label()))
-            }));
+        const VIEWS: [View; 3] = [View::Cost, View::Tokens, View::Limits];
+        let pending = self.credit.pending;
+        let views = bruhs_ui::tabs::Tabs::new(
+            "usage-views",
+            "Usage view",
+            bruhs_ui::tabs::TabStyle::Segmented,
+            VIEWS
+                .iter()
+                .position(|view| *view == self.view)
+                .unwrap_or(0),
+        )
+        .items(VIEWS.map(|view| {
+            bruhs_ui::tabs::TabItem::new(view.label(), view.label())
+                .debug_selector(format!("usage-view-{}", view.label()))
+                .disabled(pending)
+                .child(view.label())
+        }))
+        .on_select({
+            let usage = cx.entity().downgrade();
+            move |index, _, cx| {
+                if let Some(&view) = VIEWS.get(index) {
+                    usage.update(cx, |this, cx| this.switch_view(view, cx)).ok();
+                }
+            }
+        });
         let actions = div()
             .flex()
             .flex_wrap()
@@ -876,33 +867,44 @@ impl UsageWindow {
                     Period::Days(30),
                     Period::Days(90),
                 ];
+                // A period outside these four leaves none of them chosen.
+                let selected = periods
+                    .iter()
+                    .position(|period| *period == self.period)
+                    .unwrap_or(usize::MAX);
                 el.child(
-                    Self::control_group().children(periods.into_iter().enumerate().map(
-                        |(index, period)| {
-                            let (label, description) = match period {
-                                Period::Last24h => ("Past 24h".into(), "Past 24 hours".into()),
-                                Period::Days(days) => (format!("{days}d"), format!("{days} days")),
-                            };
-                            let variant = if self.period == period {
-                                WebButtonVariant::Outline
-                            } else {
-                                WebButtonVariant::Ghost
-                            };
-                            Self::button(
-                                ("usage-period", index),
-                                label,
-                                variant,
-                                false,
-                                cx,
-                                move |this, _, cx| this.set_period(period, cx),
-                            )
-                            .aria_label(description)
-                            .aria_selected(self.period == period)
-                            .when(self.period == period, |el| {
-                                el.debug_selector(move || format!("usage-selected-period-{index}"))
-                            })
-                        },
-                    )),
+                    bruhs_ui::tabs::Tabs::new(
+                        "usage-periods",
+                        "Period",
+                        bruhs_ui::tabs::TabStyle::Segmented,
+                        selected,
+                    )
+                    .items(periods.into_iter().enumerate().map(|(index, period)| {
+                        let (label, description) = match period {
+                            Period::Last24h => ("Past 24h".into(), "Past 24 hours".into()),
+                            Period::Days(days) => (format!("{days}d"), format!("{days} days")),
+                        };
+                        let item = bruhs_ui::tabs::TabItem::new(
+                            ("usage-period", index),
+                            SharedString::from(description),
+                        )
+                        .child(label);
+                        if index == selected {
+                            item.debug_selector(format!("usage-selected-period-{index}"))
+                        } else {
+                            item
+                        }
+                    }))
+                    .on_select({
+                        let usage = cx.entity().downgrade();
+                        move |index, _, cx| {
+                            if let Some(&period) = periods.get(index) {
+                                usage
+                                    .update(cx, |this, cx| this.set_period(period, cx))
+                                    .ok();
+                            }
+                        }
+                    }),
                 )
             })
             .child(views)

@@ -127,24 +127,43 @@ impl ReactiveAutomations {
             .flex_col()
             .gap_1()
             .child(muted("While the agent is busy"))
-            .child(div().flex().flex_wrap().gap_2().children(
-                [BusyPolicy::Queue, BusyPolicy::Restart].map(|choice| {
-                    let selected = policy == choice;
-                    control(
+            .child({
+                const CHOICES: [BusyPolicy; 2] = [BusyPolicy::Queue, BusyPolicy::Restart];
+                let view = cx.entity().downgrade();
+                bruhs_ui::tabs::Tabs::new(
+                    "reactive-busy",
+                    "While the agent is busy",
+                    bruhs_ui::tabs::TabStyle::Segmented,
+                    CHOICES
+                        .iter()
+                        .position(|choice| *choice == policy)
+                        .unwrap_or(0),
+                )
+                .radio()
+                .self_start()
+                .items(CHOICES.map(|choice| {
+                    let label = busy_label(choice);
+                    bruhs_ui::tabs::TabItem::new(
                         SharedString::from(format!("reactive-busy-{choice:?}")),
-                        busy_label(choice),
-                        self.busy,
+                        label,
                     )
-                    .aria_selected(selected)
-                    .when(selected, |button| button.bg(theme::selection()))
-                    .on_activate(cx, move |this, _, cx| {
+                    .debug_selector(format!("reactive-{label}"))
+                    .disabled(self.busy)
+                    .child(label)
+                }))
+                .on_select(move |index, _, cx| {
+                    let Some(&choice) = CHOICES.get(index) else {
+                        return;
+                    };
+                    view.update(cx, |this, cx| {
                         if let Some(editor) = this.subscription_editor_mut() {
                             editor.subscription.on_busy = choice;
                         }
                         cx.notify();
                     })
-                }),
-            ))
+                    .ok();
+                })
+            })
     }
 }
 

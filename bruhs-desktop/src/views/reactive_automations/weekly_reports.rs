@@ -595,32 +595,44 @@ impl ReactiveAutomations {
             .flex_col()
             .gap_2()
             .child(muted("Schedule"))
-            .child(
-                div().flex().flex_wrap().gap_2().children(
-                    [
-                        (false, "Seven days after enabling"),
-                        (true, "Fixed weekday and time"),
-                    ]
-                    .map(|(fixed, label)| {
-                        let selected = schedule.fixed == fixed;
-                        control(
-                            SharedString::from(format!("weekly-schedule-{fixed}")),
-                            label,
-                            disabled,
-                        )
-                        .aria_selected(selected)
-                        .when(selected, |button| button.bg(theme::selection()))
-                        .on_activate(cx, move |this, _, cx| {
-                            if let Some(WeeklyEditor::Preset { schedule, .. }) =
-                                this.weekly.editor.as_deref_mut()
-                            {
-                                schedule.fixed = fixed;
-                            }
-                            cx.notify();
-                        })
-                    }),
-                ),
-            );
+            .child({
+                const CHOICES: [(bool, &str); 2] = [
+                    (false, "Seven days after enabling"),
+                    (true, "Fixed weekday and time"),
+                ];
+                let view = cx.entity().downgrade();
+                bruhs_ui::tabs::Tabs::new(
+                    "weekly-schedule",
+                    "Schedule",
+                    bruhs_ui::tabs::TabStyle::Segmented,
+                    usize::from(schedule.fixed),
+                )
+                .radio()
+                .self_start()
+                .items(CHOICES.map(|(fixed, label)| {
+                    bruhs_ui::tabs::TabItem::new(
+                        SharedString::from(format!("weekly-schedule-{fixed}")),
+                        label,
+                    )
+                    .debug_selector(format!("reactive-{label}"))
+                    .disabled(disabled)
+                    .child(label)
+                }))
+                .on_select(move |index, _, cx| {
+                    let Some(&(fixed, _)) = CHOICES.get(index) else {
+                        return;
+                    };
+                    view.update(cx, |this, cx| {
+                        if let Some(WeeklyEditor::Preset { schedule, .. }) =
+                            this.weekly.editor.as_deref_mut()
+                        {
+                            schedule.fixed = fixed;
+                        }
+                        cx.notify();
+                    })
+                    .ok();
+                })
+            });
         if schedule.fixed {
             panel =
                 panel

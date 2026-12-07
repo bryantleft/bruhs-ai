@@ -802,35 +802,38 @@ impl Render for DatabasePanel {
                 .flex_col()
                 .gap_2()
                 .child(field("Connection name", &editor.name, self.busy))
-                .child(
-                    div()
-                        .flex()
-                        .gap_2()
-                        .child(
-                            control("db-sqlite", "SQLite file", self.busy)
-                                .aria_selected(!editor.postgres)
-                                .activate(cx, |this, _, cx| {
-                                    if !this.busy {
-                                        if let Some(editor) = &mut this.editor {
-                                            editor.postgres = false;
-                                        }
-                                        cx.notify();
-                                    }
-                                }),
-                        )
-                        .child(
-                            control("db-postgres", "Local Postgres", self.busy)
-                                .aria_selected(editor.postgres)
-                                .activate(cx, |this, _, cx| {
-                                    if !this.busy {
-                                        if let Some(editor) = &mut this.editor {
-                                            editor.postgres = true;
-                                        }
-                                        cx.notify();
-                                    }
-                                }),
-                        ),
-                );
+                .child({
+                    const KINDS: [(&str, &str); 2] = [
+                        ("db-sqlite", "SQLite file"),
+                        ("db-postgres", "Local Postgres"),
+                    ];
+                    let view = cx.entity().downgrade();
+                    bruhs_ui::tabs::Tabs::new(
+                        "db-connection-kind",
+                        "Connection type",
+                        bruhs_ui::tabs::TabStyle::Segmented,
+                        usize::from(editor.postgres),
+                    )
+                    .radio()
+                    .self_start()
+                    .items(KINDS.map(|(id, label)| {
+                        bruhs_ui::tabs::TabItem::new(id, label)
+                            .debug_selector(format!("database-{label}"))
+                            .disabled(self.busy)
+                            .child(label)
+                    }))
+                    .on_select(move |index, _, cx| {
+                        view.update(cx, |this, cx| {
+                            if !this.busy {
+                                if let Some(editor) = &mut this.editor {
+                                    editor.postgres = index == 1;
+                                }
+                                cx.notify();
+                            }
+                        })
+                        .ok();
+                    })
+                });
             if editor.postgres {
                 form = form
                     .child(field("Host", &editor.host, self.busy))

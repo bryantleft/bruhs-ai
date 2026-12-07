@@ -205,44 +205,33 @@ fn render_recovery_data(id: &'static str, name: &'static str, json: &str, cx: &A
         .into_any_element()
 }
 
-/// A people page item kind button: pressed state is visible and announced.
-fn kind_button(
-    id: impl Into<ElementId>,
-    kind: RelationshipItemKind,
-    pressed: bool,
-) -> Stateful<Div> {
-    div()
-        .id(id)
-        .role(Role::Button)
-        .aria_label(kind.label())
-        .aria_toggled(if pressed {
-            Toggled::True
-        } else {
-            Toggled::False
-        })
-        .tab_index(0)
-        .min_h(px(theme::CONTROL_XS_PX))
-        .flex()
-        .items_center()
-        .rounded(px(4.0))
-        // Web `px-2`; the 1px focus border takes the rest.
-        .px(px(7.0))
-        .border_1()
-        .border_color(gpui::transparent_black())
-        .focus_visible(|el| el.border_color(theme::persimmon_400()))
-        .font_family(theme::UI_SMALL_FONT_FAMILY)
-        .font_weight(FontWeight::MEDIUM)
-        .text_size(px(LABEL_SM_PX))
-        .line_height(relative(1.5))
-        .cursor_pointer()
-        .when(pressed, |el| {
-            el.bg(theme::selection()).text_color(theme::rambutan_100())
-        })
-        .when(!pressed, |el| {
-            el.text_color(theme::rambutan_500())
-                .hover(|el| el.bg(theme::fill_hover()))
-        })
-        .child(kind.label())
+/// A people page item kind choice: the theme's segmented control, as radios.
+fn kind_tabs(
+    id: &'static str,
+    item_id: &'static str,
+    chosen: RelationshipItemKind,
+    on_choose: impl Fn(RelationshipItemKind, &mut Window, &mut App) + 'static,
+) -> bruhs_ui::tabs::Tabs {
+    bruhs_ui::tabs::Tabs::new(
+        id,
+        "Item kind",
+        bruhs_ui::tabs::TabStyle::Segmented,
+        RELATIONSHIP_ITEM_KINDS
+            .iter()
+            .position(|kind| *kind == chosen)
+            .unwrap_or(0),
+    )
+    .radio()
+    .items(RELATIONSHIP_ITEM_KINDS.map(|kind| {
+        bruhs_ui::tabs::TabItem::new((item_id, element_key(kind.label())), kind.label())
+            .debug_selector(format!("{item_id}-{}", kind.label().to_lowercase()))
+            .child(kind.label())
+    }))
+    .on_select(move |index, window, cx| {
+        if let Some(&kind) = RELATIONSHIP_ITEM_KINDS.get(index) {
+            on_choose(kind, window, cx);
+        }
+    })
 }
 
 impl Workspace {
@@ -2389,17 +2378,21 @@ impl Workspace {
             }
         })
         .collect::<Vec<_>>();
-        let kinds = RELATIONSHIP_ITEM_KINDS.into_iter().map(|kind| {
-            kind_button(
-                ("desktop-relationship-kind", element_key(kind.label())),
-                kind,
-                self.relationship_item_kind == kind,
+        let kinds = {
+            let view = cx.entity().downgrade();
+            kind_tabs(
+                "desktop-relationship-kinds",
+                "desktop-relationship-kind",
+                self.relationship_item_kind,
+                move |kind, _, cx| {
+                    view.update(cx, |this, cx| {
+                        this.relationship_item_kind = kind;
+                        cx.notify();
+                    })
+                    .ok();
+                },
             )
-            .on_click(cx.listener(move |this, _event, _window, cx| {
-                this.relationship_item_kind = kind;
-                cx.notify();
-            }))
-        });
+        };
         let due_applies = RelationshipDue::applies_to(self.relationship_item_kind);
         let draft_error = self
             .people_page
@@ -2538,16 +2531,7 @@ impl Workspace {
                     .flex()
                     .flex_col()
                     .gap_2()
-                    .child(
-                        div()
-                            .id("desktop-relationship-kinds")
-                            .role(Role::Group)
-                            .aria_label("Item kind")
-                            .flex()
-                            .flex_wrap()
-                            .gap_1()
-                            .children(kinds),
-                    )
+                    .child(kinds.self_start())
                     .child(
                         div()
                             .flex()
@@ -2723,19 +2707,23 @@ impl Workspace {
         edit: ItemEdit,
         cx: &Context<'_, Self>,
     ) -> AnyElement {
-        let kinds = RELATIONSHIP_ITEM_KINDS.into_iter().map(|kind| {
-            kind_button(
-                ("desktop-relationship-edit-kind", element_key(kind.label())),
-                kind,
-                edit.kind == kind,
+        let kinds = {
+            let view = cx.entity().downgrade();
+            kind_tabs(
+                "desktop-relationship-edit-kinds",
+                "desktop-relationship-edit-kind",
+                edit.kind,
+                move |kind, _, cx| {
+                    view.update(cx, |this, cx| {
+                        if let Some(edit) = &mut this.people_page.editing_item {
+                            edit.kind = kind;
+                        }
+                        cx.notify();
+                    })
+                    .ok();
+                },
             )
-            .on_click(cx.listener(move |this, _event, _window, cx| {
-                if let Some(edit) = &mut this.people_page.editing_item {
-                    edit.kind = kind;
-                }
-                cx.notify();
-            }))
-        });
+        };
         div()
             .id(("desktop-relationship-editor", index))
             .debug_selector(|| "desktop-relationship-editor".into())
@@ -2747,7 +2735,7 @@ impl Workspace {
             .rounded(px(4.0))
             .bg(theme::longan_800().opacity(0.6))
             .p_2()
-            .child(div().flex().flex_wrap().gap_1().children(kinds))
+            .child(kinds.self_start())
             .child(
                 div()
                     .flex()

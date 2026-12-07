@@ -485,19 +485,29 @@ impl ApiClientPanel {
             .child(text(
                 "Response from the last send. HTML is displayed as text.",
             ));
-        let mut tabs = div().flex().flex_wrap().gap_2();
-        for (index, label) in [(0, "JSON tree"), (1, "Body"), (2, "Headers")] {
-            tabs = tabs.child(
-                control(("api-response-tab", index), label, false)
-                    .role(Role::Tab)
-                    .aria_selected(self.response_tab == index)
-                    .activate(cx, move |this, _, cx| {
-                        this.response_tab = index;
-                        cx.notify();
-                    }),
-            );
-        }
-        section = section.child(tabs);
+        const RESPONSE_TABS: [&str; 3] = ["JSON tree", "Body", "Headers"];
+        let view = cx.entity().downgrade();
+        section = section.child(
+            bruhs_ui::tabs::Tabs::new(
+                "api-response-tabs",
+                "Response view",
+                bruhs_ui::tabs::TabStyle::Segmented,
+                self.response_tab,
+            )
+            .self_start()
+            .items(RESPONSE_TABS.into_iter().enumerate().map(|(index, label)| {
+                bruhs_ui::tabs::TabItem::new(("api-response-tab", index), label)
+                    .debug_selector(format!("api-client-{label}"))
+                    .child(label)
+            }))
+            .on_select(move |index, _, cx| {
+                view.update(cx, |this, cx| {
+                    this.response_tab = index;
+                    cx.notify();
+                })
+                .ok();
+            }),
+        );
         section = section
             .child(match self.response_tab {
                 1 => text(response.body.clone()).p_2().into_any_element(),

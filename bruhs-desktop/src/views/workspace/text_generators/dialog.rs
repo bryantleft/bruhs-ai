@@ -145,7 +145,12 @@ impl Workspace {
         let title = match page {
             Page::Edit(f) => {
                 if f.previous.is_none() {
-                    let mut buttons = div().flex().gap_2();
+                    let mut buttons = div()
+                        .id("generator-provider")
+                        .role(Role::RadioGroup)
+                        .aria_label("Provider")
+                        .flex()
+                        .gap_2();
                     for (preset, id, icon) in [
                         (
                             Preset::OpenAi,
@@ -176,6 +181,8 @@ impl Workspace {
                             ButtonState::disabled_if(self.generators.busy),
                         )
                         .aria_label(preset.label())
+                        .role(Role::RadioButton)
+                        .aria_toggled(selected.into())
                         .debug_selector(move || id.into())
                         .flex_1()
                         .min_w_0()

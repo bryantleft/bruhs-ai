@@ -31,6 +31,16 @@ const LINE_TAB_GAP_PX: f32 = 20.0;
 const LINE_TAB_PADDING_X_PX: f32 = 2.0;
 /// The chosen text tab's accent line.
 const LINE_TAB_MARK_PX: f32 = 2.0;
+/// Inside the segmented track's 1px ring (`padding: --spacing(1)`): with
+/// 24px items the track is a whole 32px control.
+const SEGMENTED_INSET_PX: f32 = 3.0;
+/// A segmented item's side padding. The theme's 12px is for 14px words on
+/// a 41px track; the desktop's 24px items take 10px.
+const SEGMENTED_ITEM_X_PX: f32 = 10.0;
+/// Between a segmented item's icon and its words (`--spacing(1.5)`).
+const SEGMENTED_ITEM_GAP_PX: f32 = 6.0;
+/// The words' line: whole pixels, so the item is a whole 24px.
+const SEGMENTED_LINE_PX: f32 = 20.0;
 
 /// Visual treatment for a tab list and its triggers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -113,6 +123,8 @@ pub struct Tabs {
     items: Vec<TabItem>,
     on_select: Option<TabSelectHandler>,
     column_triggers: bool,
+    fill: bool,
+    radio: bool,
     refinement: StyleRefinement,
 }
 
@@ -131,6 +143,8 @@ impl Tabs {
             items: Vec::new(),
             on_select: None,
             column_triggers: false,
+            fill: false,
+            radio: false,
             refinement: StyleRefinement::default(),
         }
     }
@@ -148,6 +162,21 @@ impl Tabs {
     /// Stack trigger children vertically (e.g., an icon above its label).
     pub fn column_triggers(mut self) -> Self {
         self.column_triggers = true;
+        self
+    }
+
+    /// Share the list's width equally among the items. Without it each item
+    /// is as wide as its words, as in the theme.
+    pub fn fill(mut self) -> Self {
+        self.fill = true;
+        self
+    }
+
+    /// A choice in a form rather than a switch between views: a
+    /// `radiogroup` of `radio`s, checked rather than selected. The keys and
+    /// the look are the same.
+    pub fn radio(mut self) -> Self {
+        self.radio = true;
         self
     }
 
@@ -211,9 +240,12 @@ impl RenderOnce for Tabs {
         };
         let on_select = self.on_select;
         let column_triggers = self.column_triggers;
+        let fill = self.fill || column_triggers;
+        let radio = self.radio;
         let style = self.style;
 
-        let mut list = tab_list(self.id, self.aria_label, style);
+        let mut list = tab_list(self.id, self.aria_label, style)
+            .when(radio, |list| list.role(Role::RadioGroup));
         list.style().refine(&self.refinement);
 
         list.children(self.items.into_iter().enumerate().map(|(index, item)| {
@@ -229,9 +261,15 @@ impl RenderOnce for Tabs {
                     el.debug_selector(move || selector.to_string())
                 })
                 .when_some(item.group, |el, group| el.group(group))
-                .when(column_triggers, |el| {
-                    el.flex().flex_col().items_center().gap_1()
+                .when(radio, |el| {
+                    el.role(Role::RadioButton).aria_toggled(if selected {
+                        gpui::Toggled::True
+                    } else {
+                        gpui::Toggled::False
+                    })
                 })
+                .when(fill, |el| el.flex_1().min_w_0())
+                .when(column_triggers, |el| el.flex_col().gap_1().px_1().py_2())
                 .when(item.disabled, |el| el.cursor_not_allowed().opacity(0.5))
                 .children(item.content);
 
@@ -296,7 +334,7 @@ pub fn tab_list(
             .border_1()
             .border_color(theme::ring_card())
             .focus_visible(crate::press::focus_ring)
-            .p_1(),
+            .p(px(SEGMENTED_INSET_PX)),
     }
 }
 
@@ -361,10 +399,15 @@ pub fn tab_trigger(
                 }
             }),
         TabStyle::Segmented => base
-            .flex_1()
-            .min_w_0()
-            .px_1()
-            .py_2()
+            .flex_none()
+            .flex()
+            .items_center()
+            .justify_center()
+            .gap(px(SEGMENTED_ITEM_GAP_PX))
+            .min_h(px(theme::CONTROL_XS_PX))
+            .px(px(SEGMENTED_ITEM_X_PX))
+            .line_height(px(SEGMENTED_LINE_PX))
+            .whitespace_nowrap()
             .text_center()
             .map(|el| {
                 if selected {
@@ -526,5 +569,40 @@ mod tests {
                 "Tab should leave the tablist directly to the panel control"
             );
         });
+    }
+
+    struct Inline;
+
+    impl Render for Inline {
+        fn render(&mut self, _: &mut Window, _: &mut Context<'_, Self>) -> impl IntoElement {
+            div().w(gpui::px(600.0)).flex().items_start().child(
+                Tabs::new("inline", "View", TabStyle::Segmented, 0)
+                    .radio()
+                    .item(
+                        TabItem::new("short", "List")
+                            .debug_selector("inline-short")
+                            .child("List"),
+                    )
+                    .item(
+                        TabItem::new("long", "Board view")
+                            .debug_selector("inline-long")
+                            .child("Board view"),
+                    ),
+            )
+        }
+    }
+
+    #[gpui::test]
+    fn segmented_items_take_their_words_width_in_a_32px_track(cx: &mut TestAppContext) {
+        cx.update(crate::init);
+        let (_, cx) = cx.add_window_view(|_, _| Inline);
+        cx.run_until_parked();
+        let short = cx.debug_bounds("inline-short").expect("short");
+        let long = cx.debug_bounds("inline-long").expect("long");
+        assert_eq!(short.size.height, gpui::px(crate::theme::CONTROL_XS_PX));
+        assert!(long.size.width > short.size.width);
+        // 1px ring and 3px inset above and below.
+        assert_eq!(short.origin.y, gpui::px(4.0));
+        assert!(long.origin.x + long.size.width < gpui::px(300.0));
     }
 }

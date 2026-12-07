@@ -518,20 +518,7 @@ impl Workspace {
                                             .aria_label("Search inbox")
                                             .role(Role::SearchInput),
                                     )
-                                    .child(
-                                        div()
-                                            .id("desktop-inbox-filter-group")
-                                            .role(Role::Group)
-                                            .aria_label("Inbox filter")
-                                            .flex()
-                                            .flex_wrap()
-                                            .gap_1()
-                                            .children(
-                                                InboxFilter::ALL.into_iter().map(|value| {
-                                                    self.inbox_filter_button(value, cx)
-                                                }),
-                                            ),
-                                    ),
+                                    .child(self.render_inbox_filter_tabs(cx).self_start()),
                             )
                             .child(
                                 div()
@@ -557,7 +544,13 @@ impl Workspace {
                                                     .role(Role::Status)
                                                     .aria_label(empty),
                                                 )
-                                                .description(next_step),
+                                                // After the heading, which is a child
+                                                // for its own role and name.
+                                                .child(
+                                                    bruhs_ui::empty_state::empty_state_description(
+                                                        next_step,
+                                                    ),
+                                                ),
                                         )
                                     }),
                             )
@@ -636,45 +629,37 @@ impl Workspace {
             })
     }
 
-    fn inbox_filter_button(&self, value: InboxFilter, cx: &Context<'_, Self>) -> AnyElement {
-        let selected = self.inbox_filter == value;
-        web_button(
-            ("inbox-filter", element_key(value.label())),
-            WebButtonVariant::Ghost,
-            WebButtonSize::Default,
-            ButtonState::Enabled,
+    /// Inbox / Unread / Snoozed / Archived / All: the theme's segmented
+    /// control.
+    fn render_inbox_filter_tabs(&self, cx: &Context<'_, Self>) -> bruhs_ui::tabs::Tabs {
+        let view = cx.entity().downgrade();
+        bruhs_ui::tabs::Tabs::new(
+            "desktop-inbox-filter-group",
+            "Inbox filter",
+            bruhs_ui::tabs::TabStyle::Segmented,
+            InboxFilter::ALL
+                .iter()
+                .position(|value| *value == self.inbox_filter)
+                .unwrap_or(0),
         )
-        .debug_selector(move || format!("desktop-inbox-filter-{}", value.label()))
-        .aria_label(value.label())
-        .aria_toggled(if selected {
-            Toggled::True
-        } else {
-            Toggled::False
+        .items(InboxFilter::ALL.into_iter().map(|value| {
+            bruhs_ui::tabs::TabItem::new(
+                ("inbox-filter", element_key(value.label())),
+                value.label(),
+            )
+            .debug_selector(format!("desktop-inbox-filter-{}", value.label()))
+            .child(value.label())
+        }))
+        .on_select(move |index, _, cx| {
+            if let Some(&value) = InboxFilter::ALL.get(index) {
+                view.update(cx, |this, cx| {
+                    this.inbox_filter = value;
+                    this.inbox_page = 0;
+                    cx.notify();
+                })
+                .ok();
+            }
         })
-        // Web: a 32px `px-2.5 py-1.5 text-label-sm` pill, rambutan-400 until
-        // selected, then the theme's selection tint.
-        .font_family(theme::UI_SMALL_FONT_FAMILY)
-        .font_weight(FontWeight::MEDIUM)
-        .text_size(px(12.0))
-        .rounded(px(4.0))
-        .px(px(9.0))
-        .border_1()
-        .border_color(gpui::transparent_black())
-        .text_color(theme::rambutan_400())
-        .when(selected, |button| {
-            button
-                .bg(theme::selection())
-                .text_color(theme::rambutan_100())
-        })
-        .child(value.label())
-        .map(|el| {
-            on_press_view(el, cx, move |this, _, cx| {
-                this.inbox_filter = value;
-                this.inbox_page = 0;
-                cx.notify();
-            })
-        })
-        .into_any_element()
     }
 
     fn inbox_page_button(

@@ -1311,60 +1311,46 @@ impl Workspace {
     }
 
     fn render_files_and_data(&self, cx: &Context<'_, Self>) -> AnyElement {
+        const TOOLS: [(ProjectTool, &str, &str); 3] = [
+            (ProjectTool::Files, "files-mode", "Files"),
+            (ProjectTool::Databases, "databases-mode", "Databases"),
+            (ProjectTool::Api, "api-mode", "API"),
+        ];
+        let view = cx.entity().downgrade();
         let mut body = div().size_full().flex().flex_col().child(
             div()
                 .flex()
-                .gap_2()
                 .p_2()
                 .border_b_1()
                 .border_color(theme::longan_800())
                 .child(
-                    crate::views::web_button::web_button(
-                        "files-mode",
-                        crate::views::web_button::WebButtonVariant::Ghost,
-                        crate::views::web_button::WebButtonSize::Small,
-                        crate::views::web_button::ButtonState::Enabled,
+                    bruhs_ui::tabs::Tabs::new(
+                        "project-tool-tabs",
+                        "Project tool",
+                        bruhs_ui::tabs::TabStyle::Segmented,
+                        TOOLS
+                            .iter()
+                            .position(|(tool, _, _)| *tool == self.project_tool)
+                            .unwrap_or(0),
                     )
-                    .child("Files")
-                    .role(Role::Tab)
-                    .aria_selected(self.project_tool == ProjectTool::Files)
-                    .map(|el| {
-                        on_press_view(el, cx, |this, _window, cx| {
-                            this.project_tool = ProjectTool::Files;
-                            cx.notify();
+                    .items(TOOLS.map(|(_, id, label)| {
+                        bruhs_ui::tabs::TabItem::new(id, label)
+                            .debug_selector(format!("desktop-{id}"))
+                            .child(label)
+                    }))
+                    .on_select(move |index, window, cx| {
+                        let Some(&(tool, _, _)) = TOOLS.get(index) else {
+                            return;
+                        };
+                        view.update(cx, |this, cx| match tool {
+                            ProjectTool::Files => {
+                                this.project_tool = ProjectTool::Files;
+                                cx.notify();
+                            }
+                            ProjectTool::Databases => this.open_database_panel(window, cx),
+                            ProjectTool::Api => this.open_api_client_panel(window, cx),
                         })
-                    }),
-                )
-                .child(
-                    crate::views::web_button::web_button(
-                        "databases-mode",
-                        crate::views::web_button::WebButtonVariant::Ghost,
-                        crate::views::web_button::WebButtonSize::Small,
-                        crate::views::web_button::ButtonState::Enabled,
-                    )
-                    .child("Databases")
-                    .role(Role::Tab)
-                    .aria_selected(self.project_tool == ProjectTool::Databases)
-                    .map(|el| {
-                        on_press_view(el, cx, |this, window, cx| {
-                            this.open_database_panel(window, cx);
-                        })
-                    }),
-                )
-                .child(
-                    crate::views::web_button::web_button(
-                        "api-mode",
-                        crate::views::web_button::WebButtonVariant::Ghost,
-                        crate::views::web_button::WebButtonSize::Small,
-                        crate::views::web_button::ButtonState::Enabled,
-                    )
-                    .child("API")
-                    .role(Role::Tab)
-                    .aria_selected(self.project_tool == ProjectTool::Api)
-                    .map(|el| {
-                        on_press_view(el, cx, |this, window, cx| {
-                            this.open_api_client_panel(window, cx);
-                        })
+                        .ok();
                     }),
                 ),
         );

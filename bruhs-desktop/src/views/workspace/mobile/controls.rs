@@ -370,46 +370,35 @@ impl Workspace {
             .flex_col()
             .gap_1()
             .child(note("Transport"))
-            .child(
-                div()
-                    .id("mobile-mode")
-                    .role(Role::RadioGroup)
-                    .aria_label("Phone network transport")
-                    .flex()
-                    .gap_0p5()
-                    .p_0p5()
-                    .rounded(px(8.))
-                    .bg(theme::control_surface())
-                    .children(
-                        [
-                            ("mobile-https-proxy", "HTTPS proxy", true),
-                            ("mobile-direct-tls", "Direct TLS", false),
-                        ]
-                        .map(|(id, label, proxy)| {
-                            let selected = self.mobile.proxy == proxy;
-                            web_button(
-                                id,
-                                WebButtonVariant::Ghost,
-                                WebButtonSize::Small,
-                                ButtonState::Enabled,
-                            )
-                            .role(Role::RadioButton)
-                            .aria_label(label)
-                            .aria_toggled(selected.into())
-                            .flex_1()
-                            .when(selected, |button| {
-                                button
-                                    .bg(theme::selection())
-                                    .text_color(theme::rambutan_100())
-                            })
-                            .child(label)
-                            .activate(cx, move |this, _, cx| {
-                                this.mobile.proxy = proxy;
-                                cx.notify();
-                            })
-                        }),
-                    ),
-            );
+            .child({
+                const MODES: [(&str, &str, bool); 2] = [
+                    ("mobile-https-proxy", "HTTPS proxy", true),
+                    ("mobile-direct-tls", "Direct TLS", false),
+                ];
+                let view = cx.entity().downgrade();
+                bruhs_ui::tabs::Tabs::new(
+                    "mobile-mode",
+                    "Phone network transport",
+                    bruhs_ui::tabs::TabStyle::Segmented,
+                    usize::from(!self.mobile.proxy),
+                )
+                .radio()
+                .fill()
+                .items(MODES.map(|(id, label, _)| {
+                    bruhs_ui::tabs::TabItem::new(id, label)
+                        .debug_selector(id)
+                        .child(label)
+                }))
+                .on_select(move |index, _, cx| {
+                    if let Some(&(_, _, proxy)) = MODES.get(index) {
+                        view.update(cx, |this, cx| {
+                            this.mobile.proxy = proxy;
+                            cx.notify();
+                        })
+                        .ok();
+                    }
+                })
+            });
         div()
             .w_full()
             .flex()

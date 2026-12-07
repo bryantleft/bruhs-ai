@@ -456,28 +456,38 @@ impl UsageWindow {
                 .justify_between()
                 .gap_2()
                 .child(title("Breakdown"))
-                .child(
-                    Self::control_group().children([Breakdown::Model, Breakdown::Day].map(
-                        |choice| {
-                            let selected = columns == choice;
-                            let label = choice.label(self.period == Period::Last24h);
-                            Self::button(
-                                SharedString::from(format!("usage-breakdown-{label}")),
-                                label,
-                                WebButtonVariant::Ghost,
-                                false,
-                                cx,
-                                move |view, _, cx| {
-                                    view.breakdown = choice;
-                                    cx.notify();
-                                },
-                            )
-                            .aria_selected(selected)
-                            .when(selected, |button| button.bg(theme::longan_700()))
-                            .debug_selector(move || format!("usage-breakdown-{label}"))
-                        },
-                    )),
-                ),
+                .child({
+                    const CHOICES: [Breakdown; 2] = [Breakdown::Model, Breakdown::Day];
+                    let hourly = self.period == Period::Last24h;
+                    let view = cx.entity().downgrade();
+                    bruhs_ui::tabs::Tabs::new(
+                        "usage-breakdown",
+                        "Breakdown",
+                        bruhs_ui::tabs::TabStyle::Segmented,
+                        CHOICES
+                            .iter()
+                            .position(|choice| *choice == columns)
+                            .unwrap_or(0),
+                    )
+                    .items(CHOICES.map(|choice| {
+                        let label = choice.label(hourly);
+                        bruhs_ui::tabs::TabItem::new(
+                            SharedString::from(format!("usage-breakdown-{label}")),
+                            label,
+                        )
+                        .debug_selector(format!("usage-breakdown-{label}"))
+                        .child(label)
+                    }))
+                    .on_select(move |index, _, cx| {
+                        if let Some(&choice) = CHOICES.get(index) {
+                            view.update(cx, |view, cx| {
+                                view.breakdown = choice;
+                                cx.notify();
+                            })
+                            .ok();
+                        }
+                    })
+                }),
         );
         let models = columns == Breakdown::Model;
         if !models {

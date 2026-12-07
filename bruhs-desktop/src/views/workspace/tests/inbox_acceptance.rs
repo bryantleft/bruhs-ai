@@ -460,10 +460,11 @@ async fn the_inbox_works_from_the_keyboard(cx: &mut gpui::TestAppContext) {
     cx.simulate_input("Lunch");
     cx.run_until_parked();
     assert_rendered_bounds(cx, "desktop-inbox-empty");
-    let all = focus_handle_of(cx, "desktop-inbox-filter-All");
+    let chosen = focus_handle_of(cx, "desktop-inbox-filter-Inbox");
     tab_to(cx, &search, "the search field");
-    tab_to(cx, &all, "the All filter");
-    press(cx, "enter");
+    // The filter list is one Tab stop, the chosen filter; End moves to All.
+    tab_to(cx, &chosen, "the chosen filter");
+    press(cx, "end");
     workspace.read_with(cx, |workspace, _| {
         assert_eq!(workspace.inbox_filter, InboxFilter::All);
     });

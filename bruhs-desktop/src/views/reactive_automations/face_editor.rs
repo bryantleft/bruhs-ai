@@ -17,10 +17,6 @@ const STATES: [BruhStatus; 5] = [
     BruhStatus::Off,
 ];
 const LABEL_TEXT_PX: f32 = 12.0;
-const SEGMENT_RADIUS_PX: f32 = 4.0;
-const SEGMENT_GROUP_RADIUS_PX: f32 = 8.0;
-/// Web `p-0.5` around the segments.
-const SEGMENT_GROUP_PADDING_PX: f32 = 2.0;
 const EDITOR_GAP_PX: f32 = 16.0;
 const SWATCH_GAP_PX: f32 = 8.0;
 /// Web `ring-2` on the chosen swatch.
@@ -154,54 +150,31 @@ impl ReactiveAutomations {
 
     /// The face editor for `look`.
     pub(super) fn render_face_editor(&self, look: &BruhLook, cx: &Context<'_, Self>) -> Div {
-        let looks = div()
-            .id("desktop-bruh-look")
-            .role(Role::RadioGroup)
-            .aria_label("Look")
-            .min_w_0()
-            .flex()
-            .gap_1()
-            .p(px(SEGMENT_GROUP_PADDING_PX))
-            .rounded(px(SEGMENT_GROUP_RADIUS_PX))
-            .bg(theme::longan_900())
-            .border_1()
-            .border_color(theme::longan_800())
-            .children(Look::ALL.into_iter().map(|option| {
-                let chosen = look.look == option;
-                let key = option.label().to_lowercase();
-                div()
-                    .id(SharedString::from(format!("desktop-bruh-look-{key}")))
-                    .debug_selector(move || format!("desktop-bruh-look-{key}"))
-                    .role(Role::RadioButton)
-                    .aria_label(option.label())
-                    .aria_toggled(chosen.into())
-                    .tab_index(0)
-                    .flex_1()
-                    .min_h(px(theme::CONTROL_PX))
-                    .px_3()
-                    .rounded(px(SEGMENT_RADIUS_PX))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .cursor_pointer()
-                    .text_size(px(LABEL_TEXT_PX))
-                    .font_family(theme::UI_SMALL_FONT_FAMILY)
-                    .border_1()
-                    .border_color(gpui::transparent_black())
-                    .focus_visible(|el| el.border_color(theme::persimmon_400()))
-                    .map(|el| {
-                        if chosen {
-                            el.bg(theme::longan_700()).text_color(theme::rambutan_100())
-                        } else {
-                            el.text_color(theme::rambutan_400())
-                                .hover(|el| el.text_color(theme::rambutan_200()))
-                        }
-                    })
-                    .child(option.label())
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.edit_look(|look| look.look = option, cx);
-                    }))
-            }));
+        let view = cx.entity().downgrade();
+        let looks = bruhs_ui::tabs::Tabs::new(
+            "desktop-bruh-look",
+            "Look",
+            bruhs_ui::tabs::TabStyle::Segmented,
+            Look::ALL
+                .iter()
+                .position(|option| *option == look.look)
+                .unwrap_or(0),
+        )
+        .radio()
+        .fill()
+        .min_w_0()
+        .items(Look::ALL.into_iter().map(|option| {
+            let selector = format!("desktop-bruh-look-{}", option.label().to_lowercase());
+            bruhs_ui::tabs::TabItem::new(SharedString::from(selector.clone()), option.label())
+                .debug_selector(selector)
+                .child(option.label())
+        }))
+        .on_select(move |index, _, cx| {
+            if let Some(&option) = Look::ALL.get(index) {
+                view.update(cx, |this, cx| this.edit_look(|look| look.look = option, cx))
+                    .ok();
+            }
+        });
         let previews = div()
             .id("desktop-bruh-state-previews")
             .role(Role::List)

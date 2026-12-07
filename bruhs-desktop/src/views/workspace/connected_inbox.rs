@@ -839,31 +839,34 @@ impl ConnectedInbox {
                         cx,
                     )),
             )
-            .child(
-                div()
-                    .id("desktop-mail-filters")
-                    .role(Role::Group)
-                    .aria_label("Email filter")
-                    .flex()
-                    .flex_wrap()
-                    .gap_1()
-                    .children(InboxFilter::ALL.into_iter().map(|filter| {
-                        self.button(
-                            ("mail-filter", element_key(filter.label())),
-                            filter.label(),
-                            Action::Filter(filter),
-                            has_mailbox,
-                            cx,
-                        )
-                        .debug_selector(move || format!("desktop-mail-filter-{}", filter.label()))
-                        .aria_selected(self.filter == filter)
-                        .when(self.filter == filter, |button| {
-                            button
-                                .bg(theme::selection())
-                                .text_color(theme::rambutan_100())
-                        })
-                    })),
-            )
+            .child({
+                let view = cx.entity().downgrade();
+                bruhs_ui::tabs::Tabs::new(
+                    "desktop-mail-filters",
+                    "Email filter",
+                    bruhs_ui::tabs::TabStyle::Segmented,
+                    InboxFilter::ALL
+                        .iter()
+                        .position(|filter| *filter == self.filter)
+                        .unwrap_or(0),
+                )
+                .self_start()
+                .items(InboxFilter::ALL.into_iter().map(|filter| {
+                    bruhs_ui::tabs::TabItem::new(
+                        ("mail-filter", element_key(filter.label())),
+                        filter.label(),
+                    )
+                    .debug_selector(format!("desktop-mail-filter-{}", filter.label()))
+                    .disabled(!has_mailbox)
+                    .child(filter.label())
+                }))
+                .on_select(move |index, _, cx| {
+                    if let Some(&filter) = InboxFilter::ALL.get(index) {
+                        view.update(cx, |this, cx| this.action(Action::Filter(filter), cx))
+                            .ok();
+                    }
+                })
+            })
     }
 
     fn render_rows(&self, cx: &Context<'_, Self>) -> Div {

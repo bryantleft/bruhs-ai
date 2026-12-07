@@ -392,7 +392,7 @@ fn scheduled_tasks_manage_the_selected_subscription(cx: &mut gpui::TestAppContex
     click_debug_selector(cx, "reactive-New task");
     cx.run_until_parked();
     assert!(cx.debug_bounds("task-schedule-fields-calendar").is_some());
-    // All modes share one horizontal control. Arrow keys move focus; Space selects.
+    // All modes share one segmented control. The arrow keys move and choose.
     cx.simulate_resize(gpui::size(px(1040.), px(960.)));
     cx.run_until_parked();
     let first = rendered_bounds(cx, "task-schedule-type-0");
@@ -400,17 +400,14 @@ fn scheduled_tasks_manage_the_selected_subscription(cx: &mut gpui::TestAppContex
     let last = rendered_bounds(cx, "task-schedule-type-3");
     assert_eq!(first.top(), last.top());
     click_debug_selector(cx, "task-schedule-type-0");
-    super::keys::press(cx, "right");
     assert!(cx.debug_bounds("task-schedule-fields-calendar").is_some());
-    super::keys::press(cx, "space");
+    super::keys::press(cx, "right");
     assert!(cx.debug_bounds("task-schedule-fields-once").is_some());
     super::keys::press(cx, "right");
-    super::keys::press(cx, "enter");
     assert!(cx.debug_bounds("task-schedule-fields-schedule").is_some());
     click_debug_selector(cx, "task-schedule-type-3");
     assert!(cx.debug_bounds("task-schedule-days").is_none());
     super::keys::press(cx, "home");
-    super::keys::press(cx, "enter");
     assert!(cx.debug_bounds("task-schedule-days").is_some());
     assert!(cx
         .debug_bounds("reactive-A command reports a change")
@@ -1945,8 +1942,8 @@ async fn appearance_theme_halves_apply_independently_and_survive_restart(
         );
     });
     click_debug_selector(cx, "settings-scheme-dark");
-    cx.simulate_keystrokes("shift-tab");
-    super::keys::press(cx, "space");
+    // The scheme radios are one Tab stop; Left moves to Light and chooses it.
+    super::keys::press(cx, "left");
     workspace.read_with(cx, |ws, cx| {
         assert_eq!(ws.appearance.scheme, ColorScheme::Light);
         assert_eq!(
