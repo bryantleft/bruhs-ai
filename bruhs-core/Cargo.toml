@@ -53,7 +53,7 @@ libc = "0.2"
 rustix = { version = "1", features = ["fs"] }
 # `backup`: rollback-mode databases are snapshotted with the online backup API.
 rusqlite = { workspace = true, features = ["backup"] }
-tokio-postgres = "=0.7.18"
+tokio-postgres = "=0.7.19"
 sqlparser = { version = "=0.64.0", features = ["visitor"] }
 tokio-rustls = { version = "=0.26.6", default-features = false, features = ["ring", "tls12"] }
 hyper = { version = "1", features = ["server", "client", "http1"] }
