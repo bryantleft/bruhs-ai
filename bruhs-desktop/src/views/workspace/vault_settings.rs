@@ -1821,6 +1821,7 @@ impl VaultSettings {
     }
 }
 
+/// Theme `disclosure` summary, on the section's content edge.
 fn vault_disclosure(
     id: &'static str,
     label: &'static str,
@@ -1829,31 +1830,17 @@ fn vault_disclosure(
     toggle: impl Fn(&mut VaultSettings) + 'static,
 ) -> Stateful<Div> {
     on_press_view(
-        web_button(
+        bruhs_ui::disclosure::disclosure_summary(
             id,
-            WebButtonVariant::Ghost,
-            WebButtonSize::Small,
-            ButtonState::Enabled,
+            label,
+            open,
+            bruhs_ui::press::Interactivity::Enabled,
         )
-        .debug_selector(move || id.into())
-        .aria_label(label)
-        .aria_expanded(open)
         .w_full()
-        .min_h(px(42.))
-        .px_3()
-        .justify_start()
-        .bg(theme::longan_900())
-        .border_color(theme::longan_800())
-        .child(
-            svg()
-                .path(if open {
-                    bruhs_ui::icons::CHEVRON_DOWN
-                } else {
-                    bruhs_ui::icons::CHEVRON_RIGHT
-                })
-                .size(px(14.))
-                .text_color(theme::rambutan_400()),
-        )
+        .child(bruhs_ui::disclosure::DisclosureCaret::new(
+            format!("{id}-caret"),
+            open,
+        ))
         .child(label),
         cx,
         move |this, _, cx| {
@@ -1861,6 +1848,11 @@ fn vault_disclosure(
             cx.notify();
         },
     )
+}
+
+/// What a [`vault_disclosure`] holds: past its caret.
+fn vault_disclosure_body(content: impl IntoElement) -> Div {
+    bruhs_ui::disclosure::disclosure_body().child(content)
 }
 
 /// A change on one of the Vault and Apps sections that the other shows:
@@ -2012,7 +2004,6 @@ impl Render for VaultSettings {
                     .mt_3()
                     .flex()
                     .flex_col()
-                    .gap_2()
                     .child(vault_disclosure(
                         "desktop-vault-sources",
                         "Secret providers",
@@ -2021,17 +2012,20 @@ impl Render for VaultSettings {
                         |this| this.sources_open = !this.sources_open,
                     ))
                     .when(self.sources_open, |el| {
-                        el.child(div().px_3().py_2().child(self.sources.clone()))
+                        el.child(vault_disclosure_body(self.sources.clone()))
                     })
-                    .child(vault_disclosure(
-                        "desktop-vault-connections",
-                        "Connected accounts",
-                        self.connections_open,
-                        cx,
-                        |this| this.connections_open = !this.connections_open,
+                    // Theme `disclosure-group`: the second sits on a hairline.
+                    .child(div().border_t_1().border_color(theme::hairline()).child(
+                        vault_disclosure(
+                            "desktop-vault-connections",
+                            "Connected accounts",
+                            self.connections_open,
+                            cx,
+                            |this| this.connections_open = !this.connections_open,
+                        ),
                     ))
                     .when(self.connections_open, |el| {
-                        el.child(div().px_3().py_2().child(self.connections.clone()))
+                        el.child(vault_disclosure_body(self.connections.clone()))
                     }),
             )
     }

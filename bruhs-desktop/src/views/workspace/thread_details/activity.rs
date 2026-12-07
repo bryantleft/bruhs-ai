@@ -109,30 +109,24 @@ impl Workspace {
             return Vec::new();
         }
         let expanded = self.details.activity_expanded;
-        let disclosure = web_button(
+        // Theme `disclosure` summary, in the panel's quieter section type:
+        // the caret before the word, turning as it opens.
+        let disclosure = bruhs_ui::disclosure::disclosure_summary(
             "detail-activity",
-            WebButtonVariant::Ghost,
-            WebButtonSize::Small,
-            ButtonState::Enabled,
+            "Activity",
+            expanded,
+            bruhs_ui::press::Interactivity::Enabled,
         )
-        .aria_label("Activity")
-        .aria_expanded(expanded)
-        .debug_selector(|| "detail-activity".into())
         .w_full()
         .h(px(28.))
-        .justify_between()
+        .py_0()
         .text_xs()
         .text_color(theme::rambutan_400())
-        .child("Activity")
-        .child(
-            svg()
-                .path(if expanded {
-                    assets::CHEVRON_DOWN_ICON_PATH
-                } else {
-                    assets::CHEVRON_RIGHT_ICON_PATH
-                })
-                .size(px(14.)),
-        );
+        .child(bruhs_ui::disclosure::DisclosureCaret::new(
+            "detail-activity-caret",
+            expanded,
+        ))
+        .child("Activity");
         let mut rows = vec![on_press_view(disclosure, cx, |this, _, cx| {
             this.details.activity_expanded = !this.details.activity_expanded;
             cx.notify();

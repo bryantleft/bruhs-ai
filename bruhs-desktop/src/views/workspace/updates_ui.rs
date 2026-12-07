@@ -2479,25 +2479,14 @@ fn confirm_details_toggle(
     expanded: bool,
     cx: &Context<'_, Workspace>,
 ) -> Div {
-    let button = web_button(
-        id,
-        WebButtonVariant::Ghost,
-        WebButtonSize::Small,
-        ButtonState::Enabled,
-    )
-    .debug_selector(move || id.to_owned())
-    .aria_expanded(expanded)
-    .aria_label(label)
-    .child(icon_svg(
-        if expanded {
-            assets::CHEVRON_DOWN_ICON_PATH
-        } else {
-            assets::CHEVRON_RIGHT_ICON_PATH
-        },
-        theme::ICON_XS_PX,
-        theme::rambutan_400(),
-    ))
-    .child(label);
+    // Theme `disclosure` summary: caret before the words, turning as it opens.
+    let button =
+        bruhs_ui::disclosure::disclosure_summary(id, label, expanded, Interactivity::Enabled)
+            .child(bruhs_ui::disclosure::DisclosureCaret::new(
+                format!("{id}-caret"),
+                expanded,
+            ))
+            .child(label);
     div().flex().child(on_press_view(button, cx, |ws, _, cx| {
         if let Some(Overlay::UpdateConfirm { details_open, .. }) = &mut ws.overlay {
             *details_open = !*details_open;
@@ -2581,19 +2570,17 @@ fn confirm_cli_provider_row(
             .pl(px(11.0))
             .pr(px(11.0))
             .py(px(8.0))
+            // Theme `disclosure`: the caret before the words, turning as it opens.
             .child(
-                header.child(
-                    icon_svg(
-                        if expanded {
-                            assets::CHEVRON_DOWN_ICON_PATH
-                        } else {
-                            assets::CHEVRON_RIGHT_ICON_PATH
-                        },
-                        theme::ICON_XS_PX,
-                        theme::rambutan_400(),
-                    )
-                    .flex_shrink_0(),
-                ),
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(bruhs_ui::disclosure::DISCLOSURE_GAP_PX))
+                    .child(bruhs_ui::disclosure::DisclosureCaret::new(
+                        format!("update-confirm-provider-{id}-caret"),
+                        expanded,
+                    ))
+                    .child(header.min_w_0().flex_1()),
             ),
         Role::Button,
         format!("{name} update command"),

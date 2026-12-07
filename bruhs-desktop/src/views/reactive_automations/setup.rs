@@ -761,14 +761,18 @@ impl ReactiveAutomations {
             body = body.child(self.render_task_enabled(editor, cx));
         }
         body = body.child(
-            control("automation-advanced-options", "Advanced options", self.busy)
-                .aria_expanded(editor.advanced)
-                .on_activate(cx, |this, _, cx| {
-                    if let Some(Editor::Automation(editor)) = &mut this.editor {
-                        editor.advanced = !editor.advanced;
-                    }
-                    cx.notify();
-                }),
+            super::disclosure(
+                "automation-advanced-options",
+                "Advanced options",
+                editor.advanced,
+                self.busy,
+            )
+            .on_activate(cx, |this, _, cx| {
+                if let Some(Editor::Automation(editor)) = &mut this.editor {
+                    editor.advanced = !editor.advanced;
+                }
+                cx.notify();
+            }),
         );
         if editor.advanced {
             let mut advanced = card()

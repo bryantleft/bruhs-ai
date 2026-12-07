@@ -1121,16 +1121,10 @@ impl AppsSettings {
                 .flex_none()
                 .flex()
                 .justify_center()
-                .child(
-                    svg()
-                        .path(if open {
-                            bruhs_ui::icons::CHEVRON_DOWN
-                        } else {
-                            bruhs_ui::icons::CHEVRON_RIGHT
-                        })
-                        .size(px(14.))
-                        .text_color(theme::rambutan_400()),
-                ),
+                .child(bruhs_ui::disclosure::DisclosureCaret::new(
+                    format!("desktop-apps-access-caret-{target}"),
+                    open,
+                )),
         )
         .child(
             div()

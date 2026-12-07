@@ -274,12 +274,12 @@ impl ReactiveAutomations {
         let expanded = self.expanded.contains(&key);
         section = section.child(
             div().flex().child(
-                control(
-                    SharedString::from(format!("reactive-earlier-follow-ups-{agent_id}")),
+                super::disclosure(
+                    format!("reactive-earlier-follow-ups-{agent_id}"),
                     "Earlier follow-ups",
+                    expanded,
                     false,
                 )
-                .aria_expanded(expanded)
                 .on_activate(cx, move |this, _, cx| {
                     if !this.expanded.remove(&key) {
                         this.expanded.insert(key.clone());

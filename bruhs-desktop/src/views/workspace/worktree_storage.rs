@@ -199,30 +199,23 @@ impl Workspace {
         cx: &Context<'_, Self>,
     ) -> gpui::Stateful<Div> {
         let expanded = self.settings_advanced.contains(id);
-        let button = web_button(
+        let language = self.ui_language();
+        // Theme `disclosure` summary: caret before the words, turning as it opens.
+        let button = bruhs_ui::disclosure::disclosure_summary(
             id,
-            WebButtonVariant::Ghost,
-            WebButtonSize::Small,
-            ButtonState::Enabled,
+            language.text(label),
+            expanded,
+            bruhs_ui::press::Interactivity::Enabled,
         )
-        .debug_selector(move || id.to_string())
-        .aria_label(self.ui_language().text(label))
-        .aria_expanded(expanded)
         .w_full()
-        .min_h(px(40.))
-        .justify_start()
         .px(px(15.))
-        .child(
-            svg()
-                .path(if expanded {
-                    assets::CHEVRON_DOWN_ICON_PATH
-                } else {
-                    assets::CHEVRON_RIGHT_ICON_PATH
-                })
-                .size(px(14.))
-                .text_color(theme::rambutan_400()),
-        )
-        .child(self.ui_language().text(text));
+        // A full-width row in a card: hovered rows take `fill-hover`.
+        .hover(|el| el.bg(theme::fill_hover()))
+        .child(bruhs_ui::disclosure::DisclosureCaret::new(
+            format!("{id}-caret"),
+            expanded,
+        ))
+        .child(language.text(text));
         on_press_view(button, cx, move |this, _, cx| {
             if !this.settings_advanced.remove(id) {
                 this.settings_advanced.insert(id);

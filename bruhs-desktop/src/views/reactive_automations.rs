@@ -404,6 +404,28 @@ fn value(input: &impl TextInput, cx: &App) -> String {
 fn apply(change: ReactiveChange) -> ReactiveCommand {
     ReactiveCommand::Apply { change }
 }
+/// Theme `disclosure` summary: the caret before the words, turning as it
+/// opens. Attach the toggle with `on_activate`.
+fn disclosure(
+    id: impl Into<SharedString>,
+    label: &str,
+    open: bool,
+    disabled: bool,
+) -> Stateful<Div> {
+    let id = id.into();
+    let label = SharedString::from(label.to_owned());
+    bruhs_ui::disclosure::disclosure_summary(
+        id.clone(),
+        label.clone(),
+        open,
+        bruhs_ui::press::Interactivity::disabled_if(disabled),
+    )
+    .child(bruhs_ui::disclosure::DisclosureCaret::new(
+        format!("{id}-caret"),
+        open,
+    ))
+    .child(label)
+}
 fn control(id: impl Into<ElementId>, label: &str, disabled: bool) -> Stateful<Div> {
     control_as(
         id,
@@ -2253,12 +2275,12 @@ impl Render for ReactiveAutomations {
             }
         }
         panel = panel.child(
-            control(
+            disclosure(
                 "automation-advanced-settings",
                 "Advanced settings",
+                self.advanced_open,
                 self.busy,
             )
-            .aria_expanded(self.advanced_open)
             .on_activate(cx, |this, _, cx| {
                 this.advanced_open = !this.advanced_open;
                 cx.notify();
@@ -2628,15 +2650,12 @@ impl Render for ReactiveAutomations {
                     let key = format!("proposal:{}", proposal.id);
                     let expanded = self.expanded.contains(&key);
                     proposal_card = proposal_card.child(
-                        control(
-                            SharedString::from(format!(
-                                "reactive-proposal-advanced-{}",
-                                proposal.id
-                            )),
+                        disclosure(
+                            format!("reactive-proposal-advanced-{}", proposal.id),
                             "Advanced setup definition",
+                            expanded,
                             false,
                         )
-                        .aria_expanded(expanded)
                         .on_activate(cx, move |this, _, cx| {
                             if !this.expanded.remove(&key) {
                                 this.expanded.insert(key.clone());
@@ -2720,16 +2739,12 @@ impl Render for ReactiveAutomations {
                     .children(run_notes_with_tone(run).into_iter().map(runs::note))
                     .child(
                         div().flex().child(
-                            ghost_control(
-                                SharedString::from(format!("reactive-context-{}", run.id)),
-                                if expanded {
-                                    "Hide request and event context"
-                                } else {
-                                    "Request and event context"
-                                },
+                            disclosure(
+                                format!("reactive-context-{}", run.id),
+                                "Request and event context",
+                                expanded,
                                 false,
                             )
-                            .aria_expanded(expanded)
                             .on_activate(cx, move |this, _, cx| {
                                 if !this.expanded.remove(&id) {
                                     this.expanded.insert(id.clone());

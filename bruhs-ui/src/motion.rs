@@ -41,8 +41,38 @@ pub fn ease_entrance(t: f32) -> f32 {
     s * s * (3.0 - 2.0 * s)
 }
 
+/// Theme `--duration-fast`, 150ms: a control's own change, such as a
+/// disclosure's caret turning.
+pub const DURATION_FAST: Duration = Duration::from_millis(150);
+
+/// Theme `--ease-standard`, `cubic-bezier(0.2, 0, 0, 1)`: a quick start that
+/// settles, for a control changing state.
+///
+/// The curve's x is `0.6s(1-s)² + s³`, which rises with `s`, so the bezier
+/// parameter for time `t` is found by halving; its y is `3s² - 2s³`.
+pub fn ease_standard(t: f32) -> f32 {
+    if t <= 0.0 {
+        return 0.0;
+    }
+    if t >= 1.0 {
+        return 1.0;
+    }
+    let x = |s: f32| 0.6 * s * (1.0 - s) * (1.0 - s) + s * s * s;
+    let (mut lo, mut hi) = (0.0_f32, 1.0_f32);
+    for _ in 0..24 {
+        let mid = (lo + hi) / 2.0;
+        if x(mid) < t {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    let s = (lo + hi) / 2.0;
+    s * s * (3.0 - 2.0 * s)
+}
+
 /// Linear progress through an entrance, 0 at its start and 1 once it is over.
-fn enter_progress(elapsed: Duration, duration: Duration) -> f32 {
+pub(crate) fn enter_progress(elapsed: Duration, duration: Duration) -> f32 {
     if duration.is_zero() {
         return 1.0;
     }
@@ -468,5 +498,20 @@ mod tests {
             sender.is_closed(),
             "dropping the monitor must release its receiver"
         );
+    }
+
+    #[test]
+    fn ease_standard_starts_quick_and_settles() {
+        use super::ease_standard;
+        assert_eq!(ease_standard(0.0), 0.0);
+        assert!((ease_standard(1.0) - 1.0).abs() < 1e-4);
+        // cubic-bezier(0.2, 0, 0, 1) is past 0.8 by the halfway mark.
+        assert!(ease_standard(0.5) > 0.8, "{}", ease_standard(0.5));
+        let mut last = 0.0;
+        for i in 1..=20_u8 {
+            let y = ease_standard(f32::from(i) / 20.0);
+            assert!(y >= last);
+            last = y;
+        }
     }
 }

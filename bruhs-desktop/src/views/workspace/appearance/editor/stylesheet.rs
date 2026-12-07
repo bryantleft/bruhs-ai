@@ -176,28 +176,19 @@ fn indent_edit(text: &str, selection: Range<usize>, reverse: bool) -> Option<Ind
 impl Render for Stylesheet {
     fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
         let label = "Custom CSS";
-        let toggle = web_button(
+        // Theme `disclosure` summary: caret before the words, turning as it opens.
+        let toggle = bruhs_ui::disclosure::disclosure_summary(
             "theme-css-toggle",
-            WebButtonVariant::Ghost,
-            WebButtonSize::Small,
-            ButtonState::Enabled,
+            label,
+            self.expanded,
+            bruhs_ui::press::Interactivity::Enabled,
         )
-        .debug_selector(|| "theme-css-toggle".into())
         .anchor_scroll(Some(self.anchor.clone()))
-        .aria_label(label)
-        .aria_expanded(self.expanded)
         .flex_1()
-        .justify_start()
-        .child(
-            svg()
-                .path(if self.expanded {
-                    assets::CHEVRON_DOWN_ICON_PATH
-                } else {
-                    assets::CHEVRON_RIGHT_ICON_PATH
-                })
-                .size(px(12.))
-                .text_color(theme::rambutan_400()),
-        )
+        .child(bruhs_ui::disclosure::DisclosureCaret::new(
+            "theme-css-toggle-caret",
+            self.expanded,
+        ))
         .child(label);
         let toggle = on_press_view(toggle, cx, |view, w, cx| {
             if view.expanded {

@@ -179,23 +179,19 @@ impl Workspace {
             .w_full()
             .min_w_0()
             .child(
-                web_button(
-                    SharedString::from(format!("review-workflow-{key}")),
-                    WebButtonVariant::Ghost,
-                    WebButtonSize::Small,
-                    ButtonState::Enabled,
+                // Theme `disclosure` summary (web `<summary>`): the row's full
+                // width, the caret before its words, turning as it opens.
+                bruhs_ui::disclosure::disclosure_summary(
+                    format!("desktop-review-workflow-{key}"),
+                    review::REVIEW_WORKFLOW,
+                    open,
+                    bruhs_ui::press::Interactivity::Enabled,
                 )
-                .debug_selector({
-                    let key = key.clone();
-                    move || format!("desktop-review-workflow-{key}")
-                })
-                .aria_label(review::REVIEW_WORKFLOW)
-                .aria_expanded(open)
-                // Web `<summary>`: the row's full width, its words at the left.
                 .w_full()
-                .justify_start()
-                .px_0()
-                .text_color(theme::rambutan_400())
+                .child(bruhs_ui::disclosure::DisclosureCaret::new(
+                    format!("desktop-review-workflow-{key}-caret"),
+                    open,
+                ))
                 .child(review::REVIEW_WORKFLOW)
                 .on_click(cx.listener(move |this, _, _, cx| {
                     if !this.workflow_disclosures.remove(&key) {

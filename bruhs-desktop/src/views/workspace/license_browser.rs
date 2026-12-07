@@ -203,17 +203,10 @@ impl LicenseBrowser {
                 .rounded_sm()
                 .focus_visible(|el| el.bg(theme::longan_800()))
                 .hover(|el| el.bg(theme::fill_hover()))
-                .child(
-                    svg()
-                        .path(if open {
-                            assets::CHEVRON_DOWN_ICON_PATH
-                        } else {
-                            assets::CHEVRON_RIGHT_ICON_PATH
-                        })
-                        .text_color(theme::rambutan_400())
-                        .size(px(13.))
-                        .flex_shrink_0(),
-                )
+                .child(bruhs_ui::disclosure::DisclosureCaret::new(
+                    format!("license-notice-{index}-caret"),
+                    open,
+                ))
                 .child(
                     div()
                         .min_w_0()
