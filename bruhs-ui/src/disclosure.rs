@@ -1,5 +1,5 @@
 //! The theme's `disclosure` (components.css "Disclosure: a native
-//! <details>"): a summary row whose caret is drawn before the words and turns
+//! `<details>`"): a summary row whose caret is drawn before the words and turns
 //! a quarter as it opens, and what it holds under the words, past the caret.
 //!
 //! The caret turns over `duration-fast` on `ease-standard`, and only when the
