@@ -1945,15 +1945,7 @@ fn knowledge_meta_panel(
         .flex()
         .flex_col()
         .gap_2()
-        .child(
-            div()
-                // Web `text-label-sm uppercase`.
-                .text_size(px(12.0))
-                .font_family(theme::UI_SMALL_FONT_FAMILY)
-                .font_weight(FontWeight::MEDIUM)
-                .text_color(theme::rambutan_500())
-                .child(title.to_uppercase()),
-        )
+        .child(bruhs_ui::eyebrow::eyebrow(title))
         // Web puts each panel's control above its list.
         .children(action)
         .children(rows)

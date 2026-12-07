@@ -5,7 +5,15 @@ use crate::views::language::Language;
 use bruhs_models::api::{BackgroundService, BackgroundServiceAction};
 use bruhs_models::reactive::NOTIFICATIONS_NOTE;
 use bruhs_ui::press::on_press_view;
+use bruhs_ui::text_field::TextInput as _;
 use bruhs_ui::zoom::px;
+
+/// A quiet hours field's width in its settings row, as the page's other
+/// row controls.
+const QUIET_HOURS_FIELD_PX: f32 = 240.0;
+/// The note and Save under the settings card line up with its heading
+/// (`SETTINGS_ROW_X_PADDING_PX` and its 1px ring).
+const QUIET_HOURS_FOOTER_X_PX: f32 = 16.0;
 
 /// The same notification form is available in Settings and on the Automations page.
 #[derive(IntoElement)]
@@ -19,25 +27,35 @@ impl RenderOnce for AgentNotificationSettings {
             }
             panel.ensure_notification_form(window, cx);
             if panel.notify_form.is_some() {
-                return panel.notification_form_in(self.1, cx);
+                return panel.notification_settings_card(self.1, cx);
             }
-            card()
-                .child(heading(self.1.text("Agent notifications")))
-                .child(muted(self.1.text(if panel.reading {
-                    "Loading notification preferences…"
-                } else {
-                    "Connect the local automation server to manage agent notifications."
-                })))
-                .when(!panel.reading, |el| {
-                    el.child(
-                        ghost_control(
-                            "settings-retry-notifications",
-                            self.1.text("Retry"),
-                            panel.busy,
-                        )
-                        .on_activate(cx, |this, _, cx| this.refresh_snapshot(cx)),
-                    )
-                })
+            // Settings draws it as its other cards: a heading over a
+            // framed row.
+            let retry = (!panel.reading).then(|| {
+                ghost_control(
+                    "settings-retry-notifications",
+                    self.1.text("Retry"),
+                    panel.busy,
+                )
+                .on_activate(cx, |this, _, cx| this.refresh_snapshot(cx))
+                .into_any_element()
+            });
+            crate::views::workspace::settings_titled_card(
+                crate::views::workspace::settings_heading_label(
+                    self.1.text("Agent notifications").into(),
+                    None,
+                ),
+                vec![crate::views::workspace::plain_settings_row(
+                    "settings-agent-notifications-status",
+                    self.1.text(if panel.reading {
+                        "Loading notification preferences…"
+                    } else {
+                        "Connect the local automation server to manage agent notifications."
+                    }),
+                    "",
+                    retry,
+                )],
+            )
         })
     }
 }
@@ -103,56 +121,41 @@ pub(super) fn service_action(
     }
 }
 
-/// A labelled switch drawn as web's checkbox row, so its state is visible:
-/// a filled persimmon box with a check when on, an empty outlined box when off.
-fn toggle(id: &'static str, label: &'static str, on: bool, disabled: bool) -> Stateful<Div> {
+/// The toolkit switch named `label`. Its debug selector is
+/// `reactive-{label}`.
+fn toggle(label: &'static str, on: bool, disabled: bool) -> Stateful<Div> {
+    bruhs_ui::switch::switch(
+        format!("reactive-{label}"),
+        label,
+        on,
+        bruhs_ui::press::Interactivity::disabled_if(disabled),
+    )
+}
+
+/// The switch with a `reactive-{label}-checked` marker while it is on, so a
+/// test can read its state.
+fn marked(label: &'static str, on: bool, switch: Stateful<Div>) -> Div {
     div()
-        .id(id)
-        .role(Role::Switch)
-        .aria_label(label)
-        .aria_toggled(if on { Toggled::True } else { Toggled::False })
-        .debug_selector(move || format!("reactive-{label}"))
+        .flex()
+        .when(on, |el| {
+            el.debug_selector(move || format!("reactive-{label}-checked"))
+        })
+        .child(switch)
+}
+
+/// The Automations page's switch row: the words, then the switch.
+fn toggle_row(label: &'static str, on: bool, switch: Stateful<Div>) -> Div {
+    div()
         .flex()
         .items_center()
-        .gap_2()
+        .justify_between()
+        .gap_3()
         .min_h(px(32.0))
-        .px_1()
-        .rounded(px(4.0))
-        .border_1()
-        .border_color(gpui::transparent_black())
-        .focus_visible(|el| el.border_color(theme::persimmon_400()))
-        .text_size(px(12.0))
+        .text_size(px(13.0))
+        .line_height(relative(1.5))
         .text_color(theme::rambutan_300())
-        .when(disabled, |el| el.opacity(0.5).cursor_not_allowed())
-        .when(!disabled, |el| el.tab_index(0).cursor_pointer())
-        .child(
-            div()
-                .size(px(16.0))
-                .flex_shrink_0()
-                .rounded(px(3.0))
-                .border_1()
-                .border_color(if on {
-                    theme::persimmon_500()
-                } else {
-                    theme::rambutan_500()
-                })
-                .bg(if on {
-                    theme::persimmon_500()
-                } else {
-                    theme::longan_900()
-                })
-                .flex()
-                .items_center()
-                .justify_center()
-                .when(on, |check| {
-                    check
-                        .debug_selector(move || format!("reactive-{label}-checked"))
-                        .text_size(px(11.0))
-                        .text_color(theme::longan_950())
-                        .child("✓")
-                }),
-        )
-        .child(label)
+        .child(div().min_w_0().child(label))
+        .child(marked(label, on, switch))
 }
 
 impl ReactiveAutomations {
@@ -209,54 +212,92 @@ impl ReactiveAutomations {
         self.notification_form_in(Language::En, cx)
     }
 
+    /// The three switches, each wired to the form.
+    fn notification_switches(
+        &self,
+        language: Language,
+        cx: &Context<'_, Self>,
+    ) -> Option<[(&'static str, bool, Stateful<Div>); 3]> {
+        let form = self.notify_form.as_ref()?;
+        let busy = self.busy;
+        let updates = language.text("System notification for updates");
+        let questions = language.text("System notification for questions");
+        let quiet = language.text("Quiet hours");
+        Some([
+            (
+                updates,
+                form.system_notify,
+                toggle(updates, form.system_notify, busy).on_activate(cx, |this, _, cx| {
+                    this.update_form(|form| form.system_notify = !form.system_notify, cx)
+                }),
+            ),
+            (
+                questions,
+                form.system_ask,
+                toggle(questions, form.system_ask, busy).on_activate(cx, |this, _, cx| {
+                    this.update_form(|form| form.system_ask = !form.system_ask, cx)
+                }),
+            ),
+            (
+                quiet,
+                form.quiet,
+                toggle(quiet, form.quiet, busy).on_activate(cx, |this, _, cx| {
+                    this.update_form(|form| form.quiet = !form.quiet, cx)
+                }),
+            ),
+        ])
+    }
+
+    /// Save: the server checks the quiet hours as typed, so the form
+    /// saves on request rather than on every change.
+    fn save_notifications_button(
+        &self,
+        language: Language,
+        cx: &Context<'_, Self>,
+    ) -> Stateful<Div> {
+        control(
+            "reactive-save-notifications",
+            language.text("Save notification settings"),
+            self.busy,
+        )
+        .on_activate(cx, |this, _, cx| {
+            let Some(form) = &this.notify_form else {
+                return;
+            };
+            let settings = settings_from_form(
+                form.system_notify,
+                form.system_ask,
+                form.quiet,
+                &value(&form.start, cx),
+                &value(&form.end, cx),
+                &value(&form.time_zone, cx),
+            );
+            this.send_in(
+                ReactiveCommand::SetNotificationSettings { settings },
+                Scope::Notifications,
+                cx,
+            );
+        })
+    }
+
     fn notification_form_in(&self, language: Language, cx: &Context<'_, Self>) -> Div {
         let note = muted(language.text(NOTIFICATIONS_NOTE)).text_color(theme::rambutan_500());
         let mut section = card()
             .debug_selector(|| "reactive-notifications".to_string())
             .child(heading(language.text("Agent notifications")));
-        let Some(form) = &self.notify_form else {
+        let (Some(form), Some(switches)) =
+            (&self.notify_form, self.notification_switches(language, cx))
+        else {
             return section.child(note);
         };
         let busy = self.busy;
         section = section
             .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap_1()
-                    .child(
-                        toggle(
-                            "reactive-notify-updates",
-                            language.text("System notification for updates"),
-                            form.system_notify,
-                            busy,
-                        )
-                        .on_activate(cx, |this, _, cx| {
-                            this.update_form(|form| form.system_notify = !form.system_notify, cx)
-                        }),
-                    )
-                    .child(
-                        toggle(
-                            "reactive-notify-questions",
-                            language.text("System notification for questions"),
-                            form.system_ask,
-                            busy,
-                        )
-                        .on_activate(cx, |this, _, cx| {
-                            this.update_form(|form| form.system_ask = !form.system_ask, cx)
-                        }),
-                    )
-                    .child(
-                        toggle(
-                            "reactive-quiet-hours",
-                            language.text("Quiet hours"),
-                            form.quiet,
-                            busy,
-                        )
-                        .on_activate(cx, |this, _, cx| {
-                            this.update_form(|form| form.quiet = !form.quiet, cx)
-                        }),
-                    ),
+                div().flex().flex_col().gap_1().children(
+                    switches
+                        .into_iter()
+                        .map(|(label, on, switch)| toggle_row(label, on, switch)),
+                ),
             )
             .when(form.quiet, |section| {
                 section
@@ -271,35 +312,81 @@ impl ReactiveAutomations {
             })
             .child(note)
             .child(
-                div().flex().child(
-                    control(
-                        "reactive-save-notifications",
-                        language.text("Save notification settings"),
-                        busy,
-                    )
-                    .on_activate(cx, |this, _, cx| {
-                        let Some(form) = &this.notify_form else {
-                            return;
-                        };
-                        let settings = settings_from_form(
-                            form.system_notify,
-                            form.system_ask,
-                            form.quiet,
-                            &value(&form.start, cx),
-                            &value(&form.end, cx),
-                            &value(&form.time_zone, cx),
-                        );
-                        this.send_in(
-                            ReactiveCommand::SetNotificationSettings { settings },
-                            Scope::Notifications,
-                            cx,
-                        );
-                    }),
-                ),
+                div()
+                    .flex()
+                    .child(self.save_notifications_button(language, cx)),
             )
             // Web: a failed save is reported under the button.
             .children(self.scoped_error(&Scope::Notifications));
         section
+    }
+
+    /// Settings, Notifications: the same form drawn as the page's other
+    /// cards, a heading over framed rows with a switch on the right, and
+    /// the note and Save under the card.
+    fn notification_settings_card(&self, language: Language, cx: &Context<'_, Self>) -> Div {
+        let note = muted(language.text(NOTIFICATIONS_NOTE)).text_color(theme::rambutan_500());
+        let (Some(form), Some(switches)) =
+            (&self.notify_form, self.notification_switches(language, cx))
+        else {
+            return div();
+        };
+        let busy = self.busy;
+        let mut rows: Vec<AnyElement> = switches
+            .into_iter()
+            .map(|(label, on, switch)| {
+                crate::views::workspace::plain_settings_row(
+                    format!("settings-agent-notifications-{label}"),
+                    label,
+                    "",
+                    Some(marked(label, on, switch).into_any_element()),
+                )
+            })
+            .collect();
+        if form.quiet {
+            for (label, input) in [
+                (language.text("Start"), &form.start),
+                (language.text("End"), &form.end),
+                (language.text("Time zone"), &form.time_zone),
+            ] {
+                rows.push(crate::views::workspace::plain_settings_row(
+                    format!("settings-agent-notifications-{label}"),
+                    label,
+                    "",
+                    Some(
+                        div()
+                            .w(px(QUIET_HOURS_FIELD_PX))
+                            .max_w_full()
+                            .min_w_0()
+                            .child(input.text_element(label.into(), busy).h(px(32.0)))
+                            .into_any_element(),
+                    ),
+                ));
+            }
+        }
+        crate::views::workspace::settings_titled_card(
+            crate::views::workspace::settings_heading_label(
+                language.text("Agent notifications").into(),
+                None,
+            ),
+            rows,
+        )
+        .debug_selector(|| "reactive-notifications".to_string())
+        .child(
+            div()
+                .px(px(QUIET_HOURS_FOOTER_X_PX))
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .justify_between()
+                .gap_3()
+                .child(note.flex_1())
+                .child(self.save_notifications_button(language, cx)),
+        )
+        .children(
+            self.scoped_error(&Scope::Notifications)
+                .map(|error| error.px(px(QUIET_HOURS_FOOTER_X_PX))),
+        )
     }
 
     pub(super) fn load_service(&mut self, cx: &mut Context<'_, Self>) {

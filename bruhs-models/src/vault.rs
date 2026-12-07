@@ -87,7 +87,9 @@ pub const STATE_IN_ONE_PASSWORD: &str = "Read from 1Password when used.";
 pub const STATE_NEEDS_ATTENTION: &str = "Needs attention. Replace or delete it to finish a change.";
 /// A newer Bruhs' entry: this build can't say where its value is.
 pub const STATE_UNKNOWN: &str = "This Bruhs can only delete it.";
-pub const EMPTY: &str = "No entries yet.";
+/// The empty vault's heading, and the line under it.
+pub const EMPTY: &str = "No entries yet";
+pub const EMPTY_HINT: &str = "New entry adds a login, a key or a password-manager item.";
 pub const NO_MATCH: &str = "Nothing in the vault matches your search.";
 pub const CHECK_OK: &str = "Ready.";
 pub const ENTRY_UPDATED: &str = "Saved.";

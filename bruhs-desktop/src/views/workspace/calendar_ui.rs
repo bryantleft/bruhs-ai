@@ -512,25 +512,12 @@ pub(super) const CALENDAR_TODAY_X_PADDING_PX: f32 = 7.0;
 /// Web `text-label`.
 pub(super) const CALENDAR_TODAY_TEXT_SIZE_PX: f32 = 13.0;
 pub(super) const CALENDAR_ACTION_GROUP_GAP_PX: f32 = 8.0;
-/// Web `px-2.5 py-1` less the 1px border that stands in for its inset ring;
-/// Schedule uses the same.
-pub(super) const CALENDAR_NEW_EVENT_X_PADDING_PX: f32 = 9.0;
-pub(super) const CALENDAR_NEW_EVENT_Y_PADDING_PX: f32 = 3.0;
-pub(super) const CALENDAR_NEW_EVENT_BORDER_OPACITY: f32 = 0.20;
-pub(super) const CALENDAR_NEW_EVENT_BG_OPACITY: f32 = 0.15;
-pub(super) const CALENDAR_NEW_EVENT_HOVER_BG_OPACITY: f32 = 0.25;
-/// Web `text-body-sm`; Schedule uses the same.
-pub(super) const CALENDAR_NEW_EVENT_TEXT_SIZE_PX: f32 = 13.0;
-/// Schedule: web `inset-ring-blueberry-500/20`, `hover:bg-blueberry-500/10`.
-pub(super) const CALENDAR_SCHEDULE_BORDER_OPACITY: f32 = 0.20;
-pub(super) const CALENDAR_SCHEDULE_HOVER_BG_OPACITY: f32 = 0.10;
 pub(super) const CALENDAR_MONTH_TODAY_SIZE_PX: f32 = 20.0;
 pub(super) const CALENDAR_MONTH_TODAY_RADIUS_PX: f32 = 999.0;
 pub(super) const CALENDAR_MONTH_CELL_PADDING_PX: f32 = 6.0;
 pub(super) const CALENDAR_MONTH_CELL_BORDER_OPACITY: f32 = 0.30;
 pub(super) const CALENDAR_WEEKDAY_X_PADDING_PX: f32 = 8.0;
 pub(super) const CALENDAR_WEEKDAY_Y_PADDING_PX: f32 = 6.0;
-pub(super) const CALENDAR_WEEKDAY_TEXT_SIZE_PX: f32 = 12.0;
 /// Web `text-label`.
 pub(super) const CALENDAR_DATE_TEXT_SIZE_PX: f32 = 13.0;
 pub(super) const CALENDAR_PILL_DOT_SIZE_PX: f32 = 6.0;
@@ -794,8 +781,8 @@ impl Workspace {
     pub(super) fn render_calendar_header(&self, cx: &Context<'_, Self>) -> Div {
         // Web `calendar_page.rs`: a body-sm title, then ‹ Today › as 32px
         // text buttons; on the right Schedule, the Day/Week/Month group and
-        // + New. Borders stand in for web's inset rings, so each control
-        // gives up 1px of padding to keep web's size.
+        // New event. Borders stand in for web's inset rings, so each nav
+        // control gives up 1px of padding to keep web's size.
         let nav_glyph = |id: &'static str,
                          selector: &'static str,
                          label: &'static str,
@@ -918,77 +905,60 @@ impl Workspace {
                     .items_center()
                     .gap(px(CALENDAR_ACTION_GROUP_GAP_PX))
                     .child(
-                        div()
-                            .id("calendar-scheduling")
-                            .debug_selector(|| "desktop-calendar-scheduling".to_string())
-                            .min_h(px(CALENDAR_NAV_BUTTON_SIZE_PX))
-                            .flex()
-                            .items_center()
-                            .rounded(px(CALENDAR_CONTROL_RADIUS_PX))
-                            .px(px(CALENDAR_NEW_EVENT_X_PADDING_PX))
-                            .py(px(CALENDAR_NEW_EVENT_Y_PADDING_PX))
-                            .text_size(px(CALENDAR_NEW_EVENT_TEXT_SIZE_PX))
-                            .font_family(theme::CODE_FONT_FAMILY)
-                            .line_height(relative(1.5))
-                            .text_color(theme::blueberry_300())
-                            .border_1()
-                            .border_color(
-                                theme::blueberry_500().opacity(CALENDAR_SCHEDULE_BORDER_OPACITY),
-                            )
-                            .tab_index(0)
-                            .role(Role::Button)
-                            .aria_label("Schedule")
-                            .focus_visible(|el| el.border_color(theme::persimmon_400()))
-                            .cursor_pointer()
-                            .hover(|el| {
-                                el.bg(theme::blueberry_500()
-                                    .opacity(CALENDAR_SCHEDULE_HOVER_BG_OPACITY))
+                        // Schedule opens and closes the scheduling panel
+                        // beside the calendar, so it reads as pressed
+                        // while the panel is open.
+                        web_button(
+                            "calendar-scheduling",
+                            WebButtonVariant::Outline,
+                            WebButtonSize::Default,
+                            ButtonState::Enabled,
+                        )
+                        .debug_selector(|| "desktop-calendar-scheduling".to_string())
+                        .aria_label("Schedule")
+                        .aria_toggled(if self.scheduling_visible {
+                            gpui::Toggled::True
+                        } else {
+                            gpui::Toggled::False
+                        })
+                        .when(self.scheduling_visible, |el| {
+                            el.bg(theme::selection()).text_color(theme::rambutan_100())
+                        })
+                        .map(|el| {
+                            on_press_view(el, cx, |this, window, cx| {
+                                this.toggle_scheduling_panel(window, cx);
                             })
-                            .map(|el| {
-                                on_press_view(el, cx, |this, window, cx| {
-                                    this.toggle_scheduling_panel(window, cx);
-                                })
-                            })
-                            .child("Schedule"),
+                        })
+                        .child("Schedule"),
                     )
                     .child(self.render_calendar_mode_tabs(cx))
                     .child(
-                        div()
-                            .id("calendar-new-event")
-                            .debug_selector(|| "desktop-calendar-new-event".to_string())
-                            .min_h(px(CALENDAR_NAV_BUTTON_SIZE_PX))
-                            .flex()
-                            .items_center()
-                            .rounded(px(CALENDAR_CONTROL_RADIUS_PX))
-                            .border_1()
-                            .border_color(
-                                theme::persimmon_400().opacity(CALENDAR_NEW_EVENT_BORDER_OPACITY),
-                            )
-                            .bg(theme::persimmon_500().opacity(CALENDAR_NEW_EVENT_BG_OPACITY))
-                            .px(px(CALENDAR_NEW_EVENT_X_PADDING_PX))
-                            .py(px(CALENDAR_NEW_EVENT_Y_PADDING_PX))
-                            .text_size(px(CALENDAR_NEW_EVENT_TEXT_SIZE_PX))
-                            .font_family(theme::CODE_FONT_FAMILY)
-                            .line_height(relative(1.5))
-                            .text_color(theme::persimmon_200())
-                            .tab_index(0)
-                            .role(Role::Button)
-                            .aria_label(CALENDAR_NEW_EVENT_LABEL)
-                            .focus_visible(|el| el.border_color(theme::persimmon_400()))
-                            .cursor_pointer()
-                            .hover(|el| {
-                                el.bg(theme::persimmon_500()
-                                    .opacity(CALENDAR_NEW_EVENT_HOVER_BG_OPACITY))
+                        // The theme's soft button at the header's 32px
+                        // size: a 16px plus beside 13px words.
+                        web_button(
+                            "calendar-new-event",
+                            WebButtonVariant::Soft,
+                            WebButtonSize::Default,
+                            ButtonState::Enabled,
+                        )
+                        .debug_selector(|| "desktop-calendar-new-event".to_string())
+                        .aria_label(CALENDAR_NEW_EVENT_LABEL)
+                        .tooltip(|window, cx| {
+                            Tooltip::new(CALENDAR_NEW_EVENT_LABEL).build(window, cx)
+                        })
+                        .map(|el| {
+                            on_press_view(el, cx, |this, window, cx| {
+                                this.open_event_create(None, window, cx);
                             })
-                            .tooltip(|window, cx| {
-                                Tooltip::new(CALENDAR_NEW_EVENT_LABEL).build(window, cx)
-                            })
-                            .map(|el| {
-                                on_press_view(el, cx, |this, window, cx| {
-                                    this.open_event_create(None, window, cx);
-                                })
-                            })
-                            .child("+ New"),
+                        })
+                        .child(
+                            svg()
+                                .path(bruhs_ui::icons::PLUS)
+                                .size(px(theme::ICON_PX))
+                                .flex_shrink_0()
+                                .text_color(theme::accent_soft_text()),
+                        )
+                        .child(CALENDAR_NEW_EVENT_LABEL),
                     ),
             )
     }
@@ -1056,14 +1026,16 @@ impl Workspace {
                     .flex_1()
                     .px(px(CALENDAR_WEEKDAY_X_PADDING_PX))
                     .py(px(CALENDAR_WEEKDAY_Y_PADDING_PX))
-                    .text_size(px(CALENDAR_WEEKDAY_TEXT_SIZE_PX))
-                    .font_family(theme::UI_SMALL_FONT_FAMILY)
+                    // As the week view's day labels: sentence case,
+                    // 13px Argon in the secondary text color.
+                    .text_size(px(CALENDAR_TIMEGRID_HEADER_TEXT_SIZE_PX))
+                    .font_family(theme::UI_FONT_FAMILY)
                     .font_weight(FontWeight::MEDIUM)
                     .line_height(relative(1.5))
-                    .text_color(theme::rambutan_500())
+                    .text_color(theme::rambutan_400())
                     .flex()
                     .justify_center()
-                    .child(day.to_ascii_uppercase())
+                    .child(*day)
                     .into_any_element()
             })
             .collect();

@@ -294,21 +294,22 @@ impl Workspace {
             target,
             DatePickerTarget::EventStart | DatePickerTarget::EventEnd
         ) && self.event_dialog_read_only();
-        // Web: the trigger fits its text and never outgrows its field.
+        // The trigger spans its field, as the selects beside it do, on the
+        // same field fill and ring.
         let trigger = div()
             .id(selector)
             .debug_selector(move || selector.to_string())
-            .max_w_full()
+            .w_full()
             .min_w_0()
             .min_h(px(theme::APP_CONTROL_HEIGHT_PX))
             .flex()
             .items_center()
             .gap_2()
             .rounded(px(GRAPE_RADIUS_PX))
-            .bg(gpui::white().opacity(0.05))
+            .bg(theme::control_surface())
             .border_1()
-            .border_color(gpui::white().opacity(0.10))
-            .px_3()
+            .border_color(theme::ring_card())
+            .px(px(theme::FIELD_PADDING_X_PX))
             .py_1()
             .font_family(theme::CODE_FONT_FAMILY)
             .text_size(px(TRIGGER_TEXT_PX))
@@ -323,7 +324,7 @@ impl Workspace {
                 el.tab_index(0)
                     .focus_visible(focus_ring)
                     .cursor_pointer()
-                    .hover(|el| el.border_color(gpui::white().opacity(0.20)))
+                    .hover(|el| el.border_color(theme::ring_floating()))
                     .map(|el| {
                         on_press_view(el, cx, move |this, window, cx| {
                             this.toggle_date_picker(target, window, cx);
@@ -337,12 +338,13 @@ impl Workspace {
                     .flex_shrink_0()
                     .text_color(theme::rambutan_100()),
             )
-            .child(div().min_w_0().truncate().child(text));
+            .child(div().flex_1().min_w_0().truncate().child(text));
         div()
             .relative()
+            .w_full()
+            .min_w_0()
             .flex()
             .flex_col()
-            .items_start()
             .child(trigger)
             .when_some(open, |el, open| {
                 el.child(

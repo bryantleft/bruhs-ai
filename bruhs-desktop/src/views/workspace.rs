@@ -97,6 +97,9 @@ mod keybindings_ui;
 mod language;
 mod linked_keybindings;
 pub(crate) use linked_keybindings::{LinkedDeliveries, TaskEditorHost};
+pub(crate) use settings_page_ui::{
+    plain_settings_row, settings_heading_label, settings_titled_card,
+};
 pub(crate) mod appearance;
 mod archive;
 mod browser_settings;

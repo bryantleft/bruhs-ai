@@ -18,7 +18,7 @@
 //! * [`dropdown`] — a trigger and inline listbox with keyboard navigation.
 //! * [`menu_popover`] — a menu placed under (or above) the button that
 //!   opened it.
-//! * [`page_header`], [`copy_feedback`] — small shared pieces.
+//! * [`page_header`], [`eyebrow`], [`copy_feedback`] — small shared pieces.
 //! * [`native_blur`] — the web's `backdrop-blur-sm` behind modal scrims
 //!   (macOS; a no-op elsewhere).
 //! * [`motion`], [`zoom`] — the reduced-motion preference and page zoom steps.
@@ -40,6 +40,7 @@ pub mod dialog;
 pub mod disclosure;
 pub mod dropdown;
 pub mod empty_state;
+pub mod eyebrow;
 pub mod field;
 pub mod icons;
 pub mod input;

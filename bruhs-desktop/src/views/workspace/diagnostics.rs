@@ -683,7 +683,8 @@ impl Workspace {
                 .gap(px(2.))
                 .children(buckets.map(|v| {
                     let height = v.map_or(0., |n| ((n / peak).to_f32_lossy() * 74.).max(2.));
-                    div().flex_1().h(px(height)).bg(theme::persimmon_400())
+                    // Data, so blueberry: persimmon stays the brand's.
+                    div().flex_1().h(px(height)).bg(theme::blueberry_400())
                 }));
             rows.push(
                 div()

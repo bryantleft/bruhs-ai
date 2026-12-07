@@ -1409,6 +1409,39 @@ impl Workspace {
         .into_any_element()
     }
 
+    /// The Finance / Health switcher: the theme's segmented control.
+    fn render_life_section_tabs(
+        &self,
+        finance: bool,
+        cx: &Context<'_, Self>,
+    ) -> bruhs_ui::tabs::Tabs {
+        const SECTIONS: [(DesktopLifeTab, &str, &str); 2] = [
+            (DesktopLifeTab::Finance, "life-tab-finance", "Finance"),
+            (DesktopLifeTab::Health, "life-tab-health", "Health"),
+        ];
+        let view = cx.entity().downgrade();
+        bruhs_ui::tabs::Tabs::new(
+            "life-section",
+            "Life section",
+            bruhs_ui::tabs::TabStyle::Segmented,
+            usize::from(!finance),
+        )
+        .items(SECTIONS.into_iter().map(|(_, id, label)| {
+            bruhs_ui::tabs::TabItem::new(id, label)
+                .debug_selector(id)
+                .child(label)
+        }))
+        .on_select(move |index, _window, cx| {
+            if let Some(&(section, _, _)) = SECTIONS.get(index) {
+                view.update(cx, |this, cx| {
+                    this.life_tab = section;
+                    cx.notify();
+                })
+                .ok();
+            }
+        })
+    }
+
     pub(super) fn render_life_page(&self, window: &Window, cx: &Context<'_, Self>) -> Div {
         // Web's forms take their columns from `sm`.
         let narrow = Self::narrower_than(window, SM_BREAKPOINT_PX);
@@ -1479,103 +1512,58 @@ impl Workspace {
             .flex_col()
             .bg(theme::longan_950())
             .child(
-                div()
-                    .px_4()
-                    .py_3()
-                    .border_b_1()
-                    .border_color(theme::longan_800().opacity(0.5))
-                    .flex()
-                    .flex_wrap()
-                    .gap_2()
-                    .items_center()
-                    .justify_between()
-                    .child(
-                        div()
-                            .debug_selector(|| "desktop-life-title".into())
-                            .min_w_0()
-                            .child(
-                                div()
-                                    .font_family(theme::HEADING_FONT_FAMILY)
-                                    .text_size(px(18.0))
-                                    .text_color(theme::rambutan_100())
-                                    .child(if finance { "Finance" } else { "Health" }),
+                crate::views::page_header::page_header(
+                    if finance { "Finance" } else { "Health" },
+                    Some("Manual first, private by default, useful only with your consent.".into()),
+                )
+                .debug_selector(|| "desktop-life-title".into())
+                .child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .items_center()
+                        .gap_2()
+                        .child(self.render_life_section_tabs(finance, cx))
+                        .child(
+                            web_button(
+                                "life-primary-entry",
+                                WebButtonVariant::Primary,
+                                WebButtonSize::Small,
+                                ButtonState::Enabled,
                             )
-                            .child(
-                                div()
-                                    .mt_1()
-                                    .text_size(px(11.0))
-                                    .text_color(theme::rambutan_500())
-                                    .child("Manual first, private by default, useful only with your consent."),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .gap_1()
-                            .child(
-                                web_button(
-                                    "life-tab-finance",
-                                    if finance {
-                                        WebButtonVariant::Outline
+                            .child(if finance {
+                                "Add transaction"
+                            } else {
+                                "Log workout"
+                            })
+                            .map(|el| {
+                                bruhs_ui::press::on_press_view(el, cx, move |this, window, cx| {
+                                    this.library_pages
+                                        .life_scroll
+                                        .scroll_to_top_of_item(record_grid_index);
+                                    let field = if finance {
+                                        &this.life_finance.merchant
                                     } else {
-                                        WebButtonVariant::Ghost
-                                    },
-                                    WebButtonSize::Small,
-                                    ButtonState::Enabled,
-                                )
-                                .aria_label("Finance")
-                                .child("Finance")
-                                .on_click(cx.listener(|this, _event, _window, cx| {
-                                    this.life_tab = DesktopLifeTab::Finance;
-                                    cx.notify();
-                                })),
-                            )
-                            .child(
-                                web_button(
-                                    "life-tab-health",
-                                    if finance {
-                                        WebButtonVariant::Ghost
-                                    } else {
-                                        WebButtonVariant::Outline
-                                    },
-                                    WebButtonSize::Small,
-                                    ButtonState::Enabled,
-                                )
-                                .aria_label("Health")
-                                .child("Health")
-                                .on_click(cx.listener(|this, _event, _window, cx| {
-                                    this.life_tab = DesktopLifeTab::Health;
-                                    cx.notify();
-                                })),
-                            )
-                            .child(
-                                web_button(
-                                    "life-primary-entry",
-                                    WebButtonVariant::Primary,
-                                    WebButtonSize::Small,
-                                    ButtonState::Enabled,
-                                )
-                                .child(if finance { "Add transaction" } else { "Log workout" })
-                                .map(|el| bruhs_ui::press::on_press_view(el, cx, move |this, window, cx| {
-                                    this.library_pages.life_scroll.scroll_to_top_of_item(record_grid_index);
-                                    let field = if finance { &this.life_finance.merchant } else { &this.life_health.workout_activity };
+                                        &this.life_health.workout_activity
+                                    };
                                     field.update(cx, |input, cx| input.focus(window, cx));
-                                })),
+                                })
+                            }),
+                        )
+                        .child(
+                            web_button(
+                                "ask-agent-about-life",
+                                WebButtonVariant::Ghost,
+                                WebButtonSize::Small,
+                                ButtonState::Enabled,
                             )
-                            .child(
-                                web_button(
-                                    "ask-agent-about-life",
-                                    WebButtonVariant::Ghost,
-                                    WebButtonSize::Small,
-                                    ButtonState::Enabled,
-                                )
-                                .aria_label("Ask agent")
-                                .child("Ask agent")
-                                .on_click(cx.listener(|this, _event, window, cx| {
-                                    this.ask_agent_about_life(window, cx)
-                                })),
-                            ),
-                    ),
+                            .aria_label("Ask agent")
+                            .child("Ask agent")
+                            .on_click(cx.listener(
+                                |this, _event, window, cx| this.ask_agent_about_life(window, cx),
+                            )),
+                        ),
+                ),
             )
             .child(
                 div()

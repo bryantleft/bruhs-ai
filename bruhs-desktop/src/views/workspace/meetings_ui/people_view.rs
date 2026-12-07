@@ -1160,18 +1160,25 @@ impl Workspace {
                     ),
             );
         }
-        if directory_empty {
-            let (text, selector) = if settled {
-                (copy::EMPTY, "desktop-people-empty")
-            } else {
-                (copy::LOADING, "desktop-people-loading")
-            };
+        if directory_empty && settled {
             page_el = page_el.child(
                 div()
-                    .id(selector)
-                    .debug_selector(move || selector.to_string())
+                    .id("desktop-people-empty")
+                    .debug_selector(|| "desktop-people-empty".to_string())
                     .role(Role::Status)
-                    .child(label(text, LABEL_PX, theme::rambutan_500())),
+                    .child(
+                        bruhs_ui::empty_state::EmptyState::new()
+                            .heading(copy::EMPTY)
+                            .description(copy::EMPTY_HINT),
+                    ),
+            );
+        } else if directory_empty {
+            page_el = page_el.child(
+                div()
+                    .id("desktop-people-loading")
+                    .debug_selector(|| "desktop-people-loading".to_string())
+                    .role(Role::Status)
+                    .child(label(copy::LOADING, LABEL_PX, theme::rambutan_500())),
             );
         } else if visible.is_empty() {
             page_el = page_el.child(
@@ -1221,15 +1228,8 @@ impl Workspace {
     }
 
     fn render_people_create(&self, cx: &Context<'_, Self>) -> AnyElement {
-        div()
-            .flex()
-            .flex_col()
-            .gap_1()
-            .child(label(
-                copy::CREATE_LABEL,
-                LABEL_SM_PX,
-                theme::rambutan_500(),
-            ))
+        bruhs_ui::field::Field::new()
+            .label(copy::CREATE_LABEL)
             // Web `flex gap-2`: the field shrinks; the button keeps its width.
             .child(
                 div()
@@ -1242,9 +1242,7 @@ impl Workspace {
                             .flex_1()
                             .min_w_0()
                             .child(
-                                // Web: `text-body-sm`, not the shared input's 14px.
                                 Input::new(&self.people_page.create_input)
-                                    .text_size(px(BODY_SM_PX))
                                     .aria_label(copy::CREATE_LABEL),
                             ),
                     )
@@ -1281,23 +1279,14 @@ impl Workspace {
     }
 
     fn render_people_search(&self, _cx: &Context<'_, Self>) -> AnyElement {
-        div()
-            .flex()
-            .flex_col()
-            .gap_1()
-            .child(label(
-                copy::SEARCH_LABEL,
-                LABEL_SM_PX,
-                theme::rambutan_500(),
-            ))
+        bruhs_ui::field::Field::new()
+            .label(copy::SEARCH_LABEL)
             .child(
                 div()
                     .debug_selector(|| "desktop-people-search".into())
                     .w_full()
                     .child(
-                        Input::new(&self.people_page.search_input)
-                            .text_size(px(BODY_SM_PX))
-                            .aria_label(copy::SEARCH_LABEL),
+                        Input::new(&self.people_page.search_input).aria_label(copy::SEARCH_LABEL),
                     ),
             )
             .into_any_element()
@@ -2433,11 +2422,7 @@ impl Workspace {
                         .flex()
                         .flex_col()
                         .gap_1()
-                        .child(label(
-                            copy::FOLLOW_UPS_HEADING.to_uppercase(),
-                            LABEL_SM_PX,
-                            theme::blueberry_300(),
-                        ))
+                        .child(bruhs_ui::eyebrow::eyebrow(copy::FOLLOW_UPS_HEADING))
                         .children(suggestions),
                 )
             })

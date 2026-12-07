@@ -84,12 +84,10 @@ pub(in crate::views::workspace) fn label_sm(text: impl Into<SharedString>, color
         .child(text.into())
 }
 
-/// Web `text-label-sm uppercase tracking-wide text-rambutan-400`, the label
-/// over the Safety contract and Workflow history cards.
+/// The theme's eyebrow over the Safety contract and Workflow history cards.
+/// Assistive tech reads the words as written, not uppercase.
 pub(in crate::views::workspace) fn caps_label(text: &'static str) -> Stateful<Div> {
-    label_sm(text.to_uppercase(), theme::rambutan_400())
-        .id(text)
-        .aria_label(text)
+    bruhs_ui::eyebrow::eyebrow(text).id(text).aria_label(text)
 }
 
 /// A payload instant as both apps print it: ISO 8601 in UTC and the raw

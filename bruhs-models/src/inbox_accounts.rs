@@ -61,7 +61,9 @@ pub const INBOX_TITLE: &str = "Inbox";
 pub const INBOX_DESCRIPTION: &str = "Your Gmail, Outlook and Google Calendar accounts.";
 pub const INBOX_ADD_ACCOUNT: &str = "Add account";
 pub const INBOX_ACCOUNTS: &str = "Accounts";
-pub const NO_INBOX_ACCOUNTS: &str = "No accounts yet.";
+/// The empty account list's heading, and the line under it.
+pub const NO_INBOX_ACCOUNTS: &str = "No accounts yet";
+pub const NO_INBOX_ACCOUNTS_HINT: &str = "Add an account to bring its mail and events into Bruhs.";
 pub const INBOX_LOADING: &str = "Loading accounts.";
 pub const INBOX_MAIL: &str = "Mail";
 pub const INBOX_CALENDAR: &str = "Calendar";
@@ -200,6 +202,7 @@ mod tests {
         for copy in [
             INBOX_DESCRIPTION,
             NO_INBOX_ACCOUNTS,
+            NO_INBOX_ACCOUNTS_HINT,
             MAIL_SIGNING_IN,
             DISCONNECT_ACCOUNT,
         ] {

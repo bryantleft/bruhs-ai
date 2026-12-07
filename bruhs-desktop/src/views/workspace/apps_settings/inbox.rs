@@ -17,8 +17,8 @@ use bruhs_models::inbox_accounts::{
     add_provider_account, disconnect_account_confirm, inbox_accounts, mail_needs_attention,
     InboxAccount, InboxProvider, CALENDAR_PAUSED, DISCONNECT_ACCOUNT, INBOX_ACCOUNTS,
     INBOX_ADD_ACCOUNT, INBOX_CALENDAR, INBOX_DESCRIPTION, INBOX_LOADING, INBOX_MAIL, MAIL_KEYCHAIN,
-    MAIL_NEEDS_SIGN_IN, MAIL_SIGNING_IN, NO_INBOX_ACCOUNTS, PRIMARY_CALENDAR, RECONNECT_MAIL,
-    SYNC_CALENDAR,
+    MAIL_NEEDS_SIGN_IN, MAIL_SIGNING_IN, NO_INBOX_ACCOUNTS, NO_INBOX_ACCOUNTS_HINT,
+    PRIMARY_CALENDAR, RECONNECT_MAIL, SYNC_CALENDAR,
 };
 
 const ADD_MENU: &str = "desktop-inbox-add";
@@ -948,21 +948,23 @@ impl AppsSettings {
             .iter()
             .map(|account| self.render_inbox_account(account, cx))
             .collect();
-        let empty = (accounts.is_empty() && !loading).then(|| {
-            div()
-                .mt_5()
-                .flex()
-                .flex_col()
-                .gap_3()
-                .debug_selector(|| "desktop-inbox-empty".into())
-                .child(small(NO_INBOX_ACCOUNTS, theme::rambutan_400()))
-                .child(
-                    div().flex().flex_wrap().gap_2().children(
-                        InboxProvider::ALL
-                            .map(|provider| self.render_add_provider(provider, signing_in, cx)),
-                    ),
-                )
-        });
+        let empty =
+            (accounts.is_empty() && !loading).then(|| {
+                div()
+                    .mt_5()
+                    .debug_selector(|| "desktop-inbox-empty".into())
+                    .child(
+                        bruhs_ui::empty_state::EmptyState::new()
+                            .py(px(32.))
+                            .heading(NO_INBOX_ACCOUNTS)
+                            .description(NO_INBOX_ACCOUNTS_HINT)
+                            .child(div().flex().flex_wrap().justify_center().gap_2().children(
+                                InboxProvider::ALL.map(|provider| {
+                                    self.render_add_provider(provider, signing_in, cx)
+                                }),
+                            )),
+                    )
+            });
         let leftover = leftover.then(|| {
             let hub = self.hub().cloned();
             div()

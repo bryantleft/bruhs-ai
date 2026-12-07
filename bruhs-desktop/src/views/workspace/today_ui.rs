@@ -1189,24 +1189,20 @@ impl Workspace {
                     .size(px(32.0))
                     .flex_shrink_0()
                     .rounded(px(6.0))
-                    .bg(theme::persimmon_500().opacity(0.15))
+                    // A briefing is information: blueberry, not the
+                    // brand's persimmon.
+                    .bg(theme::blueberry_500().opacity(0.15))
                     .flex()
                     .items_center()
                     .justify_center()
-                    .text_color(theme::persimmon_300())
+                    .text_color(theme::blueberry_300())
                     .child("✦"),
             )
             .child(
                 div()
                     .flex_1()
                     .min_w_0()
-                    .child(
-                        div()
-                            .text_size(px(11.0))
-                            .font_weight(FontWeight::MEDIUM)
-                            .text_color(theme::persimmon_300())
-                            .child("BRIEFING"),
-                    )
+                    .child(bruhs_ui::eyebrow::eyebrow("Briefing"))
                     .child(
                         div()
                             .mt_1()

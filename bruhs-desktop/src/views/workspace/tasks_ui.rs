@@ -223,14 +223,8 @@ pub(super) const TASKS_HEADER_Y_PADDING_PX: f32 = 8.0;
 pub(super) const TASKS_HEADER_BORDER_OPACITY: f32 = 0.40;
 pub(super) const TASKS_HEADER_CONTROL_GAP_PX: f32 = 4.0;
 pub(super) const TASKS_HEADER_CONTROL_RADIUS_PX: f32 = 8.0;
-pub(super) const TASKS_HEADER_CONTROL_X_PADDING_PX: f32 = 10.0;
-pub(super) const TASKS_HEADER_CONTROL_Y_PADDING_PX: f32 = 4.0;
 pub(super) const TASKS_HEADER_TITLE_TEXT_SIZE_PX: f32 = 12.0;
 pub(super) const TASKS_HEADER_NEW_TASK_LEFT_MARGIN_PX: f32 = 4.0;
-pub(super) const TASKS_HEADER_NEW_TASK_BORDER_OPACITY: f32 = 0.20;
-pub(super) const TASKS_HEADER_NEW_TASK_BG_OPACITY: f32 = 0.15;
-pub(super) const TASKS_HEADER_NEW_TASK_HOVER_BG_OPACITY: f32 = 0.25;
-pub(super) const TASKS_HEADER_NEW_TASK_TEXT_SIZE_PX: f32 = 12.0;
 pub(super) const PROJECT_SIDEBAR_BODY_FONT_FAMILY: &str = "Monaspace Neon";
 pub(super) const PROJECT_SIDEBAR_LABEL_FONT_FAMILY: &str = "Monaspace Argon";
 pub(super) const PROJECT_SIDEBAR_BORDER_OPACITY: f32 = 0.50;
@@ -1258,41 +1252,31 @@ impl Workspace {
                         }),
                     )
                     .child(
-                        div()
-                            .id("tasks-open-create")
-                            .debug_selector(|| "desktop-task-open-create".to_string())
-                            .ml(px(TASKS_HEADER_NEW_TASK_LEFT_MARGIN_PX))
-                            .rounded(px(TASKS_HEADER_CONTROL_RADIUS_PX))
-                            .border_1()
-                            .border_color(
-                                theme::persimmon_400()
-                                    .opacity(TASKS_HEADER_NEW_TASK_BORDER_OPACITY),
-                            )
-                            .bg(theme::persimmon_500().opacity(TASKS_HEADER_NEW_TASK_BG_OPACITY))
-                            .px(px(TASKS_HEADER_CONTROL_X_PADDING_PX))
-                            .py(px(TASKS_HEADER_CONTROL_Y_PADDING_PX))
-                            .text_size(px(TASKS_HEADER_NEW_TASK_TEXT_SIZE_PX))
-                            .font_family(theme::UI_SMALL_FONT_FAMILY)
-                            .font_weight(FontWeight::MEDIUM)
-                            .text_color(theme::persimmon_200())
-                            .tab_index(0)
-                            .role(Role::Button)
-                            .aria_label(TASKS_NEW_TASK_LABEL)
-                            .focus_visible(|el| el.border_color(theme::persimmon_400()))
-                            .cursor_pointer()
-                            .hover(|el| {
-                                el.bg(theme::persimmon_500()
-                                    .opacity(TASKS_HEADER_NEW_TASK_HOVER_BG_OPACITY))
+                        // The theme's soft button at the toolbar's small
+                        // size: a 12px plus beside 12px words.
+                        web_button(
+                            "tasks-open-create",
+                            WebButtonVariant::Soft,
+                            WebButtonSize::Small,
+                            ButtonState::Enabled,
+                        )
+                        .debug_selector(|| "desktop-task-open-create".to_string())
+                        .ml(px(TASKS_HEADER_NEW_TASK_LEFT_MARGIN_PX))
+                        .aria_label(TASKS_NEW_TASK_LABEL)
+                        .tooltip(|window, cx| Tooltip::new(TASKS_NEW_TASK_LABEL).build(window, cx))
+                        .map(|el| {
+                            on_press_view(el, cx, |this, window, cx| {
+                                this.open_task_create(window, cx);
                             })
-                            .tooltip(|window, cx| {
-                                Tooltip::new(TASKS_NEW_TASK_LABEL).build(window, cx)
-                            })
-                            .map(|el| {
-                                on_press_view(el, cx, |this, window, cx| {
-                                    this.open_task_create(window, cx);
-                                })
-                            })
-                            .child("New task"),
+                        })
+                        .child(
+                            svg()
+                                .path(bruhs_ui::icons::PLUS)
+                                .size(px(theme::ICON_XS_PX))
+                                .flex_shrink_0()
+                                .text_color(theme::accent_soft_text()),
+                        )
+                        .child(TASKS_NEW_TASK_LABEL),
                     ),
             )
     }
@@ -1419,6 +1403,7 @@ impl Workspace {
                         el.child(
                             bruhs_ui::empty_state::EmptyState::new()
                                 .heading("No tasks yet")
+                                .description("Tasks you or your agents create show here.")
                                 .child(
                                     web_button(
                                         "desktop-task-list-empty-action",

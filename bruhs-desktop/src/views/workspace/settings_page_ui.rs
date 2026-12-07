@@ -353,6 +353,96 @@ struct SettingsRow {
     reset: Option<AnyElement>,
 }
 
+/// A card's heading over its body, as [`Workspace::settings_card`] draws
+/// it: the title and an optional line under it, already in the reader's
+/// language.
+pub(crate) fn settings_heading_label(
+    title: SharedString,
+    description: Option<SharedString>,
+) -> Div {
+    div()
+        .px(px(SETTINGS_ROW_X_PADDING_PX + 1.0))
+        .flex()
+        .flex_col()
+        .child(
+            div()
+                .text_size(px(SETTINGS_ROW_TITLE_TEXT_SIZE_PX))
+                .text_color(theme::rambutan_100())
+                .child(title),
+        )
+        .when_some(description, |el, description| {
+            el.child(
+                div()
+                    .mt(px(2.0))
+                    .text_size(px(SETTINGS_META_TEXT_SIZE_PX))
+                    .font_family(theme::UI_SMALL_FONT_FAMILY)
+                    .text_color(theme::rambutan_500())
+                    .child(description),
+            )
+        })
+}
+
+/// A heading over a framed card, spaced as the Settings page's cards.
+pub(crate) fn settings_titled_card(heading: impl IntoElement, rows: Vec<AnyElement>) -> Div {
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(SETTINGS_SECTION_GAP_PX))
+        .child(heading)
+        .child(settings_card_frame(rows))
+}
+
+/// A settings row (title, the line under it, the control on the right) for
+/// a view outside the workspace. Unlike [`Workspace::settings_row`] it is
+/// not listed in the Settings search.
+pub(crate) fn plain_settings_row(
+    selector: impl Into<SharedString>,
+    title: impl Into<SharedString>,
+    description: impl Into<SharedString>,
+    control: Option<AnyElement>,
+) -> AnyElement {
+    SettingsRow {
+        force_stacked: false,
+        title_mark: None,
+        label_action: None,
+        custom_label: None,
+        reveal: None,
+        selector: selector.into(),
+        title: title.into(),
+        description: description.into(),
+        live_description: None,
+        disabled: false,
+        control,
+        reset: None,
+    }
+    .into_any_element()
+}
+
+/// A settings card's framed body: its rows on `longan-900`, a hairline
+/// between each. Views outside the workspace (Agent notifications) draw
+/// their cards with it too.
+pub(crate) fn settings_card_frame(rows: Vec<AnyElement>) -> Div {
+    let mut body = div()
+        .rounded(px(SETTINGS_CARD_RADIUS_PX))
+        .border_1()
+        .border_color(gpui::white().opacity(0.05))
+        .bg(theme::longan_900())
+        .flex()
+        .flex_col();
+    let count = rows.len();
+    for (index, row) in rows.into_iter().enumerate() {
+        body = body.child(
+            div()
+                .when(index + 1 < count, |el| {
+                    el.border_b_1()
+                        .border_color(theme::longan_800().opacity(0.7))
+                })
+                .child(row),
+        );
+    }
+    body
+}
+
 impl RenderOnce for SettingsRow {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let viewport_width = bruhs_ui::zoom::css_px(window.viewport_size().width);
@@ -1142,25 +1232,7 @@ impl Workspace {
     }
 
     fn settings_card_body(&self, rows: Vec<AnyElement>) -> Div {
-        let mut body = div()
-            .rounded(px(SETTINGS_CARD_RADIUS_PX))
-            .border_1()
-            .border_color(gpui::white().opacity(0.05))
-            .bg(theme::longan_900())
-            .flex()
-            .flex_col();
-        let count = rows.len();
-        for (index, row) in rows.into_iter().enumerate() {
-            body = body.child(
-                div()
-                    .when(index + 1 < count, |el| {
-                        el.border_b_1()
-                            .border_color(theme::longan_800().opacity(0.7))
-                    })
-                    .child(row),
-            );
-        }
-        body
+        settings_card_frame(rows)
     }
 
     pub(super) fn settings_card_with_heading(
@@ -1168,13 +1240,7 @@ impl Workspace {
         heading: AnyElement,
         rows: Vec<AnyElement>,
     ) -> AnyElement {
-        div()
-            .flex()
-            .flex_col()
-            .gap(px(SETTINGS_SECTION_GAP_PX))
-            .child(heading)
-            .child(self.settings_card_body(rows))
-            .into_any_element()
+        settings_titled_card(heading, rows).into_any_element()
     }
 
     fn settings_find_available(&self, window: &Window, cx: &App) -> bool {
@@ -2923,26 +2989,11 @@ impl Workspace {
     }
 
     pub(super) fn settings_heading(&self, title: &'static str, description: &'static str) -> Div {
-        div()
-            .px(px(SETTINGS_ROW_X_PADDING_PX + 1.0))
-            .flex()
-            .flex_col()
-            .child(
-                div()
-                    .text_size(px(SETTINGS_ROW_TITLE_TEXT_SIZE_PX))
-                    .text_color(theme::rambutan_100())
-                    .child(self.ui_language().text(title)),
-            )
-            .when(!description.is_empty(), |el| {
-                el.child(
-                    div()
-                        .mt(px(2.0))
-                        .text_size(px(SETTINGS_META_TEXT_SIZE_PX))
-                        .font_family(theme::UI_SMALL_FONT_FAMILY)
-                        .text_color(theme::rambutan_500())
-                        .child(self.ui_language().text(description)),
-                )
-            })
+        let language = self.ui_language();
+        settings_heading_label(
+            language.text(title).into(),
+            (!description.is_empty()).then(|| language.text(description).into()),
+        )
     }
 }
 

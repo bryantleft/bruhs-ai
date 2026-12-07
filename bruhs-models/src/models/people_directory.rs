@@ -54,8 +54,10 @@ pub mod people_copy {
     pub const ALIAS_INPUT_LABEL: &str = "New alias";
     pub const UNDO_DISMISS: &str = "Dismiss";
     pub const LOADING: &str = "Loading contacts… Profiles will appear as they are saved locally.";
-    pub const EMPTY: &str =
-        "No people yet. Add one above, or profiles populate after your first meeting summary completes.";
+    /// The empty directory's heading, and the line under it.
+    pub const EMPTY: &str = "No people yet";
+    pub const EMPTY_HINT: &str =
+        "Add one above, or profiles populate after your first meeting summary completes.";
 
     // Unsubmitted relationship drafts (web `RelationshipDraftStatus`).
     pub const DRAFTS_LABEL: &str = "Unsubmitted relationship drafts";

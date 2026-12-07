@@ -2375,126 +2375,128 @@ impl Workspace {
             .h_full()
             .min_w_0()
             .min_h_0()
-            .overflow_y_scroll()
+            .flex()
+            .flex_col()
             .bg(theme::longan_950())
             .text_color(theme::rambutan_300())
             .child(
-                div()
-                    .w_full()
-                    .max_w(px(PAGE_MAX_WIDTH_PX))
-                    .mx_auto()
-                    .px_6()
-                    .py_4()
-                    .flex()
-                    .flex_col()
-                    .gap_4()
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .justify_between()
-                            .gap_3()
-                            .child(
-                                div()
-                                    .flex()
-                                    .items_center()
-                                    .gap_3()
-                                    .child(
-                                        ring_text_button(
-                                            "desktop-search-back",
-                                            "← Chat",
-                                            theme::rambutan_400(),
-                                            theme::rambutan_200(),
-                                        )
-                                        .on_click(
-                                            cx.listener(|this, _event, window, cx| {
-                                                this.activate_sidebar_view(
-                                                    AppView::Chat,
-                                                    window,
-                                                    cx,
-                                                );
-                                            }),
-                                        ),
-                                    )
-                                    .child(body(
-                                        "Search everything",
-                                        BODY_PX,
-                                        theme::rambutan_100(),
-                                    )),
-                            )
-                            .child(label(
-                                format!("{indexed_count} indexed"),
-                                LABEL_SM_PX,
-                                theme::rambutan_500(),
-                            )),
+                crate::views::page_header::page_header(
+                    "Search everything",
+                    Some(format!("{indexed_count} indexed").into()),
+                )
+                .child(
+                    web_button(
+                        "desktop-search-back",
+                        WebButtonVariant::Ghost,
+                        WebButtonSize::Small,
+                        ButtonState::Enabled,
                     )
+                    .debug_selector(|| "desktop-search-back".to_string())
+                    .aria_label("Back to chat")
+                    .child(
+                        svg()
+                            .path(bruhs_ui::icons::ARROW_LEFT)
+                            .size(px(theme::ICON_XS_PX))
+                            .flex_shrink_0()
+                            .text_color(theme::rambutan_400()),
+                    )
+                    .child("Chat")
+                    .on_click(cx.listener(|this, _event, window, cx| {
+                        this.activate_sidebar_view(AppView::Chat, window, cx);
+                    })),
+                ),
+            )
+            .child(
+                div()
+                    .id("desktop-search-scroll")
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
                     .child(
                         div()
                             .w_full()
-                            .h(px(theme::CONTROL_PX))
-                            .rounded(px(8.0))
-                            .bg(theme::control_surface())
-                            .border_1()
-                            .border_color(if search_focused {
-                                theme::persimmon_400()
-                            } else {
-                                theme::ring_card()
-                            })
-                            // Web `px-2.5` (the shared Input), less the 1px border.
-                            .px(px(9.0))
+                            .max_w(px(PAGE_MAX_WIDTH_PX))
+                            .mx_auto()
+                            .px_6()
+                            .py_4()
                             .flex()
-                            .items_center()
+                            .flex_col()
+                            .gap_4()
                             .child(
-                                div().flex_1().min_w_0().child(
-                                    Input::new(&self.search_query_input)
-                                        .appearance(false)
-                                        .px_0()
-                                        .aria_label("Search everything"),
-                                ),
-                            )
-                            .when(!query.is_empty(), |element| {
-                                element.child(
-                                    div()
-                                        .id("desktop-search-clear")
-                                        .debug_selector(|| "desktop-search-clear".to_string())
-                                        .size(px(16.0))
-                                        .flex_shrink_0()
-                                        .flex()
-                                        .items_center()
-                                        .justify_center()
-                                        .rounded_full()
-                                        .cursor_pointer()
-                                        .role(Role::Button)
-                                        .aria_label("Clear search")
-                                        .tab_index(0)
-                                        .border_1()
-                                        .border_color(gpui::transparent_black())
-                                        .focus_visible(|element| {
-                                            element.border_color(theme::persimmon_400())
-                                        })
-                                        .on_click(cx.listener(|this, _event, window, cx| {
-                                            this.search_query_input.update(cx, |input, cx| {
-                                                input.set_value("", window, cx)
-                                            });
-                                            cx.notify();
-                                        }))
-                                        .child(
-                                            svg()
-                                                .path(assets::CLOSE_ICON_PATH)
-                                                .size(px(12.0))
-                                                .text_color(theme::rambutan_100()),
+                                div()
+                                    .w_full()
+                                    .h(px(theme::CONTROL_PX))
+                                    .rounded(px(8.0))
+                                    .bg(theme::control_surface())
+                                    .border_1()
+                                    .border_color(if search_focused {
+                                        theme::persimmon_400()
+                                    } else {
+                                        theme::ring_card()
+                                    })
+                                    // Web `px-2.5` (the shared Input), less the 1px border.
+                                    .px(px(9.0))
+                                    .flex()
+                                    .items_center()
+                                    .child(
+                                        div().flex_1().min_w_0().child(
+                                            Input::new(&self.search_query_input)
+                                                .appearance(false)
+                                                .px_0()
+                                                .aria_label("Search everything"),
                                         ),
-                                )
+                                    )
+                                    .when(!query.is_empty(), |element| {
+                                        element.child(
+                                            div()
+                                                .id("desktop-search-clear")
+                                                .debug_selector(|| {
+                                                    "desktop-search-clear".to_string()
+                                                })
+                                                .size(px(16.0))
+                                                .flex_shrink_0()
+                                                .flex()
+                                                .items_center()
+                                                .justify_center()
+                                                .rounded_full()
+                                                .cursor_pointer()
+                                                .role(Role::Button)
+                                                .aria_label("Clear search")
+                                                .tab_index(0)
+                                                .border_1()
+                                                .border_color(gpui::transparent_black())
+                                                .focus_visible(|element| {
+                                                    element.border_color(theme::persimmon_400())
+                                                })
+                                                .on_click(cx.listener(
+                                                    |this, _event, window, cx| {
+                                                        this.search_query_input.update(
+                                                            cx,
+                                                            |input, cx| {
+                                                                input.set_value("", window, cx)
+                                                            },
+                                                        );
+                                                        cx.notify();
+                                                    },
+                                                ))
+                                                .child(
+                                                    svg()
+                                                        .path(assets::CLOSE_ICON_PATH)
+                                                        .size(px(12.0))
+                                                        .text_color(theme::rambutan_100()),
+                                                ),
+                                        )
+                                    }),
+                            )
+                            .child(status)
+                            .when(transcripts_loading, |element| {
+                                element.child(label(
+                                    "Adding transcript history…",
+                                    LABEL_SM_PX,
+                                    theme::rambutan_500(),
+                                ))
                             }),
-                    )
-                    .child(status)
-                    .when(transcripts_loading, |element| {
-                        element.child(label(
-                            "Adding transcript history…",
-                            LABEL_SM_PX,
-                            theme::rambutan_500(),
-                        ))
-                    }),
+                    ),
             )
             .into_any_element()
     }

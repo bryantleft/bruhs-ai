@@ -16,8 +16,8 @@ use bruhs_models::vault::{
     form_update, kind_label, matches_search, open_from_own_address, option_for, option_key,
     row_label, vault_row, wait_reason, FormField, FormKind, FormScope, FormSource, LoginFields,
     LoginMeta, VaultBusy, VaultCreate, VaultEntry, VaultForm, VaultKind, VaultListing, VaultNotice,
-    VaultUpdate, CANCEL, CHECK, CHOOSE_BRUH, DELETE, EDIT, EMPTY, FIELD_BRUH, FIELD_KIND,
-    FIELD_NAME, FIELD_PASSWORD, FIELD_PASSWORD_REF, FIELD_PROJECT, FIELD_REFERENCE,
+    VaultUpdate, CANCEL, CHECK, CHOOSE_BRUH, DELETE, EDIT, EMPTY, EMPTY_HINT, FIELD_BRUH,
+    FIELD_KIND, FIELD_NAME, FIELD_PASSWORD, FIELD_PASSWORD_REF, FIELD_PROJECT, FIELD_REFERENCE,
     FIELD_REMOVE_TOTP, FIELD_SIGN_IN, FIELD_STORED_IN, FIELD_TOTP, FIELD_TOTP_REF, FIELD_USED_BY,
     FIELD_USERNAME, FIELD_USERNAME_REF, FIELD_VALUE, FIXED_HINT, KEEP, KIND_OPTIONS, LOADING,
     LOAD_RETRY, NEW_ENTRY, NO_BRUHS, NO_MATCH, OP_MISSING_HINT, REFERENCE_HINT, REFRESH,
@@ -369,7 +369,8 @@ impl VaultSettings {
             Load::Failed(message) => Some(format!("{message} {LOAD_RETRY}")),
             Load::ServingOld => Some(ServiceNotice::ServingOld.message().into()),
             Load::OwnerOnly => Some(open_from_own_address(self.client.base_url())),
-            Load::Ready => self.listing.entries.is_empty().then(|| EMPTY.into()),
+            // An empty vault draws the empty state instead.
+            Load::Ready => None,
         }
     }
 
@@ -1876,6 +1877,9 @@ impl Render for VaultSettings {
             .map(|entry| self.render_row(entry, cx))
             .collect();
         let no_match = rows.is_empty() && !self.listing.entries.is_empty();
+        // The New entry button above is the next step; an open form takes
+        // the empty state's place.
+        let vault_empty = self.load == Load::Ready && self.listing.entries.is_empty() && !new_open;
         let status = self.status_line().map(|line| {
             let color = match &self.load {
                 Load::Failed(_) => theme::lychee_300(),
@@ -1992,6 +1996,20 @@ impl Render for VaultSettings {
                     .children(rows)
                     .when(no_match, |el| {
                         el.child(small(NO_MATCH, theme::rambutan_400()).py_3())
+                    })
+                    .when(vault_empty, |el| {
+                        el.child(
+                            div()
+                                .id("desktop-vault-empty")
+                                .debug_selector(|| "desktop-vault-empty".into())
+                                .role(Role::Status)
+                                .child(
+                                    bruhs_ui::empty_state::EmptyState::new()
+                                        .py(px(32.))
+                                        .heading(EMPTY)
+                                        .description(EMPTY_HINT),
+                                ),
+                        )
                     }),
             )
             .child(

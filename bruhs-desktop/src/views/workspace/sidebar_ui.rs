@@ -359,7 +359,6 @@ const SIDEBAR_APPS_MENU_WIDTH_PX: f32 = 232.0;
 const SIDEBAR_APPS_ROW_PX: f32 = 30.0;
 const SIDEBAR_APPS_CHEVRON_PX: f32 = 12.0;
 const SIDEBAR_APPS_CHECK_PX: f32 = 13.0;
-const SIDEBAR_APPS_GROUP_TEXT_PX: f32 = 10.0;
 /// Number of views listed inside the footer's Apps popover.
 pub(super) const SIDEBAR_APPS_ITEM_COUNT: usize = SIDEBAR_APP_SPECS.len();
 /// Agent workflows' unread count pill (`h-[16px] min-w-[16px] px-1 text-[11px]`).
@@ -2514,15 +2513,10 @@ impl Workspace {
     }
 
     fn render_sidebar_apps_group_header(title: &'static str) -> AnyElement {
-        div()
+        bruhs_ui::eyebrow::eyebrow(title)
             .px(px(THREAD_MENU_ROW_X_PADDING_PX))
             .pt(px(4.0))
             .pb(px(3.0))
-            .text_size(px(SIDEBAR_APPS_GROUP_TEXT_PX))
-            .font_family(theme::UI_SMALL_FONT_FAMILY)
-            .font_weight(FontWeight::SEMIBOLD)
-            .text_color(theme::rambutan_500())
-            .child(title)
             .into_any_element()
     }
 
@@ -2642,7 +2636,7 @@ impl Workspace {
     /// Floating grouped view-switcher popover anchored above the footer `Apps` trigger.
     fn render_sidebar_apps_menu(&self, unread: usize, cx: &Context<'_, Self>) -> AnyElement {
         let mut rows: Vec<AnyElement> = Vec::with_capacity(SIDEBAR_APP_SPECS.len() + 3);
-        rows.push(Self::render_sidebar_apps_group_header("WORKSPACE"));
+        rows.push(Self::render_sidebar_apps_group_header("Workspace"));
         for spec in SIDEBAR_APP_SPECS
             .iter()
             .copied()
@@ -2651,7 +2645,7 @@ impl Workspace {
             rows.push(self.render_sidebar_app_menu_row(spec, unread, cx));
         }
         rows.push(thread_menu_separator());
-        rows.push(Self::render_sidebar_apps_group_header("TOOLS & AGENTS"));
+        rows.push(Self::render_sidebar_apps_group_header("Tools & agents"));
         for spec in SIDEBAR_APP_SPECS
             .iter()
             .copied()
@@ -2669,7 +2663,6 @@ impl Workspace {
             .bg(theme::longan_700())
             .border_1()
             .border_color(theme::ring_floating())
-            .shadow_md()
             .occlude()
             .flex()
             .flex_col()

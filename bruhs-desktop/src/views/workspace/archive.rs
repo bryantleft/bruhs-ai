@@ -218,31 +218,13 @@ impl Workspace {
     }
     pub(super) fn render_archived_threads(&self, cx: &Context<'_, Self>) -> Vec<AnyElement> {
         if self.archived_threads.is_empty() {
-            return vec![div()
-                .p_4()
-                .flex()
-                .items_start()
-                .gap_3()
-                .child(
-                    svg()
-                        .path(bruhs_ui::icons::ARCHIVE)
-                        .size(px(18.))
-                        .flex_none()
-                        .text_color(theme::rambutan_400()),
-                )
-                .child(
-                    div()
-                        .min_w_0()
-                        .flex()
-                        .flex_col()
-                        .gap_1()
-                        .child(bruhs_models::logic::sidebar::ARCHIVED_THREADS_EMPTY)
-                        .child(
-                            div()
-                                .text_sm()
-                                .text_color(theme::rambutan_400())
-                                .child("Archive a thread to hide it from the sidebar. You can restore it here later."),
-                        ),
+            // The theme's empty state, shorter than a page's inside the
+            // settings card.
+            return vec![bruhs_ui::empty_state::EmptyState::new()
+                .py(px(32.))
+                .heading(bruhs_models::logic::sidebar::ARCHIVED_THREADS_EMPTY)
+                .description(
+                    "Archive a thread to hide it from the sidebar. You can restore it here later.",
                 )
                 .into_any_element()];
         }
