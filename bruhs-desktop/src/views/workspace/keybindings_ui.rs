@@ -817,7 +817,15 @@ impl Workspace {
         .debug_selector(|| "desktop-keybindings-add".into())
         .track_focus(&self.keybinding_add_focus)
         .aria_label("Add keybinding")
-        .child("+ Add shortcut");
+        // A 12px plus beside the small button's 12px words.
+        .child(
+            gpui::svg()
+                .path(bruhs_ui::icons::PLUS)
+                .size(px(crate::theme::ICON_XS_PX))
+                .flex_shrink_0()
+                .text_color(crate::theme::rambutan_100()),
+        )
+        .child("Add shortcut");
         let toolbar = div()
             .flex()
             .flex_wrap()

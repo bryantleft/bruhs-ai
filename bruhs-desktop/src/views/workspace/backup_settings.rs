@@ -1237,11 +1237,17 @@ impl BackupSettings {
                             .mt_2()
                             .debug_selector(|| "desktop-backup-made".into()),
                     )
-                    .children(
-                        warnings
-                            .iter()
-                            .map(|warning| small(warning.clone(), theme::durian_300()).mt_1()),
-                    )
+                    // What the new backup left out: the theme's warning alert.
+                    .children(warnings.iter().enumerate().map(|(index, warning)| {
+                        div().mt_2().child(
+                            bruhs_ui::banner::banner(
+                                ("desktop-backup-made-warning", index),
+                                bruhs_ui::banner::BannerTone::Warning,
+                                warning.clone(),
+                            )
+                            .role(Role::Status),
+                        )
+                    }))
                     .into_any_element(),
             ),
         };
@@ -1463,10 +1469,17 @@ impl BackupSettings {
                         small(text, theme::rambutan_400())
                             .debug_selector(|| "desktop-backup-last".into())
                     }))
+                    // Data a backup leaves out: the theme's warning alert.
                     .children(outside.map(|text| {
-                        small(text, theme::durian_300())
-                            .mt_1()
-                            .debug_selector(|| "desktop-backup-outside".into())
+                        div().mt_2().child(
+                            bruhs_ui::banner::banner(
+                                "desktop-backup-outside",
+                                bruhs_ui::banner::BannerTone::Warning,
+                                text,
+                            )
+                            .role(Role::Status)
+                            .debug_selector("desktop-backup-outside"),
+                        )
                     }))
                     .into_any_element(),
             );

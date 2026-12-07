@@ -55,11 +55,9 @@ pub(super) fn picker_button(id: String, label: String, selected: bool) -> Statef
     } else {
         Toggled::False
     })
-    .border_color(if selected {
-        theme::persimmon_400()
-    } else {
-        theme::rambutan_600().opacity(0.5)
-    })
+    // Chosen is the theme's selection fill; the border stays neutral.
+    .border_color(theme::rambutan_600().opacity(0.5))
+    .when(selected, |el| el.bg(theme::selection()))
     .focus_visible(|el| {
         el.border_color(theme::rambutan_100())
             .bg(theme::longan_700())
@@ -341,7 +339,7 @@ impl Workspace {
                                         svg()
                                             .path(assets::CHECK_ICON_PATH)
                                             .size_full()
-                                            .text_color(theme::persimmon_400()),
+                                            .text_color(theme::rambutan_100()),
                                     )
                                 }));
                         let selected = choice.clone();
@@ -374,6 +372,8 @@ impl Workspace {
             both,
         )
         .border_color(gpui::transparent_black())
+        // The card carries the selection fill; the title doesn't stack it.
+        .bg(gpui::transparent_black())
         .rounded(px(5.))
         .px_2()
         .py_1()
@@ -405,13 +405,10 @@ impl Workspace {
             .id(SharedString::from(format!("theme-card-{key}")))
             .min_w_0()
             .border_1()
-            .border_color(if both {
-                theme::persimmon_400()
-            } else {
-                theme::longan_800()
-            })
+            .border_color(theme::longan_800())
             .rounded_md()
             .bg(theme::longan_950())
+            .when(both, |el| el.bg(theme::selection()))
             .p_2()
             .min_h(px(84.))
             .flex()

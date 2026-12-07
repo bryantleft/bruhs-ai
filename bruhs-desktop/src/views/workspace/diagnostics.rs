@@ -688,7 +688,8 @@ impl Workspace {
                 }));
             rows.push(
                 div()
-                    .p_3()
+                    .px(px(SETTINGS_ROW_X_PADDING_PX))
+                    .py_3()
                     .flex()
                     .flex_col()
                     .gap_2()
@@ -725,7 +726,7 @@ impl Workspace {
                 };
                 rows.push(
                     div()
-                        .px_3()
+                        .px(px(SETTINGS_ROW_X_PADDING_PX))
                         .py_2()
                         .flex()
                         .gap_2()
@@ -744,7 +745,8 @@ impl Workspace {
         } else {
             rows.push(
                 div()
-                    .p_3()
+                    .px(px(SETTINGS_ROW_X_PADDING_PX))
+                    .py_3()
                     .child("Collecting the first sample…")
                     .into_any_element(),
             );

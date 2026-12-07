@@ -274,7 +274,9 @@ impl Workspace {
                 None => Some("Not checked"),
             };
             let color = match status {
-                Some(Status::Failed | Status::NotInstalled) => theme::lychee_400(),
+                // Not installed is a neutral state, so secondary text;
+                // lychee is for a check that actually failed.
+                Some(Status::Failed) => theme::lychee_400(),
                 Some(Status::TimedOut | Status::SignedOut) => theme::durian_400(),
                 _ => theme::rambutan_400(),
             };

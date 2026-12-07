@@ -152,7 +152,7 @@ impl SettingsSection {
             Self::Access => "Sharing & access",
             Self::Archived => "Archive",
             Self::Meetings => "Meetings",
-            Self::Keyboard => "Keyboard Shortcuts",
+            Self::Keyboard => "Keyboard shortcuts",
             Self::About => "About",
         }
     }
@@ -211,8 +211,15 @@ fn settings_nav_width(width: f32) -> f32 {
     }
 }
 
-pub(super) const SETTINGS_ROW_CONTROL_WIDTH_PX: f32 = 240.0;
-pub(super) const SETTINGS_ROW_TITLE_TEXT_SIZE_PX: f32 = 14.0;
+/// Every Settings row's control column: 320px (web `sm:w-80`) fits the
+/// longest realistic values (model names, intervals) without truncating.
+pub(super) const SETTINGS_ROW_CONTROL_WIDTH_PX: f32 = 320.0;
+/// Row titles and the line under them share the desktop's 13px interface
+/// size, as fields and disclosures do (docs/ui-standards.md).
+pub(crate) const SETTINGS_ROW_TITLE_TEXT_SIZE_PX: f32 = theme::APP_UI_TEXT_SIZE_PX;
+pub(super) const SETTINGS_ROW_DESCRIPTION_TEXT_SIZE_PX: f32 = theme::APP_UI_TEXT_SIZE_PX;
+/// The 13px line height (`line-height: 1.5`, rounded) of a row's text.
+const SETTINGS_ROW_LINE_PX: f32 = 20.0;
 pub(super) const SETTINGS_MODEL_DROPDOWN_ID: &str = "desktop-model";
 pub(super) const SETTINGS_ACCESS_MODE_DROPDOWN_ID: &str = "desktop-access-mode";
 pub(super) fn settings_cards_width(viewport_width: f32) -> f32 {
@@ -244,7 +251,7 @@ pub(super) const SETTINGS_BODY_GAP_PX: f32 = 24.0;
 pub(super) const SETTINGS_ROW_DISABLED_OPACITY: f32 = 0.6;
 /// Web rows are `px-4` inside an inset ring; the desktop card ring is a real
 /// 1px border, so 15px keeps the same 672px content box.
-pub(super) const SETTINGS_ROW_X_PADDING_PX: f32 = 15.0;
+pub(crate) const SETTINGS_ROW_X_PADDING_PX: f32 = 15.0;
 pub(super) const SETTINGS_SECTION_GAP_PX: f32 = 8.0;
 pub(super) const SETTINGS_BODY_TEXT_SIZE_PX: f32 = 12.0;
 pub(super) const SETTINGS_META_TEXT_SIZE_PX: f32 = 12.0;
@@ -374,9 +381,10 @@ pub(crate) fn settings_heading_label(
             el.child(
                 div()
                     .mt(px(2.0))
-                    .text_size(px(SETTINGS_META_TEXT_SIZE_PX))
-                    .font_family(theme::UI_SMALL_FONT_FAMILY)
-                    .text_color(theme::rambutan_500())
+                    .text_size(px(SETTINGS_ROW_DESCRIPTION_TEXT_SIZE_PX))
+                    .line_height(px(SETTINGS_ROW_LINE_PX))
+                    .font_family(theme::CODE_FONT_FAMILY)
+                    .text_color(theme::rambutan_400())
                     .child(description),
             )
         })
@@ -450,14 +458,15 @@ impl RenderOnce for SettingsRow {
         let selector = self.selector;
         let label_selector = selector.clone();
         let control_selector = selector.clone();
+        // The line under a title: 13px secondary text, as a field's help.
         let meta = |text: SharedString| {
             div()
                 .mt(px(SETTINGS_ROW_TEXT_GAP_PX))
-                .text_size(px(SETTINGS_META_TEXT_SIZE_PX))
-                .font_family(theme::UI_SMALL_FONT_FAMILY)
-                .font_weight(FontWeight::MEDIUM)
-                .line_height(relative(1.5))
-                .theme_foreground("mutedForeground", theme::rambutan_500(), cx)
+                .text_size(px(SETTINGS_ROW_DESCRIPTION_TEXT_SIZE_PX))
+                .font_family(theme::CODE_FONT_FAMILY)
+                .font_weight(FontWeight::NORMAL)
+                .line_height(px(SETTINGS_ROW_LINE_PX))
+                .theme_foreground("mutedForeground", theme::rambutan_400(), cx)
                 .child(text)
         };
         div()
@@ -506,7 +515,7 @@ impl RenderOnce for SettingsRow {
                         div()
                             .text_size(px(SETTINGS_ROW_TITLE_TEXT_SIZE_PX))
                             .font_weight(FontWeight::MEDIUM)
-                            .line_height(px(20.0))
+                            .line_height(px(SETTINGS_ROW_LINE_PX))
                             .theme_foreground("text", theme::rambutan_100(), cx)
                             .when(self.title_mark.is_some() || self.reset.is_some(), |title| {
                                 title.flex().items_center().gap_1()
@@ -1924,11 +1933,8 @@ impl Workspace {
             .flex()
             .flex_col()
             .gap(px(24.))
-            .child(self.settings_card(
-                "Thread notifications",
-                "",
-                self.thread_notification_rows(cx),
-            ))
+            // No heading: the card's first row is already "Thread notifications".
+            .child(self.settings_card("", "", self.thread_notification_rows(cx)))
             .child(
                 crate::views::reactive_automations::AgentNotificationSettings(
                     self.reactive_automations.clone(),
@@ -2521,7 +2527,8 @@ impl Workspace {
                     .flex_col()
                     .gap(px(24.0))
                     .child(self.provider_health_card(width, cx))
-                    .child(self.settings_card("Roles", "", self.render_role_settings_rows(cx)))
+                    // No heading: the card's first row is already "Roles".
+                    .child(self.settings_card("", "", self.render_role_settings_rows(cx)))
                     .into_any_element();
             }
             SettingsSection::Archived => self.render_archived_threads(cx),

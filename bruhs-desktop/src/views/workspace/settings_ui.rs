@@ -21,7 +21,7 @@ use std::rc::Rc;
 
 use super::{Workspace, SETTINGS_ROW_CONTROL_WIDTH_PX};
 use crate::theme;
-use crate::views::dropdown::{dropdown, DropdownGroup, DropdownOption};
+use crate::views::dropdown::{dropdown, Dropdown, DropdownGroup, DropdownOption};
 use crate::views::meetings_hub::MeetingPrefs;
 use bruhs_models::time::{format_relative_ms, RelativeTimeStyle};
 use bruhs_models::EpochMs;
@@ -32,8 +32,6 @@ pub(super) const SETTINGS_WHISPER_DROPDOWN_ID: &str = "desktop-whisper-model";
 pub(super) const SETTINGS_TRANSCRIPTION_PROVIDER_DROPDOWN_ID: &str =
     "desktop-transcription-provider";
 pub(super) const SETTINGS_LIVE_WHISPER_DROPDOWN_ID: &str = "desktop-live-whisper-model";
-/// Web whisper dropdowns: `sm:w-80`.
-const WHISPER_DROPDOWN_WIDTH_PX: f32 = 320.0;
 /// bruhs type scale: `text-label-sm` 12 (Argon 500).
 const LABEL_SM_PX: f32 = 12.0;
 const CODE_SM_PX: f32 = 12.0;
@@ -71,6 +69,14 @@ pub(super) fn whisper_model_for_key(key: &str) -> Option<WhisperModel> {
 }
 
 /// Web `whisper_model_settings::options`: "{label} ({size} MB)".
+/// A whisper model's name for a closed dropdown: the label up to its first
+/// comma ("Base (English)"), which fits the shared control column; the open
+/// list shows each model's full label and size.
+fn whisper_trigger_label(model: WhisperModel) -> String {
+    let label = model.descriptor().label;
+    label.split(", ").next().unwrap_or(label).to_owned()
+}
+
 pub(super) fn whisper_options() -> Vec<DropdownGroup> {
     vec![DropdownGroup {
         label: None,
@@ -675,11 +681,8 @@ impl Workspace {
         let prefs = self.meetings_hub.read(cx).prefs.clone();
         let (provider_toggle, provider_select) =
             self.settings_dropdown_handlers(SETTINGS_TRANSCRIPTION_PROVIDER_DROPDOWN_ID, cx);
-        let provider_control = div()
-            .w(px(WHISPER_DROPDOWN_WIDTH_PX))
-            .max_w_full()
-            .min_w_0()
-            .child(dropdown(
+        let provider_control = control_column(
+            dropdown(
                 SETTINGS_TRANSCRIPTION_PROVIDER_DROPDOWN_ID,
                 "Transcription provider",
                 prefs.transcription.provider.key(),
@@ -698,8 +701,9 @@ impl Workspace {
                 self.settings_listbox(SETTINGS_TRANSCRIPTION_PROVIDER_DROPDOWN_ID),
                 provider_toggle,
                 provider_select,
-            ))
-            .into_any_element();
+            )
+            .into_any_element(),
+        );
         let mut rows = vec![self.settings_row(
             "desktop-settings-row-transcription-provider",
             "Transcription provider",
@@ -712,15 +716,11 @@ impl Workspace {
                     "desktop-settings-row-transcription-server-model",
                     "Server transcription model",
                     "Model ID returning verbose_json segments.",
-                    div()
-                        .w(px(WHISPER_DROPDOWN_WIDTH_PX))
-                        .max_w_full()
-                        .min_w_0()
-                        .child(
-                            Input::new(&self.settings_transcription_model_input)
-                                .aria_label("Server transcription model"),
-                        )
-                        .into_any_element(),
+                    control_column(
+                        Input::new(&self.settings_transcription_model_input)
+                            .aria_label("Server transcription model")
+                            .into_any_element(),
+                    ),
                 ),
             );
             if let Err(error) = prefs.transcription.validate() {
@@ -739,11 +739,8 @@ impl Workspace {
         }
         let (final_toggle, final_select) =
             self.settings_dropdown_handlers(SETTINGS_WHISPER_DROPDOWN_ID, cx);
-        let final_control = div()
-            .w(px(WHISPER_DROPDOWN_WIDTH_PX))
-            .max_w_full()
-            .min_w_0()
-            .child(dropdown(
+        let final_control = control_column(
+            Dropdown::new(
                 SETTINGS_WHISPER_DROPDOWN_ID,
                 "Transcription model",
                 prefs.whisper_model.key(),
@@ -751,15 +748,14 @@ impl Workspace {
                 self.settings_listbox(SETTINGS_WHISPER_DROPDOWN_ID),
                 final_toggle,
                 final_select,
-            ))
-            .into_any_element();
+            )
+            .selection_label(whisper_trigger_label(prefs.whisper_model), None)
+            .into_any_element(),
+        );
         let (live_toggle, live_select) =
             self.settings_dropdown_handlers(SETTINGS_LIVE_WHISPER_DROPDOWN_ID, cx);
-        let live_control = div()
-            .w(px(WHISPER_DROPDOWN_WIDTH_PX))
-            .max_w_full()
-            .min_w_0()
-            .child(dropdown(
+        let live_control = control_column(
+            Dropdown::new(
                 SETTINGS_LIVE_WHISPER_DROPDOWN_ID,
                 "Live preview model",
                 prefs.live_whisper_model.key(),
@@ -767,8 +763,10 @@ impl Workspace {
                 self.settings_listbox(SETTINGS_LIVE_WHISPER_DROPDOWN_ID),
                 live_toggle,
                 live_select,
-            ))
-            .into_any_element();
+            )
+            .selection_label(whisper_trigger_label(prefs.live_whisper_model), None)
+            .into_any_element(),
+        );
         if prefs.transcription.provider == bruhs_models::TranscriptionProvider::LocalWhisper {
             rows.push(self.settings_row(
                 "desktop-settings-row-whisper-model",
@@ -919,7 +917,8 @@ impl Workspace {
     }
 }
 
-/// Fixed-width column for a row's dropdown (web `ROW_CONTROL` / `sm:w-80`).
+/// Fixed-width column for a row's control (web `ROW_CONTROL` / `sm:w-80`),
+/// shared by every Settings row so controls line up across sections.
 pub(super) fn control_column(control: AnyElement) -> AnyElement {
     div()
         .w(px(SETTINGS_ROW_CONTROL_WIDTH_PX))

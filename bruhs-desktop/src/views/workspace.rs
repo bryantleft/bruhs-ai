@@ -99,6 +99,7 @@ mod linked_keybindings;
 pub(crate) use linked_keybindings::{LinkedDeliveries, TaskEditorHost};
 pub(crate) use settings_page_ui::{
     plain_settings_row, settings_heading_label, settings_titled_card,
+    SETTINGS_ROW_TITLE_TEXT_SIZE_PX, SETTINGS_ROW_X_PADDING_PX,
 };
 pub(crate) mod appearance;
 mod archive;
@@ -1420,11 +1421,11 @@ fn form_text_input(input: Input) -> Input {
         .text_size(px(FORM_INPUT_TEXT_SIZE_PX))
 }
 
+/// A form's multi-line field. The textarea pads its own text (10px, as the
+/// single-line fields), so no outer padding: that would double the inset.
 fn form_textarea<E: Styled>(input: E, height_px: f32) -> E {
     input
         .h(px(height_px))
-        .px(px(FORM_INPUT_X_PADDING_PX))
-        .py(px(FORM_INPUT_Y_PADDING_PX))
         .font_family(theme::CODE_FONT_FAMILY)
         .text_size(px(FORM_INPUT_TEXT_SIZE_PX))
 }
@@ -1462,7 +1463,6 @@ const FORM_SELECT_MENU_MAX_HEIGHT_PX: f32 = 184.0;
 const FORM_INPUT_HEIGHT_PX: f32 = theme::APP_CONTROL_HEIGHT_PX;
 const FORM_INPUT_TEXT_SIZE_PX: f32 = theme::APP_INPUT_TEXT_SIZE_PX;
 const FORM_INPUT_X_PADDING_PX: f32 = 10.0;
-const FORM_INPUT_Y_PADDING_PX: f32 = 6.0;
 const FORM_THREE_ROW_TEXTAREA_HEIGHT_PX: f32 = 76.0;
 const FORM_FIVE_ROW_TEXTAREA_HEIGHT_PX: f32 = 118.0;
 const FORM_DIALOG_SECTION_X_PADDING_PX: f32 = 16.0;

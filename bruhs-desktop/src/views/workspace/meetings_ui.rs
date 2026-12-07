@@ -2416,7 +2416,7 @@ impl Workspace {
                         div()
                             .w_full()
                             .max_w(px(PAGE_MAX_WIDTH_PX))
-                            .mx_auto()
+                            // Start under the page title rather than centred.
                             .px_6()
                             .py_4()
                             .flex()

@@ -230,7 +230,7 @@ impl RenderOnce for ModeSwatches {
                         .size(px(28.))
                         .rounded_full()
                         .p(px(2.))
-                        .bg(theme::longan_900())
+                        .when(!active, |el| el.bg(theme::longan_900()))
                         .tooltip(move |w, cx| Tooltip::new(tip.clone()).build(w, cx))
                         .when_some(t.palette(mode), |el, p| el.child(color_disc(p)));
                     let option = on_press(option, activate(t.clone()));

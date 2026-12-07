@@ -499,8 +499,8 @@ impl Workspace {
                     .when(in_detail, |pane| pane.px_3())
                     .when(!in_detail, |pane| pane.px_6())
                     .py_4()
+                    // Start under the page title rather than centred.
                     .flex()
-                    .justify_center()
                     .child(
                         div()
                             .w_full()

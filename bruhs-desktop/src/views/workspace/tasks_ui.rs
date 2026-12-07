@@ -211,7 +211,7 @@ pub(super) fn select_task_detail_priority_option_like_web(
     item.updated_at = EpochMs::now();
     true
 }
-pub(super) const TASKS_ALL_PROJECTS_LABEL: &str = "All Tasks";
+pub(super) const TASKS_ALL_PROJECTS_LABEL: &str = "All tasks";
 pub(super) const TASKS_NEW_PROJECT_LABEL: &str = "New project";
 pub(super) const TASKS_NEW_TASK_LABEL: &str = "New task";
 /// Web `TasksPage`'s project picker for compact windows.
@@ -237,7 +237,6 @@ pub(super) const PROJECT_SIDEBAR_ROW_GAP_PX: f32 = 6.0;
 pub(super) const PROJECT_SIDEBAR_ROW_X_PADDING_PX: f32 = 8.0;
 pub(super) const PROJECT_SIDEBAR_ROW_TEXT_SIZE_PX: f32 = 12.0;
 pub(super) const PROJECT_SIDEBAR_FOOTER_TEXT_SIZE_PX: f32 = 12.0;
-pub(super) const PROJECT_SIDEBAR_FOOTER_ICON_TEXT_SIZE_PX: f32 = 12.0;
 pub(super) const PROJECT_SIDEBAR_FOOTER_HEIGHT_PX: f32 = 36.0;
 pub(super) const PROJECT_SIDEBAR_FOOTER_CONTAINER_X_PADDING_PX: f32 = 12.0;
 pub(super) const PROJECT_SIDEBAR_FOOTER_CONTAINER_BOTTOM_PADDING_PX: f32 = 12.0;
@@ -934,7 +933,7 @@ impl Workspace {
             .debug_selector(|| "desktop-project-sidebar".to_string())
     }
 
-    /// All Tasks, the projects and "+ New project". `in_dialog` fills the
+    /// All tasks, the projects and New project. `in_dialog` fills the
     /// compact Projects dialog, as the web's list fills its own below `md`.
     fn project_list(&self, in_dialog: bool, cx: &Context<'_, Self>) -> Div {
         let project_rows: Vec<AnyElement> = self
@@ -1023,6 +1022,7 @@ impl Workspace {
                         div()
                             .id("tasks-new-project")
                             .debug_selector(|| "desktop-project-new".to_string())
+                            .group("tasks-new-project")
                             .h(px(PROJECT_SIDEBAR_FOOTER_HEIGHT_PX))
                             .w_full()
                             .flex()
@@ -1063,10 +1063,17 @@ impl Workspace {
                                     this.create_project(cx);
                                 })
                             })
+                            // A 12px plus beside the 12px words; svg doesn't
+                            // inherit the text color, so it follows the hover.
                             .child(
-                                div()
-                                    .text_size(px(PROJECT_SIDEBAR_FOOTER_ICON_TEXT_SIZE_PX))
-                                    .child("+"),
+                                svg()
+                                    .path(bruhs_ui::icons::PLUS)
+                                    .size(px(theme::ICON_XS_PX))
+                                    .flex_shrink_0()
+                                    .text_color(theme::rambutan_500())
+                                    .group_hover("tasks-new-project", |el| {
+                                        el.text_color(theme::rambutan_400())
+                                    }),
                             )
                             .child(div().child(TASKS_NEW_PROJECT_LABEL)),
                     ),

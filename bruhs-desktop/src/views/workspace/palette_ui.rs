@@ -88,6 +88,9 @@ pub(super) const COMMAND_BAR_ACTION_Y_PADDING_PX: f32 = 8.0;
 pub(super) const COMMAND_BAR_GROUP_TEXT_SIZE_PX: f32 = 12.0;
 pub(super) const COMMAND_BAR_GROUP_X_PADDING_PX: f32 = 12.0;
 pub(super) const COMMAND_BAR_GROUP_BOTTOM_PADDING_PX: f32 = 4.0;
+/// `.palette-heading`'s top padding (`--spacing(3)`); the first heading
+/// takes the bottom's 4px (`:first-child`).
+pub(super) const COMMAND_BAR_GROUP_TOP_PADDING_PX: f32 = 12.0;
 pub(super) const COMMAND_BAR_FOOTER_TEXT_SIZE_PX: f32 = 12.0;
 pub(super) const COMMAND_BAR_FOOTER_X_PADDING_PX: f32 = 16.0;
 pub(super) const COMMAND_BAR_FOOTER_Y_PADDING_PX: f32 = 8.0;
@@ -855,9 +858,15 @@ impl Workspace {
         for (index, item) in items.into_iter().enumerate() {
             let group = item.group();
             if previous_group != Some(group) {
+                // The theme's `.palette-heading`: 12px over each group,
+                // 4px over the first.
                 elements.push(
                     self.command_group_label(group)
-                        .when(previous_group.is_some(), |label| label.mt_1())
+                        .pt(px(if previous_group.is_some() {
+                            COMMAND_BAR_GROUP_TOP_PADDING_PX
+                        } else {
+                            COMMAND_BAR_GROUP_BOTTOM_PADDING_PX
+                        }))
                         .into_any_element(),
                 );
                 previous_group = Some(group);
@@ -1128,12 +1137,13 @@ impl Workspace {
         div()
             .px(px(COMMAND_BAR_GROUP_X_PADDING_PX))
             .pb(px(COMMAND_BAR_GROUP_BOTTOM_PADDING_PX))
-            .font_family(
-                crate::theme::FontFace::Interface.with_default(COMMAND_BAR_BODY_FONT_FAMILY),
-            )
+            // Argon, as `.palette-heading`; its tracked cut at 12px.
+            .font_family(crate::theme::FontFace::Small)
             .text_size(px(COMMAND_BAR_GROUP_TEXT_SIZE_PX))
+            .line_height(relative(1.5))
             .font_weight(FontWeight::MEDIUM)
-            .text_color(theme::rambutan_300())
+            // `.palette-heading` is `--role-text-tertiary`.
+            .text_color(theme::rambutan_500())
             .child(label)
     }
 }

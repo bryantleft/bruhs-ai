@@ -53,8 +53,6 @@ const LOGO_GAP_PX: f32 = 12.0;
 const ROW_PX: f32 = theme::CONTROL_SM_PX;
 /// Where the filter's text starts, past its magnifier.
 const SEARCH_TEXT_X_PX: f32 = 32.0;
-/// A group's heading.
-const GROUP_TEXT_PX: f32 = 14.0;
 /// A bruh's face beside its name.
 const FACE_PX: f32 = 18.0;
 /// An actions menu's width, for its longest item.
@@ -142,42 +140,29 @@ fn bruh_tag(key: &str, bruh: &AppsBruh, color: Hsla) -> Div {
         .child(small(review_text(&bruh.name), color))
 }
 
-/// A group's heading over its rows, which a rule in the name's column
-/// separates.
+/// A group: the shared settings heading over a settings card, its rows
+/// inset to the settings rows' text edge with a hairline between each.
 fn group(id: &'static str, label: &'static str, rows: Vec<AnyElement>) -> AnyElement {
-    div()
-        .id(id)
-        .debug_selector(move || id.into())
-        .role(Role::Group)
-        .aria_label(label)
-        .mt_5()
-        .min_w_0()
-        .flex()
-        .flex_col()
-        .child(
-            div()
-                .pb_1()
-                .text_size(px(GROUP_TEXT_PX))
-                .font_weight(FontWeight::MEDIUM)
-                .text_color(theme::rambutan_100())
-                .child(label),
-        )
-        .children(rows.into_iter().enumerate().map(|(index, row)| {
-            div()
-                .min_w_0()
-                .flex()
-                .flex_col()
-                .when(index > 0, |el| {
-                    el.child(
-                        div()
-                            .ml(px(LOGO_PX + LOGO_GAP_PX))
-                            .h(px(1.))
-                            .bg(theme::longan_800()),
-                    )
-                })
-                .child(div().min_w_0().py_2().child(row))
-        }))
-        .into_any_element()
+    settings_titled_card(
+        settings_heading_label(label.into(), None),
+        rows.into_iter()
+            .map(|row| {
+                div()
+                    .min_w_0()
+                    .px(px(SETTINGS_ROW_X_PADDING_PX))
+                    .py_2()
+                    .child(row)
+                    .into_any_element()
+            })
+            .collect(),
+    )
+    .id(id)
+    .debug_selector(move || id.into())
+    .role(Role::Group)
+    .aria_label(label)
+    .mt_5()
+    .min_w_0()
+    .into_any_element()
 }
 
 /// A switch's id (`crate::views::kept_selector`).

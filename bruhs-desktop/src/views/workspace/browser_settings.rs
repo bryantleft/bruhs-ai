@@ -620,7 +620,8 @@ impl Workspace {
         let add = web_button(
             "browser-add-profile",
             WebButtonVariant::Outline,
-            WebButtonSize::Small,
+            // Default, so it matches the 32px name field beside it.
+            WebButtonSize::Default,
             ButtonState::Enabled,
         )
         .flex_none()

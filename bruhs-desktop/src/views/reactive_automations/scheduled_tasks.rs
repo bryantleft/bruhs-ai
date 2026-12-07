@@ -1053,9 +1053,13 @@ impl ReactiveAutomations {
         card_width: f32,
         cx: &Context<'_, Self>,
     ) -> Div {
+        use crate::views::workspace::{
+            SETTINGS_ROW_TITLE_TEXT_SIZE_PX as TITLE_PX, SETTINGS_ROW_X_PADDING_PX as INSET_PX,
+        };
         // Stack task controls when the usable row width is below the inline breakpoint.
-        let stacked = card_width - 2.0 * 12.0 - 2.0 < theme::SETTINGS_INLINE_CONTENT_WIDTH_PX;
-        let mut body = div().flex().flex_col().gap_3().p_3();
+        let stacked = card_width - 2.0 * INSET_PX - 2.0 < theme::SETTINGS_INLINE_CONTENT_WIDTH_PX;
+        // The settings rows' inset, so text lines up with the cards around it.
+        let mut body = div().flex().flex_col().gap_3().px(px(INSET_PX)).py_3();
         if let Some(error) = self.error.as_ref().or(self.load_error.as_ref()) {
             body = body.child(
                 muted(error.clone())
@@ -1126,7 +1130,8 @@ impl ReactiveAutomations {
                             .child(
                                 div()
                                     .debug_selector(|| "scheduled-tasks-empty".into())
-                                    .text_size(px(13.))
+                                    .text_size(px(TITLE_PX))
+                                    .font_weight(FontWeight::MEDIUM)
                                     .text_color(theme::rambutan_100())
                                     .child(title),
                             )

@@ -1572,7 +1572,9 @@ impl Workspace {
                     .id("desktop-life-scroll")
                     .overflow_y_scroll()
                     .track_scroll(&self.library_pages.life_scroll)
-                    .p_4()
+                    // The page header's 24px gutter.
+                    .px_6()
+                    .py_4()
                     .flex()
                     .flex_col()
                     .gap_3()

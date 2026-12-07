@@ -267,7 +267,13 @@ impl Workspace {
                 label,
                 "How often to check the local computer’s power state.",
                 format!("{seconds} seconds"),
-                self.choice_control(id, label, &seconds.to_string(), CADENCE, cx),
+                settings_ui::control_column(self.choice_control(
+                    id,
+                    label,
+                    &seconds.to_string(),
+                    CADENCE,
+                    cx,
+                )),
             ));
         }
         rows
