@@ -30,7 +30,6 @@ impl Default for MaintenancePreferences {
 }
 pub(super) struct Maintenance {
     pub prefs: MaintenancePreferences,
-    seconds: Entity<InputState>,
     polling: Option<Task<()>>,
     power: Option<background::Power>,
     power_timer: Option<Task<()>>,
@@ -43,42 +42,9 @@ pub(super) struct Maintenance {
     captures: captures::Retention,
 }
 impl Maintenance {
-    pub(super) fn new(
-        prefs: MaintenancePreferences,
-        window: &mut Window,
-        cx: &mut Context<'_, Workspace>,
-        subscriptions: &mut Vec<Subscription>,
-    ) -> Self {
-        let seconds =
-            cx.new(|cx| InputState::new(window, cx).default_value(prefs.fetch_seconds.to_string()));
-        subscriptions.push(cx.subscribe_in(
-            &seconds,
-            window,
-            |this, field, event: &InputEvent, window, cx| {
-                if !matches!(event, InputEvent::PressEnter { .. } | InputEvent::Blur) {
-                    return;
-                }
-                let previous = this.maintenance.prefs.fetch_seconds;
-                let value = field
-                    .read(cx)
-                    .value()
-                    .trim()
-                    .parse::<u32>()
-                    .map_or(previous, |s| if s == 0 { 0 } else { s.clamp(5, 86400) });
-                if previous != value {
-                    this.custom_background();
-                    this.maintenance.prefs.fetch_seconds = value;
-                    this.schedule_project_refresh(cx);
-                    this.persist_and_notify(cx);
-                }
-                if field.read(cx).value().as_ref() != value.to_string() {
-                    field.update(cx, |f, cx| f.set_value(value.to_string(), window, cx));
-                }
-            },
-        ));
+    pub(super) fn new(prefs: MaintenancePreferences) -> Self {
         Self {
             prefs,
-            seconds,
             polling: None,
             power: None,
             power_timer: None,
@@ -88,10 +54,30 @@ impl Maintenance {
             cleanup_schedule: None,
             cleanup_running: false,
             cleanup_status: None,
-            captures: captures::Retention::new(window, cx, subscriptions),
+            captures: captures::Retention::default(),
         }
     }
 }
+
+/// Retention periods offered for logs and browser captures. A saved period
+/// that is not one of these stays selectable as its own option.
+const RETENTION_PRESETS: &[(&str, &str)] = &[
+    ("0", "Off"),
+    ("1", "1 day"),
+    ("7", "7 days"),
+    ("14", "14 days"),
+    ("30", "30 days"),
+    ("90", "90 days"),
+];
+
+fn retention_label(days: u16) -> String {
+    match days {
+        0 => "Off".into(),
+        1 => "1 day".into(),
+        days => format!("{days} days"),
+    }
+}
+
 impl Workspace {
     pub(super) fn schedule_log_cleanup(&mut self, cx: &mut Context<'_, Self>) {
         self.maintenance.cleanup_schedule.take();
@@ -335,8 +321,113 @@ impl Workspace {
         }
     }
 
-    pub(super) fn render_maintenance(&self, cx: &Context<'_, Self>) -> AnyElement {
-        let awake = self.environment_maintenance_row(
+    pub(in crate::views::workspace) fn set_maintenance_choice(
+        &mut self,
+        id: &str,
+        value: &str,
+        cx: &mut Context<'_, Self>,
+    ) {
+        match id {
+            "settings-log-retention" => {
+                let Ok(days) = value.parse::<u16>() else {
+                    return;
+                };
+                self.maintenance.prefs.retention_days = days;
+                self.schedule_log_cleanup(cx);
+                self.persist_and_notify(cx);
+            }
+            "settings-capture-retention" => {
+                if let Ok(days) = value.parse::<u16>() {
+                    self.set_capture_days(days, cx);
+                }
+            }
+            "settings-fetch-interval" => {
+                let Ok(seconds) = value.parse::<u32>() else {
+                    return;
+                };
+                if seconds != self.maintenance.prefs.fetch_seconds {
+                    self.custom_background();
+                    self.maintenance.prefs.fetch_seconds = seconds;
+                    self.schedule_project_refresh(cx);
+                    self.persist_and_notify(cx);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn retention_options(&self, days: u16) -> Vec<DropdownOption> {
+        let current = days.to_string();
+        let mut options: Vec<DropdownOption> = RETENTION_PRESETS
+            .iter()
+            .map(|&(value, label)| DropdownOption {
+                value: value.into(),
+                label: self.ui_language().text(label).into(),
+                description: None,
+            })
+            .collect();
+        if !RETENTION_PRESETS.iter().any(|&(value, _)| value == current) {
+            options.push(DropdownOption {
+                value: current.into(),
+                label: retention_label(days),
+                description: None,
+            });
+        }
+        options
+    }
+
+    fn log_retention_row(&self, cx: &Context<'_, Self>) -> AnyElement {
+        let days = self.maintenance.prefs.retention_days;
+        self.environment_maintenance_row(
+            "desktop-settings-row-log-retention",
+            "Delete old rotated logs",
+            "Remove inactive desktop logs after the selected number of days.",
+            retention_label(days),
+            settings_ui::control_column(
+                self.settings_options_dropdown(
+                    "settings-log-retention",
+                    "Delete old rotated logs",
+                    &days.to_string(),
+                    self.retention_options(days),
+                    cx,
+                )
+                .into_any_element(),
+            ),
+        )
+    }
+
+    fn delete_now_row(&self, cx: &Context<'_, Self>) -> AnyElement {
+        let nothing_to_delete = self.maintenance.prefs.retention_days == 0
+            && self.maintenance.captures.days.unwrap_or_default() == 0;
+        let description = match &self.maintenance.cleanup_status {
+            Some(status) => status.clone(),
+            None if nothing_to_delete => "Turn on a retention period to delete old files.".into(),
+            None => "Delete browser captures and rotated logs older than their retention periods."
+                .into(),
+        };
+        self.environment_maintenance_row(
+            "desktop-settings-row-log-cleanup",
+            "Delete now",
+            description,
+            "Environment only",
+            on_press_view(
+                web_button(
+                    "settings-delete-expired-logs",
+                    WebButtonVariant::Outline,
+                    WebButtonSize::Default,
+                    ButtonState::disabled_if(nothing_to_delete || self.maintenance.cleanup_running),
+                )
+                .aria_label("Delete expired captures and logs")
+                .child("Delete now"),
+                cx,
+                |this, _, cx| this.run_maintenance_cleanup(true, cx),
+            )
+            .into_any_element(),
+        )
+    }
+
+    fn keep_awake_row(&self, cx: &Context<'_, Self>) -> AnyElement {
+        self.environment_maintenance_row(
             "desktop-settings-row-keep-awake",
             "Keep awake while agents work",
             self.maintenance
@@ -361,101 +452,62 @@ impl Workspace {
                     this.persist_and_notify(cx);
                 },
             ),
-        );
-        let git_description = self
-            .maintenance
-            .git_status
-            .as_deref()
-            .unwrap_or("Seconds between remote fetches (0 to disable).")
-            .to_owned();
-        let git = self.environment_maintenance_row(
-            "desktop-settings-row-fetch-interval",
-            "Git fetch interval",
-            git_description,
-            format!("{} seconds", self.maintenance.prefs.fetch_seconds),
-            div()
-                .w(px(144.))
-                .flex()
-                .items_center()
-                .gap_2()
-                .child(
-                    div().flex_1().min_w_0().child(
-                        Input::new(&self.maintenance.seconds)
-                            .aria_label("Git fetch interval in seconds"),
-                    ),
-                )
-                .child("seconds")
-                .into_any_element(),
-        );
+        )
+    }
+
+    pub(super) fn render_maintenance(&self, cx: &Context<'_, Self>) -> AnyElement {
         div()
             .flex()
             .flex_col()
             .gap(px(24.))
-            .child(self.settings_card("Updates", "", vec![self.defaults_scope_row(cx), self.restart_setting(cx)]))
-            .child(self.settings_card("Background activity", "", self.background_rows(cx).into_iter().chain([awake,git]).collect()))
-            .child(
-                self.settings_card(
-                    "Artifacts and logs",
-                    "",
-                    vec![
-                        self.capture_retention_row(cx),
-                        self.environment_maintenance_row(
-                            "desktop-settings-row-log-retention",
-                            "Delete old rotated logs",
-                            "Remove inactive desktop logs after the selected number of days.",
-                            if self.maintenance.prefs.retention_days==0 {"Off".into()} else {format!("{} days",self.maintenance.prefs.retention_days)},
-                            settings_ui::control_column(self.choice_control(
-                                "settings-log-retention",
-                                "Delete old rotated logs",
-                                &self.maintenance.prefs.retention_days.to_string(),
-                                &[
-                                    ("0", "Off"),
-                                    ("1", "1 day"),
-                                    ("7", "7 days"),
-                                    ("14", "14 days"),
-                                    ("30", "30 days"),
-                                    ("90", "90 days"),
-                                ],
-                                cx,
-                            )),
-                        ),
-                        self.environment_maintenance_row(
-                            "desktop-settings-row-log-cleanup",
-                            "Delete now",
-                            self.maintenance
-                                .cleanup_status
-                                .as_deref()
-                                .unwrap_or(
-                                    "Delete browser captures and rotated logs older than their saved retention periods.",
-                                )
-                                .to_owned(),
-                            "Environment only",
-                            on_press_view(
-                                web_button(
-                                    "settings-delete-expired-logs",
-                                    WebButtonVariant::Outline,
-                                    WebButtonSize::Small,
-                                    ButtonState::disabled_if(
-                                        (self.maintenance.prefs.retention_days == 0 && self.maintenance.captures.days.unwrap_or_default() == 0)
-                                            || self.maintenance.cleanup_running,
-                                    ),
-                                )
-                                .aria_label("Delete expired captures and logs")
-                                .child("Delete now"),
-                                cx,
-                                |this, _, cx| this.run_maintenance_cleanup(true,cx),
-                            )
-                            .into_any_element(),
-                        ),
-                    ],
-                ),
-            )
+            .child(self.settings_card(
+                "Agent work",
+                "",
+                vec![
+                    self.defaults_scope_row(cx),
+                    self.restart_setting(cx),
+                    self.keep_awake_row(cx),
+                ],
+            ))
+            .child(self.settings_card("Background activity", "", self.background_rows(cx)))
+            .child(self.settings_card(
+                "Cleanup",
+                "",
+                vec![
+                    self.capture_retention_row(cx),
+                    self.log_retention_row(cx),
+                    self.delete_now_row(cx),
+                ],
+            ))
             .into_any_element()
     }
 }
 
 #[cfg(test)]
 mod tests {
+    #[gpui::test]
+    fn interval_choices_keep_unlisted_saved_values_and_fetch_makes_the_profile_custom(
+        cx: &mut gpui::TestAppContext,
+    ) {
+        let (workspace, cx, _, _) = super::super::tests::thread_menu_workspace(cx);
+        workspace.update_in(cx, |ws, _, cx| {
+            ws.maintenance.prefs.activity.profile = super::background::Profile::Balanced;
+            ws.set_maintenance_choice("settings-fetch-interval", "300", cx);
+            assert_eq!(ws.maintenance.prefs.fetch_seconds, 300);
+            assert_eq!(
+                ws.maintenance.prefs.activity.profile,
+                super::background::Profile::Custom
+            );
+            ws.set_maintenance_choice("settings-log-retention", "14", cx);
+            assert_eq!(ws.maintenance.prefs.retention_days, 14);
+            assert_eq!(ws.retention_options(30).len(), 6);
+            let saved = ws.retention_options(45);
+            assert!(saved
+                .iter()
+                .any(|o| o.value.as_ref() == "45" && o.label == "45 days"));
+        });
+    }
+
     #[gpui::test]
     fn sleep_prevention_tracks_overlapping_agent_turns_and_releases_on_disable(
         cx: &mut gpui::TestAppContext,

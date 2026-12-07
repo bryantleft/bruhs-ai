@@ -908,13 +908,8 @@ impl Workspace {
                     .update(cx, |panel, cx| panel.set_default_wrap(wrap, cx));
                 self.persist_and_notify(cx);
             }
-            "settings-log-retention" => {
-                let Ok(days) = value.parse::<u16>() else {
-                    return;
-                };
-                self.maintenance.prefs.retention_days = days;
-                self.schedule_log_cleanup(cx);
-                self.persist_and_notify(cx);
+            "settings-log-retention" | "settings-capture-retention" | "settings-fetch-interval" => {
+                self.set_maintenance_choice(id, value, cx)
             }
             id if id.starts_with("settings-font-") => self.select_typeface(id, value, cx),
             "settings-browser-viewport" => {
@@ -1046,7 +1041,6 @@ impl Workspace {
         choices: &[(&'static str, &'static str)],
         cx: &Context<'_, Self>,
     ) -> Dropdown {
-        let id = id.into();
         let options = choices
             .iter()
             .map(|&(value, label)| DropdownOption {
@@ -1055,6 +1049,20 @@ impl Workspace {
                 description: None,
             })
             .collect();
+        self.settings_options_dropdown(id, label, current, options, cx)
+    }
+
+    /// A settings dropdown whose options were built by the caller, such as a
+    /// saved value that is not one of the presets.
+    pub(super) fn settings_options_dropdown(
+        &self,
+        id: impl Into<SharedString>,
+        label: &'static str,
+        current: &str,
+        options: Vec<DropdownOption>,
+        cx: &Context<'_, Self>,
+    ) -> Dropdown {
+        let id = id.into();
         let (toggle, select) = self.settings_dropdown_handlers(id.clone(), cx);
         let listbox = self.settings_listbox(id.as_ref());
         Dropdown::new(

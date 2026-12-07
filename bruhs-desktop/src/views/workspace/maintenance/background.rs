@@ -157,9 +157,6 @@ impl Workspace {
                 self.maintenance.prefs.activity = policy;
                 self.maintenance.prefs.fetch_seconds = git;
                 self.health_interval = health;
-                self.maintenance
-                    .seconds
-                    .update(cx, |f, cx| f.set_value(git.to_string(), window, cx));
                 self.health_interval_input
                     .update(cx, |f, cx| f.set_value(health.to_string(), window, cx));
             }
@@ -209,38 +206,18 @@ impl Workspace {
                 cx,
             )),
         )];
+        rows.push(self.fetch_interval_row(cx));
         if policy.profile != Profile::Custom {
             return rows;
         }
-        for (id, label, enabled) in [
-            ("background-pause-lock", "Pause while locked", policy.locked),
-            (
-                "background-pause-low",
-                "Pause in low power mode",
-                policy.low,
-            ),
-            (
-                "background-pause-battery",
-                "Pause on battery",
-                policy.battery,
-            ),
-        ] {
-            rows.push(self.environment_maintenance_row(
-                id,
-                label,
-                "Pause scheduled fetches and provider health checks.",
-                if enabled { "On" } else { "Off" },
-                settings_ui::switch(id, enabled, false, label, cx, move |this, _, cx| {
-                    let policy = &mut this.maintenance.prefs.activity;
-                    match id {
-                        "background-pause-lock" => policy.locked = !policy.locked,
-                        "background-pause-low" => policy.low = !policy.low,
-                        _ => policy.battery = !policy.battery,
-                    }
-                    this.monitor_power(cx);
-                    this.persist_and_notify(cx);
-                }),
-            ));
+        rows.push(self.pause_conditions_row(policy, cx));
+        rows.push(self.settings_advanced_button(
+            "background-advanced",
+            "Advanced background settings",
+            cx,
+        ));
+        if !self.show_settings_advanced("background-advanced") {
+            return rows;
         }
         const CADENCE: &[(&str, &str)] = &[
             ("15", "15 seconds"),
@@ -277,6 +254,119 @@ impl Workspace {
             ));
         }
         rows
+    }
+
+    /// One row for the three power conditions: they share a purpose, so they
+    /// share a description instead of repeating it three times.
+    fn pause_conditions_row(&self, policy: Policy, cx: &Context<'_, Self>) -> AnyElement {
+        const CONDITIONS: [(&str, &str); 3] = [
+            ("background-pause-lock", "Locked"),
+            ("background-pause-low", "Low power mode"),
+            ("background-pause-battery", "On battery"),
+        ];
+        let enabled = [policy.locked, policy.low, policy.battery];
+        let chosen: Vec<&str> = CONDITIONS
+            .iter()
+            .zip(enabled)
+            .filter_map(|(&(_, label), on)| on.then_some(label))
+            .collect();
+        let workspace = cx.weak_entity();
+        let mut boxes = div().flex().flex_col().gap_2();
+        for (&(id, label), checked) in CONDITIONS.iter().zip(enabled) {
+            let workspace = workspace.clone();
+            boxes = boxes.child(
+                div()
+                    .min_h(px(theme::CONTROL_XS_PX))
+                    .flex()
+                    .items_center()
+                    .child(
+                        bruhs_ui::checkbox::Checkbox::new(id)
+                            .debug_selector(id)
+                            .label(self.ui_language().text(label))
+                            .checked(checked)
+                            .on_click(move |_, _, cx| {
+                                let _ = workspace.update(cx, |this, cx| {
+                                    let policy = &mut this.maintenance.prefs.activity;
+                                    match id {
+                                        "background-pause-lock" => policy.locked = !policy.locked,
+                                        "background-pause-low" => policy.low = !policy.low,
+                                        _ => policy.battery = !policy.battery,
+                                    }
+                                    this.monitor_power(cx);
+                                    this.persist_and_notify(cx);
+                                });
+                            }),
+                    ),
+            );
+        }
+        self.environment_maintenance_row(
+            "settings-row-background-pause",
+            "Pause when",
+            "Pause scheduled Git fetches and provider health checks.",
+            if chosen.is_empty() {
+                "Never".to_owned()
+            } else {
+                chosen.join(", ")
+            },
+            settings_ui::control_column(boxes.into_any_element()),
+        )
+    }
+
+    fn fetch_interval_row(&self, cx: &Context<'_, Self>) -> AnyElement {
+        const PRESETS: &[(&str, &str)] = &[
+            ("0", "Off"),
+            ("15", "15 seconds"),
+            ("30", "30 seconds"),
+            ("60", "1 minute"),
+            ("300", "5 minutes"),
+            ("900", "15 minutes"),
+        ];
+        let seconds = self.maintenance.prefs.fetch_seconds;
+        let current = seconds.to_string();
+        let mut options: Vec<DropdownOption> = PRESETS
+            .iter()
+            .map(|&(value, label)| DropdownOption {
+                value: value.into(),
+                label: self.ui_language().text(label).into(),
+                description: None,
+            })
+            .collect();
+        if !PRESETS.iter().any(|&(value, _)| value == current) {
+            options.push(DropdownOption {
+                value: current.clone().into(),
+                label: fetch_label(seconds),
+                description: None,
+            });
+        }
+        self.environment_maintenance_row(
+            "desktop-settings-row-fetch-interval",
+            "Git fetch interval",
+            self.maintenance
+                .git_status
+                .clone()
+                .unwrap_or_else(|| "How often to fetch remote changes for open projects.".into()),
+            fetch_label(seconds),
+            settings_ui::control_column(
+                self.settings_options_dropdown(
+                    "settings-fetch-interval",
+                    "Git fetch interval",
+                    &current,
+                    options,
+                    cx,
+                )
+                .into_any_element(),
+            ),
+        )
+    }
+}
+
+fn fetch_label(seconds: u32) -> String {
+    match seconds {
+        0 => "Off".into(),
+        1 => "1 second".into(),
+        s if s % 60 == 0 && s / 60 == 1 => "1 minute".into(),
+        s if s % 60 == 0 => format!("{} minutes", s / 60),
+        s => format!("{s} seconds"),
     }
 }
 #[cfg(target_os = "macos")]

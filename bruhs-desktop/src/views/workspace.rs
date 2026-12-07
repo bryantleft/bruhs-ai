@@ -3240,15 +3240,10 @@ impl Workspace {
             cleanup_deleted_worktrees: persisted
                 .as_ref()
                 .is_some_and(|s| s.cleanup_deleted_worktrees),
-            maintenance: maintenance::Maintenance::new(
-                persisted.as_ref().map_or_else(
-                    maintenance::MaintenancePreferences::for_new_install,
-                    |state| state.maintenance.clone().unwrap_or_default(),
-                ),
-                window,
-                cx,
-                &mut subscriptions,
-            ),
+            maintenance: maintenance::Maintenance::new(persisted.as_ref().map_or_else(
+                maintenance::MaintenancePreferences::for_new_install,
+                |state| state.maintenance.clone().unwrap_or_default(),
+            )),
             idle_settle_days: persisted
                 .as_ref()
                 .map_or(3, |state| state.idle_settle_days.unwrap_or(1))
