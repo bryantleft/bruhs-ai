@@ -37,7 +37,6 @@ const TASKS_PANEL_DISMISS_TOOLTIP: &str = "Dismiss";
 const TASKS_PANEL_BODY_FONT_FAMILY: &str = "Monaspace Neon";
 const TASKS_PANEL_LABEL_FONT_FAMILY: &str = "Monaspace Argon";
 const TASKS_PANEL_LOG_FONT_FAMILY: &str = "Monaspace Neon";
-const TASKS_PANEL_EMPTY_TEXT_SIZE_PX: f32 = 12.0;
 const TASKS_PANEL_SECTION_TEXT_SIZE_PX: f32 = 12.0;
 const TASKS_PANEL_ROW_LABEL_TEXT_SIZE_PX: f32 = 14.0;
 const TASKS_PANEL_TIME_TEXT_SIZE_PX: f32 = 12.0;
@@ -148,21 +147,9 @@ impl TasksPanelView {
         let recent = self.recent_tasks();
 
         if running.is_empty() && recent.is_empty() {
-            return div()
+            return bruhs_ui::empty_state::EmptyState::new()
                 .h_full()
-                .flex()
-                .flex_col()
-                .items_center()
-                .justify_center()
-                .gap_3()
-                .py_8()
-                .font_family(
-                    crate::theme::FontFace::Interface.with_default(TASKS_PANEL_LABEL_FONT_FAMILY),
-                )
-                .text_size(px(TASKS_PANEL_EMPTY_TEXT_SIZE_PX))
-                .font_family(theme::UI_SMALL_FONT_FAMILY)
-                .text_color(theme::rambutan_500())
-                .child(TASKS_PANEL_EMPTY_LABEL)
+                .heading(TASKS_PANEL_EMPTY_LABEL)
                 .child(
                     web_button(
                         "desktop-background-tasks-empty-action",
@@ -568,9 +555,9 @@ mod tests {
         desktop_task_completion_mark, desktop_task_success_like_web, relative_time_from,
         tasks_panel_snapshot_like_web, tasks_panel_timestamp_like_web, EpochMs,
         TASKS_PANEL_BODY_FONT_FAMILY, TASKS_PANEL_DISMISS_TOOLTIP, TASKS_PANEL_EMPTY_LABEL,
-        TASKS_PANEL_EMPTY_TEXT_SIZE_PX, TASKS_PANEL_LABEL_FONT_FAMILY, TASKS_PANEL_LOG_FONT_FAMILY,
-        TASKS_PANEL_LOG_MAX_HEIGHT_PX, TASKS_PANEL_LOG_TEXT_SIZE_PX, TASKS_PANEL_RADIUS_PX,
-        TASKS_PANEL_RECENT_EMPTY_LOG, TASKS_PANEL_RECENT_LABEL, TASKS_PANEL_ROW_LABEL_TEXT_SIZE_PX,
+        TASKS_PANEL_LABEL_FONT_FAMILY, TASKS_PANEL_LOG_FONT_FAMILY, TASKS_PANEL_LOG_MAX_HEIGHT_PX,
+        TASKS_PANEL_LOG_TEXT_SIZE_PX, TASKS_PANEL_RADIUS_PX, TASKS_PANEL_RECENT_EMPTY_LOG,
+        TASKS_PANEL_RECENT_LABEL, TASKS_PANEL_ROW_LABEL_TEXT_SIZE_PX,
         TASKS_PANEL_RUNNING_DOT_GAP_PX, TASKS_PANEL_RUNNING_DOT_SIZE_PX,
         TASKS_PANEL_RUNNING_EMPTY_LOG, TASKS_PANEL_RUNNING_LABEL, TASKS_PANEL_SECTION_TEXT_SIZE_PX,
         TASKS_PANEL_STATUS_TEXT_SIZE_PX, TASKS_PANEL_TIME_TEXT_SIZE_PX,
@@ -661,7 +648,6 @@ mod tests {
         assert_eq!(TASKS_PANEL_BODY_FONT_FAMILY, "Monaspace Neon");
         assert_eq!(TASKS_PANEL_LABEL_FONT_FAMILY, "Monaspace Argon");
         assert_eq!(TASKS_PANEL_LOG_FONT_FAMILY, "Monaspace Neon");
-        assert_eq!(TASKS_PANEL_EMPTY_TEXT_SIZE_PX, 12.0);
         assert_eq!(TASKS_PANEL_SECTION_TEXT_SIZE_PX, 12.0);
         assert_eq!(TASKS_PANEL_ROW_LABEL_TEXT_SIZE_PX, 14.0);
         assert_eq!(TASKS_PANEL_TIME_TEXT_SIZE_PX, 12.0);

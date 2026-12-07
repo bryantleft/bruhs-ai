@@ -380,30 +380,15 @@ impl Workspace {
             )
             .child(self.render_meeting_notes(cx))
             .child(if meetings.is_empty() {
-                div()
+                bruhs_ui::empty_state::EmptyState::new()
                     .flex_1()
                     .min_h_0()
-                    .flex()
-                    .flex_col()
-                    .items_center()
-                    .justify_center()
-                    .gap_2()
-                    .px_8()
-                    .text_center()
-                    .child(body("No meetings yet", BODY_PX, theme::rambutan_300()))
-                    .child(
-                        body(
-                            if running {
-                                "Press + Record to start one manually."
-                            } else {
-                                "Recording needs the bruhs-capture daemon. Start it, and Record turns on here."
-                            },
-                            BODY_SM_PX,
-                            theme::rambutan_500(),
-                        )
-                        .max_w(px(448.0))
-                        .text_center(),
-                    )
+                    .heading("No meetings yet")
+                    .description(if running {
+                        "Press + Record to start one manually."
+                    } else {
+                        "Recording needs the bruhs-capture daemon. Start it, and Record turns on here."
+                    })
                     .into_any_element()
             } else {
                 div()

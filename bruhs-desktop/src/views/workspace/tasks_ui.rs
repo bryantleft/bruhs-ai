@@ -263,8 +263,6 @@ pub(super) const TASK_LIST_HEADER_GAP_PX: f32 = 8.0;
 pub(super) const TASK_LIST_HEADER_BORDER_OPACITY: f32 = 0.50;
 pub(super) const TASK_LIST_HEADER_TEXT_SIZE_PX: f32 = 12.0;
 pub(super) const TASK_LIST_BODY_Y_PADDING_PX: f32 = 4.0;
-pub(super) const TASK_LIST_EMPTY_Y_PADDING_PX: f32 = 48.0;
-pub(super) const TASK_LIST_EMPTY_TEXT_SIZE_PX: f32 = 13.0;
 pub(super) const TASK_LIST_STATUS_SLOT_WIDTH_PX: f32 = 24.0;
 pub(super) const TASK_LIST_PRIORITY_COLUMN_WIDTH_PX: f32 = 32.0;
 pub(super) const TASK_LIST_DUE_COLUMN_WIDTH_PX: f32 = 80.0;
@@ -305,7 +303,6 @@ pub(super) const TASK_BOARD_BODY_PADDING_PX: f32 = 8.0;
 pub(super) const TASK_BOARD_BODY_GAP_PX: f32 = 8.0;
 pub(super) const TASK_BOARD_EMPTY_Y_PADDING_PX: f32 = 16.0;
 pub(super) const TASK_BOARD_COUNT_TEXT_SIZE_PX: f32 = 12.0;
-pub(super) const TASK_BOARD_EMPTY_TEXT_SIZE_PX: f32 = 12.0;
 pub(super) const TASK_CARD_RADIUS_PX: f32 = 8.0;
 pub(super) const TASK_CARD_PADDING_PX: f32 = 12.0;
 pub(super) const TASK_CARD_GAP_PX: f32 = 8.0;
@@ -1433,20 +1430,8 @@ impl Workspace {
                     .overflow_y_scroll()
                     .when(rows.is_empty(), |el| {
                         el.child(
-                            div()
-                                .flex()
-                                .flex_col()
-                                .items_center()
-                                .justify_center()
-                                .gap_3()
-                                .py(px(TASK_LIST_EMPTY_Y_PADDING_PX))
-                                .font_family(
-                                    crate::theme::FontFace::Interface
-                                        .with_default(TASK_LIST_BODY_FONT_FAMILY),
-                                )
-                                .text_size(px(TASK_LIST_EMPTY_TEXT_SIZE_PX))
-                                .text_color(theme::rambutan_500())
-                                .child("No tasks yet")
+                            bruhs_ui::empty_state::EmptyState::new()
+                                .heading("No tasks yet")
                                 .child(
                                     web_button(
                                         "desktop-task-list-empty-action",
@@ -1728,21 +1713,12 @@ impl Workspace {
                     .flex_col()
                     .gap(px(TASK_BOARD_BODY_GAP_PX))
                     .when(cards.is_empty(), |el| {
+                        // A column is narrow: it keeps its own padding.
                         el.child(
-                            div()
-                                .flex()
-                                .flex_col()
-                                .items_center()
-                                .gap_2()
+                            bruhs_ui::empty_state::EmptyState::new()
+                                .px_0()
                                 .py(px(TASK_BOARD_EMPTY_Y_PADDING_PX))
-                                .text_center()
-                                .font_family(
-                                    crate::theme::FontFace::Interface
-                                        .with_default(TASK_BOARD_BODY_FONT_FAMILY),
-                                )
-                                .text_size(px(TASK_BOARD_EMPTY_TEXT_SIZE_PX))
-                                .text_color(theme::rambutan_500())
-                                .child("No tasks")
+                                .heading("No tasks")
                                 .child(
                                     web_button(
                                         ("desktop-task-board-empty-action", status as usize),

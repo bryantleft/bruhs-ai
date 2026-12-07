@@ -547,29 +547,17 @@ impl Workspace {
                                     .children(cards)
                                     .when(total == 0, |element| {
                                         element.child(
-                                            div()
-                                                .py_12()
-                                                .px_4()
-                                                .text_center()
+                                            bruhs_ui::empty_state::EmptyState::new()
                                                 .child(
-                                                    div()
-                                                        .id("desktop-inbox-empty")
-                                                        .debug_selector(|| {
-                                                            "desktop-inbox-empty".into()
-                                                        })
-                                                        .role(Role::Status)
-                                                        .aria_label(empty)
-                                                        .text_size(px(13.0))
-                                                        .text_color(theme::rambutan_300())
-                                                        .child(empty),
+                                                    bruhs_ui::empty_state::empty_state_heading(
+                                                        empty,
+                                                    )
+                                                    .id("desktop-inbox-empty")
+                                                    .debug_selector(|| "desktop-inbox-empty".into())
+                                                    .role(Role::Status)
+                                                    .aria_label(empty),
                                                 )
-                                                .child(
-                                                    div()
-                                                        .mt_1()
-                                                        .text_size(px(12.0))
-                                                        .text_color(theme::rambutan_500())
-                                                        .child(next_step),
-                                                ),
+                                                .description(next_step),
                                         )
                                     }),
                             )
