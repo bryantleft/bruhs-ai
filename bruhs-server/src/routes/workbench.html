@@ -1,6 +1,35 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Workbench · Bruhs</title>
-<style>:root{color-scheme:dark;font:13px "Monaspace Neon",ui-monospace,monospace;color:#e8e0da;background:#141210}*{box-sizing:border-box}body{margin:0;display:flex;flex-direction:column;height:100dvh}header{display:flex;align-items:center;gap:18px;padding:12px 16px;border-bottom:1px solid #39312b;flex-wrap:wrap}h1{font-size:15px;font-weight:500;margin:0}nav{display:flex;gap:4px;flex-wrap:wrap}a{color:inherit;text-decoration:none;padding:10px 12px;border-radius:6px}a[aria-current=page]{background:#34291f;color:#f6c196}a:hover{background:#29231e}a:focus-visible{outline:2px solid #df9b65;outline-offset:2px}small{color:#b8aaa0}iframe{border:0;width:100%;flex:1;min-height:0}button{font:inherit}@media(max-width:430px){header{gap:8px;padding:10px}nav{width:100%}a{padding:12px 9px}}@media(pointer:coarse){nav a{min-height:44px;display:inline-flex;align-items:center}}</style>
-<header><h1>Workbench</h1><nav aria-label="Workbench tools"><a href="#tasks" data-src="/api/coordination/ui">Tasks</a><a href="#delivery" data-src="/api/delivery/ui">Delivery</a><a href="#worktrees" data-src="/api/worktrees/ui">Worktrees</a><a href="#verification" data-src="/api/local-tools/ui">Verification</a><a href="#hosts" data-src="/api/remote-hosts/ui">Hosts</a><a href="#usage" data-src="/api/agent-extensions/ui#usage">Usage</a><a href="#providers" data-src="/api/agent-extensions/ui#providers">Providers</a></nav><small>Runs on this machine</small></header>
+<style>
+@font-face{font-family:'MonaspaceArgonVariable';font-weight:200 800;font-style:normal;font-display:swap;src:url(/fonts/MonaspaceArgonVariable.woff2) format("woff2")}
+@font-face{font-family:'MonaspaceNeonVariable';font-weight:200 800;font-style:normal;font-display:swap;src:url(/fonts/MonaspaceNeonVariable.woff2) format("woff2")}
+@font-face{font-family:'MonaspaceXenonVariable';font-weight:200 800;font-style:normal;font-display:swap;src:url(/fonts/MonaspaceXenonVariable.woff2) format("woff2")}
+/* Bruhs theme roles, dark only, valued as the desktop's dark palette (bruhs-ui/src/theme.rs). */
+:root{color-scheme:dark;
+--role-canvas:#141210;--role-control-raised:#443a2c;
+--role-text:#f5ede7;--role-text-secondary:#c3afa1;--role-text-tertiary:#ab998f;
+--role-ring-10:rgb(245 237 231/.1);--role-hairline:rgb(245 237 231/.1);--role-fill:rgb(245 237 231/.05);
+--role-accent:#ec7f2c;
+--radius-seed:.25rem;--radius-grape:.5rem;
+--font-argon:'MonaspaceArgonVariable','Monaspace Argon';--font-neon:'MonaspaceNeonVariable','Monaspace Neon';--font-xenon:'MonaspaceXenonVariable','Monaspace Xenon';--font-fallback:ui-monospace,Menlo,monospace;
+--duration-fast:150ms;--ease-standard:cubic-bezier(.2,0,0,1);
+font:13px/1.5 var(--font-neon),var(--font-fallback);color:var(--role-text);background:var(--role-canvas)}
+@media(prefers-contrast:more){:root{--role-text-secondary:#dfcfc3;--role-text-tertiary:#c3afa1;--role-ring-10:rgb(245 237 231/.25);--role-hairline:rgb(245 237 231/.25)}}
+*{box-sizing:border-box}body{margin:0;display:flex;flex-direction:column;height:100dvh;background:var(--role-canvas)}
+header{display:flex;align-items:center;gap:16px;padding:10px 16px;border-bottom:1px solid var(--role-hairline);flex-wrap:wrap}
+h1{font:500 18px/1.3 var(--font-xenon),var(--font-fallback);margin:0}
+/* The theme's segmented control: a fill track in a 10% ring, the chosen item raised on control-raised. */
+.segmented{display:inline-flex;flex-wrap:wrap;gap:4px;padding:3px;max-width:100%;border-radius:var(--radius-grape);background:var(--role-fill);box-shadow:inset 0 0 0 1px var(--role-ring-10)}
+.segmented-item{display:inline-flex;align-items:center;min-height:24px;padding:0 10px;border-radius:var(--radius-seed);color:var(--role-text-secondary);font:500 13px/20px var(--font-argon),var(--font-fallback);text-decoration:none;white-space:nowrap;transition:color var(--duration-fast) var(--ease-standard),background-color var(--duration-fast) var(--ease-standard),box-shadow var(--duration-fast) var(--ease-standard)}
+@media(hover:hover){.segmented-item:hover{color:var(--role-text)}}
+.segmented-item[aria-current=page]{background:var(--role-control-raised);box-shadow:inset 0 0 0 1px var(--role-ring-10);color:var(--role-text)}
+.segmented-item:focus-visible{outline:2px solid var(--role-accent);outline-offset:1px}
+small{color:var(--role-text-tertiary);font-size:13px}
+iframe{border:0;width:100%;flex:1;min-height:0}button{font:inherit}
+@media(max-width:430px){header{gap:8px;padding:10px}}
+@media(pointer:coarse){.segmented-item{min-height:44px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+<header><h1>Workbench</h1><nav class="segmented" aria-label="Workbench tools"><a class="segmented-item" href="#tasks" data-src="/api/coordination/ui">Tasks</a><a class="segmented-item" href="#delivery" data-src="/api/delivery/ui">Delivery</a><a class="segmented-item" href="#worktrees" data-src="/api/worktrees/ui">Worktrees</a><a class="segmented-item" href="#verification" data-src="/api/local-tools/ui">Verification</a><a class="segmented-item" href="#hosts" data-src="/api/remote-hosts/ui">Hosts</a><a class="segmented-item" href="#usage" data-src="/api/agent-extensions/ui#usage">Usage</a><a class="segmented-item" href="#providers" data-src="/api/agent-extensions/ui#providers">Providers</a></nav><small>Runs on this machine</small></header>
 <iframe id="panel" title="Workbench task sessions" src="/api/coordination/ui" allow="microphone; clipboard-write"></iframe>
 <script>
 const panel=document.getElementById('panel');let pendingTask=null,panelReady=false;
