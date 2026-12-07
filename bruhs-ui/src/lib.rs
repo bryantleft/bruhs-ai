@@ -39,6 +39,7 @@ pub mod date_picker;
 pub mod dialog;
 pub mod disclosure;
 pub mod dropdown;
+pub mod field;
 pub mod icons;
 pub mod input;
 pub mod kbd;

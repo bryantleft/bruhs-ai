@@ -1056,15 +1056,9 @@ impl Workspace {
             .map_or_else(|| "No project".to_string(), |project| project.name.clone())
     }
 
+    /// The theme's field label: the text color at weight 500.
     pub(super) fn task_create_field_label(&self, label: &'static str) -> Div {
-        div()
-            .font_family(
-                crate::theme::FontFace::Interface.with_default(TASK_DIALOG_LABEL_FONT_FAMILY),
-            )
-            .text_size(px(TASK_FORM_LABEL_TEXT_SIZE_PX))
-            .font_family(theme::UI_SMALL_FONT_FAMILY)
-            .text_color(theme::rambutan_400())
-            .child(label)
+        bruhs_ui::field::field_label(label)
     }
 
     pub(super) fn render_task_create_select_shell(
@@ -1629,7 +1623,9 @@ impl Workspace {
                     }),
                 )
                 .when(!available, |element| {
-                    element.child(self.task_create_field_label("Source meeting is unavailable."))
+                    element.child(bruhs_ui::field::field_help(
+                        "Source meeting is unavailable.",
+                    ))
                 })
                 .into_any_element(),
         )

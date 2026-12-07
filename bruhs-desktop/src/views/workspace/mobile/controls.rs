@@ -1,4 +1,5 @@
 use super::*;
+use bruhs_ui::field::Field;
 use bruhs_ui::press::Pressable;
 use bruhs_ui::zoom::px;
 fn note(text: impl Into<SharedString>) -> Div {
@@ -8,13 +9,9 @@ fn note(text: impl Into<SharedString>) -> Div {
         .text_color(theme::rambutan_400())
         .child(text.into())
 }
-fn field(label: &'static str, input: &Entity<InputState>, disabled: bool) -> Div {
-    div()
-        .flex()
-        .flex_col()
-        .gap_1()
-        .min_w_0()
-        .child(note(label))
+fn field(label: &'static str, input: &Entity<InputState>, disabled: bool) -> Field {
+    Field::new()
+        .label(label)
         .child(Input::new(input).aria_label(label).disabled(disabled))
 }
 fn control(

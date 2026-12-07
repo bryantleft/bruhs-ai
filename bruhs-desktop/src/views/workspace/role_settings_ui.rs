@@ -77,15 +77,9 @@ pub(super) fn project_value(name: &str) -> &'static str {
     kept
 }
 
-/// Web `FIELD_LABEL`: `text-label-sm text-rambutan-300`.
+/// The theme's field label: the text color at weight 500.
 fn field_label(text: &'static str) -> Div {
-    div()
-        .font_family(theme::UI_SMALL_FONT_FAMILY)
-        .text_size(px(LABEL_TEXT_PX))
-        .font_weight(FontWeight::MEDIUM)
-        .line_height(relative(1.5))
-        .text_color(theme::rambutan_300())
-        .child(text)
+    bruhs_ui::field::field_label(text)
 }
 
 /// A hairline above every field but the first (web `divide-y`).
@@ -121,19 +115,15 @@ fn text_area_row(
 ) -> AnyElement {
     divided(
         index,
-        div()
-            .py_2()
-            .flex()
-            .flex_col()
-            .gap_2()
-            .child(field_label(label))
-            .child(
+        div().py_2().child(
+            bruhs_ui::field::Field::new().label(label).child(
                 Textarea::new(input)
                     .h(px(TEXT_AREA_HEIGHT_PX))
                     .px(px(FIELD_X_PADDING_PX))
                     .text_size(px(FIELD_TEXT_PX))
                     .aria_label(name),
             ),
+        ),
     )
     .into_any_element()
 }

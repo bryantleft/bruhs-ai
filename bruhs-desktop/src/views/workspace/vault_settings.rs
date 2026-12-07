@@ -26,6 +26,7 @@ use bruhs_models::vault::{
 };
 use bruhs_ui::badge::{Badge, BadgeTone};
 use bruhs_ui::checkbox::Checkbox;
+use bruhs_ui::field::Field;
 use bruhs_ui::input::InputContentType;
 use std::collections::HashMap;
 
@@ -1075,15 +1076,9 @@ pub(super) fn small(text: impl Into<SharedString>, color: Hsla) -> Div {
         .child(text.into())
 }
 
-pub(super) fn labelled(label: &'static str, control: impl IntoElement) -> Div {
-    div()
-        .min_w_0()
-        .w_full()
-        .flex()
-        .flex_col()
-        .gap_1()
-        .child(small(label, theme::rambutan_300()))
-        .child(control)
+/// The theme's field: its label above the control.
+pub(super) fn labelled(label: &'static str, control: impl IntoElement) -> Field {
+    Field::new().label(label).w_full().child(control)
 }
 
 pub(super) fn field(

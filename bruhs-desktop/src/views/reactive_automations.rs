@@ -13,6 +13,7 @@ use bruhs_models::crew::{
 };
 use bruhs_models::local_tools::{ComputerInput, ComputerRequest, ComputerState};
 use bruhs_models::reactive::*;
+use bruhs_ui::field::Field;
 use bruhs_ui::zoom::px;
 mod app_grants;
 mod app_poll;
@@ -510,21 +511,14 @@ fn field(
     input: &impl TextInput,
     multiline: bool,
     disabled: bool,
-) -> Div {
+) -> Field {
     let label = label.into();
-    div()
-        .min_w_0()
-        .w_full()
-        .flex()
-        .flex_col()
-        .gap_1()
-        .child(muted(label.clone()))
-        .child(
-            input
-                .text_element(label, disabled)
-                .h(px(if multiline { 96.0 } else { 32.0 }))
-                .text_size(px(14.0)),
-        )
+    Field::new().label(label.clone()).w_full().child(
+        input
+            .text_element(label, disabled)
+            .h(px(if multiline { 96.0 } else { 32.0 }))
+            .text_size(px(14.0)),
+    )
 }
 fn reactive_error(error: ServerError) -> String {
     let detail = match &error {

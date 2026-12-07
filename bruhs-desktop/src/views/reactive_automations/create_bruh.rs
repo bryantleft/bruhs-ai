@@ -88,15 +88,9 @@ pub(super) fn hint(text: impl Into<SharedString>) -> Div {
         .child(text.into())
 }
 
-pub(super) fn labelled(text: &'static str, control: impl IntoElement) -> Div {
-    div()
-        .min_w_0()
-        .w_full()
-        .flex()
-        .flex_col()
-        .gap_1()
-        .child(label(text))
-        .child(control)
+/// The theme's field: its label above the control.
+pub(super) fn labelled(text: &'static str, control: impl IntoElement) -> Field {
+    Field::new().label(text).w_full().child(control)
 }
 
 pub(super) fn text_field(

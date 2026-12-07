@@ -2,7 +2,7 @@
 
 use super::web_button::{web_button, ButtonState, WebButtonSize, WebButtonVariant};
 use crate::theme;
-use bruhs_ui::{input::InputState, text_field::TextField, zoom::px};
+use bruhs_ui::{field::Field, input::InputState, text_field::TextField, zoom::px};
 use gpui::{prelude::*, *};
 
 pub(super) enum FieldKind {
@@ -34,21 +34,14 @@ pub(super) fn text(label: impl Into<SharedString>) -> Div {
         .child(label.into())
 }
 
-pub(super) fn field(label: &'static str, input: &TextField, disabled: bool) -> Div {
+pub(super) fn field(label: &'static str, input: &TextField, disabled: bool) -> Field {
     let height = if input.is_multi_line() { 96.0 } else { 32.0 };
-    div()
-        .w_full()
-        .min_w_0()
-        .flex()
-        .flex_col()
-        .gap_1()
-        .child(text(label))
-        .child(
-            input
-                .element(label, disabled)
-                .h(px(height))
-                .text_size(px(14.0)),
-        )
+    Field::new().label(label).w_full().child(
+        input
+            .element(label, disabled)
+            .h(px(height))
+            .text_size(px(14.0)),
+    )
 }
 
 pub(super) fn control(

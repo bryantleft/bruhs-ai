@@ -7146,7 +7146,8 @@ fn desktop_task_form_copy_should_match_web_reference() {
     assert_eq!(TASK_DIALOG_LABEL_FONT_FAMILY, "Monaspace Argon");
     assert_eq!(TASK_DIALOG_TITLE_TEXT_SIZE_PX, 13.0);
     assert_eq!(TASK_FORM_LABEL_TEXT_SIZE_PX, 12.0);
-    assert_eq!(FORM_FIELD_GAP_PX, 6.0);
+    // The theme's field gap (`--spacing(2)`).
+    assert_eq!(FORM_FIELD_GAP_PX, 8.0);
     assert_eq!(FORM_CONTROL_RADIUS_PX, 8.0);
     assert_eq!(FORM_SELECT_BODY_FONT_FAMILY, "Monaspace Neon");
     assert_eq!(FORM_SELECT_BODY_TEXT_SIZE_PX, 13.0);

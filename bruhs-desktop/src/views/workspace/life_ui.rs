@@ -220,29 +220,23 @@ fn record_grid(two_columns: bool, cards: Vec<AnyElement>) -> Div {
 /// with the words both apps share.
 fn finance_field(input: &Entity<InputState>, words: FinanceField) -> Div {
     let key = words.label;
+    let field = bruhs_ui::field::Field::new();
+    let field = match words.caption {
+        Some(caption) => field.label(caption),
+        None => field,
+    };
     div()
         .debug_selector(move || format!("desktop-life-field-{key}"))
         .min_w_0()
-        .flex()
-        .flex_col()
-        .gap_1()
-        .when_some(words.caption, |field, caption| {
-            field.child(
-                div()
-                    .font_family(theme::UI_SMALL_FONT_FAMILY)
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_size(px(LABEL_SM_PX))
-                    .text_color(theme::rambutan_500())
-                    .child(caption),
-            )
-        })
         .child(
-            // `Input::h` (inherent) only sizes multi-line inputs; the
-            // `Styled` height is refined last, so it sizes this field.
-            Styled::h(Input::new(input), px(FINANCE_FIELD_PX))
-                .px(px(10.0))
-                .text_size(px(BODY_SM_PX))
-                .aria_label(words.label),
+            field.child(
+                // `Input::h` (inherent) only sizes multi-line inputs; the
+                // `Styled` height is refined last, so it sizes this field.
+                Styled::h(Input::new(input), px(FINANCE_FIELD_PX))
+                    .px(px(10.0))
+                    .text_size(px(BODY_SM_PX))
+                    .aria_label(words.label),
+            ),
         )
 }
 

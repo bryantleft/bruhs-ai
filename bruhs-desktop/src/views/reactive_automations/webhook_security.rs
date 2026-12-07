@@ -79,7 +79,7 @@ impl SecurityFields {
         Ok(policy)
     }
 
-    pub(super) fn age(&self, disabled: bool) -> Div {
+    pub(super) fn age(&self, disabled: bool) -> Field {
         field(
             "Skip requests older than (minutes, optional)",
             &self.age,

@@ -311,15 +311,9 @@ impl Workspace {
         self.close_event_create(window, cx);
     }
 
+    /// The theme's field label: the text color at weight 500.
     pub(super) fn event_create_field_label(&self, label: &'static str) -> Div {
-        div()
-            .font_family(
-                crate::theme::FontFace::Interface.with_default(EVENT_DIALOG_LABEL_FONT_FAMILY),
-            )
-            .text_size(px(EVENT_FORM_LABEL_TEXT_SIZE_PX))
-            .font_family(theme::UI_SMALL_FONT_FAMILY)
-            .text_color(theme::rambutan_400())
-            .child(label)
+        bruhs_ui::field::field_label(label)
     }
 
     pub(super) fn event_color_label(&self) -> &'static str {
@@ -535,19 +529,11 @@ impl Workspace {
                     )
                     .when_some(self.event_create_error.clone(), |el, error| {
                         el.child(
-                            div()
+                            bruhs_ui::field::field_error(error.clone())
                                 .id("event-create-title-error")
                                 .debug_selector(|| "desktop-event-create-title-error".to_string())
                                 .role(Role::Alert)
-                                .aria_label(error.clone())
-                                .font_family(
-                                    crate::theme::FontFace::Interface
-                                        .with_default(EVENT_DIALOG_LABEL_FONT_FAMILY),
-                                )
-                                .text_size(px(EVENT_FORM_LABEL_TEXT_SIZE_PX))
-                                .font_family(theme::UI_SMALL_FONT_FAMILY)
-                                .text_color(theme::lychee_300())
-                                .child(error),
+                                .aria_label(error),
                         )
                     }),
             )
