@@ -56,6 +56,7 @@ pub mod resize_handle;
 pub mod root;
 pub mod scroll;
 pub mod slider;
+pub mod spinner;
 pub mod stepper;
 pub mod switch;
 pub mod tabs;

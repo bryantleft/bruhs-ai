@@ -626,28 +626,22 @@ fn tone_failed() -> Tone {
     )
 }
 
-/// The running pill's loader. Like theme `.spinner`, it turns once every
-/// 600ms, linear, and slows to 1.2s under reduced motion rather than stopping.
+/// The running pill's loader: the theme's spinner, which slows to 1.2s a
+/// turn under reduced motion rather than stopping.
 fn update_spinner(color: gpui::Hsla, cx: &App) -> AnyElement {
-    let loader = icon_svg(assets::LOADER_ICON_PATH, theme::ICON_PX, color);
-    let reduced = crate::motion::reduce_motion(cx);
-    let (selector, id) = if reduced {
-        (
-            "desktop-sidebar-update-spinner-reduced",
-            "desktop-sidebar-update-spinner-slow",
-        )
+    let selector = if crate::motion::reduce_motion(cx) {
+        "desktop-sidebar-update-spinner-reduced"
     } else {
-        (
-            "desktop-sidebar-update-spinner-animated",
-            "desktop-sidebar-update-spinner",
-        )
+        "desktop-sidebar-update-spinner-animated"
     };
-    loader
+    div()
         .debug_selector(move || selector.into())
-        .with_animation(
-            id,
-            Animation::new(crate::motion::spinner_turn(cx)).repeat(),
-            |loader, delta| loader.with_transformation(Transformation::rotate(percentage(delta))),
+        .flex_none()
+        .child(
+            bruhs_ui::spinner::Spinner::new()
+                .size(px(theme::ICON_PX))
+                .color(color)
+                .label("Updating"),
         )
         .into_any_element()
 }

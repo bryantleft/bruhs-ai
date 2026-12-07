@@ -111,17 +111,14 @@ impl RenderOnce for CheckButton {
         };
         let disabled = self.disabled || matches!(current, Status::Checking(_));
         let hint = hint.to_owned();
-        let mark = icon_svg(icon, 14., color);
-        // Theme `.spinner`: slower, not still, under reduced motion.
         let mark = if matches!(current, Status::Checking(_)) {
-            mark.with_animation(
-                "secret-check-spin",
-                Animation::new(crate::motion::spinner_turn(cx)).repeat(),
-                |el, delta| el.with_transformation(Transformation::rotate(percentage(delta))),
-            )
-            .into_any_element()
+            bruhs_ui::spinner::Spinner::new()
+                .size(px(14.))
+                .color(color)
+                .label("Checking the secret")
+                .into_any_element()
         } else {
-            mark.into_any_element()
+            icon_svg(icon, 14., color).into_any_element()
         };
         let id = self.id;
         let selector = format!("{id}-{suffix}");
