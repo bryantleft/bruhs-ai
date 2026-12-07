@@ -5,6 +5,7 @@ use bruhs_models::telemetry::{ExportSettings, SetEndpoint, Signal};
 
 pub(super) struct Editor {
     fields: [Entity<InputState>; 3],
+    _subscriptions: Vec<Subscription>,
     settings: Option<ExportSettings>,
     messages: [Option<String>; 3],
     working: [bool; 3],
@@ -13,13 +14,28 @@ pub(super) struct Editor {
 }
 impl Editor {
     pub(super) fn new(window: &mut Window, cx: &mut Context<'_, Workspace>) -> Self {
+        // Empty means off; the card says so, and a full example URL would
+        // not fit the field.
+        let fields =
+            Signal::ALL.map(|_| cx.new(|cx| InputState::new(window, cx).placeholder("Off")));
+        // A receiver saves as other text settings do: on Enter or on leaving
+        // the field, and only when it changed.
+        let subscriptions = Signal::ALL
+            .map(|signal| {
+                cx.subscribe_in(
+                    &fields[signal.index()],
+                    window,
+                    move |this: &mut Workspace, _, event: &InputEvent, _, cx| {
+                        if matches!(event, InputEvent::PressEnter { .. } | InputEvent::Blur) {
+                            this.save_export_if_changed(signal, cx);
+                        }
+                    },
+                )
+            })
+            .into();
         Self {
-            fields: Signal::ALL.map(|s| {
-                cx.new(|cx| {
-                    InputState::new(window, cx)
-                        .placeholder(format!("http://localhost:4318/{}", s.path()))
-                })
-            }),
+            fields,
+            _subscriptions: subscriptions,
             settings: None,
             messages: Default::default(),
             working: [false; 3],
@@ -77,6 +93,16 @@ impl Workspace {
         })
         .detach();
     }
+    fn save_export_if_changed(&mut self, signal: Signal, cx: &mut Context<'_, Self>) {
+        let i = signal.index();
+        let editor = &self.telemetry;
+        let Some(saved) = editor.settings.as_ref().map(|s| &s.signals[i]) else {
+            return;
+        };
+        if saved.environment.is_none() && editor.fields[i].read(cx).value().trim() != saved.url {
+            self.run_export_action(signal, false, cx);
+        }
+    }
     fn run_export_action(&mut self, signal: Signal, check: bool, cx: &mut Context<'_, Self>) {
         let i = signal.index();
         let editor = &mut self.telemetry;
@@ -99,7 +125,7 @@ impl Workspace {
                     && u.fragment().is_none()
             })
         {
-            editor.messages[i] = Some("Enter an HTTP or HTTPS receiver URL.".into());
+            editor.messages[i] = Some("Use an http:// or https:// URL.".into());
             cx.notify();
             return;
         }
@@ -135,12 +161,12 @@ impl Workspace {
                                 current.signals[i] = endpoint;
                             }
                             if submitted.is_empty() {
-                                "Export disabled.".into()
+                                "Off".into()
                             } else {
-                                "Saved on this host.".into()
+                                "Saved".into()
                             }
                         }
-                        Ok(None) => "Receiver accepted the check.".into(),
+                        Ok(None) => "Receiver answered".into(),
                         Err(e) => e
                             .conflict_message()
                             .unwrap_or_else(|| settings_ui::friendly_server_error(&e)),
@@ -157,26 +183,28 @@ impl Workspace {
     }
     pub(super) fn render_export_rows(&self, cx: &Context<'_, Self>) -> Vec<AnyElement> {
         let editor = &self.telemetry;
-        let mut rows = vec![self.settings_row(
-            "settings-diagnostic-export",
-            "OpenTelemetry export",
-            "Send host traces, metrics, and logs to OTLP HTTP receivers.",
-            on_press_view(
-                web_button(
-                    "diagnostic-export-refresh",
-                    WebButtonVariant::Outline,
-                    WebButtonSize::Small,
-                    ButtonState::disabled_if(editor.loading),
-                )
-                .aria_label("Refresh export settings")
-                .child("Refresh"),
-                cx,
-                |this, _, cx| this.read_export_settings(cx),
-            )
-            .into_any_element(),
-        )];
+        let mut rows = Vec::new();
         if let Some(error) = &editor.error {
-            rows.push(div().px_3().py_2().child(error.clone()).into_any_element());
+            rows.push(
+                self.settings_row(
+                    "settings-diagnostic-export",
+                    "Couldn't load export settings",
+                    error.clone(),
+                    on_press_view(
+                        web_button(
+                            "diagnostic-export-refresh",
+                            WebButtonVariant::Outline,
+                            WebButtonSize::Default,
+                            ButtonState::disabled_if(editor.loading),
+                        )
+                        .aria_label("Try loading export settings again")
+                        .child("Retry"),
+                        cx,
+                        |this, _, cx| this.read_export_settings(cx),
+                    )
+                    .into_any_element(),
+                ),
+            );
         }
         for signal in Signal::ALL {
             let i = signal.index();
@@ -186,39 +214,38 @@ impl Workspace {
                 .map(|settings| &settings.signals[i]);
             let env = configured.and_then(|e| e.environment.as_deref());
             let waiting = editor.working[i] || configured.is_none() || editor.loading;
+            let check = on_press_view(
+                web_button(
+                    format!("diagnostic-export-{i}-Check"),
+                    WebButtonVariant::Outline,
+                    WebButtonSize::Default,
+                    ButtonState::disabled_if(waiting),
+                )
+                .aria_label(format!("Check {} receiver", signal.label()))
+                .child("Check"),
+                cx,
+                move |this, _, cx| this.run_export_action(signal, true, cx),
+            );
             let form = div()
+                .w(px(SETTINGS_ROW_CONTROL_WIDTH_PX))
+                .max_w_full()
                 .min_w_0()
-                .w_full()
                 .flex()
-                .flex_col()
+                .items_center()
                 .gap_2()
                 .child(
-                    Input::new(&editor.fields[i])
-                        .aria_label(format!("{} receiver URL", signal.label()))
-                        .disabled(env.is_some() || configured.is_none()),
-                )
-                .child(
-                    div().flex().flex_wrap().gap_2().children(
-                        [(true, "Check"), (false, "Save")]
-                            .into_iter()
-                            .map(|(check, label)| {
-                                let button = web_button(
-                                    format!("diagnostic-export-{i}-{label}"),
-                                    WebButtonVariant::Outline,
-                                    WebButtonSize::Small,
-                                    ButtonState::disabled_if(waiting || (!check && env.is_some())),
-                                )
-                                .aria_label(format!("{label} {} receiver", signal.label()))
-                                .child(label);
-                                on_press_view(button, cx, move |this, _, cx| {
-                                    this.run_export_action(signal, check, cx)
-                                })
-                            }),
+                    div().flex_1().min_w_0().child(
+                        Input::new(&editor.fields[i])
+                            .aria_label(format!("{} receiver URL", signal.label()))
+                            .disabled(env.is_some() || configured.is_none()),
                     ),
                 )
-                .children(editor.messages[i].clone());
-            let description =
-                env.map_or_else(|| "Receiver URL".to_owned(), |key| format!("Set by {key}"));
+                .child(check);
+            // Only status goes under the title: who set it, or the last result.
+            let description = env.map_or_else(
+                || editor.messages[i].clone().unwrap_or_default(),
+                |key| format!("Set by {key}"),
+            );
             rows.push(self.settings_row(
                 [
                     "settings-export-traces",

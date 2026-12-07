@@ -2564,7 +2564,11 @@ impl Workspace {
                     .into_any_element();
             }
             SettingsSection::ScheduledTasks => self.scheduled_task_settings_rows(width, cx),
-            SettingsSection::Diagnostics => self.diagnostic_rows(cx),
+            SettingsSection::Diagnostics => {
+                return container
+                    .child(self.render_diagnostics(cx))
+                    .into_any_element();
+            }
             SettingsSection::Environments => {
                 return container
                     .child(self.render_environments(cx))

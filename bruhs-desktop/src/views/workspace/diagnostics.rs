@@ -1,6 +1,9 @@
 //! Sample the desktop and its descendants while Diagnostics is visible.
 use super::*;
-use bruhs_models::num::{ToFloatLossy, ToIntSaturating};
+use bruhs_models::{
+    backup::format_bytes,
+    num::{ToFloatLossy, ToIntSaturating},
+};
 use std::{
     collections::{HashMap, VecDeque},
     fmt,
@@ -57,7 +60,6 @@ struct Snapshot {
     at: Instant,
     total: Usage,
     rows: Vec<Row>,
-    overhead: Duration,
     rates_ready: bool,
 }
 struct PrevCounters {
@@ -156,7 +158,6 @@ impl Sampler {
             at,
             total,
             rows,
-            overhead: at.elapsed(),
             rates_ready: seconds.is_some(),
         }
     }
@@ -507,12 +508,23 @@ impl Metric {
             Self::Write => u.write,
         }
     }
+    fn label(self) -> &'static str {
+        match self {
+            Self::Cpu => "CPU",
+            Self::Memory => "Memory",
+            Self::Read => "Read",
+            Self::Write => "Write",
+        }
+    }
     fn display(self, u: Usage) -> String {
-        let n = self.number(u);
+        self.value(self.number(u))
+    }
+    /// The same KB/MB units as the rest of the app.
+    fn value(self, n: f64) -> String {
         match self {
             Self::Cpu => format!("{n:.1}%"),
-            Self::Memory => format!("{:.1} MiB", n / 1048576.),
-            Self::Read | Self::Write => format!("{:.1} KiB/s", n / 1024.),
+            Self::Memory => format_bytes(n.to_u64_saturating()),
+            Self::Read | Self::Write => format!("{}/s", format_bytes(n.to_u64_saturating())),
         }
     }
 }
@@ -615,13 +627,32 @@ impl Workspace {
         cx.notify();
     }
 
-    pub(super) fn diagnostic_rows(&self, cx: &Context<'_, Self>) -> Vec<AnyElement> {
-        let monitor = &self.diagnostics;
-        let controls = div()
+    /// Resource usage over a chosen window, the live process tree, then
+    /// OpenTelemetry export.
+    pub(super) fn render_diagnostics(&self, cx: &Context<'_, Self>) -> AnyElement {
+        div()
             .flex()
-            .flex_wrap()
+            .flex_col()
+            .gap(px(24.))
+            .child(self.settings_card("Resource usage", "", self.resource_rows(cx)))
+            .child(self.settings_card(
+                "OpenTelemetry export",
+                "Send traces, metrics and logs to OTLP HTTP receivers. Leave empty to turn off.",
+                self.render_export_rows(cx),
+            ))
+            .into_any_element()
+    }
+
+    fn resource_rows(&self, cx: &Context<'_, Self>) -> Vec<AnyElement> {
+        let monitor = &self.diagnostics;
+        let pick = |dropdown: AnyElement| div().flex_1().min_w_0().child(dropdown);
+        let controls = div()
+            .w(px(SETTINGS_ROW_CONTROL_WIDTH_PX))
+            .max_w_full()
+            .min_w_0()
+            .flex()
             .gap_2()
-            .child(self.choice_control(
+            .child(pick(self.choice_control(
                 "diagnostic-metric",
                 "Resource",
                 monitor.metric.key(),
@@ -632,8 +663,8 @@ impl Workspace {
                     ("write", "Write"),
                 ],
                 cx,
-            ))
-            .child(self.choice_control(
+            )))
+            .child(pick(self.choice_control(
                 "diagnostic-range",
                 "Time range",
                 monitor.range.key(),
@@ -644,116 +675,190 @@ impl Workspace {
                     ("60", "1 hour"),
                 ],
                 cx,
-            ));
+            )));
         let mut rows = vec![self.settings_row(
             "settings-diagnostic-resources",
-            "Resource timeline",
-            "Samples desktop and child processes while open.",
+            "Timeline",
+            "This app and the processes it started.",
             controls.into_any_element(),
         )];
-        if let Some(s) = &monitor.latest {
-            let window = f64::from(monitor.range.minutes()) * 60.;
-            let mut buckets = [None::<f64>; 42];
-            for (time, u) in &monitor.history {
-                let age = s.at.saturating_duration_since(*time).as_secs_f64();
-                if age < window {
-                    let i = buckets.len()
-                        - 1
-                        - (age * buckets.len().to_f64_lossy() / window).to_usize_saturating();
-                    let n = monitor.metric.number(*u);
-                    buckets[i] = Some(buckets[i].unwrap_or(0.).max(n));
-                }
-            }
-            let peak = buckets
-                .iter()
-                .flatten()
-                .copied()
-                .fold(0., f64::max)
-                .max(f64::EPSILON);
-            let value = if matches!(monitor.metric, Metric::Memory) || s.rates_ready {
-                monitor.metric.display(s.total)
-            } else {
-                "Measuring…".into()
-            };
-            let graph = div()
-                .h(px(78.))
-                .w_full()
-                .flex()
-                .items_end()
-                .gap(px(2.))
-                .children(buckets.map(|v| {
-                    let height = v.map_or(0., |n| ((n / peak).to_f32_lossy() * 74.).max(2.));
-                    // Data, so blueberry: persimmon stays the brand's.
-                    div().flex_1().h(px(height)).bg(theme::blueberry_400())
-                }));
-            rows.push(
-                div()
-                    .px(px(SETTINGS_ROW_X_PADDING_PX))
-                    .py_3()
-                    .flex()
-                    .flex_col()
-                    .gap_2()
-                    .child(value)
-                    .child(graph)
-                    .into_any_element(),
-            );
-            let rates = if s.rates_ready {
-                format!(
-                    "{} CPU, {} read, {} write",
-                    Metric::Cpu.display(s.total),
-                    Metric::Read.display(s.total),
-                    Metric::Write.display(s.total)
-                )
-            } else {
-                "Measuring CPU and I/O…".into()
-            };
-            rows.push(self.settings_row(
-                "settings-diagnostic-processes",
-                "Live processes",
-                format!(
-                    "{} processes, {}, sampled in {} ms",
-                    s.rows.len(),
-                    Metric::Memory.display(s.total),
-                    s.overhead.as_millis()
-                ),
-                div().child(rates).into_any_element(),
-            ));
-            for p in &s.rows {
-                let cpu = if s.rates_ready {
-                    Metric::Cpu.display(p.usage)
-                } else {
-                    "…".into()
-                };
-                rows.push(
-                    div()
-                        .px(px(SETTINGS_ROW_X_PADDING_PX))
-                        .py_2()
-                        .flex()
-                        .gap_2()
-                        .justify_between()
-                        .child(
-                            div()
-                                .min_w_0()
-                                .truncate()
-                                .pl(px((p.depth.min(8) * 10).to_f32_lossy()))
-                                .child(format!("{}, PID {}", p.name, p.pid)),
-                        )
-                        .child(format!("{cpu}, {}", Metric::Memory.display(p.usage)))
-                        .into_any_element(),
-                );
-            }
-        } else {
-            rows.push(
-                div()
-                    .px(px(SETTINGS_ROW_X_PADDING_PX))
-                    .py_3()
-                    .child("Collecting the first sample…")
-                    .into_any_element(),
-            );
-        }
-        rows.extend(self.render_export_rows(cx));
+        let Some(s) = &monitor.latest else {
+            rows.push(muted_block("Measuring…").into_any_element());
+            return rows;
+        };
+        rows.push(self.resource_chart(s).into_any_element());
+        rows.push(self.settings_row_with_reset(
+            "settings-diagnostic-processes",
+            "Processes",
+            format!(
+                "{} · {}",
+                process_count(s.rows.len()),
+                Metric::Memory.display(s.total)
+            ),
+            None,
+            false,
+            None,
+            None,
+        ));
+        rows.push(process_table(s).into_any_element());
         rows
     }
+
+    /// The chosen metric's reading and peak over a bar per time slot; empty
+    /// slots stay as a faint baseline so the window reads as a timeline.
+    fn resource_chart(&self, s: &Snapshot) -> Div {
+        let monitor = &self.diagnostics;
+        let metric = monitor.metric;
+        let window = f64::from(monitor.range.minutes()) * 60.;
+        let mut buckets = [None::<f64>; 42];
+        for (time, u) in &monitor.history {
+            let age = s.at.saturating_duration_since(*time).as_secs_f64();
+            if age < window {
+                let i = buckets.len()
+                    - 1
+                    - (age * buckets.len().to_f64_lossy() / window).to_usize_saturating();
+                let n = metric.number(*u);
+                buckets[i] = Some(buckets[i].unwrap_or(0.).max(n));
+            }
+        }
+        let peak = buckets.iter().flatten().copied().fold(0., f64::max);
+        let ready = matches!(metric, Metric::Memory) || s.rates_ready;
+        let now = if ready {
+            format!("{} now {}", metric.label(), metric.display(s.total))
+        } else {
+            "Measuring…".into()
+        };
+        let peak_label = buckets
+            .iter()
+            .any(Option::is_some)
+            .then(|| format!("peak {}", metric.value(peak)));
+        let scale = peak.max(f64::EPSILON);
+        let graph = div()
+            .h(px(CHART_HEIGHT_PX))
+            .w_full()
+            .flex()
+            .items_end()
+            .gap(px(2.))
+            .children(buckets.map(|v| {
+                let bar = div().flex_1();
+                match v {
+                    // Data, so blueberry: persimmon stays the brand's.
+                    Some(n) => bar
+                        .h(px(((n / scale).to_f32_lossy() * CHART_HEIGHT_PX).max(2.)))
+                        .bg(theme::blueberry_400()),
+                    None => bar.h(px(1.)).bg(theme::longan_700()),
+                }
+            }));
+        let range = match monitor.range {
+            Range::Hour => "1 hour ago".to_owned(),
+            other => format!("{} min ago", other.minutes()),
+        };
+        div()
+            .px(px(SETTINGS_ROW_X_PADDING_PX))
+            .py_3()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .text_size(px(theme::APP_UI_TEXT_SIZE_PX))
+            .line_height(px(20.))
+            .child(
+                div()
+                    .debug_selector(|| "settings-diagnostic-reading".into())
+                    .flex()
+                    .justify_between()
+                    .gap_2()
+                    .child(div().text_color(theme::rambutan_100()).child(now))
+                    .children(
+                        peak_label.map(|peak| div().text_color(theme::rambutan_400()).child(peak)),
+                    ),
+            )
+            .child(graph)
+            .child(
+                div()
+                    .flex()
+                    .justify_between()
+                    .text_color(theme::rambutan_400())
+                    .child(range)
+                    .child("now"),
+            )
+    }
+}
+
+const CHART_HEIGHT_PX: f32 = 74.;
+const PID_COLUMN_PX: f32 = 72.;
+const CPU_COLUMN_PX: f32 = 64.;
+const MEMORY_COLUMN_PX: f32 = 88.;
+
+fn process_count(count: usize) -> String {
+    if count == 1 {
+        "1 process".into()
+    } else {
+        format!("{count} processes")
+    }
+}
+
+fn muted_block(text: &'static str) -> Div {
+    div()
+        .px(px(SETTINGS_ROW_X_PADDING_PX))
+        .py_3()
+        .text_size(px(theme::APP_UI_TEXT_SIZE_PX))
+        .text_color(theme::rambutan_400())
+        .child(text)
+}
+
+/// The sampled tree as columns: children indented under their parent.
+fn process_table(s: &Snapshot) -> Div {
+    let line = |name: AnyElement, pid: String, cpu: String, memory: String| {
+        div()
+            .flex()
+            .items_center()
+            .gap_2()
+            .child(div().flex_1().min_w_0().child(name))
+            .child(div().w(px(PID_COLUMN_PX)).flex().justify_end().child(pid))
+            .child(div().w(px(CPU_COLUMN_PX)).flex().justify_end().child(cpu))
+            .child(
+                div()
+                    .w(px(MEMORY_COLUMN_PX))
+                    .flex()
+                    .justify_end()
+                    .child(memory),
+            )
+    };
+    let heading = line(
+        div().child("Process").into_any_element(),
+        "PID".into(),
+        "CPU".into(),
+        "Memory".into(),
+    )
+    .text_color(theme::rambutan_400());
+    div()
+        .debug_selector(|| "settings-diagnostic-process-table".into())
+        .px(px(SETTINGS_ROW_X_PADDING_PX))
+        .py_3()
+        .flex()
+        .flex_col()
+        .gap_1()
+        .text_size(px(theme::APP_UI_TEXT_SIZE_PX))
+        .line_height(px(20.))
+        .child(heading)
+        .children(s.rows.iter().map(|p| {
+            let cpu = if s.rates_ready {
+                Metric::Cpu.display(p.usage)
+            } else {
+                "…".into()
+            };
+            line(
+                div()
+                    .truncate()
+                    .pl(px((p.depth.min(8) * 12).to_f32_lossy()))
+                    .child(p.name.clone())
+                    .into_any_element(),
+                p.pid.to_string(),
+                cpu,
+                Metric::Memory.display(p.usage),
+            )
+            .text_color(theme::rambutan_100())
+        }))
 }
 
 #[cfg(test)]
