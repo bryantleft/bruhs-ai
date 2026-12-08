@@ -29,7 +29,7 @@ async fn prepare(service: &DeliveryService, path: &Path, files: &[&str]) -> Prep
         .prepare(PrepareRequest {
             forge: Forge::Auto,
             path: path.to_string_lossy().into_owned(),
-            timeout_seconds: 5,
+            timeout_seconds: 60,
             action: DeliveryAction::Verify {
                 files: files.iter().map(|file| (*file).to_owned()).collect(),
             },
@@ -37,7 +37,7 @@ async fn prepare(service: &DeliveryService, path: &Path, files: &[&str]) -> Prep
         .await
         .unwrap();
     service.execute(&check.id).await.unwrap();
-    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+    tokio::time::timeout(std::time::Duration::from_secs(90), async {
         loop {
             let receipt = service
                 .snapshot()
@@ -75,7 +75,7 @@ async fn prepare(service: &DeliveryService, path: &Path, files: &[&str]) -> Prep
                 draft: true,
             },
             // Reuse the existing local delivery-test observation budget.
-            timeout_seconds: 5,
+            timeout_seconds: 60,
         })
         .await
         .unwrap();

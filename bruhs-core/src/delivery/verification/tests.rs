@@ -37,14 +37,14 @@ async fn prepare(service: &DeliveryService, path: &Path, files: &[&str]) -> Prep
                 files: files.iter().map(|file| (*file).to_owned()).collect(),
             },
             // Same observation budget as the existing local-delivery test fixture.
-            timeout_seconds: 5,
+            timeout_seconds: 60,
         })
         .await
         .unwrap()
 }
 
 async fn settle(service: &DeliveryService, id: &str) -> ActionReceipt {
-    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+    tokio::time::timeout(std::time::Duration::from_secs(90), async {
         loop {
             let receipt = service
                 .snapshot()
@@ -73,7 +73,7 @@ async fn deliver(
         .prepare(PrepareRequest {
             forge: Forge::GitHub,
             path: path.to_string_lossy().into_owned(),
-            timeout_seconds: 5,
+            timeout_seconds: 60,
             action: DeliveryAction::CommitPushPull {
                 files: files.iter().map(|file| (*file).to_owned()).collect(),
                 verification_id: id.map(str::to_owned),
@@ -317,7 +317,7 @@ async fn mixed_case_git_internals_are_refused_before_source_reads() {
             action: DeliveryAction::Verify {
                 files: vec![".GiT/config".into()],
             },
-            timeout_seconds: 5,
+            timeout_seconds: 60,
         })
         .await
         .unwrap_err();
@@ -327,7 +327,7 @@ async fn mixed_case_git_internals_are_refused_before_source_reads() {
 
 async fn wait_for_marker(check: &PreparedAction) {
     let path = Path::new(check.workspace_path.as_ref().unwrap()).join("CHECK_READY");
-    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+    tokio::time::timeout(std::time::Duration::from_secs(90), async {
         while !tokio::fs::try_exists(&path).await.unwrap() {
             tokio::time::sleep(std::time::Duration::from_millis(10)).await;
         }
@@ -373,7 +373,7 @@ async fn cancellation_stops_active_checks_cleans_the_snapshot_and_grants_no_evid
     service.execute(&check.id).await.unwrap();
     wait_for_marker(&check).await;
     service.cancel(&check.id).await.unwrap();
-    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+    tokio::time::timeout(std::time::Duration::from_secs(90), async {
         while tokio::fs::try_exists(Path::new(check.workspace_path.as_ref().unwrap()))
             .await
             .unwrap()

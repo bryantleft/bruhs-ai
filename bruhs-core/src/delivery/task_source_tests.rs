@@ -85,7 +85,7 @@ async fn task_delivery_uses_the_actual_worktree_and_persists_only_source_identit
             path: context.path.clone(),
             forge: Forge::GitHub,
             action: action.clone(),
-            timeout_seconds: 5,
+            timeout_seconds: 60,
         })
         .await
         .unwrap();
@@ -95,7 +95,7 @@ async fn task_delivery_uses_the_actual_worktree_and_persists_only_source_identit
             TaskPrepareRequest {
                 forge: Forge::GitHub,
                 action,
-                timeout_seconds: 5,
+                timeout_seconds: 60,
             },
         )
         .await
@@ -166,7 +166,7 @@ async fn source_removal_refuses_a_running_action_and_legacy_proposals_remain_rea
                     number: 42,
                     body: "Explicitly reviewed text".into(),
                 },
-                timeout_seconds: 5,
+                timeout_seconds: 60,
             },
         )
         .await

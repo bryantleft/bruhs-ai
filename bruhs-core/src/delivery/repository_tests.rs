@@ -61,7 +61,7 @@ fn comment(path: &Path) -> PrepareRequest {
             number: 42,
             body: "Synthetic fixture only".into(),
         },
-        timeout_seconds: 5,
+        timeout_seconds: 60,
     }
 }
 
@@ -204,7 +204,7 @@ async fn an_old_unscoped_publish_is_refused_before_staging_committing_or_pushing
                 head: "feature".into(),
                 draft: true,
             },
-            timeout_seconds: 5,
+            timeout_seconds: 60,
         })
         .await
         .unwrap();

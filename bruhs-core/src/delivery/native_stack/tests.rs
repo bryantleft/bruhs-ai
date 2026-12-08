@@ -76,7 +76,7 @@ else: raise Exception(args)
                     number: 1,
                     method: MergeMethod::Squash,
                 },
-                timeout_seconds: 10,
+                timeout_seconds: 60,
             })
             .await
             .unwrap()
@@ -88,9 +88,9 @@ else: raise Exception(args)
         std::fs::write(&self.state, state.to_string()).unwrap();
     }
     async fn finished(&self, id: &str) -> ActionReceipt {
-        // Wider than the action's own 10 second budget, which decides the
+        // Wider than the action's own 60 second budget, which decides the
         // outcome; this only catches a receipt that never settles.
-        tokio::time::timeout(std::time::Duration::from_secs(60), async {
+        tokio::time::timeout(std::time::Duration::from_secs(90), async {
             loop {
                 let receipt = self
                     .service

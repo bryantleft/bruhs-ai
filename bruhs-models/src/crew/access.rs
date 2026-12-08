@@ -2531,11 +2531,11 @@ mod tests {
         assert!(glob_matches(b"[]ecurity", b"[]ecurity"));
         let classes = "[]".repeat(100_000);
         assert!(!is_vault_command(&classes));
+        // About 30 ms in a debug build. The bound leaves room for a loaded
+        // gate; a quadratic scan of 200,000 brackets or a backtracking
+        // star search would take minutes.
         let elapsed = started.elapsed();
-        assert!(
-            elapsed < std::time::Duration::from_millis(200),
-            "{elapsed:?}"
-        );
+        assert!(elapsed < std::time::Duration::from_secs(2), "{elapsed:?}");
     }
 
     #[test]

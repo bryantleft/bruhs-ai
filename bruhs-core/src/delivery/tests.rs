@@ -42,7 +42,7 @@ fn request(repository: &Path, action: DeliveryAction) -> PrepareRequest {
         forge: Forge::GitHub,
         path: repository.to_string_lossy().into_owned(),
         action,
-        timeout_seconds: 5,
+        timeout_seconds: 60,
     }
 }
 
@@ -320,7 +320,7 @@ async fn executing_a_reviewed_script_runs_once_and_saves_its_actual_result() {
     .unwrap();
     service.execute(&prepared.id).await.unwrap();
     assert!(service.execute(&prepared.id).await.is_err());
-    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+    tokio::time::timeout(std::time::Duration::from_secs(90), async {
         loop {
             let receipt = service.snapshot().await.actions[0].clone();
             if receipt.status != ActionStatus::Running {

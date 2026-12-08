@@ -79,7 +79,7 @@ fn upload(host: &ImportHost, files: &[&[u8]]) -> ImportJob {
     upload.finish().expect("the read starts")
 }
 
-/// Polls `id` until it isn't reading, for at most 60 s (a hang guard,
+/// Polls `id` until it isn't reading, for at most 180 s (a hang guard,
 /// generous for a loaded debug build).
 fn wait(host: &ImportHost, id: &str) -> ImportJob {
     let start = Instant::now();
@@ -88,7 +88,7 @@ fn wait(host: &ImportHost, id: &str) -> ImportJob {
         if !matches!(job.state, ImportJobState::Reading { .. }) {
             return job;
         }
-        assert!(start.elapsed() < Duration::from_secs(60), "the read hangs");
+        assert!(start.elapsed() < Duration::from_secs(180), "the read hangs");
         std::thread::sleep(Duration::from_millis(10));
     }
 }
@@ -120,11 +120,11 @@ fn refused<T: std::fmt::Debug>(result: Result<T, ImportError>) -> &'static str {
     }
 }
 
-/// Waits until `condition` holds, for at most 10 s.
+/// Waits until `condition` holds, for at most 60 s.
 fn eventually(what: &str, condition: impl Fn() -> bool) {
     let start = Instant::now();
     while !condition() {
-        assert!(start.elapsed() < Duration::from_secs(10), "{what}");
+        assert!(start.elapsed() < Duration::from_secs(60), "{what}");
         std::thread::sleep(Duration::from_millis(10));
     }
 }

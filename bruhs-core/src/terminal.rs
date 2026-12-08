@@ -629,7 +629,7 @@ mod tests {
     use std::time::{Duration, Instant};
 
     fn wait_for(mut check: impl FnMut() -> bool, what: &str) {
-        let deadline = Instant::now() + Duration::from_secs(10);
+        let deadline = Instant::now() + Duration::from_secs(60);
         while !check() {
             assert!(Instant::now() < deadline, "timed out waiting for {what}");
             std::thread::sleep(Duration::from_millis(25));

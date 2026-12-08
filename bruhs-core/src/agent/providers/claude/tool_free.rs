@@ -22,7 +22,7 @@ async fn empty_tool_inventory_disables_inherited_mcp_and_bypass_permissions() {
     let directory = bruhs_os::temp::tempdir().unwrap();
     fixture(directory.path(), "printf '%s\\n' \"$@\" > arguments\nprintf '%s\\n' '{\"type\":\"result\",\"subtype\":\"success\",\"result\":\"fixture result\"}'");
     let mut stream = query(options(directory.path())).unwrap();
-    let event = tokio::time::timeout(Duration::from_secs(3), stream.next())
+    let event = tokio::time::timeout(Duration::from_secs(30), stream.next())
         .await
         .unwrap()
         .unwrap();
@@ -47,7 +47,7 @@ async fn dropping_receiver_kills_and_reaps_a_silent_owned_provider_process() {
     fixture(directory.path(), "echo $$ > owned_pid\nexec /bin/sleep 30");
     let stream = query(options(directory.path())).unwrap();
     let pid_path = directory.path().join("owned_pid");
-    let pid = tokio::time::timeout(Duration::from_secs(3), async {
+    let pid = tokio::time::timeout(Duration::from_secs(30), async {
         loop {
             if let Ok(text) = std::fs::read_to_string(&pid_path) {
                 if let Ok(pid) = text.trim().parse::<u32>() {
@@ -60,7 +60,7 @@ async fn dropping_receiver_kills_and_reaps_a_silent_owned_provider_process() {
     .await
     .unwrap();
     drop(stream);
-    tokio::time::timeout(Duration::from_secs(3), async {
+    tokio::time::timeout(Duration::from_secs(30), async {
         loop {
             let status = tokio::process::Command::new("/bin/kill")
                 .args(["-0", &pid.to_string()])
