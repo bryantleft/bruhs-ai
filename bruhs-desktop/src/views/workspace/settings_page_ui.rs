@@ -106,7 +106,7 @@ impl SettingsSection {
             Self::Vault => bruhs_ui::icons::LOCK_KEYHOLE,
             Self::Apps => bruhs_ui::icons::PLUG,
             Self::Inbox => bruhs_ui::icons::INBOX,
-            Self::Backup => assets::ARCHIVE_ICON_PATH,
+            Self::Backup => assets::BACKUP_ICON_PATH,
             Self::Notifications => bruhs_ui::icons::BELL,
             Self::Updates => assets::BOT_ICON_PATH,
             Self::Appearance => bruhs_ui::icons::PALETTE,
@@ -122,7 +122,7 @@ impl SettingsSection {
             Self::Devices => assets::SMARTPHONE_ICON_PATH,
             Self::Labs => assets::FLASK_ICON_PATH,
             Self::Access => bruhs_ui::icons::SHIELD_CHECK,
-            Self::Archived => assets::INBOX_ICON_PATH,
+            Self::Archived => assets::ARCHIVE_ICON_PATH,
             Self::Meetings => assets::MIC_ICON_PATH,
             Self::Keyboard => assets::KEYBOARD_ICON_PATH,
             Self::About => assets::HELP_CIRCLE_ICON_PATH,
@@ -2528,7 +2528,11 @@ impl Workspace {
                     .child(self.settings_card("", "", self.render_role_settings_rows(cx)))
                     .into_any_element();
             }
-            SettingsSection::Archived => self.render_archived_threads(cx),
+            SettingsSection::Archived => {
+                return container
+                    .child(self.render_archived_threads(cx))
+                    .into_any_element();
+            }
             SettingsSection::Projects => {
                 return container
                     .child(self.render_project_actions(cx))

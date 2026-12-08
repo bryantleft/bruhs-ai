@@ -216,19 +216,22 @@ impl Workspace {
         self.pull_check_times.remove(id);
         self.persist_and_notify(cx);
     }
-    pub(super) fn render_archived_threads(&self, cx: &Context<'_, Self>) -> Vec<AnyElement> {
+    pub(super) fn render_archived_threads(&self, cx: &Context<'_, Self>) -> AnyElement {
         if self.archived_threads.is_empty() {
             // The theme's empty state, shorter than a page's inside the
             // settings card.
-            return vec![bruhs_ui::empty_state::EmptyState::new()
-                .py(px(32.))
-                .heading(bruhs_models::logic::sidebar::ARCHIVED_THREADS_EMPTY)
-                .description(
-                    "Archive a thread to hide it from the sidebar. You can restore it here later.",
-                )
-                .into_any_element()];
+            return self.settings_card(
+                "",
+                "",
+                vec![bruhs_ui::empty_state::EmptyState::new()
+                    .py(px(32.))
+                    .heading(bruhs_models::logic::sidebar::ARCHIVED_THREADS_EMPTY)
+                    .description("Archived threads appear here.")
+                    .into_any_element()],
+            );
         }
-        self.archived_threads
+        let rows = self
+            .archived_threads
             .iter()
             .map(|thread| {
                 let (title, project, archived_at, updated_at) = match thread {
@@ -246,13 +249,12 @@ impl Workspace {
                     ),
                 };
                 let id = thread.id().to_owned();
-                let label = format!("Restore {title}");
                 let selector = format!("settings-restore-thread-{id}");
                 let deleting = id.clone();
                 let delete = web_button(
                     SharedString::from(format!("archive-delete-{id}")),
                     WebButtonVariant::Ghost,
-                    WebButtonSize::IconSmall,
+                    WebButtonSize::IconDefault,
                     ButtonState::Enabled,
                 )
                 .flex_none()
@@ -263,7 +265,7 @@ impl Workspace {
                 .child(
                     svg()
                         .path(bruhs_ui::icons::IconName::Trash.path())
-                        .size(px(14.))
+                        .size(px(theme::ICON_PX))
                         .text_color(theme::rambutan_400()),
                 );
                 let delete = on_press_view(delete, cx, move |this, window, cx| {
@@ -272,18 +274,12 @@ impl Workspace {
                 let restore = web_button(
                     SharedString::from(format!("settings-restore-thread-{id}")),
                     WebButtonVariant::Outline,
-                    WebButtonSize::Small,
+                    WebButtonSize::Default,
                     ButtonState::Enabled,
                 )
                 .debug_selector(move || selector)
-                .aria_label(label)
+                .aria_label(format!("Restore {title}"))
                 .flex_none()
-                .child(
-                    svg()
-                        .path(bruhs_ui::icons::ROTATE_CCW)
-                        .size(px(14.))
-                        .text_color(theme::rambutan_300()),
-                )
                 .child("Restore");
                 let restore = on_press_view(restore, cx, move |this, window, cx| {
                     this.restore_archived_thread(&id, window, cx)
@@ -291,35 +287,35 @@ impl Workspace {
                 let age = relative_age(archived_at.unwrap_or(updated_at), EpochMs::now());
                 let timing =
                     bruhs_models::logic::sidebar::archived_timing(archived_at.is_some(), &age);
-                div()
-                    .p_3()
-                    .flex()
-                    .gap_3()
-                    .items_center()
-                    .child(
+                let line = if project.is_empty() {
+                    timing
+                } else {
+                    format!("{project} · {timing}")
+                };
+                plain_settings_row(
+                    format!("settings-archived-thread-{}", thread.id()),
+                    title.clone(),
+                    line,
+                    Some(
                         div()
-                            .flex_1()
-                            .min_w_0()
                             .flex()
-                            .flex_col()
-                            .child(div().truncate().child(title.clone()))
-                            .child(
-                                div()
-                                    .text_xs()
-                                    .text_color(theme::rambutan_400())
-                                    .truncate()
-                                    .child(if project.is_empty() {
-                                        timing
-                                    } else {
-                                        format!("{project} ({timing})")
-                                    }),
-                            ),
-                    )
-                    .child(restore)
-                    .child(delete)
-                    .into_any_element()
+                            .items_center()
+                            .gap_2()
+                            .child(restore)
+                            .child(delete)
+                            .into_any_element(),
+                    ),
+                )
             })
-            .collect()
+            .collect();
+        self.settings_card_with_heading(
+            settings_heading_label(
+                bruhs_models::logic::sidebar::archived_count(self.archived_threads.len()).into(),
+                None,
+            )
+            .into_any_element(),
+            rows,
+        )
     }
 }
 

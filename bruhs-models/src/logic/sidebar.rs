@@ -55,10 +55,24 @@ pub fn thread_archive_question(title: &str) -> String {
 /// record without that time, when it was last active. `age` is the app's
 /// compact relative time ("3m", "2d").
 pub fn archived_timing(archived: bool, age: &str) -> String {
-    if archived {
-        format!("Archived {age}")
+    let when = if age == "now" {
+        "just now".to_owned()
     } else {
-        format!("Last active {age}")
+        format!("{age} ago")
+    };
+    if archived {
+        format!("Archived {when}")
+    } else {
+        format!("Last active {when}")
+    }
+}
+
+/// The Archive card's heading: "1 archived thread", "3 archived threads".
+pub fn archived_count(count: usize) -> String {
+    if count == 1 {
+        "1 archived thread".to_owned()
+    } else {
+        format!("{count} archived threads")
     }
 }
 
@@ -935,8 +949,11 @@ mod tests {
             thread_archive_question("Plan"),
             "Archive \u{201c}Plan\u{201d}?"
         );
-        assert_eq!(archived_timing(true, "3m"), "Archived 3m");
-        assert_eq!(archived_timing(false, "2d"), "Last active 2d");
+        assert_eq!(archived_timing(true, "3m"), "Archived 3m ago");
+        assert_eq!(archived_timing(true, "now"), "Archived just now");
+        assert_eq!(archived_timing(false, "2d"), "Last active 2d ago");
+        assert_eq!(archived_count(1), "1 archived thread");
+        assert_eq!(archived_count(3), "3 archived threads");
     }
 
     #[test]

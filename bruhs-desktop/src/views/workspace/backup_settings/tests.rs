@@ -264,7 +264,7 @@ fn the_section_is_after_maintenance() {
     assert_eq!(section.id(), "backup");
     assert_eq!(section.label(), BACKUP_TITLE);
     assert_eq!(section.description(), BACKUP_DESCRIPTION);
-    assert_eq!(section.icon_path(), assets::ARCHIVE_ICON_PATH);
+    assert_eq!(section.icon_path(), assets::BACKUP_ICON_PATH);
     // Main's Application group: beside Maintenance, as the web keeps it
     // after People (its last section before Keybindings).
     assert_eq!(

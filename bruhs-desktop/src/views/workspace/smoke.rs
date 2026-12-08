@@ -908,6 +908,29 @@ impl Workspace {
                 self.set_settings_section(SettingsSection::Appearance, cx);
                 self.open_add_theme(window, cx);
             }
+            // Archive with three threads of its own in it.
+            "settings-archived-fixture" => {
+                for (project, title) in [
+                    ("bruhs-server", "Stream calendar sync over SSE"),
+                    ("bruhs-core", "Ledger CSV import: negative amounts"),
+                    ("bruhs-core", "Fix flaky auth test"),
+                ] {
+                    let thread = Self::create_thread_with_title(
+                        project.into(),
+                        format!("/tmp/{project}"),
+                        self.current_model.clone(),
+                        self.permission_mode,
+                        title,
+                        window,
+                        cx,
+                    );
+                    let id = thread.id.clone();
+                    self.threads.push(thread);
+                    self.archive_thread(&id, cx);
+                }
+                self.open_settings(&OpenSettings, window, cx);
+                self.set_settings_section(SettingsSection::Archived, cx);
+            }
             "settings-backup-job" | "settings-backup-preview" => {
                 self.open_settings(&OpenSettings, window, cx);
                 self.set_settings_section(SettingsSection::Backup, cx);
