@@ -355,6 +355,7 @@ async fn undo_refuses_a_changed_or_adopted_focus_block(cx: &mut gpui::TestAppCon
                             title: &str| {
         click_debug_selector(cx, calendar_timegrid_event_debug_selector(block));
         cx.run_until_parked();
+        edit_from_calendar_card(cx);
         workspace.update_in(cx, |workspace, window, cx| {
             assert!(workspace.event_create_visible());
             assert!(!workspace.event_dialog_read_only());
@@ -429,7 +430,8 @@ async fn undo_refuses_a_changed_or_adopted_focus_block(cx: &mut gpui::TestAppCon
     show_day(&workspace, cx);
     click_debug_selector(cx, calendar_timegrid_event_debug_selector(&brief_block));
     cx.run_until_parked();
-    click_debug_selector(cx, "desktop-event-create-delete");
+    // The event's card deletes it, as the dialog's Delete does.
+    click_debug_selector(cx, "desktop-calendar-card-delete");
     cx.run_until_parked();
     saved(&workspace, cx).await;
     show_today(&workspace, cx);

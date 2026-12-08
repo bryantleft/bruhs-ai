@@ -192,26 +192,7 @@ impl Workspace {
         ) else {
             return;
         };
-        let event_id = bruhs_models::Uuid::new_v4().to_string();
-        let title = self.work_items[task_index].title.clone();
-        self.work_items[task_index]
-            .planning
-            .time_block_event_ids
-            .push(event_id.clone());
-        self.work_items[task_index].updated_at = EpochMs::now();
-        self.calendar_events.push(DesktopCalendarEvent {
-            id: event_id,
-            title: format!("Focus: {title}"),
-            start_at,
-            end_at,
-            all_day: false,
-            color: Some("blueberry".to_string()),
-            notes: Some(format!("Time block for task {task_id}")),
-            ..Default::default()
-        });
-        self.scheduling_selected_task_id = None;
-        self.scheduling_error = None;
-        self.persist_and_notify(cx);
+        self.place_task_block(&task_id, start_at, end_at, cx);
     }
 
     pub(super) fn ask_agent_about_schedule(
@@ -236,7 +217,9 @@ impl Workspace {
         self.persist_and_notify(cx);
     }
 
-    pub(super) fn render_scheduling_panel(&self, cx: &Context<'_, Self>) -> AnyElement {
+    /// The rail's scheduling links and planning: availability, focus
+    /// protection, placing a task and conflicts.
+    pub(super) fn render_scheduling_sections(&self, cx: &Context<'_, Self>) -> AnyElement {
         let task_label = self
             .scheduling_selected_task_id
             .as_ref()
@@ -404,95 +387,84 @@ impl Workspace {
                     .into_any_element()
             })
             .collect::<Vec<_>>();
+        let drawer = !self.calendar_rail_docks();
         div()
-            .absolute()
-            .top_0()
-            .right_0()
-            .bottom_0()
-            .w(px(460.0))
-            .max_w_full()
-            .occlude()
-            .bg(theme::longan_800())
-            .border_l_1()
-            .border_color(theme::longan_700())
-            .id("desktop-scheduling-scroll")
-            .debug_selector(|| "desktop-scheduling-scroll".into())
-            .overflow_y_scroll()
-            .track_scroll(&self.scheduling_scroll)
+            .flex()
+            .flex_col()
+            .gap(px(18.0))
             .child(
-                div()
-                    .p_4()
-                    .flex()
-                    .flex_col()
-                    .gap_3()
+                Self::rail_section("Scheduling links")
                     .child(
-                        div()
-                            .flex()
-                            .justify_between()
-                            .child(
-                                div()
-                                    .font_family(theme::HEADING_FONT_FAMILY)
-                                    .text_size(px(16.0))
-                                    .text_color(theme::rambutan_100())
-                                    .child("Smart scheduling"),
-                            )
-                            .child(
-                                div()
-                                    .flex()
-                                    .gap_1()
-                                    .child(
-                                        web_button(
-                                            "ask-agent-about-schedule",
-                                            WebButtonVariant::Outline,
-                                            WebButtonSize::Small,
-                                            ButtonState::Enabled,
-                                        )
-                                        .aria_label("Ask agent to plan")
-                                        .child("Ask agent to plan")
-                                        .on_click(
-                                            cx.listener(|this, _event, window, cx| {
-                                                this.ask_agent_about_schedule(window, cx)
-                                            }),
-                                        ),
-                                    )
-                                    .child(
-                                        web_button(
-                                            "close-scheduling",
-                                            WebButtonVariant::Ghost,
-                                            WebButtonSize::Small,
-                                            ButtonState::Enabled,
-                                        )
-                                        .aria_label("Close")
-                                        .child("Close")
-                                        .on_click(
-                                            cx.listener(|this, _event, window, cx| {
-                                                this.toggle_scheduling_panel(window, cx)
-                                            }),
-                                        ),
-                                    ),
-                            ),
+                        Input::new(&self.scheduling_link_title_input)
+                            .aria_label("Scheduling link title"),
                     )
                     .child(
                         div()
-                            .rounded(px(6.0))
-                            .bg(theme::longan_900().opacity(0.55))
-                            .p_3()
+                            .flex()
+                            .gap(px(6.0))
                             .child(
-                                div()
-                                    .text_size(px(12.0))
-                                    .text_color(theme::rambutan_200())
-                                    .child("Focus protection"),
+                                div().flex_1().min_w_0().child(
+                                    Input::new(&self.scheduling_link_duration_input)
+                                        .aria_label("Scheduling duration in minutes, 15 to 480"),
+                                ),
                             )
                             .child(
+                                web_button(
+                                    "create-scheduling-link",
+                                    WebButtonVariant::Soft,
+                                    WebButtonSize::Small,
+                                    ButtonState::disabled_if(
+                                        self.scheduling_link_title_input
+                                            .read(cx)
+                                            .value()
+                                            .trim()
+                                            .is_empty(),
+                                    ),
+                                )
+                                .aria_label("Create link")
+                                .child("Create link")
+                                .on_click(cx.listener(
+                                    |this, _event, window, cx| {
+                                        this.create_scheduling_link(window, cx)
+                                    },
+                                )),
+                            ),
+                    )
+                    .children(links),
+            )
+            .child(
+                Self::rail_section("Planning")
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .justify_between()
+                            .gap_2()
+                            .child(
                                 div()
-                                    .mt_1()
-                                    .text_size(px(11.0))
-                                    .text_color(theme::rambutan_500())
-                                    .child(format!(
-                                        "{} min/day, minimum {} min",
-                                        self.scheduling_preferences.focus.daily_target_minutes,
-                                        self.scheduling_preferences.focus.minimum_block_minutes
-                                    )),
+                                    .min_w_0()
+                                    .flex()
+                                    .flex_col()
+                                    .child(
+                                        div()
+                                            .text_size(px(12.0))
+                                            .text_color(theme::rambutan_200())
+                                            .child("Focus protection"),
+                                    )
+                                    .child(
+                                        div()
+                                            .text_size(px(11.0))
+                                            .text_color(theme::rambutan_500())
+                                            .child(format!(
+                                                "{} min/day, minimum {} min",
+                                                self.scheduling_preferences
+                                                    .focus
+                                                    .daily_target_minutes,
+                                                self.scheduling_preferences
+                                                    .focus
+                                                    .minimum_block_minutes
+                                            )),
+                                    ),
                             )
                             .child(
                                 web_button(
@@ -529,80 +501,36 @@ impl Workspace {
                             .child(availability),
                     )
                     .child(
-                        div()
-                            .flex()
-                            .gap_1()
-                            .child(
+                        div().flex().flex_wrap().gap_1().children(
+                            [
+                                ("availability-start-minus", "Start −30m", true, -30),
+                                ("availability-start-plus", "Start +30m", true, 30),
+                                ("availability-end-minus", "End −30m", false, -30),
+                                ("availability-end-plus", "End +30m", false, 30),
+                            ]
+                            .into_iter()
+                            .map(|(id, label, start, delta)| {
                                 web_button(
-                                    "availability-start-minus",
+                                    id,
                                     WebButtonVariant::Ghost,
                                     WebButtonSize::Small,
                                     ButtonState::Enabled,
                                 )
-                                .aria_label("Start −30m")
-                                .child("Start −30m")
+                                .aria_label(label)
+                                .child(label)
                                 .on_click(cx.listener(
-                                    |this, _event, _window, cx| {
-                                        this.adjust_availability(true, -30, cx)
+                                    move |this, _event, _window, cx| {
+                                        this.adjust_availability(start, delta, cx)
                                     },
-                                )),
-                            )
-                            .child(
-                                web_button(
-                                    "availability-start-plus",
-                                    WebButtonVariant::Ghost,
-                                    WebButtonSize::Small,
-                                    ButtonState::Enabled,
-                                )
-                                .aria_label("Start +30m")
-                                .child("Start +30m")
-                                .on_click(cx.listener(
-                                    |this, _event, _window, cx| {
-                                        this.adjust_availability(true, 30, cx)
-                                    },
-                                )),
-                            )
-                            .child(
-                                web_button(
-                                    "availability-end-minus",
-                                    WebButtonVariant::Ghost,
-                                    WebButtonSize::Small,
-                                    ButtonState::Enabled,
-                                )
-                                .aria_label("End −30m")
-                                .child("End −30m")
-                                .on_click(cx.listener(
-                                    |this, _event, _window, cx| {
-                                        this.adjust_availability(false, -30, cx)
-                                    },
-                                )),
-                            )
-                            .child(
-                                web_button(
-                                    "availability-end-plus",
-                                    WebButtonVariant::Ghost,
-                                    WebButtonSize::Small,
-                                    ButtonState::Enabled,
-                                )
-                                .aria_label("End +30m")
-                                .child("End +30m")
-                                .on_click(cx.listener(
-                                    |this, _event, _window, cx| {
-                                        this.adjust_availability(false, 30, cx)
-                                    },
-                                )),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(12.0))
-                            .text_color(theme::rambutan_200())
-                            .child("Schedule a task"),
+                                ))
+                            }),
+                        ),
                     )
                     .child(
                         div()
                             .flex()
-                            .gap_2()
+                            .flex_wrap()
+                            .gap(px(6.0))
                             .child(
                                 web_button(
                                     "cycle-scheduling-task",
@@ -611,7 +539,8 @@ impl Workspace {
                                     ButtonState::Enabled,
                                 )
                                 .aria_label(format!("Choose task: {task_label}"))
-                                .child(task_label)
+                                .min_w_0()
+                                .child(div().min_w_0().truncate().child(task_label))
                                 .on_click(cx.listener(
                                     |this, _event, _window, cx| this.cycle_scheduling_task(cx),
                                 )),
@@ -619,7 +548,7 @@ impl Workspace {
                             .child(
                                 web_button(
                                     "schedule-task-now",
-                                    WebButtonVariant::Primary,
+                                    WebButtonVariant::Soft,
                                     WebButtonSize::Small,
                                     ButtonState::disabled_if(
                                         self.scheduling_selected_task_id.is_none(),
@@ -630,55 +559,50 @@ impl Workspace {
                                 .on_click(cx.listener(
                                     |this, _event, _window, cx| this.schedule_selected_task(cx),
                                 )),
+                            )
+                            .child(
+                                web_button(
+                                    "ask-agent-about-schedule",
+                                    WebButtonVariant::Ghost,
+                                    WebButtonSize::Small,
+                                    ButtonState::Enabled,
+                                )
+                                .aria_label("Ask agent to plan")
+                                .child("Ask agent to plan")
+                                .on_click(cx.listener(
+                                    |this, _event, window, cx| {
+                                        this.ask_agent_about_schedule(window, cx)
+                                    },
+                                )),
                             ),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(12.0))
-                            .text_color(theme::rambutan_200())
-                            .child("Scheduling links"),
-                    )
-                    .child(
-                        Input::new(&self.scheduling_link_title_input)
-                            .aria_label("Scheduling link title"),
-                    )
-                    .child(
-                        Input::new(&self.scheduling_link_duration_input)
-                            .aria_label("Scheduling duration in minutes, 15 to 480"),
-                    )
-                    .child(
-                        web_button(
-                            "create-scheduling-link",
-                            WebButtonVariant::Primary,
-                            WebButtonSize::Small,
-                            ButtonState::disabled_if(
-                                self.scheduling_link_title_input
-                                    .read(cx)
-                                    .value()
-                                    .trim()
-                                    .is_empty(),
-                            ),
-                        )
-                        .aria_label("Create link")
-                        .child("Create link")
-                        .on_click(cx.listener(
-                            |this, _event, window, cx| this.create_scheduling_link(window, cx),
-                        )),
-                    )
-                    .children(links)
-                    .children(conflicts)
-                    .when_some(self.scheduling_error.clone(), |panel, error| {
-                        panel.child(
-                            div()
-                                .id("scheduling-link-error")
-                                .role(Role::Alert)
-                                .text_size(px(11.0))
-                                .text_color(theme::lychee_300())
-                                .child(error),
-                        )
-                    }),
+                    ),
             )
-            .vertical_scrollbar(&self.scheduling_scroll)
+            .children(conflicts)
+            .when_some(self.scheduling_error.clone(), |panel, error| {
+                panel.child(
+                    div()
+                        .id("scheduling-link-error")
+                        .role(Role::Alert)
+                        .text_size(px(11.0))
+                        .text_color(theme::lychee_300())
+                        .child(error),
+                )
+            })
+            .when(drawer, |panel| {
+                panel.child(
+                    web_button(
+                        "close-scheduling",
+                        WebButtonVariant::Ghost,
+                        WebButtonSize::Small,
+                        ButtonState::Enabled,
+                    )
+                    .aria_label("Close")
+                    .child("Close")
+                    .on_click(cx.listener(|this, _event, window, cx| {
+                        this.toggle_scheduling_panel(window, cx)
+                    })),
+                )
+            })
             .into_any_element()
     }
 }

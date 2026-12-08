@@ -157,6 +157,7 @@ use gpui::{AppContext as _, Entity, Focusable};
 use std::{cell::RefCell, fs, rc::Rc};
 
 mod calendar_completion;
+mod calendar_redesign;
 mod calendar_zones;
 mod dialog_focus;
 mod inbox_acceptance;
@@ -2054,6 +2055,7 @@ fn desktop_calendar_navigation_and_create_entrypoints_should_match_web_flow(
     assert_rendered_bounds(cx, "desktop-calendar-day-2026-05-06");
     click_debug_selector(cx, "desktop-calendar-day-2026-05-06");
     cx.run_until_parked();
+    more_options_from_calendar_composer(cx);
     workspace.update_in(cx, |workspace, _window, cx| {
         assert!(workspace.event_create_visible());
         assert_eq!(
@@ -2078,6 +2080,7 @@ fn desktop_calendar_navigation_and_create_entrypoints_should_match_web_flow(
     assert_rendered_bounds(cx, "desktop-calendar-timegrid-hour-2026-05-12-9");
     click_debug_selector(cx, "desktop-calendar-timegrid-hour-2026-05-12-9");
     cx.run_until_parked();
+    more_options_from_calendar_composer(cx);
     workspace.update_in(cx, |workspace, _window, cx| {
         assert!(workspace.event_create_visible());
         assert_eq!(
@@ -2155,6 +2158,7 @@ fn desktop_calendar_month_pills_should_match_web_click_flow(cx: &mut gpui::TestA
 
     click_debug_selector(cx, event_pill);
     cx.run_until_parked();
+    edit_from_calendar_card(cx);
     workspace.update_in(cx, |workspace, _window, cx| {
         assert_eq!(workspace.active_view, AppView::Calendar);
         assert!(workspace.event_create_visible());
@@ -2260,6 +2264,7 @@ fn desktop_calendar_timegrid_event_block_should_match_web_click_flow(
 
     click_debug_selector(cx, event_block);
     cx.run_until_parked();
+    edit_from_calendar_card(cx);
     workspace.update_in(cx, |workspace, _window, cx| {
         assert_eq!(workspace.active_view, AppView::Calendar);
         assert!(workspace.event_create_visible());
@@ -6025,6 +6030,20 @@ fn double_click_debug_selector(cx: &mut gpui::VisualTestContext, selector: &'sta
         button: gpui::MouseButton::Left,
         click_count: 2,
     });
+}
+
+/// A click on an event opens its card; the card's Edit opens the dialog.
+pub(super) fn edit_from_calendar_card(cx: &mut gpui::VisualTestContext) {
+    assert_rendered_bounds(cx, "desktop-calendar-event-card");
+    click_debug_selector(cx, "desktop-calendar-card-edit");
+    cx.run_until_parked();
+}
+
+/// A click on the grid drafts an event; More options opens the dialog.
+pub(super) fn more_options_from_calendar_composer(cx: &mut gpui::VisualTestContext) {
+    assert_rendered_bounds(cx, "desktop-calendar-composer");
+    click_debug_selector(cx, "desktop-calendar-composer-more");
+    cx.run_until_parked();
 }
 
 fn hover_debug_selector(cx: &mut gpui::VisualTestContext, selector: &'static str) {

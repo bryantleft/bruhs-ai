@@ -86,6 +86,7 @@ async fn dst_day(
     // Clicking the 11:00 row prefills 11:00.
     click_debug_selector(cx, hour_row(date, 11));
     cx.run_until_parked();
+    more_options_from_calendar_composer(cx);
     workspace.update_in(cx, |workspace, _window, cx| {
         assert!(workspace.event_create_visible());
         assert_eq!(

@@ -537,6 +537,7 @@ impl Workspace {
             selected_work_item_id: self.selected_work_item_id.clone(),
             calendar_mode: Some(self.calendar_mode),
             calendar_anchor: Some(self.calendar_anchor.format(DESKTOP_DATE_FORMAT).to_string()),
+            calendar_rail_hidden: self.calendar_rail_hidden,
             selected_calendar_event_id: self.selected_calendar_event_id.clone(),
             threads: self
                 .threads

@@ -464,7 +464,8 @@ pub(super) fn split_title_year(title: &str) -> (&str, Option<&str>) {
 
 /// A time range as the grid shows it: `09:00 – 10:30`.
 pub(super) fn format_time_range(start: DateTime, end: DateTime) -> String {
-    format!("{} – {}", start.format("%H:%M"), end.format("%H:%M"))
+    let pattern = crate::clock_format::pattern();
+    format!("{} – {}", start.format(pattern), end.format(pattern))
 }
 
 pub(super) fn event_color(color: Option<&str>) -> Hsla {
@@ -674,10 +675,20 @@ impl Workspace {
         self.persist_and_notify(cx);
     }
 
+    /// Day columns in the current view: seven for Week and Month.
+    pub(super) fn calendar_columns(&self) -> usize {
+        match self.calendar_mode {
+            DesktopCalendarMode::Day => 1,
+            DesktopCalendarMode::Week | DesktopCalendarMode::Month => 7,
+        }
+    }
+
     /// Whether the Calendar page's single-key shortcuts apply: the page is
     /// in front with nothing open over it.
     pub(super) fn calendar_keys_live(&self) -> bool {
-        self.active_view == AppView::Calendar && !self.overlay_open()
+        self.active_view == AppView::Calendar
+            && !self.overlay_open()
+            && !self.calendar_popover_open()
     }
 
     pub(super) fn apply_calendar_shortcut(
@@ -901,8 +912,8 @@ impl Workspace {
                         },
                     ),
             )
-            .when(self.scheduling_visible, |page| {
-                page.child(self.render_scheduling_panel(cx))
+            .when(self.calendar_rail_shown(), |page| {
+                page.child(self.render_calendar_rail(cx))
             })
     }
 
@@ -1048,33 +1059,47 @@ impl Workspace {
                     .flex()
                     .items_center()
                     .gap(px(CALENDAR_ACTION_GROUP_GAP_PX))
-                    .child(
-                        // Schedule opens and closes the scheduling panel
-                        // beside the calendar, so it reads as pressed
-                        // while the panel is open.
+                    .child({
+                        // The rail's toggle: a panel icon that reads as
+                        // pressed while the rail shows.
+                        let shown = self.calendar_rail_shown();
+                        let label = if shown {
+                            "Hide calendar panel"
+                        } else {
+                            "Show calendar panel"
+                        };
                         web_button(
                             "calendar-scheduling",
-                            WebButtonVariant::Outline,
-                            WebButtonSize::Default,
+                            WebButtonVariant::Ghost,
+                            WebButtonSize::IconDefault,
                             ButtonState::Enabled,
                         )
                         .debug_selector(|| "desktop-calendar-scheduling".to_string())
-                        .aria_label("Schedule")
-                        .aria_toggled(if self.scheduling_visible {
+                        .aria_label(label)
+                        .aria_toggled(if shown {
                             gpui::Toggled::True
                         } else {
                             gpui::Toggled::False
                         })
-                        .when(self.scheduling_visible, |el| {
-                            el.bg(theme::selection()).text_color(theme::rambutan_100())
-                        })
+                        .tooltip(move |window, cx| Tooltip::new(label).build(window, cx))
+                        .when(shown, |el| el.bg(theme::selection()))
                         .map(|el| {
                             on_press_view(el, cx, |this, window, cx| {
-                                this.toggle_scheduling_panel(window, cx);
+                                this.toggle_calendar_rail(window, cx);
                             })
                         })
-                        .child("Schedule"),
-                    )
+                        .child(
+                            svg()
+                                .path(bruhs_ui::icons::PANEL_RIGHT)
+                                .size(px(theme::ICON_PX))
+                                .flex_shrink_0()
+                                .text_color(if shown {
+                                    theme::rambutan_100()
+                                } else {
+                                    theme::rambutan_400()
+                                }),
+                        )
+                    })
                     .child(self.render_calendar_mode_tabs(cx))
                     .child(
                         // The theme's soft button at the header's 32px
@@ -1276,7 +1301,7 @@ impl Workspace {
         let visible_events: Vec<AnyElement> = events
             .iter()
             .take(event_take)
-            .map(|event| self.render_calendar_event_pill(event, cx))
+            .map(|event| self.render_calendar_event_pill(event, date, cx))
             .collect();
         let visible_tasks: Vec<AnyElement> = tasks
             .iter()
@@ -1381,7 +1406,14 @@ impl Workspace {
             )
             .map(|el| {
                 on_press_view(el, cx, move |this, window, cx| {
-                    this.open_event_create(Some(at_hour(date_for_new, 9)), window, cx);
+                    let start = at_hour(date_for_new, 9);
+                    this.open_calendar_draft(
+                        (start, start + Span::hours(1)),
+                        false,
+                        CalendarPopoverSide::for_date(date_for_new, 7),
+                        window,
+                        cx,
+                    );
                 })
             })
             .child(date_header)
@@ -1407,6 +1439,7 @@ impl Workspace {
                     ),
                 )
             })
+            .children(self.calendar_day_composer_for(date, false, cx))
             .into_any_element()
     }
 
@@ -1465,13 +1498,17 @@ impl Workspace {
     pub(super) fn render_calendar_event_pill(
         &self,
         event: &DesktopCalendarEvent,
+        date: Date,
         cx: &Context<'_, Self>,
     ) -> AnyElement {
+        let card = self.calendar_card_for(event, date, cx);
+        let side = CalendarPopoverSide::for_date(date, self.calendar_columns());
         let event_id = event.id.clone();
         let debug_key = element_key(&event.id);
         div()
             .id(("calendar-event-pill", element_key(&event.id)))
             .debug_selector(move || format!("desktop-calendar-event-pill-{debug_key}"))
+            .relative()
             .min_w_0()
             .flex_shrink_0()
             .flex()
@@ -1491,7 +1528,7 @@ impl Workspace {
             .aria_label(if event.is_read_only() {
                 format!("Open Google event {}, read only", event.title)
             } else {
-                format!("Edit event {}", event.title)
+                format!("Open event {}", event.title)
             })
             .border_1()
             .border_color(gpui::transparent_black())
@@ -1500,7 +1537,7 @@ impl Workspace {
             .hover(|el| el.text_color(theme::rambutan_200()))
             .map(|el| {
                 on_press_view(el, cx, move |this, window, cx| {
-                    this.open_event_edit(event_id.clone(), window, cx);
+                    this.open_calendar_event_card(event_id.clone(), date, side, window, cx);
                 })
             })
             .child(
@@ -1511,6 +1548,7 @@ impl Workspace {
                     .flex_shrink_0(),
             )
             .child(div().min_w_0().truncate().child(event.title.clone()))
+            .children(card)
             .into_any_element()
     }
 
@@ -1598,7 +1636,7 @@ impl Workspace {
                 .font_family(theme::UI_SMALL_FONT_FAMILY)
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(theme::longan_950())
-                .child(now.format("%H:%M").to_string())
+                .child(now.format(crate::clock_format::pattern()).to_string())
         });
         let day_columns: Vec<AnyElement> = days
             .iter()
@@ -1701,9 +1739,12 @@ impl Workspace {
         events: &[DesktopCalendarEvent],
         cx: &Context<'_, Self>,
     ) -> Div {
+        let side = CalendarPopoverSide::for_date(date, self.calendar_columns());
+        let workspace = cx.weak_entity();
         let hour_rows: Vec<AnyElement> = (0..24)
             .map(|hour| {
                 let start_for_new = at_hour(date, hour);
+                let workspace = workspace.clone();
                 div()
                     .id((
                         "calendar-timegrid-hour",
@@ -1732,9 +1773,41 @@ impl Workspace {
                                 .opacity(CALENDAR_TIMEGRID_HOUR_SLOT_BORDER_OPACITY)),
                     )
                     .hover(|el| el.bg(theme::fill_hover()))
+                    // A drag down the column draws the event's range; a
+                    // click drafts an hour.
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|this, event: &MouseDownEvent, _window, _cx| {
+                            this.calendar_page.press_y = Some(event.position.y);
+                        }),
+                    )
+                    .on_drag(
+                        CalendarRangeDrag { date },
+                        move |drag: &CalendarRangeDrag, offset, window, cx| {
+                            let _ = workspace.update(cx, |this, cx| {
+                                // The drag starts after the pointer moved:
+                                // step back to where it was pressed.
+                                let moved = this
+                                    .calendar_page
+                                    .press_y
+                                    .take()
+                                    .map_or(px(0.0), |press| window.mouse_position().y - press);
+                                let offset_px = hour.to_f32_lossy() * DESKTOP_HOUR_ROW_PX
+                                    + bruhs_ui::zoom::css_px(offset.y - moved);
+                                this.begin_calendar_range(date, offset_px, side, cx);
+                            });
+                            cx.new(|_| drag.clone())
+                        },
+                    )
                     .map(|el| {
                         on_press_view(el, cx, move |this, window, cx| {
-                            this.open_event_create(Some(start_for_new), window, cx);
+                            this.open_calendar_draft(
+                                (start_for_new, start_for_new + Span::hours(1)),
+                                false,
+                                side,
+                                window,
+                                cx,
+                            );
                         })
                     })
                     .into_any_element()
@@ -1742,7 +1815,7 @@ impl Workspace {
             .collect();
         let event_blocks: Vec<AnyElement> = lay_out_timegrid_events(events, date)
             .into_iter()
-            .map(|event| self.render_calendar_timegrid_event_block(event, cx))
+            .map(|event| self.render_calendar_timegrid_event_block(event, date, cx))
             .collect();
         let now = Zoned::now().datetime();
         let now_y = timegrid_datetime_offset_px(now, date);
@@ -1759,8 +1832,26 @@ impl Workspace {
                     this.apply_timegrid_drag(drag, date, cx);
                 },
             ))
-            .capture_any_mouse_up(cx.listener(|this, _event, _window, cx| {
+            .on_drag_move(cx.listener(
+                move |this, drag: &DragMoveEvent<CalendarRangeDrag>, _window, cx| {
+                    this.update_calendar_range(drag, date, cx);
+                },
+            ))
+            .on_drag_move(cx.listener(
+                move |this, drag: &DragMoveEvent<CalendarTaskDrag>, _window, cx| {
+                    this.preview_task_drop(drag, date, cx);
+                },
+            ))
+            .on_drop(
+                cx.listener(move |this, drag: &CalendarTaskDrag, _window, cx| {
+                    this.drop_task_on(drag, date, cx);
+                }),
+            )
+            .capture_any_mouse_up(cx.listener(|this, _event, window, cx| {
                 this.clear_timegrid_drag(cx);
+                this.finish_calendar_range(window, cx);
+                // After the drop has read where the task lands.
+                cx.defer_in(window, |this, _window, cx| this.clear_task_drop(cx));
             }))
             .children(hour_rows)
             .when(date == today_date(), |el| {
@@ -1784,14 +1875,19 @@ impl Workspace {
                 )
             })
             .children(event_blocks)
+            .children(self.render_task_drop_preview(date))
+            .children(self.render_calendar_draft_block(date, cx))
     }
 
     pub(super) fn render_calendar_timegrid_event_block(
         &self,
         laid_out: DesktopLaidOutEvent,
+        date: Date,
         cx: &Context<'_, Self>,
     ) -> AnyElement {
         let event = laid_out.event;
+        let card = self.calendar_card_for(&event, date, cx);
+        let side = CalendarPopoverSide::for_date(date, self.calendar_columns());
         let event_id = event.id.clone();
         let workspace = cx.weak_entity();
         let lane_width = 1.0 / laid_out.lanes.to_f32_lossy();
@@ -1808,7 +1904,7 @@ impl Workspace {
         let block_label = if read_only {
             format!("Open Google event {}, read only", event.title)
         } else {
-            format!("Edit event {}", event.title)
+            format!("Open event {}", event.title)
         };
         let show_time = laid_out.height_px >= CALENDAR_TIMEGRID_EVENT_TIME_MIN_PX;
         let time_range = format_time_range(event.start_at, event.end_at);
@@ -1821,6 +1917,7 @@ impl Workspace {
             .left(relative(lane_left))
             .w(relative(lane_width))
             .h(px(laid_out.height_px))
+            .children(card)
             .child(
                 div()
                     .id(("calendar-time-event-inner", element_key(&event.id)))
@@ -1899,7 +1996,7 @@ impl Workspace {
                     })
                     .map(|el| {
                         on_press_view(el, cx, move |this, window, cx| {
-                            this.open_event_edit(event_id.clone(), window, cx);
+                            this.open_calendar_event_card(event_id.clone(), date, side, window, cx);
                         })
                     })
                     .when(!read_only, |el| {
@@ -2013,7 +2110,7 @@ impl Workspace {
                     events
                         .into_iter()
                         .take(event_take)
-                        .map(|event| self.render_calendar_all_day_chip(event, cx)),
+                        .map(|event| self.render_calendar_all_day_chip(event, date, cx)),
                 )
                 .children(
                     tasks
@@ -2069,8 +2166,11 @@ impl Workspace {
     fn render_calendar_all_day_chip(
         &self,
         event: &DesktopCalendarEvent,
+        date: Date,
         cx: &Context<'_, Self>,
     ) -> AnyElement {
+        let card = self.calendar_card_for(event, date, cx);
+        let side = CalendarPopoverSide::for_date(date, self.calendar_columns());
         let event_id = event.id.clone();
         let debug_key = element_key(&event.id);
         let surface = event_timegrid_surface_color(event.color.as_deref());
@@ -2104,7 +2204,7 @@ impl Workspace {
             .hover(|el| el.bg(surface.opacity(CALENDAR_TIMEGRID_EVENT_BG_OPACITY)))
             .map(|el| {
                 on_press_view(el, cx, move |this, window, cx| {
-                    this.open_event_edit(event_id.clone(), window, cx);
+                    this.open_calendar_event_card(event_id.clone(), date, side, window, cx);
                 })
             })
             .child(
@@ -2117,6 +2217,7 @@ impl Workspace {
                     .bg(event_color(event.color.as_deref())),
             )
             .child(div().min_w_0().truncate().child(event.title.clone()))
+            .children(card)
             .into_any_element()
     }
 
@@ -2234,7 +2335,7 @@ impl Workspace {
         let label = if read_only {
             format!("Open Google event {}, read only", event.title)
         } else {
-            format!("Edit event {}", event.title)
+            format!("Open event {}", event.title)
         };
         let time = if event.all_day {
             "All day".into()
@@ -2487,6 +2588,7 @@ mod header_tests {
 
     #[test]
     fn time_ranges_use_the_24_hour_clock() {
+        crate::clock_format::set_for_test(true);
         let start = date(2026, 12, 8).and_hms(9, 0, 0).expect("time");
         let end = date(2026, 12, 8).and_hms(10, 30, 0).expect("time");
         assert_eq!(format_time_range(start, end), "09:00 – 10:30");

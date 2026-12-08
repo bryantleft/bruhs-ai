@@ -74,6 +74,8 @@ mod backup_settings;
 mod booking_ui;
 #[cfg(test)]
 mod breakpoint_tests;
+mod calendar_popover_ui;
+mod calendar_rail_ui;
 mod calendar_ui;
 mod capture_ui;
 #[cfg(test)]
@@ -214,6 +216,8 @@ mod workspace_focus;
 mod workspace_trust_settings;
 mod worktree_naming;
 mod worktree_storage;
+use calendar_popover_ui::*;
+use calendar_rail_ui::*;
 use calendar_ui::*;
 use event_dialog_ui::*;
 use modal_ui::*;
@@ -981,6 +985,8 @@ struct PersistedWorkspaceState {
     #[serde(with = "persisted_enum::optional")]
     calendar_mode: Option<DesktopCalendarMode>,
     calendar_anchor: Option<String>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    calendar_rail_hidden: bool,
     selected_calendar_event_id: Option<String>,
     threads: Vec<PersistedThread>,
     #[serde(skip_serializing_if = "BTreeSet::is_empty")]
@@ -2017,6 +2023,10 @@ pub struct Workspace {
     relationship_item_input: Entity<InputState>,
     relationship_item_kind: RelationshipItemKind,
     scheduling_visible: bool,
+    /// The Calendar's docked rail was hidden from its header button.
+    calendar_rail_hidden: bool,
+    /// The Calendar's card, composer, drawn range and rail state.
+    calendar_page: CalendarPageState,
     scheduling_error: Option<String>,
     scheduling_scroll: ScrollHandle,
     scheduling_link_title_input: Entity<InputState>,
@@ -2263,6 +2273,7 @@ impl Workspace {
             scheduling_link_title_input,
             scheduling_link_duration_input,
         } = Self::new_scheduling_inputs(window, cx, &mut subscriptions);
+        let calendar_page = Self::new_calendar_page_state(window, cx, &mut subscriptions);
         let life_ui::LifeInputs {
             life_health,
             life_finance,
@@ -3415,6 +3426,10 @@ impl Workspace {
             relationship_item_input,
             relationship_item_kind: RelationshipItemKind::Interaction,
             scheduling_visible: false,
+            calendar_rail_hidden: persisted
+                .as_ref()
+                .is_some_and(|state| state.calendar_rail_hidden),
+            calendar_page,
             scheduling_error: None,
             scheduling_scroll: ScrollHandle::new(),
             scheduling_link_title_input,

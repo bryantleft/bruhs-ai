@@ -265,7 +265,16 @@ fn a_google_block_is_read_only_and_opens_its_provider_detail(cx: &mut gpui::Test
     });
     cx.run_until_parked();
 
+    workspace.update_in(cx, |workspace, _window, cx| {
+        workspace.dismiss_calendar_popover();
+        cx.notify();
+    });
+    cx.run_until_parked();
     click_debug_selector(cx, google_block);
+    cx.run_until_parked();
+    assert_rendered_bounds(cx, "desktop-calendar-event-card");
+    assert_no_rendered_bounds(cx, "desktop-calendar-card-edit");
+    click_debug_selector(cx, "desktop-calendar-card-details");
     cx.run_until_parked();
     workspace.update_in(cx, |workspace, _window, cx| {
         assert!(workspace.event_create_visible(), "the click opens a detail");
@@ -309,6 +318,7 @@ fn a_google_block_is_read_only_and_opens_its_provider_detail(cx: &mut gpui::Test
     cx.run_until_parked();
     click_debug_selector(cx, local_block);
     cx.run_until_parked();
+    edit_from_calendar_card(cx);
     workspace.update_in(cx, |workspace, _window, _cx| {
         assert!(!workspace.event_dialog_read_only());
         assert_eq!(
@@ -355,6 +365,7 @@ fn a_focus_block_opens_its_source_task(cx: &mut gpui::TestAppContext) {
 
     click_debug_selector(cx, calendar_timegrid_event_debug_selector("block-1"));
     cx.run_until_parked();
+    edit_from_calendar_card(cx);
     assert_rendered_bounds(cx, "desktop-event-open-task");
     click_debug_selector(cx, "desktop-event-open-task");
     cx.run_until_parked();
@@ -601,6 +612,8 @@ fn calendar_records_open_from_the_keyboard(cx: &mut gpui::TestAppContext) {
         workspace.calendar_anchor = date;
         workspace.calendar_events.clear();
         workspace.work_items.clear();
+        // The rail's own stops (a task's Find time) are not the grid's.
+        workspace.calendar_rail_hidden = true;
         cx.notify();
     });
     cx.run_until_parked();
@@ -634,6 +647,9 @@ fn calendar_records_open_from_the_keyboard(cx: &mut gpui::TestAppContext) {
         focus_page(&workspace, cx);
         tab_to(cx, &local[0], "the local block");
         press(cx, key);
+        // The block opens its card, and Enter on the card its dialog.
+        assert_rendered_bounds(cx, "desktop-calendar-event-card");
+        press(cx, "enter");
         workspace.update_in(cx, |workspace, window, cx| {
             assert!(workspace.event_create_visible(), "{key} opens the block");
             assert!(!workspace.event_dialog_read_only());
@@ -651,6 +667,8 @@ fn calendar_records_open_from_the_keyboard(cx: &mut gpui::TestAppContext) {
         focus_page(&workspace, cx);
         tab_to(cx, &google[0], "the Google block");
         press(cx, key);
+        assert_rendered_bounds(cx, "desktop-calendar-event-card");
+        press(cx, "enter");
         workspace.update_in(cx, |workspace, _window, _cx| {
             assert!(workspace.event_create_visible(), "{key} opens the detail");
             assert!(workspace.event_dialog_read_only());

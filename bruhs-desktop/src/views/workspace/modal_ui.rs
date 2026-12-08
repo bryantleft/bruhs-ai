@@ -49,6 +49,7 @@ impl Workspace {
 
     pub(super) fn close_transient_surfaces(&mut self) {
         self.palette_back = None;
+        self.dismiss_calendar_popover();
         self.license_browser = None;
         self.settings_dropdown_trigger = None;
         self.details.close();
@@ -516,6 +517,10 @@ impl Workspace {
     ) {
         if self.sidebar_project_menu.is_some() {
             self.dismiss_sidebar_project_filter(true, window, cx);
+            cx.stop_propagation();
+            return;
+        }
+        if self.close_calendar_popover(window, cx) {
             cx.stop_propagation();
             return;
         }
