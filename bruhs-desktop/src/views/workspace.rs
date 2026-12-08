@@ -1444,6 +1444,10 @@ const WORKSPACE_LINE_HEIGHT: f32 = 1.5;
 const SM_BREAKPOINT_PX: f32 = 640.0;
 const MD_BREAKPOINT_PX: f32 = 768.0;
 const LG_BREAKPOINT_PX: f32 = 1024.0;
+/// Below this window height (CSS pixels) a conversation's header and reply
+/// box no longer stay pinned around its messages; it scrolls as one. At
+/// 640×480 and 100% they fit; at 200% they would fill the window.
+const SHORT_CONVERSATION_PX: f32 = 400.0;
 /// Web `w-[min(88vw,24rem)]`: the right panel's width as a drawer below `md`.
 const RIGHT_PANEL_DRAWER_WIDTH_PX: f32 = 384.0;
 const RIGHT_PANEL_DRAWER_MAX_WINDOW_SHARE: f32 = 0.88;
@@ -3644,6 +3648,12 @@ impl Workspace {
         bruhs_ui::zoom::css_px(window.viewport_size().width) < breakpoint_px
     }
 
+    /// Whether the window is shorter than `height_px` CSS pixels, so large
+    /// text counts as a short window.
+    fn shorter_than(window: &Window, height_px: f32) -> bool {
+        bruhs_ui::zoom::css_px(window.viewport_size().height) < height_px
+    }
+
     /// Web: below `sm` the sidebar is a drawer over a scrim; from `sm` it
     /// docks. The window's 640px minimum keeps it docked outside tests.
     fn sidebar_drawer_layout(window: &Window) -> bool {
@@ -4155,6 +4165,7 @@ impl Workspace {
                     conversation_id,
                     Self::narrower_than(window, SM_BREAKPOINT_PX),
                     split,
+                    Self::shorter_than(window, SHORT_CONVERSATION_PX),
                     cx,
                 );
                 let detail = self.with_back_to_people(detail, cx);

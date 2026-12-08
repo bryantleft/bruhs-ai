@@ -98,6 +98,11 @@ impl Interactivity {
     }
 }
 
+/// What a screen reader says after a disabled control's name. gpui's div
+/// has no disabled setter (zed d2a4fb6 never calls accesskit's
+/// `set_disabled`), so the state rides the description instead.
+pub const UNAVAILABLE_DESCRIPTION: &str = "Unavailable";
+
 /// The accessible, focusable shell of a custom control: `role`, a name, a
 /// Tab stop and the persimmon focus ring on a transparent 1px border. Style
 /// and children are the caller's.
@@ -111,7 +116,10 @@ pub fn focusable_control(
     el.role(role)
         .aria_label(label.into())
         .when(enabled, |el| el.tab_index(0).cursor_pointer())
-        .when(!enabled, |el| el.cursor_not_allowed())
+        .when(!enabled, |el| {
+            el.cursor_not_allowed()
+                .aria_description(UNAVAILABLE_DESCRIPTION)
+        })
         .border_1()
         .border_color(gpui::transparent_black())
         .focus_visible(focus_ring)

@@ -837,3 +837,148 @@ async fn an_undecodable_state_file_reads_as_a_load_failure(cx: &mut gpui::TestAp
     cx.run_until_parked();
     assert_eq!(std::fs::read(&path).expect("the state file"), original);
 }
+
+/// INBOX-12: in a 640×480 window, at 100% and at 200% text, nothing is
+/// lost or clipped. Long names and subjects truncate in the list and wrap
+/// in the conversation; every control fits the window's width; the import
+/// form's Cancel and Import stay on screen below its fields, and Tab
+/// scrolls each field into view; a conversation too short for its pinned
+/// header and reply box scrolls as one, and focusing the reply brings the
+/// box and its actions into view; the delete dialog fits.
+#[gpui::test]
+async fn the_inbox_fits_a_640_window_at_200_percent_text(cx: &mut gpui::TestAppContext) {
+    init(cx);
+    cx.update(|cx| cx.bind_keys([gpui::KeyBinding::new("escape", CloseOverlays, None)]));
+    let files = bruhs_os::temp::tempdir().expect("a temporary directory");
+    let path = files.path().join("state.json");
+    let (workspace, cx) = launch(cx, &path);
+    let sender = "Maximiliana Wolfeschlegelsteinhausenbergerdorff of Accounts Receivable";
+    let subject = "Re: Re: Fwd: the quarterly reconciliation of every outstanding \
+                   invoice across all four regional offices";
+    workspace.update_in(cx, |workspace, _window, cx| {
+        workspace.inbox_conversations = vec![
+            conversation("long", subject, sender, 2),
+            conversation("brief", "The brief", "Grace", 1),
+        ];
+        workspace.persist_and_notify(cx);
+    });
+    // Focus scrolling runs on gpui's focus events, which an inactive
+    // window does not send.
+    cx.update(|window, _| window.activate_window());
+    let window = gpui::size(px(640.0), px(480.0));
+    cx.simulate_resize(window);
+    let inside = |zoom: f32, what: &str, bounds: gpui::Bounds<gpui::Pixels>| {
+        assert!(
+            bounds.left() >= px(0.0)
+                && bounds.right() <= window.width
+                && bounds.top() >= px(0.0)
+                && bounds.bottom() <= window.height,
+            "{zoom}x: {what} {bounds:?} must fit the 640×480 window"
+        );
+    };
+    let within = |zoom: f32, what: &str, item: gpui::Bounds<gpui::Pixels>, area| {
+        let area: gpui::Bounds<gpui::Pixels> = area;
+        // A row taller than the area shows from its top, where its label is.
+        let bottom = item.bottom().min(item.top() + area.size.height);
+        assert!(
+            item.top() >= area.top() - px(0.5) && bottom <= area.bottom() + px(0.5),
+            "{zoom}x: focused {what} {item:?} must show in {area:?}"
+        );
+    };
+
+    for zoom in [1.0, 2.0] {
+        workspace.update_in(cx, |ws, window, cx| ws.set_zoom(zoom, window, cx));
+        show_inbox(&workspace, cx);
+
+        // The list: rows keep one height and the window's width.
+        let long = rendered_bounds(cx, card("long"));
+        let brief = rendered_bounds(cx, card("brief"));
+        assert_eq!(
+            long.size.height, brief.size.height,
+            "{zoom}x: names truncate"
+        );
+        assert!(long.right() <= window.width, "{zoom}x: {long:?}");
+        inside(
+            zoom,
+            "Import conversation",
+            rendered_bounds(cx, "desktop-import-conversation"),
+        );
+        if long.bottom() > window.height {
+            let list = workspace.read_with(cx, |ws, _| ws.library_pages.inbox_scroll.clone());
+            assert!(
+                list.max_offset().y > px(0.0),
+                "{zoom}x: the list scrolls to its rows"
+            );
+        }
+
+        // A conversation.
+        workspace.update_in(cx, |ws, window, cx| {
+            ws.select_inbox_conversation("long", window, cx);
+        });
+        cx.run_until_parked();
+        for control in [
+            "desktop-inbox-back",
+            "desktop-inbox-archive",
+            "desktop-inbox-more-actions",
+        ] {
+            inside(zoom, control, rendered_bounds(cx, control));
+        }
+        let title = rendered_bounds(cx, "desktop-inbox-conversation-title");
+        assert!(title.right() <= window.width, "{zoom}x: the subject wraps");
+        let reply = input_handle(&workspace, cx, |w| &w.inbox_reply_input);
+        workspace.update_in(cx, |_, window, cx| reply.focus(window, cx));
+        cx.run_until_parked();
+        for control in [
+            "desktop-inbox-reply",
+            "desktop-inbox-save-draft",
+            "desktop-inbox-log-reply",
+        ] {
+            inside(zoom, control, rendered_bounds(cx, control));
+        }
+        let scrolls_as_one = cx
+            .debug_bounds("desktop-inbox-conversation-scroll")
+            .is_some();
+        assert_eq!(
+            scrolls_as_one,
+            zoom > 1.0,
+            "{zoom}x: only a short window scrolls as one"
+        );
+
+        // The delete dialog.
+        workspace.update_in(cx, |ws, window, cx| ws.request_record_delete(window, cx));
+        cx.run_until_parked();
+        for control in [
+            "desktop-modal-dialog",
+            "desktop-record-delete-cancel",
+            "desktop-record-delete-confirm",
+        ] {
+            inside(zoom, control, rendered_bounds(cx, control));
+        }
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
+        assert_no_rendered_bounds(cx, "desktop-record-delete-confirm");
+
+        // The import form, from its first field to Import by Tab.
+        show_inbox(&workspace, cx);
+        workspace.update_in(cx, |ws, window, cx| ws.start_inbox_import(window, cx));
+        cx.run_until_parked();
+        for control in ["desktop-inbox-import-cancel", "desktop-inbox-import-submit"] {
+            inside(zoom, control, rendered_bounds(cx, control));
+        }
+        let area = rendered_bounds(cx, "desktop-inbox-import-scroll");
+        within(
+            zoom,
+            "From",
+            rendered_bounds(cx, "desktop-inbox-import-from"),
+            area,
+        );
+        for field in ["address", "subject", "message"] {
+            press(cx, "tab");
+            let row = leaked_debug_selector(format!("desktop-inbox-import-{field}"));
+            within(zoom, field, rendered_bounds(cx, row), area);
+        }
+        workspace.update_in(cx, |ws, window, cx| ws.cancel_inbox_import(window, cx));
+        cx.run_until_parked();
+    }
+    workspace.update_in(cx, |ws, window, cx| ws.set_zoom(1.0, window, cx));
+}

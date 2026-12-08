@@ -35,6 +35,10 @@ pub(super) struct LibraryPages {
     pub column_scroll: [ScrollHandle; 4],
     pub knowledge_scroll: ScrollHandle,
     pub inbox_scroll: ScrollHandle,
+    /// The import form, which scrolls a focused field into view.
+    pub inbox_import_scroll: ScrollHandle,
+    /// A conversation in a short window, which scrolls as one.
+    pub conversation_scroll: ScrollHandle,
     pub life_scroll: ScrollHandle,
     pub hide_completed_tasks: bool,
     pub knowledge_kind: bruhs_models::models::ui::KnowledgeKindFilter,

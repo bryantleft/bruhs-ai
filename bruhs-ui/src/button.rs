@@ -67,6 +67,9 @@ pub fn web_button(
         .id(id)
         .role(Role::Button)
         .when(!disabled, |el| el.tab_index(0))
+        .when(disabled, |el| {
+            el.aria_description(crate::press::UNAVAILABLE_DESCRIPTION)
+        })
         .border_1()
         .border_color(gpui::transparent_black())
         // A persimmon ring vanishes on a persimmon button: the web draws its
