@@ -120,7 +120,7 @@ impl SettingsSection {
             Self::ScheduledTasks => assets::CLOCK_ICON_PATH,
             Self::Environments => bruhs_ui::icons::SERVER,
             Self::Devices => assets::SMARTPHONE_ICON_PATH,
-            Self::Labs => assets::BRAIN_ICON_PATH,
+            Self::Labs => assets::FLASK_ICON_PATH,
             Self::Access => bruhs_ui::icons::SHIELD_CHECK,
             Self::Archived => assets::INBOX_ICON_PATH,
             Self::Meetings => assets::MIC_ICON_PATH,
@@ -2577,7 +2577,11 @@ impl Workspace {
             SettingsSection::Devices => self.device_rows(cx),
             SettingsSection::Labs => {
                 return container
-                    .child(self.settings_card("Beta", "", self.labs_rows(cx)))
+                    .child(self.settings_card(
+                        "Experiments",
+                        "Still being built. They may change.",
+                        self.labs_rows(cx),
+                    ))
                     .into_any_element();
             }
             SettingsSection::Access => {

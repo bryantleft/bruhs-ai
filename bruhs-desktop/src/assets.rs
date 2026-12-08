@@ -22,6 +22,7 @@ pub const FILE_DIFF_ICON_PATH: &str = icons::FILE_DIFF;
 pub const FOLDER_ICON_PATH: &str = icons::FOLDER;
 pub const SQUARE_ICON_PATH: &str = icons::SQUARE;
 pub const BRAIN_ICON_PATH: &str = icons::BRAIN;
+pub const FLASK_ICON_PATH: &str = icons::FLASK_CONICAL;
 pub const TOOL_TERMINAL_ICON_PATH: &str = icons::TERMINAL;
 pub const TOOL_FILE_ICON_PATH: &str = icons::FILE;
 pub const TOOL_PENCIL_ICON_PATH: &str = icons::PENCIL;

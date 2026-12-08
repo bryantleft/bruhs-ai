@@ -100,11 +100,44 @@ impl Workspace {
         cx.notify();
     }
 
+    /// A switch, led by "Set up" when the feature it turned on is set up
+    /// on another Settings page.
+    fn with_set_up(
+        &self,
+        id: &'static str,
+        page: Option<SettingsSection>,
+        switch: AnyElement,
+        cx: &Context<'_, Self>,
+    ) -> AnyElement {
+        div()
+            .flex()
+            .items_center()
+            .gap_2()
+            .children(page.map(|page| {
+                div()
+                    .debug_selector(move || id.to_owned())
+                    .child(on_press_view(
+                        web_button(
+                            id,
+                            WebButtonVariant::Ghost,
+                            WebButtonSize::Default,
+                            ButtonState::Enabled,
+                        )
+                        .aria_label(format!("Set up in {}", page.label()))
+                        .child("Set up"),
+                        cx,
+                        move |this, _, cx| this.set_settings_section(page, cx),
+                    ))
+            }))
+            .child(switch)
+            .into_any_element()
+    }
+
     pub(super) fn labs_rows(&self, cx: &Context<'_, Self>) -> Vec<AnyElement> {
         let mut rows = vec![self.settings_row(
             "labs-guest-links",
             "Guest links",
-            "Share a thread with a guest who watches it live in a browser and sends messages you approve. Turning it off stops new guest links.",
+            "Let a guest watch a thread in a browser and send messages you approve.",
             settings_ui::switch(
                 "labs-enable-guest-links",
                 self.labs_flags.guest_links,
@@ -118,22 +151,32 @@ impl Workspace {
                 },
             ),
         )];
-        rows.push(self.settings_row(
-            "labs-linked-environments",
-            "Linked environments",
-            "Connect other machines over SSH or HTTPS so agents can inspect checkouts, run scheduled tasks, and share conversations across hosts.",
-            settings_ui::switch(
-                "labs-enable-linked-environments",
-                self.labs_flags.linked_environments,
-                false,
+        rows.push(
+            self.settings_row(
+                "labs-linked-environments",
                 "Linked environments",
-                cx,
-                |this, _, cx| {
-                    this.labs_flags.linked_environments = !this.labs_flags.linked_environments;
-                    this.persist_and_notify(cx);
-                },
+                "Let agents use checkouts on other machines over SSH or HTTPS.",
+                self.with_set_up(
+                    "labs-set-up-linked-environments",
+                    self.labs_flags
+                        .linked_environments
+                        .then_some(SettingsSection::Environments),
+                    settings_ui::switch(
+                        "labs-enable-linked-environments",
+                        self.labs_flags.linked_environments,
+                        false,
+                        "Linked environments",
+                        cx,
+                        |this, _, cx| {
+                            this.labs_flags.linked_environments =
+                                !this.labs_flags.linked_environments;
+                            this.persist_and_notify(cx);
+                        },
+                    ),
+                    cx,
+                ),
             ),
-        ));
+        );
         rows.push(self.settings_row(
             "labs-suggest-next",
             "Suggest next prompt",
@@ -151,22 +194,31 @@ impl Workspace {
                 },
             ),
         ));
-        rows.push(self.settings_row(
-            "labs-simlock-hosts",
-            "Simlock device hosts (alpha)",
-            "Let the Device panel lease simulators and emulators from your own Simlock pool, added in Devices. An alpha that may change or break.",
-            settings_ui::switch(
-                "labs-enable-simlock-hosts",
-                self.labs_flags.simlock_hosts,
-                false,
-                "Simlock device hosts (alpha)",
-                cx,
-                |this, _, cx| {
-                    this.labs_flags.simlock_hosts = !this.labs_flags.simlock_hosts;
-                    this.persist_and_notify(cx);
-                },
+        rows.push(
+            self.settings_row(
+                "labs-simlock-hosts",
+                "Simlock device hosts",
+                "Lease simulators and emulators from your Simlock pool.",
+                self.with_set_up(
+                    "labs-set-up-simlock-hosts",
+                    self.labs_flags
+                        .simlock_hosts
+                        .then_some(SettingsSection::Devices),
+                    settings_ui::switch(
+                        "labs-enable-simlock-hosts",
+                        self.labs_flags.simlock_hosts,
+                        false,
+                        "Simlock device hosts",
+                        cx,
+                        |this, _, cx| {
+                            this.labs_flags.simlock_hosts = !this.labs_flags.simlock_hosts;
+                            this.persist_and_notify(cx);
+                        },
+                    ),
+                    cx,
+                ),
             ),
-        ));
+        );
         #[cfg(target_os = "macos")]
         rows.push(
             self.settings_row(
@@ -257,6 +309,32 @@ mod tests {
                 .is_some());
             assert!(w.labs_sidebar.collapsed.contains("/tmp/alpha"));
             assert!(w.sidebar_search.read(cx).value().contains("Alpha"));
+        });
+    }
+
+    #[gpui::test]
+    fn set_up_shows_while_a_lab_is_on_and_opens_its_page(cx: &mut gpui::TestAppContext) {
+        use super::super::SettingsSection;
+        let (workspace, cx, _, _) = super::super::tests::thread_menu_workspace(cx);
+        workspace.update_in(cx, |w, window, cx| {
+            w.labs_flags.simlock_hosts = false;
+            w.open_settings(&super::super::OpenSettings, window, cx);
+            w.set_settings_section(SettingsSection::Labs, cx);
+        });
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("labs-set-up-simlock-hosts").is_none());
+        workspace.update(cx, |w, cx| {
+            w.labs_flags.simlock_hosts = true;
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let set_up = cx
+            .debug_bounds("labs-set-up-simlock-hosts")
+            .expect("Set up beside the switch that is on");
+        cx.simulate_click(set_up.center(), gpui::Modifiers::default());
+        cx.run_until_parked();
+        workspace.update(cx, |w, _| {
+            assert_eq!(w.settings_section, SettingsSection::Devices);
         });
     }
 }
