@@ -253,7 +253,6 @@ pub(super) const SETTINGS_ROW_DISABLED_OPACITY: f32 = 0.6;
 /// 1px border, so 15px keeps the same 672px content box.
 pub(crate) const SETTINGS_ROW_X_PADDING_PX: f32 = 15.0;
 pub(super) const SETTINGS_SECTION_GAP_PX: f32 = 8.0;
-pub(super) const SETTINGS_BODY_TEXT_SIZE_PX: f32 = 12.0;
 pub(super) const SETTINGS_META_TEXT_SIZE_PX: f32 = 12.0;
 pub(super) const SETTINGS_CODE_RADIUS_PX: f32 = 4.0;
 pub(super) const SETTINGS_MODEL_ROW_MIN_HEIGHT_PX: f32 = 44.0;
@@ -2327,52 +2326,14 @@ impl Workspace {
 
     fn render_about(&self, cx: &Context<'_, Self>) -> AnyElement {
         let version = self.installed_app_version(cx);
-        let muted = |text: &'static str| {
-            div()
-                .text_size(px(SETTINGS_BODY_TEXT_SIZE_PX))
-                .text_color(theme::rambutan_500())
-                .child(text)
-                .into_any_element()
-        };
-        // Web: `inline-flex h-7 items-center gap-1.5 rounded-grape px-2.5
-        // text-label-sm text-rambutan-200 inset-ring-white/10 hover:bg-longan-800`.
-        let design_link = div()
-            .id("desktop-settings-about-design-link")
-            .debug_selector(|| "desktop-settings-about-design-link".to_string())
-            .role(Role::Link)
-            .aria_label("design.bruhs.dev")
-            .tab_index(0)
-            .focus_visible(|el| el.border_color(theme::persimmon_500()))
-            .h(px(28.0))
-            .px(px(10.0))
-            .rounded(px(8.0))
-            .border_1()
-            .border_color(gpui::white().opacity(0.10))
-            .flex()
-            .items_center()
-            .gap(px(6.0))
-            .text_size(px(SETTINGS_META_TEXT_SIZE_PX))
-            .font_family(theme::UI_SMALL_FONT_FAMILY)
-            .text_color(theme::rambutan_200())
-            .cursor_pointer()
-            .hover(|el| el.bg(theme::fill_hover()).text_color(theme::rambutan_100()))
-            .on_click(cx.listener(|_, _, _, cx| cx.open_url(SETTINGS_DESIGN_SYSTEM_URL)))
-            .child("design.bruhs.dev")
-            .child(
-                svg()
-                    .path(assets::TOOL_GLOBE_ICON_PATH)
-                    .size(px(12.0))
-                    .text_color(theme::rambutan_500()),
-            )
-            .into_any_element();
-        let action = |id: &'static str, label: &'static str| {
+        let action = |id: &'static str, label: SharedString| {
             web_button(
                 id,
                 WebButtonVariant::Outline,
-                WebButtonSize::Small,
+                WebButtonSize::Default,
                 ButtonState::Enabled,
             )
-            .aria_label(label)
+            .aria_label(label.clone())
             .child(label)
         };
         let packaged = !env!("BRUHS_RELEASE_VERSION").is_empty()
@@ -2382,8 +2343,8 @@ impl Workspace {
                 .report
                 .as_ref()
                 .is_some_and(|r| r.app.release.is_some());
+        // Only this app: provider and linked-host updates live on Providers.
         let mut updates = self.render_app_update_row(updates_ui::UpdateRow::About(&version), cx);
-        updates.extend(self.render_settings_updates_rows(cx));
         if packaged {
             updates.push(self.settings_row(
                 "settings-update-track",
@@ -2405,7 +2366,7 @@ impl Workspace {
                 "Mobile app",
                 "Pair a phone with this host.",
                 on_press_view(
-                    action("about-open-mobile", "Pair a device"),
+                    action("about-open-mobile", "Pair".into()).aria_label("Pair a phone"),
                     cx,
                     |this, _, cx| this.set_settings_section(SettingsSection::Access, cx),
                 )
@@ -2416,7 +2377,7 @@ impl Workspace {
                 "Welcome page",
                 "Reopen the setup overview.",
                 on_press_view(
-                    action("about-open-welcome", "Open welcome page"),
+                    action("about-open-welcome", "Open".into()).aria_label("Open the welcome page"),
                     cx,
                     |this, window, cx| {
                         this.open_overlay(Overlay::Welcome);
@@ -2427,17 +2388,36 @@ impl Workspace {
                 .into_any_element(),
             ),
         ];
-        let legal = vec![
+        let link = |id: &'static str, label: &'static str, aria: &'static str, url: String| {
+            on_press_view(
+                action(id, label.into()).aria_label(aria),
+                cx,
+                move |_, _, cx| cx.open_url(&url),
+            )
+            .into_any_element()
+        };
+        let more = vec![
+            self.settings_row(
+                "settings-about-report-bug",
+                "Bug reports",
+                "",
+                on_press_view(
+                    action("about-report-bug", "Report".into()).aria_label("Report a bug"),
+                    cx,
+                    |this, _, cx| this.open_bug_report(cx),
+                )
+                .into_any_element(),
+            ),
             self.settings_row(
                 "settings-about-privacy",
                 "Privacy policy",
                 "",
-                on_press_view(
-                    action("about-open-privacy", "Read policy"),
-                    cx,
-                    |_, _, cx| cx.open_url("https://bruhs.ai/privacy"),
-                )
-                .into_any_element(),
+                link(
+                    "about-open-privacy",
+                    "Read",
+                    "Read the privacy policy",
+                    "https://bruhs.ai/privacy".into(),
+                ),
             ),
             self.settings_row(
                 "settings-about-licenses",
@@ -2446,7 +2426,7 @@ impl Workspace {
                 on_press_view(
                     action(
                         "about-open-licenses",
-                        self.ui_language().text("View licenses"),
+                        self.ui_language().text("View licenses").into(),
                     )
                     .track_focus(&self.license_trigger)
                     .debug_selector(|| "about-open-licenses".into()),
@@ -2457,30 +2437,27 @@ impl Workspace {
                 )
                 .into_any_element(),
             ),
-        ];
-        let more = vec![
             self.settings_row(
-                "settings-about-report-bug",
-                "Bug reports",
+                "desktop-settings-about-source",
+                "Source code",
                 "",
-                on_press_view(
-                    action("about-report-bug", "Report a bug"),
-                    cx,
-                    |this, _, cx| this.open_bug_report(cx),
-                )
-                .into_any_element(),
-            ),
-            self.settings_row(
-                "desktop-settings-about-mcp",
-                "MCP servers",
-                "Configured via Claude Code.",
-                muted("Managed by Claude Code"),
+                link(
+                    "desktop-settings-github-repo",
+                    "GitHub",
+                    "Open the Bruhs repository on GitHub",
+                    format!("https://github.com/{}", bruhs_models::updates::RELEASE_REPO),
+                ),
             ),
             self.settings_row(
                 "desktop-settings-about-design",
                 "Design system",
                 "",
-                design_link,
+                link(
+                    "desktop-settings-about-design-link",
+                    "design.bruhs.dev",
+                    "Open the Bruhs design system",
+                    SETTINGS_DESIGN_SYSTEM_URL.into(),
+                ),
             ),
         ];
         div()
@@ -2489,8 +2466,7 @@ impl Workspace {
             .gap(px(24.))
             .child(self.settings_card("Updates", "", updates))
             .child(self.settings_card("App", "", app))
-            .child(self.settings_card("Legal", "", legal))
-            .child(self.settings_card("bruhs", "", more))
+            .child(self.settings_card("More", "", more))
             .into_any_element()
     }
 
@@ -2538,6 +2514,16 @@ impl Workspace {
                     .flex_col()
                     .gap(px(24.0))
                     .child(self.provider_health_card(width, cx))
+                    // Provider updates beyond this computer's: linked hosts,
+                    // the ACP registry and Update all.
+                    .map(|page| {
+                        let rows = self.render_settings_updates_rows(cx);
+                        if rows.is_empty() {
+                            page
+                        } else {
+                            page.child(self.settings_card("Updates", "", rows))
+                        }
+                    })
                     // No heading: the card's first row is already "Roles".
                     .child(self.settings_card("", "", self.render_role_settings_rows(cx)))
                     .into_any_element();

@@ -1957,6 +1957,12 @@ impl Workspace {
             UpdateRow::About(version) => Some(version),
             _ => None,
         };
+        // Settings rows use the 32px control; the confirmation keeps its own.
+        let size = if version.is_some() {
+            WebButtonSize::Default
+        } else {
+            WebButtonSize::Small
+        };
         let app = self
             .updates
             .read(cx)
@@ -2005,7 +2011,7 @@ impl Workspace {
                 web_button(
                     "desktop-settings-show-update-package",
                     WebButtonVariant::Outline,
-                    WebButtonSize::Small,
+                    size,
                     ButtonState::Enabled,
                 )
                 .debug_selector(|| "desktop-settings-show-update-package".into())
@@ -2043,7 +2049,7 @@ impl Workspace {
             (_, AppInstall::Ready { .. }, _) => web_button(
                 "desktop-settings-restart-update",
                 WebButtonVariant::Primary,
-                WebButtonSize::Small,
+                size,
                 ButtonState::Enabled,
             )
             .debug_selector(|| "desktop-settings-restart-update".to_string())
@@ -2075,7 +2081,7 @@ impl Workspace {
                 let button = web_button(
                     "desktop-settings-stage-update",
                     WebButtonVariant::Outline,
-                    WebButtonSize::Small,
+                    size,
                     ButtonState::Enabled,
                 )
                 .debug_selector(|| "desktop-settings-stage-update".into())
@@ -2096,7 +2102,7 @@ impl Workspace {
                 web_button(
                     "desktop-settings-download-package",
                     WebButtonVariant::Outline,
-                    WebButtonSize::Small,
+                    size,
                     ButtonState::Enabled,
                 )
                 .debug_selector(|| "desktop-settings-download-package".into())
@@ -2115,7 +2121,7 @@ impl Workspace {
                 web_button(
                     "desktop-settings-release-download",
                     WebButtonVariant::Outline,
-                    WebButtonSize::Small,
+                    size,
                     ButtonState::Enabled,
                 )
                 .debug_selector(|| "desktop-settings-release-download".to_string())
@@ -2133,7 +2139,7 @@ impl Workspace {
                 let button = web_button(
                     "desktop-about-check-update",
                     WebButtonVariant::Outline,
-                    WebButtonSize::Small,
+                    size,
                     ButtonState::disabled_if(checking),
                 )
                 .debug_selector(|| "desktop-about-check-update".into())
@@ -2159,7 +2165,7 @@ impl Workspace {
                     web_button(
                         "desktop-settings-release-notes",
                         WebButtonVariant::Ghost,
-                        WebButtonSize::Small,
+                        size,
                         ButtonState::Enabled,
                     )
                     .debug_selector(|| "desktop-settings-release-notes".to_string())
@@ -2178,10 +2184,8 @@ impl Workspace {
                 .items_center()
                 .gap_2()
                 .child(control)
-                .child(copy_button(
-                    "desktop-settings-copy-version",
+                .child(copy_version_button(
                     version.to_owned(),
-                    "Copy version",
                     self.updates
                         .read(cx)
                         .copied
@@ -2268,31 +2272,10 @@ impl Workspace {
                         .into(),
                     _ => line,
                 };
-                let repo_link = web_button(
-                    "desktop-settings-github-repo",
-                    WebButtonVariant::Ghost,
-                    WebButtonSize::Small,
-                    ButtonState::Enabled,
-                )
-                .px_0()
-                .aria_label("Open Bruhs repository on GitHub")
-                .child(icon_svg(
-                    bruhs_ui::icons::GITHUB,
-                    14.,
-                    theme::rambutan_400(),
-                ))
-                .child("GitHub");
-                self.settings_row_with_label_action(
+                self.settings_row(
                     "desktop-settings-about-version",
-                    "Bruhs Desktop",
+                    "Bruhs",
                     description,
-                    on_press_view(repo_link, cx, |_, _, cx| {
-                        cx.open_url(&format!(
-                            "https://github.com/{}",
-                            bruhs_models::updates::RELEASE_REPO
-                        ));
-                    })
-                    .into_any_element(),
                     control,
                 )
             }
@@ -2461,6 +2444,35 @@ pub(super) fn copy_button(
                 updates,
                 |updates| &mut updates.copied,
                 id,
+                cx,
+            );
+        });
+    }))
+}
+
+/// About's "Copy version", labelled so it reads without a tooltip.
+fn copy_version_button(
+    version: String,
+    copied: bool,
+    cx: &Context<'_, Workspace>,
+) -> Stateful<Div> {
+    const ID: &str = "desktop-settings-copy-version";
+    web_button(
+        ID,
+        WebButtonVariant::Outline,
+        WebButtonSize::Default,
+        ButtonState::Enabled,
+    )
+    .debug_selector(|| ID.to_string())
+    .aria_label("Copy version")
+    .child(if copied { "Copied" } else { "Copy version" })
+    .on_click(cx.listener(move |this, _, _, cx| {
+        cx.write_to_clipboard(gpui::ClipboardItem::new_string(version.clone()));
+        this.updates.update(cx, |updates, cx| {
+            crate::views::copy_feedback::CopyFeedback::show(
+                updates,
+                |updates| &mut updates.copied,
+                ID,
                 cx,
             );
         });
