@@ -1512,57 +1512,65 @@ impl Workspace {
             .flex_col()
             .bg(theme::longan_950())
             .child(
-                crate::views::page_header::page_header(
-                    if finance { "Finance" } else { "Health" },
-                    Some("Manual first, private by default, useful only with your consent.".into()),
-                )
-                .debug_selector(|| "desktop-life-title".into())
-                .child(
-                    div()
-                        .flex()
-                        .flex_wrap()
-                        .items_center()
-                        .gap_2()
-                        .child(self.render_life_section_tabs(finance, cx))
-                        .child(
-                            web_button(
-                                "life-primary-entry",
-                                WebButtonVariant::Primary,
-                                WebButtonSize::Small,
-                                ButtonState::Enabled,
-                            )
-                            .child(if finance {
-                                "Add transaction"
-                            } else {
-                                "Log workout"
-                            })
-                            .map(|el| {
-                                bruhs_ui::press::on_press_view(el, cx, move |this, window, cx| {
-                                    this.library_pages
-                                        .life_scroll
-                                        .scroll_to_top_of_item(record_grid_index);
-                                    let field = if finance {
-                                        &this.life_finance.merchant
-                                    } else {
-                                        &this.life_health.workout_activity
-                                    };
-                                    field.update(cx, |input, cx| input.focus(window, cx));
+                self.in_top_bar(
+                    crate::views::page_header::page_header(
+                        if finance { "Finance" } else { "Health" },
+                        None,
+                    )
+                    .debug_selector(|| "desktop-life-title".into())
+                    .child(
+                        div()
+                            .flex()
+                            .flex_wrap()
+                            .items_center()
+                            .gap_2()
+                            .child(self.render_life_section_tabs(finance, cx))
+                            .child(
+                                web_button(
+                                    "life-primary-entry",
+                                    WebButtonVariant::Primary,
+                                    WebButtonSize::Small,
+                                    ButtonState::Enabled,
+                                )
+                                .child(if finance {
+                                    "Add transaction"
+                                } else {
+                                    "Log workout"
                                 })
-                            }),
-                        )
-                        .child(
-                            web_button(
-                                "ask-agent-about-life",
-                                WebButtonVariant::Ghost,
-                                WebButtonSize::Small,
-                                ButtonState::Enabled,
+                                .map(|el| {
+                                    bruhs_ui::press::on_press_view(
+                                        el,
+                                        cx,
+                                        move |this, window, cx| {
+                                            this.library_pages
+                                                .life_scroll
+                                                .scroll_to_top_of_item(record_grid_index);
+                                            let field = if finance {
+                                                &this.life_finance.merchant
+                                            } else {
+                                                &this.life_health.workout_activity
+                                            };
+                                            field.update(cx, |input, cx| input.focus(window, cx));
+                                        },
+                                    )
+                                }),
                             )
-                            .aria_label("Ask agent")
-                            .child("Ask agent")
-                            .on_click(cx.listener(
-                                |this, _event, window, cx| this.ask_agent_about_life(window, cx),
-                            )),
-                        ),
+                            .child(
+                                web_button(
+                                    "ask-agent-about-life",
+                                    WebButtonVariant::Ghost,
+                                    WebButtonSize::Small,
+                                    ButtonState::Enabled,
+                                )
+                                .aria_label("Ask agent")
+                                .child("Ask agent")
+                                .on_click(cx.listener(
+                                    |this, _event, window, cx| {
+                                        this.ask_agent_about_life(window, cx)
+                                    },
+                                )),
+                            ),
+                    ),
                 ),
             )
             .child(

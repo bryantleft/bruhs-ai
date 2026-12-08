@@ -62,9 +62,8 @@ pub(super) fn showing_surface(
         RightPanelSurface::Tasks
     }
 }
-/// Web `terminal_page.rs`: the page header's title and subtitle.
+/// The Terminal page's title in the top bar.
 pub(super) const TERMINAL_PAGE_TITLE: &str = "Terminal";
-pub(super) const TERMINAL_PAGE_HINT: &str = "Shells on this machine, independent of any thread.";
 
 /// The docked right panel's (min, max) width beside a docked sidebar
 /// `sidebar_width` wide (0 when hidden); see [`layout::docked_panel_range`].
@@ -712,7 +711,7 @@ impl Workspace {
 
     /// Web `terminal_page.rs` header: the shared page header.
     pub(super) fn render_terminal_page_header(&self) -> Div {
-        crate::views::page_header::page_header(TERMINAL_PAGE_TITLE, Some(TERMINAL_PAGE_HINT.into()))
+        crate::views::page_header::page_header(TERMINAL_PAGE_TITLE, None)
             .debug_selector(|| "desktop-terminal-page-header".to_string())
     }
 

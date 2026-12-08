@@ -176,6 +176,14 @@ fn a_profile_opens_its_meeting_and_conversation_and_comes_back(cx: &mut TestAppC
     );
     back_to_ada(&workspace, cx);
 
+    // The meeting's transcript refresh fails against the test's closed
+    // port; its notice sits over the profile's right column, so clear it.
+    workspace.update(cx, |workspace, cx| {
+        workspace
+            .meetings_hub
+            .update(cx, |hub, cx| hub.dismiss_notice(cx));
+    });
+
     // A conversation, and back.
     click(cx, "desktop-person-conversation-0");
     assert_eq!(

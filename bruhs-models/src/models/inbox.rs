@@ -56,7 +56,7 @@ impl InboxSource {
             Self::Discord => "Discord",
             Self::IMessage => "iMessage",
             Self::X => "X",
-            Self::Import => "Imported",
+            Self::Import => "Other",
         }
     }
 
@@ -421,7 +421,7 @@ mod tests {
         });
         assert_eq!(
             offered,
-            ["Email", "Slack", "Discord", "iMessage", "X", "Imported"]
+            ["Email", "Slack", "Discord", "iMessage", "X", "Other"]
         );
     }
 

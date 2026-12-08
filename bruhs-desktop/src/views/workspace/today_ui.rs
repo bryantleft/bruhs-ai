@@ -1463,70 +1463,72 @@ impl Workspace {
             .flex()
             .flex_col()
             .child(
-                crate::views::page_header::page_header("Today", Some(date.into())).child(
-                    div()
-                        .flex()
-                        .flex_wrap()
-                        .gap_2()
-                        .child(
-                            web_button(
-                                "open-agent-workflows",
-                                WebButtonVariant::Ghost,
-                                WebButtonSize::Small,
-                                ButtonState::Enabled,
-                            )
-                            .debug_selector(|| "desktop-today-agent-workflows".to_string())
-                            .aria_label(crate::views::reactive_automations::unread_label(
-                                today_copy::AGENT_WORKFLOWS,
-                                unread_updates,
-                            ))
-                            .gap_1()
-                            .child(today_copy::AGENT_WORKFLOWS)
-                            .when(unread_updates > 0, |button| {
-                                button.child(crate::views::reactive_automations::unread_badge(
+                self.in_top_bar(
+                    crate::views::page_header::page_header("Today", Some(date.into())).child(
+                        div()
+                            .flex()
+                            .flex_wrap()
+                            .gap_2()
+                            .child(
+                                web_button(
+                                    "open-agent-workflows",
+                                    WebButtonVariant::Ghost,
+                                    WebButtonSize::Small,
+                                    ButtonState::Enabled,
+                                )
+                                .debug_selector(|| "desktop-today-agent-workflows".to_string())
+                                .aria_label(crate::views::reactive_automations::unread_label(
+                                    today_copy::AGENT_WORKFLOWS,
                                     unread_updates,
                                 ))
-                            })
-                            .on_click(cx.listener(
-                                |this, _event, window, cx| {
-                                    this.activate_sidebar_view(AppView::Automations, window, cx)
-                                },
-                            )),
-                        )
-                        .child(
-                            web_button(
-                                "open-life-context",
-                                WebButtonVariant::Ghost,
-                                WebButtonSize::Small,
-                                ButtonState::Enabled,
+                                .gap_1()
+                                .child(today_copy::AGENT_WORKFLOWS)
+                                .when(unread_updates > 0, |button| {
+                                    button.child(crate::views::reactive_automations::unread_badge(
+                                        unread_updates,
+                                    ))
+                                })
+                                .on_click(cx.listener(
+                                    |this, _event, window, cx| {
+                                        this.activate_sidebar_view(AppView::Automations, window, cx)
+                                    },
+                                )),
                             )
-                            .debug_selector(|| "desktop-today-life".to_string())
-                            .aria_label(today_copy::LIFE)
-                            .child(today_copy::LIFE)
-                            .on_click(cx.listener(
-                                |this, _event, window, cx| {
-                                    this.activate_sidebar_view(AppView::Life, window, cx)
-                                },
-                            )),
-                        )
-                        .child(
-                            web_button(
-                                "plan-my-day",
-                                WebButtonVariant::Primary,
-                                WebButtonSize::Small,
-                                ButtonState::disabled_if(
-                                    self.day_plan_proposal.is_some() || self.day_plan_busy(),
-                                ),
+                            .child(
+                                web_button(
+                                    "open-life-context",
+                                    WebButtonVariant::Ghost,
+                                    WebButtonSize::Small,
+                                    ButtonState::Enabled,
+                                )
+                                .debug_selector(|| "desktop-today-life".to_string())
+                                .aria_label(today_copy::LIFE)
+                                .child(today_copy::LIFE)
+                                .on_click(cx.listener(
+                                    |this, _event, window, cx| {
+                                        this.activate_sidebar_view(AppView::Life, window, cx)
+                                    },
+                                )),
                             )
-                            .debug_selector(|| "desktop-today-plan".to_string())
-                            .aria_label("Plan my day")
-                            .child("Plan my day")
-                            .on_click(cx.listener(
-                                |this, _event, _window, cx| {
-                                    this.draft_desktop_day_plan(cx);
-                                },
-                            )),
-                        ),
+                            .child(
+                                web_button(
+                                    "plan-my-day",
+                                    WebButtonVariant::Primary,
+                                    WebButtonSize::Small,
+                                    ButtonState::disabled_if(
+                                        self.day_plan_proposal.is_some() || self.day_plan_busy(),
+                                    ),
+                                )
+                                .debug_selector(|| "desktop-today-plan".to_string())
+                                .aria_label("Plan my day")
+                                .child("Plan my day")
+                                .on_click(cx.listener(
+                                    |this, _event, _window, cx| {
+                                        this.draft_desktop_day_plan(cx);
+                                    },
+                                )),
+                            ),
+                    ),
                 ),
             )
             .child(

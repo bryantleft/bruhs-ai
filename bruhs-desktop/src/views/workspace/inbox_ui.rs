@@ -77,8 +77,9 @@ impl Workspace {
     }
 
     pub(super) fn start_inbox_import(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        let inputs: [&dyn TextInput; 3] = [
+        let inputs: [&dyn TextInput; 4] = [
             &self.inbox_sender_input,
+            &self.inbox_address_input,
             &self.inbox_subject_input,
             &self.inbox_body_input,
         ];
@@ -94,6 +95,7 @@ impl Workspace {
         self.inbox_import_visible = true;
         self.inbox_mail_visible = false;
         self.inbox_import_source = InboxSource::Email;
+        self.inbox_import_tried = false;
         self.persistence_error = None;
         cx.notify();
         self.inbox_sender_input
@@ -156,10 +158,16 @@ impl Workspace {
         let sender = self.inbox_sender_input.read(cx).value().trim().to_string();
         let body = self.inbox_body_input.read(cx).value().trim().to_string();
         if sender.is_empty() || body.is_empty() {
-            self.persistence_error = Some("A sender and message are required.".to_string());
+            self.inbox_import_tried = true;
             cx.notify();
             return;
         }
+        // Only Email asks for an address; another source's is not kept.
+        let address = if self.inbox_import_source == InboxSource::Email {
+            self.inbox_address_input.read(cx).value().trim().to_string()
+        } else {
+            String::new()
+        };
         let now = EpochMs::now().as_millis();
         // Display names and aliases, Unicode case folded; a name two
         // profiles answer to links to neither.
@@ -174,7 +182,7 @@ impl Workspace {
             vec![InboxParticipant {
                 id: bruhs_models::Uuid::new_v4().to_string(),
                 display_name: sender.clone(),
-                address: String::new(),
+                address,
                 person_id: linked_person_id,
             }],
             now,
@@ -472,13 +480,15 @@ impl Workspace {
             // filters and rows; Email and Import move next to the search.
             .when(!in_detail, |page| {
                 page.child(
-                    crate::views::page_header::page_header("Inbox", None).child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap_2()
-                            .child(self.inbox_email_button(false, cx))
-                            .child(self.inbox_import_button(false, cx)),
+                    self.in_top_bar(
+                        crate::views::page_header::page_header("Inbox", None).child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap_2()
+                                .child(self.inbox_email_button(false, cx))
+                                .child(self.inbox_import_button(false, cx)),
+                        ),
                     ),
                 )
             })
@@ -1017,97 +1027,115 @@ impl Workspace {
     }
 
     fn render_inbox_import(&self, cx: &Context<'_, Self>) -> Div {
+        use bruhs_ui::field::Field;
+        let missing =
+            |empty: bool, error: &'static str| (self.inbox_import_tried && empty).then_some(error);
+        let sender_error = missing(
+            self.inbox_sender_input.read(cx).value().trim().is_empty(),
+            "Add who it's from.",
+        );
+        let message_error = missing(
+            self.inbox_body_input.read(cx).value().trim().is_empty(),
+            "Add the message.",
+        );
         div()
             .flex_1()
             .h_full()
             .bg(cx.theme().background)
             .flex()
             .flex_col()
-            .child(
-                div()
-                    .px_5()
-                    .py_3()
-                    .border_b_1()
-                    .border_color(theme::longan_800())
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .child(
-                        div()
-                            .font_family(theme::HEADING_FONT_FAMILY)
-                            .text_size(px(16.0))
-                            .text_color(theme::rambutan_100())
-                            .child("Import conversation"),
-                    )
-                    .child(
-                        web_button(
-                            "cancel-inbox-import",
-                            WebButtonVariant::Ghost,
-                            WebButtonSize::Small,
-                            ButtonState::Enabled,
-                        )
-                        .debug_selector(|| "desktop-inbox-import-cancel".into())
-                        .aria_label("Cancel")
-                        .child("Cancel")
-                        .on_click(cx.listener(
-                            |this, _event, window, cx| this.cancel_inbox_import(window, cx),
-                        )),
-                    ),
-            )
+            .child(self.in_top_bar(crate::views::page_header::page_header(
+                "Import conversation",
+                None,
+            )))
             .child(
                 div()
                     .id("desktop-inbox-import-scroll")
                     .flex_1()
                     .min_h_0()
                     .overflow_y_scrollbar()
-                    .p_5()
-                    .flex()
-                    .justify_center()
-                    .items_start()
+                    .px_6()
+                    .py_4()
                     .child(
                         div()
                             .w_full()
                             .max_w(px(680.0))
                             .flex()
                             .flex_col()
-                            .gap_3()
+                            .gap_4()
                             .child(
-                                div()
-                                    .text_size(px(12.0))
-                                    .text_color(theme::rambutan_500())
-                                    .child("Provider"),
-                            )
-                            .child(
-                                div().flex().flex_wrap().gap_1().children(
-                                    InboxSource::ALL
-                                        .into_iter()
-                                        .map(|source| self.inbox_source_button(source, cx)),
+                                Field::new().label("Source").child(
+                                    div().flex().flex_wrap().gap_1().children(
+                                        InboxSource::ALL
+                                            .into_iter()
+                                            .map(|source| self.inbox_source_button(source, cx)),
+                                    ),
                                 ),
                             )
-                            .child(Input::new(&self.inbox_sender_input).aria_label("Sender"))
-                            .child(Input::new(&self.inbox_subject_input).aria_label("Subject"))
-                            .child(Textarea::new(&self.inbox_body_input).aria_label("Message"))
-                            .when_some(self.persistence_error.clone(), |element, error| {
-                                element.child(
-                                    div()
-                                        .text_size(px(12.0))
-                                        .text_color(theme::lychee_300())
-                                        .child(error),
+                            .child(
+                                Field::new()
+                                    .label("From")
+                                    .error(sender_error)
+                                    .child(Input::new(&self.inbox_sender_input).aria_label("From")),
+                            )
+                            .when(self.inbox_import_source == InboxSource::Email, |form| {
+                                form.child(
+                                    Field::new().label("Email address (optional)").child(
+                                        Input::new(&self.inbox_address_input)
+                                            .aria_label("Email address"),
+                                    ),
                                 )
                             })
                             .child(
-                                web_button(
-                                    "save-inbox-import",
-                                    WebButtonVariant::Primary,
-                                    WebButtonSize::Default,
-                                    ButtonState::Enabled,
-                                )
-                                .debug_selector(|| "desktop-inbox-import-submit".into())
-                                .aria_label("Import")
-                                .child("Import")
-                                .on_click(cx.listener(
-                                    |this, _event, window, cx| this.save_inbox_import(window, cx),
-                                )),
+                                Field::new().label("Subject (optional)").child(
+                                    Input::new(&self.inbox_subject_input).aria_label("Subject"),
+                                ),
+                            )
+                            .child(
+                                Field::new().label("Message").error(message_error).child(
+                                    Textarea::new(&self.inbox_body_input).aria_label("Message"),
+                                ),
+                            )
+                            .when_some(self.persistence_error.clone(), |element, error| {
+                                element.child(bruhs_ui::field::field_error(error))
+                            })
+                            .child(
+                                div()
+                                    .flex()
+                                    .justify_end()
+                                    .gap_2()
+                                    .child(
+                                        web_button(
+                                            "cancel-inbox-import",
+                                            WebButtonVariant::Outline,
+                                            WebButtonSize::Default,
+                                            ButtonState::Enabled,
+                                        )
+                                        .debug_selector(|| "desktop-inbox-import-cancel".into())
+                                        .aria_label("Cancel")
+                                        .child("Cancel")
+                                        .on_click(
+                                            cx.listener(|this, _event, window, cx| {
+                                                this.cancel_inbox_import(window, cx)
+                                            }),
+                                        ),
+                                    )
+                                    .child(
+                                        web_button(
+                                            "save-inbox-import",
+                                            WebButtonVariant::Primary,
+                                            WebButtonSize::Default,
+                                            ButtonState::Enabled,
+                                        )
+                                        .debug_selector(|| "desktop-inbox-import-submit".into())
+                                        .aria_label("Import")
+                                        .child("Import")
+                                        .on_click(
+                                            cx.listener(|this, _event, window, cx| {
+                                                this.save_inbox_import(window, cx)
+                                            }),
+                                        ),
+                                    ),
                             ),
                     ),
             )
@@ -1650,6 +1678,7 @@ fn inbox_day(date: Date, today: Date) -> Option<String> {
 pub(super) struct InboxInputs {
     pub(super) inbox_search_input: Entity<InputState>,
     pub(super) inbox_sender_input: Entity<InputState>,
+    pub(super) inbox_address_input: Entity<InputState>,
     pub(super) inbox_subject_input: Entity<InputState>,
     pub(super) inbox_body_input: Entity<TextareaState>,
     pub(super) inbox_reply_input: Entity<TextareaState>,
@@ -1678,13 +1707,15 @@ impl Workspace {
         let inbox_sender_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("Name or handle"));
         subscriptions.push(redraw_on_edit(&inbox_sender_input, window, cx));
-        let inbox_subject_input =
-            cx.new(|cx| InputState::new(window, cx).placeholder("Subject (optional)"));
+        let inbox_address_input =
+            cx.new(|cx| InputState::new(window, cx).placeholder("name@example.com"));
+        subscriptions.push(redraw_on_edit(&inbox_address_input, window, cx));
+        let inbox_subject_input = cx.new(|cx| InputState::new(window, cx));
         subscriptions.push(redraw_on_edit(&inbox_subject_input, window, cx));
         let inbox_body_input = cx.new(|cx| {
             TextareaState::new(window, cx)
                 .placeholder("Paste the message…")
-                .rows(8)
+                .rows(6)
         });
         subscriptions.push(redraw_on_edit(&inbox_body_input, window, cx));
         let inbox_reply_input = cx.new(|cx| {
@@ -1715,6 +1746,7 @@ impl Workspace {
         InboxInputs {
             inbox_search_input,
             inbox_sender_input,
+            inbox_address_input,
             inbox_subject_input,
             inbox_body_input,
             inbox_reply_input,
@@ -1835,7 +1867,7 @@ mod tests {
         };
         assert_eq!(
             inbox_row_label(&read),
-            "Read conversation: Ada Unknown date (No subject) Can we walk through it? Imported"
+            "Read conversation: Ada Unknown date (No subject) Can we walk through it? Other"
         );
     }
 

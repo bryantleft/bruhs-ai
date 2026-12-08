@@ -217,13 +217,8 @@ pub(super) const TASKS_NEW_TASK_LABEL: &str = "New task";
 /// Web `TasksPage`'s project picker for compact windows.
 pub(super) const TASKS_PROJECTS_LABEL: &str = "Projects";
 pub(super) const TASKS_HEADER_BODY_FONT_FAMILY: &str = "Monaspace Neon";
-pub(super) const TASKS_HEADER_MIN_HEIGHT_PX: f32 = 40.0;
-pub(super) const TASKS_HEADER_X_PADDING_PX: f32 = 16.0;
-pub(super) const TASKS_HEADER_Y_PADDING_PX: f32 = 8.0;
-pub(super) const TASKS_HEADER_BORDER_OPACITY: f32 = 0.40;
 pub(super) const TASKS_HEADER_CONTROL_GAP_PX: f32 = 4.0;
 pub(super) const TASKS_HEADER_CONTROL_RADIUS_PX: f32 = 8.0;
-pub(super) const TASKS_HEADER_TITLE_TEXT_SIZE_PX: f32 = 12.0;
 pub(super) const TASKS_HEADER_NEW_TASK_LEFT_MARGIN_PX: f32 = 4.0;
 pub(super) const PROJECT_SIDEBAR_BODY_FONT_FAMILY: &str = "Monaspace Neon";
 pub(super) const PROJECT_SIDEBAR_LABEL_FONT_FAMILY: &str = "Monaspace Argon";
@@ -904,7 +899,7 @@ impl Workspace {
                     .overflow_hidden()
                     .flex()
                     .flex_col()
-                    .child(self.render_tasks_header(!projects_docked, cx))
+                    .child(self.in_top_bar(self.render_tasks_header(!projects_docked, cx)))
                     .child(self.render_tasks_body(cx)),
             )
             .when_some(self.selected_work_item(), |el, item| {
@@ -1176,31 +1171,25 @@ impl Workspace {
     /// `compact`: the window is too narrow for the project sidebar, so the
     /// header offers web's "Projects" dialog in its place.
     pub(super) fn render_tasks_header(&self, compact: bool, cx: &Context<'_, Self>) -> Div {
+        // The page's row in the window's top bar: the project's name as the
+        // page title, space that drags the window, then the actions.
         div()
-            .min_h(px(TASKS_HEADER_MIN_HEIGHT_PX))
-            .px(px(TASKS_HEADER_X_PADDING_PX))
-            .py(px(TASKS_HEADER_Y_PADDING_PX))
+            .flex_1()
+            .min_w_0()
+            .h_full()
             .flex()
-            .flex_wrap()
             .items_center()
-            .justify_between()
             .gap_2()
-            .border_b_1()
-            .border_color(theme::longan_800().opacity(TASKS_HEADER_BORDER_OPACITY))
-            .flex_shrink_0()
             .font_family(
                 crate::theme::FontFace::Interface.with_default(TASKS_HEADER_BODY_FONT_FAMILY),
             )
             .child(
-                div()
-                    .flex_1()
+                crate::views::page_header::page_title(self.selected_project_name())
+                    .flex_shrink(1.0)
                     .min_w_0()
-                    .truncate()
-                    .text_size(px(TASKS_HEADER_TITLE_TEXT_SIZE_PX))
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_color(theme::rambutan_100())
-                    .child(self.selected_project_name()),
+                    .truncate(),
             )
+            .child(crate::views::page_header::drag_space())
             .when(compact, |header| {
                 header.child(
                     div()
@@ -1229,6 +1218,7 @@ impl Workspace {
             })
             .child(
                 div()
+                    .flex_shrink_0()
                     .flex()
                     .items_center()
                     .gap(px(TASKS_HEADER_CONTROL_GAP_PX))

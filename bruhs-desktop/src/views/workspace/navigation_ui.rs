@@ -3,8 +3,8 @@ use bruhs_ui::zoom::px;
 
 impl Workspace {
     /// The main column's unified 44px top bar: window drag area, sidebar
-    /// toggle, and—when viewing a conversation—the active thread breadcrumb
-    /// and right-panel controls on the same row.
+    /// toggle, and on the same row the active thread's breadcrumb and panel
+    /// controls, or the page's title and actions.
     /// `sidebar_drawer`: the window is narrow enough that the sidebar opens
     /// as a drawer, so it is not docked beside this row.
     pub(super) fn render_workspace_navigation(
@@ -25,7 +25,9 @@ impl Workspace {
                 chat.render_header(cx)
             })
         });
-        let chat_header = chat_header.or_else(|| self.linked_project_thread_header(cx));
+        let chat_header = chat_header
+            .or_else(|| self.linked_project_thread_header(cx))
+            .or_else(|| self.page_bar.borrow_mut().take());
         div()
             .id("workspace-navigation")
             .debug_selector(|| "desktop-workspace-navigation".to_string())

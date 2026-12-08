@@ -10,7 +10,7 @@ use bruhs_ui::{ActiveTheme, Icon, IconName, WindowExt};
 use gpui::prelude::*;
 use gpui::*;
 use serde::{Deserialize, Serialize};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{hash_map::DefaultHasher, BTreeMap, BTreeSet, HashSet};
 use std::fs::{self, OpenOptions};
 use std::hash::{Hash, Hasher};
@@ -1445,6 +1445,9 @@ const DRAWER_SCRIM_OPACITY: f32 = 0.70;
 const CHAT_NO_ACTIVE_THREAD_LABEL: &str = "Pick a conversation, or start a new one.";
 const CHAT_NO_ACTIVE_THREAD_TEXT_SIZE_PX: f32 = 13.0;
 const WORKSPACE_SIDE_PANEL_WIDTH_PX: f32 = SIDEBAR_WIDTH_PX;
+/// The page width, in CSS pixels, from which a page's header sits in the
+/// top bar rather than in a row of its own.
+const PAGE_BAR_MIN_WIDTH_PX: f32 = 600.0;
 const WORKSPACE_SIDE_PANEL_MIN_WIDTH_PX: f32 = 208.0;
 const TRAFFIC_LIGHT_INSET_PX: f32 = 88.0;
 /// Diff rows need more room than the tasks list.
@@ -1988,11 +1991,21 @@ pub struct Workspace {
     inbox_person_menu_open: bool,
     /// The Inbox filter list beside an open conversation is open.
     inbox_filter_menu_open: bool,
+    /// The page's header for this frame, handed from the page to the top
+    /// bar by [`Workspace::in_top_bar`].
+    page_bar: RefCell<Option<AnyElement>>,
+    /// This frame's page width in CSS pixels, so a page knows whether its
+    /// header fits in the top bar.
+    page_width_css: Cell<f32>,
     detail_actions_open: bool,
     inbox_import_source: InboxSource,
     inbox_sender_input: Entity<InputState>,
+    /// The import form's email address, shown for Email.
+    inbox_address_input: Entity<InputState>,
     inbox_subject_input: Entity<InputState>,
     inbox_body_input: Entity<TextareaState>,
+    /// Import was pressed with a required field empty; the empty fields say so.
+    inbox_import_tried: bool,
     inbox_reply_input: Entity<TextareaState>,
     relationship_company_input: Entity<InputState>,
     relationship_role_input: Entity<InputState>,
@@ -2224,6 +2237,7 @@ impl Workspace {
         let inbox_ui::InboxInputs {
             inbox_search_input,
             inbox_sender_input,
+            inbox_address_input,
             inbox_subject_input,
             inbox_body_input,
             inbox_reply_input,
@@ -3381,11 +3395,15 @@ impl Workspace {
             inbox_directory: RefCell::new(None),
             inbox_person_menu_open: false,
             inbox_filter_menu_open: false,
+            page_bar: RefCell::new(None),
+            page_width_css: Cell::new(f32::MAX),
             detail_actions_open: false,
             inbox_import_source: InboxSource::Email,
             inbox_sender_input,
+            inbox_address_input,
             inbox_subject_input,
             inbox_body_input,
+            inbox_import_tried: false,
             inbox_reply_input,
             relationship_company_input,
             relationship_role_input,
@@ -3950,6 +3968,34 @@ impl Workspace {
             .into_any_element()
     }
 
+    /// Puts a page's header in the top bar, beside the sidebar toggle, so
+    /// the page has no header row of its own. Returns what the page keeps
+    /// in its place: nothing. A page narrower than
+    /// [`PAGE_BAR_MIN_WIDTH_PX`] keeps the header as its own first row
+    /// instead, where the actions wrap under the title.
+    pub(super) fn in_top_bar(&self, header: Div) -> Div {
+        self.in_top_bar_from(PAGE_BAR_MIN_WIDTH_PX, header)
+    }
+
+    /// [`Self::in_top_bar`] for a header that needs `min_width` CSS pixels
+    /// of page to fit on one line.
+    pub(super) fn in_top_bar_from(&self, min_width: f32, header: Div) -> Div {
+        if self.page_width_css.get() >= min_width {
+            *self.page_bar.borrow_mut() = Some(header.into_any_element());
+            return div();
+        }
+        div()
+            .flex_shrink_0()
+            .min_h(px(44.0))
+            .px_4()
+            .py_2()
+            .flex()
+            .items_center()
+            .border_b_1()
+            .border_color(theme::longan_800().opacity(0.5))
+            .child(header.h_auto().flex_wrap().gap_y_2())
+    }
+
     fn render_main_surface(&self, window: &Window, cx: &Context<'_, Self>) -> Div {
         match &self.active_view {
             AppView::Today => self.render_today_page(window, cx),
@@ -4010,7 +4056,7 @@ impl Workspace {
                 .min_w_0()
                 .flex()
                 .flex_col()
-                .child(self.render_terminal_page_header())
+                .child(self.in_top_bar(self.render_terminal_page_header()))
                 .child(self.render_focusable_terminal()),
             AppView::Tasks => self.render_tasks_page(window, cx),
             AppView::Calendar => self.render_calendar_page(window, cx),
@@ -4417,6 +4463,17 @@ impl Render for Workspace {
                 },
             )
             .child({
+                // The page first: its header goes up into the navigation bar.
+                self.page_bar.borrow_mut().take();
+                self.page_width_css.set(
+                    bruhs_ui::zoom::css_px(window.viewport_size().width)
+                        - if sidebar_drawer {
+                            0.0
+                        } else {
+                            WORKSPACE_SIDE_PANEL_WIDTH_PX * sidebar_fraction
+                        },
+                );
+                let main_surface = self.render_main_surface(window, cx);
                 let workspace_nav = (!booking).then(|| {
                     self.render_workspace_navigation(
                         sidebar_drawer,
@@ -4452,7 +4509,7 @@ impl Render for Workspace {
                             .flex()
                             .flex_col()
                             .overflow_hidden()
-                            .child(self.render_main_surface(window, cx))
+                            .child(main_surface)
                             // Notices float over the view (no layout shift).
                             .when(!self.settings_has_notice(cx), |el| {
                                 el.children(self.render_hub_notice(window, cx))

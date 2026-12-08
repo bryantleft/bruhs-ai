@@ -1219,10 +1219,7 @@ impl Workspace {
             .flex()
             .flex_col()
             .bg(theme::longan_950())
-            .child(crate::views::page_header::page_header(
-                "People",
-                Some(copy::PAGE_SUBTITLE.into()),
-            ))
+            .child(self.in_top_bar(crate::views::page_header::page_header("People", None)))
             .child(page_el)
             .into_any_element()
     }

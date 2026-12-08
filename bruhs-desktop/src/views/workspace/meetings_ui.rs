@@ -338,7 +338,7 @@ impl Workspace {
             .flex_col()
             .bg(theme::longan_950())
             .text_color(theme::rambutan_300())
-            .child(
+            .child(self.in_top_bar(
                 crate::views::page_header::page_header(
                     "Meetings",
                     Some(
@@ -371,7 +371,7 @@ impl Workspace {
                     })
                     .child(if live { "Open recording" } else { "Record" }),
                 ),
-            )
+            ))
             .child(
                 div()
                     .px_6()
@@ -2380,30 +2380,34 @@ impl Workspace {
             .bg(theme::longan_950())
             .text_color(theme::rambutan_300())
             .child(
-                crate::views::page_header::page_header(
-                    "Search everything",
-                    Some(format!("{indexed_count} indexed").into()),
-                )
-                .child(
-                    web_button(
-                        "desktop-search-back",
-                        WebButtonVariant::Ghost,
-                        WebButtonSize::Small,
-                        ButtonState::Enabled,
+                self.in_top_bar(
+                    crate::views::page_header::page_header(
+                        "Search everything",
+                        Some(format!("{indexed_count} indexed").into()),
                     )
-                    .debug_selector(|| "desktop-search-back".to_string())
-                    .aria_label("Back to chat")
                     .child(
-                        svg()
-                            .path(bruhs_ui::icons::ARROW_LEFT)
-                            .size(px(theme::ICON_XS_PX))
-                            .flex_shrink_0()
-                            .text_color(theme::rambutan_400()),
-                    )
-                    .child("Chat")
-                    .on_click(cx.listener(|this, _event, window, cx| {
-                        this.activate_sidebar_view(AppView::Chat, window, cx);
-                    })),
+                        web_button(
+                            "desktop-search-back",
+                            WebButtonVariant::Ghost,
+                            WebButtonSize::Small,
+                            ButtonState::Enabled,
+                        )
+                        .debug_selector(|| "desktop-search-back".to_string())
+                        .aria_label("Back to chat")
+                        .child(
+                            svg()
+                                .path(bruhs_ui::icons::ARROW_LEFT)
+                                .size(px(theme::ICON_XS_PX))
+                                .flex_shrink_0()
+                                .text_color(theme::rambutan_400()),
+                        )
+                        .child("Chat")
+                        .on_click(cx.listener(
+                            |this, _event, window, cx| {
+                                this.activate_sidebar_view(AppView::Chat, window, cx);
+                            },
+                        )),
+                    ),
                 ),
             )
             .child(

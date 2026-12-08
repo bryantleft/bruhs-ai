@@ -496,12 +496,10 @@ pub(super) const CALENDAR_NEXT_LABEL: &str = "Next";
 pub(super) const CALENDAR_NEW_EVENT_LABEL: &str = "New event";
 pub(super) const CALENDAR_TASK_DUE_LABEL: &str = "Task due";
 pub(super) const CALENDAR_BODY_FONT_FAMILY: &str = "Monaspace Neon";
-pub(super) const CALENDAR_HEADER_MIN_HEIGHT_PX: f32 = 40.0;
-pub(super) const CALENDAR_HEADER_X_PADDING_PX: f32 = 16.0;
-pub(super) const CALENDAR_HEADER_Y_PADDING_PX: f32 = 8.0;
+/// The page width, in CSS pixels, the month's title, ‹ Today › and the
+/// actions need on one line in the top bar.
+const CALENDAR_BAR_MIN_WIDTH_PX: f32 = 760.0;
 pub(super) const CALENDAR_HEADER_BORDER_OPACITY: f32 = 0.40;
-/// Web `text-body-sm`.
-pub(super) const CALENDAR_HEADER_TITLE_TEXT_SIZE_PX: f32 = 13.0;
 pub(super) const CALENDAR_HEADER_TITLE_GROUP_GAP_PX: f32 = 12.0;
 pub(super) const CALENDAR_NAV_GROUP_GAP_PX: f32 = 4.0;
 pub(super) const CALENDAR_NAV_BUTTON_SIZE_PX: f32 = theme::CONTROL_PX;
@@ -754,7 +752,10 @@ impl Workspace {
                     .overflow_hidden()
                     .flex()
                     .flex_col()
-                    .child(self.render_calendar_header(cx))
+                    .child(self.in_top_bar_from(
+                        CALENDAR_BAR_MIN_WIDTH_PX,
+                        self.render_calendar_header(cx),
+                    ))
                     .when_some(self.render_search_record_detail(cx), |page, detail| {
                         page.child(detail)
                     })
@@ -817,33 +818,24 @@ impl Workspace {
                 })
                 .child(glyph)
         };
+        // The page's row in the window's top bar: the month as the page
+        // title, ‹ Today ›, space that drags the window, then the actions.
         div()
-            .min_h(px(CALENDAR_HEADER_MIN_HEIGHT_PX))
-            .px(px(CALENDAR_HEADER_X_PADDING_PX))
-            .py(px(CALENDAR_HEADER_Y_PADDING_PX))
+            .flex_1()
+            .min_w_0()
+            .h_full()
             .flex()
-            .flex_wrap()
             .gap_2()
             .items_center()
-            .justify_between()
-            .border_b_1()
-            .border_color(theme::longan_800().opacity(CALENDAR_HEADER_BORDER_OPACITY))
-            .flex_shrink_0()
             .child(
                 div()
-                    .min_w_0()
+                    .flex_shrink_0()
                     .flex()
-                    .flex_wrap()
                     .items_center()
                     .gap(px(CALENDAR_HEADER_TITLE_GROUP_GAP_PX))
                     .child(
-                        div()
-                            .debug_selector(|| "desktop-calendar-title".to_string())
-                            .text_size(px(CALENDAR_HEADER_TITLE_TEXT_SIZE_PX))
-                            .font_family(theme::CODE_FONT_FAMILY)
-                            .line_height(relative(1.5))
-                            .text_color(theme::rambutan_400())
-                            .child(self.calendar_title()),
+                        crate::views::page_header::page_title(self.calendar_title())
+                            .debug_selector(|| "desktop-calendar-title".to_string()),
                     )
                     .child(
                         div()
@@ -898,10 +890,11 @@ impl Workspace {
                             )),
                     ),
             )
+            .child(crate::views::page_header::drag_space())
             .child(
                 div()
+                    .flex_shrink_0()
                     .flex()
-                    .flex_wrap()
                     .items_center()
                     .gap(px(CALENDAR_ACTION_GROUP_GAP_PX))
                     .child(

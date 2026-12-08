@@ -92,9 +92,6 @@ const DOCUMENT_BODY_HEIGHT_PX: f32 = 384.0;
 /// Web's source excerpt field: 12 rows.
 const SOURCE_EXCERPT_HEIGHT_PX: f32 = 264.0;
 
-/// The web Knowledge page's subtitle.
-const KNOWLEDGE_PAGE_SUBTITLE: &str = "Markdown documents and saved sources, local and searchable.";
-
 impl Workspace {
     /// Run `read` over the documents' and sources' shared search indexes.
     fn with_knowledge_index<R>(
@@ -793,34 +790,8 @@ impl Workspace {
             .flex()
             .flex_col()
             .child(
-                div()
-                    .px_5()
-                    .py_3()
-                    .border_b_1()
-                    .border_color(theme::longan_800().opacity(0.5))
-                    .flex()
-                    .flex_wrap()
-                    .gap_3()
-                    .items_center()
-                    .justify_between()
-                    .child(
-                        div()
-                            .min_w_0()
-                            .child(
-                                div()
-                                    .font_family(theme::HEADING_FONT_FAMILY)
-                                    .text_size(px(16.0))
-                                    .text_color(theme::rambutan_100())
-                                    .child("Knowledge"),
-                            )
-                            .child(
-                                div()
-                                    .text_size(px(11.0))
-                                    .text_color(theme::rambutan_500())
-                                    .child(KNOWLEDGE_PAGE_SUBTITLE),
-                            ),
-                    )
-                    .child(
+                self.in_top_bar(
+                    crate::views::page_header::page_header("Knowledge", None).child(
                         div()
                             .flex()
                             .gap_2()
@@ -857,6 +828,7 @@ impl Workspace {
                                 )),
                             ),
                     ),
+                ),
             )
             .child(
                 div()

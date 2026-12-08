@@ -1,61 +1,77 @@
-//! Page header: the page title, an optional one-line subtitle, and room for actions on the
-//! right, on a bar above the page's scrolling content.
+//! Page header: the page title, an optional one-line subtitle, and room for
+//! actions on the right, drawn in the window's top bar.
 
 use crate::theme;
 use crate::zoom::px;
 use gpui::prelude::*;
 use gpui::*;
 
-/// The header bar. Add the page's actions with `.child(…)`; they sit on the
-/// right, and like the web's they wrap under the title when the page is too
-/// narrow for both (give a group of them `flex_wrap` too).
+/// The page's title in the window's top bar, beside the sidebar toggle:
+/// the title, its subtitle in a quieter tone, then empty space that drags
+/// the window. Add the page's actions with `.child(…)`; they sit on the
+/// right. It fills the bar's height and takes the room left in it.
 pub fn page_header(title: impl Into<SharedString>, subtitle: Option<SharedString>) -> Div {
-    let title: SharedString = title.into();
     div()
+        .flex_1()
+        .min_w_0()
+        .h_full()
         .flex()
-        .flex_wrap()
-        .flex_shrink_0()
         .items_center()
-        .justify_between()
         .gap_3()
-        .px_6()
-        .py_3()
-        .border_b_1()
-        .border_color(theme::longan_800().opacity(0.5))
         .child(
-            // Web `min-w-0` in a wrapping row: the title keeps its width
-            // and the actions wrap; a long subtitle wraps within the row.
-            // (`flex_1` here squeezed the title to a glyph per line when
-            // the actions filled the row.)
+            // Its own width first (so a wrapping header moves the actions
+            // under it), then whatever room is left; the subtitle gives
+            // way when space is short.
             div()
                 .debug_selector(|| "desktop-page-title".to_string())
+                .flex_grow(1.0)
                 .min_w_0()
-                .child(
-                    // Web `text-h3`: Xenon 18px, weight 500, line height
-                    // 1.3, the page's `h1`.
-                    div()
-                        .id("page-title")
-                        .role(Role::Heading)
-                        .aria_level(1)
-                        .aria_label(title.clone())
-                        .font_family(theme::FontFace::Heading)
-                        .text_size(px(18.0))
-                        .font_weight(FontWeight::MEDIUM)
-                        .line_height(relative(1.3))
-                        .text_color(theme::rambutan_100())
-                        .child(title),
-                )
+                .h_full()
+                .flex()
+                .items_center()
+                .gap_3()
+                .child(page_title(title))
                 .when_some(subtitle, |header, subtitle| {
-                    // Web `mt-0.5 text-body-sm`: Neon 13px.
                     header.child(
                         div()
-                            .mt(px(2.0))
+                            .min_w_0()
+                            .truncate()
                             .font_family(theme::FontFace::Code)
-                            .text_size(px(13.0))
-                            .line_height(relative(1.5))
+                            .text_size(px(12.0))
                             .text_color(theme::rambutan_500())
                             .child(subtitle),
                     )
-                }),
+                })
+                .child(
+                    div()
+                        .flex_1()
+                        .h_full()
+                        .window_control_area(WindowControlArea::Drag),
+                ),
         )
+}
+
+/// The page's `h1` at the top bar's text size, for pages whose top-bar row
+/// is their own (a calendar's month, a project's name).
+pub fn page_title(title: impl Into<SharedString>) -> Stateful<Div> {
+    let title: SharedString = title.into();
+    div()
+        .id("page-title")
+        .role(Role::Heading)
+        .aria_level(1)
+        .aria_label(title.clone())
+        .flex_shrink_0()
+        .font_family(theme::FontFace::Heading)
+        .text_size(px(15.0))
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(theme::rambutan_100())
+        .child(title)
+}
+
+/// Empty top-bar space that drags the window, for a page's own row.
+pub fn drag_space() -> Div {
+    div()
+        .flex_1()
+        .h_full()
+        .window_control_area(WindowControlArea::Drag)
 }

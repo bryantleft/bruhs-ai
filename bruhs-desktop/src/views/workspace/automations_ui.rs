@@ -861,29 +861,10 @@ impl Workspace {
             .flex()
             .flex_col()
             .bg(theme::longan_950())
-            .child(
-                div()
-                    .flex_shrink_0()
-                    .px(px(if compact { 16.0 } else { 24.0 }))
-                    .py_3()
-                    .border_b_1()
-                    .border_color(theme::longan_800().opacity(0.5))
-                    .child(
-                        div()
-                            .font_family(theme::HEADING_FONT_FAMILY)
-                            .font_weight(FontWeight::MEDIUM)
-                            .text_size(px(18.0))
-                            .text_color(theme::rambutan_100())
-                            .child("Agent workflows"),
-                    )
-                    .child(
-                        review_ui::body_sm(
-                            "Preview changes, grant only what is needed, and keep every action reversible.",
-                            theme::rambutan_500(),
-                        )
-                        .mt(px(2.0)),
-                    ),
-            )
+            .child(self.in_top_bar(crate::views::page_header::page_header(
+                "Agent workflows",
+                None,
+            )))
             .child(
                 div()
                     .id("automations-scroll")

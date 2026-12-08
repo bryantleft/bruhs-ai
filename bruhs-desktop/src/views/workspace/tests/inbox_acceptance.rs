@@ -351,6 +351,7 @@ async fn the_inbox_works_from_the_keyboard(cx: &mut gpui::TestAppContext) {
     show_inbox(&workspace, cx);
     let search = input_handle(&workspace, cx, |w| &w.inbox_search_input);
     let sender = input_handle(&workspace, cx, |w| &w.inbox_sender_input);
+    let address = input_handle(&workspace, cx, |w| &w.inbox_address_input);
     let subject = input_handle(&workspace, cx, |w| &w.inbox_subject_input);
     let message = input_handle(&workspace, cx, |w| &w.inbox_body_input);
     let reply_box = input_handle(&workspace, cx, |w| &w.inbox_reply_input);
@@ -366,17 +367,24 @@ async fn the_inbox_works_from_the_keyboard(cx: &mut gpui::TestAppContext) {
         "the sender has focus"
     );
     cx.simulate_keystrokes("tab");
+    assert!(
+        focused(cx).as_ref() == Some(&address),
+        "Email asks for an address"
+    );
+    cx.simulate_keystrokes("tab");
     assert!(focused(cx).as_ref() == Some(&subject));
     cx.simulate_keystrokes("tab");
     assert!(focused(cx).as_ref() == Some(&message));
     cx.simulate_keystrokes("tab");
+    assert!(
+        focused(cx) == Some(focus_handle_of(cx, "desktop-inbox-import-cancel")),
+        "Cancel, then Import"
+    );
+    cx.simulate_keystrokes("tab");
     let import = focused(cx).expect("the Import button");
     press(cx, "enter");
     workspace.read_with(cx, |workspace, _| {
-        assert_eq!(
-            workspace.persistence_error.as_deref(),
-            Some("A sender and message are required.")
-        );
+        assert!(workspace.inbox_import_tried, "the empty fields say so");
         assert!(workspace.inbox_conversations.is_empty());
         assert!(workspace.inbox_import_visible);
     });
@@ -384,15 +392,18 @@ async fn the_inbox_works_from_the_keyboard(cx: &mut gpui::TestAppContext) {
         focused(cx).as_ref() == Some(&import),
         "focus stays on Import"
     );
-    for _ in 0..3 {
+    for _ in 0..5 {
         cx.simulate_keystrokes("shift-tab");
     }
     assert!(focused(cx).as_ref() == Some(&sender));
     cx.simulate_input("Ada Lovelace");
     cx.simulate_keystrokes("tab");
+    cx.simulate_input("ada@example.com");
+    cx.simulate_keystrokes("tab");
     cx.simulate_input("Lunch plans");
     cx.simulate_keystrokes("tab");
     cx.simulate_input("Friday works?");
+    cx.simulate_keystrokes("tab");
     cx.simulate_keystrokes("tab");
     press(cx, "enter");
     let id = workspace.read_with(cx, |workspace, _| {
@@ -402,6 +413,7 @@ async fn the_inbox_works_from_the_keyboard(cx: &mut gpui::TestAppContext) {
             .expect("the imported conversation");
         assert_eq!(imported.subject, "Lunch plans");
         assert_eq!(imported.participants[0].display_name, "Ada Lovelace");
+        assert_eq!(imported.participants[0].address, "ada@example.com");
         assert_eq!(imported.messages[0].body, "Friday works?");
         assert_eq!(workspace.active_view, conversation_view(&imported.id));
         imported.id.clone()
