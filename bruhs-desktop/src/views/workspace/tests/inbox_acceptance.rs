@@ -657,11 +657,11 @@ async fn opening_a_conversation_and_going_back_keep_the_keyboard_s_place(
     );
 }
 
-/// INBOX-13: before the first import, each filter's empty view, a search
-/// with no match and an empty Inbox beside a full All say what the web says
-/// and offer its next step.
+/// INBOX-13: before the first import every view says there is nothing yet
+/// and offers Import; after it, each filter's empty view and a search with
+/// no match say what they are and offer their next step.
 #[gpui::test]
-async fn empty_inbox_views_use_the_web_wording(cx: &mut gpui::TestAppContext) {
+async fn empty_inbox_views_say_what_is_empty(cx: &mut gpui::TestAppContext) {
     init(cx);
     let files = bruhs_os::temp::tempdir().expect("a temporary directory");
     let path = files.path().join("state.json");
@@ -673,51 +673,40 @@ async fn empty_inbox_views_use_the_web_wording(cx: &mut gpui::TestAppContext) {
                 &workspace.inbox_search_input.read(cx).value(),
                 workspace.inbox_filter,
                 workspace.saved_records_loaded,
+                !workspace.inbox_conversations.is_empty(),
             )
         })
     };
+    let search = |workspace: &Entity<Workspace>, cx: &mut gpui::VisualTestContext, text: &str| {
+        let text = text.to_string();
+        workspace.update_in(cx, |workspace, window, cx| {
+            workspace
+                .inbox_search_input
+                .update(cx, |input, cx| input.set_value(text, window, cx));
+        });
+        cx.run_until_parked();
+    };
     const IMPORT_NEXT: &str = "Import a message or choose another view.";
+    const FIRST: (&str, &str) = (
+        "No conversations yet.",
+        "Import a message to start. Imported conversations stay on this device.",
+    );
 
-    // Before the first import: the Inbox is clear, Import is offered.
+    // Before the first import: every view and search says so; Import is offered.
     assert_rendered_bounds(cx, "desktop-inbox-empty");
     assert_rendered_bounds(cx, "desktop-import-conversation");
-    assert_eq!(shown(&workspace, cx), ("Your inbox is clear.", IMPORT_NEXT));
-    for (filter, message) in [
-        ("Unread", "No unread conversations."),
-        ("Snoozed", "No snoozed conversations."),
-        ("Archived", "No archived conversations."),
-        ("All", "No conversations yet."),
-        ("Inbox", "Your inbox is clear."),
-    ] {
+    assert_eq!(shown(&workspace, cx), FIRST);
+    for filter in ["Unread", "Snoozed", "Archived", "All", "Inbox"] {
         click(
             cx,
             leaked_debug_selector(format!("desktop-inbox-filter-{filter}")),
         );
         assert_rendered_bounds(cx, "desktop-inbox-empty");
-        assert_eq!(shown(&workspace, cx), (message, IMPORT_NEXT), "{filter}");
+        assert_eq!(shown(&workspace, cx), FIRST, "{filter}");
     }
-
-    // A search with no match is not an empty view.
-    workspace.update_in(cx, |workspace, window, cx| {
-        workspace.inbox_search_input.update(cx, |input, cx| {
-            input.set_value("Definitely absent Ω", window, cx)
-        });
-    });
-    cx.run_until_parked();
-    assert_rendered_bounds(cx, "desktop-inbox-empty");
-    assert_eq!(
-        shown(&workspace, cx),
-        (
-            "No matching conversations.",
-            "Try another search or choose All."
-        )
-    );
-    workspace.update_in(cx, |workspace, window, cx| {
-        workspace
-            .inbox_search_input
-            .update(cx, |input, cx| input.set_value("", window, cx));
-    });
-    cx.run_until_parked();
+    search(&workspace, cx, "Definitely absent Ω");
+    assert_eq!(shown(&workspace, cx), FIRST, "nothing to search yet");
+    search(&workspace, cx, "");
 
     // The first import opens its conversation; the list then shows it.
     click(cx, "desktop-import-conversation");
@@ -739,7 +728,20 @@ async fn empty_inbox_views_use_the_web_wording(cx: &mut gpui::TestAppContext) {
     assert_rendered_bounds(cx, card(&id));
     assert_no_rendered_bounds(cx, "desktop-inbox-empty");
 
-    // Archived: the Inbox is clear again while All lists it.
+    // A search with no match is not an empty view.
+    search(&workspace, cx, "Definitely absent Ω");
+    assert_rendered_bounds(cx, "desktop-inbox-empty");
+    assert_eq!(
+        shown(&workspace, cx),
+        (
+            "No matching conversations.",
+            "Try another search or choose All."
+        )
+    );
+    search(&workspace, cx, "");
+
+    // Archived: the Inbox is clear again while All lists it, and each
+    // other filter says what it holds none of.
     workspace.update_in(cx, |workspace, _window, cx| {
         workspace.inbox_conversations[0].set_archived(true);
         workspace.persist_and_notify(cx);
@@ -747,6 +749,17 @@ async fn empty_inbox_views_use_the_web_wording(cx: &mut gpui::TestAppContext) {
     cx.run_until_parked();
     assert_rendered_bounds(cx, "desktop-inbox-empty");
     assert_eq!(shown(&workspace, cx), ("Your inbox is clear.", IMPORT_NEXT));
+    for (filter, message) in [
+        ("Unread", "No unread conversations."),
+        ("Snoozed", "No snoozed conversations."),
+    ] {
+        click(
+            cx,
+            leaked_debug_selector(format!("desktop-inbox-filter-{filter}")),
+        );
+        assert_rendered_bounds(cx, "desktop-inbox-empty");
+        assert_eq!(shown(&workspace, cx), (message, IMPORT_NEXT), "{filter}");
+    }
     click(cx, "desktop-inbox-filter-All");
     assert_rendered_bounds(cx, card(&id));
     assert_no_rendered_bounds(cx, "desktop-inbox-empty");
@@ -781,6 +794,7 @@ async fn an_undecodable_state_file_reads_as_a_load_failure(cx: &mut gpui::TestAp
                 &workspace.inbox_search_input.read(cx).value(),
                 workspace.inbox_filter,
                 workspace.saved_records_loaded,
+                !workspace.inbox_conversations.is_empty(),
             )
         })
     };

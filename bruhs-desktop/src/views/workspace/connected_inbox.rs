@@ -1066,7 +1066,7 @@ impl ConnectedInbox {
                         cx,
                     )),
             )
-            .child(meta(inbox_ui::inbox_date(message.sent_at_ms)));
+            .child(meta(inbox_ui::inbox_message_time(message.sent_at_ms)));
         view = view.child(self.button(
             "desktop-mail-copy",
             "Copy message text",

@@ -258,6 +258,108 @@ impl Workspace {
     }
 
     /// `inbox-fixture`: sample Inbox accounts with no server or keychain.
+    /// Sample Inbox conversations for the `inbox-sample` scene.
+    fn smoke_inbox_sample(&mut self) {
+        use bruhs_models::{InboxConversation, InboxMessage, InboxParticipant, InboxSource};
+        let now = EpochMs::now().as_millis();
+        let minute = 60_000;
+        let samples: [(InboxSource, &str, &str, &str, &str, i64); 8] = [
+            (
+                InboxSource::Email,
+                "Ada Lovelace",
+                "ada@example.com",
+                "Notes on the analytical engine",
+                "I wrote up the notes on Menabrea's paper. Could you read the section on loops before Friday?",
+                5,
+            ),
+            (
+                InboxSource::Slack,
+                "Grace Hopper",
+                "#compilers",
+                "Standup moved to 10:30",
+                "Heads up: standup is at 10:30 tomorrow, the room is booked before that.",
+                42,
+            ),
+            (
+                InboxSource::Email,
+                "Margaret Hamilton",
+                "margaret@example.com",
+                "Re: Priority display review for the landing software, with the restart cases and the alarm table attached",
+                "The 1202 alarm table is attached. The restart cases still need a second pair of eyes.",
+                180,
+            ),
+            (
+                InboxSource::IMessage,
+                "Alan Turing",
+                "+44 20 7946 0000",
+                "",
+                "Dinner Thursday?",
+                600,
+            ),
+            (
+                InboxSource::Discord,
+                "Katherine Johnson",
+                "orbits",
+                "Trajectory check",
+                "Ran the numbers by hand, they match the machine output.",
+                1_500,
+            ),
+            (
+                InboxSource::X,
+                "Linus",
+                "@linus",
+                "",
+                "Shipped the patch, thanks for the review.",
+                3_000,
+            ),
+            (
+                InboxSource::Email,
+                "Barbara Liskov",
+                "barbara@example.com",
+                "Substitution examples",
+                "Here are three examples for the talk.",
+                6_000,
+            ),
+            (
+                InboxSource::Import,
+                "Dennis Ritchie",
+                "dmr",
+                "Old thread about C",
+                "Imported from an old archive.",
+                20_000,
+            ),
+        ];
+        for (n, (source, name, address, subject, body, ago)) in samples.into_iter().enumerate() {
+            let at = now - ago * minute;
+            let mut conversation = InboxConversation::new(
+                source,
+                subject,
+                vec![InboxParticipant {
+                    id: format!("sample-participant-{n}"),
+                    display_name: name.into(),
+                    address: address.into(),
+                    person_id: None,
+                }],
+                at,
+            );
+            conversation.receive(InboxMessage::incoming(name, body, at));
+            match n {
+                1 | 4 | 6 => conversation.mark_read(true),
+                _ => {}
+            }
+            if n == 2 {
+                conversation.upsert_draft("Thanks, I'll look at the restart cases today.", at);
+            }
+            if n == 5 {
+                conversation.snoozed_until_ms = Some(now + 600 * minute);
+            }
+            if n == 7 {
+                conversation.archived = true;
+            }
+            self.inbox_conversations.push(conversation);
+        }
+    }
+
     pub(super) fn smoke_inbox_fixture(&mut self, cx: &mut Context<'_, Self>) {
         use bruhs_models::connections::{ConnectionState, ServiceConnection, ServiceProvider};
         let calendar = |id: &str, name: &str, primary: bool, account: Option<&str>, color: &str| {
@@ -843,6 +945,29 @@ impl Workspace {
             // calendars, one calendar only) and a Microsoft mailbox (run
             // after `settings-inbox`).
             "inbox-fixture" => self.smoke_inbox_fixture(cx),
+            // Inbox with sample conversations: unread, read, a draft, a long
+            // subject, a snoozed and an archived one, across sources.
+            "inbox-sample" => {
+                self.smoke_inbox_sample();
+                self.open_inbox_view(window, cx);
+            }
+            // The Nth conversation (newest first) opened in detail.
+            scene if scene.starts_with("inbox-open:") => {
+                let index = scene
+                    .trim_start_matches("inbox-open:")
+                    .parse::<usize>()
+                    .unwrap_or(0);
+                let mut ids: Vec<_> = self
+                    .inbox_conversations
+                    .iter()
+                    .map(|conversation| (conversation.updated_at_ms, conversation.id.clone()))
+                    .collect();
+                ids.sort_by(|a, b| b.cmp(a));
+                if let Some((_, id)) = ids.get(index) {
+                    let id = id.clone();
+                    self.select_inbox_conversation(&id, window, cx);
+                }
+            }
             // Settings, Inbox asking whether to disconnect the first account
             // (run after `inbox-fixture`).
             // Settings, Inbox with the second Google account's calendar

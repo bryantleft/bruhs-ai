@@ -57,6 +57,7 @@ pub const MESSAGE_SQUARE_ICON_PATH: &str = icons::MESSAGE_SQUARE;
 pub const PEN_LINE_ICON_PATH: &str = icons::PEN_LINE;
 pub const ARCHIVE_ICON_PATH: &str = icons::ARCHIVE;
 pub const BACKUP_ICON_PATH: &str = icons::DATABASE_BACKUP;
+pub const MAIL_ICON_PATH: &str = icons::MAIL;
 pub const CLIPBOARD_LIST_ICON_PATH: &str = icons::CLIPBOARD_LIST;
 pub const CHEVRON_DOWN_ICON_PATH: &str = icons::CHEVRON_DOWN;
 pub const PANEL_BOTTOM_ICON_PATH: &str = icons::PANEL_BOTTOM;

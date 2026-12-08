@@ -3,6 +3,7 @@
 
 use super::super::performance_tests::fixture;
 use super::super::{AppView, InboxConversation, InboxMessage, InboxParticipant, InboxSource};
+use super::conversation_people;
 use bruhs_models::{MessageDirection, MessageSendState, PersonProfile};
 use bruhs_ui::zoom::px;
 use gpui::{size, VisualTestContext};
@@ -123,7 +124,8 @@ fn conversation_links_and_unlinks_a_person_like_web(cx: &mut gpui::TestAppContex
     );
 }
 
-/// The subject, conversation context, and reply align with the reading pane.
+/// The subject, its people line, the messages and the reply share one
+/// left edge in the reading pane.
 #[gpui::test]
 fn conversation_page_lays_out_like_web(cx: &mut gpui::TestAppContext) {
     let (workspace, cx) = fixture(cx);
@@ -144,8 +146,8 @@ fn conversation_page_lays_out_like_web(cx: &mut gpui::TestAppContext) {
     assert!(subtitle.origin.y >= title.origin.y + title.size.height);
     workspace.read_with(cx, |workspace, _| {
         assert_eq!(
-            workspace.inbox_conversations[0].source_and_participants(),
-            "Email, Ada Lovelace"
+            conversation_people(&workspace.inbox_conversations[0]),
+            "Ada Lovelace · Email"
         );
     });
     for action in ["desktop-inbox-archive", "desktop-inbox-ask-agent"] {
@@ -169,25 +171,23 @@ fn conversation_page_lays_out_like_web(cx: &mut gpui::TestAppContext) {
         "the reading pane is to the right of the list"
     );
     assert!(
-        column.size.width <= px(768.0),
+        column.size.width <= px(768.0 + 40.0),
         "the reading pane honors its content width cap"
     );
-    assert!(
-        reply.size.width <= column.size.width && reply.size.width >= column.size.width - px(40.0),
-        "the reply respects the reading pane gutters",
+    assert_eq!(
+        reply.origin.x, title.origin.x,
+        "the reply box lines up with the title"
     );
-    let centered = (column.center().x - reply.center().x).abs();
     assert!(
-        centered <= px(1.0),
-        "the column and the reply box share a center"
+        reply.size.width <= px(768.0),
+        "the reply box keeps the column's width"
     );
     let message = cx.debug_bounds("desktop-inbox-message-0").unwrap();
-    let inner = column.size.width - px(32.0);
+    let inner = column.size.width - px(40.0);
     assert!((message.size.width - inner * 0.88).abs() <= px(1.0));
     assert_eq!(
-        message.origin.x,
-        column.origin.x + px(16.0),
-        "received: at the left"
+        message.origin.x, title.origin.x,
+        "received: at the left, in line with the title"
     );
     let time = cx.debug_bounds("desktop-inbox-message-time-0").unwrap();
     assert!(
@@ -231,7 +231,7 @@ fn conversation_page_lays_out_like_web(cx: &mut gpui::TestAppContext) {
     let sent = cx.debug_bounds("desktop-inbox-message-1").unwrap();
     let column = cx.debug_bounds("desktop-inbox-message-column").unwrap();
     assert!(
-        (sent.origin.x + sent.size.width - (column.origin.x + column.size.width - px(16.0))).abs()
+        (sent.origin.x + sent.size.width - (column.origin.x + column.size.width - px(20.0))).abs()
             <= px(1.0),
         "sent: at the right"
     );

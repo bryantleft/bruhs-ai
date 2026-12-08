@@ -60,6 +60,8 @@ pub struct InboxCard {
     pub preview: String,
     pub unread: bool,
     pub important: bool,
+    /// A reply draft is saved in the conversation.
+    pub has_draft: bool,
     pub message_at_ms: i64,
 }
 
@@ -83,6 +85,7 @@ impl From<&InboxConversation> for InboxCard {
                 .collect(),
             unread: conversation.unread,
             important: conversation.labels.iter().any(|label| label == "important"),
+            has_draft: !conversation.draft_body().is_empty(),
             message_at_ms: last_message
                 .map_or(conversation.created_at_ms, |message| message.sent_at_ms),
         }

@@ -1986,6 +1986,8 @@ pub struct Workspace {
     inbox_directory: RefCell<Option<(usize, bruhs_models::InboxDirectory)>>,
     /// The conversation's Linked person list is open.
     inbox_person_menu_open: bool,
+    /// The Inbox filter list beside an open conversation is open.
+    inbox_filter_menu_open: bool,
     detail_actions_open: bool,
     inbox_import_source: InboxSource,
     inbox_sender_input: Entity<InputState>,
@@ -3378,6 +3380,7 @@ impl Workspace {
             inbox_search_input,
             inbox_directory: RefCell::new(None),
             inbox_person_menu_open: false,
+            inbox_filter_menu_open: false,
             detail_actions_open: false,
             inbox_import_source: InboxSource::Email,
             inbox_sender_input,
@@ -4085,16 +4088,18 @@ impl Workspace {
                 cx,
             ),
             AppView::ConversationDetail { conversation_id } => {
+                let split = !Self::narrower_than(window, LG_BREAKPOINT_PX);
                 let detail = self.render_conversation_detail(
                     conversation_id,
                     Self::narrower_than(window, SM_BREAKPOINT_PX),
+                    split,
                     cx,
                 );
                 let detail = self.with_back_to_people(detail, cx);
                 div()
                     .flex()
                     .size_full()
-                    .when(!Self::narrower_than(window, LG_BREAKPOINT_PX), |row| {
+                    .when(split, |row| {
                         row.child(
                             div()
                                 .w(px(320.0))

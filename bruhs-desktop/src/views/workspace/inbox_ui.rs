@@ -37,15 +37,15 @@ pub(super) fn inbox_row_label(card: &InboxCard) -> String {
         "Read conversation:"
     };
     let date = inbox_date(card.message_at_ms);
-    let source = format!("{} import", card.source.label());
     [
         state,
         card.sender.as_str(),
         date.as_str(),
         subject,
         if card.important { "Important" } else { "" },
+        if card.has_draft { "Draft" } else { "" },
         card.preview.as_str(),
-        source.as_str(),
+        card.source.label(),
     ]
     .into_iter()
     .filter(|part| !part.trim().is_empty())
@@ -254,13 +254,11 @@ impl Workspace {
         }
     }
 
-    /// Web `ConversationDetail`'s Linked person row: Unlinked, then every
-    /// person in the directory.
+    /// Linked person, at the end of the line under the title: Unlinked,
+    /// then every person in the directory.
     fn render_linked_person(
         &self,
         conversation: &InboxConversation,
-        narrow: bool,
-        gutter: f32,
         cx: &Context<'_, Self>,
     ) -> AnyElement {
         let options = std::iter::once(DropdownOption {
@@ -298,14 +296,8 @@ impl Workspace {
             .id("desktop-inbox-linked-person-row")
             .flex_shrink_0()
             .flex()
-            .flex_wrap()
             .items_center()
-            .justify_between()
-            .gap_3()
-            .border_b_1()
-            .border_color(theme::longan_800().opacity(0.7))
-            .px(px(gutter))
-            .py_2()
+            .gap_2()
             .child(
                 div()
                     .font_family(theme::UI_SMALL_FONT_FAMILY)
@@ -314,26 +306,56 @@ impl Workspace {
                     .text_color(theme::rambutan_500())
                     .child("Linked person"),
             )
-            .child(
-                div()
-                    // Web `w-full sm:w-48`.
-                    .when(narrow, |slot| slot.w_full())
-                    .when(!narrow, |slot| slot.w(px(192.0)))
-                    .child(dropdown(
-                        LINKED_PERSON_DROPDOWN_ID,
-                        "Linked person",
-                        conversation.linked_person_id().unwrap_or_default(),
-                        vec![DropdownGroup {
-                            label: None,
-                            mark: None,
-                            options,
-                        }],
-                        Listbox::open_if(self.inbox_person_menu_open),
-                        on_toggle,
-                        on_select,
-                    )),
-            )
+            .child(div().w(px(192.0)).child(dropdown(
+                LINKED_PERSON_DROPDOWN_ID,
+                "Linked person",
+                conversation.linked_person_id().unwrap_or_default(),
+                vec![DropdownGroup {
+                    label: None,
+                    mark: None,
+                    options,
+                }],
+                Listbox::open_if(self.inbox_person_menu_open),
+                on_toggle,
+                on_select,
+            )))
             .into_any_element()
+    }
+
+    /// Back to Inbox: "← Inbox" at the left while the list is hidden, a
+    /// close icon at the toolbar's end while the list is beside.
+    fn inbox_back_button(&self, close: bool, cx: &Context<'_, Self>) -> AnyElement {
+        let button = web_button(
+            "back-to-inbox",
+            WebButtonVariant::Ghost,
+            if close {
+                WebButtonSize::IconDefault
+            } else {
+                WebButtonSize::Default
+            },
+            ButtonState::Enabled,
+        )
+        .debug_selector(|| "desktop-inbox-back".to_string())
+        .track_focus(&self.inbox_back_focus)
+        .aria_label("Back to Inbox")
+        .map(|el| {
+            on_press_view(el, cx, |this, window, cx| {
+                this.back_to_inbox(window, cx);
+            })
+        });
+        if close {
+            button
+                .tooltip(|window, cx| bruhs_ui::tooltip::Tooltip::new("Close").build(window, cx))
+                .child(
+                    svg()
+                        .path(assets::CLOSE_ICON_PATH)
+                        .size(px(theme::ICON_PX))
+                        .text_color(theme::rambutan_300()),
+                )
+                .into_any_element()
+        } else {
+            button.child("← Inbox").into_any_element()
+        }
     }
 
     pub(super) fn save_inbox_draft(&mut self, cx: &mut Context<'_, Self>) {
@@ -425,14 +447,18 @@ impl Workspace {
         let counts = directory.counts(now);
         let total = matches.len();
         let start = InboxDirectory::page_start(total, self.inbox_page);
+        let in_detail = matches!(self.active_view, AppView::ConversationDetail { .. });
         let cards = directory
             .page(&matches, self.inbox_page)
             .into_iter()
-            .map(|card| self.render_inbox_card(&card, cx))
+            .map(|card| self.render_inbox_card(&card, in_detail, cx))
             .collect::<Vec<_>>();
-        let in_detail = matches!(self.active_view, AppView::ConversationDetail { .. });
-        let (empty, next_step) =
-            inbox_empty_state(&query, self.inbox_filter, self.saved_records_loaded);
+        let (empty, next_step) = inbox_empty_state(
+            &query,
+            self.inbox_filter,
+            self.saved_records_loaded,
+            !self.inbox_conversations.is_empty(),
+        );
 
         div()
             .debug_selector(|| "desktop-inbox-page".into())
@@ -442,53 +468,20 @@ impl Workspace {
             .bg(cx.theme().background)
             .flex()
             .flex_col()
-            // Web `PageHeader` with the two actions.
-            .child(
-                crate::views::page_header::page_header(
-                    if in_detail { "Conversations" } else { "Inbox" },
-                    None,
+            // Beside an open conversation the list keeps only its search,
+            // filters and rows; Email and Import move next to the search.
+            .when(!in_detail, |page| {
+                page.child(
+                    crate::views::page_header::page_header("Inbox", None).child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .child(self.inbox_email_button(false, cx))
+                            .child(self.inbox_import_button(false, cx)),
+                    ),
                 )
-                .child(
-                    div()
-                        .flex()
-                        .flex_wrap()
-                        .items_center()
-                        .gap_2()
-                        .child(
-                            web_button(
-                                "desktop-inbox-email",
-                                WebButtonVariant::Outline,
-                                WebButtonSize::Small,
-                                ButtonState::Enabled,
-                            )
-                            .debug_selector(|| "desktop-inbox-email".into())
-                            .aria_label("Email")
-                            .child("Email")
-                            .map(|el| {
-                                on_press_view(el, cx, |this, window, cx| {
-                                    this.activate_sidebar_view(AppView::Inbox, window, cx);
-                                    this.open_connected_inbox(cx);
-                                })
-                            }),
-                        )
-                        .child(
-                            web_button(
-                                "desktop-import-conversation",
-                                WebButtonVariant::Primary,
-                                WebButtonSize::Small,
-                                ButtonState::Enabled,
-                            )
-                            .debug_selector(|| "desktop-import-conversation".into())
-                            .aria_label("Import conversation")
-                            .child("Import conversation")
-                            .track_focus(&self.inbox_import_focus)
-                            .on_click(cx.listener(
-                                |this, _, window, cx| this.start_inbox_import(window, cx),
-                            )),
-                        ),
-                ),
-            )
-            // Web `max-w-5xl space-y-5 px-4 py-5 sm:px-6`; desktop windows are at least sm.
+            })
             .child(
                 div()
                     .id("inbox-library-scroll")
@@ -496,9 +489,9 @@ impl Workspace {
                     .min_h_0()
                     .track_scroll(&self.library_pages.inbox_scroll)
                     .overflow_y_scroll()
-                    .when(in_detail, |pane| pane.px_3())
-                    .when(!in_detail, |pane| pane.px_6())
-                    .py_4()
+                    .when(in_detail, |pane| pane.px_3().pt_3())
+                    .when(!in_detail, |pane| pane.px_6().pt_4())
+                    .pb_4()
                     // Start under the page title rather than centred.
                     .flex()
                     .child(
@@ -507,18 +500,37 @@ impl Workspace {
                             .max_w(px(1024.0))
                             .flex()
                             .flex_col()
-                            .gap_5()
+                            .gap_3()
                             .child(
                                 div()
                                     .flex()
                                     .flex_col()
                                     .gap_2()
                                     .child(
-                                        Input::new(&self.inbox_search_input)
-                                            .aria_label("Search inbox")
-                                            .role(Role::SearchInput),
+                                        div()
+                                            .flex()
+                                            .items_center()
+                                            .gap_1()
+                                            .child(
+                                                div().flex_1().min_w_0().child(
+                                                    Input::new(&self.inbox_search_input)
+                                                        .aria_label("Search inbox")
+                                                        .role(Role::SearchInput),
+                                                ),
+                                            )
+                                            .when(in_detail, |row| {
+                                                row.child(self.inbox_email_button(true, cx))
+                                                    .child(self.inbox_import_button(true, cx))
+                                            }),
                                     )
-                                    .child(self.render_inbox_filter_tabs(cx).self_start()),
+                                    .when(in_detail, |column| {
+                                        column.child(self.render_inbox_filter_menu(cx))
+                                    })
+                                    .when(!in_detail, |column| {
+                                        column.child(
+                                            self.render_inbox_filter_tabs(counts, cx).self_start(),
+                                        )
+                                    }),
                             )
                             .child(
                                 div()
@@ -553,34 +565,6 @@ impl Workspace {
                                                 ),
                                         )
                                     }),
-                            )
-                            .child(
-                                div()
-                                    .id("desktop-inbox-counts")
-                                    .role(Role::Status)
-                                    .aria_label("Inbox counts")
-                                    .flex()
-                                    .flex_wrap()
-                                    .gap_x_5()
-                                    .gap_y_1()
-                                    .font_family(theme::UI_SMALL_FONT_FAMILY)
-                                    .font_weight(FontWeight::MEDIUM)
-                                    .text_size(px(12.0))
-                                    .line_height(relative(1.5))
-                                    .text_color(theme::rambutan_400())
-                                    .child(format!("{} open", counts.open))
-                                    .child(format!("{} unread", counts.unread))
-                                    .child(format!("{} need reply", counts.needs_reply))
-                                    .child(format!("{} snoozed", counts.snoozed)),
-                            )
-                            .child(
-                                div()
-                                    .font_family(theme::UI_SMALL_FONT_FAMILY)
-                                    .font_weight(FontWeight::MEDIUM)
-                                    .text_size(px(12.0))
-                                    .line_height(relative(1.5))
-                                    .text_color(theme::rambutan_400())
-                                    .child("Imported conversations stay on this device."),
                             ),
                     )
                     .vertical_scrollbar(&self.library_pages.inbox_scroll),
@@ -630,8 +614,12 @@ impl Workspace {
     }
 
     /// Inbox / Unread / Snoozed / Archived / All: the theme's segmented
-    /// control.
-    fn render_inbox_filter_tabs(&self, cx: &Context<'_, Self>) -> bruhs_ui::tabs::Tabs {
+    /// control, with each view's count.
+    fn render_inbox_filter_tabs(
+        &self,
+        counts: bruhs_models::InboxCounts,
+        cx: &Context<'_, Self>,
+    ) -> bruhs_ui::tabs::Tabs {
         let view = cx.entity().downgrade();
         bruhs_ui::tabs::Tabs::new(
             "desktop-inbox-filter-group",
@@ -643,12 +631,36 @@ impl Workspace {
                 .unwrap_or(0),
         )
         .items(InboxFilter::ALL.into_iter().map(|value| {
+            let count = Some(match value {
+                InboxFilter::Inbox => counts.open,
+                InboxFilter::Unread => counts.unread,
+                InboxFilter::Snoozed => counts.snoozed,
+                InboxFilter::Archived | InboxFilter::All => 0,
+            })
+            .filter(|count| *count > 0);
             bruhs_ui::tabs::TabItem::new(
                 ("inbox-filter", element_key(value.label())),
-                value.label(),
+                count.map_or_else(
+                    || value.label().to_string(),
+                    |count| format!("{}, {count}", value.label()),
+                ),
             )
             .debug_selector(format!("desktop-inbox-filter-{}", value.label()))
-            .child(value.label())
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.0))
+                    .child(value.label())
+                    .when_some(count, |tab, count| {
+                        tab.child(
+                            div()
+                                .font_features(theme::tabular_nums())
+                                .text_color(theme::rambutan_500())
+                                .child(count.to_string()),
+                        )
+                    }),
+            )
         }))
         .on_select(move |index, _, cx| {
             if let Some(&value) = InboxFilter::ALL.get(index) {
@@ -660,6 +672,136 @@ impl Workspace {
                 .ok();
             }
         })
+    }
+
+    /// Beside an open conversation the five filters don't fit as tabs, so
+    /// they are a list.
+    fn render_inbox_filter_menu(&self, cx: &Context<'_, Self>) -> AnyElement {
+        let entity = cx.entity().downgrade();
+        let toggle_entity = entity.clone();
+        let on_toggle: ToggleHandler = Rc::new(move |_window, cx| {
+            let _ = toggle_entity.update(cx, |this, cx| {
+                this.inbox_filter_menu_open = !this.inbox_filter_menu_open;
+                this.inbox_person_menu_open = false;
+                this.detail_actions_open = false;
+                cx.notify();
+            });
+        });
+        let on_select: SelectHandler = Rc::new(move |value, _window, cx| {
+            let _ = entity.update(cx, |this, cx| {
+                if let Some(filter) = InboxFilter::ALL
+                    .into_iter()
+                    .find(|filter| filter.label() == &*value)
+                {
+                    this.inbox_filter = filter;
+                    this.inbox_page = 0;
+                }
+                this.inbox_filter_menu_open = false;
+                cx.notify();
+            });
+        });
+        let options = InboxFilter::ALL
+            .into_iter()
+            .map(|filter| DropdownOption {
+                value: filter.label().into(),
+                label: filter.label().to_string(),
+                description: None,
+            })
+            .collect();
+        div()
+            .w(px(160.0))
+            .child(dropdown(
+                "desktop-inbox-filter-menu",
+                "Inbox filter",
+                self.inbox_filter.label(),
+                vec![DropdownGroup {
+                    label: None,
+                    mark: None,
+                    options,
+                }],
+                Listbox::open_if(self.inbox_filter_menu_open),
+                on_toggle,
+                on_select,
+            ))
+            .into_any_element()
+    }
+
+    /// Email: the connected mail view. `compact` beside an open
+    /// conversation, where it is an icon.
+    fn inbox_email_button(&self, compact: bool, cx: &Context<'_, Self>) -> AnyElement {
+        let button = web_button(
+            "desktop-inbox-email",
+            if compact {
+                WebButtonVariant::Ghost
+            } else {
+                WebButtonVariant::Outline
+            },
+            if compact {
+                WebButtonSize::IconDefault
+            } else {
+                WebButtonSize::Small
+            },
+            ButtonState::Enabled,
+        )
+        .debug_selector(|| "desktop-inbox-email".into())
+        .aria_label("Email")
+        .map(|el| {
+            on_press_view(el, cx, |this, window, cx| {
+                this.activate_sidebar_view(AppView::Inbox, window, cx);
+                this.open_connected_inbox(cx);
+            })
+        });
+        if compact {
+            button
+                .tooltip(|window, cx| bruhs_ui::tooltip::Tooltip::new("Email").build(window, cx))
+                .child(
+                    svg()
+                        .path(assets::MAIL_ICON_PATH)
+                        .size(px(theme::ICON_PX))
+                        .text_color(theme::rambutan_300()),
+                )
+                .into_any_element()
+        } else {
+            button.child("Email").into_any_element()
+        }
+    }
+
+    /// Import conversation. `compact` beside an open conversation, where it
+    /// is an icon.
+    fn inbox_import_button(&self, compact: bool, cx: &Context<'_, Self>) -> AnyElement {
+        let button = web_button(
+            "desktop-import-conversation",
+            if compact {
+                WebButtonVariant::Ghost
+            } else {
+                WebButtonVariant::Primary
+            },
+            if compact {
+                WebButtonSize::IconDefault
+            } else {
+                WebButtonSize::Small
+            },
+            ButtonState::Enabled,
+        )
+        .debug_selector(|| "desktop-import-conversation".into())
+        .aria_label("Import conversation")
+        .track_focus(&self.inbox_import_focus)
+        .on_click(cx.listener(|this, _, window, cx| this.start_inbox_import(window, cx)));
+        if compact {
+            button
+                .tooltip(|window, cx| {
+                    bruhs_ui::tooltip::Tooltip::new("Import conversation").build(window, cx)
+                })
+                .child(
+                    svg()
+                        .path(assets::PLUS_ICON_PATH)
+                        .size(px(theme::ICON_PX))
+                        .text_color(theme::rambutan_300()),
+                )
+                .into_any_element()
+        } else {
+            button.child("Import conversation").into_any_element()
+        }
     }
 
     fn inbox_page_button(
@@ -689,20 +831,71 @@ impl Workspace {
         .into_any_element()
     }
 
-    fn render_inbox_card(&self, conversation: &InboxCard, cx: &Context<'_, Self>) -> AnyElement {
+    /// One conversation row. `compact` beside an open conversation, where
+    /// the row leaves out its source so the sender has room.
+    fn render_inbox_card(
+        &self,
+        conversation: &InboxCard,
+        compact: bool,
+        cx: &Context<'_, Self>,
+    ) -> AnyElement {
         let id = conversation.id.clone();
-        let sender = conversation.sender.clone();
-        let preview = conversation.preview.clone();
         let key = element_key(&id);
+        let selected = matches!(
+            &self.active_view,
+            AppView::ConversationDetail { conversation_id } if conversation_id == &id
+        );
         let focus = self
             .inbox_row_focus
             .borrow_mut()
             .entry(id.clone())
             .or_insert_with(|| cx.focus_handle().tab_stop(true))
             .clone();
+        let subject = if conversation.subject.trim().is_empty() {
+            "(No subject)".to_string()
+        } else {
+            conversation.subject.clone()
+        };
+        // One line: the subject, then the preview in a quieter tone.
+        let subject_len = subject.len();
+        let line = if conversation.preview.trim().is_empty() {
+            subject
+        } else {
+            format!("{subject} — {}", conversation.preview)
+        };
+        let line_len = line.len();
+        let summary = StyledText::new(line).with_highlights([
+            (
+                0..subject_len,
+                HighlightStyle {
+                    color: Some(if conversation.unread {
+                        theme::rambutan_200()
+                    } else {
+                        theme::rambutan_300()
+                    }),
+                    ..Default::default()
+                },
+            ),
+            (
+                subject_len..line_len,
+                HighlightStyle {
+                    color: Some(theme::rambutan_500()),
+                    ..Default::default()
+                },
+            ),
+        ]);
+        let meta = |text: SharedString| {
+            div()
+                .flex_shrink_0()
+                .font_family(theme::UI_SMALL_FONT_FAMILY)
+                .font_weight(FontWeight::MEDIUM)
+                .text_size(px(12.0))
+                .line_height(relative(1.5))
+                .child(text)
+        };
         div()
             .id(("inbox-card", key))
-            .aria_selected(matches!(&self.active_view, AppView::ConversationDetail { conversation_id } if conversation_id == &id))
+            .aria_selected(selected)
             .debug_selector(move || format!("desktop-inbox-card-{key}"))
             .role(Role::Button)
             .aria_label(inbox_row_label(conversation))
@@ -710,17 +903,20 @@ impl Workspace {
             .cursor_pointer()
             .w_full()
             .min_w_0()
-            .bg(theme::longan_900().opacity(0.45))
+            .when(selected, |row| row.bg(theme::selection()))
+            .when(!selected, |row| {
+                row.bg(theme::longan_900().opacity(0.45))
+                    .hover(|element| element.bg(theme::fill_hover()))
+            })
             .border_b_1()
             .border_color(theme::longan_800())
             .px_3()
-            .py_3()
-            .hover(|element| element.bg(theme::fill_hover()))
+            .py_2()
             .focus_visible(|element| element.border_color(theme::persimmon_400()))
             .map(|el| {
                 on_press_view(el, cx, move |this, window, cx| {
                     // Opening a row lands on Back to Inbox, which returns
-                    // here, as on the web.
+                    // here.
                     this.inbox_return_row = Some(id.clone());
                     this.select_inbox_conversation(&id, window, cx);
                     this.inbox_back_focus.focus(window, cx);
@@ -729,12 +925,12 @@ impl Workspace {
             .flex()
             .items_start()
             .gap_3()
-            // Web: a dot marks unread rows (blueberry), read ones stay muted.
+            // A blueberry dot marks unread rows; read ones stay muted.
             .child(
                 div()
                     .debug_selector(move || format!("desktop-inbox-card-dot-{key}"))
-                    .mt(px(8.0))
-                    .size(px(8.0))
+                    .mt(px(7.0))
+                    .size(px(6.0))
                     .flex_shrink_0()
                     .rounded_full()
                     .bg(if conversation.unread {
@@ -747,14 +943,16 @@ impl Workspace {
                 div()
                     .min_w_0()
                     .flex_1()
+                    .flex()
+                    .flex_col()
+                    .gap(px(2.0))
                     .child(
-                        // Web: the sender in `text-label` (semibold while
-                        // unread), the date in `text-label-sm`.
+                        // The sender (semibold while unread), then Draft,
+                        // Important, the source and the date.
                         div()
                             .flex()
                             .items_baseline()
-                            .justify_between()
-                            .gap_3()
+                            .gap_2()
                             .child(
                                 div()
                                     .truncate()
@@ -773,57 +971,46 @@ impl Workspace {
                                     } else {
                                         theme::rambutan_300()
                                     })
-                                    .child(sender),
+                                    .child(conversation.sender.clone()),
                             )
+                            .when(conversation.has_draft, |line| {
+                                line.child(
+                                    meta("Draft".into())
+                                        .debug_selector(move || {
+                                            format!("desktop-inbox-card-draft-{key}")
+                                        })
+                                        .text_color(theme::persimmon_400()),
+                                )
+                            })
+                            .when(conversation.important, |line| {
+                                line.child(
+                                    meta("Important".into()).text_color(theme::rambutan_200()),
+                                )
+                            })
                             .child(
-                                div()
-                                    .flex_shrink_0()
-                                    .font_family(theme::UI_SMALL_FONT_FAMILY)
-                                    .font_weight(FontWeight::MEDIUM)
-                                    .text_size(px(12.0))
-                                    .line_height(relative(1.5))
-                                    .text_color(theme::rambutan_500())
-                                    .child(inbox_date(conversation.message_at_ms)),
+                                meta(
+                                    if compact {
+                                        inbox_date(conversation.message_at_ms)
+                                    } else {
+                                        format!(
+                                            "{} · {}",
+                                            conversation.source.label(),
+                                            inbox_date(conversation.message_at_ms)
+                                        )
+                                    }
+                                    .into(),
+                                )
+                                .font_features(theme::tabular_nums())
+                                .text_color(theme::rambutan_500()),
                             ),
                     )
                     .child(
-                        // Web: subject and preview in `text-body-sm`.
                         div()
-                            .mt_0p5()
                             .truncate()
                             .font_family(theme::CODE_FONT_FAMILY)
                             .text_size(px(13.0))
                             .line_height(relative(1.5))
-                            .text_color(theme::rambutan_300())
-                            .child(if conversation.subject.trim().is_empty() {
-                                "(No subject)".to_string()
-                            } else {
-                                conversation.subject.clone()
-                            }),
-                    )
-                    .child(
-                        div()
-                            .mt_0p5()
-                            .truncate()
-                            .font_family(theme::CODE_FONT_FAMILY)
-                            .text_size(px(13.0))
-                            .line_height(relative(1.5))
-                            .text_color(theme::rambutan_500())
-                            .overflow_hidden()
-                            .child(preview),
-                    )
-                    .child(
-                        div()
-                            .mt_1()
-                            .flex()
-                            .gap_3()
-                            .font_family(theme::UI_SMALL_FONT_FAMILY)
-                            .font_weight(FontWeight::MEDIUM)
-                            .text_size(px(12.0))
-                            .line_height(relative(1.5))
-                            .text_color(theme::rambutan_500())
-                            .child(format!("{} import", conversation.source.label()))
-                            .when(conversation.important, |element| element.child("Important")),
+                            .child(summary),
                     ),
             )
             .into_any_element()
@@ -930,6 +1117,7 @@ impl Workspace {
         &self,
         conversation_id: &str,
         narrow: bool,
+        split: bool,
         cx: &Context<'_, Self>,
     ) -> Div {
         let Some(conversation) = self
@@ -1000,7 +1188,7 @@ impl Workspace {
                                             })
                                             .flex_shrink_0()
                                             .font_features(theme::tabular_nums())
-                                            .child(inbox_date(message.sent_at_ms)),
+                                            .child(inbox_message_time(message.sent_at_ms)),
                                     ),
                             )
                             .child(
@@ -1047,23 +1235,7 @@ impl Workspace {
                             .items_center()
                             .justify_between()
                             .gap_2()
-                            .child(
-                                web_button(
-                                    "back-to-inbox",
-                                    WebButtonVariant::Ghost,
-                                    WebButtonSize::Default,
-                                    ButtonState::Enabled,
-                                )
-                                .debug_selector(|| "desktop-inbox-back".to_string())
-                                .track_focus(&self.inbox_back_focus)
-                                .aria_label("Back to Inbox")
-                                .child("← Inbox")
-                                .map(|el| {
-                                    on_press_view(el, cx, |this, window, cx| {
-                                        this.back_to_inbox(window, cx);
-                                    })
-                                }),
-                            )
+                            .when(!split, |row| row.child(self.inbox_back_button(false, cx)))
                             .child(
                                 div()
                                     .id("desktop-inbox-actions")
@@ -1100,7 +1272,12 @@ impl Workspace {
                                             ButtonState::Enabled,
                                         )
                                         .debug_selector(|| "desktop-inbox-archive".to_string())
-                                        .child(svg().path(assets::ARCHIVE_ICON_PATH).size(px(14.0)))
+                                        .child(
+                                            svg()
+                                                .path(assets::ARCHIVE_ICON_PATH)
+                                                .size(px(theme::ICON_PX))
+                                                .text_color(theme::rambutan_300()),
+                                        )
                                         .child(if archived { "Unarchive" } else { "Archive" })
                                         .map(|el| {
                                             on_press_view(el, cx, move |this, _, cx| {
@@ -1165,7 +1342,10 @@ impl Workspace {
                                             _ => {}
                                         },
                                         cx,
-                                    )),
+                                    ))
+                                    .when(split, |actions| {
+                                        actions.child(self.inbox_back_button(true, cx))
+                                    }),
                             ),
                     )
                     .child(
@@ -1191,48 +1371,63 @@ impl Workspace {
                     )
                     .child(
                         div()
-                            .debug_selector(|| "desktop-inbox-conversation-subtitle".to_string())
                             .flex()
                             .flex_wrap()
                             .items_center()
+                            .justify_between()
                             .gap_x_3()
-                            .gap_y_1()
-                            .font_family(theme::UI_SMALL_FONT_FAMILY)
-                            .font_weight(FontWeight::MEDIUM)
-                            .text_size(px(12.0))
-                            .text_color(theme::rambutan_400())
+                            .gap_y_2()
                             .child(
                                 div()
+                                    .debug_selector(|| {
+                                        "desktop-inbox-conversation-subtitle".to_string()
+                                    })
                                     .min_w_0()
-                                    .child(conversation.source_and_participants()),
+                                    .flex()
+                                    .flex_wrap()
+                                    .items_center()
+                                    .gap_x_3()
+                                    .gap_y_1()
+                                    .font_family(theme::UI_SMALL_FONT_FAMILY)
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .text_size(px(12.0))
+                                    .text_color(theme::rambutan_400())
+                                    .child(div().min_w_0().child(conversation_people(conversation)))
+                                    .when(important, |el| {
+                                        el.child(
+                                            div()
+                                                .text_color(theme::rambutan_200())
+                                                .child("Important"),
+                                        )
+                                    })
+                                    .when(snoozed, |el| {
+                                        el.child(
+                                            div()
+                                                .text_color(theme::rambutan_200())
+                                                .child("Snoozed"),
+                                        )
+                                    }),
                             )
-                            .when(important, |el| {
-                                el.child(div().text_color(theme::rambutan_200()).child("Important"))
-                            })
-                            .when(snoozed, |el| {
-                                el.child(div().text_color(theme::rambutan_200()).child("Snoozed"))
-                            }),
+                            .child(self.render_linked_person(conversation, cx)),
                     ),
             )
-            .child(self.render_linked_person(conversation, narrow, gutter, cx))
             .child(
                 div()
                     .flex_1()
                     .min_h_0()
                     .overflow_y_scrollbar()
                     .flex()
-                    .justify_center()
                     .child(
-                        // Web `mx-auto max-w-3xl px-4 py-5 space-y-3`.
+                        // In line with the title, `max-w-3xl` wide.
                         div()
                             .id("desktop-inbox-messages")
                             .role(Role::Region)
                             .aria_label("Conversation messages")
                             .debug_selector(|| "desktop-inbox-message-column".to_string())
                             .w_full()
-                            .max_w(px(CONVERSATION_COLUMN_PX))
-                            .px_4()
-                            .py_5()
+                            .max_w(px(CONVERSATION_COLUMN_PX + 2.0 * gutter))
+                            .px(px(gutter))
+                            .py_4()
                             .flex()
                             .flex_col()
                             .gap_3()
@@ -1248,9 +1443,8 @@ impl Workspace {
                     .px(px(gutter))
                     .py_3()
                     .flex()
-                    .justify_center()
                     .child(
-                        // Web: a three-row reply box in the message column's
+                        // A three-row reply box in the message column's
                         // width, the hint at its left and the actions at its
                         // right.
                         div()
@@ -1340,20 +1534,25 @@ impl Workspace {
     }
 }
 
-/// What an empty conversation list says and the next step it offers, in
-/// the web Inbox's words: saved conversations that could not be loaded, a
-/// search with no match, or the filter's own empty view. The desktop reads
-/// its state file before the first frame, so it never shows the web's
-/// loading state.
+/// What an empty conversation list says and the next step it offers: saved
+/// conversations that could not be loaded, nothing imported yet, a search
+/// with no match, or the filter's own empty view. The desktop reads its
+/// state file before the first frame, so there is no loading state.
 pub(super) fn inbox_empty_state(
     query: &str,
     filter: InboxFilter,
     records_loaded: bool,
+    any_records: bool,
 ) -> (&'static str, &'static str) {
     if !records_loaded {
         (
             bruhs_models::INBOX_LOAD_FAILED,
             bruhs_models::INBOX_LOAD_FAILED_DETAIL,
+        )
+    } else if !any_records {
+        (
+            "No conversations yet.",
+            "Import a message to start. Imported conversations stay on this device.",
         )
     } else if query.trim().is_empty() {
         (
@@ -1365,6 +1564,32 @@ pub(super) fn inbox_empty_state(
             "No matching conversations.",
             "Try another search or choose All.",
         )
+    }
+}
+
+/// The line under a conversation's title: its people, with each email
+/// address, then the source ("Ada Lovelace <ada@example.com> · Email").
+pub(super) fn conversation_people(conversation: &InboxConversation) -> String {
+    let people = conversation
+        .participants
+        .iter()
+        .map(|person| {
+            let address = person.address.trim();
+            if conversation.source == InboxSource::Email
+                && !address.is_empty()
+                && address != person.display_name
+            {
+                format!("{} <{address}>", person.display_name)
+            } else {
+                person.display_name.clone()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(", ");
+    if people.is_empty() {
+        conversation.source.label().to_string()
+    } else {
+        format!("{people} · {}", conversation.source.label())
     }
 }
 
@@ -1380,19 +1605,45 @@ fn reply_without_submit_newline(value: &str, cursor: usize) -> String {
     }
 }
 
+/// A row's date: the time today, then Yesterday, the weekday within the
+/// last week, the month and day this year, and the full date before that.
 pub(super) fn inbox_date(timestamp_ms: i64) -> String {
     bruhs_time::Timestamp::from_millis(timestamp_ms).map_or_else(
         || "Unknown date".into(),
         |date| {
             let date = date.to_local();
-            date.format(if date.date() == Zoned::now().date() {
-                crate::clock_format::pattern()
-            } else {
-                "%Y-%m-%d"
-            })
-            .to_string()
+            inbox_day(date.date(), Zoned::now().date())
+                .unwrap_or_else(|| date.format(crate::clock_format::pattern()).to_string())
         },
     )
+}
+
+/// A message's time: the time today, else its day and time
+/// ("Yesterday, 1:52 AM").
+pub(super) fn inbox_message_time(timestamp_ms: i64) -> String {
+    bruhs_time::Timestamp::from_millis(timestamp_ms).map_or_else(
+        || "Unknown date".into(),
+        |date| {
+            let date = date.to_local();
+            let time = date.format(crate::clock_format::pattern()).to_string();
+            match inbox_day(date.date(), Zoned::now().date()) {
+                Some(day) => format!("{day}, {time}"),
+                None => time,
+            }
+        },
+    )
+}
+
+/// The day words for `date` seen on `today`; `None` for today itself.
+fn inbox_day(date: Date, today: Date) -> Option<String> {
+    let days = today.unix_days() - date.unix_days();
+    Some(match days {
+        0 => return None,
+        1 => "Yesterday".to_string(),
+        2..=6 => date.format("%a").to_string(),
+        _ if date.year() == today.year() => date.format("%b %-d").to_string(),
+        _ => date.format("%b %-d, %Y").to_string(),
+    })
 }
 
 /// The conversation import form and the reply box.
@@ -1477,8 +1728,8 @@ mod parity_tests;
 #[cfg(test)]
 mod tests {
     use super::{
-        element_key, inbox_date, inbox_row_label, AppView, InboxCard, InboxConversation,
-        InboxMessage, InboxSource,
+        conversation_people, element_key, inbox_date, inbox_day, inbox_row_label, AppView, Date,
+        InboxCard, InboxConversation, InboxMessage, InboxSource,
     };
     use gpui::{Modifiers, TestAppContext};
 
@@ -1558,7 +1809,7 @@ mod tests {
     /// A row reads as the web's row does, from its content: read state,
     /// sender, date, subject, Important, preview and source.
     #[test]
-    fn inbox_rows_read_like_the_web_row() {
+    fn inbox_rows_read_their_content_in_order() {
         let card = InboxCard {
             id: "launch".into(),
             source: InboxSource::Email,
@@ -1567,23 +1818,62 @@ mod tests {
             preview: "Can we walk through it?".into(),
             unread: true,
             important: true,
+            has_draft: true,
             message_at_ms: i64::MAX,
         };
         assert_eq!(
             inbox_row_label(&card),
-            "Unread conversation: Ada Unknown date Launch review Important Can we walk through it? Email import"
+            "Unread conversation: Ada Unknown date Launch review Important Draft Can we walk through it? Email"
         );
         let read = InboxCard {
             subject: " ".into(),
             unread: false,
             important: false,
+            has_draft: false,
             source: InboxSource::Import,
             ..card
         };
         assert_eq!(
             inbox_row_label(&read),
-            "Read conversation: Ada Unknown date (No subject) Can we walk through it? Imported import"
+            "Read conversation: Ada Unknown date (No subject) Can we walk through it? Imported"
         );
+    }
+
+    #[test]
+    fn inbox_days_read_as_words_near_today() {
+        let today = Date::new(2026, 12, 8).unwrap();
+        let day = |y, m, d| inbox_day(Date::new(y, m, d).unwrap(), today);
+        assert_eq!(day(2026, 12, 8), None, "today shows the time");
+        assert_eq!(day(2026, 12, 7).as_deref(), Some("Yesterday"));
+        assert_eq!(day(2026, 12, 4).as_deref(), Some("Fri"));
+        assert_eq!(day(2026, 12, 2).as_deref(), Some("Wed"));
+        assert_eq!(day(2026, 12, 1).as_deref(), Some("Dec 1"));
+        assert_eq!(day(2025, 12, 1).as_deref(), Some("Dec 1, 2025"));
+        assert_eq!(day(2026, 12, 9).as_deref(), Some("Dec 9"), "a later day");
+    }
+
+    #[test]
+    fn conversation_people_show_email_addresses_then_the_source() {
+        let person = |name: &str, address: &str| bruhs_models::InboxParticipant {
+            id: name.into(),
+            display_name: name.into(),
+            address: address.into(),
+            person_id: None,
+        };
+        let mut mail = InboxConversation::new(
+            InboxSource::Email,
+            "Notes",
+            vec![person("Ada", "ada@example.com"), person("Grace", "")],
+            0,
+        );
+        assert_eq!(
+            conversation_people(&mail),
+            "Ada <ada@example.com>, Grace · Email"
+        );
+        mail.source = InboxSource::Slack;
+        assert_eq!(conversation_people(&mail), "Ada, Grace · Slack");
+        mail.participants.clear();
+        assert_eq!(conversation_people(&mail), "Slack");
     }
 
     #[test]
