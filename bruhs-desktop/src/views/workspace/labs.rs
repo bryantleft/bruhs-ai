@@ -11,8 +11,6 @@ fn default_true() -> bool {
 pub(super) struct LabsFlags {
     #[serde(default = "default_true")]
     pub guest_links: bool,
-    #[serde(default = "default_true")]
-    pub linked_environments: bool,
     pub simlock_hosts: bool,
 }
 
@@ -20,7 +18,6 @@ impl Default for LabsFlags {
     fn default() -> Self {
         Self {
             guest_links: true,
-            linked_environments: true,
             simlock_hosts: false,
         }
     }
@@ -151,32 +148,6 @@ impl Workspace {
                 },
             ),
         )];
-        rows.push(
-            self.settings_row(
-                "labs-linked-environments",
-                "Linked environments",
-                "Let agents use checkouts on other machines over SSH or HTTPS.",
-                self.with_set_up(
-                    "labs-set-up-linked-environments",
-                    self.labs_flags
-                        .linked_environments
-                        .then_some(SettingsSection::Environments),
-                    settings_ui::switch(
-                        "labs-enable-linked-environments",
-                        self.labs_flags.linked_environments,
-                        false,
-                        "Linked environments",
-                        cx,
-                        |this, _, cx| {
-                            this.labs_flags.linked_environments =
-                                !this.labs_flags.linked_environments;
-                            this.persist_and_notify(cx);
-                        },
-                    ),
-                    cx,
-                ),
-            ),
-        );
         rows.push(self.settings_row(
             "labs-suggest-next",
             "Suggest next prompt",
