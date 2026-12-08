@@ -7328,7 +7328,7 @@ fn desktop_project_sidebar_copy_should_match_web_reference() {
     assert_eq!(PROJECT_SIDEBAR_BODY_FONT_FAMILY, "Monaspace Neon");
     assert_eq!(PROJECT_SIDEBAR_LABEL_FONT_FAMILY, "Monaspace Argon");
     assert_eq!(PROJECT_SIDEBAR_BORDER_OPACITY, 0.50);
-    assert_eq!(PROJECT_SIDEBAR_CONTENT_X_PADDING_PX, 8.0);
+    assert_eq!(PROJECT_SIDEBAR_CONTENT_X_PADDING_PX, 12.0);
     assert_eq!(PROJECT_SIDEBAR_CONTENT_Y_PADDING_PX, 8.0);
     assert_eq!(PROJECT_SIDEBAR_ROW_STACK_GAP_PX, 2.0);
     assert_eq!(PROJECT_SIDEBAR_ROW_HEIGHT_PX, 32.0);
@@ -7488,7 +7488,7 @@ fn desktop_task_board_typography_should_match_web_reference() {
 fn desktop_task_list_typography_should_match_web_reference() {
     assert_eq!(TASK_LIST_BODY_FONT_FAMILY, "Monaspace Neon");
     assert_eq!(TASK_LIST_HEADER_HEIGHT_PX, 34.0);
-    assert_eq!(TASK_LIST_HEADER_X_PADDING_PX, 12.0);
+    assert_eq!(TASK_LIST_HEADER_X_PADDING_PX, 20.0);
     assert_eq!(TASK_LIST_HEADER_GAP_PX, 8.0);
     assert_eq!(TASK_LIST_HEADER_BORDER_OPACITY, 0.50);
     assert_eq!(TASK_LIST_HEADER_TEXT_SIZE_PX, 12.0);
@@ -7498,7 +7498,7 @@ fn desktop_task_list_typography_should_match_web_reference() {
     assert_eq!(TASK_LIST_DUE_COLUMN_WIDTH_PX, 80.0);
     assert_eq!(TASK_ROW_BODY_FONT_FAMILY, "Monaspace Neon");
     assert_eq!(TASK_ROW_RADIUS_PX, 8.0);
-    assert_eq!(TASK_ROW_X_PADDING_PX, 12.0);
+    assert_eq!(TASK_ROW_X_PADDING_PX, 20.0);
     assert_eq!(TASK_ROW_Y_PADDING_PX, 8.0);
     assert_eq!(TASK_ROW_GAP_PX, 8.0);
     assert_eq!(TASK_ROW_STATUS_DOT_SIZE_PX, 10.0);

@@ -1580,8 +1580,8 @@ impl Workspace {
                     .id("desktop-life-scroll")
                     .overflow_y_scroll()
                     .track_scroll(&self.library_pages.life_scroll)
-                    // The page header's 24px gutter.
-                    .px_6()
+                    // The page gutter: content starts under the sidebar toggle.
+                    .px(px(PAGE_GUTTER_PX))
                     .py_4()
                     .flex()
                     .flex_col()

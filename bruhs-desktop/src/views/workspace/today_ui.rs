@@ -1538,9 +1538,9 @@ impl Workspace {
                     .flex_1()
                     .min_h_0()
                     .overflow_y_scrollbar()
-                    // The page header's 24px gutter, so the column starts
-                    // under the title; the max width caps it on the left.
-                    .px_6()
+                    // The page gutter, so the column starts under the sidebar
+                    // toggle; the max width caps it on the right.
+                    .px(px(PAGE_GUTTER_PX))
                     .py_5()
                     .flex()
                     .child(

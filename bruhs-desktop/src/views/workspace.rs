@@ -1,3 +1,4 @@
+use crate::views::page_header::PAGE_GUTTER_PX;
 use bruhs_time::{Date, DateTime, Span, Time, Timestamp, Zone, Zoned};
 use bruhs_ui::input::{Input, InputEvent, InputState, Textarea, TextareaState};
 use bruhs_ui::resizable::{
@@ -3987,7 +3988,7 @@ impl Workspace {
         div()
             .flex_shrink_0()
             .min_h(px(44.0))
-            .px_4()
+            .px(px(PAGE_GUTTER_PX))
             .py_2()
             .flex()
             .items_center()

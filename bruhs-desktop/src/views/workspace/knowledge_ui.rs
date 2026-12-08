@@ -837,13 +837,13 @@ impl Workspace {
                     .min_h_0()
                     .track_scroll(&self.library_pages.knowledge_scroll)
                     .overflow_y_scroll()
-                    // Web `px-6 py-5 space-y-6` in a `max-w-5xl` column.
-                    .px_6()
+                    // A `max-w-5xl` column that starts under the sidebar
+                    // toggle, like the other pages.
+                    .px(px(PAGE_GUTTER_PX))
                     .py_5()
                     .flex()
                     .flex_col()
                     .gap_6()
-                    .items_center()
                     // Web: the search box opens the scrolling content.
                     .child(
                         div()

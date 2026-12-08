@@ -1076,6 +1076,9 @@ impl Workspace {
             .flex_1()
             .min_h_0()
             .debug_selector(|| "desktop-calendar-month".to_string())
+            // Inset so the first column's dates start under the sidebar
+            // toggle, with the same margin on the right.
+            .px(px(PAGE_GUTTER_PX - CALENDAR_MONTH_CELL_PADDING_PX))
             .flex()
             .flex_col()
             .child(

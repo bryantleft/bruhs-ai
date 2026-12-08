@@ -2,6 +2,7 @@
 //! voice-enroll modal), the auto-record prompt and the notice toast. Data
 //! comes from `MeetingsHub`.
 
+use crate::views::page_header::PAGE_GUTTER_PX;
 use bruhs_ui::zoom::px;
 use std::collections::{hash_map::DefaultHasher, BTreeMap, HashMap, HashSet};
 use std::hash::{Hash, Hasher};
@@ -374,7 +375,7 @@ impl Workspace {
             ))
             .child(
                 div()
-                    .px_6()
+                    .px(px(PAGE_GUTTER_PX))
                     .pt_3()
                     .children(self.render_capture_status_banner(permission)),
             )
@@ -465,7 +466,7 @@ impl Workspace {
             .flex()
             .items_start()
             .justify_between()
-            .px_6()
+            .px(px(PAGE_GUTTER_PX))
             .py_3()
             .relative()
             .border_1()
@@ -666,7 +667,7 @@ impl Workspace {
             .flex_shrink_0()
             .max_h(px(200.0))
             .overflow_y_scroll()
-            .px_6()
+            .px(px(PAGE_GUTTER_PX))
             .py_3()
             .border_b_1()
             .border_color(theme::longan_800())
@@ -778,7 +779,7 @@ impl Workspace {
                 div()
                     .w_full()
                     .max_w(px(PAGE_MAX_WIDTH_PX))
-                    .px_6()
+                    .px(px(PAGE_GUTTER_PX))
                     .py_2()
                     .flex()
                     .flex_wrap()
@@ -939,7 +940,7 @@ impl Workspace {
             })
             .w_full()
             .max_w(px(PAGE_MAX_WIDTH_PX))
-            .px_6()
+            .px(px(PAGE_GUTTER_PX))
             .pt_4()
             .pb_3()
             .flex()
@@ -1196,7 +1197,7 @@ impl Workspace {
             })
             .w_full()
             .max_w(px(PAGE_MAX_WIDTH_PX))
-            .px_6()
+            .px(px(PAGE_GUTTER_PX))
             .pt_3()
             .pb_3()
             .flex()
@@ -2421,7 +2422,7 @@ impl Workspace {
                             .w_full()
                             .max_w(px(PAGE_MAX_WIDTH_PX))
                             // Start under the page title rather than centred.
-                            .px_6()
+                            .px(px(PAGE_GUTTER_PX))
                             .py_4()
                             .flex()
                             .flex_col()

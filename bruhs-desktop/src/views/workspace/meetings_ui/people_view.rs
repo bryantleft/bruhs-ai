@@ -3,6 +3,7 @@
 //! reminders, merge and delete confirmations, and the undo bar. Copy comes
 //! from `bruhs_models::people_copy` so both surfaces match word for word.
 
+use crate::views::page_header::PAGE_GUTTER_PX;
 use bruhs_ui::zoom::px;
 use std::cell::{Cell, RefCell};
 
@@ -1069,7 +1070,7 @@ impl Workspace {
             .overflow_y_scroll()
             .bg(theme::longan_950())
             // Web `px-4 py-4 sm:px-6`; desktop windows are at least sm.
-            .px_6()
+            .px(px(PAGE_GUTTER_PX))
             .py_4()
             .flex()
             .flex_col()
@@ -2262,7 +2263,7 @@ impl Workspace {
         }
         Some(
             div()
-                .px_6()
+                .px(px(PAGE_GUTTER_PX))
                 .pt_3()
                 .child(
                     ring_text_button(

@@ -6,6 +6,11 @@ use crate::zoom::px;
 use gpui::prelude::*;
 use gpui::*;
 
+/// Where a page's content starts, in from the page's left edge: under the
+/// sidebar toggle's icon in the top bar, so the page and the bar share one
+/// edge. Grids that run edge to edge inset their text by it instead.
+pub const PAGE_GUTTER_PX: f32 = 20.0;
+
 /// The page's title in the window's top bar, beside the sidebar toggle:
 /// the title, its subtitle in a quieter tone, then empty space that drags
 /// the window. Add the page's actions with `.child(…)`; they sit on the

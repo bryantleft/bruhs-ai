@@ -25,7 +25,7 @@ use bruhs_models::{
 
 /// Web `mx-auto max-w-6xl`: the page's content column.
 fn page_column() -> Div {
-    div().w_full().max_w(px(1152.0)).mx_auto()
+    div().w_full().max_w(px(1152.0))
 }
 
 /// A record a workflow step creates, before it is stored.
@@ -872,7 +872,7 @@ impl Workspace {
                     .min_h_0()
                     .overflow_y_scroll()
                     .track_scroll(&self.automations_scroll)
-                    .px(px(if compact { 16.0 } else { 24.0 }))
+                    .px(px(PAGE_GUTTER_PX))
                     .py(px(if compact { 16.0 } else { 20.0 }))
                     .child(page_column().mb_4().child(self.render_mcp_bridge(cx)))
                     .when_some(self.automation_error.clone(), |panel, message| {

@@ -500,7 +500,7 @@ impl Workspace {
                     .track_scroll(&self.library_pages.inbox_scroll)
                     .overflow_y_scroll()
                     .when(in_detail, |pane| pane.px_3().pt_3())
-                    .when(!in_detail, |pane| pane.px_6().pt_4())
+                    .when(!in_detail, |pane| pane.px(px(PAGE_GUTTER_PX)).pt_4())
                     .pb_4()
                     // Start under the page title rather than centred.
                     .flex()
@@ -1054,7 +1054,7 @@ impl Workspace {
                     .flex_1()
                     .min_h_0()
                     .overflow_y_scrollbar()
-                    .px_6()
+                    .px(px(PAGE_GUTTER_PX))
                     .py_4()
                     .child(
                         div()
