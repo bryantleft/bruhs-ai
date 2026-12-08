@@ -95,6 +95,8 @@ pub struct KeyContext {
     pub preview_open: bool,
     pub model_picker_open: bool,
     pub usage_page_open: bool,
+    /// The Calendar page is in front, with no dialog or popover over it.
+    pub calendar_page_open: bool,
     pub composer_focus: bool,
     pub composer_draft: bool,
     pub turn_running: bool,
@@ -117,6 +119,7 @@ const FLAGS: &[(&str, FlagReader)] = &[
     ("previewOpen", |ctx| ctx.preview_open),
     ("modelPickerOpen", |ctx| ctx.model_picker_open),
     ("usagePageOpen", |ctx| ctx.usage_page_open),
+    ("calendarPageOpen", |ctx| ctx.calendar_page_open),
     ("composerFocus", |ctx| ctx.composer_focus),
     ("composerDraft", |ctx| ctx.composer_draft),
     ("turnRunning", |ctx| ctx.turn_running),
@@ -150,6 +153,7 @@ pub const UNBOUND_BY_DEFAULT: &[&str] = &[
 /// Bindings the app ships. Several rows can share a command id.
 pub fn default_keybindings() -> Vec<Keybinding> {
     const USAGE: Option<&str> = Some("usagePageOpen && !editableFocus");
+    const CALENDAR: Option<&str> = Some("calendarPageOpen && !editableFocus");
     const ROWS: &[(&str, &str, Option<&str>)] = &[
         ("mod+k", "command.palette", None),
         ("mod+shift+space", "capture.open", None),
@@ -219,6 +223,15 @@ pub fn default_keybindings() -> Vec<Keybinding> {
         ("mod+shift+2", "usage.period.week", USAGE),
         ("mod+shift+3", "usage.period.month", USAGE),
         ("mod+shift+4", "usage.period.quarter", USAGE),
+        // Single keys on the Calendar page, after `c` for a task so the
+        // page's own `c` wins there.
+        ("t", "calendar.today", CALENDAR),
+        ("j", "calendar.next", CALENDAR),
+        ("k", "calendar.previous", CALENDAR),
+        ("d", "calendar.view.day", CALENDAR),
+        ("w", "calendar.view.week", CALENDAR),
+        ("m", "calendar.view.month", CALENDAR),
+        ("c", "calendar.newEvent", CALENDAR),
     ];
     ROWS.iter()
         .copied()

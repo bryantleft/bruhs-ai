@@ -182,3 +182,42 @@ fn one_enter_on_previous_moves_the_calendar_back_once(cx: &mut TestAppContext) {
         "one Enter, one month"
     );
 }
+
+/// The Calendar page's single keys: `j` and `k` step, `t` returns to today,
+/// `w` switches view, and `c` makes an event there rather than a task.
+#[gpui::test]
+fn calendar_keys_step_switch_and_create_an_event(cx: &mut TestAppContext) {
+    let state: PersistedWorkspaceState = serde_json::from_value(serde_json::json!({
+        "active_view": AppView::Calendar.route(),
+        "calendar_mode": "month",
+    }))
+    .expect("state");
+    let (workspace, cx) = open(cx, Some(state));
+    let start = workspace.read_with(cx, |workspace, _| workspace.calendar_anchor);
+    press(cx, "j");
+    assert_eq!(
+        workspace.read_with(cx, |workspace, _| workspace.calendar_anchor),
+        super::calendar_ui::shift_month(start, 1)
+    );
+    press(cx, "k");
+    press(cx, "k");
+    assert_eq!(
+        workspace.read_with(cx, |workspace, _| workspace.calendar_anchor),
+        super::calendar_ui::shift_month(start, -1)
+    );
+    press(cx, "t");
+    assert_eq!(
+        workspace.read_with(cx, |workspace, _| workspace.calendar_anchor),
+        super::today_date()
+    );
+    press(cx, "w");
+    assert_eq!(
+        workspace.read_with(cx, |workspace, _| workspace.calendar_mode),
+        super::DesktopCalendarMode::Week
+    );
+    press(cx, "c");
+    workspace.read_with(cx, |workspace, _| {
+        assert!(workspace.event_create_visible(), "c makes an event here");
+        assert!(!workspace.task_create_visible());
+    });
+}

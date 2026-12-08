@@ -36,15 +36,15 @@ use crate::views::chat::{FindInThread, StashDraft};
 use crate::views::diff_panel::FindInDiff;
 
 use super::{
-    CaptureWindow, CloseOverlays, ClosePanel, ContinueInWorkbench, CopyPullLink, CopyPullNumber,
-    CopyResumeCommand, CopyThreadLink, CopyThreadMarkdown, FocusChatInput, FocusCommandBar,
-    FocusCrew, ImportThread, JumpThread, MentionFile, NavigateBack, NavigateForward, NewThread,
-    NextThread, OpenCapture, OpenInboxView, OpenKnowledgeView, OpenProjectInEditor, OpenSettings,
-    OpenTaskCreateShortcut, OpenTodayView, PinThread, PrevThread, SaveKnowledgeDocument,
-    SearchThreads, SettleThread, StopAll, ToggleBranchMenu, ToggleDiff, ToggleEffortMenu,
-    ToggleModelPicker, TogglePanel, TogglePreview, ToggleSidebar, ToggleTasks, ToggleTerminal,
-    ToggleWorkspaceMenu, UndoSidebar, UsePreviousWorktree, Workspace, SETTINGS_CODE_RADIUS_PX,
-    SETTINGS_MODEL_LABEL_TEXT_SIZE_PX,
+    CalendarShortcut, CaptureWindow, CloseOverlays, ClosePanel, ContinueInWorkbench, CopyPullLink,
+    CopyPullNumber, CopyResumeCommand, CopyThreadLink, CopyThreadMarkdown, FocusChatInput,
+    FocusCommandBar, FocusCrew, ImportThread, JumpThread, MentionFile, NavigateBack,
+    NavigateForward, NewThread, NextThread, OpenCapture, OpenInboxView, OpenKnowledgeView,
+    OpenProjectInEditor, OpenSettings, OpenTaskCreateShortcut, OpenTodayView, PinThread,
+    PrevThread, SaveKnowledgeDocument, SearchThreads, SettleThread, StopAll, ToggleBranchMenu,
+    ToggleDiff, ToggleEffortMenu, ToggleModelPicker, TogglePanel, TogglePreview, ToggleSidebar,
+    ToggleTasks, ToggleTerminal, ToggleWorkspaceMenu, UndoSidebar, UsePreviousWorktree, Workspace,
+    SETTINGS_CODE_RADIUS_PX, SETTINGS_MODEL_LABEL_TEXT_SIZE_PX,
 };
 
 const FIELD_HEIGHT_PX: f32 = crate::theme::CONTROL_PX;
@@ -59,6 +59,7 @@ enum KeyDecision {
     Dictation,
     Dispatch(Box<dyn Action>),
     Usage(crate::views::usage::UsageShortcut),
+    Calendar(CalendarShortcut),
     WorkspaceFocus(bool),
     ProjectAction(super::project_actions::ProjectAction, String),
     Undo,
@@ -359,6 +360,14 @@ fn intercept_keybinding(
                 cx.stop_propagation();
             }
         }
+        KeyDecision::Calendar(shortcut) => {
+            if workspace.update(cx, |this, cx| {
+                this.apply_calendar_shortcut(shortcut, window, cx)
+            }) {
+                window.prevent_default();
+                cx.stop_propagation();
+            }
+        }
         KeyDecision::WorkspaceFocus(backwards) => {
             if workspace.update(cx, |this, cx| {
                 this.step_workspace_focus(backwards, window, cx)
@@ -517,6 +526,13 @@ impl Workspace {
                 return KeyDecision::Usage(shortcut);
             }
         }
+        if ctx.calendar_page_open && !editable_input {
+            if let Some(shortcut) =
+                matched.and_then(|rule| CalendarShortcut::from_command(&rule.command))
+            {
+                return KeyDecision::Calendar(shortcut);
+            }
+        }
         if let Some(rule) = matched {
             let command = rule.command.as_str();
             if matches!(command, "workspace.focusNext" | "workspace.focusPrevious") {
@@ -639,6 +655,7 @@ impl Workspace {
             model_picker_open: chat.as_ref().is_some_and(|chat| chat.model_picker_open),
             usage_page_open: matches!(self.overlay, Some(super::Overlay::Usage { .. }))
                 && self.modal_contains_focus(window, cx),
+            calendar_page_open: self.calendar_keys_live(),
             composer_focus,
             composer_draft,
             turn_running: chat.as_ref().is_some_and(|chat| chat.is_streaming),
@@ -1257,6 +1274,7 @@ fn scope_label(scope: &str) -> &str {
         "!terminalFocus" => "Outside terminal",
         "!terminalFocus && !previewFocus" => "Outside terminal and preview",
         "usagePageOpen && !editableFocus" => "In Usage, outside text fields",
+        "calendarPageOpen && !editableFocus" => "In Calendar, outside text fields",
         other => other,
     }
 }
@@ -1335,6 +1353,13 @@ pub(super) fn command_label(command: &str) -> String {
         "usage.period.week" => "Show usage for the past 7 days".into(),
         "usage.period.month" => "Show usage for the past 30 days".into(),
         "usage.period.quarter" => "Show usage for the past 90 days".into(),
+        "calendar.today" => "Go to today in Calendar".into(),
+        "calendar.next" => "Next period in Calendar".into(),
+        "calendar.previous" => "Previous period in Calendar".into(),
+        "calendar.view.day" => "Show the Calendar day".into(),
+        "calendar.view.week" => "Show the Calendar week".into(),
+        "calendar.view.month" => "Show the Calendar month".into(),
+        "calendar.newEvent" => "New calendar event".into(),
         _ => command
             .split('.')
             .map(|part| {
@@ -1601,6 +1626,7 @@ mod tests {
                     "workspace.focusNext" | "workspace.focusPrevious"
                 )
                 || crate::views::usage::UsageShortcut::from_command(&rule.command).is_some()
+                || super::CalendarShortcut::from_command(&rule.command).is_some()
             {
                 assert!(names.is_empty());
             } else {

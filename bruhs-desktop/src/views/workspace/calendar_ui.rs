@@ -423,6 +423,50 @@ pub(super) fn format_day_header(date: Date) -> String {
     )
 }
 
+/// The ISO 8601 week number of `date`.
+pub(super) fn iso_week_number(date: Date) -> u32 {
+    let week = (date.ordinal() + 10 - date.weekday().number_from_monday()) / 7;
+    if week < 1 {
+        iso_weeks_in_year(date.year() - 1)
+    } else if week > iso_weeks_in_year(date.year()) {
+        1
+    } else {
+        week
+    }
+}
+
+fn iso_weeks_in_year(year: i32) -> u32 {
+    let Some(first) = Date::new(year, 1, 1) else {
+        return 52;
+    };
+    match first.weekday().number_from_monday() {
+        4 => 53,
+        3 if first.is_leap_year() => 53,
+        _ => 52,
+    }
+}
+
+/// The number shown for a Sunday-first week: the ISO week of its Monday.
+pub(super) fn calendar_week_number(anchor: Date) -> u32 {
+    iso_week_number(week_start(anchor) + Span::days(1))
+}
+
+/// A calendar title without its trailing year, and the year, so the page
+/// can show the year muted.
+pub(super) fn split_title_year(title: &str) -> (&str, Option<&str>) {
+    match title.rsplit_once(' ') {
+        Some((head, year)) if year.len() == 4 && year.bytes().all(|b| b.is_ascii_digit()) => {
+            (head.trim_end_matches(','), Some(year))
+        }
+        _ => (title, None),
+    }
+}
+
+/// A time range as the grid shows it: `09:00 – 10:30`.
+pub(super) fn format_time_range(start: DateTime, end: DateTime) -> String {
+    format!("{} – {}", start.format("%H:%M"), end.format("%H:%M"))
+}
+
 pub(super) fn event_color(color: Option<&str>) -> Hsla {
     match color.unwrap_or("") {
         "blueberry" => theme::blueberry_400(),
@@ -544,6 +588,47 @@ pub(super) const CALENDAR_TIMEGRID_EVENT_BORDER_OPACITY: f32 = 0.40;
 pub(super) const CALENDAR_TIMEGRID_EVENT_BG_OPACITY: f32 = 0.30;
 pub(super) const CALENDAR_TIMEGRID_EVENT_HOVER_BG_OPACITY: f32 = 0.34;
 pub(super) const CALENDAR_TIMEGRID_EVENT_TEXT_SIZE_PX: f32 = 12.0;
+/// The fruit bar down an event's left edge.
+pub(super) const CALENDAR_EVENT_ACCENT_BAR_PX: f32 = 3.0;
+/// An event this tall has room for its time under the title.
+pub(super) const CALENDAR_TIMEGRID_EVENT_TIME_MIN_PX: f32 = 34.0;
+pub(super) const CALENDAR_TIMEGRID_EVENT_TIME_TEXT_SIZE_PX: f32 = 11.0;
+pub(super) const CALENDAR_TIMEGRID_EVENT_TIME_OPACITY: f32 = 0.72;
+/// The current time in the hour axis, over the hour labels.
+pub(super) const CALENDAR_NOW_CHIP_HEIGHT_PX: f32 = 18.0;
+pub(super) const CALENDAR_NOW_CHIP_TEXT_SIZE_PX: f32 = 11.0;
+pub(super) const CALENDAR_NOW_CHIP_RADIUS_PX: f32 = 4.0;
+/// The all-day row's records per day, counting +N more.
+pub(super) const CALENDAR_ALL_DAY_LINES: usize = 2;
+pub(super) const CALENDAR_ALL_DAY_TEXT_SIZE_PX: f32 = 11.0;
+pub(super) const CALENDAR_ALL_DAY_CHIP_RADIUS_PX: f32 = 6.0;
+pub(super) const CALENDAR_ALL_DAY_CHIP_BG_OPACITY: f32 = 0.22;
+pub(super) const CALENDAR_WEEK_NUMBER_TEXT_SIZE_PX: f32 = 11.0;
+
+/// A Calendar page key: `t`, `j`/`k`, `d`/`w`/`m` and `c` by default.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum CalendarShortcut {
+    Today,
+    Next,
+    Previous,
+    View(DesktopCalendarMode),
+    NewEvent,
+}
+
+impl CalendarShortcut {
+    pub(super) fn from_command(command: &str) -> Option<Self> {
+        Some(match command {
+            "calendar.today" => Self::Today,
+            "calendar.next" => Self::Next,
+            "calendar.previous" => Self::Previous,
+            "calendar.view.day" => Self::View(DesktopCalendarMode::Day),
+            "calendar.view.week" => Self::View(DesktopCalendarMode::Week),
+            "calendar.view.month" => Self::View(DesktopCalendarMode::Month),
+            "calendar.newEvent" => Self::NewEvent,
+            _ => return None,
+        })
+    }
+}
 
 impl Workspace {
     pub(super) fn calendar_title(&self) -> String {
@@ -587,6 +672,48 @@ impl Workspace {
     pub(super) fn calendar_today(&mut self, cx: &mut Context<'_, Self>) {
         self.calendar_anchor = today_date();
         self.persist_and_notify(cx);
+    }
+
+    /// Whether the Calendar page's single-key shortcuts apply: the page is
+    /// in front with nothing open over it.
+    pub(super) fn calendar_keys_live(&self) -> bool {
+        self.active_view == AppView::Calendar && !self.overlay_open()
+    }
+
+    pub(super) fn apply_calendar_shortcut(
+        &mut self,
+        shortcut: CalendarShortcut,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> bool {
+        if !self.calendar_keys_live() {
+            return false;
+        }
+        match shortcut {
+            CalendarShortcut::Today => self.calendar_today(cx),
+            CalendarShortcut::Next => self.calendar_next(cx),
+            CalendarShortcut::Previous => self.calendar_prev(cx),
+            CalendarShortcut::View(mode) => self.set_calendar_mode(mode, cx),
+            CalendarShortcut::NewEvent => self.open_event_create(None, window, cx),
+        }
+        true
+    }
+
+    /// A control's tooltip with the key that runs it, as the user bound it.
+    pub(super) fn calendar_hint(&self, label: &str, command: &str) -> SharedString {
+        match self
+            .keybindings
+            .iter()
+            .rev()
+            .find(|rule| rule.command == command && !rule.key.is_empty())
+        {
+            Some(rule) => format!(
+                "{label} ({})",
+                super::keybindings_ui::shortcut_label(&rule.key)
+            )
+            .into(),
+            None => label.to_string().into(),
+        }
     }
 
     pub(super) fn delete_calendar_event_by_id(
@@ -788,7 +915,9 @@ impl Workspace {
                          selector: &'static str,
                          label: &'static str,
                          glyph: &'static str,
+                         command: &'static str,
                          step: fn(&mut Self, &mut Context<'_, Self>)| {
+            let hint = self.calendar_hint(label, command);
             div()
                 .id(id)
                 .debug_selector(move || selector.to_string())
@@ -810,7 +939,7 @@ impl Workspace {
                 .focus_visible(|el| el.border_color(theme::persimmon_400()))
                 .cursor_pointer()
                 .hover(|el| el.bg(theme::fill_hover()).text_color(theme::rambutan_300()))
-                .tooltip(move |window, cx| Tooltip::new(label).build(window, cx))
+                .tooltip(move |window, cx| Tooltip::new(hint.clone()).build(window, cx))
                 .map(|el| {
                     on_press_view(el, cx, move |this, _window, cx| {
                         step(this, cx);
@@ -833,10 +962,24 @@ impl Workspace {
                     .flex()
                     .items_center()
                     .gap(px(CALENDAR_HEADER_TITLE_GROUP_GAP_PX))
-                    .child(
-                        crate::views::page_header::page_title(self.calendar_title())
-                            .debug_selector(|| "desktop-calendar-title".to_string()),
-                    )
+                    .child({
+                        // The year sits muted after the month, week or day.
+                        let title = self.calendar_title();
+                        let (head, year) = split_title_year(&title);
+                        crate::views::page_header::page_title(head.to_string())
+                            .aria_label(title.clone())
+                            .debug_selector(|| "desktop-calendar-title".to_string())
+                            .flex()
+                            .items_baseline()
+                            .gap(px(6.0))
+                            .when_some(year, |el, year| {
+                                el.child(
+                                    div()
+                                        .text_color(theme::rambutan_500())
+                                        .child(year.to_string()),
+                                )
+                            })
+                    })
                     .child(
                         div()
                             .flex()
@@ -847,6 +990,7 @@ impl Workspace {
                                 "desktop-calendar-prev",
                                 CALENDAR_PREVIOUS_LABEL,
                                 "‹",
+                                "calendar.previous",
                                 Self::calendar_prev,
                             ))
                             .child(
@@ -867,6 +1011,12 @@ impl Workspace {
                                     .tab_index(0)
                                     .role(Role::Button)
                                     .aria_label("Today")
+                                    .tooltip({
+                                        let hint = self.calendar_hint("Today", "calendar.today");
+                                        move |window, cx| {
+                                            Tooltip::new(hint.clone()).build(window, cx)
+                                        }
+                                    })
                                     .border_1()
                                     .border_color(gpui::transparent_black())
                                     .focus_visible(|el| el.border_color(theme::persimmon_400()))
@@ -886,6 +1036,7 @@ impl Workspace {
                                 "desktop-calendar-next",
                                 CALENDAR_NEXT_LABEL,
                                 "›",
+                                "calendar.next",
                                 Self::calendar_next,
                             )),
                     ),
@@ -936,8 +1087,10 @@ impl Workspace {
                         )
                         .debug_selector(|| "desktop-calendar-new-event".to_string())
                         .aria_label(CALENDAR_NEW_EVENT_LABEL)
-                        .tooltip(|window, cx| {
-                            Tooltip::new(CALENDAR_NEW_EVENT_LABEL).build(window, cx)
+                        .tooltip({
+                            let hint =
+                                self.calendar_hint(CALENDAR_NEW_EVENT_LABEL, "calendar.newEvent");
+                            move |window, cx| Tooltip::new(hint.clone()).build(window, cx)
                         })
                         .map(|el| {
                             on_press_view(el, cx, |this, window, cx| {
@@ -1181,6 +1334,18 @@ impl Workspace {
         } else {
             div().flex().flex_shrink_0().child(date_label)
         };
+        // The first column carries the week's number, muted at the right.
+        let date_header = if index.is_multiple_of(7) {
+            date_header.justify_between().items_center().child(
+                div()
+                    .text_size(px(CALENDAR_WEEK_NUMBER_TEXT_SIZE_PX))
+                    .font_family(theme::UI_SMALL_FONT_FAMILY)
+                    .text_color(theme::rambutan_600())
+                    .child(format!("W{}", calendar_week_number(date))),
+            )
+        } else {
+            date_header
+        };
 
         div()
             .id(("calendar-day", date.unix_days().cast_unsigned()))
@@ -1408,6 +1573,33 @@ impl Workspace {
         } else {
             self.visible_calendar_events(cx)
         };
+        let all_day_row = (!legacy)
+            .then(|| self.render_calendar_all_day_row(&days, &events, cx))
+            .flatten();
+        let week_number = calendar_week_number(start);
+        let today = today_date();
+        let now = Zoned::now().datetime();
+        let now_chip = days.contains(&today).then(|| {
+            div()
+                .absolute()
+                .top(px(
+                    timegrid_datetime_offset_px(now, today) - CALENDAR_NOW_CHIP_HEIGHT_PX / 2.0
+                ))
+                .left(px(2.0))
+                .right(px(4.0))
+                .h(px(CALENDAR_NOW_CHIP_HEIGHT_PX))
+                .debug_selector(|| "desktop-calendar-now-chip".to_string())
+                .rounded(px(CALENDAR_NOW_CHIP_RADIUS_PX))
+                .bg(theme::persimmon_500())
+                .flex()
+                .items_center()
+                .justify_center()
+                .text_size(px(CALENDAR_NOW_CHIP_TEXT_SIZE_PX))
+                .font_family(theme::UI_SMALL_FONT_FAMILY)
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(theme::longan_950())
+                .child(now.format("%H:%M").to_string())
+        });
         let day_columns: Vec<AnyElement> = days
             .iter()
             .map(|date| {
@@ -1453,9 +1645,24 @@ impl Workspace {
                     .border_color(
                         theme::longan_800().opacity(CALENDAR_TIMEGRID_HEADER_BORDER_OPACITY),
                     )
-                    .child(div().w(px(CALENDAR_TIMEGRID_AXIS_WIDTH_PX)))
+                    .child(
+                        div()
+                            .w(px(CALENDAR_TIMEGRID_AXIS_WIDTH_PX))
+                            .flex_shrink_0()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .id("calendar-week-number")
+                            .debug_selector(|| "desktop-calendar-week-number".to_string())
+                            .aria_label(format!("Week {week_number}"))
+                            .text_size(px(CALENDAR_WEEK_NUMBER_TEXT_SIZE_PX))
+                            .font_family(theme::UI_SMALL_FONT_FAMILY)
+                            .text_color(theme::rambutan_500())
+                            .child(format!("W{week_number}")),
+                    )
                     .children(header_cells),
             )
+            .children(all_day_row)
             .child(
                 div()
                     .id("calendar-timegrid-scroll")
@@ -1477,7 +1684,9 @@ impl Workspace {
                                         theme::longan_800()
                                             .opacity(CALENDAR_TIMEGRID_COLUMN_BORDER_OPACITY),
                                     )
-                                    .children(hour_rows),
+                                    .relative()
+                                    .children(hour_rows)
+                                    .children(now_chip),
                             )
                             .children(day_columns),
                     )
@@ -1601,6 +1810,8 @@ impl Workspace {
         } else {
             format!("Edit event {}", event.title)
         };
+        let show_time = laid_out.height_px >= CALENDAR_TIMEGRID_EVENT_TIME_MIN_PX;
+        let time_range = format_time_range(event.start_at, event.end_at);
 
         div()
             .id(("calendar-time-event", element_key(&event.id)))
@@ -1620,10 +1831,15 @@ impl Workspace {
                     .right(px(CALENDAR_TIMEGRID_EVENT_INSET_PX))
                     .overflow_hidden()
                     .rounded(px(CALENDAR_TIMEGRID_EVENT_RADIUS_PX))
+                    // A ring in the event's fruit, its color as a bar down
+                    // the left edge, and its time under the title.
                     .border_1()
                     .border_color(accent_color.opacity(CALENDAR_TIMEGRID_EVENT_BORDER_OPACITY))
                     .bg(surface_color.opacity(CALENDAR_TIMEGRID_EVENT_BG_OPACITY))
-                    .px(px(CALENDAR_TIMEGRID_EVENT_X_PADDING_PX))
+                    .pl(px(
+                        CALENDAR_TIMEGRID_EVENT_X_PADDING_PX + CALENDAR_EVENT_ACCENT_BAR_PX
+                    ))
+                    .pr(px(CALENDAR_TIMEGRID_EVENT_X_PADDING_PX))
                     .py(px(CALENDAR_TIMEGRID_EVENT_Y_PADDING_PX))
                     .text_size(px(CALENDAR_TIMEGRID_EVENT_TEXT_SIZE_PX))
                     .font_family(theme::UI_SMALL_FONT_FAMILY)
@@ -1639,12 +1855,34 @@ impl Workspace {
                     })
                     .child(
                         div()
+                            .absolute()
+                            .left_0()
+                            .top_0()
+                            .bottom_0()
+                            .w(px(CALENDAR_EVENT_ACCENT_BAR_PX))
+                            .bg(accent_color),
+                    )
+                    .child(
+                        div()
                             .font_weight(FontWeight::MEDIUM)
                             .overflow_hidden()
                             .whitespace_nowrap()
                             .text_ellipsis()
                             .child(event.title.clone()),
                     )
+                    .when(show_time, |el| {
+                        el.child(
+                            div()
+                                .text_size(px(CALENDAR_TIMEGRID_EVENT_TIME_TEXT_SIZE_PX))
+                                .text_color(
+                                    text_color.opacity(CALENDAR_TIMEGRID_EVENT_TIME_OPACITY),
+                                )
+                                .overflow_hidden()
+                                .whitespace_nowrap()
+                                .text_ellipsis()
+                                .child(time_range),
+                        )
+                    })
                     .when(!read_only, |el| {
                         let workspace = workspace.clone();
                         el.on_drag(
@@ -1717,6 +1955,171 @@ pub(super) fn calendar_day_list_label(total: usize, date: Date) -> String {
 }
 
 impl Workspace {
+    /// The row under the Week and Day headers for all-day events and tasks
+    /// due that day, which the hour grid has no place for. It shows only
+    /// while a day in view has one.
+    fn render_calendar_all_day_row(
+        &self,
+        days: &[Date],
+        events: &[DesktopCalendarEvent],
+        cx: &Context<'_, Self>,
+    ) -> Option<AnyElement> {
+        let per_day: Vec<(Date, Vec<&DesktopCalendarEvent>, Vec<&DesktopWorkItem>)> = days
+            .iter()
+            .map(|date| {
+                let mut all_day: Vec<&DesktopCalendarEvent> = events
+                    .iter()
+                    .filter(|event| event.all_day && event_overlaps_day(event, *date))
+                    .collect();
+                all_day.sort_by(|a, b| day_event_order(a, b));
+                let due = date.format(DESKTOP_DATE_FORMAT).to_string();
+                let tasks = self
+                    .work_items
+                    .iter()
+                    .filter(|item| item.due_date.as_deref() == Some(due.as_str()))
+                    .collect();
+                (*date, all_day, tasks)
+            })
+            .collect();
+        if per_day
+            .iter()
+            .all(|(_, events, tasks)| events.is_empty() && tasks.is_empty())
+        {
+            return None;
+        }
+        let cells = per_day.into_iter().map(|(date, events, tasks)| {
+            let total = events.len() + tasks.len();
+            let capacity = if total > CALENDAR_ALL_DAY_LINES {
+                CALENDAR_ALL_DAY_LINES - 1
+            } else {
+                CALENDAR_ALL_DAY_LINES
+            };
+            let event_take = events.len().min(capacity);
+            let task_take = capacity.saturating_sub(event_take).min(tasks.len());
+            let extra = total - event_take - task_take;
+            let (day_events, _) = self.calendar_day_records(date, cx);
+            let day_total = day_events.len() + tasks.len();
+            div()
+                .flex_1()
+                .min_w_0()
+                .px(px(4.0))
+                .py(px(3.0))
+                .flex()
+                .flex_col()
+                .gap(px(2.0))
+                .border_l_1()
+                .border_color(theme::longan_800().opacity(CALENDAR_TIMEGRID_COLUMN_BORDER_OPACITY))
+                .children(
+                    events
+                        .into_iter()
+                        .take(event_take)
+                        .map(|event| self.render_calendar_all_day_chip(event, cx)),
+                )
+                .children(
+                    tasks
+                        .into_iter()
+                        .take(task_take)
+                        .map(|item| self.render_calendar_task_pill(item, cx)),
+                )
+                .when(extra > 0, |el| {
+                    el.child(
+                        div().flex().child(
+                            self.calendar_day_list_trigger(
+                                ("calendar-all-day-more", date.unix_days().cast_unsigned()),
+                                format!("desktop-calendar-all-day-more-{date}"),
+                                calendar_day_list_label(day_total, date),
+                                date,
+                                cx,
+                            )
+                            .text_size(px(CALENDAR_ALL_DAY_TEXT_SIZE_PX))
+                            .font_family(theme::UI_SMALL_FONT_FAMILY)
+                            .text_color(theme::rambutan_500())
+                            .hover(|el| el.text_color(theme::rambutan_300()))
+                            .child(format!("+{extra} more")),
+                        ),
+                    )
+                })
+                .into_any_element()
+        });
+        Some(
+            div()
+                .debug_selector(|| "desktop-calendar-all-day".to_string())
+                .flex()
+                .flex_row()
+                .border_b_1()
+                .border_color(theme::longan_800().opacity(CALENDAR_TIMEGRID_HEADER_BORDER_OPACITY))
+                .child(
+                    div()
+                        .w(px(CALENDAR_TIMEGRID_AXIS_WIDTH_PX))
+                        .flex_shrink_0()
+                        .px(px(4.0))
+                        .pt(px(5.0))
+                        .text_size(px(CALENDAR_ALL_DAY_TEXT_SIZE_PX))
+                        .font_family(theme::UI_SMALL_FONT_FAMILY)
+                        .text_color(theme::rambutan_500())
+                        .child("all day"),
+                )
+                .children(cells)
+                .into_any_element(),
+        )
+    }
+
+    /// An all-day event in the Week and Day row: a tinted bar with the
+    /// event's fruit down its left edge.
+    fn render_calendar_all_day_chip(
+        &self,
+        event: &DesktopCalendarEvent,
+        cx: &Context<'_, Self>,
+    ) -> AnyElement {
+        let event_id = event.id.clone();
+        let debug_key = element_key(&event.id);
+        let surface = event_timegrid_surface_color(event.color.as_deref());
+        div()
+            .id(("calendar-all-day-event", element_key(&event.id)))
+            .debug_selector(move || format!("desktop-calendar-all-day-event-{debug_key}"))
+            .relative()
+            .min_w_0()
+            .flex_shrink_0()
+            .overflow_hidden()
+            .rounded(px(CALENDAR_ALL_DAY_CHIP_RADIUS_PX))
+            .bg(surface.opacity(CALENDAR_ALL_DAY_CHIP_BG_OPACITY))
+            .pl(px(CALENDAR_EVENT_ACCENT_BAR_PX + 5.0))
+            .pr(px(5.0))
+            .text_size(px(CALENDAR_ALL_DAY_TEXT_SIZE_PX))
+            .font_family(theme::UI_SMALL_FONT_FAMILY)
+            .font_weight(FontWeight::MEDIUM)
+            .line_height(relative(1.6))
+            .text_color(event_timegrid_text_color(event.color.as_deref()))
+            .tab_index(0)
+            .role(Role::Button)
+            .aria_label(if event.is_read_only() {
+                format!("Open Google event {}, read only", event.title)
+            } else {
+                format!("Open event {}, all day", event.title)
+            })
+            .border_1()
+            .border_color(gpui::transparent_black())
+            .focus_visible(|el| el.border_color(theme::persimmon_400()))
+            .cursor_pointer()
+            .hover(|el| el.bg(surface.opacity(CALENDAR_TIMEGRID_EVENT_BG_OPACITY)))
+            .map(|el| {
+                on_press_view(el, cx, move |this, window, cx| {
+                    this.open_event_edit(event_id.clone(), window, cx);
+                })
+            })
+            .child(
+                div()
+                    .absolute()
+                    .left_0()
+                    .top_0()
+                    .bottom_0()
+                    .w(px(CALENDAR_EVENT_ACCENT_BAR_PX))
+                    .bg(event_color(event.color.as_deref())),
+            )
+            .child(div().min_w_0().truncate().child(event.title.clone()))
+            .into_any_element()
+    }
+
     /// Every event and due task of `date`, in month order: events (all-day
     /// first, then by start) and then tasks due that day.
     pub(super) fn calendar_day_records(
@@ -2038,5 +2441,71 @@ mod day_order_tests {
             .collect();
         assert_eq!(ids, ["holiday", "standup", "lunch"]);
         assert_eq!(days[0].total_records, 5);
+    }
+}
+
+#[cfg(test)]
+mod header_tests {
+    use super::{
+        calendar_week_number, format_time_range, iso_week_number, split_title_year,
+        CalendarShortcut, DesktopCalendarMode,
+    };
+    use bruhs_time::Date;
+
+    fn date(year: i32, month: u32, day: u32) -> Date {
+        Date::new(year, month, day).expect("valid date")
+    }
+
+    #[test]
+    fn iso_week_numbers_cross_year_edges() {
+        assert_eq!(iso_week_number(date(2026, 1, 1)), 1);
+        assert_eq!(iso_week_number(date(2026, 12, 8)), 50);
+        // 2026 starts on a Thursday, so it has a week 53.
+        assert_eq!(iso_week_number(date(2026, 12, 31)), 53);
+        assert_eq!(iso_week_number(date(2027, 1, 3)), 53);
+        assert_eq!(iso_week_number(date(2027, 1, 4)), 1);
+        // 2024-12-30 is a Monday in 2025's first week.
+        assert_eq!(iso_week_number(date(2024, 12, 30)), 1);
+        // A Sunday-first week takes its Monday's number.
+        assert_eq!(calendar_week_number(date(2026, 12, 6)), 50);
+        assert_eq!(calendar_week_number(date(2026, 12, 12)), 50);
+    }
+
+    #[test]
+    fn titles_split_off_their_year() {
+        assert_eq!(
+            split_title_year("December 2026"),
+            ("December", Some("2026"))
+        );
+        assert_eq!(
+            split_title_year("May 3 to 9, 2026"),
+            ("May 3 to 9", Some("2026"))
+        );
+        assert_eq!(split_title_year("May 13, 2026"), ("May 13", Some("2026")));
+        assert_eq!(split_title_year("Calendar"), ("Calendar", None));
+    }
+
+    #[test]
+    fn time_ranges_use_the_24_hour_clock() {
+        let start = date(2026, 12, 8).and_hms(9, 0, 0).expect("time");
+        let end = date(2026, 12, 8).and_hms(10, 30, 0).expect("time");
+        assert_eq!(format_time_range(start, end), "09:00 – 10:30");
+    }
+
+    #[test]
+    fn every_calendar_command_has_a_shortcut() {
+        assert_eq!(
+            CalendarShortcut::from_command("calendar.view.week"),
+            Some(CalendarShortcut::View(DesktopCalendarMode::Week))
+        );
+        assert_eq!(CalendarShortcut::from_command("task.new"), None);
+        let calendar_rows: Vec<_> = bruhs_models::logic::keybindings::default_keybindings()
+            .into_iter()
+            .filter(|rule| rule.command.starts_with("calendar."))
+            .collect();
+        assert_eq!(calendar_rows.len(), 7);
+        for rule in calendar_rows {
+            assert!(CalendarShortcut::from_command(&rule.command).is_some());
+        }
     }
 }
