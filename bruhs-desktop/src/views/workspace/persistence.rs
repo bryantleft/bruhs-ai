@@ -638,7 +638,6 @@ impl Workspace {
             sidebar_settled_open: Some(self.sidebar_settled_open),
             sidebar_working_open: Some(self.sidebar_working_open),
             sidebar_snoozed_open: Some(self.sidebar_snoozed_open),
-            crew_rail_open: Some(self.crew_rail_open),
             sidebar_working_section: Some(self.sidebar_working_section),
             labs_sidebar: self.labs_sidebar.clone(),
             labs_flags: self.labs_flags.clone(),

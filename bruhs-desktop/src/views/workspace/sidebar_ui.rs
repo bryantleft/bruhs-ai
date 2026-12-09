@@ -383,111 +383,128 @@ struct SidebarAppSpec {
 }
 
 impl SidebarAppSpec {
+    /// Slots follow the menu's order: the arrow keys step through them.
     fn view(self) -> AppView {
         match self.slot {
-            0 => AppView::Today,
-            1 => AppView::Inbox,
-            2 => AppView::Tasks,
-            3 => AppView::Calendar,
-            4 => AppView::Meetings,
-            5 => AppView::Knowledge,
-            6 => AppView::People,
-            7 => AppView::Life,
-            8 => AppView::Whiteboards { board_id: None },
-            9 => AppView::Terminal,
-            10 => AppView::Workbench,
+            0 => AppView::Chat,
+            1 => AppView::Today,
+            2 => AppView::Inbox,
+            3 => AppView::Tasks,
+            4 => AppView::Calendar,
+            5 => AppView::Meetings,
+            6 => AppView::Knowledge,
+            7 => AppView::People,
+            8 => AppView::Life,
+            9 => AppView::Whiteboards { board_id: None },
+            10 => AppView::Crew,
+            11 => AppView::Terminal,
+            12 => AppView::Workbench,
             _ => AppView::Automations,
         }
     }
 
     fn is_automations(self) -> bool {
-        self.slot == 11
+        self.slot == 13
     }
 }
 
-const SIDEBAR_APP_SPECS: [SidebarAppSpec; 12] = [
+const SIDEBAR_APP_SPECS: [SidebarAppSpec; 14] = [
     SidebarAppSpec {
         slot: 0,
+        group: SidebarAppGroup::Workspace,
+        label: "Chat",
+        icon_path: assets::MESSAGE_SQUARE_ICON_PATH,
+        selector: "desktop-sidebar-nav-chat",
+    },
+    SidebarAppSpec {
+        slot: 1,
         group: SidebarAppGroup::Workspace,
         label: "Today",
         icon_path: assets::SUN_ICON_PATH,
         selector: "desktop-sidebar-nav-today",
     },
     SidebarAppSpec {
-        slot: 1,
+        slot: 2,
         group: SidebarAppGroup::Workspace,
         label: "Inbox",
         icon_path: assets::INBOX_ICON_PATH,
         selector: "desktop-sidebar-nav-inbox",
     },
     SidebarAppSpec {
-        slot: 2,
+        slot: 3,
         group: SidebarAppGroup::Workspace,
         label: "Tasks",
         icon_path: assets::LIST_CHECKS_ICON_PATH,
         selector: "desktop-sidebar-nav-tasks",
     },
     SidebarAppSpec {
-        slot: 3,
+        slot: 4,
         group: SidebarAppGroup::Workspace,
         label: "Calendar",
         icon_path: assets::CALENDAR_ICON_PATH,
         selector: "desktop-sidebar-nav-calendar",
     },
     SidebarAppSpec {
-        slot: 4,
+        slot: 5,
         group: SidebarAppGroup::Workspace,
         label: "Meetings",
         icon_path: assets::MIC_ICON_PATH,
         selector: "desktop-sidebar-nav-meetings",
     },
     SidebarAppSpec {
-        slot: 5,
+        slot: 6,
         group: SidebarAppGroup::Workspace,
         label: "Knowledge",
         icon_path: assets::BOOK_OPEN_ICON_PATH,
         selector: "desktop-sidebar-nav-knowledge",
     },
     SidebarAppSpec {
-        slot: 6,
+        slot: 7,
         group: SidebarAppGroup::Workspace,
         label: "People",
         icon_path: assets::USERS_ICON_PATH,
         selector: "desktop-sidebar-nav-people",
     },
     SidebarAppSpec {
-        slot: 7,
+        slot: 8,
         group: SidebarAppGroup::Workspace,
         label: "Life",
         icon_path: assets::LAYOUT_DASHBOARD_ICON_PATH,
         selector: "desktop-sidebar-nav-life",
     },
     SidebarAppSpec {
-        slot: 8,
+        slot: 9,
         group: SidebarAppGroup::Workspace,
         label: "Whiteboards",
         icon_path: assets::SQUARE_PEN_ICON_PATH,
         selector: "desktop-sidebar-nav-whiteboards",
     },
     SidebarAppSpec {
-        slot: 9,
+        slot: 10,
+        group: SidebarAppGroup::ToolsAndAgents,
+        label: "Crew",
+        icon_path: assets::BOT_ICON_PATH,
+        selector: "desktop-sidebar-nav-crew",
+    },
+    SidebarAppSpec {
+        slot: 11,
         group: SidebarAppGroup::ToolsAndAgents,
         label: "Terminal",
         icon_path: assets::TOOL_TERMINAL_ICON_PATH,
         selector: "desktop-sidebar-nav-terminal",
     },
     SidebarAppSpec {
-        slot: 10,
+        slot: 12,
         group: SidebarAppGroup::ToolsAndAgents,
         label: "Workbench",
         icon_path: assets::WRENCH_ICON_PATH,
         selector: "desktop-sidebar-nav-workbench",
     },
     SidebarAppSpec {
-        slot: 11,
+        slot: 13,
         group: SidebarAppGroup::ToolsAndAgents,
         label: "Agent workflows",
-        icon_path: assets::BOT_ICON_PATH,
+        icon_path: bruhs_ui::icons::ZAP,
         selector: "desktop-sidebar-nav-agent-workflows",
     },
 ];
@@ -503,6 +520,36 @@ pub const SIDEBAR_EMPTY_HINT: &str = "⌘⇧O to start one";
 pub const SIDEBAR_NO_MATCH_LABEL: &str = "No threads match.";
 pub const SIDEBAR_NEW_THREAD_LABEL: &str = "New thread (⌘⇧O)";
 const SIDEBAR_NEW_PROJECT_LABEL: &str = "Filter threads by project";
+
+/// The list the sidebar shows: Chat's threads, the Crew's bruhs and rooms,
+/// or, for every other app, nothing but the agents' status.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum SidebarMode {
+    Chat,
+    Crew,
+    Other,
+}
+
+/// What the agents are doing, for an app that does not show the threads.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(super) struct AgentActivity {
+    pub working: usize,
+    pub waiting: usize,
+    pub first_waiting: Option<String>,
+}
+
+impl AgentActivity {
+    /// `1 needs you · 2 working`, or `None` when no agent is at work.
+    pub fn label(&self) -> Option<String> {
+        let waiting = (self.waiting > 0).then(|| format!("{} needs you", self.waiting));
+        let working = (self.working > 0).then(|| format!("{} working", self.working));
+        match (waiting, working) {
+            (None, None) => None,
+            (Some(one), None) | (None, Some(one)) => Some(one),
+            (Some(waiting), Some(working)) => Some(format!("{waiting} · {working}")),
+        }
+    }
+}
 
 /// What a card shows at its right edge instead of the age.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -834,14 +881,21 @@ impl Workspace {
                 |el, color| el.text_color(color),
             )
             .child(self.render_sidebar_header(window, cx))
-            .child(self.render_sidebar_controls(window, cx))
-            .children(self.render_crew_rail(window, cx))
-            .children(self.render_linked_conversations(cx))
-            .child(self.render_sidebar_list(
-                (width - px(2.0 * SIDEBAR_LIST_X_PADDING_PX) - gpui::px(1.0)).max(px(0.0)),
-                window,
-                cx,
-            ))
+            // Each app brings its own list; the others' are not drawn at all.
+            .map(|inner| match self.sidebar_mode() {
+                SidebarMode::Chat => inner
+                    .child(self.render_sidebar_controls(window, cx))
+                    .children(self.render_linked_conversations(cx))
+                    .child(self.render_sidebar_list(
+                        (width - px(2.0 * SIDEBAR_LIST_X_PADDING_PX) - gpui::px(1.0)).max(px(0.0)),
+                        window,
+                        cx,
+                    )),
+                SidebarMode::Crew => inner.children(self.render_crew_rail(cx)),
+                SidebarMode::Other => inner
+                    .child(div().flex_1().min_h_0())
+                    .children(self.render_agent_status(cx)),
+            })
             .child(self.render_sidebar_undo(cx))
             .children(self.render_sidebar_update_button(cx))
             .child(self.render_sidebar_footer(cx));
@@ -882,6 +936,89 @@ impl Workspace {
             .flex()
             .flex_col()
             .child(inner)
+    }
+
+    /// Which app's list the sidebar shows, from the page on screen.
+    pub(super) fn sidebar_mode(&self) -> SidebarMode {
+        match self.active_view.app_destination() {
+            AppView::Chat => SidebarMode::Chat,
+            AppView::Crew => SidebarMode::Crew,
+            _ => SidebarMode::Other,
+        }
+    }
+
+    /// Threads still at work, and the first one waiting on the user, so an
+    /// app without the thread list still says what the agents are doing.
+    fn agent_activity(&self, cx: &App) -> AgentActivity {
+        let mut activity = AgentActivity::default();
+        for thread in &self.threads {
+            match self.card_status(thread, cx) {
+                CardStatus::Approval => {
+                    activity.waiting += 1;
+                    activity
+                        .first_waiting
+                        .get_or_insert_with(|| thread.id.clone());
+                }
+                CardStatus::Working => activity.working += 1,
+                CardStatus::Unread | CardStatus::Idle => {}
+            }
+        }
+        activity
+    }
+
+    /// Outside Chat: one line for the agents at work, which opens the thread
+    /// that needs the user, or Chat. Nothing when every agent is idle.
+    fn render_agent_status(&self, cx: &Context<'_, Self>) -> Option<AnyElement> {
+        let activity = self.agent_activity(cx);
+        let label = activity.label()?;
+        let waiting = activity.first_waiting;
+        Some(
+            on_press_view(
+                div()
+                    .id("desktop-sidebar-agent-status")
+                    .debug_selector(|| "desktop-sidebar-agent-status".to_string())
+                    .role(Role::Button)
+                    .aria_label(format!("{label}, open Chat"))
+                    .tab_index(0)
+                    .mx(px(SIDEBAR_CONTROLS_X_PADDING_PX))
+                    .mb_1()
+                    .px_2()
+                    .min_h(px(SIDEBAR_ICON_BUTTON_PX))
+                    .rounded(px(SIDEBAR_RADIUS_GRAPE_PX))
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .flex_shrink_0()
+                    .cursor_pointer()
+                    .text_size(px(SIDEBAR_LABEL_TEXT_PX))
+                    .font_family(theme::UI_SMALL_FONT_FAMILY)
+                    .text_color(theme::rambutan_300())
+                    .border_1()
+                    .border_color(gpui::transparent_black())
+                    .hover(|el| el.bg(theme::fill_hover()).text_color(theme::rambutan_100()))
+                    .focus_visible(|el| el.border_color(theme::persimmon_400()))
+                    .child(
+                        div()
+                            .size(px(6.0))
+                            .flex_shrink_0()
+                            .rounded_full()
+                            // Waiting on you is a call to act; work alone is
+                            // information.
+                            .bg(if waiting.is_some() {
+                                theme::persimmon_400()
+                            } else {
+                                theme::blueberry_400()
+                            }),
+                    )
+                    .child(div().min_w_0().truncate().child(label)),
+                cx,
+                move |this, window, cx| match &waiting {
+                    Some(id) => this.select_thread_by_id(id, cx),
+                    None => this.activate_sidebar_view(AppView::Chat, window, cx),
+                },
+            )
+            .into_any_element(),
+        )
     }
 
     /// The brand starts at the same height as the workspace navigation.
@@ -2952,6 +3089,7 @@ impl Workspace {
     ) {
         self.task_thread_view = None;
         match view {
+            AppView::Crew => self.open_crew_app(window, cx),
             AppView::Today
             | AppView::Chat
             | AppView::Tasks
@@ -3001,6 +3139,62 @@ mod tests {
     use super::{status_pulse_opacity, thread_matches, CardStatus};
     use crate::app_state::DesktopState;
 
+    #[test]
+    fn the_agent_status_says_who_needs_you_first() {
+        let activity = |working, waiting| super::AgentActivity {
+            working,
+            waiting,
+            first_waiting: None,
+        };
+        assert_eq!(activity(0, 0).label(), None);
+        assert_eq!(activity(2, 0).label().as_deref(), Some("2 working"));
+        assert_eq!(activity(0, 1).label().as_deref(), Some("1 needs you"));
+        assert_eq!(
+            activity(3, 1).label().as_deref(),
+            Some("1 needs you · 3 working")
+        );
+    }
+
+    #[gpui::test]
+    fn each_app_shows_only_its_own_list(cx: &mut gpui::TestAppContext) {
+        use bruhs_models::AppView;
+        let (workspace, cx, _, _) = super::super::tests::thread_menu_workspace(cx);
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("desktop-sidebar-threads").is_some());
+        assert!(cx.debug_bounds("desktop-sidebar-search").is_some());
+        assert!(cx.debug_bounds("desktop-crew-rail").is_none());
+        for (view, mode) in [
+            (AppView::Inbox, super::SidebarMode::Other),
+            (AppView::Calendar, super::SidebarMode::Other),
+            (AppView::Crew, super::SidebarMode::Crew),
+        ] {
+            workspace.update_in(cx, |workspace, window, cx| {
+                workspace.activate_sidebar_view(view.clone(), window, cx);
+                assert_eq!(workspace.sidebar_mode(), mode, "{view:?}");
+            });
+            cx.run_until_parked();
+            assert!(
+                cx.debug_bounds("desktop-sidebar-threads").is_none(),
+                "{view:?} draws no threads"
+            );
+            assert!(
+                cx.debug_bounds("desktop-sidebar-search").is_none(),
+                "{view:?} has no thread search"
+            );
+            assert_eq!(
+                cx.debug_bounds("desktop-crew-rail").is_some(),
+                mode == super::SidebarMode::Crew,
+                "{view:?}: the crew only in Crew"
+            );
+            assert!(cx.debug_bounds("desktop-sidebar-apps-trigger").is_some());
+        }
+        workspace.update_in(cx, |workspace, window, cx| {
+            workspace.activate_sidebar_view(AppView::Chat, window, cx);
+        });
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("desktop-sidebar-threads").is_some());
+    }
+
     #[gpui::test]
     fn sidebar_unpinned_card_hover_shows_details_and_keeps_quick_actions_local(
         cx: &mut gpui::TestAppContext,
@@ -3008,7 +3202,6 @@ mod tests {
         use gpui::Modifiers;
         let (workspace, cx, selected, target) = super::super::tests::thread_menu_workspace(cx);
         workspace.update(cx, |workspace, cx| {
-            workspace.crew_rail_open = false;
             workspace.threads[1].branch = Some("main".into());
             cx.notify();
         });

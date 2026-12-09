@@ -1,8 +1,7 @@
-//! The crew rail, 1:1 with web `crew/rail.rs`: every bruh above the thread
-//! list with its face, status and unread count, the rooms under them, and
-//! the New bruh dialog (the room dialog is `room_ui.rs`). It sits outside
-//! the thread sections, so a bruh or room never mixes into thread sorting,
-//! folds or keyboard rows.
+//! The Crew app: its sidebar lists every bruh with its face, status and
+//! unread count and the rooms under them; the page with no bruh open; and
+//! the New bruh dialog (the room dialog is `room_ui.rs`). Bruhs and rooms
+//! never mix into the Chat app's thread sorting, folds or keyboard rows.
 
 use super::sidebar_ui::{
     SIDEBAR_CARD_X_PADDING_PX, SIDEBAR_CONTROLS_GAP_PX, SIDEBAR_CONTROLS_X_PADDING_PX,
@@ -21,6 +20,9 @@ use bruhs_models::reactive::ReactiveCommand;
 use bruhs_ui::press::on_press_view;
 
 const CREW_TITLE: &str = "Crew";
+const CREW_PAGE_HEADING: &str = "Your crew";
+const CREW_PAGE_DESCRIPTION: &str =
+    "Bruhs are agents that keep working on their own. Make one, or a room for a few to share.";
 const NEW_BRUH_LABEL: &str = "New bruh";
 const SERVICE_INSTALL_CMD: &str = "bruhs-server service install";
 /// Short enough for one line at the default sidebar width. The poll keeps
@@ -36,8 +38,8 @@ const CREW_X_PADDING_PX: f32 = SIDEBAR_CONTROLS_X_PADDING_PX;
 const CREW_BOTTOM_PADDING_PX: f32 = 8.0;
 const CREW_INNER_X_PADDING_PX: f32 = 4.0;
 const CREW_GAP_PX: f32 = 4.0;
-/// A notice card's right inset inside the rail, so its edges line up with
-/// the thread cards below, whose list keeps room for its scrollbar.
+/// A notice card's right inset inside the rail, so its edges sit where the
+/// Chat app's thread cards do, whose list keeps room for its scrollbar.
 const CREW_CARD_RIGHT_INSET_PX: f32 = SIDEBAR_LIST_SCROLLBAR_PADDING_PX - CREW_X_PADDING_PX;
 /// Web `space-y-0.5` between rows.
 const CREW_ROW_GAP_PX: f32 = 2.0;
@@ -49,7 +51,6 @@ const CREW_ROW_X_PADDING_PX: f32 = 8.0 - CREW_ROW_BORDER_PX;
 const CREW_ROW_Y_PADDING_PX: f32 = 4.0 - CREW_ROW_BORDER_PX;
 /// Web `max-h-[40vh]` on the lists: they take at most this share of the
 /// window's height, and scroll beyond it.
-const CREW_LISTS_MAX_SHARE: f32 = 0.4;
 const CREW_RADIUS_GRAPE_PX: f32 = 8.0;
 const CREW_RADIUS_SEED_PX: f32 = 4.0;
 const CREW_LABEL_TEXT_PX: f32 = 12.0;
@@ -196,13 +197,8 @@ fn crew_text(text: impl Into<SharedString>) -> Div {
 
 impl Workspace {
     /// The rail between the sidebar controls and the thread list.
-    pub(super) fn render_crew_rail(
-        &self,
-        window: &Window,
-        cx: &Context<'_, Self>,
-    ) -> Option<AnyElement> {
+    pub(super) fn render_crew_rail(&self, cx: &Context<'_, Self>) -> Option<AnyElement> {
         let panel = self.reactive_automations.read(cx);
-        let open = self.crew_rail_open;
         let ready = panel.crew_ready();
         let new_title = self.new_bruh_title(cx);
         let rows = rail_rows(panel.crew());
@@ -215,14 +211,13 @@ impl Workspace {
             .items_center()
             .gap(px(SIDEBAR_CONTROLS_GAP_PX))
             .flex_shrink_0()
-            .child(on_press_view(
+            // The Crew app's own list: a heading, not a fold.
+            .child(
                 div()
-                    .id("desktop-crew-toggle")
-                    .debug_selector(|| "desktop-crew-toggle".to_string())
-                    .role(Role::Button)
+                    .id("desktop-crew-title")
+                    .debug_selector(|| "desktop-crew-title".to_string())
+                    .role(Role::Heading)
                     .aria_label(CREW_TITLE)
-                    .aria_expanded(open)
-                    .tab_index(0)
                     .min_h(px(theme::CONTROL_PX))
                     .min_w_0()
                     .flex_1()
@@ -231,36 +226,17 @@ impl Workspace {
                     .flex()
                     .items_center()
                     .gap_2()
-                    .cursor_pointer()
                     .text_size(px(CREW_LABEL_TEXT_PX))
                     .font_family(theme::UI_SMALL_FONT_FAMILY)
                     .text_color(theme::rambutan_500())
-                    .border_1()
-                    .border_color(gpui::transparent_black())
-                    .focus_visible(|el| el.border_color(theme::persimmon_400()))
-                    .hover(|el| el.text_color(theme::rambutan_300()))
                     .child(div().flex_shrink_0().child(CREW_TITLE))
                     .child(
                         div()
                             .flex_1()
                             .h(px(1.0))
                             .bg(theme::longan_800().opacity(CREW_HAIRLINE_OPACITY)),
-                    )
-                    .child(
-                        svg()
-                            .path(assets::CHEVRON_DOWN_ICON_PATH)
-                            .size(px(14.0))
-                            .flex_shrink_0()
-                            .text_color(theme::rambutan_500())
-                            .when(open, |el| {
-                                el.with_transformation(Transformation::rotate(Radians(
-                                    std::f32::consts::PI,
-                                )))
-                            }),
                     ),
-                cx,
-                |this, _window, cx| this.toggle_crew_rail(cx),
-            ))
+            )
             // Stop all, as ⌘. stops the bruhs: it works on an older service too.
             .when(any_awake, |el| {
                 el.child(on_press_view(
@@ -369,9 +345,10 @@ impl Workspace {
                     }),
             )
             .child(self.render_new_room_button(cx));
-        let body = open.then(|| {
+        let body = {
             let mut body = div()
                 .id("desktop-crew-body")
+                .flex_1()
                 .min_h_0()
                 .flex()
                 .flex_col()
@@ -403,9 +380,8 @@ impl Workspace {
                 div()
                     .id("desktop-crew-lists")
                     .debug_selector(|| "desktop-crew-lists".to_string())
-                    .max_h(window.viewport_size().height * CREW_LISTS_MAX_SHARE)
+                    .flex_1()
                     .min_h_0()
-                    .flex_shrink(1.0)
                     .overflow_y_scroll()
                     .track_scroll(&self.crew_scroll)
                     .flex()
@@ -442,7 +418,7 @@ impl Workspace {
                     })
                     .vertical_scrollbar(&self.crew_scroll),
             )
-        });
+        };
         Some(
             div()
                 .id("desktop-crew-rail")
@@ -451,12 +427,12 @@ impl Workspace {
                 .aria_label(CREW_TITLE)
                 .px(px(CREW_X_PADDING_PX))
                 .pb(px(CREW_BOTTOM_PADDING_PX))
+                .flex_1()
                 .min_h_0()
-                .flex_shrink_0()
                 .flex()
                 .flex_col()
                 .child(header)
-                .children(body)
+                .child(body)
                 .into_any_element(),
         )
     }
@@ -1026,7 +1002,7 @@ impl Workspace {
         .into_any_element()
     }
 
-    /// ⌘⇧B: open the rail if it is folded and focus its first bruh, or the
+    /// ⌘⇧B: switch to the Crew app and focus its first bruh, or the
     /// New bruh button when there is none.
     pub(super) fn focus_crew(
         &mut self,
@@ -1034,12 +1010,11 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        if self.crew_rail_open {
+        if self.sidebar_mode() == super::sidebar_ui::SidebarMode::Crew {
             self.focus_crew_target(window, cx);
             return;
         }
-        self.crew_rail_open = true;
-        self.persist_and_notify(cx);
+        self.open_crew_app(window, cx);
         // The rows draw next frame; focus them once they have.
         cx.defer_in(window, |this, window, cx| {
             this.focus_crew_target(window, cx)
@@ -1084,9 +1059,91 @@ impl Workspace {
         .detach();
     }
 
-    fn toggle_crew_rail(&mut self, cx: &mut Context<'_, Self>) {
-        self.crew_rail_open = !self.crew_rail_open;
-        self.persist_and_notify(cx);
+    /// The Crew app: the first bruh's page, or the page that makes one when
+    /// there is none yet.
+    pub(super) fn open_crew_app(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        let first = rail_rows(self.reactive_automations.read(cx).crew())
+            .into_iter()
+            .next();
+        match first {
+            Some(bruh) => self.activate_sidebar_view(
+                AppView::Bruh {
+                    agent_id: bruh.agent_id,
+                },
+                window,
+                cx,
+            ),
+            None => {
+                self.active_view = AppView::Crew;
+                self.compact_sidebar_open = false;
+                self.close_transient_surfaces();
+                self.persist_and_notify(cx);
+            }
+        }
+    }
+
+    /// The Crew app with no bruh or room open: what the crew is, and the two
+    /// ways to start one.
+    pub(super) fn render_crew_page(&self, cx: &Context<'_, Self>) -> Div {
+        let ready = self.reactive_automations.read(cx).crew_ready();
+        let new_room_block = self.new_room_block(cx);
+        let action = |id: &'static str, label: &'static str, enabled: bool| {
+            crate::views::web_button::web_button(
+                id,
+                crate::views::web_button::WebButtonVariant::Outline,
+                crate::views::web_button::WebButtonSize::Default,
+                crate::views::web_button::ButtonState::disabled_if(!enabled),
+            )
+            .debug_selector(move || id.to_string())
+            .aria_label(label)
+            .child(label)
+        };
+        div()
+            .flex_1()
+            .h_full()
+            .min_w_0()
+            .min_h_0()
+            .flex()
+            .flex_col()
+            .child(self.in_top_bar(crate::views::page_header::page_header(CREW_TITLE, None)))
+            .child(
+                div()
+                    .id("desktop-crew-page")
+                    .debug_selector(|| "desktop-crew-page".to_string())
+                    .flex_1()
+                    .min_h_0()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(
+                        bruhs_ui::empty_state::EmptyState::new()
+                            .child(bruhs_ui::empty_state::empty_state_heading(
+                                CREW_PAGE_HEADING,
+                            ))
+                            .child(bruhs_ui::empty_state::empty_state_description(
+                                CREW_PAGE_DESCRIPTION,
+                            ))
+                            .child(
+                                div()
+                                    .flex()
+                                    .gap_2()
+                                    .child(on_press_view(
+                                        action("desktop-crew-page-new-bruh", NEW_BRUH_LABEL, ready),
+                                        cx,
+                                        |this, window, cx| this.open_create_bruh_dialog(window, cx),
+                                    ))
+                                    .child(on_press_view(
+                                        action(
+                                            "desktop-crew-page-new-room",
+                                            "New room",
+                                            new_room_block.is_none(),
+                                        ),
+                                        cx,
+                                        |this, window, cx| this.open_room_dialog(None, window, cx),
+                                    )),
+                            ),
+                    ),
+            )
     }
 
     /// The rail's New bruh: a blank dialog, once the service speaks crew.
@@ -1221,7 +1278,7 @@ impl Workspace {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{performance_tests::fixture, Workspace};
+    use super::super::{performance_tests::fixture as chat_fixture, Workspace};
     use super::{rail_rows, row_status, unread_text};
     use bruhs_models::crew::room::{
         Room, RoomState, ADD_A_BRUH_FIRST, DELETE_ROOM_CONFIRM, NEW_ROOM,
@@ -1265,6 +1322,17 @@ mod tests {
         cx.run_until_parked();
     }
 
+    /// A workspace on the Crew app, whose sidebar lists the crew.
+    fn fixture(cx: &mut gpui::TestAppContext) -> (Entity<Workspace>, &mut VisualTestContext) {
+        let (workspace, cx) = chat_fixture(cx);
+        workspace.update(cx, |workspace, cx| {
+            workspace.active_view = bruhs_models::AppView::Crew;
+            cx.notify();
+        });
+        cx.run_until_parked();
+        (workspace, cx)
+    }
+
     fn leak(text: String) -> &'static str {
         Box::leak(text.into_boxed_str())
     }
@@ -1291,7 +1359,7 @@ mod tests {
     }
 
     #[gpui::test]
-    fn the_crew_rail_sits_above_threads_outside_their_sections(cx: &mut gpui::TestAppContext) {
+    fn the_crew_and_the_threads_each_have_their_own_app(cx: &mut gpui::TestAppContext) {
         let (workspace, cx) = fixture(cx);
         cx.simulate_resize(gpui::size(gpui::px(1280.0), gpui::px(800.0)));
         workspace.update_in(cx, |workspace, window, cx| {
@@ -1306,19 +1374,26 @@ mod tests {
             ],
             CREW_PROTOCOL,
         );
+        workspace.update_in(cx, |workspace, window, cx| {
+            workspace.activate_sidebar_view(bruhs_models::AppView::Crew, window, cx);
+        });
+        cx.run_until_parked();
         let rail = cx.debug_bounds("desktop-crew-rail").expect("the crew rail");
-        let threads = cx
-            .debug_bounds("desktop-sidebar-threads")
-            .expect("the thread list");
         assert!(
-            rail.bottom() <= threads.top(),
-            "rail {rail:?} sits above threads {threads:?}"
+            cx.debug_bounds("desktop-sidebar-threads").is_none(),
+            "the Crew app shows no threads"
         );
+        // New bruh and New room sit where Chat's folder and new-thread
+        // buttons do, under the command palette button.
+        let palette = cx
+            .debug_bounds("desktop-sidebar-command-palette")
+            .expect("the palette button");
+        let new_room = cx.debug_bounds("desktop-crew-new-room").expect("New room");
+        assert_eq!(new_room.center().x, palette.center().x);
         let zed = cx.debug_bounds("desktop-crew-row-id-zed").expect("zed");
         let amy = cx.debug_bounds("desktop-crew-row-id-amy").expect("amy");
         assert!(zed.top() < amy.top(), "whoever needs you comes first");
         assert!(rail.contains(&zed.center()) && rail.contains(&amy.center()));
-        assert!(!threads.contains(&zed.center()), "no bruh is a thread row");
         // A row is a control: at least 32px tall, with a 20px face.
         assert!(zed.size.height >= gpui::px(crate::theme::CONTROL_PX));
         let face = cx
@@ -1344,6 +1419,13 @@ mod tests {
             cx.debug_bounds("desktop-bruh-page").is_some(),
             "its page shows"
         );
+        // Chat shows its threads and no crew.
+        workspace.update_in(cx, |workspace, window, cx| {
+            workspace.activate_sidebar_view(bruhs_models::AppView::Chat, window, cx);
+        });
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("desktop-sidebar-threads").is_some());
+        assert!(cx.debug_bounds("desktop-crew-rail").is_none());
         // Leaving the bruh closes its page; Automations draws the panel again.
         workspace.update_in(cx, |workspace, window, cx| {
             workspace.activate_sidebar_view(bruhs_models::AppView::Automations, window, cx);
@@ -1385,12 +1467,23 @@ mod tests {
 
     #[gpui::test]
     fn a_failed_crew_load_says_why_and_retries(cx: &mut gpui::TestAppContext) {
-        let (workspace, cx) = fixture(cx);
+        let (workspace, cx) = chat_fixture(cx);
         cx.simulate_resize(gpui::size(gpui::px(1280.0), gpui::px(800.0)));
         let thread = workspace.update_in(cx, |workspace, window, cx| {
             workspace.new_thread_in_project("proj".into(), "/tmp/bruhs-crew".into(), window, cx);
             workspace.active_thread_id.clone().expect("the new thread")
         });
+        cx.run_until_parked();
+        let thread_row = cx
+            .debug_bounds(leak(format!(
+                "desktop-thread-row-{}",
+                super::super::element_key(&thread)
+            )))
+            .expect("the thread row");
+        workspace.update_in(cx, |workspace, window, cx| {
+            workspace.activate_sidebar_view(bruhs_models::AppView::Crew, window, cx);
+        });
+        cx.run_until_parked();
         let fail = |cx: &mut VisualTestContext, offline: bool| {
             workspace.update_in(cx, |workspace, _, cx| {
                 workspace.reactive_automations.update(cx, |panel, cx| {
@@ -1414,15 +1507,18 @@ mod tests {
             "the reason sits under the title row"
         );
         assert!(retry.size.height >= gpui::px(crate::theme::CONTROL_XS_PX));
-        // The card lines up with the thread cards under it.
-        let row = cx
-            .debug_bounds(leak(format!(
-                "desktop-thread-row-{}",
-                super::super::element_key(&thread)
-            )))
-            .expect("the thread row");
-        assert_eq!(card.left(), row.left(), "card {card:?}, thread {row:?}");
-        assert_eq!(card.right(), row.right(), "card {card:?}, thread {row:?}");
+        // The card's edges sit where Chat's thread cards do, so switching
+        // apps keeps them still.
+        assert_eq!(
+            card.left(),
+            thread_row.left(),
+            "card {card:?}, thread {thread_row:?}"
+        );
+        assert_eq!(
+            card.right(),
+            thread_row.right(),
+            "card {card:?}, thread {thread_row:?}"
+        );
         workspace.update(cx, |workspace, cx| {
             assert!(workspace.reactive_automations.read(cx).crew_load_offline());
         });
@@ -1644,7 +1740,7 @@ mod tests {
 
     #[gpui::test]
     fn cmd_shift_b_focuses_the_first_crew_row(cx: &mut gpui::TestAppContext) {
-        let (workspace, cx) = fixture(cx);
+        let (workspace, cx) = chat_fixture(cx);
         cx.simulate_resize(gpui::size(gpui::px(1280.0), gpui::px(800.0)));
         show(
             &workspace,
@@ -1655,14 +1751,15 @@ mod tests {
             ],
             CREW_PROTOCOL,
         );
-        // Fold the rail first: the shortcut opens it.
-        workspace.update_in(cx, |workspace, _, cx| workspace.toggle_crew_rail(cx));
-        cx.run_until_parked();
+        // Chat's sidebar has no crew: the shortcut switches to the Crew app.
         assert!(cx.debug_bounds("desktop-crew-row-id-zed").is_none());
         dispatch(&workspace, cx, Box::new(super::FocusCrew));
         cx.run_until_parked();
         workspace.update_in(cx, |workspace, window, _| {
-            assert!(workspace.crew_rail_open, "the rail opened");
+            assert_eq!(
+                workspace.sidebar_mode(),
+                super::super::sidebar_ui::SidebarMode::Crew
+            );
             assert!(
                 workspace.crew_row_focus.is_focused(window),
                 "the first row (whoever needs you) has focus"
@@ -1673,17 +1770,23 @@ mod tests {
 
     #[gpui::test]
     fn cmd_shift_b_with_no_bruhs_focuses_the_new_button(cx: &mut gpui::TestAppContext) {
-        let (workspace, cx) = fixture(cx);
+        let (workspace, cx) = chat_fixture(cx);
         cx.simulate_resize(gpui::size(gpui::px(1280.0), gpui::px(800.0)));
         show(&workspace, cx, Vec::new(), CREW_PROTOCOL);
         dispatch(&workspace, cx, Box::new(super::FocusCrew));
+        cx.run_until_parked();
         workspace.update_in(cx, |workspace, window, _| {
+            assert_eq!(workspace.active_view, bruhs_models::AppView::Crew);
             assert!(workspace.crew_new_focus.is_focused(window));
         });
+        assert!(
+            cx.debug_bounds("desktop-crew-page").is_some(),
+            "with no bruh to open, the Crew page offers to make one"
+        );
     }
 
     #[gpui::test]
-    fn the_rail_folds_and_new_bruh_opens_the_dialog(cx: &mut gpui::TestAppContext) {
+    fn new_bruh_opens_the_dialog(cx: &mut gpui::TestAppContext) {
         let (workspace, cx) = fixture(cx);
         cx.simulate_resize(gpui::size(gpui::px(1280.0), gpui::px(800.0)));
         show(
@@ -1692,14 +1795,11 @@ mod tests {
             vec![bruh("dee", BruhStatus::Asleep)],
             CREW_PROTOCOL,
         );
-        let toggle = cx.debug_bounds("desktop-crew-toggle").expect("toggle");
-        cx.simulate_click(toggle.center(), gpui::Modifiers::default());
-        cx.run_until_parked();
-        assert!(cx.debug_bounds("desktop-crew-row-id-dee").is_none());
-        workspace.update(cx, |workspace, cx| {
-            assert!(!workspace.crew_rail_open);
-            assert_eq!(workspace.snapshot(cx).crew_rail_open, Some(false), "saved");
-        });
+        assert!(cx.debug_bounds("desktop-crew-row-id-dee").is_some());
+        assert!(
+            cx.debug_bounds("desktop-crew-toggle").is_none(),
+            "the Crew app's list does not fold"
+        );
         let new = cx.debug_bounds("desktop-crew-new").expect("new bruh");
         cx.simulate_click(new.center(), gpui::Modifiers::default());
         cx.run_until_parked();
@@ -1850,25 +1950,30 @@ mod tests {
     /// Web `max-h-[40vh]` on the lists, not on the whole rail: a long
     /// crew scrolls inside 40% of the window, under the header and Stop all.
     #[gpui::test]
-    fn a_long_crew_scrolls_inside_forty_percent_of_the_window(cx: &mut gpui::TestAppContext) {
+    fn a_long_crew_scrolls_inside_the_sidebar(cx: &mut gpui::TestAppContext) {
         let (workspace, cx) = fixture(cx);
         cx.simulate_resize(gpui::size(gpui::px(1280.0), gpui::px(800.0)));
-        let names = [
-            "Ada", "Bo", "Cy", "Dee", "Eve", "Fay", "Gus", "Hal", "Ivy", "Jo",
-        ];
+        let names: Vec<String> = (0..30).map(|ix| format!("Bruh{ix:02}")).collect();
         let crew = names.iter().map(|name| named(name, name)).collect();
         show_rooms(
             &workspace,
             cx,
             crew,
-            vec![room("Launch", &["Ada"]), room("Busy", &["Bo"])],
+            vec![room("Launch", &["Bruh00"]), room("Busy", &["Bruh01"])],
             CREW_PROTOCOL,
         );
         let lists = cx
             .debug_bounds("desktop-crew-lists")
             .expect("one list region");
-        let height = f32::from(lists.size.height);
-        assert!((height - 320.0).abs() < 0.5, "lists are {height}px tall");
+        let footer = cx
+            .debug_bounds("desktop-sidebar-apps-trigger")
+            .expect("the app switcher");
+        assert!(
+            lists.bottom() <= footer.top(),
+            "the list {lists:?} stops above the switcher {footer:?}"
+        );
+        let scroll = workspace.read_with(cx, |workspace, _| workspace.crew_scroll.clone());
+        assert!(scroll.max_offset().y > gpui::px(0.0), "the rest scrolls");
     }
 
     #[gpui::test]

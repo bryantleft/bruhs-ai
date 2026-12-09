@@ -66,6 +66,8 @@ pub enum AppView {
     Search,
     /// Standalone terminals, independent of any chat thread.
     Terminal,
+    /// The crew app with no bruh or room open: where to make the first.
+    Crew,
     /// One bruh's page: its chat, memory, routines and settings.
     Bruh {
         agent_id: String,
@@ -115,6 +117,8 @@ impl AppView {
             Self::DocumentDetail { .. } | Self::ClipDetail { .. } => Self::Knowledge,
             Self::MeetingDetail { .. } | Self::MeetingNoteDetail { .. } => Self::Meetings,
             Self::Whiteboards { .. } => Self::Whiteboards { board_id: None },
+            Self::Bruh { .. } | Self::Room { .. } => Self::Crew,
+            Self::LinkedProjectThread { .. } | Self::LinkedTaskThread { .. } => Self::Chat,
             view => view.clone(),
         }
     }
@@ -264,6 +268,7 @@ impl AppView {
             "/usage" => Self::Usage,
             "/search" => Self::Search,
             "/terminal" => Self::Terminal,
+            "/crew" => Self::Crew,
             "/settings" => Self::Settings,
             _ => return None,
         })
@@ -293,6 +298,7 @@ impl AppView {
             Self::ClipDetail { .. } => "clip_detail",
             Self::Search => "search",
             Self::Terminal => "terminal",
+            Self::Crew => "crew",
             Self::Bruh { .. } => "bruh",
             Self::Room { .. } => "room",
             Self::LinkedTaskThread { .. } => "linked-task-thread",
@@ -469,6 +475,7 @@ mod tests {
                 thread: crate::ids::ThreadId::try_from("host-review").unwrap(),
             },
             AppView::Automations,
+            AppView::Crew,
             AppView::Workbench,
             AppView::Whiteboards { board_id: None },
             AppView::Whiteboards {
@@ -535,6 +542,29 @@ mod tests {
             "/rooms/r1"
         );
         assert_eq!(AppView::from_route("/rooms/"), None);
+    }
+
+    #[test]
+    fn crew_and_linked_pages_belong_to_their_apps() {
+        for view in [
+            AppView::Bruh {
+                agent_id: "b1".into(),
+            },
+            AppView::Room {
+                room_id: "r1".into(),
+            },
+        ] {
+            assert_eq!(view.app_destination(), AppView::Crew);
+        }
+        assert_eq!(
+            AppView::LinkedProjectThread {
+                host: crate::Uuid::nil(),
+                thread: crate::ids::ThreadId::try_from("t").unwrap(),
+            }
+            .app_destination(),
+            AppView::Chat
+        );
+        assert_eq!(AppView::from_route("/crew"), Some(AppView::Crew));
     }
 
     #[test]

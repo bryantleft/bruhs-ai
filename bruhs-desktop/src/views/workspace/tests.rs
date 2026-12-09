@@ -2524,14 +2524,8 @@ fn desktop_workspace_sidebar_controls_and_cards_should_match_web_flow(
     let search = rendered_bounds(cx, "desktop-sidebar-search");
     let new_project = rendered_bounds(cx, "desktop-sidebar-new-project");
     let new_thread = rendered_bounds(cx, "desktop-sidebar-new-thread");
-    assert_eq!(
-        rendered_bounds(cx, "desktop-crew-new").center().x,
-        new_project.center().x
-    );
-    assert_eq!(
-        rendered_bounds(cx, "desktop-crew-new-room").center().x,
-        new_thread.center().x
-    );
+    // The crew is its own app, so Chat's sidebar has none of it.
+    assert_no_rendered_bounds(cx, "desktop-crew-rail");
     assert_eq!(palette.center().x, new_thread.center().x);
     assert_eq!(palette.size, new_thread.size);
     assert_eq!(
@@ -2559,13 +2553,16 @@ fn desktop_workspace_sidebar_controls_and_cards_should_match_web_flow(
         });
         chat.entity_id()
     });
-    // From another view, the active card returns to the same thread with its
-    // draft.
+    // Another app's sidebar has no threads; going back to Chat returns to
+    // the same thread with its draft.
     workspace.update_in(cx, |workspace, window, cx| {
         workspace.activate_sidebar_view(AppView::Today, window, cx);
     });
     cx.run_until_parked();
-    click_debug_selector(cx, thread_row_debug_selector(&general_id));
+    assert_no_rendered_bounds(cx, thread_row_debug_selector(&general_id));
+    workspace.update_in(cx, |workspace, window, cx| {
+        workspace.activate_sidebar_view(AppView::Chat, window, cx);
+    });
     cx.run_until_parked();
     workspace.update_in(cx, |workspace, _window, cx| {
         assert_eq!(workspace.active_view, AppView::Chat);

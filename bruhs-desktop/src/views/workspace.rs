@@ -1081,8 +1081,6 @@ struct PersistedWorkspaceState {
     /// Missing means closed, matching the web default.
     sidebar_working_open: Option<bool>,
     sidebar_snoozed_open: Option<bool>,
-    /// Missing means open, matching the web default.
-    crew_rail_open: Option<bool>,
     /// Missing means the Working section is on.
     sidebar_working_section: Option<bool>,
     labs_sidebar: labs::Folders,
@@ -1685,7 +1683,6 @@ pub struct Workspace {
     sidebar_working_open: bool,
     sidebar_snoozed_open: bool,
     /// The crew rail above the threads; open unless closed.
-    crew_rail_open: bool,
     /// Whether the compact older-service strip's fix drawer is expanded.
     crew_notice_expanded: bool,
     /// The crew rail's first row and its New bruh button, so ⌘⇧B can focus them.
@@ -2975,10 +2972,6 @@ impl Workspace {
                 .as_ref()
                 .and_then(|state| state.sidebar_snoozed_open)
                 .unwrap_or(false),
-            crew_rail_open: persisted
-                .as_ref()
-                .and_then(|state| state.crew_rail_open)
-                .unwrap_or(true),
             crew_notice_expanded: false,
             thread_notifications: persisted
                 .as_ref()
@@ -4093,6 +4086,7 @@ impl Workspace {
             AppView::LinkedTaskThread { .. } => self.render_linked_thread(cx),
             AppView::LinkedProjectThread { .. } => self.render_linked_project_thread(cx),
             AppView::Room { .. } => self.render_bruh_page(),
+            AppView::Crew => self.render_crew_page(cx),
             AppView::Workbench => div()
                 .flex_1()
                 .h_full()

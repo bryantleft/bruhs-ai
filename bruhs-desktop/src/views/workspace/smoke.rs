@@ -450,6 +450,7 @@ impl Workspace {
         match scene {
             "today" => self.activate_sidebar_view(AppView::Today, window, cx),
             "knowledge" => self.activate_sidebar_view(AppView::Knowledge, window, cx),
+            "crew" => self.activate_sidebar_view(AppView::Crew, window, cx),
             "automations" => self.activate_sidebar_view(AppView::Automations, window, cx),
             "sidebar-pin-preview" | "sidebar-pin-drop" => {
                 return self.smoke_sidebar_pin(window, scene == "sidebar-pin-drop");
