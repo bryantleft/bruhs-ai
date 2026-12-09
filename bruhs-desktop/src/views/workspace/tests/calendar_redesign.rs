@@ -263,6 +263,39 @@ fn the_rail_docks_beside_the_grid_and_hides_from_the_header(cx: &mut gpui::TestA
     assert_rendered_bounds(cx, "desktop-scheduling-scroll");
 }
 
+/// The docked sidebar holds the month and the calendars; the rail keeps
+/// the tasks and scheduling, and takes the month back when the sidebar
+/// hides.
+#[gpui::test]
+fn the_sidebar_holds_the_month_and_the_calendars(cx: &mut gpui::TestAppContext) {
+    let (workspace, cx) = calendar(cx);
+    let sidebar = rendered_bounds(cx, "desktop-calendar-sidebar");
+    let month = rendered_bounds(cx, "desktop-calendar-mini-month");
+    let calendars = rendered_bounds(cx, "desktop-calendar-sidebar-calendars");
+    assert!(
+        sidebar.contains(&month.center()),
+        "the month is in the sidebar"
+    );
+    assert!(sidebar.contains(&calendars.center()));
+    assert_no_rendered_bounds(cx, "desktop-calendar-rail-calendars");
+    let rail = rendered_bounds(cx, "desktop-scheduling-scroll");
+    assert!(rail.contains(&rendered_bounds(cx, "desktop-calendar-rail-tasks").center()));
+
+    workspace.update_in(cx, |workspace, _window, cx| {
+        workspace.sidebar_visible = false;
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert_no_rendered_bounds(cx, "desktop-calendar-sidebar");
+    let rail = rendered_bounds(cx, "desktop-scheduling-scroll");
+    let month = rendered_bounds(cx, "desktop-calendar-mini-month");
+    assert!(
+        rail.contains(&month.center()),
+        "the rail takes the month back"
+    );
+    assert_rendered_bounds(cx, "desktop-calendar-rail-calendars");
+}
+
 /// The page's keys wait while a card or composer is open.
 #[gpui::test]
 fn calendar_keys_wait_for_an_open_popover(cx: &mut gpui::TestAppContext) {

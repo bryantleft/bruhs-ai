@@ -76,6 +76,7 @@ mod booking_ui;
 mod breakpoint_tests;
 mod calendar_popover_ui;
 mod calendar_rail_ui;
+mod calendar_sidebar_ui;
 mod calendar_ui;
 mod capture_ui;
 #[cfg(test)]

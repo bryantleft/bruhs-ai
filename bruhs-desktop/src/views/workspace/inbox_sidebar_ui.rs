@@ -165,7 +165,7 @@ impl Workspace {
                 .flex()
                 .flex_col()
                 .gap(px(INBOX_SIDEBAR_GAP_PX))
-                .child(section_heading(ACCOUNTS_TITLE))
+                .child(sidebar_section_heading(ACCOUNTS_TITLE))
                 .child(
                     div()
                         .id("desktop-inbox-accounts")
@@ -312,7 +312,7 @@ impl Workspace {
 }
 
 /// A section's name with a hairline after it, as the Crew list's.
-fn section_heading(title: &'static str) -> Stateful<Div> {
+pub(super) fn sidebar_section_heading(title: &'static str) -> Stateful<Div> {
     div()
         .id(title)
         .min_h(px(theme::CONTROL_PX))

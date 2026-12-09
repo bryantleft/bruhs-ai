@@ -1,6 +1,8 @@
-//! The Calendar page's right rail: a mini month, open tasks to drag onto
-//! the grid, the calendars shown, scheduling links and planning. On a
-//! narrow page the same rail opens over the grid as a drawer.
+//! The Calendar page's right rail: open tasks to drag onto the grid,
+//! scheduling links and planning. The mini month and the calendars shown
+//! live in the app's sidebar; while that sidebar is hidden or a drawer, the
+//! rail carries them on top. On a narrow page the rail opens over the grid
+//! as a drawer.
 
 use super::*;
 use bruhs_ui::press::on_press_view;
@@ -17,6 +19,7 @@ const RAIL_HEADING_TEXT_SIZE_PX: f32 = 12.0;
 const RAIL_ROW_TEXT_SIZE_PX: f32 = 12.0;
 const RAIL_META_TEXT_SIZE_PX: f32 = 11.0;
 const RAIL_ROW_RADIUS_PX: f32 = 6.0;
+const RAIL_LIST_X_PADDING_PX: f32 = 6.0;
 const RAIL_TASKS_SHOWN: usize = 8;
 const TASK_DRAG_BG_OPACITY: f32 = 0.32;
 const TASK_PREVIEW_BG_OPACITY: f32 = 0.22;
@@ -246,7 +249,7 @@ impl Workspace {
             .child(Self::rail_heading(heading))
     }
 
-    fn render_rail_mini_month(&self, cx: &Context<'_, Self>) -> AnyElement {
+    pub(super) fn render_rail_mini_month(&self, cx: &Context<'_, Self>) -> AnyElement {
         let anchor = self.calendar_anchor;
         let (year, month) = self
             .calendar_page
@@ -397,6 +400,21 @@ impl Workspace {
     }
 
     fn render_rail_calendars(&self, cx: &Context<'_, Self>) -> AnyElement {
+        Self::rail_section("Calendars")
+            .debug_selector(|| "desktop-calendar-rail-calendars".to_string())
+            .text_size(px(RAIL_ROW_TEXT_SIZE_PX))
+            .children(self.render_calendar_list(RAIL_LIST_X_PADDING_PX, cx))
+            .into_any_element()
+    }
+
+    /// The calendars shown: this device's, then each Google calendar with
+    /// its checkbox, or a link to connect one. `inset` lines the rows up
+    /// with the list they sit in, which also sets their text size.
+    pub(super) fn render_calendar_list(
+        &self,
+        inset: f32,
+        cx: &Context<'_, Self>,
+    ) -> Vec<AnyElement> {
         let hub = self.meetings_hub.read(cx);
         let mut calendars: Vec<&bruhs_models::Calendar> = hub.calendars.iter().collect();
         calendars.sort_by(|a, b| b.primary.cmp(&a.primary).then_with(|| a.name.cmp(&b.name)));
@@ -407,8 +425,7 @@ impl Workspace {
             let hub = self.meetings_hub.downgrade();
             div()
                 .min_w_0()
-                .px(px(6.0))
-                .text_size(px(RAIL_ROW_TEXT_SIZE_PX))
+                .px(px(inset))
                 .child(
                     bruhs_ui::checkbox::Checkbox::new(SharedString::from(format!(
                         "desktop-calendar-rail-calendar-{}",
@@ -430,64 +447,63 @@ impl Workspace {
                 .into_any_element()
         });
         let no_google = hub.calendars.is_empty();
-        Self::rail_section("Calendars")
-            .debug_selector(|| "desktop-calendar-rail-calendars".to_string())
+        let mut list = vec![div()
+            .px(px(inset))
+            .flex()
+            .items_center()
+            .gap(px(8.0))
+            .text_color(theme::rambutan_300())
             .child(
                 div()
-                    .px(px(6.0))
-                    .flex()
-                    .items_center()
-                    .gap(px(8.0))
-                    .text_size(px(RAIL_ROW_TEXT_SIZE_PX))
-                    .text_color(theme::rambutan_300())
-                    .child(
-                        div()
-                            .size(px(CALENDAR_PILL_DOT_SIZE_PX + 2.0))
-                            .rounded(px(CALENDAR_PILL_DOT_RADIUS_PX))
-                            .bg(theme::persimmon_400()),
-                    )
-                    .child(div().flex_1().child("On this device"))
-                    .child(
-                        div()
-                            .text_size(px(RAIL_META_TEXT_SIZE_PX))
-                            .text_color(theme::rambutan_500())
-                            .child(local_count.to_string()),
-                    ),
+                    .size(px(CALENDAR_PILL_DOT_SIZE_PX + 2.0))
+                    .rounded(px(CALENDAR_PILL_DOT_RADIUS_PX))
+                    .bg(theme::persimmon_400()),
             )
-            .children(rows)
-            .when(no_google, |el| {
-                el.child(
-                    div()
-                        .id("calendar-rail-connect")
-                        .debug_selector(|| "desktop-calendar-rail-connect".to_string())
-                        .px(px(6.0))
-                        .text_size(px(RAIL_META_TEXT_SIZE_PX))
-                        .text_color(theme::blueberry_300())
-                        .tab_index(0)
-                        .role(Role::Link)
-                        .aria_label("Connect Google Calendar in Settings")
-                        .border_1()
-                        .border_color(gpui::transparent_black())
-                        .rounded(px(4.0))
-                        .focus_visible(|el| el.border_color(theme::persimmon_400()))
-                        .cursor_pointer()
-                        .hover(|el| el.text_color(theme::blueberry_200()))
-                        .map(|el| {
-                            on_press_view(el, cx, |this, window, cx| {
-                                this.open_settings(&OpenSettings, window, cx);
-                                this.set_settings_section(SettingsSection::Inbox, cx);
-                            })
+            .child(div().flex_1().child("On this device"))
+            .child(
+                div()
+                    .text_size(px(RAIL_META_TEXT_SIZE_PX))
+                    .text_color(theme::rambutan_500())
+                    .child(local_count.to_string()),
+            )
+            .into_any_element()];
+        list.extend(rows);
+        if no_google {
+            list.push(
+                div()
+                    .id("calendar-rail-connect")
+                    .debug_selector(|| "desktop-calendar-rail-connect".to_string())
+                    .px(px(inset))
+                    .text_size(px(RAIL_META_TEXT_SIZE_PX))
+                    .text_color(theme::blueberry_300())
+                    .tab_index(0)
+                    .role(Role::Link)
+                    .aria_label("Connect Google Calendar in Settings")
+                    .border_1()
+                    .border_color(gpui::transparent_black())
+                    .rounded(px(4.0))
+                    .focus_visible(|el| el.border_color(theme::persimmon_400()))
+                    .cursor_pointer()
+                    .hover(|el| el.text_color(theme::blueberry_200()))
+                    .map(|el| {
+                        on_press_view(el, cx, |this, window, cx| {
+                            this.open_settings(&OpenSettings, window, cx);
+                            this.set_settings_section(SettingsSection::Inbox, cx);
                         })
-                        .child("Connect Google Calendar"),
-                )
-            })
-            .into_any_element()
+                    })
+                    .child("Connect Google Calendar")
+                    .into_any_element(),
+            );
+        }
+        list
     }
 
     /// The rail: docked beside the grid, or a drawer over it on a narrow
     /// page. It keeps the scheduling panel's scroll and selectors.
     pub(super) fn render_calendar_rail(&self, cx: &Context<'_, Self>) -> AnyElement {
         let docked = self.calendar_rail_docks();
+        // The docked sidebar already shows the month and the calendars.
+        let sidebar_has_month = self.sidebar_docked_now.get();
         div()
             .id("desktop-scheduling-scroll")
             .debug_selector(|| "desktop-scheduling-scroll".into())
@@ -517,9 +533,13 @@ impl Workspace {
                     .flex()
                     .flex_col()
                     .gap(px(RAIL_SECTION_GAP_PX))
-                    .child(self.render_rail_mini_month(cx))
+                    .when(!sidebar_has_month, |el| {
+                        el.child(self.render_rail_mini_month(cx))
+                    })
                     .child(self.render_rail_tasks(cx))
-                    .child(self.render_rail_calendars(cx))
+                    .when(!sidebar_has_month, |el| {
+                        el.child(self.render_rail_calendars(cx))
+                    })
                     .child(self.render_scheduling_sections(cx)),
             )
             .vertical_scrollbar(&self.scheduling_scroll)

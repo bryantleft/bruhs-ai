@@ -522,12 +522,14 @@ pub const SIDEBAR_NEW_THREAD_LABEL: &str = "New thread (⌘⇧O)";
 const SIDEBAR_NEW_PROJECT_LABEL: &str = "Filter threads by project";
 
 /// The list the sidebar shows: Chat's threads, the Crew's bruhs and rooms,
-/// or, for every other app, nothing but the agents' status.
+/// Inbox's views and accounts, Calendar's month and calendars, or, for
+/// every other app, nothing but the agents' status.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum SidebarMode {
     Chat,
     Crew,
     Inbox,
+    Calendar,
     Other,
 }
 
@@ -896,6 +898,9 @@ impl Workspace {
                 SidebarMode::Inbox => inner
                     .child(self.render_inbox_sidebar(cx))
                     .children(self.render_agent_status(cx)),
+                SidebarMode::Calendar => inner
+                    .child(self.render_calendar_sidebar(cx))
+                    .children(self.render_agent_status(cx)),
                 SidebarMode::Other => inner
                     .child(div().flex_1().min_h_0())
                     .children(self.render_agent_status(cx)),
@@ -948,6 +953,7 @@ impl Workspace {
             AppView::Chat => SidebarMode::Chat,
             AppView::Crew => SidebarMode::Crew,
             AppView::Inbox => SidebarMode::Inbox,
+            AppView::Calendar => SidebarMode::Calendar,
             _ => SidebarMode::Other,
         }
     }
@@ -3170,7 +3176,7 @@ mod tests {
         assert!(cx.debug_bounds("desktop-crew-rail").is_none());
         for (view, mode) in [
             (AppView::Inbox, super::SidebarMode::Inbox),
-            (AppView::Calendar, super::SidebarMode::Other),
+            (AppView::Calendar, super::SidebarMode::Calendar),
             (AppView::Crew, super::SidebarMode::Crew),
         ] {
             workspace.update_in(cx, |workspace, window, cx| {
@@ -3195,6 +3201,11 @@ mod tests {
                 cx.debug_bounds("desktop-inbox-sidebar").is_some(),
                 mode == super::SidebarMode::Inbox,
                 "{view:?}: the Inbox views only in Inbox"
+            );
+            assert_eq!(
+                cx.debug_bounds("desktop-calendar-sidebar").is_some(),
+                mode == super::SidebarMode::Calendar,
+                "{view:?}: the month and calendars only in Calendar"
             );
             assert!(cx.debug_bounds("desktop-sidebar-apps-trigger").is_some());
         }
