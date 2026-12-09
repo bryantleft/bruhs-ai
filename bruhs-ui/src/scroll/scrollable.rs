@@ -7,8 +7,8 @@ use std::rc::Rc;
 
 use gpui::prelude::*;
 use gpui::{
-    div, AnyElement, App, Div, Element, ElementId, Overflow, PointRefinement, ScrollEvent,
-    ScrollHandle, Stateful, StyleRefinement, Window,
+    div, AnyElement, App, DefiniteLength, Div, Element, ElementId, Overflow, PointRefinement,
+    ScrollEvent, ScrollHandle, Stateful, StyleRefinement, Window,
 };
 
 use super::scrollbar::{Scrollbar, ScrollbarAxis, ScrollbarHandle};
@@ -18,8 +18,10 @@ pub trait ScrollableElement: InteractiveElement + Styled + ParentElement + Eleme
     /// Overlay a bar on each requested edge of an element that already
     /// scrolls with `handle` (`overflow_*_scroll` and `track_scroll`).
     #[track_caller]
+    ///
+    /// Call it after the element's padding, which it reads to place itself.
     fn scrollbar<H: ScrollbarHandle + Clone>(
-        self,
+        mut self,
         handle: &H,
         axis: impl Into<ScrollbarAxis>,
     ) -> Self
@@ -27,7 +29,18 @@ pub trait ScrollableElement: InteractiveElement + Styled + ParentElement + Eleme
         Self: Sized,
     {
         let id = ElementId::CodeLocation(*Location::caller());
-        self.child(Scrollbar::new(handle).id(id).axis(axis))
+        let padding = &self.style().padding;
+        let zero = || DefiniteLength::from(gpui::Pixels::ZERO);
+        let (top, left) = (
+            padding.top.unwrap_or_else(zero),
+            padding.left.unwrap_or_else(zero),
+        );
+        self.child(
+            Scrollbar::new(handle)
+                .id(id)
+                .axis(axis)
+                .content_inset(top, left),
+        )
     }
 
     #[track_caller]
@@ -292,6 +305,8 @@ mod tests {
 
     struct Padded {
         handle: ScrollHandle,
+        /// Sized by its rows, like a picker's short list, not a fixed box.
+        fit: bool,
     }
 
     impl Render for Padded {
@@ -299,8 +314,10 @@ mod tests {
             div().size_full().child(
                 div()
                     .id("padded")
-                    .h(px(100.))
+                    .when(!self.fit, |el| el.h(px(100.)))
+                    .when(self.fit, |el| el.max_h(px(200.)))
                     .py(px(8.))
+                    .px(px(6.))
                     .overflow_y_scroll()
                     .track_scroll(&self.handle)
                     .children((0..3).map(|_| div().h(px(20.))))
@@ -311,12 +328,15 @@ mod tests {
 
     #[gpui::test]
     fn a_bar_in_a_padded_list_that_fits_adds_no_scroll(cx: &mut TestAppContext) {
-        let (view, cx) = cx.add_window_view(|_, _| Padded {
-            handle: ScrollHandle::new(),
-        });
-        cx.simulate_resize(size(px(400.), px(400.)));
-        cx.run_until_parked();
-        let max = cx.read(|cx| view.read(cx).handle.max_offset());
-        assert_eq!(max.y, px(0.), "{max:?}");
+        for fit in [false, true] {
+            let (view, cx) = cx.add_window_view(|_, _| Padded {
+                handle: ScrollHandle::new(),
+                fit,
+            });
+            cx.simulate_resize(size(px(400.), px(400.)));
+            cx.run_until_parked();
+            let max = cx.read(|cx| view.read(cx).handle.max_offset());
+            assert_eq!(max, gpui::Point::default(), "fit {fit}: {max:?}");
+        }
     }
 }

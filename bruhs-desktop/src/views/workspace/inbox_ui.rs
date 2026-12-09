@@ -467,10 +467,18 @@ impl Workspace {
         // (beside a conversation, or a small window or large text) picks
         // its filter from a menu instead of clipping the tabs.
         let filter_menu = in_detail || self.page_width_css.get() < INBOX_FILTER_TABS_MIN_PX;
-        let cards = directory
-            .page(&matches, self.inbox_page)
+        let page = directory.page(&matches, self.inbox_page);
+        let last = page.len().saturating_sub(1);
+        let cards = page
             .into_iter()
-            .map(|card| self.render_inbox_card(&card, in_detail, cx))
+            .enumerate()
+            .map(|(index, card)| {
+                let edge = RowEdge {
+                    first: index == 0,
+                    last: index == last,
+                };
+                self.render_inbox_card(&card, in_detail, edge, cx)
+            })
             .collect::<Vec<_>>();
         let (empty, next_step) = inbox_empty_state(
             &query,
@@ -513,8 +521,11 @@ impl Workspace {
                     .when(in_detail, |pane| pane.px_3().pt_3())
                     .when(!in_detail, |pane| pane.px(px(PAGE_GUTTER_PX)).pt_4())
                     .pb_4()
-                    // Start under the page title rather than centred.
+                    // Start under the page title rather than centred, and
+                    // as tall as its rows: a stretched column would be held
+                    // to the viewport, leaving nothing to scroll to.
                     .flex()
+                    .items_start()
                     .child(
                         div()
                             .w_full()
@@ -566,7 +577,7 @@ impl Workspace {
                                     .aria_label("Conversations")
                                     .flex()
                                     .flex_col()
-                                    .rounded(px(8.0))
+                                    .rounded(px(INBOX_LIST_RADIUS_PX))
                                     .border_1()
                                     .border_color(theme::longan_800())
                                     .overflow_hidden()
@@ -864,6 +875,7 @@ impl Workspace {
         &self,
         conversation: &InboxCard,
         compact: bool,
+        edge: RowEdge,
         cx: &Context<'_, Self>,
     ) -> AnyElement {
         let id = conversation.id.clone();
@@ -935,8 +947,17 @@ impl Workspace {
                 row.bg(theme::longan_900().opacity(0.45))
                     .hover(|element| element.bg(theme::fill_hover()))
             })
+            // gpui clips to rectangles, so the end rows round their own
+            // corners inside the list's; the list's border closes the last
+            // row, whose own line stays for the focus colour only.
+            .when(edge.first, |row| row.rounded_t(px(INBOX_ROW_RADIUS_PX)))
+            .when(edge.last, |row| row.rounded_b(px(INBOX_ROW_RADIUS_PX)))
             .border_b_1()
-            .border_color(theme::longan_800())
+            .border_color(if edge.last {
+                gpui::transparent_black()
+            } else {
+                theme::longan_800()
+            })
             .px_3()
             .py_2()
             .focus_visible(|element| element.border_color(theme::persimmon_400()))
@@ -1802,6 +1823,18 @@ impl Workspace {
             inbox_reply_input,
         }
     }
+}
+
+/// The conversation list's corner radius.
+const INBOX_LIST_RADIUS_PX: f32 = 8.0;
+/// An end row's corners: the list's radius inside its 1px border.
+const INBOX_ROW_RADIUS_PX: f32 = INBOX_LIST_RADIUS_PX - 1.0;
+
+/// Where a row sits in the conversation list.
+#[derive(Clone, Copy)]
+struct RowEdge {
+    first: bool,
+    last: bool,
 }
 
 #[cfg(test)]

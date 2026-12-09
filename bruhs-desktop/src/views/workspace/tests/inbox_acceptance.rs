@@ -931,9 +931,13 @@ async fn the_inbox_fits_small_and_large_windows_at_200_percent_text(cx: &mut gpu
         );
         if long.bottom() > window.height {
             let list = workspace.read_with(cx, |ws, _| ws.library_pages.inbox_scroll.clone());
+            // Far enough to bring the last row into view, not merely a few
+            // pixels.
+            let hidden = long.bottom() - list.bounds().bottom();
             assert!(
-                list.max_offset().y > gpui::px(0.0),
-                "{zoom}x: the list scrolls to its rows"
+                list.max_offset().y >= hidden,
+                "{zoom}x: the list scrolls to its rows: max {:?}, row {hidden:?} below",
+                list.max_offset()
             );
         }
 

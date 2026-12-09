@@ -10,10 +10,10 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use gpui::{
-    fill, point, px, size, App, Axis, Bounds, ContentMask, CursorStyle, Element, ElementId, Global,
-    GlobalElementId, Hitbox, HitboxBehavior, Hsla, InspectorElementId, IntoElement, LayoutId,
-    ListState, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, Position,
-    ScrollHandle, Size, Style, UniformListScrollHandle, Window,
+    fill, point, px, size, App, Axis, Bounds, ContentMask, CursorStyle, DefiniteLength, Element,
+    ElementId, Global, GlobalElementId, Hitbox, HitboxBehavior, Hsla, InspectorElementId,
+    IntoElement, LayoutId, ListState, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
+    Pixels, Point, Position, ScrollHandle, Size, Style, UniformListScrollHandle, Window,
 };
 
 /// The strip along the viewport's edge that takes the pointer.
@@ -180,6 +180,9 @@ pub struct Scrollbar {
     /// Overlay the element's own layout bounds instead of the handle's
     /// viewport (the scrollable wrapper's case).
     from_layout: bool,
+    /// The scroll container's top and left padding: where its content
+    /// starts, so the bar's empty box sits inside the content's extent.
+    inset: Point<DefiniteLength>,
 }
 
 impl Scrollbar {
@@ -192,6 +195,7 @@ impl Scrollbar {
             handle: Rc::new(handle.clone()),
             mode: None,
             from_layout: false,
+            inset: Point::default(),
         }
     }
 
@@ -220,6 +224,15 @@ impl Scrollbar {
     /// When the thumb shows, overriding [`ScrollbarStyle::mode`].
     pub fn mode(mut self, mode: ScrollbarMode) -> Self {
         self.mode = Some(mode);
+        self
+    }
+
+    /// Sit at the scroll container's content corner, past its `top` and
+    /// `left` padding. gpui sizes the scroll range from the box around every
+    /// child; at the padding's outer corner this empty box would add the
+    /// padding to it, so a list that fits scrolls by its padding.
+    pub(super) fn content_inset(mut self, top: DefiniteLength, left: DefiniteLength) -> Self {
+        self.inset = Point { x: left, y: top };
         self
     }
 
@@ -434,8 +447,8 @@ impl Element for Scrollbar {
             position: Position::Absolute,
             ..Style::default()
         };
-        style.inset.top = gpui::Length::Definite(Pixels::ZERO.into());
-        style.inset.left = gpui::Length::Definite(Pixels::ZERO.into());
+        style.inset.top = gpui::Length::Definite(self.inset.y);
+        style.inset.left = gpui::Length::Definite(self.inset.x);
         if self.from_layout {
             style.size.width = gpui::relative(1.).into();
             style.size.height = gpui::relative(1.).into();
