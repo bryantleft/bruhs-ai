@@ -530,17 +530,17 @@ impl Workspace {
                 .date()
                 .max(event.start_at.date());
             if last_day == event.start_at.date() {
-                format!("{} · All day", event.start_at.format("%a, %b %-d"))
+                format!("{}, all day", event.start_at.format("%a, %b %-d"))
             } else {
                 format!(
-                    "{} to {} · All day",
+                    "{} to {}, all day",
                     event.start_at.format("%a, %b %-d"),
                     last_day.format("%a, %b %-d")
                 )
             }
         } else if event.start_at.date() == event.end_at.date() {
             format!(
-                "{} · {}",
+                "{}, {}",
                 event.start_at.format("%a, %b %-d"),
                 format_time_range(event.start_at, event.end_at)
             )
@@ -772,10 +772,10 @@ impl Workspace {
             return div().into_any_element();
         };
         let when = if *all_day {
-            format!("{} · All day", start_at.format("%a, %b %-d"))
+            format!("{}, all day", start_at.format("%a, %b %-d"))
         } else {
             format!(
-                "{} · {}",
+                "{}, {}",
                 start_at.format("%a, %b %-d"),
                 format_time_range(*start_at, *end_at)
             )

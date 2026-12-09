@@ -290,7 +290,7 @@ impl Workspace {
                 let line = if project.is_empty() {
                     timing
                 } else {
-                    format!("{project} · {timing}")
+                    format!("{project}, {timing}")
                 };
                 plain_settings_row(
                     format!("settings-archived-thread-{}", thread.id()),

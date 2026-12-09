@@ -687,9 +687,9 @@ pub struct UsageLimitAccount {
 impl UsageLimitAccount {
     pub fn sign_in_locations(&self) -> Option<String> {
         if !self.sources.is_empty() {
-            Some(self.sources.join(" · "))
+            Some(self.sources.join(", "))
         } else if !self.via.is_empty() {
-            Some(self.via.join(" · "))
+            Some(self.via.join(", "))
         } else {
             self.on_device.then(|| "This computer".into())
         }
@@ -707,7 +707,7 @@ impl UsageLimitAccount {
                 "expires"
             };
             summary.push_str(&format!(
-                " · {label} {}",
+                ", {label} {}",
                 quota_countdown(credit.expires, now)
             ));
         }

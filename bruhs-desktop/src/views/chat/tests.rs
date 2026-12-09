@@ -140,7 +140,7 @@ fn desktop_composer_hint_copy_should_match_web_reference() {
     assert_eq!(COMPOSER_HINT_SUB_TEXT_SIZE_PX, 12.0);
     assert_eq!(
         CHAT_INPUT_PLACEHOLDER,
-        "Ask anything · / commands · @ files"
+        "Ask anything, / for commands, @ for files"
     );
 }
 

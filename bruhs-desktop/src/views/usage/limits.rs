@@ -583,7 +583,7 @@ impl UsageWindow {
                                     .gap_1()
                                     .child(identity)
                                     .when(!card.row.label.is_empty(), |el| {
-                                        el.child(muted(format!("· {}", card.row.label)))
+                                        el.child(muted(card.row.label.clone()).ml_1())
                                     }),
                             ),
                     )
@@ -864,5 +864,5 @@ fn reset_time(reset: i64, now: i64) -> String {
     };
     let date = date.to_local();
     let clock = date.format(crate::clock_format::pattern());
-    format!("{} {clock} · {countdown}", date.format("%-m/%-d"))
+    format!("{} {clock}, {countdown}", date.format("%-m/%-d"))
 }

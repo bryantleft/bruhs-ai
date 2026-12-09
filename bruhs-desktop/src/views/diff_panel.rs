@@ -54,7 +54,7 @@ const OPEN_LABEL: &str = "Open in editor";
 const NO_PROJECT_LABEL: &str = "Open a project thread to see its working tree.";
 const LOADING_LABEL: &str = "Reading git…";
 const EMPTY_LABEL: &str = "No changes in the working tree";
-/// Web `scope_label`: "Uncommitted changes" when clean, else "Uncommitted · N files".
+/// Web `scope_label`: "Uncommitted changes" when clean, else "Uncommitted, N files".
 const SCOPE_LABEL: &str = "Uncommitted";
 const SCOPE_DROPDOWN_ID: &str = "desktop-diff-scope";
 /// Web scope chip: `h-6 max-w-[16rem] gap-1 rounded-grape bg-longan-800 px-2`.

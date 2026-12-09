@@ -157,7 +157,7 @@ impl Workspace {
             let elapsed = state.meter.elapsed_ms.load(Ordering::Relaxed);
             let peak = state.meter.peak_percent.load(Ordering::Relaxed);
             panel = panel.child(div().text_xs().child(format!(
-                "Recording {:.1} s · Input level {peak}%",
+                "Recording {:.1} s, input level {peak}%",
                 f64::from(elapsed) / 1000.
             )));
             actions = actions.child(on_press_view(

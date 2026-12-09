@@ -691,7 +691,7 @@ impl Workspace {
             "settings-diagnostic-processes",
             "Processes",
             format!(
-                "{} · {}",
+                "{}, {}",
                 process_count(s.rows.len()),
                 Metric::Memory.display(s.total)
             ),

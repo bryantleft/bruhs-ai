@@ -1173,8 +1173,7 @@ impl Workspace {
                             div()
                                 .child(label(topic.title.clone(), LABEL_PX, theme::rambutan_200()))
                                 .children(topic.bullets.iter().map(|bullet| {
-                                    body(format!("• {bullet}"), BODY_SM_PX, theme::rambutan_400())
-                                        .pl_2()
+                                    body(bullet.clone(), BODY_SM_PX, theme::rambutan_400()).pl_2()
                                 }))
                         })),
                 )

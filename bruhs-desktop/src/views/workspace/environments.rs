@@ -515,8 +515,7 @@ impl Workspace {
                         )
                         .child(status),
                 )
-                .child("·")
-                .child(p.host.clone());
+                .child(div().ml_1p5().child(p.host.clone()));
             remotes.push(self.settings_row_with_label_action(
                 format!("settings-environment-{id}"),
                 name,

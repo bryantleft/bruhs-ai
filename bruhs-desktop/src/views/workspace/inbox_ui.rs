@@ -1666,7 +1666,7 @@ pub(super) fn inbox_empty_state(
 }
 
 /// The line under a conversation's title: its people, with each email
-/// address, then the source ("Ada Lovelace <ada@example.com> · Email").
+/// address ("Ada Lovelace <ada@example.com>"); the source shows as an icon.
 pub(super) fn conversation_people(conversation: &InboxConversation) -> String {
     let people = conversation
         .participants

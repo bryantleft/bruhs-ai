@@ -355,11 +355,15 @@ impl Workspace {
                         .child(name.to_owned()),
                 )
                 .when(!metadata.is_empty(), |el| {
+                    // Each fact its own item, spaced apart.
                     el.child(
                         div()
+                            .flex()
+                            .flex_wrap()
+                            .gap_x_3()
                             .text_sm()
                             .text_color(theme::rambutan_400())
-                            .child(metadata.join(" · ")),
+                            .children(metadata.into_iter().map(|fact| div().child(fact))),
                     )
                 })
         };

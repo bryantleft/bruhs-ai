@@ -1606,7 +1606,7 @@ impl Workspace {
                 }
                 ProjectPickerChoice::Checkout(project) => {
                     let label = if project.host.is_some() {
-                        format!("{} · {}", project.name, project.environment)
+                        format!("{} on {}", project.name, project.environment)
                     } else {
                         project.name.clone()
                     };

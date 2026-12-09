@@ -19,7 +19,7 @@ pub const GOAL_NONE: &str = "No goal is set.";
 pub const GOAL_CLEARED: &str = "Goal cleared.";
 pub const GOAL_PAUSED: &str = "Goal paused.";
 
-pub const COMPOSER_PLACEHOLDER: &str = "Ask anything · / commands · @ files";
+pub const COMPOSER_PLACEHOLDER: &str = "Ask anything, / for commands, @ for files";
 
 pub const COMMAND_HELP: &str = "\
 Available commands: /clear, /help, /model, /settings, /goal, /compact, /handoff, /second-opinion, /role.\n\

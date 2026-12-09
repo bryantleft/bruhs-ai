@@ -620,7 +620,7 @@ impl UsageWindow {
         let can_price = data.local_unpriced_models.contains(entry.model);
         let has_cost = entry.total.priced_subtotal().is_some();
         let cost_share = share(entry.total, &report_total(&data.report), View::Cost)
-            .map(|value| format!(" · {} of cost", percentage(value)))
+            .map(|value| format!(", {} of cost", percentage(value)))
             .unwrap_or_default();
         let model = key.model.clone();
         let values = [
@@ -705,7 +705,7 @@ impl UsageWindow {
                                             .child(title(name)),
                                     )
                                     .child(muted(format!(
-                                        "{}{cost_share} · {range}",
+                                        "{}{cost_share}, {range}",
                                         key.provider.label()
                                     ))),
                             )

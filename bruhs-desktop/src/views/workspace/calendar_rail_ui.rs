@@ -41,7 +41,14 @@ impl Render for CalendarTaskDrag {
             .py_1()
             .text_xs()
             .text_color(theme::rambutan_100())
-            .child(format!("{} · {}m", self.title, self.minutes))
+            .flex()
+            .gap_2()
+            .child(self.title.clone())
+            .child(
+                div()
+                    .text_color(theme::rambutan_300())
+                    .child(format!("{}m", self.minutes)),
+            )
     }
 }
 

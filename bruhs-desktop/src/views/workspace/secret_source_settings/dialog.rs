@@ -290,7 +290,7 @@ impl SourceSettings {
                                         .id(("secret-consumer", index))
                                         .role(Role::ListItem)
                                         .text_sm()
-                                        .child(format!("•  {label}"))
+                                        .child(label)
                                 })),
                         );
                     }

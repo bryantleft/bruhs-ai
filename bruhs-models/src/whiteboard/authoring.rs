@@ -692,7 +692,7 @@ pub fn selection_caption(editor: &BoardEditor) -> String {
     } else {
         shape.text.chars().take(80).collect::<String>()
     };
-    format!("{} selected · {label}", editor.selection.len())
+    format!("{} selected: {label}", editor.selection.len())
 }
 #[cfg(test)]
 mod tests {
