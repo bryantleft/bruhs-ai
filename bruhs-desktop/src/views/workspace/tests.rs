@@ -164,6 +164,7 @@ mod inbox_acceptance;
 mod inbox_settings;
 mod keys;
 pub(super) mod launch;
+mod meetings_sidebar;
 mod parity_rows;
 mod today_acceptance;
 

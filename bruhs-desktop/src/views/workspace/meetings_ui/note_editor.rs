@@ -117,6 +117,8 @@ impl Workspace {
                 edited(this, event, cx)
             }),
         ];
+        // The editor sits with the notes, so the Meetings page shows them.
+        self.meetings_view = crate::views::workspace::meetings_sidebar_ui::MeetingsView::Notes;
         self.note_editor = Some(NoteEditor {
             draft,
             title,

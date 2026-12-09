@@ -2,6 +2,7 @@
 //! voice-enroll modal), the auto-record prompt and the notice toast. Data
 //! comes from `MeetingsHub`.
 
+use super::meetings_sidebar_ui::MeetingsView;
 use crate::views::page_header::PAGE_GUTTER_PX;
 use bruhs_ui::zoom::px;
 use std::collections::{hash_map::DefaultHasher, BTreeMap, HashMap, HashSet};
@@ -320,14 +321,27 @@ impl Workspace {
     pub(super) fn render_meetings_page(&self, cx: &Context<'_, Self>) -> AnyElement {
         let hub = self.meetings_hub.read(cx);
         let running = hub.capture_status.is_running();
-        // Borrowed for the frame: the list can be long and redraws are frequent.
-        let meetings = &hub.meetings;
         let permission = match &hub.capture_status {
             CaptureStatus::Running(running) => Some(running.system_audio_permission),
             CaptureStatus::NotRunning => None,
         };
         let live = hub.live_meeting().is_some();
         let record_disabled = !running && !live;
+        // With the sidebar docked the page lists its chosen view; without
+        // it, every meeting with the notes above them.
+        let docked = self.sidebar_docked_now.get();
+        let view = if docked {
+            self.current_meetings_view()
+        } else {
+            MeetingsView::All
+        };
+        let title: SharedString = match &view {
+            MeetingsView::All => "Meetings".into(),
+            MeetingsView::Notes => "Meeting notes".into(),
+            MeetingsView::Folder(id) => self
+                .meeting_folder(id)
+                .map_or_else(|| "Meetings".into(), |folder| folder.name.clone().into()),
+        };
         div()
             .id("desktop-meetings-page")
             .debug_selector(|| "desktop-meetings-page".to_string())
@@ -339,72 +353,175 @@ impl Workspace {
             .flex_col()
             .bg(theme::longan_950())
             .text_color(theme::rambutan_300())
-            .child(self.in_top_bar(
-                crate::views::page_header::page_header(
-                    "Meetings",
-                    Some(
-                        if live {
-                            "Recording in progress"
-                        } else if running {
-                            "Ready to record"
-                        } else {
-                            "Capture daemon not running"
-                        }
-                        .into(),
-                    ),
-                )
-                .child(
-                    web_button(
-                        "desktop-meetings-record",
-                        WebButtonVariant::Primary,
-                        WebButtonSize::Small,
-                        ButtonState::disabled_if(record_disabled),
-                    )
-                    .aria_label(if live { "Open recording" } else { "Record a meeting" })
-                    .when(!record_disabled, |el| {
-                        el.on_click(cx.listener(move |this, _ev, window, cx| {
+            .child(
+                self.in_top_bar(
+                    crate::views::page_header::page_header(
+                        title,
+                        Some(
                             if live {
-                                this.open_meeting_dock(window, cx);
+                                "Recording in progress"
+                            } else if running {
+                                "Ready to record"
                             } else {
-                                this.meetings_hub.update(cx, |hub, cx| hub.record_now(cx));
+                                "Capture daemon not running"
                             }
-                        }))
-                    })
-                    .child(if live { "Open recording" } else { "Record" }),
+                            .into(),
+                        ),
+                    )
+                    .child(
+                        web_button(
+                            "desktop-meetings-record",
+                            WebButtonVariant::Primary,
+                            WebButtonSize::Small,
+                            ButtonState::disabled_if(record_disabled),
+                        )
+                        .aria_label(if live {
+                            "Open recording"
+                        } else {
+                            "Record a meeting"
+                        })
+                        .when(!record_disabled, |el| {
+                            el.on_click(cx.listener(move |this, _ev, window, cx| {
+                                if live {
+                                    this.open_meeting_dock(window, cx);
+                                } else {
+                                    this.meetings_hub.update(cx, |hub, cx| hub.record_now(cx));
+                                }
+                            }))
+                        })
+                        .child(if live {
+                            "Open recording"
+                        } else {
+                            "Record"
+                        }),
+                    ),
                 ),
-            ))
+            )
             .child(
                 div()
                     .px(px(PAGE_GUTTER_PX))
                     .pt_3()
                     .children(self.render_capture_status_banner(permission)),
             )
-            .child(self.render_meeting_notes(cx))
-            .child(if meetings.is_empty() {
-                bruhs_ui::empty_state::EmptyState::new()
-                    .flex_1()
-                    .min_h_0()
-                    .heading("No meetings yet")
-                    .description(if running {
-                        "Press + Record to start one manually."
-                    } else {
-                        "Recording needs the bruhs-capture daemon. Start it, and Record turns on here."
-                    })
-                    .into_any_element()
-            } else {
-                div()
-                    .id("desktop-meetings-list")
-                    .flex_1()
-                    .min_h_0()
-                    .overflow_y_scroll()
-                    .children(
-                        meetings
-                            .iter()
-                            .enumerate()
-                            .map(|(index, meeting)| self.render_meeting_row(index, meeting, cx)),
-                    )
-                    .into_any_element()
+            .when(!docked || view == MeetingsView::Notes, |page| {
+                page.child(self.render_meeting_notes(cx))
             })
+            .child(match &view {
+                MeetingsView::Notes => div().flex_1().into_any_element(),
+                MeetingsView::Folder(id) => self.render_meeting_folder_page(id, cx),
+                MeetingsView::All => self.render_all_meetings(running, cx),
+            })
+            .into_any_element()
+    }
+
+    /// Every meeting, newest first as the hub keeps them.
+    fn render_all_meetings(&self, running: bool, cx: &Context<'_, Self>) -> AnyElement {
+        let meetings = &self.meetings_hub.read(cx).meetings;
+        if meetings.is_empty() {
+            bruhs_ui::empty_state::EmptyState::new()
+                .flex_1()
+                .min_h_0()
+                .heading("No meetings yet")
+                .description(if running {
+                    "Press + Record to start one manually."
+                } else {
+                    "Recording needs the bruhs-capture daemon. Start it, and Record turns on here."
+                })
+                .into_any_element()
+        } else {
+            div()
+                .id("desktop-meetings-list")
+                .flex_1()
+                .min_h_0()
+                .overflow_y_scroll()
+                .children(
+                    meetings
+                        .iter()
+                        .enumerate()
+                        .map(|(index, meeting)| self.render_meeting_row(index, meeting, cx)),
+                )
+                .into_any_element()
+        }
+    }
+
+    /// A folder's meetings, then its notes.
+    fn render_meeting_folder_page(&self, folder_id: &str, cx: &Context<'_, Self>) -> AnyElement {
+        let Some(folder) = self.meeting_folder(folder_id) else {
+            return div().flex_1().into_any_element();
+        };
+        let hub = self.meetings_hub.read(cx);
+        let meetings: Vec<&Meeting> = folder
+            .meeting_ids()
+            .filter_map(|id| hub.meeting(id))
+            .collect();
+        let notes: Vec<&bruhs_models::MeetingNote> = folder
+            .note_ids()
+            .filter_map(|id| self.meeting_notes.iter().find(|note| note.id == id))
+            .collect();
+        if meetings.is_empty() && notes.is_empty() {
+            return bruhs_ui::empty_state::EmptyState::new()
+                .flex_1()
+                .min_h_0()
+                .heading("Nothing filed here yet")
+                .description("Open a meeting or a note and choose this folder under its title.")
+                .into_any_element();
+        }
+        div()
+            .id("desktop-meetings-folder-list")
+            .debug_selector(|| "desktop-meetings-folder-list".to_string())
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
+            .children(
+                meetings
+                    .into_iter()
+                    .enumerate()
+                    .map(|(index, meeting)| self.render_meeting_row(index, meeting, cx)),
+            )
+            .children(notes.into_iter().map(|note| {
+                let id = note.id.clone();
+                let key = element_key(&id);
+                // Shaped as a meeting row, so the two kinds line up.
+                on_press_view(
+                    div()
+                        .id(("meeting-folder-note", key))
+                        .debug_selector(move || format!("desktop-meetings-folder-note-{key}"))
+                        .w_full()
+                        .flex()
+                        .items_center()
+                        .gap_2()
+                        .px(px(PAGE_GUTTER_PX))
+                        .py_3()
+                        .border_1()
+                        .border_color(gpui::transparent_black())
+                        .tab_index(0)
+                        .role(Role::Button)
+                        .aria_label(note.title.clone())
+                        .focus_visible(|el| el.border_color(theme::persimmon_400()))
+                        .cursor_pointer()
+                        .hover(|el| el.bg(theme::fill_hover()))
+                        .relative()
+                        .child(
+                            div()
+                                .absolute()
+                                .bottom_0()
+                                .left_0()
+                                .right_0()
+                                .h(px(1.0))
+                                .bg(theme::longan_800()),
+                        )
+                        .child(
+                            svg()
+                                .path(bruhs_ui::icons::FILE_TEXT)
+                                .flex_shrink_0()
+                                .size(px(theme::ICON_PX))
+                                .text_color(theme::rambutan_400()),
+                        )
+                        .child(body(note.title.clone(), BODY_SM_PX, theme::rambutan_100())),
+                    cx,
+                    move |this, window, cx| this.open_local_meeting_note(id.clone(), window, cx),
+                )
+            }))
             .into_any_element()
     }
 
@@ -990,7 +1107,11 @@ impl Workspace {
                                     )
                                 })),
                         )
-                    }),
+                    })
+                    .children(self.render_folder_chips(
+                        bruhs_models::MeetingFolderItem::Meeting(meeting_id.to_string()),
+                        cx,
+                    )),
             )
             .children(
                 status
@@ -2945,6 +3066,7 @@ pub(super) struct PeopleInputs {
     pub(super) search_query_input: Entity<InputState>,
     pub(super) person_rename_input: Entity<InputState>,
     pub(super) speaker_rename_input: Entity<InputState>,
+    pub(super) meeting_folder_input: Entity<InputState>,
     pub(super) people_page: people_view::PeoplePageState,
 }
 
@@ -3123,6 +3245,16 @@ impl Workspace {
                 }
             },
         ));
+        let meeting_folder_input = cx.new(|cx| InputState::new(window, cx));
+        subscriptions.push(cx.subscribe_in(
+            &meeting_folder_input,
+            window,
+            |this: &mut Self, _input, ev: &InputEvent, _window, cx| {
+                if matches!(ev, InputEvent::PressEnter { .. } | InputEvent::Blur) {
+                    this.commit_meeting_folder_rename(cx);
+                }
+            },
+        ));
         let people_page = people_view::PeoplePageState::new(window, cx, subscriptions);
         PeopleInputs {
             people_page,
@@ -3136,6 +3268,7 @@ impl Workspace {
             search_query_input,
             person_rename_input,
             speaker_rename_input,
+            meeting_folder_input,
         }
     }
 }

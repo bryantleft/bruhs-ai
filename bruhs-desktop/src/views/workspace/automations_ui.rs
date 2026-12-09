@@ -759,7 +759,13 @@ impl Workspace {
                 AgentDomain::Capture => self.captures.retain(|capture| capture.id != id),
                 AgentDomain::Knowledge => self.knowledge_documents.retain(|item| item.id != id),
                 AgentDomain::Inbox => self.inbox_conversations.retain(|item| item.id != id),
-                AgentDomain::Meetings => self.meeting_notes.retain(|note| note.id != id),
+                AgentDomain::Meetings => {
+                    self.meeting_notes.retain(|note| note.id != id);
+                    bruhs_models::forget_folder_item(
+                        &mut self.meeting_folders,
+                        &bruhs_models::MeetingFolderItem::Note(id.clone()),
+                    );
+                }
                 AgentDomain::Finance => self
                     .life_context
                     .finance

@@ -554,6 +554,78 @@ impl Workspace {
             "task-create" => self.open_task_create(window, cx),
             "event-create" => self.open_event_create(None, window, cx),
             "meetings" => self.open_meetings_list(cx),
+            // Folders, notes and meetings, with the calendar's next events:
+            // the Meetings sidebar and a folder's page.
+            "meetings-folders" | "meetings-all" | "meeting-folder-chips" => {
+                let now_ms = EpochMs::now().as_millis();
+                let meeting = |id: &str, title: &str, ago_hours: i64| {
+                    let start = now_ms - ago_hours * 3_600_000;
+                    let mut meeting = bruhs_models::Meeting::new(
+                        title,
+                        bruhs_models::num::ToFloatLossy::to_f64_lossy(start),
+                    );
+                    meeting.id = id.into();
+                    meeting.status = bruhs_models::MeetingStatus::Ended;
+                    meeting.ended_at_ms = Some(bruhs_models::num::ToFloatLossy::to_f64_lossy(
+                        start + 1_800_000,
+                    ));
+                    meeting
+                };
+                self.meetings_hub.update(cx, |hub, _| {
+                    hub.meetings = vec![
+                        meeting("m1", "Design review", 2),
+                        meeting("m2", "Launch sync", 26),
+                        meeting("m3", "1:1 with Sam", 50),
+                    ];
+                });
+                let note = |id: &str, title: &str| bruhs_models::MeetingNote {
+                    id: id.into(),
+                    title: title.into(),
+                    body: "Follow up on the open questions.".into(),
+                    created_at: now_ms,
+                    updated_at: now_ms,
+                    recording_id: None,
+                };
+                self.meeting_notes = vec![
+                    note("n1", "Design review follow-ups"),
+                    note("n2", "Hiring loop"),
+                ];
+                let mut design = bruhs_models::MeetingFolder::new("design", "Design");
+                design.toggle(bruhs_models::MeetingFolderItem::Meeting("m1".into()));
+                design.toggle(bruhs_models::MeetingFolderItem::Note("n1".into()));
+                let mut launch = bruhs_models::MeetingFolder::new("launch", "Launch");
+                launch.toggle(bruhs_models::MeetingFolderItem::Meeting("m2".into()));
+                self.meeting_folders = vec![design, launch];
+                let now = Zoned::now().datetime();
+                let event =
+                    |id: &str, title: &str, start: DateTime, minutes: i64| DesktopCalendarEvent {
+                        id: id.into(),
+                        title: title.into(),
+                        start_at: start,
+                        end_at: start + Span::minutes(minutes),
+                        ..Default::default()
+                    };
+                self.calendar_events = vec![
+                    event("e1", "Standup", now - Span::minutes(10), 30),
+                    event("e2", "Customer call", now + Span::hours(2), 45),
+                    event(
+                        "e3",
+                        "Planning",
+                        at_hour(now.date() + Span::days(1), 10),
+                        60,
+                    ),
+                ];
+                self.meetings_view = if scene == "meetings-folders" {
+                    meetings_sidebar_ui::MeetingsView::Folder("design".into())
+                } else {
+                    meetings_sidebar_ui::MeetingsView::All
+                };
+                self.active_view = AppView::Meetings;
+                if scene == "meeting-folder-chips" {
+                    self.open_meeting_detail("m1".into(), cx);
+                }
+                cx.notify();
+            }
             "meeting-detail" => {
                 // The first meeting the hub has loaded, else the list.
                 let first = self

@@ -47,6 +47,8 @@ async fn manual_note_create_type_save_and_edit_survive_real_file_readback(cx: &m
     workspace.update_in(cx, |w, _, cx| {
         w.persistence_test_path = Some(files.path());
         w.active_view = AppView::Meetings;
+        // Notes list under the sidebar's Notes view.
+        w.meetings_view = crate::views::workspace::meetings_sidebar_ui::MeetingsView::Notes;
         w.meeting_notes.clear();
         cx.notify();
     });
@@ -113,6 +115,8 @@ fn manual_note_draft_survives_navigation_and_refuses_stale_original(cx: &mut Tes
     workspace.update_in(cx, |w, window, cx| {
         w.active_view = AppView::Tasks;
         w.active_view = AppView::Meetings;
+        // Notes list under the sidebar's Notes view.
+        w.meetings_view = crate::views::workspace::meetings_sidebar_ui::MeetingsView::Notes;
         w.begin_note_edit(None, window, cx);
         assert_eq!(
             w.note_editor
@@ -151,6 +155,8 @@ async fn manual_note_failed_save_retains_original_file_and_retry_saves_same_iden
     workspace.update_in(cx, |w, window, cx| {
         w.persistence_test_path = Some(files.path());
         w.active_view = AppView::Meetings;
+        // Notes list under the sidebar's Notes view.
+        w.meetings_view = crate::views::workspace::meetings_sidebar_ui::MeetingsView::Notes;
         w.meeting_notes.clear();
         w.begin_note_edit(None, window, cx);
     });

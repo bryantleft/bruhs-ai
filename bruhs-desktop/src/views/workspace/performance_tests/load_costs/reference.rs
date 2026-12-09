@@ -71,6 +71,9 @@ impl RestoredRecords {
         let meeting_notes = persisted
             .map(|state| state.meeting_notes.clone())
             .unwrap_or_default();
+        let meeting_folders = persisted
+            .map(|state| state.meeting_folders.clone())
+            .unwrap_or_default();
         let relationships = persisted
             .map(|state| state.relationships.clone())
             .unwrap_or_default();
@@ -142,6 +145,7 @@ impl RestoredRecords {
             source_clips,
             inbox_conversations,
             meeting_notes,
+            meeting_folders,
             relationships,
             scheduling_preferences,
             life_context,

@@ -523,7 +523,8 @@ const SIDEBAR_NEW_PROJECT_LABEL: &str = "Filter threads by project";
 
 /// The list the sidebar shows: Chat's threads, the Crew's bruhs and rooms,
 /// Inbox's views and accounts, Calendar's month and calendars, Tasks'
-/// projects, or, for every other app, nothing but the agents' status.
+/// projects, Meetings' coming up, views and folders, or, for every other
+/// app, nothing but the agents' status.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum SidebarMode {
     Chat,
@@ -531,6 +532,7 @@ pub(super) enum SidebarMode {
     Inbox,
     Calendar,
     Tasks,
+    Meetings,
     Other,
 }
 
@@ -905,6 +907,9 @@ impl Workspace {
                 SidebarMode::Tasks => inner
                     .child(self.render_tasks_sidebar(cx))
                     .children(self.render_agent_status(cx)),
+                SidebarMode::Meetings => inner
+                    .child(self.render_meetings_sidebar(cx))
+                    .children(self.render_agent_status(cx)),
                 SidebarMode::Other => inner
                     .child(div().flex_1().min_h_0())
                     .children(self.render_agent_status(cx)),
@@ -959,6 +964,7 @@ impl Workspace {
             AppView::Inbox => SidebarMode::Inbox,
             AppView::Calendar => SidebarMode::Calendar,
             AppView::Tasks => SidebarMode::Tasks,
+            AppView::Meetings => SidebarMode::Meetings,
             _ => SidebarMode::Other,
         }
     }
@@ -3183,6 +3189,7 @@ mod tests {
             (AppView::Inbox, super::SidebarMode::Inbox),
             (AppView::Calendar, super::SidebarMode::Calendar),
             (AppView::Tasks, super::SidebarMode::Tasks),
+            (AppView::Meetings, super::SidebarMode::Meetings),
             (AppView::Crew, super::SidebarMode::Crew),
         ] {
             workspace.update_in(cx, |workspace, window, cx| {
@@ -3217,6 +3224,11 @@ mod tests {
                 cx.debug_bounds("desktop-project-sidebar").is_some(),
                 mode == super::SidebarMode::Tasks,
                 "{view:?}: the projects only in Tasks"
+            );
+            assert_eq!(
+                cx.debug_bounds("desktop-meetings-sidebar").is_some(),
+                mode == super::SidebarMode::Meetings,
+                "{view:?}: the folders only in Meetings"
             );
             assert!(cx.debug_bounds("desktop-sidebar-apps-trigger").is_some());
         }

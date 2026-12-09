@@ -120,6 +120,8 @@ async fn meeting_note_exact_payload_survives_file_restore_renders_and_undo_is_du
         w.meeting_notes = saved.meeting_notes.clone();
         w.automation_state = saved.automation_state.clone();
         w.active_view = AppView::Meetings;
+        // Notes list under the sidebar's Notes view.
+        w.meetings_view = crate::views::workspace::meetings_sidebar_ui::MeetingsView::Notes;
         cx.notify();
     });
     click(

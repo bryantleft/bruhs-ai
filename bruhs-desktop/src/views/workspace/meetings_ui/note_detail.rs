@@ -43,6 +43,13 @@ impl Workspace {
                         .child("Edit note"),
                     )
                     .child(body(note.title.clone(), BODY_PX, theme::rambutan_100()))
+                    .children(
+                        self.render_folder_chips(
+                            bruhs_models::MeetingFolderItem::Note(note.id.clone()),
+                            cx,
+                        )
+                        .map(|chips| div().mt_2().child(chips)),
+                    )
                     .when_some(note.recording_id.as_ref(), |el, id| {
                         let available = self.meetings_hub.read(cx).meetings.iter().filter(|meeting| meeting.id == *id).count() == 1;
                         let click_id = id.clone();
