@@ -5,8 +5,8 @@
 //! folds or keyboard rows.
 
 use super::sidebar_ui::{
-    SIDEBAR_CONTROLS_GAP_PX, SIDEBAR_CONTROLS_X_PADDING_PX, SIDEBAR_ICON_BUTTON_PX,
-    SIDEBAR_SECTION_LABEL_INSET_PX,
+    SIDEBAR_CARD_X_PADDING_PX, SIDEBAR_CONTROLS_GAP_PX, SIDEBAR_CONTROLS_X_PADDING_PX,
+    SIDEBAR_ICON_BUTTON_PX, SIDEBAR_LIST_SCROLLBAR_PADDING_PX, SIDEBAR_SECTION_LABEL_INSET_PX,
 };
 use super::*;
 use crate::views::crew_face::bruh_face;
@@ -23,11 +23,22 @@ use bruhs_ui::press::on_press_view;
 const CREW_TITLE: &str = "Crew";
 const NEW_BRUH_LABEL: &str = "New bruh";
 const SERVICE_INSTALL_CMD: &str = "bruhs-server service install";
+/// Short enough for one line at the default sidebar width. The poll keeps
+/// reading, so Retry turns to Retrying on its own while it does.
+const CREW_OFFLINE_TITLE: &str = "Crew offline";
+const CREW_OFFLINE_REASON: &str = "Server isn't answering.";
+const CREW_REFUSED_TITLE: &str = "Crew error";
+const CREW_REFUSED_REASON: &str = "Server sent an error.";
+const CREW_RETRY_LABEL: &str = "Retry";
+const CREW_RETRYING_LABEL: &str = "Retrying…";
 /// Web `px-2 pb-2` around the rail, `px-1` inside it.
 const CREW_X_PADDING_PX: f32 = SIDEBAR_CONTROLS_X_PADDING_PX;
 const CREW_BOTTOM_PADDING_PX: f32 = 8.0;
 const CREW_INNER_X_PADDING_PX: f32 = 4.0;
 const CREW_GAP_PX: f32 = 4.0;
+/// A notice card's right inset inside the rail, so its edges line up with
+/// the thread cards below, whose list keeps room for its scrollbar.
+const CREW_CARD_RIGHT_INSET_PX: f32 = SIDEBAR_LIST_SCROLLBAR_PADDING_PX - CREW_X_PADDING_PX;
 /// Web `space-y-0.5` between rows.
 const CREW_ROW_GAP_PX: f32 = 2.0;
 /// A row's transparent focus border. The web draws an outline instead, so
@@ -181,40 +192,6 @@ fn crew_text(text: impl Into<SharedString>) -> Div {
         .font_family(theme::UI_SMALL_FONT_FAMILY)
         .text_color(theme::rambutan_500())
         .child(text.into())
-}
-
-/// Web `SMALL_ACTION`: a quiet blueberry text button.
-fn small_action(id: &'static str, label: &'static str, disabled: bool) -> Stateful<Div> {
-    div()
-        .id(id)
-        .debug_selector(move || id.to_string())
-        .role(Role::Button)
-        .aria_label(label)
-        .min_h(px(theme::CONTROL_XS_PX))
-        .px_2()
-        .flex()
-        .items_center()
-        .flex_shrink_0()
-        .rounded(px(CREW_RADIUS_SEED_PX))
-        .text_size(px(CREW_LABEL_TEXT_PX))
-        .font_family(theme::UI_SMALL_FONT_FAMILY)
-        .text_color(theme::blueberry_300())
-        .border_1()
-        .border_color(gpui::transparent_black())
-        .child(label)
-        .map(|el| {
-            if disabled {
-                el.opacity(CREW_DISABLED_OPACITY)
-            } else {
-                el.tab_index(0)
-                    .cursor_pointer()
-                    .focus_visible(|el| el.border_color(theme::persimmon_400()))
-                    .hover(|el| {
-                        el.bg(theme::fill_hover())
-                            .text_color(theme::blueberry_200())
-                    })
-            }
-        })
 }
 
 impl Workspace {
@@ -403,23 +380,8 @@ impl Workspace {
                 body = body.child(self.render_crew_notice(notice, cx));
             }
             if panel.crew_protocol().is_none() {
-                if panel.crew_load_error().is_some() {
-                    body = body.child(
-                        div()
-                            .px(px(CREW_INNER_X_PADDING_PX))
-                            .flex()
-                            .items_center()
-                            .gap_2()
-                            .child(crew_text("Couldn't load the crew."))
-                            .child(on_press_view(
-                                small_action("desktop-crew-retry", "Retry", false),
-                                cx,
-                                |this, _window, cx| {
-                                    this.reactive_automations
-                                        .update(cx, |panel, cx| panel.reload_crew(cx));
-                                },
-                            )),
-                    );
+                if let Some(error) = panel.crew_load_error() {
+                    body = body.child(self.render_crew_load_error(error.to_string(), cx));
                 }
             } else if rows.is_empty() {
                 body = body.child(crew_text(NO_BRUHS_YET).px(px(CREW_INNER_X_PADDING_PX)));
@@ -497,6 +459,134 @@ impl Workspace {
                 .children(body)
                 .into_any_element(),
         )
+    }
+
+    /// The crew could not be read: what failed, why, and Retry, with the
+    /// server's own words in the reason's tooltip. The rail keeps polling
+    /// too, so the card clears on its own once the server answers.
+    fn render_crew_load_error(&self, detail: String, cx: &Context<'_, Self>) -> Stateful<Div> {
+        let panel = self.reactive_automations.read(cx);
+        let reloading = panel.crew_reloading();
+        let label = detail.clone();
+        let (title, reason) = if panel.crew_load_offline() {
+            (CREW_OFFLINE_TITLE, CREW_OFFLINE_REASON)
+        } else {
+            (CREW_REFUSED_TITLE, CREW_REFUSED_REASON)
+        };
+        let retry = div()
+            .id("desktop-crew-retry")
+            .debug_selector(|| "desktop-crew-retry".to_string())
+            .role(Role::Button)
+            .aria_label(if reloading {
+                CREW_RETRYING_LABEL
+            } else {
+                "Retry loading the crew"
+            })
+            .min_h(px(theme::CONTROL_XS_PX))
+            .px(px(6.0))
+            .flex()
+            .items_center()
+            .gap_1()
+            .flex_shrink_0()
+            .rounded(px(CREW_RADIUS_SEED_PX))
+            .border_1()
+            .border_color(gpui::transparent_black())
+            .text_size(px(11.0))
+            .font_weight(FontWeight::MEDIUM)
+            .text_color(theme::blueberry_300())
+            .child(
+                svg()
+                    .path(assets::REFRESH_ICON_PATH)
+                    .size(px(12.0))
+                    .flex_shrink_0()
+                    .text_color(theme::blueberry_300()),
+            )
+            .child(if reloading {
+                CREW_RETRYING_LABEL
+            } else {
+                CREW_RETRY_LABEL
+            });
+        let retry: AnyElement = if reloading {
+            retry.opacity(CREW_DISABLED_OPACITY).into_any_element()
+        } else {
+            on_press_view(
+                retry
+                    .tab_index(0)
+                    .cursor_pointer()
+                    .focus_visible(|el| el.border_color(theme::persimmon_400()))
+                    .hover(|el| {
+                        el.bg(theme::fill_hover())
+                            .text_color(theme::blueberry_200())
+                    }),
+                cx,
+                |this, _window, cx| {
+                    this.reactive_automations
+                        .update(cx, |panel, cx| panel.reload_crew(cx));
+                },
+            )
+            .into_any_element()
+        };
+        div()
+            .id("desktop-crew-load-error")
+            .debug_selector(|| "desktop-crew-load-error".to_string())
+            .role(Role::Alert)
+            .aria_label(format!("{title}. {reason} {label}"))
+            .mr(px(CREW_CARD_RIGHT_INSET_PX))
+            .px(px(SIDEBAR_CARD_X_PADDING_PX))
+            .py_1()
+            .rounded(px(CREW_RADIUS_GRAPE_PX))
+            .bg(theme::lychee_500().opacity(0.08))
+            .border_1()
+            .border_color(theme::lychee_500().opacity(0.22))
+            .flex()
+            .flex_col()
+            .gap(px(2.0))
+            .text_size(px(CREW_LABEL_TEXT_PX))
+            .font_family(theme::UI_SMALL_FONT_FAMILY)
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap_1p5()
+                    .child(
+                        div()
+                            .min_w_0()
+                            .flex_1()
+                            .flex()
+                            .items_center()
+                            .gap_1p5()
+                            .child(
+                                svg()
+                                    .path(assets::ALERT_TRIANGLE_ICON_PATH)
+                                    .size(px(13.0))
+                                    .flex_shrink_0()
+                                    .text_color(theme::lychee_400()),
+                            )
+                            .child(
+                                div()
+                                    .min_w_0()
+                                    .flex_1()
+                                    .truncate()
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .text_color(theme::lychee_200())
+                                    .child(title),
+                            ),
+                    )
+                    .child(retry),
+            )
+            .child(
+                // The server's own words sit behind the reason, for when
+                // the plain sentence is not enough.
+                div()
+                    .id("desktop-crew-load-error-reason")
+                    .debug_selector(|| "desktop-crew-load-error-reason".to_string())
+                    .pl(px(13.0 + 6.0))
+                    .text_size(px(11.0))
+                    .text_color(theme::rambutan_400())
+                    .tooltip(move |window, cx| Tooltip::new(detail.clone()).build(window, cx))
+                    .child(reason),
+            )
     }
 
     /// Compact single-line older-service strip with inline Update or Fix drawer.
@@ -577,8 +667,8 @@ impl Workspace {
         };
         div()
             .debug_selector(|| "desktop-crew-notice".to_string())
-            .mx(px(CREW_INNER_X_PADDING_PX))
-            .px_2()
+            .mr(px(CREW_CARD_RIGHT_INSET_PX))
+            .px(px(SIDEBAR_CARD_X_PADDING_PX))
             .py_1()
             .rounded(px(CREW_RADIUS_GRAPE_PX))
             .bg(theme::durian_500().opacity(0.10))
@@ -1291,6 +1381,62 @@ mod tests {
                 "reduced: {reduced}"
             );
         }
+    }
+
+    #[gpui::test]
+    fn a_failed_crew_load_says_why_and_retries(cx: &mut gpui::TestAppContext) {
+        let (workspace, cx) = fixture(cx);
+        cx.simulate_resize(gpui::size(gpui::px(1280.0), gpui::px(800.0)));
+        let thread = workspace.update_in(cx, |workspace, window, cx| {
+            workspace.new_thread_in_project("proj".into(), "/tmp/bruhs-crew".into(), window, cx);
+            workspace.active_thread_id.clone().expect("the new thread")
+        });
+        let fail = |cx: &mut VisualTestContext, offline: bool| {
+            workspace.update_in(cx, |workspace, _, cx| {
+                workspace.reactive_automations.update(cx, |panel, cx| {
+                    panel.fail_crew_load_for_test("snapshot → 500", offline, cx);
+                });
+                cx.notify();
+            });
+            cx.run_until_parked();
+        };
+        fail(cx, true);
+        let card = cx
+            .debug_bounds("desktop-crew-load-error")
+            .expect("the load error card");
+        let retry = cx.debug_bounds("desktop-crew-retry").expect("retry");
+        assert!(card.contains(&retry.center()), "Retry sits in the card");
+        let reason = cx
+            .debug_bounds("desktop-crew-load-error-reason")
+            .expect("the reason");
+        assert!(
+            reason.top() >= retry.top(),
+            "the reason sits under the title row"
+        );
+        assert!(retry.size.height >= gpui::px(crate::theme::CONTROL_XS_PX));
+        // The card lines up with the thread cards under it.
+        let row = cx
+            .debug_bounds(leak(format!(
+                "desktop-thread-row-{}",
+                super::super::element_key(&thread)
+            )))
+            .expect("the thread row");
+        assert_eq!(card.left(), row.left(), "card {card:?}, thread {row:?}");
+        assert_eq!(card.right(), row.right(), "card {card:?}, thread {row:?}");
+        workspace.update(cx, |workspace, cx| {
+            assert!(workspace.reactive_automations.read(cx).crew_load_offline());
+        });
+        fail(cx, false);
+        workspace.update(cx, |workspace, cx| {
+            assert!(!workspace.reactive_automations.read(cx).crew_load_offline());
+        });
+        // Retry reads again; tests never reach a server, so the card stays.
+        cx.simulate_click(retry.center(), gpui::Modifiers::default());
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("desktop-crew-load-error").is_some());
+        // Once the crew loads, the card goes.
+        show(&workspace, cx, Vec::new(), CREW_PROTOCOL);
+        assert!(cx.debug_bounds("desktop-crew-load-error").is_none());
     }
 
     #[gpui::test]

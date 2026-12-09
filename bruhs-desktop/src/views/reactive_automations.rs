@@ -289,6 +289,8 @@ pub(crate) struct ReactiveAutomations {
     snapshot: Option<ReactiveSnapshot>,
     error: Option<String>,
     load_error: Option<String>,
+    /// The last snapshot read got no answer at all: the server is offline.
+    load_offline: bool,
     loaded: bool,
     reading: bool,
     busy: bool,
@@ -609,6 +611,7 @@ impl ReactiveAutomations {
             snapshot: None,
             error: None,
             load_error: None,
+            load_offline: false,
             loaded: false,
             reading: false,
             busy: false,
@@ -841,8 +844,12 @@ impl ReactiveAutomations {
                     Ok(snapshot) => {
                         this.set_snapshot(snapshot, cx);
                         this.load_error = None;
+                        this.load_offline = false;
                     }
-                    Err(error) => this.load_error = Some(reactive_error(error)),
+                    Err(error) => {
+                        this.load_offline = error.is_transport();
+                        this.load_error = Some(reactive_error(error));
+                    }
                 }
                 cx.notify();
             });
@@ -1832,6 +1839,30 @@ impl ReactiveAutomations {
             .is_none()
             .then_some(self.load_error.as_deref())
             .flatten()
+    }
+    /// Whether the failed crew load got no answer at all, so the server is
+    /// offline rather than refusing.
+    pub(crate) fn crew_load_offline(&self) -> bool {
+        self.load_offline
+    }
+    /// Whether a snapshot read is in flight, such as after Retry.
+    pub(crate) fn crew_reloading(&self) -> bool {
+        self.reading
+    }
+    /// Fail the crew load as the server would, `offline` when nothing
+    /// answered.
+    #[cfg(test)]
+    pub(crate) fn fail_crew_load_for_test(
+        &mut self,
+        error: &str,
+        offline: bool,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.crew.protocol = None;
+        self.load_error = Some(error.to_string());
+        self.load_offline = offline;
+        self.reading = false;
+        cx.notify();
     }
     /// Why the last crew command failed.
     pub(crate) fn crew_error(&self) -> Option<&str> {

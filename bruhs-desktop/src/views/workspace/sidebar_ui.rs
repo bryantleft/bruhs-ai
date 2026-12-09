@@ -140,11 +140,12 @@ const SIDEBAR_RADIUS_SEED_PX: f32 = 4.0;
 const SIDEBAR_LIST_X_PADDING_PX: f32 = SIDEBAR_CONTROLS_X_PADDING_PX;
 /// Right padding of the thread list: the scrollbar's thumb sits in it with a
 /// 2px gap before the cards.
-const SIDEBAR_LIST_SCROLLBAR_PADDING_PX: f32 = bruhs_ui::scroll::SCROLLBAR_REACH_PX + 2.0;
+pub(super) const SIDEBAR_LIST_SCROLLBAR_PADDING_PX: f32 =
+    bruhs_ui::scroll::SCROLLBAR_REACH_PX + 2.0;
 const SIDEBAR_LIST_BOTTOM_PADDING_PX: f32 = 8.0;
 const SIDEBAR_LIST_GAP_PX: f32 = 4.0;
 const SIDEBAR_EMPTY_Y_PADDING_PX: f32 = 24.0;
-const SIDEBAR_CARD_X_PADDING_PX: f32 = 10.0;
+pub(super) const SIDEBAR_CARD_X_PADDING_PX: f32 = 10.0;
 const SIDEBAR_CARD_Y_PADDING_PX: f32 = 10.0;
 const SIDEBAR_CARD_LINE_HEIGHT_PX: f32 = 20.0;
 const SIDEBAR_CARD_LINE_GAP_PX: f32 = 4.0;
