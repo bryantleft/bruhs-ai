@@ -473,6 +473,60 @@ impl Workspace {
                 });
             }
             "tasks" => self.activate_primary_view(AppView::Tasks, window, cx),
+            // Projects with open tasks, one chosen: the Tasks sidebar's
+            // rows and counts.
+            "tasks-projects" => {
+                let project = |id: &str, name: &str| DesktopProject {
+                    id: id.into(),
+                    name: name.into(),
+                };
+                self.projects = vec![
+                    project("launch", "Launch"),
+                    project("site", "Marketing site"),
+                    project("research", "Transcription research"),
+                ];
+                let task = |id: &str, title: &str, project: &str, status| DesktopWorkItem {
+                    source: None,
+                    id: id.into(),
+                    project_id: Some(project.into()),
+                    title: title.into(),
+                    description: None,
+                    status,
+                    priority: DesktopPriority::None,
+                    due_date: None,
+                    planning: WorkItemPlanning::default(),
+                    updated_at: EpochMs::now(),
+                };
+                self.work_items = vec![
+                    task(
+                        "t1",
+                        "Write release notes",
+                        "launch",
+                        DesktopWorkItemStatus::Todo,
+                    ),
+                    task(
+                        "t2",
+                        "Record the demo",
+                        "launch",
+                        DesktopWorkItemStatus::InProgress,
+                    ),
+                    task(
+                        "t3",
+                        "Ship the build",
+                        "launch",
+                        DesktopWorkItemStatus::Done,
+                    ),
+                    task("t4", "Hero copy", "site", DesktopWorkItemStatus::Todo),
+                    task(
+                        "t5",
+                        "Benchmark whisper",
+                        "research",
+                        DesktopWorkItemStatus::Backlog,
+                    ),
+                ];
+                self.selected_project_id = Some("launch".into());
+                self.activate_primary_view(AppView::Tasks, window, cx);
+            }
             "calendar" => self.activate_primary_view(AppView::Calendar, window, cx),
             "calendar-week" | "calendar-day" => {
                 self.activate_primary_view(AppView::Calendar, window, cx);

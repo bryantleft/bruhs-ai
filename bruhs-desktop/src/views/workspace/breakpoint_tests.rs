@@ -132,10 +132,11 @@ fn the_sidebar_docks_from_sm_and_the_right_panel_from_md_like_web(cx: &mut TestA
     });
 }
 
-/// Web's Tasks page: the project list docks from `md` ("Projects" opens it
-/// below) and the task detail docks from `sm` (a drawer below).
+/// The Tasks page: the projects sit in the app's sidebar while it docks,
+/// from `sm` ("Projects" opens them below), and the task detail docks from
+/// `sm` too (a drawer below).
 #[gpui::test]
-fn tasks_dock_projects_from_md_and_the_detail_from_sm_like_web(cx: &mut TestAppContext) {
+fn tasks_dock_projects_with_the_sidebar_and_the_detail_from_sm(cx: &mut TestAppContext) {
     let (workspace, cx) = workspace(cx);
     workspace.update_in(cx, |workspace, window, cx| {
         workspace.active_view = AppView::Tasks;
@@ -149,7 +150,7 @@ fn tasks_dock_projects_from_md_and_the_detail_from_sm_like_web(cx: &mut TestAppC
     });
     for (width, projects_docked, detail_drawer) in [
         (600.0, false, true),
-        (700.0, false, false),
+        (700.0, true, false),
         (800.0, true, false),
     ] {
         cx.simulate_resize(size(px(width), px(700.0)));

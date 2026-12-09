@@ -860,7 +860,7 @@ impl Workspace {
                 .debug_selector(|| "desktop-task-projects-dialog".to_string())
                 .h(height)
                 .flex()
-                .child(self.project_list(true, cx)),
+                .child(self.project_list(cx)),
             None,
             window,
             cx,
@@ -878,9 +878,10 @@ impl Workspace {
     }
 
     pub(super) fn render_tasks_page(&self, window: &Window, cx: &Context<'_, Self>) -> Div {
-        // Web: the project list docks from `md` ("Projects" opens it below),
-        // the task detail from `sm` (a drawer below).
-        let projects_docked = !Self::narrower_than(window, MD_BREAKPOINT_PX);
+        // The projects live in the app's sidebar; while it is hidden or a
+        // drawer, "Projects" opens them in a dialog. The task detail docks
+        // from `sm` (a drawer below).
+        let projects_in_sidebar = self.sidebar_docked_now.get();
         let detail_drawer = Self::narrower_than(window, SM_BREAKPOINT_PX);
         div()
             .flex_1()
@@ -890,9 +891,6 @@ impl Workspace {
             .bg(cx.theme().background)
             .flex()
             .flex_row()
-            .when(self.sidebar_visible && projects_docked, |el| {
-                el.child(self.render_project_sidebar(cx))
-            })
             .child(
                 div()
                     .flex_1()
@@ -901,7 +899,7 @@ impl Workspace {
                     .overflow_hidden()
                     .flex()
                     .flex_col()
-                    .child(self.in_top_bar(self.render_tasks_header(!projects_docked, cx)))
+                    .child(self.in_top_bar(self.render_tasks_header(!projects_in_sidebar, cx)))
                     .child(self.render_tasks_body(cx)),
             )
             .when_some(self.selected_work_item(), |el, item| {
@@ -923,16 +921,9 @@ impl Workspace {
             })
     }
 
-    pub(super) fn render_project_sidebar(&self, cx: &Context<'_, Self>) -> Div {
-        self.project_list(false, cx)
-            .w(px(WORKSPACE_SIDE_PANEL_WIDTH_PX))
-            .min_w(px(WORKSPACE_SIDE_PANEL_MIN_WIDTH_PX))
-            .debug_selector(|| "desktop-project-sidebar".to_string())
-    }
-
-    /// All tasks, the projects and New project. `in_dialog` fills the
-    /// compact Projects dialog, as the web's list fills its own below `md`.
-    fn project_list(&self, in_dialog: bool, cx: &Context<'_, Self>) -> Div {
+    /// All tasks, the projects and New project, filling the Projects
+    /// dialog while the app's sidebar is hidden or a drawer.
+    fn project_list(&self, cx: &Context<'_, Self>) -> Div {
         let project_rows: Vec<AnyElement> = self
             .projects
             .iter()
@@ -940,11 +931,9 @@ impl Workspace {
             .collect();
 
         div()
-            .when(in_dialog, |el| {
-                el.w_full()
-                    .min_w_0()
-                    .debug_selector(|| "desktop-task-projects-list".to_string())
-            })
+            .w_full()
+            .min_w_0()
+            .debug_selector(|| "desktop-task-projects-list".to_string())
             .h_full()
             .flex_shrink_0()
             .bg(theme::longan_950())
@@ -1084,7 +1073,6 @@ impl Workspace {
     ) -> AnyElement {
         let is_active = self.selected_project_id.as_deref() == Some(project.id.as_str());
         let id_for_select = project.id.clone();
-        let id_for_delete = project.id.clone();
         let key = element_key(&project.id);
         let hover_group: SharedString = format!("desktop-project-row-{key}").into();
 
@@ -1132,46 +1120,55 @@ impl Workspace {
                     .truncate()
                     .child(project.name.clone()),
             )
-            .child(
-                div()
-                    .id(("tasks-project-delete", key))
-                    .debug_selector(move || format!("desktop-project-delete-{key}"))
-                    // Web `opacity-0 group-hover:opacity-100
-                    // group-focus-within:opacity-100`: hidden, not removed,
-                    // so the keyboard still reaches it.
-                    .opacity(0.0)
-                    .flex_shrink_0()
-                    .rounded(px(PROJECT_SIDEBAR_ROW_ACTION_RADIUS_PX))
-                    .size(px(theme::CONTROL_XS_PX))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .p(px(PROJECT_SIDEBAR_ROW_ACTION_PADDING_PX))
-                    .text_color(theme::rambutan_500())
-                    .tab_index(0)
-                    .role(Role::Button)
-                    .aria_label(PROJECT_DELETE_LABEL)
-                    .border_1()
-                    .border_color(gpui::transparent_black())
-                    .focus_visible(|el| el.border_color(theme::persimmon_400()).opacity(1.0))
-                    .cursor_pointer()
-                    .group_hover(hover_group, |el| el.opacity(1.0))
-                    .hover(|el| el.bg(theme::fill_hover()).text_color(theme::lychee_400()))
-                    .tooltip(|window, cx| Tooltip::new(PROJECT_DELETE_LABEL).build(window, cx))
-                    .map(|el| {
-                        on_press_view(el, cx, move |this, window, cx| {
-                            this.request_delete_project_by_id(&id_for_delete, window, cx);
-                        })
-                    })
-                    .child(
-                        Icon::new(IconName::Delete).size(px(PROJECT_SIDEBAR_DELETE_ICON_SIZE_PX)),
-                    ),
-            )
+            .child(self.render_project_delete(&project.id, hover_group, cx))
             .into_any_element()
     }
 
-    /// `compact`: the window is too narrow for the project sidebar, so the
-    /// header offers web's "Projects" dialog in its place.
+    /// A project's Delete: hidden until its row is hovered or it has the
+    /// keyboard, so the keyboard still reaches it.
+    pub(super) fn render_project_delete(
+        &self,
+        project_id: &str,
+        hover_group: SharedString,
+        cx: &Context<'_, Self>,
+    ) -> Stateful<Div> {
+        let key = element_key(project_id);
+        let id_for_delete = project_id.to_string();
+        div()
+            .id(("tasks-project-delete", key))
+            .debug_selector(move || format!("desktop-project-delete-{key}"))
+            // Web `opacity-0 group-hover:opacity-100
+            // group-focus-within:opacity-100`: hidden, not removed,
+            // so the keyboard still reaches it.
+            .opacity(0.0)
+            .flex_shrink_0()
+            .rounded(px(PROJECT_SIDEBAR_ROW_ACTION_RADIUS_PX))
+            .size(px(theme::CONTROL_XS_PX))
+            .flex()
+            .items_center()
+            .justify_center()
+            .p(px(PROJECT_SIDEBAR_ROW_ACTION_PADDING_PX))
+            .text_color(theme::rambutan_500())
+            .tab_index(0)
+            .role(Role::Button)
+            .aria_label(PROJECT_DELETE_LABEL)
+            .border_1()
+            .border_color(gpui::transparent_black())
+            .focus_visible(|el| el.border_color(theme::persimmon_400()).opacity(1.0))
+            .cursor_pointer()
+            .group_hover(hover_group, |el| el.opacity(1.0))
+            .hover(|el| el.bg(theme::fill_hover()).text_color(theme::lychee_400()))
+            .tooltip(|window, cx| Tooltip::new(PROJECT_DELETE_LABEL).build(window, cx))
+            .map(|el| {
+                on_press_view(el, cx, move |this, window, cx| {
+                    this.request_delete_project_by_id(&id_for_delete, window, cx);
+                })
+            })
+            .child(Icon::new(IconName::Delete).size(px(PROJECT_SIDEBAR_DELETE_ICON_SIZE_PX)))
+    }
+
+    /// `compact`: the app's sidebar is hidden or a drawer, so the header
+    /// offers web's "Projects" dialog in its place.
     pub(super) fn render_tasks_header(&self, compact: bool, cx: &Context<'_, Self>) -> Div {
         // The page's row in the window's top bar: the project's name as the
         // page title, space that drags the window, then the actions.

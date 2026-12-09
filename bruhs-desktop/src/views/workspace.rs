@@ -181,6 +181,7 @@ mod state_file;
 #[cfg(test)]
 mod state_fixture_tests;
 mod task_forms_ui;
+mod tasks_sidebar_ui;
 mod tasks_ui;
 mod telemetry;
 #[cfg(all(test, unix))]

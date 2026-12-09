@@ -242,73 +242,91 @@ impl Workspace {
         cx: &Context<'_, Self>,
         on_press: impl Fn(&mut Self, &mut Context<'_, Self>) + 'static,
     ) -> AnyElement {
-        let aria = count.map_or_else(|| label.to_string(), |count| format!("{label}, {count}"));
         on_press_view(
-            div()
-                .id(SharedString::from(selector.clone()))
-                .debug_selector(move || selector)
-                .role(Role::Button)
-                .aria_label(aria)
-                .aria_selected(chosen)
-                .tab_index(0)
-                .w_full()
-                .min_h(px(theme::CONTROL_PX))
-                .min_w_0()
-                .px(px(INBOX_SIDEBAR_ROW_X_PADDING_PX))
-                .flex()
-                .items_center()
-                .gap_2()
-                .cursor_pointer()
-                .rounded(px(INBOX_SIDEBAR_RADIUS_PX))
-                .border(px(INBOX_SIDEBAR_ROW_BORDER_PX))
-                .border_color(gpui::transparent_black())
-                .focus_visible(|el| el.border_color(theme::persimmon_400()))
-                .map(|el| {
-                    if chosen {
-                        el.bg(theme::selection())
-                    } else {
-                        el.hover(|el| el.bg(theme::fill_hover()))
-                    }
-                })
-                .child(
-                    svg()
-                        .path(icon)
-                        .flex_shrink_0()
-                        .size(px(theme::ICON_PX))
-                        .text_color(if chosen {
-                            theme::rambutan_100()
-                        } else {
-                            theme::rambutan_400()
-                        }),
-                )
-                .child(
-                    div()
-                        .min_w_0()
-                        .flex_1()
-                        .truncate()
-                        .text_size(px(theme::APP_UI_TEXT_SIZE_PX))
-                        .text_color(if chosen {
-                            theme::rambutan_100()
-                        } else {
-                            theme::rambutan_200()
-                        })
-                        .child(label),
-                )
-                .when_some(count, |row, count| {
-                    row.child(
-                        div()
-                            .flex_shrink_0()
-                            .text_size(px(INBOX_SIDEBAR_LABEL_TEXT_PX))
-                            .font_features(theme::tabular_nums())
-                            .text_color(theme::rambutan_400())
-                            .child(count.to_string()),
-                    )
-                }),
+            app_sidebar_row(selector, icon, label, count, chosen, None),
             cx,
             move |this, _window, cx| on_press(this, cx),
         )
         .into_any_element()
     }
+}
+
+/// One row of an app's sidebar list: its icon, its name and what is
+/// waiting in it, filled while it is the one chosen. The caller adds the
+/// press. A row with an action on hover names its `hover_group`, and the
+/// count steps aside for that action.
+pub(super) fn app_sidebar_row(
+    selector: String,
+    icon: &'static str,
+    label: SharedString,
+    count: Option<usize>,
+    chosen: bool,
+    hover_group: Option<SharedString>,
+) -> Stateful<Div> {
+    let aria = count.map_or_else(|| label.to_string(), |count| format!("{label}, {count}"));
+    div()
+        .id(SharedString::from(selector.clone()))
+        .debug_selector(move || selector)
+        .role(Role::Button)
+        .aria_label(aria)
+        .aria_selected(chosen)
+        .tab_index(0)
+        .w_full()
+        .min_h(px(theme::CONTROL_PX))
+        .min_w_0()
+        .px(px(INBOX_SIDEBAR_ROW_X_PADDING_PX))
+        .flex()
+        .items_center()
+        .gap_2()
+        .cursor_pointer()
+        .rounded(px(INBOX_SIDEBAR_RADIUS_PX))
+        .border(px(INBOX_SIDEBAR_ROW_BORDER_PX))
+        .border_color(gpui::transparent_black())
+        .focus_visible(|el| el.border_color(theme::persimmon_400()))
+        .map(|el| {
+            if chosen {
+                el.bg(theme::selection())
+            } else {
+                el.hover(|el| el.bg(theme::fill_hover()))
+            }
+        })
+        .child(
+            svg()
+                .path(icon)
+                .flex_shrink_0()
+                .size(px(theme::ICON_PX))
+                .text_color(if chosen {
+                    theme::rambutan_100()
+                } else {
+                    theme::rambutan_400()
+                }),
+        )
+        .child(
+            div()
+                .min_w_0()
+                .flex_1()
+                .truncate()
+                .text_size(px(theme::APP_UI_TEXT_SIZE_PX))
+                .text_color(if chosen {
+                    theme::rambutan_100()
+                } else {
+                    theme::rambutan_200()
+                })
+                .child(label),
+        )
+        .when_some(count, |row, count| {
+            row.child(
+                div()
+                    .flex_shrink_0()
+                    .text_size(px(INBOX_SIDEBAR_LABEL_TEXT_PX))
+                    .font_features(theme::tabular_nums())
+                    .text_color(theme::rambutan_400())
+                    .when_some(hover_group, |el, group| {
+                        el.group_hover(group, |el| el.opacity(0.0))
+                    })
+                    .child(count.to_string()),
+            )
+        })
 }
 
 /// A section's name with a hairline after it, as the Crew list's.

@@ -663,14 +663,74 @@ fn task_delete_asks_before_deleting(cx: &mut gpui::TestAppContext) {
     });
 }
 
-/// PM-30: in a compact window the project sidebar cannot show, so the Tasks
+/// The docked sidebar lists the projects with their open tasks' counts;
+/// a project row filters the list, and All tasks clears it.
+#[gpui::test]
+fn the_tasks_sidebar_counts_open_tasks_and_chooses_a_project(cx: &mut gpui::TestAppContext) {
+    let (workspace, cx) = parity_workspace(cx);
+    cx.simulate_resize(gpui::size(px(1280.0), px(800.0)));
+    workspace.update_in(cx, |workspace, _window, cx| {
+        workspace.active_view = AppView::Tasks;
+        workspace.sidebar_visible = true;
+        workspace.projects = vec![
+            DesktopProject {
+                id: "alpha".into(),
+                name: "Alpha".into(),
+            },
+            DesktopProject {
+                id: "beta".into(),
+                name: "Beta".into(),
+            },
+        ];
+        let mut open = task("alpha-open", "Alpha open");
+        open.project_id = Some("alpha".into());
+        let mut done = task("alpha-done", "Alpha done");
+        done.project_id = Some("alpha".into());
+        done.status = DesktopWorkItemStatus::Done;
+        let mut beta = task("beta-task", "Beta task");
+        beta.project_id = Some("beta".into());
+        workspace.work_items = vec![open, done, beta, task("loose", "No project")];
+        workspace.selected_project_id = None;
+        cx.notify();
+    });
+    cx.run_until_parked();
+    workspace.read_with(cx, |workspace, _| {
+        let (total, by_project) = workspace.open_task_counts();
+        assert_eq!(total, 3, "done tasks are not waiting");
+        assert_eq!(by_project.get("alpha"), Some(&1));
+        assert_eq!(by_project.get("beta"), Some(&1));
+    });
+    let sidebar = rendered_bounds(cx, "desktop-project-sidebar");
+    let row = rendered_bounds(cx, project_row_debug_selector("beta"));
+    assert!(
+        sidebar.contains(&row.center()),
+        "projects are in the app sidebar"
+    );
+    assert_no_rendered_bounds(cx, "desktop-task-open-projects");
+
+    click_debug_selector(cx, project_row_debug_selector("beta"));
+    cx.run_until_parked();
+    workspace.read_with(cx, |workspace, _| {
+        assert_eq!(workspace.selected_project_id.as_deref(), Some("beta"));
+    });
+    assert_rendered_bounds(cx, task_row_debug_selector("beta-task"));
+    assert_no_rendered_bounds(cx, task_row_debug_selector("alpha-open"));
+
+    click_debug_selector(cx, "desktop-project-all");
+    cx.run_until_parked();
+    workspace.read_with(cx, |workspace, _| {
+        assert_eq!(workspace.selected_project_id, None);
+    });
+}
+
+/// PM-30: in a compact window the app's sidebar is a drawer, so the Tasks
 /// header offers the web's "Projects" dialog. Choosing a project, or All
-/// Tasks, filters the list and closes it. A wide window shows the sidebar
-/// and no Projects button, as the web hides it from `md` up.
+/// Tasks, filters the list and closes it. A wide window shows the projects
+/// in the docked sidebar and no Projects button.
 #[gpui::test]
 fn compact_tasks_switch_project_from_the_projects_dialog(cx: &mut gpui::TestAppContext) {
     let (workspace, cx) = parity_workspace(cx);
-    cx.simulate_resize(gpui::size(px(760.0), px(700.0)));
+    cx.simulate_resize(gpui::size(px(600.0), px(700.0)));
     workspace.update_in(cx, |workspace, _window, cx| {
         workspace.active_view = AppView::Tasks;
         workspace.sidebar_visible = true;
