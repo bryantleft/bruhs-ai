@@ -6,11 +6,11 @@
   "ignoreCommand": "test -n \"$VERCEL_GIT_PREVIOUS_SHA\" && git cat-file -e \"$VERCEL_GIT_PREVIOUS_SHA^{commit}\" 2>/dev/null && git diff --quiet \"$VERCEL_GIT_PREVIOUS_SHA\" HEAD -- . ../CHANGELOG.md ../bruhs-mobile/shared/ || exit 1",
   "cleanUrls": true,
   "trailingSlash": false,
-  "rewrites": [
+  "redirects": [
     {
-      "source": "/:slug([a-z0-9-]+)",
-      "has": [{ "type": "host", "value": "report.bruhs.dev" }],
-      "destination": "/reports/:slug"
+      "source": "/reports/:slug([a-z0-9-]+)",
+      "destination": "https://report.bruhs.dev/:slug",
+      "permanent": true
     }
   ],
   "headers": [
