@@ -508,7 +508,7 @@ impl Workspace {
                                 .flex()
                                 .items_center()
                                 .gap_2()
-                                .child(self.inbox_email_button(false, cx))
+                                .child(self.inbox_email_button(true, cx))
                                 .child(self.inbox_import_button(false, cx)),
                         ),
                     ),
@@ -973,23 +973,10 @@ impl Workspace {
                     this.inbox_back_focus.focus(window, cx);
                 })
             })
+            // Unread rows are told by their semibold, brighter sender: no
+            // dot, which would read as a bulleted list.
             .flex()
             .items_start()
-            .gap_3()
-            // A blueberry dot marks unread rows; read ones stay muted.
-            .child(
-                div()
-                    .debug_selector(move || format!("desktop-inbox-card-dot-{key}"))
-                    .mt(px(7.0))
-                    .size(px(6.0))
-                    .flex_shrink_0()
-                    .rounded_full()
-                    .bg(if conversation.unread {
-                        theme::blueberry_400()
-                    } else {
-                        theme::longan_700()
-                    }),
-            )
             .child(
                 div()
                     .min_w_0()
@@ -1038,21 +1025,21 @@ impl Workspace {
                                     meta("Important".into()).text_color(theme::rambutan_200()),
                                 )
                             })
-                            .child(
-                                meta(
-                                    if compact {
-                                        inbox_date(conversation.message_at_ms)
-                                    } else {
-                                        format!(
-                                            "{} · {}",
-                                            conversation.source.label(),
-                                            inbox_date(conversation.message_at_ms)
-                                        )
-                                    }
-                                    .into(),
+                            // The source as its icon, then the date.
+                            .when(!compact, |line| {
+                                line.child(
+                                    super::inbox_sidebar_ui::source_mark(
+                                        SharedString::from(format!("inbox-card-source-{key}")),
+                                        conversation.source,
+                                        INBOX_SOURCE_ICON_PX,
+                                    )
+                                    .self_center(),
                                 )
-                                .font_features(theme::tabular_nums())
-                                .text_color(theme::rambutan_500()),
+                            })
+                            .child(
+                                meta(inbox_date(conversation.message_at_ms).into())
+                                    .font_features(theme::tabular_nums())
+                                    .text_color(theme::rambutan_500()),
                             ),
                     )
                     .child(
@@ -1471,7 +1458,21 @@ impl Workspace {
                             .font_weight(FontWeight::MEDIUM)
                             .text_size(px(12.0))
                             .text_color(theme::rambutan_400())
-                            .child(div().min_w_0().child(conversation_people(conversation)))
+                            .child(
+                                div()
+                                    .min_w_0()
+                                    .flex()
+                                    .items_center()
+                                    .gap_1p5()
+                                    .child(super::inbox_sidebar_ui::source_mark(
+                                        "inbox-conversation-source".into(),
+                                        conversation.source,
+                                        INBOX_SOURCE_ICON_PX,
+                                    ))
+                                    .child(
+                                        div().min_w_0().child(conversation_people(conversation)),
+                                    ),
+                            )
                             .when(important, |el| {
                                 el.child(div().text_color(theme::rambutan_200()).child("Important"))
                             })
@@ -1683,11 +1684,9 @@ pub(super) fn conversation_people(conversation: &InboxConversation) -> String {
         })
         .collect::<Vec<_>>()
         .join(", ");
-    if people.is_empty() {
-        conversation.source.label().to_string()
-    } else {
-        format!("{people} · {}", conversation.source.label())
-    }
+    // The source shows as its icon beside these names, so it is not
+    // spelled out here.
+    people
 }
 
 /// ⌘↵ in the reply box logs the reply, as on the web. A field that inserted a
@@ -1832,6 +1831,8 @@ impl Workspace {
 const INBOX_LIST_RADIUS_PX: f32 = 8.0;
 /// An end row's corners: the list's radius inside its 1px border.
 const INBOX_ROW_RADIUS_PX: f32 = INBOX_LIST_RADIUS_PX - 1.0;
+/// A conversation's source icon, in a row's meta line and the header.
+const INBOX_SOURCE_ICON_PX: f32 = 14.0;
 
 /// Where a row sits in the conversation list.
 #[derive(Clone, Copy)]
@@ -1984,14 +1985,11 @@ mod tests {
             vec![person("Ada", "ada@example.com"), person("Grace", "")],
             0,
         );
-        assert_eq!(
-            conversation_people(&mail),
-            "Ada <ada@example.com>, Grace · Email"
-        );
+        assert_eq!(conversation_people(&mail), "Ada <ada@example.com>, Grace");
         mail.source = InboxSource::Slack;
-        assert_eq!(conversation_people(&mail), "Ada, Grace · Slack");
+        assert_eq!(conversation_people(&mail), "Ada, Grace");
         mail.participants.clear();
-        assert_eq!(conversation_people(&mail), "Slack");
+        assert_eq!(conversation_people(&mail), "");
     }
 
     #[test]

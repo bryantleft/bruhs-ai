@@ -26,12 +26,41 @@ fn view_icon(filter: InboxFilter) -> &'static str {
     }
 }
 
-fn account_icon(account: &InboxAccount) -> &'static str {
-    match account.source {
+/// A source's icon: an envelope for mail, a speech bubble for chats.
+pub(super) fn source_icon(source: InboxSource) -> &'static str {
+    match source {
         InboxSource::Email => bruhs_ui::icons::MAIL,
         InboxSource::Import => bruhs_ui::icons::DOWNLOAD,
-        _ => bruhs_ui::icons::MESSAGE_SQUARE,
+        InboxSource::Slack | InboxSource::Discord | InboxSource::IMessage | InboxSource::X => {
+            bruhs_ui::icons::MESSAGE_SQUARE
+        }
     }
+}
+
+fn account_icon(account: &InboxAccount) -> &'static str {
+    source_icon(account.source)
+}
+
+/// A conversation's source as its icon, named for screen readers and in
+/// a tooltip, where a row or header would otherwise spell it out.
+pub(super) fn source_mark(id: SharedString, source: InboxSource, size: f32) -> Stateful<Div> {
+    let label = source.label();
+    let selector = format!("desktop-inbox-source-{id}");
+    div()
+        .id(id)
+        .debug_selector(move || selector)
+        .flex_shrink_0()
+        .flex()
+        .items_center()
+        .role(Role::Image)
+        .aria_label(label)
+        .tooltip(move |window, cx| bruhs_ui::tooltip::Tooltip::new(label).build(window, cx))
+        .child(
+            svg()
+                .path(source_icon(source))
+                .size(px(size))
+                .text_color(theme::rambutan_500()),
+        )
 }
 
 /// The count a view shows: what is waiting in it. Archived and All have

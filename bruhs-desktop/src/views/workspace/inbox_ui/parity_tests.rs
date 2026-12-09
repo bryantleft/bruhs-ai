@@ -147,9 +147,14 @@ fn conversation_page_lays_out_like_web(cx: &mut gpui::TestAppContext) {
     workspace.read_with(cx, |workspace, _| {
         assert_eq!(
             conversation_people(&workspace.inbox_conversations[0]),
-            "Ada Lovelace · Email"
+            "Ada Lovelace"
         );
     });
+    // The source is its icon, named for screen readers, not a word.
+    let source = cx
+        .debug_bounds("desktop-inbox-source-inbox-conversation-source")
+        .expect("the source icon");
+    assert_eq!(source.size.width, gpui::px(14.0));
     for action in ["desktop-inbox-archive", "desktop-inbox-ask-agent"] {
         let bounds = cx
             .debug_bounds(action)

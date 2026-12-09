@@ -540,14 +540,14 @@ pub(super) struct AgentActivity {
 }
 
 impl AgentActivity {
-    /// `1 needs you · 2 working`, or `None` when no agent is at work.
+    /// `1 needs you, 2 working`, or `None` when no agent is at work.
     pub fn label(&self) -> Option<String> {
         let waiting = (self.waiting > 0).then(|| format!("{} needs you", self.waiting));
         let working = (self.working > 0).then(|| format!("{} working", self.working));
         match (waiting, working) {
             (None, None) => None,
             (Some(one), None) | (None, Some(one)) => Some(one),
-            (Some(waiting), Some(working)) => Some(format!("{waiting} · {working}")),
+            (Some(waiting), Some(working)) => Some(format!("{waiting}, {working}")),
         }
     }
 }
@@ -3156,7 +3156,7 @@ mod tests {
         assert_eq!(activity(0, 1).label().as_deref(), Some("1 needs you"));
         assert_eq!(
             activity(3, 1).label().as_deref(),
-            Some("1 needs you · 3 working")
+            Some("1 needs you, 3 working")
         );
     }
 
