@@ -458,8 +458,11 @@ impl Workspace {
                 InboxDirectory::new(&self.inbox_conversations),
             )
         });
-        let matches = directory.matching(&query, self.inbox_filter, now);
-        let counts = directory.counts(now);
+        let account = self.current_inbox_account(&directory.accounts());
+        let matches = directory.matching(&query, self.inbox_filter, account.as_ref(), now);
+        let counts = directory.counts(account.as_ref(), now);
+        // The docked sidebar lists the views; without it the page does.
+        let views_on_page = !self.sidebar_docked_now.get();
         let total = matches.len();
         let start = InboxDirectory::page_start(total, self.inbox_page);
         let in_detail = matches!(self.active_view, AppView::ConversationDetail { .. });
@@ -561,10 +564,10 @@ impl Workspace {
                                                     .child(self.inbox_import_button(true, cx))
                                             }),
                                     )
-                                    .when(filter_menu, |column| {
+                                    .when(views_on_page && filter_menu, |column| {
                                         column.child(self.render_inbox_filter_menu(cx))
                                     })
-                                    .when(!filter_menu, |column| {
+                                    .when(views_on_page && !filter_menu, |column| {
                                         column.child(
                                             self.render_inbox_filter_tabs(counts, cx).self_start(),
                                         )
@@ -1876,7 +1879,7 @@ mod tests {
             Box::leak(format!("desktop-inbox-card-{}", element_key("open")).into_boxed_str());
         assert!(cx.debug_bounds(open_row).is_some());
         assert!(cx.debug_bounds(archived_row).is_none());
-        let archived = cx.debug_bounds("desktop-inbox-filter-Archived").unwrap();
+        let archived = cx.debug_bounds("desktop-inbox-view-Archived").unwrap();
         cx.simulate_click(archived.center(), Modifiers::default());
         cx.run_until_parked();
         assert!(
@@ -1914,7 +1917,7 @@ mod tests {
                 .update(cx, |input, cx| input.set_value("", window, cx));
         });
         cx.run_until_parked();
-        let all = cx.debug_bounds("desktop-inbox-filter-All").unwrap();
+        let all = cx.debug_bounds("desktop-inbox-view-All").unwrap();
         cx.simulate_click(all.center(), Modifiers::default());
         cx.run_until_parked();
         assert!(cx.debug_bounds(open_row).is_some());

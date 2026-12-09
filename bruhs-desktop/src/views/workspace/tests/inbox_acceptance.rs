@@ -472,11 +472,11 @@ async fn the_inbox_works_from_the_keyboard(cx: &mut gpui::TestAppContext) {
     cx.simulate_input("Lunch");
     cx.run_until_parked();
     assert_rendered_bounds(cx, "desktop-inbox-empty");
-    let chosen = focus_handle_of(cx, "desktop-inbox-filter-Inbox");
+    // The views are in the docked sidebar, each a Tab stop; Enter chooses.
+    let all = focus_handle_of(cx, "desktop-inbox-view-All");
     tab_to(cx, &search, "the search field");
-    // The filter list is one Tab stop, the chosen filter; End moves to All.
-    tab_to(cx, &chosen, "the chosen filter");
-    press(cx, "end");
+    tab_to(cx, &all, "the All view");
+    press(cx, "enter");
     workspace.read_with(cx, |workspace, _| {
         assert_eq!(workspace.inbox_filter, InboxFilter::All);
     });
@@ -711,7 +711,7 @@ async fn empty_inbox_views_say_what_is_empty(cx: &mut gpui::TestAppContext) {
     for filter in ["Unread", "Snoozed", "Archived", "All", "Inbox"] {
         click(
             cx,
-            leaked_debug_selector(format!("desktop-inbox-filter-{filter}")),
+            leaked_debug_selector(format!("desktop-inbox-view-{filter}")),
         );
         assert_rendered_bounds(cx, "desktop-inbox-empty");
         assert_eq!(shown(&workspace, cx), FIRST, "{filter}");
@@ -767,12 +767,12 @@ async fn empty_inbox_views_say_what_is_empty(cx: &mut gpui::TestAppContext) {
     ] {
         click(
             cx,
-            leaked_debug_selector(format!("desktop-inbox-filter-{filter}")),
+            leaked_debug_selector(format!("desktop-inbox-view-{filter}")),
         );
         assert_rendered_bounds(cx, "desktop-inbox-empty");
         assert_eq!(shown(&workspace, cx), (message, IMPORT_NEXT), "{filter}");
     }
-    click(cx, "desktop-inbox-filter-All");
+    click(cx, "desktop-inbox-view-All");
     assert_rendered_bounds(cx, card(&id));
     assert_no_rendered_bounds(cx, "desktop-inbox-empty");
     saved(&workspace, cx).await;
@@ -816,9 +816,9 @@ async fn an_undecodable_state_file_reads_as_a_load_failure(cx: &mut gpui::TestAp
         "Stored conversations were left unchanged.",
     );
     assert_eq!(shown(&workspace, cx), failed);
-    click(cx, "desktop-inbox-filter-All");
+    click(cx, "desktop-inbox-view-All");
     assert_eq!(shown(&workspace, cx), failed, "every view says so");
-    click(cx, "desktop-inbox-filter-Inbox");
+    click(cx, "desktop-inbox-view-Inbox");
 
     // An import still opens, in this window only; the original stays.
     click(cx, "desktop-import-conversation");
@@ -919,8 +919,10 @@ async fn the_inbox_fits_small_and_large_windows_at_200_percent_text(cx: &mut gpu
             import.bottom() <= search.top(),
             "{width}×{height} at {zoom}x: Import conversation {import:?} overlaps search {search:?}"
         );
+        // In the docked sidebar, or on the page when the sidebar is a drawer.
         let filter = cx
-            .debug_bounds("desktop-inbox-filter-All")
+            .debug_bounds("desktop-inbox-view-All")
+            .or_else(|| cx.debug_bounds("desktop-inbox-filter-All"))
             .or_else(|| cx.debug_bounds("desktop-inbox-filter-menu"))
             .expect("a filter control");
         inside(zoom, "the filter", filter);
@@ -1011,4 +1013,59 @@ async fn the_inbox_fits_small_and_large_windows_at_200_percent_text(cx: &mut gpu
         cx.run_until_parked();
     }
     workspace.update_in(cx, |ws, window, cx| ws.set_zoom(1.0, window, cx));
+}
+
+/// The docked sidebar lists the views and the accounts: a view or an
+/// account narrows the list, and the page drops its own filter tabs. With
+/// the sidebar hidden, the tabs come back to the page.
+#[gpui::test]
+async fn the_sidebar_chooses_the_view_and_the_account(cx: &mut gpui::TestAppContext) {
+    init(cx);
+    let files = bruhs_os::temp::tempdir().expect("a temporary directory");
+    let path = files.path().join("state.json");
+    let (workspace, cx) = launch(cx, &path);
+    cx.simulate_resize(gpui::size(gpui::px(1280.0), gpui::px(800.0)));
+    workspace.update(cx, |workspace, _| {
+        let mut work = conversation("work", "Budget", "Ada", 3);
+        work.account_label = "work@example.com".into();
+        let mut home = conversation("home", "Dinner", "Grace", 2);
+        home.account_label = "home@example.com".into();
+        home.unread = false;
+        let mut slack = conversation("slack", "Standup", "Lin", 1);
+        slack.source = InboxSource::Slack;
+        workspace.inbox_conversations = vec![work, home, slack];
+    });
+    show_inbox(&workspace, cx);
+    assert_rendered_bounds(cx, "desktop-inbox-sidebar");
+    assert_no_rendered_bounds(cx, "desktop-inbox-filter-All");
+    assert_no_rendered_bounds(cx, "desktop-inbox-filter-menu");
+    for id in ["work", "home", "slack"] {
+        assert_rendered_bounds(cx, card(id));
+    }
+
+    // Unread leaves out what was read.
+    click(cx, "desktop-inbox-view-Unread");
+    workspace.read_with(cx, |workspace, _| {
+        assert_eq!(workspace.inbox_filter, InboxFilter::Unread);
+    });
+    assert_no_rendered_bounds(cx, card("home"));
+    click(cx, "desktop-inbox-view-All");
+
+    // Accounts in source order, then by name; one narrows the list.
+    // 0: home@, 1: work@, 2: Slack.
+    click(cx, "desktop-inbox-account-1");
+    assert_rendered_bounds(cx, card("work"));
+    assert_no_rendered_bounds(cx, card("home"));
+    assert_no_rendered_bounds(cx, card("slack"));
+    click(cx, "desktop-inbox-account-all");
+    assert_rendered_bounds(cx, card("slack"));
+
+    // No docked sidebar: the page keeps its own tabs.
+    workspace.update(cx, |workspace, cx| {
+        workspace.sidebar_visible = false;
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert_no_rendered_bounds(cx, "desktop-inbox-sidebar");
+    assert_rendered_bounds(cx, "desktop-inbox-filter-All");
 }

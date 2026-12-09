@@ -57,7 +57,7 @@ fn main() {
     });
     let directory = InboxDirectory::new(&conversations);
     measure("indexed inbox query and page / 10,000 histories", || {
-        let matches = directory.matching(black_box("launch"), InboxFilter::Inbox, 20_000);
+        let matches = directory.matching(black_box("launch"), InboxFilter::Inbox, None, 20_000);
         directory.page(&matches, 0)
     });
 }

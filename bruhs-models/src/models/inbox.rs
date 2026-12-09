@@ -8,7 +8,10 @@ use crate::Uuid;
 use serde::{Deserialize, Serialize};
 
 mod directory;
-pub use directory::{InboxCard, InboxCounts, InboxDirectory, InboxFilter, INBOX_PAGE_SIZE};
+pub use directory::{
+    InboxAccount, InboxAccountRow, InboxCard, InboxCounts, InboxDirectory, InboxFilter,
+    INBOX_PAGE_SIZE,
+};
 
 /// The confirmation both apps show before deleting an imported conversation.
 pub const DELETE_CONVERSATION_TITLE: &str = "Delete conversation";

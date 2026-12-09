@@ -752,6 +752,41 @@ impl Workspace {
                 ];
                 self.open_inbox_view(window, cx);
             }
+            // Spreads the conversations over accounts, after `inbox-long`.
+            "inbox-accounts" => {
+                let accounts = [
+                    (bruhs_models::InboxSource::Email, "work@example.com"),
+                    (bruhs_models::InboxSource::Email, "home@example.com"),
+                    (bruhs_models::InboxSource::Slack, ""),
+                ];
+                let now = EpochMs::now().as_millis();
+                for (index, (source, label)) in accounts.into_iter().enumerate() {
+                    let at = now.saturating_sub(120_000 * i64::try_from(index).unwrap_or(0));
+                    let mut conversation = bruhs_models::InboxConversation::new(
+                        source,
+                        "Weekly sync",
+                        vec![bruhs_models::InboxParticipant {
+                            id: format!("participant-sync-{index}"),
+                            display_name: "Lin".into(),
+                            address: String::new(),
+                            person_id: None,
+                        }],
+                        at,
+                    );
+                    conversation.id = format!("sync-{index}");
+                    conversation.account_label = label.into();
+                    conversation.receive(bruhs_models::InboxMessage::incoming(
+                        "Lin",
+                        "Moving the sync to Thursday.",
+                        at,
+                    ));
+                    self.inbox_conversations.push(conversation);
+                }
+                if let Some(first) = self.inbox_conversations.first_mut() {
+                    first.account_label = "work@example.com".into();
+                }
+                self.open_inbox_view(window, cx);
+            }
             "inbox-open-first" => {
                 if let Some(id) = self.inbox_conversations.first().map(|c| c.id.clone()) {
                     self.select_inbox_conversation(&id, window, cx);

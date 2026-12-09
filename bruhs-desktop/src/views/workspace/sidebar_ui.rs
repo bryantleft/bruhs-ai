@@ -527,6 +527,7 @@ const SIDEBAR_NEW_PROJECT_LABEL: &str = "Filter threads by project";
 pub(super) enum SidebarMode {
     Chat,
     Crew,
+    Inbox,
     Other,
 }
 
@@ -892,6 +893,9 @@ impl Workspace {
                         cx,
                     )),
                 SidebarMode::Crew => inner.children(self.render_crew_rail(cx)),
+                SidebarMode::Inbox => inner
+                    .child(self.render_inbox_sidebar(cx))
+                    .children(self.render_agent_status(cx)),
                 SidebarMode::Other => inner
                     .child(div().flex_1().min_h_0())
                     .children(self.render_agent_status(cx)),
@@ -943,6 +947,7 @@ impl Workspace {
         match self.active_view.app_destination() {
             AppView::Chat => SidebarMode::Chat,
             AppView::Crew => SidebarMode::Crew,
+            AppView::Inbox => SidebarMode::Inbox,
             _ => SidebarMode::Other,
         }
     }
@@ -3164,7 +3169,7 @@ mod tests {
         assert!(cx.debug_bounds("desktop-sidebar-search").is_some());
         assert!(cx.debug_bounds("desktop-crew-rail").is_none());
         for (view, mode) in [
-            (AppView::Inbox, super::SidebarMode::Other),
+            (AppView::Inbox, super::SidebarMode::Inbox),
             (AppView::Calendar, super::SidebarMode::Other),
             (AppView::Crew, super::SidebarMode::Crew),
         ] {
@@ -3185,6 +3190,11 @@ mod tests {
                 cx.debug_bounds("desktop-crew-rail").is_some(),
                 mode == super::SidebarMode::Crew,
                 "{view:?}: the crew only in Crew"
+            );
+            assert_eq!(
+                cx.debug_bounds("desktop-inbox-sidebar").is_some(),
+                mode == super::SidebarMode::Inbox,
+                "{view:?}: the Inbox views only in Inbox"
             );
             assert!(cx.debug_bounds("desktop-sidebar-apps-trigger").is_some());
         }

@@ -92,6 +92,41 @@ impl From<&InboxConversation> for InboxCard {
     }
 }
 
+/// Where a conversation came from: its source and, when the source has
+/// several, which account. The Inbox sidebar lists one row per account.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct InboxAccount {
+    pub source: InboxSource,
+    /// The account's own name, such as an address; empty when the source
+    /// did not give one.
+    pub label: String,
+}
+
+impl InboxAccount {
+    pub fn of(conversation: &InboxConversation) -> Self {
+        Self {
+            source: conversation.source,
+            label: conversation.account_label.trim().to_owned(),
+        }
+    }
+
+    /// The account's name, or its source's when it has none.
+    pub fn name(&self) -> &str {
+        if self.label.is_empty() {
+            self.source.label()
+        } else {
+            &self.label
+        }
+    }
+}
+
+/// An account with how many of its conversations are unread.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct InboxAccountRow {
+    pub account: InboxAccount,
+    pub unread: usize,
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct InboxCounts {
     pub open: usize,
@@ -103,6 +138,7 @@ pub struct InboxCounts {
 #[derive(PartialEq, Eq)]
 struct Entry {
     card: InboxCard,
+    account: InboxAccount,
     fields: Vec<String>,
     archived: bool,
     snoozed_until: Option<i64>,
@@ -120,6 +156,7 @@ impl InboxDirectory {
                 .iter()
                 .map(|conversation| Entry {
                     card: InboxCard::from(conversation),
+                    account: InboxAccount::of(conversation),
                     fields: std::iter::once(conversation.subject.as_str())
                         .chain(conversation.participants.iter().flat_map(|person| {
                             [person.display_name.as_str(), person.address.as_str()]
@@ -146,11 +183,20 @@ impl InboxDirectory {
         Self(entries)
     }
 
-    pub fn matching(&self, query: &str, filter: InboxFilter, now: i64) -> Vec<usize> {
+    /// Conversations in `filter` that match `query`, from `account` alone
+    /// when one is given.
+    pub fn matching(
+        &self,
+        query: &str,
+        filter: InboxFilter,
+        account: Option<&InboxAccount>,
+        now: i64,
+    ) -> Vec<usize> {
         let query = query.trim().to_lowercase();
         self.0
             .iter()
             .enumerate()
+            .filter(|(_, entry)| account.is_none_or(|account| entry.account == *account))
             .filter(|(_, entry)| {
                 let in_filter = match filter {
                     InboxFilter::Inbox => {
@@ -183,9 +229,37 @@ impl InboxDirectory {
         page.min(total.saturating_sub(1) / INBOX_PAGE_SIZE) * INBOX_PAGE_SIZE
     }
 
-    pub fn counts(&self, now: i64) -> InboxCounts {
-        let mut counts = InboxCounts::default();
+    /// Every account with a conversation, in source order then by name,
+    /// with its unread count.
+    pub fn accounts(&self) -> Vec<InboxAccountRow> {
+        let mut rows: Vec<InboxAccountRow> = Vec::new();
         for entry in &self.0 {
+            let unread = usize::from(entry.card.unread && !entry.archived);
+            match rows.iter_mut().find(|row| row.account == entry.account) {
+                Some(row) => row.unread += unread,
+                None => rows.push(InboxAccountRow {
+                    account: entry.account.clone(),
+                    unread,
+                }),
+            }
+        }
+        rows.sort_by(|a, b| {
+            let order = |source| InboxSource::ALL.iter().position(|s| *s == source);
+            order(a.account.source)
+                .cmp(&order(b.account.source))
+                .then_with(|| a.account.name().cmp(b.account.name()))
+        });
+        rows
+    }
+
+    /// Each filter's count, over `account` alone when one is given.
+    pub fn counts(&self, account: Option<&InboxAccount>, now: i64) -> InboxCounts {
+        let mut counts = InboxCounts::default();
+        for entry in self
+            .0
+            .iter()
+            .filter(|entry| account.is_none_or(|account| entry.account == *account))
+        {
             let snoozed = entry.snoozed_until.is_some_and(|until| until > now);
             counts.open += usize::from(!entry.archived && !snoozed);
             counts.unread += usize::from(entry.card.unread && !entry.archived);
@@ -234,7 +308,7 @@ mod tests {
     #[test]
     fn pages_reach_every_record_and_clamp_after_filters_or_deletion() {
         let directory = InboxDirectory::new(&records(205));
-        let matches = directory.matching("", InboxFilter::All, 500);
+        let matches = directory.matching("", InboxFilter::All, None, 500);
         let all = (0..3)
             .flat_map(|page| directory.page(&matches, page))
             .map(|card| card.id)
@@ -247,7 +321,7 @@ mod tests {
         assert_eq!(all[0], "conversation-0204");
         assert_eq!(all[204], "conversation-0000");
         assert_eq!(directory.page(&matches, usize::MAX).len(), 5);
-        let narrowed = directory.matching("DEEP café 世界 204", InboxFilter::All, 500);
+        let narrowed = directory.matching("DEEP café 世界 204", InboxFilter::All, None, 500);
         assert_eq!(
             directory.page(&narrowed, usize::MAX)[0].id,
             "conversation-0204"
@@ -267,14 +341,14 @@ mod tests {
         });
         let directory = InboxDirectory::new(&items);
         for query in ["renée", "address@example.com", "DEEP café 世界 0"] {
-            assert_eq!(directory.matching(query, InboxFilter::All, 1), [0]);
+            assert_eq!(directory.matching(query, InboxFilter::All, None, 1), [0]);
         }
         let card = &directory.page(&[0], 0)[0];
         assert_eq!(card.preview.chars().count(), PREVIEW_CHARS);
         assert_eq!(card.sender, "Renée");
         assert!(!card.preview.contains("Deep"));
         assert!(directory
-            .matching("Renée Subject", InboxFilter::All, 1)
+            .matching("Renée Subject", InboxFilter::All, None, 1)
             .is_empty());
     }
 
@@ -286,7 +360,7 @@ mod tests {
         items[2].mark_read(true);
         let directory = InboxDirectory::new(&items);
         assert_eq!(
-            directory.counts(5),
+            directory.counts(None, 5),
             InboxCounts {
                 open: 1,
                 unread: 1,
@@ -294,7 +368,7 @@ mod tests {
                 snoozed: 1
             }
         );
-        assert_eq!(directory.counts(10).open, 2);
+        assert_eq!(directory.counts(None, 10).open, 2);
         for (filter, expected) in [
             (InboxFilter::Inbox, 1),
             (InboxFilter::Unread, 1),
@@ -302,7 +376,47 @@ mod tests {
             (InboxFilter::Archived, 1),
             (InboxFilter::All, 3),
         ] {
-            assert_eq!(directory.matching("", filter, 5).len(), expected);
+            assert_eq!(directory.matching("", filter, None, 5).len(), expected);
         }
+    }
+
+    #[test]
+    fn each_account_lists_once_with_its_unread_and_narrows_the_list() {
+        let conversation = |source, account: &str, unread, at| {
+            let mut conversation = InboxConversation::new(source, "Hello", vec![], at);
+            conversation.account_label = account.into();
+            conversation.unread = unread;
+            conversation
+        };
+        let directory = InboxDirectory::new(&[
+            conversation(InboxSource::Slack, "", true, 1),
+            conversation(InboxSource::Email, "work@example.com", true, 2),
+            conversation(InboxSource::Email, " home@example.com ", false, 3),
+            conversation(InboxSource::Email, "work@example.com", true, 4),
+        ]);
+        let rows = directory.accounts();
+        let names: Vec<_> = rows
+            .iter()
+            .map(|row| (row.account.name(), row.unread))
+            .collect();
+        // Email before Slack, as the sources are ordered; a blank account is
+        // named for its source.
+        assert_eq!(
+            names,
+            [
+                ("home@example.com", 0),
+                ("work@example.com", 2),
+                ("Slack", 1)
+            ]
+        );
+        let work = &rows[1].account;
+        assert_eq!(
+            directory
+                .matching("", InboxFilter::All, Some(work), 0)
+                .len(),
+            2
+        );
+        assert_eq!(directory.counts(Some(work), 0).unread, 2);
+        assert_eq!(directory.counts(None, 0).unread, 3);
     }
 }

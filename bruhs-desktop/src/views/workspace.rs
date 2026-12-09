@@ -87,6 +87,7 @@ mod event_dialog_ui;
 #[cfg(test)]
 mod import_tests;
 mod import_ui;
+mod inbox_sidebar_ui;
 #[cfg(test)]
 mod keyboard_tests;
 mod mail_compose;
@@ -1994,6 +1995,8 @@ pub struct Workspace {
     connected_inbox: Entity<connected_inbox::ConnectedInbox>,
     inbox_page: usize,
     inbox_filter: bruhs_models::InboxFilter,
+    /// The account the Inbox list is narrowed to, from its sidebar.
+    inbox_account: Option<bruhs_models::InboxAccount>,
     inbox_search_input: Entity<InputState>,
     inbox_directory: RefCell<Option<(usize, bruhs_models::InboxDirectory)>>,
     /// The conversation's Linked person list is open.
@@ -2006,6 +2009,9 @@ pub struct Workspace {
     /// This frame's page width in CSS pixels, so a page knows whether its
     /// header fits in the top bar.
     page_width_css: Cell<f32>,
+    /// This frame's sidebar is docked beside the page, so a page can leave
+    /// its controls there.
+    sidebar_docked_now: Cell<bool>,
     detail_actions_open: bool,
     inbox_import_source: InboxSource,
     inbox_sender_input: Entity<InputState>,
@@ -3401,12 +3407,14 @@ impl Workspace {
             connected_inbox,
             inbox_page: 0,
             inbox_filter: bruhs_models::InboxFilter::Inbox,
+            inbox_account: None,
             inbox_search_input,
             inbox_directory: RefCell::new(None),
             inbox_person_menu_open: false,
             inbox_filter_menu_open: false,
             page_bar: RefCell::new(None),
             page_width_css: Cell::new(f32::MAX),
+            sidebar_docked_now: Cell::new(false),
             detail_actions_open: false,
             inbox_import_source: InboxSource::Email,
             inbox_sender_input,
@@ -4487,6 +4495,7 @@ impl Render for Workspace {
             .child({
                 // The page first: its header goes up into the navigation bar.
                 self.page_bar.borrow_mut().take();
+                self.sidebar_docked_now.set(sidebar_docked);
                 self.page_width_css.set(
                     bruhs_ui::zoom::css_px(window.viewport_size().width)
                         - if sidebar_drawer {
