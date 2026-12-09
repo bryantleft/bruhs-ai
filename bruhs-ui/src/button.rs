@@ -10,7 +10,7 @@ const WEB_BUTTON_DISABLED_OPACITY: f32 = 0.6;
 const WEB_BUTTON_OUTLINE_RING_OPACITY: f32 = 0.15;
 
 pub use crate::press::{
-    is_activation_key as is_web_button_activation_key, Interactivity as ButtonState,
+    is_activation_key as is_web_button_activation_key, Control, Interactivity as ButtonState,
 };
 
 #[derive(Clone, Copy)]
@@ -55,7 +55,7 @@ pub fn web_button(
     variant: WebButtonVariant,
     size: WebButtonSize,
     state: ButtonState,
-) -> Stateful<Div> {
+) -> Control {
     let disabled = state == ButtonState::Disabled;
     let (height, padding_x, padding_y, text_size) = size.metrics();
     let font = if matches!(size, WebButtonSize::Small | WebButtonSize::IconSmall) {
@@ -63,13 +63,10 @@ pub fn web_button(
     } else {
         theme::FontFace::Interface
     };
-    div()
+    let button = div()
         .id(id)
         .role(Role::Button)
         .when(!disabled, |el| el.tab_index(0))
-        .when(disabled, |el| {
-            el.aria_description(crate::press::UNAVAILABLE_DESCRIPTION)
-        })
         .border_1()
         .border_color(gpui::transparent_black())
         // A persimmon ring vanishes on a persimmon button: the web draws its
@@ -151,7 +148,8 @@ pub fn web_button(
         .when(disabled, |el| {
             el.opacity(WEB_BUTTON_DISABLED_OPACITY).cursor_not_allowed()
         })
-        .when(!disabled, |el| el.cursor_pointer())
+        .when(!disabled, |el| el.cursor_pointer());
+    Control::new(button, state)
 }
 
 #[cfg(test)]

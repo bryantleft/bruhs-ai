@@ -686,7 +686,7 @@ impl ConnectedInbox {
         action: Action,
         enabled: bool,
         cx: &Context<'_, Self>,
-    ) -> Stateful<Div> {
+    ) -> bruhs_ui::press::Control {
         let label = label.into();
         let id = id.into();
         let debug_id = id.to_string();

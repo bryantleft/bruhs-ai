@@ -155,8 +155,9 @@ fn code_text(text: impl Into<SharedString>, size: f32, color: Hsla) -> Div {
 }
 
 /// Click + Enter/Space activation, like the web's `<button>`s.
-fn activate<F>(el: Stateful<Div>, cx: &Context<'_, Workspace>, action: F) -> Stateful<Div>
+fn activate<E, F>(el: E, cx: &Context<'_, Workspace>, action: F) -> E
 where
+    E: StatefulInteractiveElement,
     F: Fn(&mut Workspace, &mut Window, &mut Context<'_, Workspace>) + 'static,
 {
     on_press_view(el, cx, action)

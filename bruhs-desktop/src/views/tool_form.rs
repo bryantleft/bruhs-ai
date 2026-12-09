@@ -49,7 +49,7 @@ pub(super) fn control(
     id: impl Into<ElementId>,
     label: impl Into<SharedString>,
     disabled: bool,
-) -> Stateful<Div> {
+) -> bruhs_ui::press::Control {
     let label = label.into();
     let selector = label.clone();
     web_button(

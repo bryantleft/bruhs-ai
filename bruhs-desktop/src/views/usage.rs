@@ -796,7 +796,7 @@ impl UsageWindow {
         disabled: bool,
         cx: &Context<'_, Self>,
         action: impl Fn(&mut Self, &mut Window, &mut Context<'_, Self>) + 'static,
-    ) -> Stateful<Div> {
+    ) -> bruhs_ui::press::Control {
         let label = label.into();
         on_press_view(
             web_button(

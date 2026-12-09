@@ -283,7 +283,7 @@ fn error_color(message: &str) -> Hsla {
 
 /// The web's `DANGER_BUTTON`: an outlined button with lychee text and a
 /// lychee ring, no fill (B Task 15 ruling).
-fn danger(button: Stateful<Div>) -> Stateful<Div> {
+fn danger(button: bruhs_ui::press::Control) -> bruhs_ui::press::Control {
     button
         .text_color(theme::lychee_200())
         .border_color(theme::lychee_700())
@@ -1078,7 +1078,7 @@ pub(super) fn button(
     label: &'static str,
     variant: WebButtonVariant,
     disabled: bool,
-) -> Stateful<Div> {
+) -> bruhs_ui::press::Control {
     web_button(
         id,
         variant,

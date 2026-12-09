@@ -584,7 +584,7 @@ impl AppsSettings {
         logo: &'static str,
         label: &'static str,
         detail: Option<(String, Hsla)>,
-        toggle: Option<Stateful<Div>>,
+        toggle: Option<bruhs_ui::press::Control>,
     ) -> Div {
         div()
             .min_h(px(ROW_PX))

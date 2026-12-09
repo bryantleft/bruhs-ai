@@ -42,7 +42,7 @@ impl ThemeChoice {
 use bruhs_ui::press::{focusable_control, on_press_view, Interactivity};
 use bruhs_ui::theme::{Palette, ThemeMode};
 
-pub(super) fn picker_button(id: String, label: String, selected: bool) -> Stateful<Div> {
+pub(super) fn picker_button(id: String, label: String, selected: bool) -> bruhs_ui::press::Control {
     focusable_control(
         div().id(SharedString::from(id.clone())),
         Role::Button,

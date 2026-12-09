@@ -139,7 +139,7 @@ pub fn disclosure_summary(
     label: impl Into<SharedString>,
     open: bool,
     state: Interactivity,
-) -> gpui::Stateful<gpui::Div> {
+) -> crate::press::Control {
     let id = id.into();
     focusable_control(
         div().id(id.clone()).debug_selector(move || id.to_string()),

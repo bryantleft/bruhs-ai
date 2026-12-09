@@ -662,7 +662,7 @@ impl PreviewPanelView {
         enabled: bool,
         on_click: impl Fn(&mut Self, &mut Window, &mut Context<'_, Self>) + 'static,
         cx: &Context<'_, Self>,
-    ) -> Stateful<Div> {
+    ) -> bruhs_ui::press::Control {
         let color = if enabled {
             theme::rambutan_400()
         } else {
@@ -688,7 +688,11 @@ impl PreviewPanelView {
     }
 
     /// Web's Open in browser: a globe and "↗" in a 28px text button.
-    fn open_in_browser_button(&self, enabled: bool, cx: &Context<'_, Self>) -> Stateful<Div> {
+    fn open_in_browser_button(
+        &self,
+        enabled: bool,
+        cx: &Context<'_, Self>,
+    ) -> bruhs_ui::press::Control {
         let color = if enabled {
             theme::rambutan_400()
         } else {

@@ -31,7 +31,9 @@ pub fn page_header(title: impl Into<SharedString>, subtitle: Option<SharedString
                 .debug_selector(|| "desktop-page-title".to_string())
                 .flex_grow(1.0)
                 .min_w_0()
-                .h_full()
+                // Its line's height, not the header's: a wrapped header
+                // would otherwise size the title to both lines.
+                .self_stretch()
                 .flex()
                 .items_center()
                 .gap_3()

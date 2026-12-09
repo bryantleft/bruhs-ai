@@ -236,7 +236,7 @@ pub(super) fn move_in_button(
     waiting: bool,
     cx: &Context<'_, Workspace>,
     handler: impl Fn(&mut Workspace, &mut Window, &mut Context<'_, Workspace>) + 'static,
-) -> Stateful<Div> {
+) -> bruhs_ui::press::Control {
     let el = web_button(
         SharedString::from(format!("desktop-move-in-{label}")),
         WebButtonVariant::Outline,

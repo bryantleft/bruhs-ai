@@ -421,7 +421,7 @@ pub(super) fn page_button(
     cx: &Context<'_, ReactiveAutomations>,
     action: impl Fn(&mut ReactiveAutomations, &mut Window, &mut Context<'_, ReactiveAutomations>)
         + 'static,
-) -> Stateful<Div> {
+) -> bruhs_ui::press::Control {
     let id: SharedString = id.into();
     let selector = id.clone();
     let button = web_button(
@@ -449,7 +449,7 @@ pub(super) fn page_switch(
     cx: &Context<'_, ReactiveAutomations>,
     action: impl Fn(&mut ReactiveAutomations, &mut Window, &mut Context<'_, ReactiveAutomations>)
         + 'static,
-) -> Stateful<Div> {
+) -> bruhs_ui::press::Control {
     let switch = switch(id, text, checked, Interactivity::disabled_if(disabled));
     if disabled {
         switch

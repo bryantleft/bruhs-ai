@@ -197,7 +197,7 @@ impl Workspace {
         text: &'static str,
         label: &'static str,
         cx: &Context<'_, Self>,
-    ) -> gpui::Stateful<Div> {
+    ) -> bruhs_ui::press::Control {
         let expanded = self.settings_advanced.contains(id);
         let language = self.ui_language();
         // Theme `disclosure` summary: caret before the words, turning as it opens.

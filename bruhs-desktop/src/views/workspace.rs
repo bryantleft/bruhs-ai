@@ -1445,9 +1445,10 @@ const SM_BREAKPOINT_PX: f32 = 640.0;
 const MD_BREAKPOINT_PX: f32 = 768.0;
 const LG_BREAKPOINT_PX: f32 = 1024.0;
 /// Below this window height (CSS pixels) a conversation's header and reply
-/// box no longer stay pinned around its messages; it scrolls as one. At
-/// 640×480 and 100% they fit; at 200% they would fill the window.
-const SHORT_CONVERSATION_PX: f32 = 400.0;
+/// box no longer stay pinned around its messages; it scrolls as one. Pinned,
+/// they leave a 480px window about 100px of messages, and at 1280×800 with
+/// 200% text (400 CSS pixels) they run past the window.
+const SHORT_CONVERSATION_PX: f32 = 560.0;
 /// Web `w-[min(88vw,24rem)]`: the right panel's width as a drawer below `md`.
 const RIGHT_PANEL_DRAWER_WIDTH_PX: f32 = 384.0;
 const RIGHT_PANEL_DRAWER_MAX_WINDOW_SHARE: f32 = 0.88;

@@ -1107,7 +1107,7 @@ pub(super) fn button(
     label: &'static str,
     variant: WebButtonVariant,
     disabled: bool,
-) -> Stateful<Div> {
+) -> bruhs_ui::press::Control {
     web_button(
         id,
         variant,
@@ -1824,7 +1824,7 @@ fn vault_disclosure(
     open: bool,
     cx: &Context<'_, VaultSettings>,
     toggle: impl Fn(&mut VaultSettings) + 'static,
-) -> Stateful<Div> {
+) -> bruhs_ui::press::Control {
     on_press_view(
         bruhs_ui::disclosure::disclosure_summary(
             id,

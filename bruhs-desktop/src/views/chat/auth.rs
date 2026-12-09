@@ -1159,7 +1159,7 @@ fn setup_button(
     disabled: bool,
     cx: &Context<'_, ChatView>,
     press: impl Fn(&mut ChatView, &mut Window, &mut Context<'_, ChatView>) + 'static,
-) -> Stateful<Div> {
+) -> bruhs_ui::press::Control {
     setup_button_with_icon(id, None, label, variant, disabled, cx, press)
 }
 
@@ -1171,7 +1171,7 @@ fn setup_button_with_icon(
     disabled: bool,
     cx: &Context<'_, ChatView>,
     press: impl Fn(&mut ChatView, &mut Window, &mut Context<'_, ChatView>) + 'static,
-) -> Stateful<Div> {
+) -> bruhs_ui::press::Control {
     let label = label.into();
     web_button(
         id,

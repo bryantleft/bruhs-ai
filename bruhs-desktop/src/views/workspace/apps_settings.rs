@@ -1025,7 +1025,7 @@ fn row_button(
     label: &'static str,
     variant: WebButtonVariant,
     disabled: bool,
-) -> Stateful<Div> {
+) -> bruhs_ui::press::Control {
     button(id, selector, label, variant, disabled).min_h(px(ROW_PX))
 }
 

@@ -7,7 +7,7 @@
 
 use crate::zoom::px;
 use gpui::prelude::*;
-use gpui::{div, Div, Role, SharedString, Stateful, Toggled};
+use gpui::{div, Role, SharedString, Toggled};
 
 use crate::press::{focusable_control, Interactivity};
 use crate::theme;
@@ -26,7 +26,7 @@ pub fn switch(
     label: impl Into<SharedString>,
     checked: bool,
     state: Interactivity,
-) -> Stateful<Div> {
+) -> crate::press::Control {
     // The focus border is reserved in both states; the thumb sits inside it.
     let id = id.into();
     let border = 1.0;

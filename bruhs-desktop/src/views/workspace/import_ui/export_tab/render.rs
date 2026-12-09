@@ -44,7 +44,7 @@ impl Workspace {
         waiting: bool,
         cx: &Context<'_, Self>,
         handler: impl Fn(&mut Self, &mut Window, &mut Context<'_, Self>) + 'static,
-    ) -> Stateful<Div> {
+    ) -> bruhs_ui::press::Control {
         let el = web_button(
             SharedString::from(format!("desktop-import-export-{label}")),
             WebButtonVariant::Outline,

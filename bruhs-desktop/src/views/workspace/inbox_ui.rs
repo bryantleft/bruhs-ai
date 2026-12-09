@@ -22,6 +22,9 @@ const CONVERSATION_COLUMN_PX: f32 = 768.0;
 const CONVERSATION_MESSAGE_WIDTH: f32 = 0.88;
 /// Web `rows=3` at `text-body` with `py-1.5`.
 const REPLY_BOX_HEIGHT_PX: f32 = 75.0;
+/// The page width (CSS pixels) the Inbox filter tabs fit in, with the
+/// page's gutters.
+const INBOX_FILTER_TABS_MIN_PX: f32 = 460.0;
 
 /// A row's accessible name, in the order the web row reads from its
 /// content: read state, sender, date, subject, Important, preview and source.
@@ -216,6 +219,10 @@ impl Workspace {
         self.active_view = AppView::ConversationDetail {
             conversation_id: id.to_string(),
         };
+        // A conversation opens at its top, not where the last one was left.
+        self.library_pages
+            .conversation_scroll
+            .set_offset(gpui::Point::default());
         self.inbox_mail_visible = false;
         self.workspace_focus_handle.focus(window, cx);
         self.persist_and_notify(cx);
@@ -456,6 +463,10 @@ impl Workspace {
         let total = matches.len();
         let start = InboxDirectory::page_start(total, self.inbox_page);
         let in_detail = matches!(self.active_view, AppView::ConversationDetail { .. });
+        // The five filter tabs need about 400 CSS pixels; a narrower list
+        // (beside a conversation, or a small window or large text) picks
+        // its filter from a menu instead of clipping the tabs.
+        let filter_menu = in_detail || self.page_width_css.get() < INBOX_FILTER_TABS_MIN_PX;
         let cards = directory
             .page(&matches, self.inbox_page)
             .into_iter()
@@ -522,21 +533,27 @@ impl Workspace {
                                             .items_center()
                                             .gap_1()
                                             .child(
-                                                div().flex_1().min_w_0().child(
-                                                    Input::new(&self.inbox_search_input)
-                                                        .aria_label("Search inbox")
-                                                        .role(Role::SearchInput),
-                                                ),
+                                                div()
+                                                    .debug_selector(|| {
+                                                        "desktop-inbox-search".into()
+                                                    })
+                                                    .flex_1()
+                                                    .min_w_0()
+                                                    .child(
+                                                        Input::new(&self.inbox_search_input)
+                                                            .aria_label("Search inbox")
+                                                            .role(Role::SearchInput),
+                                                    ),
                                             )
                                             .when(in_detail, |row| {
                                                 row.child(self.inbox_email_button(true, cx))
                                                     .child(self.inbox_import_button(true, cx))
                                             }),
                                     )
-                                    .when(in_detail, |column| {
+                                    .when(filter_menu, |column| {
                                         column.child(self.render_inbox_filter_menu(cx))
                                     })
-                                    .when(!in_detail, |column| {
+                                    .when(!filter_menu, |column| {
                                         column.child(
                                             self.render_inbox_filter_tabs(counts, cx).self_start(),
                                         )

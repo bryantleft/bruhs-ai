@@ -455,7 +455,7 @@ impl ComputerView {
         busy: bool,
         cx: &Context<'_, Self>,
         action: impl Fn(&mut Self, &mut Window, &mut Context<'_, Self>) + 'static,
-    ) -> Stateful<Div> {
+    ) -> bruhs_ui::press::Control {
         let button = web_button(
             id,
             WebButtonVariant::Outline,

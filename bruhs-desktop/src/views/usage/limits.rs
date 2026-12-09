@@ -292,7 +292,7 @@ impl UsageWindow {
         selection: Selection,
         card: &PoolCard<'_>,
         cx: &Context<'_, Self>,
-    ) -> Stateful<Div> {
+    ) -> bruhs_ui::press::Control {
         let name = short_name(account);
         let reset = segment.reset.map(|reset| quota_countdown(reset, card.now));
         let label = format!(

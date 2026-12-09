@@ -1202,11 +1202,11 @@ impl Workspace {
     }
 }
 
-pub(super) fn shortcut_caps(
-    button: gpui::Stateful<gpui::Div>,
+pub(super) fn shortcut_caps<E: StatefulInteractiveElement + ParentElement + Styled>(
+    button: E,
     raw: &str,
     action: &str,
-) -> gpui::Stateful<gpui::Div> {
+) -> E {
     let mac = cfg!(target_os = "macos");
     let Some(chord) = bruhs_models::logic::keybindings::parse_chord(raw, mac) else {
         let label = shortcut_label(raw);

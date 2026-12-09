@@ -956,7 +956,7 @@ impl Workspace {
         domain: AgentDomain,
         access: AgentAccess,
         cx: &Context<'_, Self>,
-    ) -> Stateful<Div> {
+    ) -> bruhs_ui::press::Control {
         let on = self.automation_state.permissions.allows(domain, access);
         let name = match access {
             AgentAccess::Read => "Read",

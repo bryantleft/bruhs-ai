@@ -887,7 +887,7 @@ fn parse_link(kind: &str, value: &str) -> BoardResult<BoardLink> {
     link.validate()?;
     Ok(link)
 }
-fn button(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Stateful<Div> {
+fn button(id: impl Into<ElementId>, label: impl Into<SharedString>) -> bruhs_ui::press::Control {
     let label = label.into();
     web_button(
         id,

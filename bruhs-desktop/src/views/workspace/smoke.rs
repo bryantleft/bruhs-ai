@@ -715,6 +715,52 @@ impl Workspace {
             // draft saved as Save draft does, the delete dialog, and focus
             // in the search field or the reply box.
             "inbox" => self.open_inbox_view(window, cx),
+            // INBOX-12: conversations with a long sender and subject, then
+            // the first one opened; `zoom:2` sets 200% text.
+            "inbox-long" => {
+                let long = |id: &str, subject: &str, sender: &str, at: i64| {
+                    let mut conversation = bruhs_models::InboxConversation::new(
+                        bruhs_models::InboxSource::Email,
+                        subject,
+                        vec![bruhs_models::InboxParticipant {
+                            id: format!("participant-{id}"),
+                            display_name: sender.into(),
+                            address: String::new(),
+                            person_id: None,
+                        }],
+                        at,
+                    );
+                    conversation.id = id.into();
+                    conversation.receive(bruhs_models::InboxMessage::incoming(
+                        sender,
+                        format!("{subject}? Could you send the totals by Friday."),
+                        at,
+                    ));
+                    conversation
+                };
+                let now = EpochMs::now().as_millis();
+                self.inbox_conversations = vec![
+                    long(
+                        "long",
+                        "Re: Re: Fwd: the quarterly reconciliation of every outstanding \
+                         invoice across all four regional offices",
+                        "Maximiliana Wolfeschlegelsteinhausenbergerdorff of Accounts Receivable",
+                        now,
+                    ),
+                    long("brief", "The brief", "Grace", now.saturating_sub(60_000)),
+                ];
+                self.open_inbox_view(window, cx);
+            }
+            "inbox-open-first" => {
+                if let Some(id) = self.inbox_conversations.first().map(|c| c.id.clone()) {
+                    self.select_inbox_conversation(&id, window, cx);
+                }
+            }
+            scene if scene.starts_with("zoom:") => {
+                if let Ok(zoom) = scene.trim_start_matches("zoom:").parse::<f32>() {
+                    self.set_zoom(zoom, window, cx);
+                }
+            }
             "inbox-import" => self.start_inbox_import(window, cx),
             // The import form after Import was pressed with it empty.
             "inbox-import-submit" => self.save_inbox_import(window, cx),

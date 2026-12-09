@@ -36,7 +36,7 @@ impl MailComposer {
         action: Action,
         enabled: bool,
         cx: &Context<'_, Self>,
-    ) -> Stateful<Div> {
+    ) -> bruhs_ui::press::Control {
         let id = id.into();
         let debug = id.to_string();
         let label = label.into();

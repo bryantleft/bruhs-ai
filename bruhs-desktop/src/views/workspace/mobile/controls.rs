@@ -18,7 +18,7 @@ fn control(
     id: impl Into<ElementId>,
     label: impl Into<SharedString>,
     disabled: bool,
-) -> Stateful<Div> {
+) -> bruhs_ui::press::Control {
     let label = label.into();
     web_button(
         id,

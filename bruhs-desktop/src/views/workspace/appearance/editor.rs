@@ -120,7 +120,11 @@ enum Collision {
     KeepBoth,
 }
 
-pub(super) fn theme_button(id: &'static str, label: &'static str, primary: bool) -> Stateful<Div> {
+pub(super) fn theme_button(
+    id: &'static str,
+    label: &'static str,
+    primary: bool,
+) -> bruhs_ui::press::Control {
     theme_button_state(id, label, primary, ButtonState::Enabled)
 }
 
@@ -129,7 +133,7 @@ fn theme_button_state(
     label: impl Into<SharedString>,
     primary: bool,
     state: ButtonState,
-) -> Stateful<Div> {
+) -> bruhs_ui::press::Control {
     let label = label.into();
     web_button(
         id,
@@ -195,7 +199,7 @@ impl Workspace {
         key: &str,
         collection_label: Option<&str>,
         cx: &Context<'_, Self>,
-    ) -> Stateful<Div> {
+    ) -> bruhs_ui::press::Control {
         let (verb, icon) = match action {
             ThemeAction::Duplicate => ("Duplicate", assets::COPY_ICON_PATH),
             ThemeAction::Edit => ("Edit", assets::TOOL_PENCIL_ICON_PATH),

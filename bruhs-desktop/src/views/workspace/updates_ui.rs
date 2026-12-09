@@ -2413,7 +2413,7 @@ pub(super) fn copy_button(
     label: &'static str,
     copied: bool,
     cx: &Context<'_, Workspace>,
-) -> Stateful<Div> {
+) -> bruhs_ui::press::Control {
     web_button(
         id,
         WebButtonVariant::Ghost,
@@ -2455,7 +2455,7 @@ fn copy_version_button(
     version: String,
     copied: bool,
     cx: &Context<'_, Workspace>,
-) -> Stateful<Div> {
+) -> bruhs_ui::press::Control {
     const ID: &str = "desktop-settings-copy-version";
     web_button(
         ID,

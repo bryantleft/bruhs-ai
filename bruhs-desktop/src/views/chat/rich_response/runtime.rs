@@ -18,7 +18,7 @@ pub(super) fn action_button(
     label: impl Into<SharedString>,
     cx: &Context<'_, ChatView>,
     action: impl Fn(&mut ChatView, &mut Window, &mut Context<'_, ChatView>) + 'static,
-) -> Stateful<Div> {
+) -> bruhs_ui::press::Control {
     web_button(
         id,
         WebButtonVariant::Ghost,

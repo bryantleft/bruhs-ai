@@ -219,7 +219,7 @@ pub(super) fn shortcut_button(
     id: impl Into<SharedString>,
     label: &'static str,
     disabled: bool,
-) -> gpui::Stateful<gpui::Div> {
+) -> bruhs_ui::press::Control {
     let id = id.into();
     web_button(
         id.clone(),

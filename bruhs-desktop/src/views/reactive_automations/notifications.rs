@@ -123,7 +123,7 @@ pub(super) fn service_action(
 
 /// The toolkit switch named `label`. Its debug selector is
 /// `reactive-{label}`.
-fn toggle(label: &'static str, on: bool, disabled: bool) -> Stateful<Div> {
+fn toggle(label: &'static str, on: bool, disabled: bool) -> bruhs_ui::press::Control {
     bruhs_ui::switch::switch(
         format!("reactive-{label}"),
         label,
@@ -134,7 +134,7 @@ fn toggle(label: &'static str, on: bool, disabled: bool) -> Stateful<Div> {
 
 /// The switch with a `reactive-{label}-checked` marker while it is on, so a
 /// test can read its state.
-fn marked(label: &'static str, on: bool, switch: Stateful<Div>) -> Div {
+fn marked(label: &'static str, on: bool, switch: bruhs_ui::press::Control) -> Div {
     div()
         .flex()
         .when(on, |el| {
@@ -144,7 +144,7 @@ fn marked(label: &'static str, on: bool, switch: Stateful<Div>) -> Div {
 }
 
 /// The Automations page's switch row: the words, then the switch.
-fn toggle_row(label: &'static str, on: bool, switch: Stateful<Div>) -> Div {
+fn toggle_row(label: &'static str, on: bool, switch: bruhs_ui::press::Control) -> Div {
     div()
         .flex()
         .items_center()
@@ -217,7 +217,7 @@ impl ReactiveAutomations {
         &self,
         language: Language,
         cx: &Context<'_, Self>,
-    ) -> Option<[(&'static str, bool, Stateful<Div>); 3]> {
+    ) -> Option<[(&'static str, bool, bruhs_ui::press::Control); 3]> {
         let form = self.notify_form.as_ref()?;
         let busy = self.busy;
         let updates = language.text("System notification for updates");
@@ -254,7 +254,7 @@ impl ReactiveAutomations {
         &self,
         language: Language,
         cx: &Context<'_, Self>,
-    ) -> Stateful<Div> {
+    ) -> bruhs_ui::press::Control {
         control(
             "reactive-save-notifications",
             language.text("Save notification settings"),

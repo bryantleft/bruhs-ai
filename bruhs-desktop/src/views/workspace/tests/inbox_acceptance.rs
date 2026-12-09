@@ -838,15 +838,15 @@ async fn an_undecodable_state_file_reads_as_a_load_failure(cx: &mut gpui::TestAp
     assert_eq!(std::fs::read(&path).expect("the state file"), original);
 }
 
-/// INBOX-12: in a 640×480 window, at 100% and at 200% text, nothing is
-/// lost or clipped. Long names and subjects truncate in the list and wrap
+/// INBOX-12: in 640×480, 1280×800 and 1920×1080 windows, at 100% and at
+/// 200% text, nothing is lost or clipped. Long names and subjects truncate in the list and wrap
 /// in the conversation; every control fits the window's width; the import
 /// form's Cancel and Import stay on screen below its fields, and Tab
 /// scrolls each field into view; a conversation too short for its pinned
 /// header and reply box scrolls as one, and focusing the reply brings the
 /// box and its actions into view; the delete dialog fits.
 #[gpui::test]
-async fn the_inbox_fits_a_640_window_at_200_percent_text(cx: &mut gpui::TestAppContext) {
+async fn the_inbox_fits_small_and_large_windows_at_200_percent_text(cx: &mut gpui::TestAppContext) {
     init(cx);
     cx.update(|cx| cx.bind_keys([gpui::KeyBinding::new("escape", CloseOverlays, None)]));
     let files = bruhs_os::temp::tempdir().expect("a temporary directory");
@@ -865,28 +865,41 @@ async fn the_inbox_fits_a_640_window_at_200_percent_text(cx: &mut gpui::TestAppC
     // Focus scrolling runs on gpui's focus events, which an inactive
     // window does not send.
     cx.update(|window, _| window.activate_window());
-    let window = gpui::size(px(640.0), px(480.0));
-    cx.simulate_resize(window);
-    let inside = |zoom: f32, what: &str, bounds: gpui::Bounds<gpui::Pixels>| {
-        assert!(
-            bounds.left() >= px(0.0)
-                && bounds.right() <= window.width
-                && bounds.top() >= px(0.0)
-                && bounds.bottom() <= window.height,
-            "{zoom}x: {what} {bounds:?} must fit the 640×480 window"
-        );
+    let fits = |window: gpui::Size<gpui::Pixels>, zoom: f32| {
+        move |what: &str, bounds: gpui::Bounds<gpui::Pixels>| {
+            assert!(
+                bounds.left() >= gpui::px(0.0)
+                    && bounds.right() <= window.width
+                    && bounds.top() >= gpui::px(0.0)
+                    && bounds.bottom() <= window.height,
+                "{window:?} at {zoom}x: {what} {bounds:?} must fit the window"
+            );
+        }
     };
     let within = |zoom: f32, what: &str, item: gpui::Bounds<gpui::Pixels>, area| {
         let area: gpui::Bounds<gpui::Pixels> = area;
         // A row taller than the area shows from its top, where its label is.
         let bottom = item.bottom().min(item.top() + area.size.height);
         assert!(
-            item.top() >= area.top() - px(0.5) && bottom <= area.bottom() + px(0.5),
+            item.top() >= area.top() - gpui::px(0.5) && bottom <= area.bottom() + gpui::px(0.5),
             "{zoom}x: focused {what} {item:?} must show in {area:?}"
         );
     };
 
-    for zoom in [1.0, 2.0] {
+    for (width, height, zoom) in [
+        (640.0, 480.0, 1.0),
+        (640.0, 480.0, 2.0),
+        (1280.0, 800.0, 1.0),
+        (1280.0, 800.0, 2.0),
+        (1920.0, 1080.0, 1.0),
+        (1920.0, 1080.0, 2.0),
+    ] {
+        let window = gpui::size(gpui::px(width), gpui::px(height));
+        cx.simulate_resize(window);
+        let inside = |zoom: f32, what: &str, bounds| {
+            let _ = zoom;
+            fits(window, zoom)(what, bounds)
+        };
         workspace.update_in(cx, |ws, window, cx| ws.set_zoom(zoom, window, cx));
         show_inbox(&workspace, cx);
 
@@ -898,6 +911,19 @@ async fn the_inbox_fits_a_640_window_at_200_percent_text(cx: &mut gpui::TestAppC
             "{zoom}x: names truncate"
         );
         assert!(long.right() <= window.width, "{zoom}x: {long:?}");
+        // The header's actions stay above the search field, and the filter
+        // (tabs, or a menu when they would not fit) stays in the window.
+        let import = rendered_bounds(cx, "desktop-import-conversation");
+        let search = rendered_bounds(cx, "desktop-inbox-search");
+        assert!(
+            import.bottom() <= search.top(),
+            "{width}×{height} at {zoom}x: Import conversation {import:?} overlaps search {search:?}"
+        );
+        let filter = cx
+            .debug_bounds("desktop-inbox-filter-All")
+            .or_else(|| cx.debug_bounds("desktop-inbox-filter-menu"))
+            .expect("a filter control");
+        inside(zoom, "the filter", filter);
         inside(
             zoom,
             "Import conversation",
@@ -906,7 +932,7 @@ async fn the_inbox_fits_a_640_window_at_200_percent_text(cx: &mut gpui::TestAppC
         if long.bottom() > window.height {
             let list = workspace.read_with(cx, |ws, _| ws.library_pages.inbox_scroll.clone());
             assert!(
-                list.max_offset().y > px(0.0),
+                list.max_offset().y > gpui::px(0.0),
                 "{zoom}x: the list scrolls to its rows"
             );
         }
@@ -940,8 +966,8 @@ async fn the_inbox_fits_a_640_window_at_200_percent_text(cx: &mut gpui::TestAppC
             .is_some();
         assert_eq!(
             scrolls_as_one,
-            zoom > 1.0,
-            "{zoom}x: only a short window scrolls as one"
+            height / zoom < 560.0,
+            "{width}×{height} at {zoom}x: only a short window scrolls as one"
         );
 
         // The delete dialog.

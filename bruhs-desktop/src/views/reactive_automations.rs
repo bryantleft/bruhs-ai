@@ -361,7 +361,7 @@ trait ReactiveButton {
             + 'static,
     ) -> Self;
 }
-impl ReactiveButton for Stateful<Div> {
+impl<E: StatefulInteractiveElement> ReactiveButton for E {
     fn on_activate(
         self,
         cx: &Context<'_, ReactiveAutomations>,
@@ -412,7 +412,7 @@ fn disclosure(
     label: &str,
     open: bool,
     disabled: bool,
-) -> Stateful<Div> {
+) -> bruhs_ui::press::Control {
     let id = id.into();
     let label = SharedString::from(label.to_owned());
     bruhs_ui::disclosure::disclosure_summary(
@@ -427,7 +427,7 @@ fn disclosure(
     ))
     .child(label)
 }
-fn control(id: impl Into<ElementId>, label: &str, disabled: bool) -> Stateful<Div> {
+fn control(id: impl Into<ElementId>, label: &str, disabled: bool) -> bruhs_ui::press::Control {
     control_as(
         id,
         label,
@@ -443,7 +443,7 @@ fn control_as(
     label: &str,
     disabled: bool,
     primary: bool,
-) -> Stateful<Div> {
+) -> bruhs_ui::press::Control {
     styled_control(
         id,
         label,
@@ -456,7 +456,11 @@ fn control_as(
     )
 }
 /// A quiet text button, like web's ghost actions (Mark read, Dismiss).
-fn ghost_control(id: impl Into<ElementId>, label: &str, disabled: bool) -> Stateful<Div> {
+fn ghost_control(
+    id: impl Into<ElementId>,
+    label: &str,
+    disabled: bool,
+) -> bruhs_ui::press::Control {
     styled_control(id, label, disabled, WebButtonVariant::Ghost)
 }
 fn styled_control(
@@ -464,7 +468,7 @@ fn styled_control(
     label: &str,
     disabled: bool,
     variant: WebButtonVariant,
-) -> Stateful<Div> {
+) -> bruhs_ui::press::Control {
     web_button(
         id,
         variant,
@@ -972,7 +976,7 @@ impl ReactiveAutomations {
         label: &str,
         command: ReactiveCommand,
         cx: &Context<'_, Self>,
-    ) -> Stateful<Div> {
+    ) -> bruhs_ui::press::Control {
         control(SharedString::from(key), label, self.busy)
             .on_activate(cx, move |this, _, cx| this.send(command.clone(), cx))
     }
@@ -1068,7 +1072,7 @@ impl ReactiveAutomations {
         command: ReactiveCommand,
         scope: Scope,
         cx: &Context<'_, Self>,
-    ) -> Stateful<Div> {
+    ) -> bruhs_ui::press::Control {
         control(SharedString::from(key), label, self.busy).on_activate(cx, move |this, _, cx| {
             this.send_in(command.clone(), scope.clone(), cx)
         })
@@ -1081,7 +1085,7 @@ impl ReactiveAutomations {
         command: ReactiveCommand,
         scope: Scope,
         cx: &Context<'_, Self>,
-    ) -> Stateful<Div> {
+    ) -> bruhs_ui::press::Control {
         ghost_control(SharedString::from(key), label, self.busy)
             .on_activate(cx, move |this, _, cx| {
                 this.send_in(command.clone(), scope.clone(), cx)
