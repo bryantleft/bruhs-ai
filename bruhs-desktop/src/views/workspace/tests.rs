@@ -1419,6 +1419,15 @@ fn desktop_project_picker_directory_clicks_should_match_web_browse_and_select_fl
     assert_rendered_bounds(cx, child_selector);
     cx.simulate_keystrokes("tab");
     cx.run_until_parked();
+    workspace.update_in(cx, |workspace, window, cx| {
+        assert!(
+            workspace
+                .project_picker_path_input
+                .focus_handle(cx)
+                .is_focused(window),
+            "Tab completes the path and leaves the caret in it"
+        );
+    });
     workspace.read_with(cx, |workspace, cx| {
         assert_eq!(workspace.project_picker_current_path, child_path);
         assert!(workspace

@@ -1321,6 +1321,26 @@ impl Workspace {
         .debug_selector(|| "desktop-project-picker-back".into())
         .aria_label("Back to project sources")
         .child(project_picker_icon(assets::CHEVRON_LEFT_ICON_PATH));
+        // The system folder chooser, beside the path it fills in.
+        let browse_label = if cfg!(target_os = "macos") {
+            "Choose a folder in Finder…"
+        } else {
+            "Browse folders…"
+        };
+        let browse = web_button(
+            "desktop-project-picker-native",
+            WebButtonVariant::Ghost,
+            WebButtonSize::IconSmall,
+            ButtonState::disabled_if(
+                self.project_picker_native_task.is_some()
+                    || self.project_picker_selecting
+                    || self.clone_editor.is_running(),
+            ),
+        )
+        .debug_selector(|| "desktop-project-picker-native".into())
+        .aria_label(browse_label)
+        .tooltip(move |window, cx| Tooltip::new(browse_label).build(window, cx))
+        .child(project_picker_icon(assets::TOOL_FOLDER_SEARCH_ICON_PATH));
         let add = web_button(
             "desktop-project-select-current",
             WebButtonVariant::Outline,
@@ -1395,6 +1415,11 @@ impl Workspace {
                     px(22.),
                 )),
             )
+            .when(!self.project_picker_show_sources, |el| {
+                el.child(on_press_view(browse, cx, |this, window, cx| {
+                    this.pick_project_with_system_dialog(window, cx);
+                }))
+            })
             .when(!self.clone_editor.open, |el| {
                 el.child(on_press_view(add, cx, |this, window, cx| {
                     this.submit_project_folder(window, cx);
@@ -1508,25 +1533,6 @@ impl Workspace {
     }
 
     fn render_project_picker_footer(&self, cx: &Context<'_, Self>) -> AnyElement {
-        let native_label = if cfg!(target_os = "macos") {
-            "Open in Finder"
-        } else {
-            "Browse folders…"
-        };
-        let native = web_button(
-            "desktop-project-picker-native",
-            WebButtonVariant::Ghost,
-            WebButtonSize::Small,
-            ButtonState::disabled_if(
-                self.project_picker_native_task.is_some()
-                    || self.project_picker_selecting
-                    || self.clone_editor.is_running(),
-            ),
-        )
-        .debug_selector(|| "desktop-project-picker-native".into())
-        .aria_label(native_label)
-        .flex_shrink_0()
-        .child(native_label);
         let close = div()
             .id("desktop-project-cancel")
             .debug_selector(|| "desktop-project-cancel".into())
@@ -1548,16 +1554,7 @@ impl Workspace {
 
         palette_footer(
             palette_navigation_hints(),
-            div()
-                .flex()
-                .items_center()
-                .gap_2()
-                .when(!self.project_picker_show_sources, |el| {
-                    el.child(on_press_view(native, cx, |this, window, cx| {
-                        this.pick_project_with_system_dialog(window, cx);
-                    }))
-                })
-                .child(dismiss),
+            div().flex().items_center().gap_2().child(dismiss),
         )
         .into_any_element()
     }

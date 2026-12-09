@@ -231,7 +231,9 @@ fn intercept_keybinding(
     window: &mut Window,
     cx: &mut App,
 ) {
-    if window.has_active_prompt() {
+    // Every interceptor sees every key; one an earlier interceptor already
+    // took (the project picker's Tab completion) is not ours to act on.
+    if window.has_active_prompt() || window.default_prevented() {
         return;
     }
     let Some(workspace) = workspace.upgrade() else {
