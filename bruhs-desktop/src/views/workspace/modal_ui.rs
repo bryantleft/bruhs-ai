@@ -86,6 +86,7 @@ impl Workspace {
         self.inbox_person_menu_open = false;
         self.inbox_filter_menu_open = false;
         self.detail_actions_open = false;
+        self.meeting_folder_menu_open = false;
         self.close_sidebar_menus();
     }
 

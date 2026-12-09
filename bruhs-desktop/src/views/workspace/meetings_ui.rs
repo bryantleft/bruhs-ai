@@ -984,6 +984,10 @@ impl Workspace {
                                 .flex_wrap()
                                 .items_center()
                                 .gap_1()
+                                .child(self.render_folder_menu(
+                                    bruhs_models::MeetingFolderItem::Meeting(meeting_id.clone()),
+                                    cx,
+                                ))
                                 .child(self.linked_note_button(&meeting_id, cx))
                                 .child(
                                     web_button(
@@ -1107,11 +1111,7 @@ impl Workspace {
                                     )
                                 })),
                         )
-                    })
-                    .children(self.render_folder_chips(
-                        bruhs_models::MeetingFolderItem::Meeting(meeting_id.to_string()),
-                        cx,
-                    )),
+                    }),
             )
             .children(
                 status

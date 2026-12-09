@@ -7,6 +7,7 @@
 use super::inbox_sidebar_ui::{app_sidebar_row, sidebar_section_heading};
 use super::sidebar_ui::SIDEBAR_CONTROLS_X_PADDING_PX;
 use super::*;
+use crate::views::dropdown::{Dropdown, DropdownTriggerVariant};
 use bruhs_models::{MeetingFolder, MeetingFolderItem};
 use bruhs_ui::input::{Escape as InputEscape, Input};
 use bruhs_ui::press::on_press_view;
@@ -16,6 +17,11 @@ const FOLDERS_TITLE: &str = "Folders";
 const ALL_MEETINGS_LABEL: &str = "All meetings";
 const NOTES_LABEL: &str = "Notes";
 const NEW_FOLDER_LABEL: &str = "New folder";
+const ADD_TO_FOLDER_LABEL: &str = "Add to folder";
+/// Folder ids are uuids, so this never names one.
+const NEW_FOLDER_VALUE: &str = "+new-folder";
+const FOLDER_MENU_ID: &str = "desktop-meeting-folder-menu";
+const FOLDER_MENU_WIDTH_PX: f32 = 220.0;
 const COMING_UP_SHOWN: usize = 3;
 const MEETINGS_SIDEBAR_GAP_PX: f32 = 2.0;
 const MEETINGS_SIDEBAR_META_TEXT_PX: f32 = 12.0;
@@ -461,82 +467,128 @@ impl Workspace {
         .into_any_element()
     }
 
-    /// The folders a meeting or note can be filed into, as toggles; none
-    /// until the user makes a folder.
-    pub(super) fn render_folder_chips(
+    /// The Folder menu in a meeting's or note's top bar: each folder is a
+    /// check that files the item or takes it out, and New folder files it
+    /// into a new one. The trigger names the folders it is in.
+    pub(super) fn render_folder_menu(
         &self,
         item: MeetingFolderItem,
         cx: &Context<'_, Self>,
-    ) -> Option<AnyElement> {
-        if self.meeting_folders.is_empty() {
-            return None;
+    ) -> AnyElement {
+        let filed: Vec<&MeetingFolder> = self
+            .meeting_folders
+            .iter()
+            .filter(|folder| folder.contains(&item))
+            .collect();
+        let summary = if filed.is_empty() {
+            ADD_TO_FOLDER_LABEL.to_owned()
+        } else {
+            filed
+                .iter()
+                .map(|folder| folder.name.as_str())
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
+        let checked = filed
+            .iter()
+            .map(|folder| SharedString::from(folder.id.clone()))
+            .collect();
+        let mut groups = Vec::new();
+        if !self.meeting_folders.is_empty() {
+            groups.push(DropdownGroup {
+                label: None,
+                mark: None,
+                options: self
+                    .meeting_folders
+                    .iter()
+                    .map(|folder| DropdownOption {
+                        value: folder.id.clone().into(),
+                        label: folder.name.clone(),
+                        description: None,
+                    })
+                    .collect(),
+            });
         }
-        let chips = self.meeting_folders.iter().map(|folder| {
-            let filed = folder.contains(&item);
-            let key = element_key(&folder.id);
-            let folder_id = folder.id.clone();
-            let toggle_item = item.clone();
-            on_press_view(
-                div()
-                    .id(("desktop-folder-chip", key))
-                    .debug_selector(move || format!("desktop-folder-chip-{key}"))
-                    .role(Role::Button)
-                    .aria_label(format!("Folder {}", folder.name))
-                    .aria_selected(filed)
-                    .tab_index(0)
-                    .h(px(theme::CONTROL_XS_PX))
-                    .px_2()
-                    .flex()
-                    .items_center()
-                    .gap_1p5()
-                    .rounded(px(6.0))
-                    .border_1()
-                    .border_color(if filed {
-                        gpui::transparent_black()
-                    } else {
-                        theme::longan_700()
-                    })
-                    .focus_visible(|el| el.border_color(theme::persimmon_400()))
-                    .cursor_pointer()
-                    .text_size(px(MEETINGS_SIDEBAR_META_TEXT_PX))
-                    .map(|el| {
-                        if filed {
-                            el.bg(theme::selection()).text_color(theme::rambutan_100())
-                        } else {
-                            el.text_color(theme::rambutan_400())
-                                .hover(|el| el.bg(theme::fill_hover()))
-                        }
-                    })
-                    .child(
-                        svg()
-                            .path(bruhs_ui::icons::FOLDER)
-                            .size(px(theme::ICON_XS_PX))
-                            .text_color(if filed {
-                                theme::rambutan_100()
-                            } else {
-                                theme::rambutan_500()
-                            }),
-                    )
-                    .child(folder.name.clone()),
-                cx,
-                move |this, _window, cx| {
-                    this.toggle_in_meeting_folder(&folder_id, toggle_item.clone(), cx)
-                },
-            )
+        groups.push(DropdownGroup {
+            label: None,
+            mark: None,
+            options: vec![DropdownOption {
+                value: NEW_FOLDER_VALUE.into(),
+                label: NEW_FOLDER_LABEL.into(),
+                description: None,
+            }],
         });
-        Some(
-            div()
-                .id("desktop-folder-chips")
-                .debug_selector(|| "desktop-folder-chips".to_string())
-                .role(Role::Group)
-                .aria_label("Folders")
-                .flex()
-                .flex_wrap()
-                .items_center()
-                .gap_1p5()
-                .children(chips)
-                .into_any_element(),
+        let toggle_entity = cx.weak_entity();
+        let toggle: ToggleHandler = Rc::new(move |_, cx| {
+            let _ = toggle_entity.update(cx, |this, cx| {
+                this.meeting_folder_menu_open = !this.meeting_folder_menu_open;
+                cx.notify();
+            });
+        });
+        let select_entity = cx.weak_entity();
+        let select: SelectHandler = Rc::new(move |value, window, cx| {
+            let item = item.clone();
+            let _ = select_entity.update(cx, |this, cx| {
+                if value == NEW_FOLDER_VALUE {
+                    this.meeting_folder_menu_open = false;
+                    this.create_meeting_folder_for(item, window, cx);
+                } else {
+                    // The menu stays open, so several folders take one visit.
+                    this.toggle_in_meeting_folder(value, item, cx);
+                }
+            });
+        });
+        Dropdown::new(
+            FOLDER_MENU_ID,
+            FOLDERS_TITLE,
+            "",
+            groups,
+            if self.meeting_folder_menu_open {
+                Listbox::Popover
+            } else {
+                Listbox::Closed
+            },
+            toggle,
+            select,
         )
+        .group_selection(summary, checked, Vec::new())
+        .option_mark(|value| {
+            svg()
+                .path(if value == NEW_FOLDER_VALUE {
+                    bruhs_ui::icons::PLUS
+                } else {
+                    bruhs_ui::icons::FOLDER
+                })
+                .size(px(theme::ICON_XS_PX))
+                .text_color(theme::rambutan_400())
+                .into_any_element()
+        })
+        .leading_icon(bruhs_ui::icons::FOLDER)
+        .trigger_variant(DropdownTriggerVariant::Toolbar)
+        .compact()
+        .end_aligned_popover(px(FOLDER_MENU_WIDTH_PX))
+        .into_any_element()
+    }
+
+    /// New folder from a meeting's or note's menu: the item is filed in it,
+    /// and a docked sidebar names it in place.
+    fn create_meeting_folder_for(
+        &mut self,
+        item: MeetingFolderItem,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let mut folder = MeetingFolder::new(
+            bruhs_models::Uuid::new_v4().to_string(),
+            bruhs_models::NEW_FOLDER_NAME,
+        );
+        folder.toggle(item);
+        let id = folder.id.clone();
+        self.meeting_folders.push(folder);
+        if self.sidebar_docked_now.get() {
+            self.begin_meeting_folder_rename(id, window, cx);
+        }
+        self.persist_and_notify(cx);
     }
 }
 

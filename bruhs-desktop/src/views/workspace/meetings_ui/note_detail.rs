@@ -43,13 +43,6 @@ impl Workspace {
                         .child("Edit note"),
                     )
                     .child(body(note.title.clone(), BODY_PX, theme::rambutan_100()))
-                    .children(
-                        self.render_folder_chips(
-                            bruhs_models::MeetingFolderItem::Note(note.id.clone()),
-                            cx,
-                        )
-                        .map(|chips| div().mt_2().child(chips)),
-                    )
                     .when_some(note.recording_id.as_ref(), |el, id| {
                         let available = self.meetings_hub.read(cx).meetings.iter().filter(|meeting| meeting.id == *id).count() == 1;
                         let click_id = id.clone();
@@ -120,7 +113,17 @@ impl Workspace {
                             })
                             .child("Back to meeting notes"),
                         )
-                        .child(label("Local text note", LABEL_SM_PX, theme::rambutan_400())),
+                        .child(label("Local text note", LABEL_SM_PX, theme::rambutan_400()))
+                        .when(
+                            bruhs_models::MeetingNote::find_unique(&self.meeting_notes, note_id)
+                                .is_ok(),
+                            |el| {
+                                el.child(div().ml_auto().child(self.render_folder_menu(
+                                    bruhs_models::MeetingFolderItem::Note(note_id.to_owned()),
+                                    cx,
+                                )))
+                            },
+                        ),
                 )
                 .child(self.render_note_editor(cx))
                 .child(content),

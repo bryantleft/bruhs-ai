@@ -126,6 +126,7 @@ mod license_browser;
 mod life_ui;
 mod maintenance;
 mod mcp_bridge;
+mod meetings_sidebar_ui;
 mod meetings_ui;
 mod microphone_test;
 mod mobile;
@@ -1016,6 +1017,8 @@ struct PersistedWorkspaceState {
     source_clips: Vec<SourceClip>,
     inbox_conversations: Vec<InboxConversation>,
     meeting_notes: Vec<bruhs_models::MeetingNote>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    meeting_folders: Vec<bruhs_models::MeetingFolder>,
     relationships: Vec<RelationshipProfile>,
     people_cache: PeopleSnapshot,
     meeting_cache: MeetingCache,
@@ -1564,6 +1567,12 @@ pub struct Workspace {
     source_clips: Vec<SourceClip>,
     inbox_conversations: Vec<InboxConversation>,
     meeting_notes: Vec<bruhs_models::MeetingNote>,
+    /// Folders the meetings and notes are filed into, on this device.
+    meeting_folders: Vec<bruhs_models::MeetingFolder>,
+    /// What the Meetings page lists: every meeting, the notes, or a folder.
+    meetings_view: meetings_sidebar_ui::MeetingsView,
+    /// The folder whose name is being edited in the sidebar.
+    renaming_meeting_folder: Option<String>,
     relationships: Vec<RelationshipProfile>,
     scheduling_preferences: SchedulingPreferences,
     life_context: LifeContext,
@@ -2015,6 +2024,8 @@ pub struct Workspace {
     /// its controls there.
     sidebar_docked_now: Cell<bool>,
     detail_actions_open: bool,
+    /// The Folder menu in a meeting's or note's top bar.
+    meeting_folder_menu_open: bool,
     inbox_import_source: InboxSource,
     inbox_sender_input: Entity<InputState>,
     /// The import form's email address, shown for Email.
@@ -2080,6 +2091,7 @@ pub struct Workspace {
     search_selected: usize,
     person_rename_input: Entity<InputState>,
     speaker_rename_input: Entity<InputState>,
+    meeting_folder_input: Entity<InputState>,
     renaming_person_id: Option<String>,
     expanded_person_id: Option<String>,
     merge: Option<meetings_ui::PersonMergePanel>,
@@ -2454,6 +2466,7 @@ impl Workspace {
             search_query_input,
             person_rename_input,
             speaker_rename_input,
+            meeting_folder_input,
             people_page,
         } = Self::new_people_inputs(window, cx, &mut subscriptions);
         let stepper_prefs = meetings_hub.read(cx).prefs.clone();
@@ -2492,6 +2505,7 @@ impl Workspace {
             source_clips,
             inbox_conversations,
             meeting_notes,
+            meeting_folders,
             relationships,
             scheduling_preferences,
             life_context,
@@ -2662,6 +2676,9 @@ impl Workspace {
             source_clips,
             inbox_conversations,
             meeting_notes,
+            meeting_folders,
+            meetings_view: meetings_sidebar_ui::MeetingsView::default(),
+            renaming_meeting_folder: None,
             relationships,
             scheduling_preferences,
             life_context,
@@ -3418,6 +3435,7 @@ impl Workspace {
             page_width_css: Cell::new(f32::MAX),
             sidebar_docked_now: Cell::new(false),
             detail_actions_open: false,
+            meeting_folder_menu_open: false,
             inbox_import_source: InboxSource::Email,
             inbox_sender_input,
             inbox_address_input,
@@ -3473,6 +3491,7 @@ impl Workspace {
             search_selected: 0,
             person_rename_input,
             speaker_rename_input,
+            meeting_folder_input,
             renaming_person_id: None,
             expanded_person_id: None,
             merge: None,

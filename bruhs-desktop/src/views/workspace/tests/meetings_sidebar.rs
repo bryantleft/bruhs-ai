@@ -1,5 +1,5 @@
 //! The Meetings sidebar, by what a pointer and the keys do: a new folder
-//! named in place, a note filed by its chip, the folder's page, and a
+//! named in place, a note filed from its Folder menu, the folder's page, and a
 //! deleted folder.
 
 use super::*;
@@ -117,7 +117,7 @@ fn a_blank_or_escaped_rename_keeps_the_name(cx: &mut gpui::TestAppContext) {
 }
 
 #[gpui::test]
-fn a_note_filed_by_its_chip_lists_in_the_folder_until_the_folder_goes(
+fn a_note_filed_from_its_menu_lists_in_the_folder_until_the_folder_goes(
     cx: &mut gpui::TestAppContext,
 ) {
     let (workspace, cx) = meetings(cx);
@@ -130,13 +130,32 @@ fn a_note_filed_by_its_chip_lists_in_the_folder_until_the_folder_goes(
         workspace.open_local_meeting_note("n1".into(), window, cx);
     });
     cx.run_until_parked();
-    let chip = leaked_debug_selector(format!("desktop-folder-chip-{}", element_key("f1")));
-    click_debug_selector(cx, chip);
+    click_debug_selector(cx, "desktop-meeting-folder-menu");
+    cx.run_until_parked();
+    click_debug_selector(cx, "desktop-meeting-folder-menu-option-f1");
     cx.run_until_parked();
     workspace.read_with(cx, |workspace, _| {
         assert!(workspace.meeting_folders[0]
             .contains(&bruhs_models::MeetingFolderItem::Note("n1".into())));
+        // Filing keeps the menu open for another folder.
+        assert!(workspace.meeting_folder_menu_open);
     });
+    // New folder from the menu files the note there and names it in place.
+    click_debug_selector(cx, "desktop-meeting-folder-menu-option-+new-folder");
+    cx.run_until_parked();
+    workspace.read_with(cx, |workspace, _| {
+        assert!(!workspace.meeting_folder_menu_open);
+        let made = workspace.meeting_folders.last().expect("a new folder");
+        assert_eq!(made.name, bruhs_models::NEW_FOLDER_NAME);
+        assert!(made.contains(&bruhs_models::MeetingFolderItem::Note("n1".into())));
+        assert_eq!(workspace.renaming_meeting_folder.as_ref(), Some(&made.id));
+    });
+    workspace.update_in(cx, |workspace, _window, cx| {
+        workspace.renaming_meeting_folder = None;
+        workspace.meeting_folders.truncate(1);
+        cx.notify();
+    });
+    cx.run_until_parked();
 
     let folder = leaked_debug_selector(format!("desktop-meetings-folder-{}", element_key("f1")));
     click_debug_selector(cx, folder);

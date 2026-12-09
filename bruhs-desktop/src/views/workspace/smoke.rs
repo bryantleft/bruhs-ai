@@ -556,7 +556,7 @@ impl Workspace {
             "meetings" => self.open_meetings_list(cx),
             // Folders, notes and meetings, with the calendar's next events:
             // the Meetings sidebar and a folder's page.
-            "meetings-folders" | "meetings-all" | "meeting-folder-chips" => {
+            "meetings-folders" | "meetings-all" | "meeting-folder-menu" => {
                 let now_ms = EpochMs::now().as_millis();
                 let meeting = |id: &str, title: &str, ago_hours: i64| {
                     let start = now_ms - ago_hours * 3_600_000;
@@ -621,8 +621,9 @@ impl Workspace {
                     meetings_sidebar_ui::MeetingsView::All
                 };
                 self.active_view = AppView::Meetings;
-                if scene == "meeting-folder-chips" {
+                if scene == "meeting-folder-menu" {
                     self.open_meeting_detail("m1".into(), cx);
+                    self.meeting_folder_menu_open = true;
                 }
                 cx.notify();
             }
