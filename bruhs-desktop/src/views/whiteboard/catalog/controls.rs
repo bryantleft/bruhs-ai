@@ -417,9 +417,13 @@ impl Render for WhiteboardLibrary {
                 }))
             })
             .child(
-                button("board-commands", "Commands ⌘K").activate(cx, |this, w, cx| {
-                    this.show_dialog(DialogKind::Commands, "", w, cx)
-                }),
+                button("board-commands", "Commands")
+                    .aria_label("Commands (⌘K)")
+                    .gap(px(6.))
+                    .child(bruhs_ui::kbd::shortcut("⌘K"))
+                    .activate(cx, |this, w, cx| {
+                        this.show_dialog(DialogKind::Commands, "", w, cx)
+                    }),
             )
             .child(
                 button("board-new", "New board").activate(cx, |this, w, cx| this.new_board(w, cx)),

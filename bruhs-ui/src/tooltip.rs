@@ -22,16 +22,41 @@ const OFFSET_PX: f32 = 12.0;
 const MAX_WIDTH_PX: f32 = 320.0;
 /// Floor width so ultra-narrow viewports still render legible wrapped text.
 const MIN_WIDTH_PX: f32 = 120.0;
+/// Between the text and its shortcut's caps.
+const SHORTCUT_GAP_PX: f32 = 8.0;
 
 /// A text tooltip that stays single-line for short labels and wraps cleanly
 /// within narrow windows or elevated zoom levels.
 pub struct Tooltip {
     text: SharedString,
+    shortcut: Option<SharedString>,
 }
 
 impl Tooltip {
+    /// Text that ends in a shortcut in brackets, `Toggle sidebar (⌘B)`,
+    /// shows the shortcut as keycaps after the text.
     pub fn new(text: impl Into<SharedString>) -> Self {
-        Self { text: text.into() }
+        let text = text.into();
+        if let Some((label, keys)) = text
+            .strip_suffix(')')
+            .and_then(|rest| rest.rsplit_once(" ("))
+            .filter(|(label, keys)| !label.is_empty() && crate::kbd::is_shortcut(keys))
+        {
+            return Self {
+                text: label.to_owned().into(),
+                shortcut: Some(keys.to_owned().into()),
+            };
+        }
+        Self {
+            text,
+            shortcut: None,
+        }
+    }
+
+    /// Show `keys` as keycaps after the text.
+    pub fn shortcut(mut self, keys: impl Into<SharedString>) -> Self {
+        self.shortcut = Some(keys.into());
+        self
     }
 
     /// The view gpui's `.tooltip(..)` builder returns.
@@ -42,6 +67,11 @@ impl Tooltip {
     /// The text it shows.
     pub fn text(&self) -> &SharedString {
         &self.text
+    }
+
+    /// The shortcut it shows as keycaps after the text.
+    pub fn keys(&self) -> Option<&SharedString> {
+        self.shortcut.as_ref()
     }
 
     /// The shared bubble for a tooltip positioned by its trigger.
@@ -62,7 +92,15 @@ impl Tooltip {
             .font_weight(FontWeight::MEDIUM)
             .text_color(theme::rambutan_100())
             .whitespace_normal()
-            .child(self.text.clone())
+            .map(|bubble| match &self.shortcut {
+                Some(keys) => bubble
+                    .flex()
+                    .items_center()
+                    .gap(px(SHORTCUT_GAP_PX))
+                    .child(div().min_w_0().child(self.text.clone()))
+                    .child(crate::kbd::shortcut(keys)),
+                None => bubble.child(self.text.clone()),
+            })
     }
 
     fn max_bubble_width(viewport_width: gpui::Pixels) -> gpui::Pixels {
@@ -98,6 +136,26 @@ mod tests {
             .unwrap();
         let tooltip = view.downcast::<Tooltip>().unwrap();
         cx.read(|cx| assert_eq!(tooltip.read(cx).text(), "Save"));
+    }
+
+    #[gpui::test]
+    fn a_bracketed_shortcut_shows_as_keycaps_after_the_text(cx: &mut TestAppContext) {
+        cx.update(crate::init);
+        let tooltip = Tooltip::new("Toggle sidebar (⌘B)");
+        assert_eq!(tooltip.text(), "Toggle sidebar");
+        assert_eq!(tooltip.keys().map(SharedString::as_ref), Some("⌘B"));
+        let words = Tooltip::new("Agents (beta)");
+        assert_eq!(words.text(), "Agents (beta)");
+        assert!(words.keys().is_none());
+
+        let (_, cx) = cx.add_window_view(|_, _| Tooltip::new("Today (T)"));
+        cx.run_until_parked();
+        let bubble = cx.debug_bounds("tooltip-bubble").expect("tooltip-bubble");
+        assert!(
+            bubble.size.height < gpui::px(40.0),
+            "text and caps share one line, got {:?}",
+            bubble.size.height
+        );
     }
 
     #[gpui::test]

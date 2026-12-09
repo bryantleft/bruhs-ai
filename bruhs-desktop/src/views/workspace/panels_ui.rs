@@ -922,7 +922,7 @@ impl Workspace {
                                             .text_color(theme::rambutan_200()),
                                     )
                                     .child(div().flex_1().child(label))
-                                    .child(bruhs_ui::kbd::kbd(key));
+                                    .child(bruhs_ui::kbd::shortcut(key));
                                 on_press_view(row, cx, move |this, window, cx| {
                                     this.activate_panel_tab(tool, window, cx)
                                 })

@@ -123,7 +123,7 @@ pub(super) fn palette_footer_hint(key: &'static str, label: &'static str) -> Div
         .flex()
         .items_center()
         .gap(px(COMMAND_BAR_FOOTER_HINT_GAP_PX))
-        .child(div().font_weight(FontWeight::MEDIUM).child(key))
+        .child(bruhs_ui::kbd::shortcut(key))
         .child(label)
 }
 
@@ -820,7 +820,7 @@ impl Workspace {
                         .text_color(theme::rambutan_200())
                         .child(label),
                 )
-                .child(hint)
+                .child(bruhs_ui::kbd::shortcut_hint(hint))
                 .into_any_element(),
         )
     }
@@ -1027,7 +1027,13 @@ impl Workspace {
                     .text_size(px(COMMAND_BAR_ACTION_TEXT_SIZE_PX))
                     .font_family(theme::UI_SMALL_FONT_FAMILY)
                     .text_color(theme::rambutan_500())
-                    .child(action.hint),
+                    .map(|el| {
+                        if action.hint.starts_with(bruhs_ui::kbd::MODIFIERS) {
+                            el.child(bruhs_ui::kbd::shortcut(action.hint))
+                        } else {
+                            el.child(action.hint)
+                        }
+                    }),
             )
             .into_any_element()
     }

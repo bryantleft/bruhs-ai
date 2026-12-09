@@ -496,7 +496,9 @@ pub const SIDEBAR_BRAND_LABEL: &str = "bruhs";
 pub const SIDEBAR_SEARCH_PLACEHOLDER: &str = "Search";
 /// A card's project line for a thread without a project.
 pub const SIDEBAR_NO_PROJECT_LABEL: &str = "No project";
-pub const SIDEBAR_EMPTY_LABEL: &str = "No threads yet. Press ⌘⇧O to start one.";
+pub const SIDEBAR_EMPTY_LABEL: &str = "No threads yet.";
+/// Under [`SIDEBAR_EMPTY_LABEL`]: the shortcut, as caps, then what it does.
+pub const SIDEBAR_EMPTY_HINT: &str = "⌘⇧O to start one";
 pub const SIDEBAR_NO_MATCH_LABEL: &str = "No threads match.";
 pub const SIDEBAR_NEW_THREAD_LABEL: &str = "New thread (⌘⇧O)";
 const SIDEBAR_NEW_PROJECT_LABEL: &str = "Filter threads by project";
@@ -1227,10 +1229,17 @@ impl Workspace {
                         .text_size(px(SIDEBAR_LABEL_TEXT_PX))
                         .font_family(theme::UI_SMALL_FONT_FAMILY)
                         .text_color(theme::rambutan_500())
-                        .child(if searching {
-                            SIDEBAR_NO_MATCH_LABEL
-                        } else {
-                            SIDEBAR_EMPTY_LABEL
+                        .map(|el| {
+                            if searching {
+                                el.child(SIDEBAR_NO_MATCH_LABEL)
+                            } else {
+                                el.flex()
+                                    .flex_col()
+                                    .items_center()
+                                    .gap_1()
+                                    .child(SIDEBAR_EMPTY_LABEL)
+                                    .child(bruhs_ui::kbd::shortcut_hint(SIDEBAR_EMPTY_HINT))
+                            }
                         }),
                 )
             })

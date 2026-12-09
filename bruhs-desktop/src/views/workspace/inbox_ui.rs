@@ -1513,7 +1513,7 @@ impl Workspace {
                                     .font_weight(FontWeight::MEDIUM)
                                     .text_size(px(12.0))
                                     .text_color(theme::rambutan_400())
-                                    .child(bruhs_models::REPLY_HINT),
+                                    .child(bruhs_ui::kbd::shortcut_hint(bruhs_models::REPLY_HINT)),
                             )
                             .child(
                                 div()

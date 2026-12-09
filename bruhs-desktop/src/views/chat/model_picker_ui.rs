@@ -142,7 +142,7 @@ fn model_search_score(field: &str, word: &str) -> Option<usize> {
 }
 
 fn model_picker_shortcut(index: usize) -> Option<Div> {
-    (index < 9).then(|| bruhs_ui::kbd::kbd(format!("⌘{}", index + 1)))
+    (index < 9).then(|| bruhs_ui::kbd::shortcut(&format!("⌘{}", index + 1)))
 }
 
 struct PickerModels {

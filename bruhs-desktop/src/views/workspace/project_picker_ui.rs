@@ -6,7 +6,6 @@ use super::palette_ui::{
 };
 use super::*;
 use bruhs_models::logic::project_picker::{self as path_picker, Completion};
-use bruhs_ui::kbd::kbd;
 use bruhs_ui::press::on_press_view;
 use bruhs_ui::zoom::px;
 
@@ -1357,11 +1356,13 @@ impl Workspace {
         } else {
             "Add"
         })
-        .child(kbd(match self.project_picker_highlight {
-            Some(_) if cfg!(target_os = "macos") => "⌘ Enter",
-            Some(_) => "Ctrl Enter",
-            None => "Enter",
-        }));
+        .child(bruhs_ui::kbd::shortcut(
+            match self.project_picker_highlight {
+                Some(_) if cfg!(target_os = "macos") => "⌘ Enter",
+                Some(_) => "Ctrl+Enter",
+                None => "Enter",
+            },
+        ));
         div()
             .debug_selector(|| "desktop-project-picker-path".into())
             .flex_shrink_0()
