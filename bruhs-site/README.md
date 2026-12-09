@@ -39,55 +39,7 @@ there).
 
 ## Bug reports
 
-The Bruhs AI desktop and web apps open
-`https://report.bruhs.dev/bruhs-ai?version=1.2.3%2Bbeta&platform=web`
-from Settings → About and the command palette. Both query parameters are
-optional. URL-encode each value and use `version` (up to 64 characters)
-and `platform` (up to 40). The form trims whitespace, displays valid values
-before submission, and ignores other query parameters. Metadata accepts ASCII
-letters, digits, spaces, periods, underscores, plus signs, hyphens, and parentheses.
-Desktop sends its OS name and release version. Web sends `web` and the release
-version shown in About. The links carry only these two values.
-
-### Deploy and configure
-
-1. Deploy the shared `bruhs-api` Convex backend from the `bruhs` repository.
-   See [its deployment setup](https://github.com/bryantleft/bruhs/tree/main/apps/api#bug-reports).
-2. Set these server-side Vercel variables on the existing `bruhs-site` project.
-   Point preview builds at a development Convex deployment with its own secret.
-
-   | Variable | Value |
-   | --- | --- |
-   | `REPORT_CONVEX_SITE_URL` | Convex HTTP Actions URL, ending in `.convex.site` on hosted deployments |
-   | `REPORT_INTAKE_SECRET` | Same secret as on Convex, generated with `openssl rand -hex 32` |
-
-3. Add `report.bruhs.dev` as a custom domain on that Vercel project. Configure
-   DNS with the records Vercel shows, then deploy the site. The hostname-specific
-   rewrite serves the shared form at each registered slug. Unknown slugs return
-   404. Preview and other hosts can reach the page at `/reports/bruhs-ai`.
-
-### Add a project
-
-Add a unique lowercase hyphenated slug (up to 64 characters) and display name to
-`src/lib/report-projects.ts`, then rebuild the site. The slug becomes both the
-public route and the project field on stored reports. Keep existing slugs stable.
-All projects use the same form and Convex table.
-
-### Verify
-
-Point a preview at a test deployment. Open the form with both metadata values
-set, send a synthetic report, and confirm the correct content in Convex's
-`bugReports` table. Try an invalid email, a whitespace-only title and an
-unknown slug. Submit twice quickly or retry an unchanged report when the first
-response is lost. Expect one row and a success message once storage confirms
-the save. To check an upstream failure, point a separate preview at an
-unreachable test endpoint. The form should preserve its inputs and offer a retry.
-
-An open form uses one submission ID. Identical retries confirm the original
-save. If an earlier save succeeded and the reporter edits the form before
-retrying, the form explains how to start a new report. The form collects no
-diagnostics automatically. Team members with Convex dashboard access can
-read reports, including any contact email a reporter supplies.
+The site and apps link to [the Bruhs AI report form](https://report.bruhs.dev/bruhs-ai). The [shared reporting app](https://github.com/bryantleft/bruhs/tree/main/apps/report) owns this domain, the form and its Vercel deployment. The [shared API](https://github.com/bryantleft/bruhs/tree/main/apps/api#bug-reports) stores submissions in Convex. Existing bookmarks under `/reports/<project>` redirect to the reporting service.
 
 ## Downloads
 
