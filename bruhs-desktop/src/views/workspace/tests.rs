@@ -9170,3 +9170,71 @@ fn a_narrow_bar_truncates_the_subtitle_before_the_title(cx: &mut gpui::TestAppCo
         );
     }
 }
+
+#[gpui::test]
+fn the_life_bar_narrows_inside_the_top_bar(cx: &mut gpui::TestAppContext) {
+    cx.update(|cx| {
+        bruhs_ui::init(cx);
+        bruhs_ui::Theme::change(bruhs_ui::ThemeMode::Dark, None, cx);
+        theme::apply_bruhs_theme(cx);
+        cx.set_global(DesktopState::new().expect("desktop state should initialize"));
+    });
+    let cell: Rc<RefCell<Option<Entity<Workspace>>>> = Rc::new(RefCell::new(None));
+    let captured = cell.clone();
+    let (_root, cx) = cx.add_window_view(|window, cx| {
+        let workspace = cx.new(|cx| Workspace::new(window, cx));
+        *captured.borrow_mut() = Some(workspace.clone());
+        bruhs_ui::Root::new(workspace, window, cx)
+    });
+    let workspace = cell.borrow().clone().expect("workspace");
+    workspace.update_in(cx, |workspace, _window, cx| {
+        workspace.active_view = AppView::Life;
+        workspace.life_tab = bruhs_models::LifeSection::Health;
+        workspace.sidebar_visible = true;
+        cx.notify();
+    });
+    for width in [1280.0, 900.0, 640.0, 420.0] {
+        cx.simulate_resize(gpui::size(gpui::px(width), gpui::px(800.0)));
+        cx.run_until_parked();
+        let bar = cx
+            .debug_bounds("desktop-workspace-navigation")
+            .expect("the top bar");
+        let section = if cx.debug_bounds("life-tab-health").is_some() {
+            "life-tab-health"
+        } else {
+            "desktop-life-section-menu"
+        };
+        for control in [section, "life-primary-entry", "ask-agent-about-life"] {
+            let bounds = cx.debug_bounds(control).expect(control);
+            assert!(
+                bounds.top() >= bar.top()
+                    && bounds.bottom() <= bar.bottom()
+                    && bounds.right() <= bar.right(),
+                "{control} at {width}: {bounds:?} outside {bar:?}"
+            );
+        }
+        if width < 700.0 {
+            assert!(
+                cx.debug_bounds("desktop-life-section-menu").is_some(),
+                "narrow, Finance and Health are a menu"
+            );
+        }
+    }
+    // Enter opens the menu, Down lands on Health (the current one), Up
+    // on Finance, and Enter picks it.
+    click_debug_selector(cx, "desktop-life-section-menu");
+    cx.run_until_parked();
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    workspace.read_with(cx, |workspace, _| {
+        assert!(workspace.life_section_menu_open, "Enter opens the menu");
+    });
+    cx.simulate_keystrokes("down up enter");
+    cx.run_until_parked();
+    workspace.read_with(cx, |workspace, _| {
+        assert_eq!(workspace.life_tab, bruhs_models::LifeSection::Finance);
+        assert!(!workspace.life_section_menu_open);
+    });
+}

@@ -2029,6 +2029,8 @@ pub struct Workspace {
     /// Tasks' List / Board menu, which stands in for the segmented
     /// switcher when the top bar is narrow.
     task_view_mode_menu_open: bool,
+    /// Life's Finance / Health menu, for a narrow top bar.
+    life_section_menu_open: bool,
     inbox_import_source: InboxSource,
     inbox_sender_input: Entity<InputState>,
     /// The import form's email address, shown for Email.
@@ -3441,6 +3443,7 @@ impl Workspace {
             meeting_folder_menu_open: false,
             calendar_mode_menu_open: false,
             task_view_mode_menu_open: false,
+            life_section_menu_open: false,
             inbox_import_source: InboxSource::Email,
             inbox_sender_input,
             inbox_address_input,

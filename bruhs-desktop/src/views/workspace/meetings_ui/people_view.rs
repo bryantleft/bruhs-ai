@@ -1127,9 +1127,11 @@ impl Workspace {
         }
         if hub.needs_people_retry() {
             page_el = page_el.child(
+                // One row: the words wrap beside the button (a flex_wrap
+                // row sized them to one line and clipped them).
                 div()
+                    .debug_selector(|| "desktop-people-sync-notice".into())
                     .flex()
-                    .flex_wrap()
                     .items_center()
                     .gap_2()
                     .child(label(
@@ -1143,7 +1145,9 @@ impl Workspace {
                         },
                         LABEL_PX,
                         theme::rambutan_400(),
-                    ))
+                    )
+                    .flex_1()
+                    .min_w_0())
                     .child(
                         web_button(
                             "retry-contact-sync",
@@ -1152,6 +1156,7 @@ impl Workspace {
                             ButtonState::Enabled,
                         )
                         .aria_label("Retry contact sync")
+                        .flex_shrink_0()
                         .debug_selector(|| "desktop-retry-contact-sync".into())
                         .child("Retry contact sync")
                         .on_click(cx.listener(|this, _, _, cx| {

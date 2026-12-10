@@ -89,6 +89,7 @@ impl Workspace {
         self.meeting_folder_menu_open = false;
         self.calendar_mode_menu_open = false;
         self.task_view_mode_menu_open = false;
+        self.life_section_menu_open = false;
         self.close_sidebar_menus();
     }
 

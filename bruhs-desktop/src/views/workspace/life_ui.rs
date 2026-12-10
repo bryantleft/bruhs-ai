@@ -1,5 +1,6 @@
 //! Native Life context surface: manual finance, health, privacy, and evidence.
 
+use super::navigation_ui::PageBarDensity;
 use super::*;
 use bruhs_models::{
     finance_copy, finance_entry, finance_provider_adapters, health_copy, health_entry,
@@ -126,6 +127,8 @@ const BODY_SM_PX: f32 = 13.0;
 const LABEL_SM_PX: f32 = 12.0;
 /// Web's `lg` breakpoint: from here the record cards sit two to a row.
 const RECORD_GRID_TWO_COLUMNS_PX: f32 = 1024.0;
+/// The Finance / Health menu's popover width.
+const LIFE_SECTION_MENU_WIDTH_PX: f32 = 160.0;
 /// Web `min-h-[96px]`: the CSV import box.
 const LIFE_CSV_INPUT_HEIGHT_PX: f32 = 96.0;
 /// Web's `md` breakpoint: from here the finance sources sit three to a row.
@@ -1442,6 +1445,59 @@ impl Workspace {
         })
     }
 
+    /// Finance / Health as a menu, for a top bar too narrow for the tabs.
+    fn render_life_section_menu(&self, finance: bool, cx: &Context<'_, Self>) -> AnyElement {
+        use crate::views::dropdown::{
+            Dropdown, DropdownGroup, DropdownOption, DropdownTriggerVariant, Listbox,
+            SelectHandler, ToggleHandler,
+        };
+        let toggle_entity = cx.weak_entity();
+        let toggle: ToggleHandler = std::rc::Rc::new(move |_, cx| {
+            let _ = toggle_entity.update(cx, |this, cx| {
+                this.life_section_menu_open = !this.life_section_menu_open;
+                cx.notify();
+            });
+        });
+        let select_entity = cx.weak_entity();
+        let select: SelectHandler = std::rc::Rc::new(move |value, _, cx| {
+            let _ = select_entity.update(cx, |this, cx| {
+                this.life_section_menu_open = false;
+                this.life_tab = if value == "finance" {
+                    DesktopLifeTab::Finance
+                } else {
+                    DesktopLifeTab::Health
+                };
+                cx.notify();
+            });
+        });
+        let option = |value: &'static str, label: &str| DropdownOption {
+            value: value.into(),
+            label: label.to_string(),
+            description: None,
+        };
+        Dropdown::new(
+            "desktop-life-section-menu",
+            "Life section",
+            if finance { "finance" } else { "health" },
+            vec![DropdownGroup {
+                label: None,
+                mark: None,
+                options: vec![option("finance", "Finance"), option("health", "Health")],
+            }],
+            if self.life_section_menu_open {
+                Listbox::Popover
+            } else {
+                Listbox::Closed
+            },
+            toggle,
+            select,
+        )
+        .trigger_variant(DropdownTriggerVariant::Toolbar)
+        .compact()
+        .end_aligned_popover(px(LIFE_SECTION_MENU_WIDTH_PX))
+        .into_any_element()
+    }
+
     pub(super) fn render_life_page(&self, window: &Window, cx: &Context<'_, Self>) -> Div {
         // Web's forms take their columns from `sm`.
         let narrow = Self::narrower_than(window, SM_BREAKPOINT_PX);
@@ -1503,6 +1559,14 @@ impl Workspace {
                 ),
             ]
         };
+        let density = self.page_bar_density();
+        let full = density == PageBarDensity::Full;
+        let icons = density == PageBarDensity::Icons;
+        let entry_label = if finance {
+            "Add transaction"
+        } else {
+            "Log workout"
+        };
         div()
             .flex_1()
             .h_full()
@@ -1514,29 +1578,42 @@ impl Workspace {
             .child(
                 self.in_top_bar(
                     crate::views::page_header::page_header(
-                        if finance { "Finance" } else { "Health" },
+                        // Narrow, the section menu names the section, so
+                        // the title names the app rather than repeat it.
+                        if icons {
+                            "Life"
+                        } else if finance {
+                            "Finance"
+                        } else {
+                            "Health"
+                        },
                         None,
                     )
                     .debug_selector(|| "desktop-life-title".into())
                     .child(
+                        // One row: below full width the buttons drop their
+                        // words, then Finance / Health becomes a menu.
                         div()
+                            .flex_shrink_0()
                             .flex()
-                            .flex_wrap()
                             .items_center()
                             .gap_2()
-                            .child(self.render_life_section_tabs(finance, cx))
+                            .map(|el| {
+                                if icons {
+                                    el.child(self.render_life_section_menu(finance, cx))
+                                } else {
+                                    el.child(self.render_life_section_tabs(finance, cx))
+                                }
+                            })
                             .child(
-                                web_button(
+                                Self::page_bar_button(
                                     "life-primary-entry",
                                     WebButtonVariant::Primary,
-                                    WebButtonSize::Small,
-                                    ButtonState::Enabled,
+                                    bruhs_ui::icons::PLUS,
+                                    entry_label,
+                                    entry_label,
+                                    full,
                                 )
-                                .child(if finance {
-                                    "Add transaction"
-                                } else {
-                                    "Log workout"
-                                })
                                 .map(|el| {
                                     bruhs_ui::press::on_press_view(
                                         el,
@@ -1556,14 +1633,14 @@ impl Workspace {
                                 }),
                             )
                             .child(
-                                web_button(
+                                Self::page_bar_button(
                                     "ask-agent-about-life",
                                     WebButtonVariant::Ghost,
-                                    WebButtonSize::Small,
-                                    ButtonState::Enabled,
+                                    bruhs_ui::icons::BOT,
+                                    "Ask agent",
+                                    "Ask agent",
+                                    full,
                                 )
-                                .aria_label("Ask agent")
-                                .child("Ask agent")
                                 .on_click(cx.listener(
                                     |this, _event, window, cx| {
                                         this.ask_agent_about_life(window, cx)
