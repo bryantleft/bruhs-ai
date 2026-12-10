@@ -533,6 +533,8 @@ pub(super) enum SidebarMode {
     Calendar,
     Tasks,
     Meetings,
+    Knowledge,
+    Life,
     Other,
 }
 
@@ -910,6 +912,12 @@ impl Workspace {
                 SidebarMode::Meetings => inner
                     .child(self.render_meetings_sidebar(cx))
                     .children(self.render_agent_status(cx)),
+                SidebarMode::Knowledge => inner
+                    .child(self.render_knowledge_sidebar(cx))
+                    .children(self.render_agent_status(cx)),
+                SidebarMode::Life => inner
+                    .child(self.render_life_sidebar(cx))
+                    .children(self.render_agent_status(cx)),
                 SidebarMode::Other => inner
                     .child(div().flex_1().min_h_0())
                     .children(self.render_agent_status(cx)),
@@ -965,6 +973,8 @@ impl Workspace {
             AppView::Calendar => SidebarMode::Calendar,
             AppView::Tasks => SidebarMode::Tasks,
             AppView::Meetings => SidebarMode::Meetings,
+            AppView::Knowledge => SidebarMode::Knowledge,
+            AppView::Life => SidebarMode::Life,
             _ => SidebarMode::Other,
         }
     }
@@ -3191,6 +3201,8 @@ mod tests {
             (AppView::Tasks, super::SidebarMode::Tasks),
             (AppView::Meetings, super::SidebarMode::Meetings),
             (AppView::Crew, super::SidebarMode::Crew),
+            (AppView::Knowledge, super::SidebarMode::Knowledge),
+            (AppView::Life, super::SidebarMode::Life),
         ] {
             workspace.update_in(cx, |workspace, window, cx| {
                 workspace.activate_sidebar_view(view.clone(), window, cx);
@@ -3229,6 +3241,16 @@ mod tests {
                 cx.debug_bounds("desktop-meetings-sidebar").is_some(),
                 mode == super::SidebarMode::Meetings,
                 "{view:?}: the folders only in Meetings"
+            );
+            assert_eq!(
+                cx.debug_bounds("desktop-knowledge-sidebar").is_some(),
+                mode == super::SidebarMode::Knowledge,
+                "{view:?}: the record kinds only in Knowledge"
+            );
+            assert_eq!(
+                cx.debug_bounds("desktop-life-sidebar").is_some(),
+                mode == super::SidebarMode::Life,
+                "{view:?}: Finance and Health only in Life"
             );
             assert!(cx.debug_bounds("desktop-sidebar-apps-trigger").is_some());
         }

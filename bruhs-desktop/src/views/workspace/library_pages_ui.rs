@@ -73,8 +73,8 @@ impl LibraryPages {
             }
             LibraryPage::Sources => {
                 self.sources = page;
-                // After the search box and the documents.
-                self.knowledge_scroll.scroll_to_top_of_item(2);
+                // Item 0 is the search box and kind tabs, 1 the documents.
+                self.knowledge_scroll.scroll_to_top_of_item(1);
             }
             LibraryPage::MeetingTasks => self.meeting_tasks = page,
         }

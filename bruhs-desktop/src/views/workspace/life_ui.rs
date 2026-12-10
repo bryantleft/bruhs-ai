@@ -1562,6 +1562,8 @@ impl Workspace {
         let density = self.page_bar_density();
         let full = density == PageBarDensity::Full;
         let icons = density == PageBarDensity::Icons;
+        // Finance and Health are the sidebar's list while it is docked.
+        let section_switch = !self.sidebar_docked_now.get();
         let entry_label = if finance {
             "Add transaction"
         } else {
@@ -1580,7 +1582,7 @@ impl Workspace {
                     crate::views::page_header::page_header(
                         // Narrow, the section menu names the section, so
                         // the title names the app rather than repeat it.
-                        if icons {
+                        if icons && section_switch {
                             "Life"
                         } else if finance {
                             "Finance"
@@ -1598,7 +1600,7 @@ impl Workspace {
                             .flex()
                             .items_center()
                             .gap_2()
-                            .map(|el| {
+                            .when(section_switch, |el| {
                                 if icons {
                                     el.child(self.render_life_section_menu(finance, cx))
                                 } else {

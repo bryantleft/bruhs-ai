@@ -122,6 +122,7 @@ mod knowledge_storage;
 mod knowledge_ui;
 mod labs;
 mod library_pages_ui;
+mod library_sidebar_ui;
 mod license_browser;
 mod life_ui;
 mod maintenance;

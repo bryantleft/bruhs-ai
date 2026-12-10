@@ -9199,12 +9199,24 @@ fn the_life_bar_narrows_inside_the_top_bar(cx: &mut gpui::TestAppContext) {
         let bar = cx
             .debug_bounds("desktop-workspace-navigation")
             .expect("the top bar");
-        let section = if cx.debug_bounds("life-tab-health").is_some() {
-            "life-tab-health"
-        } else {
-            "desktop-life-section-menu"
-        };
-        for control in [section, "life-primary-entry", "ask-agent-about-life"] {
+        // Docked, Finance and Health are the sidebar's; otherwise the bar
+        // has the tabs or, narrowest, the menu.
+        let docked = cx.debug_bounds("desktop-life-sidebar").is_some();
+        let tabs = cx.debug_bounds("life-tab-health").is_some();
+        let menu = cx.debug_bounds("desktop-life-section-menu").is_some();
+        assert_eq!(
+            usize::from(docked) + usize::from(tabs) + usize::from(menu),
+            1,
+            "at {width} one way to switch: sidebar {docked}, tabs {tabs}, menu {menu}"
+        );
+        let mut controls = vec!["life-primary-entry", "ask-agent-about-life"];
+        if tabs {
+            controls.push("life-tab-health");
+        }
+        if menu {
+            controls.push("desktop-life-section-menu");
+        }
+        for control in controls {
             let bounds = cx.debug_bounds(control).expect(control);
             assert!(
                 bounds.top() >= bar.top()
@@ -9213,13 +9225,22 @@ fn the_life_bar_narrows_inside_the_top_bar(cx: &mut gpui::TestAppContext) {
                 "{control} at {width}: {bounds:?} outside {bar:?}"
             );
         }
-        if width < 700.0 {
-            assert!(
-                cx.debug_bounds("desktop-life-section-menu").is_some(),
-                "narrow, Finance and Health are a menu"
-            );
+        if width < 480.0 {
+            assert!(menu, "narrowest, Finance and Health are a menu");
         }
     }
+    // Docked, the sidebar switches the section.
+    cx.simulate_resize(gpui::size(gpui::px(1280.0), gpui::px(800.0)));
+    cx.run_until_parked();
+    click_debug_selector(cx, "desktop-life-sidebar-finance");
+    cx.run_until_parked();
+    workspace.read_with(cx, |workspace, _| {
+        assert_eq!(workspace.life_tab, bruhs_models::LifeSection::Finance);
+    });
+    click_debug_selector(cx, "desktop-life-sidebar-health");
+    cx.run_until_parked();
+    cx.simulate_resize(gpui::size(gpui::px(420.0), gpui::px(800.0)));
+    cx.run_until_parked();
     // Enter opens the menu, Down lands on Health (the current one), Up
     // on Finance, and Enter picks it.
     click_debug_selector(cx, "desktop-life-section-menu");
@@ -9237,4 +9258,51 @@ fn the_life_bar_narrows_inside_the_top_bar(cx: &mut gpui::TestAppContext) {
         assert_eq!(workspace.life_tab, bruhs_models::LifeSection::Finance);
         assert!(!workspace.life_section_menu_open);
     });
+}
+
+#[gpui::test]
+fn knowledge_kinds_are_the_sidebar_list_while_it_is_docked(cx: &mut gpui::TestAppContext) {
+    use bruhs_models::models::ui::KnowledgeKindFilter;
+    cx.update(|cx| {
+        bruhs_ui::init(cx);
+        bruhs_ui::Theme::change(bruhs_ui::ThemeMode::Dark, None, cx);
+        theme::apply_bruhs_theme(cx);
+        cx.set_global(DesktopState::new().expect("desktop state should initialize"));
+    });
+    let cell: Rc<RefCell<Option<Entity<Workspace>>>> = Rc::new(RefCell::new(None));
+    let captured = cell.clone();
+    let (_root, cx) = cx.add_window_view(|window, cx| {
+        let workspace = cx.new(|cx| Workspace::new(window, cx));
+        *captured.borrow_mut() = Some(workspace.clone());
+        bruhs_ui::Root::new(workspace, window, cx)
+    });
+    let workspace = cell.borrow().clone().expect("workspace");
+    cx.simulate_resize(gpui::size(gpui::px(1280.0), gpui::px(800.0)));
+    workspace.update_in(cx, |workspace, _window, cx| {
+        workspace.active_view = AppView::Knowledge;
+        workspace.sidebar_visible = true;
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("desktop-knowledge-sidebar").is_some());
+    assert!(
+        cx.debug_bounds("desktop-knowledge-kind-All").is_none(),
+        "docked, the page leaves the kinds to the sidebar"
+    );
+    click_debug_selector(cx, "desktop-knowledge-sidebar-Sources");
+    cx.run_until_parked();
+    workspace.read_with(cx, |workspace, _| {
+        assert_eq!(
+            workspace.library_pages.knowledge_kind,
+            KnowledgeKindFilter::Sources
+        );
+    });
+    // Hidden, the page has its tabs back.
+    workspace.update_in(cx, |workspace, _window, cx| {
+        workspace.sidebar_visible = false;
+        cx.notify();
+    });
+    cx.run_until_parked();
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("desktop-knowledge-kind-All").is_some());
 }

@@ -844,51 +844,73 @@ impl Workspace {
                     .flex()
                     .flex_col()
                     .gap_6()
-                    // Web: the search box opens the scrolling content.
+                    // Web: the search box opens the scrolling content, the
+                    // kind tabs under it (the sidebar's list while it is
+                    // docked). One item, so paging's scroll targets stay
+                    // put whether or not the tabs show.
                     .child(
                         div()
-                            .debug_selector(|| "desktop-knowledge-search".to_string())
                             .w_full()
-                            .max_w(px(LIBRARY_CONTENT_PX))
                             .flex_shrink_0()
-                            .child(Input::new(&self.knowledge.search_input).aria_label(
-                                "Search knowledge. Use a number sign to filter by tag.",
-                            )),
-                    )
-                    .child({
-                        let view = cx.entity().downgrade();
-                        div().w_full().max_w(px(LIBRARY_CONTENT_PX)).flex().child(
-                            bruhs_ui::tabs::Tabs::new(
-                                "knowledge-record-type",
-                                "Record type",
-                                bruhs_ui::tabs::TabStyle::Segmented,
-                                KnowledgeKindFilter::ALL
-                                    .iter()
-                                    .position(|kind| *kind == self.library_pages.knowledge_kind)
-                                    .unwrap_or(0),
+                            .flex()
+                            .flex_col()
+                            .gap_6()
+                            .child(
+                                div()
+                                    .debug_selector(|| "desktop-knowledge-search".to_string())
+                                    .w_full()
+                                    .max_w(px(LIBRARY_CONTENT_PX))
+                                    .flex_shrink_0()
+                                    .child(Input::new(&self.knowledge.search_input).aria_label(
+                                        "Search knowledge. Use a number sign to filter by tag.",
+                                    )),
                             )
-                            .items(KnowledgeKindFilter::ALL.into_iter().map(|kind| {
-                                bruhs_ui::tabs::TabItem::new(
-                                    ("knowledge-kind", element_key(kind.label())),
-                                    kind.label(),
-                                )
-                                .debug_selector(format!("desktop-knowledge-kind-{}", kind.label()))
-                                .child(kind.label())
-                            }))
-                            .on_select(move |index, _, cx| {
-                                if let Some(&kind) = KnowledgeKindFilter::ALL.get(index) {
-                                    view.update(cx, |this, cx| {
-                                        this.library_pages.knowledge_kind = kind;
-                                        this.library_pages
-                                            .knowledge_scroll
-                                            .set_offset(gpui::Point::default());
-                                        cx.notify();
-                                    })
-                                    .ok();
-                                }
+                            .when(!self.sidebar_docked_now.get(), |col| {
+                                col.child({
+                                    let view = cx.entity().downgrade();
+                                    div().w_full().max_w(px(LIBRARY_CONTENT_PX)).flex().child(
+                                        bruhs_ui::tabs::Tabs::new(
+                                            "knowledge-record-type",
+                                            "Record type",
+                                            bruhs_ui::tabs::TabStyle::Segmented,
+                                            KnowledgeKindFilter::ALL
+                                                .iter()
+                                                .position(|kind| {
+                                                    *kind == self.library_pages.knowledge_kind
+                                                })
+                                                .unwrap_or(0),
+                                        )
+                                        .items(KnowledgeKindFilter::ALL.into_iter().map(|kind| {
+                                            bruhs_ui::tabs::TabItem::new(
+                                                ("knowledge-kind", element_key(kind.label())),
+                                                kind.label(),
+                                            )
+                                            .debug_selector(format!(
+                                                "desktop-knowledge-kind-{}",
+                                                kind.label()
+                                            ))
+                                            .child(kind.label())
+                                        }))
+                                        .on_select(
+                                            move |index, _, cx| {
+                                                if let Some(&kind) =
+                                                    KnowledgeKindFilter::ALL.get(index)
+                                                {
+                                                    view.update(cx, |this, cx| {
+                                                        this.library_pages.knowledge_kind = kind;
+                                                        this.library_pages
+                                                            .knowledge_scroll
+                                                            .set_offset(gpui::Point::default());
+                                                        cx.notify();
+                                                    })
+                                                    .ok();
+                                                }
+                                            },
+                                        ),
+                                    )
+                                })
                             }),
-                        )
-                    })
+                    )
                     .when(
                         self.library_pages.knowledge_kind != KnowledgeKindFilter::Sources,
                         |col| {
