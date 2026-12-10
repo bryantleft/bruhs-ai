@@ -71,7 +71,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// Build handlers without starting hardware workers (also used by HTTP tests).
 /// Every route but `/health` requires `token`.
 fn router(state: Arc<state::CaptureState>, token: auth::DaemonToken) -> Router {
-    Router::new()
+    let router = Router::new();
+    #[cfg(target_os = "macos")]
+    let router = router.route(
+        "/capture/audio-access",
+        get(async || routes::health::meeting_audio_access(None).await)
+            .post(async |axum::Json(mode)| routes::health::meeting_audio_access(Some(mode)).await),
+    );
+    router
         .route("/health", get(routes::health::health))
         .route("/status", get(routes::health::status))
         .route(
@@ -180,6 +187,8 @@ mod tests {
         let wrong = format!("Bearer {}", auth::DaemonToken::generate().as_str());
         for (method, path) in [
             ("GET", "/status"),
+            #[cfg(target_os = "macos")]
+            ("POST", "/capture/audio-access"),
             ("GET", "/activity-monitor"),
             ("POST", "/capture/start"),
             ("POST", "/capture/stop"),

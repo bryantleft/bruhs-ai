@@ -37,11 +37,25 @@ pub async fn health() -> Json<HealthResponse> {
     })
 }
 
+/// GET silently checks current grants. Only an explicit setup POST supplies
+/// a mode and may invoke a native prompt. Neither endpoint opens a recorder.
+#[cfg(target_os = "macos")]
+pub async fn meeting_audio_access(
+    request: Option<bruhs_models::api::MeetingAudioMode>,
+) -> Result<Json<bruhs_models::api::MeetingAudioAccess>, axum::http::StatusCode> {
+    tokio::task::spawn_blocking(move || match request {
+        Some(mode) => crate::capture::macos::request_audio_access(mode),
+        None => crate::capture::macos::audio_access(),
+    })
+    .await
+    .map(Json)
+    .map_err(|_| axum::http::StatusCode::INTERNAL_SERVER_ERROR)
+}
+
 /// GET /status
 pub async fn status(State(state): State<Arc<CaptureState>>) -> Json<StatusResponse> {
     let perm = match state.permission.status().await {
         crate::capture::PermissionStatus::Granted => "granted",
-        crate::capture::PermissionStatus::Denied => "denied",
         crate::capture::PermissionStatus::NotDetermined => "not_determined",
         crate::capture::PermissionStatus::Unsupported => "unsupported",
     };
@@ -79,10 +93,11 @@ mod tests {
     #[tokio::test]
     async fn status_reports_the_cached_permission() {
         let (_root, mut state) = crate::state::isolated_state();
-        state.permission =
-            crate::capture::PermissionCache::new(|| crate::capture::PermissionStatus::Denied);
+        state.permission = crate::capture::PermissionCache::new(|| {
+            crate::capture::PermissionStatus::NotDetermined
+        });
         let Json(reply) = status(State(Arc::new(state))).await;
         assert!(!reply.recording);
-        assert_eq!(reply.system_audio_permission, "denied");
+        assert_eq!(reply.system_audio_permission, "not_determined");
     }
 }

@@ -18,6 +18,8 @@ use crate::video_ocr::OcrError;
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct StartRequest {
+    #[serde(default)]
+    pub audio_mode: Option<bruhs_models::api::MeetingAudioMode>,
     pub meeting_id: String,
     pub started_at_ms: f64,
     #[serde(default)]
@@ -132,6 +134,18 @@ fn start_capture_blocking(
         return Err((StatusCode::CONFLICT, "already recording".into()));
     }
 
+    // Configured clients only start with the selected grants already in place.
+    #[cfg(target_os = "macos")]
+    if req
+        .audio_mode
+        .is_some_and(|mode| !crate::capture::macos::audio_access().allows(mode))
+    {
+        return Err((
+            StatusCode::FORBIDDEN,
+            "Set up meeting audio again in Meetings.".into(),
+        ));
+    }
+
     let internal = |what: &str, error: std::io::Error| {
         (
             StatusCode::INTERNAL_SERVER_ERROR,
@@ -163,25 +177,34 @@ fn start_capture_blocking(
         )
     })?;
 
-    let video_ocr_enabled = req.video_ocr_enabled.unwrap_or(false);
-
-    // System audio is non-fatal — fall back to mic-only on failure.
-    // When video_ocr_enabled, use start_with_opts so SCK captures video frames.
-    let sys_recorder_result = if video_ocr_enabled {
-        crate::capture::start_with_opts(&sys_wav_path, true)
-    } else {
-        crate::capture::start(&sys_wav_path)
-    };
-    let sys_recorder = match sys_recorder_result {
-        Ok(r) => Some(r),
-        Err(e) => {
-            tracing::warn!("system audio capture unavailable: {e}");
-            state.emit(MeetingEvent::CaptureWarning {
-                meeting_id: req.meeting_id.clone(),
-                message: format!("system audio unavailable: {e}"),
-            });
-            None
+    let use_system = req.audio_mode != Some(bruhs_models::api::MeetingAudioMode::MicrophoneOnly);
+    let video_ocr_enabled = use_system && req.video_ocr_enabled.unwrap_or(false);
+    let sys_recorder = if use_system {
+        match crate::capture::start_with_opts(&sys_wav_path, video_ocr_enabled) {
+            Ok(recorder) => Some(recorder),
+            Err(e) if req.audio_mode.is_some() => {
+                if let Err(error) = mic_recorder.stop() {
+                    tracing::warn!(
+                        "could not finalize microphone after system audio failed: {error}"
+                    );
+                }
+                return Err((
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    format!("system audio unavailable: {e}"),
+                ));
+            }
+            Err(e) => {
+                // Older clients expect a microphone recording if system audio fails.
+                tracing::warn!("system audio capture unavailable: {e}");
+                state.emit(MeetingEvent::CaptureWarning {
+                    meeting_id: req.meeting_id.clone(),
+                    message: format!("system audio unavailable: {e}"),
+                });
+                None
+            }
         }
+    } else {
+        None
     };
 
     let model = req.model.unwrap_or_default();
@@ -374,6 +397,7 @@ fn stop_capture_blocking(
         });
     // A recorder that never started is optional. Once started, its lost audio
     // must not become a successfully completed meeting.
+    let sys_wav = sys_recorder.as_ref().map(|_| session.sys_wav_path.clone());
     let sys_stop = sys_recorder.map_or(Ok(()), |sys| {
         sys.stop().map_err(|error| format!("sys stop: {error}"))
     });
@@ -428,7 +452,7 @@ fn stop_capture_blocking(
         meeting_id: session.meeting_id.clone(),
         started_at_ms: session.started_at_ms,
         mic_wav: session.mic_wav_path.clone(),
-        sys_wav: session.sys_wav_path.clone(),
+        sys_wav,
         mixed_wav: session.mixed_wav_path.clone(),
         transcription: session.transcription,
         subspeaker_enabled: session.subspeaker_enabled,

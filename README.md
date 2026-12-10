@@ -218,12 +218,13 @@ Bruhs.app) records on `127.0.0.1:3002`. Audio, models and transcripts live
 under `~/Library/Application Support/dev.bruhs.bruhs-ai/`. While the daemon
 is down, **+ Record** is disabled.
 
-- **Audio.** The first recording asks for microphone access. On macOS the
-  daemon also records system audio through ScreenCaptureKit, so transcripts
-  cover both sides of a call; grant Screen Recording when asked (System
-  Settings → Privacy & Security → Screen Recording if you missed it). Linux
-  and Windows record the microphone only. Each meeting keeps
-  `<meeting>.mic.wav`, `<meeting>.sys.wav` and the mixed file Whisper reads.
+- **Audio.** On macOS, choose **Set up meeting audio** in Meetings, or set it
+  up when you first record or enable auto-record. Choose your microphone only
+  or include call audio to transcribe the other participants. macOS lists
+  call audio under **Privacy & Security → Screen & System Audio Recording**.
+  You can change your choice in Meetings. Linux and Windows record the
+  microphone only. Each meeting keeps `<meeting>.mic.wav` and the mixed file
+  used for transcription. Meetings that include call audio also keep `<meeting>.sys.wav`.
 - **Transcription.** Whisper runs on device by default (Metal on Apple silicon). While
   recording, both channels are transcribed in ~5-second batches as previews;
   at stop, a full pass replaces them. Pick the models in Settings: Tiny (75

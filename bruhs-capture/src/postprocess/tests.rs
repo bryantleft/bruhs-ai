@@ -16,7 +16,7 @@ async fn mix_failure_retains_durable_attempt_without_entering_model_download() {
             meeting_id: "synthetic-processing".into(),
             started_at_ms: 1200.0,
             mic_wav: dir.path().join("missing.wav"),
-            sys_wav: dir.path().join("sys.wav"),
+            sys_wav: None,
             mixed_wav: dir.path().join("mixed.wav"),
             transcription: crate::transcribe::TranscriptionJob::Whisper(WhisperModel::default()),
             subspeaker_enabled: false,

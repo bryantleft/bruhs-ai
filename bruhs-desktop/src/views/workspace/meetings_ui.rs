@@ -10,7 +10,7 @@ use std::collections::{hash_map::DefaultHasher, BTreeMap, HashMap, HashSet};
 use std::hash::{Hash, Hasher};
 use std::rc::Rc;
 
-use bruhs_models::api::{CaptureStatus, SystemAudioPermission};
+use bruhs_models::api::MeetingAudioMode;
 use bruhs_models::ids::{self, MeetingId};
 use bruhs_models::speaker_id::ColorIndex;
 use bruhs_models::{
@@ -36,8 +36,8 @@ use crate::views::dropdown::{
     dropdown, DropdownGroup, DropdownOption, Listbox, SelectHandler, ToggleHandler,
 };
 use crate::views::meetings_hub::{
-    format_duration, format_elapsed, format_started_at, summary_preview, EnrollState, HubEvent,
-    MeetingsHub, SEARCH_LIMIT,
+    format_duration, format_elapsed, format_started_at, summary_preview, AudioAction, AudioPrompt,
+    EnrollState, HubEvent, MeetingsHub, SEARCH_LIMIT,
 };
 use crate::views::web_button::{web_button, ButtonState, WebButtonSize, WebButtonVariant};
 use crate::{assets, theme};
@@ -73,10 +73,6 @@ pub const MERGE_DROPDOWN_ID: &str = "desktop-people-merge-target";
 const LOCAL_FOCUS_PRIVACY_NOTE: &str =
     "Local app name + bundle ID only, sampled every 2s, not shared-screen evidence. No \
     images, titles, URLs or AI upload.";
-const SYSTEM_AUDIO_PERMISSION_HINT: &str =
-    "Grant Screen Recording permission to capture the other side of meetings. Open System \
-    Settings → Privacy & Security → Screen Recording and enable bruhs-capture.";
-
 /// Web `MergePanel`: the person row whose merge panel is open.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct PersonMergePanel {
@@ -322,10 +318,6 @@ impl Workspace {
     pub(super) fn render_meetings_page(&self, cx: &Context<'_, Self>) -> AnyElement {
         let hub = self.meetings_hub.read(cx);
         let running = hub.capture_status.is_running();
-        let permission = match &hub.capture_status {
-            CaptureStatus::Running(running) => Some(running.system_audio_permission),
-            CaptureStatus::NotRunning => None,
-        };
         let live = hub.live_meeting().is_some();
         let record_disabled = !running && !live;
         // With the sidebar docked the page lists its chosen view; without
@@ -361,6 +353,15 @@ impl Workspace {
                         Some(
                             if live {
                                 "Recording in progress"
+                            } else if running
+                                && hub.prefs.audio_mode == Some(MeetingAudioMode::MicrophoneOnly)
+                            {
+                                "Microphone only"
+                            } else if running
+                                && cfg!(target_os = "macos")
+                                && hub.prefs.audio_mode.is_none()
+                            {
+                                "Choose audio when you record"
                             } else if running {
                                 "Ready to record"
                             } else {
@@ -369,6 +370,24 @@ impl Workspace {
                             .into(),
                         ),
                     )
+                    .when(cfg!(target_os = "macos") && !live, |header| {
+                        let button = web_button(
+                            "desktop-meeting-audio-setup",
+                            WebButtonVariant::Outline,
+                            WebButtonSize::Small,
+                            ButtonState::disabled_if(!running),
+                        )
+                        .debug_selector(|| "desktop-meeting-audio-setup".into())
+                        .aria_label("Set up meeting audio")
+                        .child("Set up meeting audio");
+                        header.child(button.when(running, |button| {
+                            on_press_view(button, cx, |this, _, cx| {
+                                this.meetings_hub.update(cx, |hub, cx| {
+                                    hub.begin_audio_action(AudioAction::Configure, cx)
+                                });
+                            })
+                        }))
+                    })
                     .child(
                         web_button(
                             "desktop-meetings-record",
@@ -397,12 +416,6 @@ impl Workspace {
                         }),
                     ),
                 ),
-            )
-            .child(
-                div()
-                    .px(px(PAGE_GUTTER_PX))
-                    .pt_3()
-                    .children(self.render_capture_status_banner(permission)),
             )
             .when(!docked || view == MeetingsView::Notes, |page| {
                 page.child(self.render_meeting_notes(cx))
@@ -526,33 +539,67 @@ impl Workspace {
             .into_any_element()
     }
 
-    /// Web `CaptureStatusBanner`: only for `denied` / `not_determined`.
-    fn render_capture_status_banner(
-        &self,
-        permission: Option<SystemAudioPermission>,
-    ) -> Option<AnyElement> {
-        let permission = match permission? {
-            SystemAudioPermission::Denied => "denied",
-            SystemAudioPermission::NotDetermined => "not_determined",
-            _ => return None,
+    fn prompt_meeting_audio(
+        &mut self,
+        prompt: AudioPrompt,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let recording = matches!(
+            self.meetings_hub.read(cx).pending_audio_action,
+            Some(AudioAction::Record(_))
+        );
+        let mic_only = if recording {
+            "Record my microphone only"
+        } else {
+            "Use microphone only"
         };
-        Some(
-            div()
-                .debug_selector(|| "desktop-capture-status-banner".to_string())
-                .rounded(px(4.0))
-                .bg(theme::lychee_600().opacity(0.25))
-                .border_1()
-                .border_color(theme::lychee_500().opacity(0.6))
-                .px_3()
-                .py_2()
-                .font_family(crate::theme::FontFace::Interface.with_default(LABEL_FONT))
-                .text_size(px(LABEL_PX))
-                .text_color(theme::rambutan_300())
-                .child(format!(
-                    "System audio capture is {permission}. {SYSTEM_AUDIO_PERMISSION_HINT}"
-                ))
-                .into_any_element(),
-        )
+        let cancel = PromptButton::Cancel("Cancel".into());
+        let microphone = PromptButton::Other(mic_only.into());
+        let settings = PromptButton::Ok("Open System Settings".into());
+        let (title, detail, buttons) = match prompt {
+            AudioPrompt::Choose => (
+                "Set up meeting audio",
+                "Bruhs uses your microphone to hear you and system audio to hear the other people on the call. macOS calls this permission Screen & System Audio Recording.",
+                vec![PromptButton::Ok("Continue with call audio".into()), microphone, cancel],
+            ),
+            AudioPrompt::SystemAudioDenied => (
+                "Call audio access is off",
+                "To include other people on the call, enable Bruhs in System Settings under Privacy & Security → Screen & System Audio Recording.",
+                vec![settings, microphone, cancel],
+            ),
+            AudioPrompt::MicrophoneDenied => (
+                "Microphone access is off",
+                "Enable Bruhs in System Settings under Privacy & Security → Microphone, then try again.",
+                vec![settings, cancel],
+            ),
+        };
+        let answer = window.prompt(PromptLevel::Info, title, Some(detail), &buttons, cx);
+        cx.spawn(async move |this, cx| {
+            let answer = answer.await.ok();
+            let _ = this.update(cx, |this, cx| {
+                this.meetings_hub.update(cx, |hub, cx| match (prompt, answer) {
+                    (AudioPrompt::Choose, Some(0)) => {
+                        hub.choose_meeting_audio(MeetingAudioMode::MicrophoneAndSystem);
+                    }
+                    (AudioPrompt::Choose | AudioPrompt::SystemAudioDenied, Some(1)) => {
+                        hub.choose_meeting_audio(MeetingAudioMode::MicrophoneOnly);
+                    }
+                    _ => {
+                        hub.pending_audio_action = None;
+                        if answer == Some(0) {
+                            let pane = match prompt {
+                                AudioPrompt::MicrophoneDenied => "Privacy_Microphone",
+                                _ => "Privacy_ScreenCapture",
+                            };
+                            cx.open_url(&format!("x-apple.systempreferences:com.apple.preference.security?{pane}"));
+                        }
+                        cx.notify();
+                    }
+                });
+            });
+        })
+        .detach();
     }
 
     fn render_meeting_row(
@@ -3109,6 +3156,9 @@ impl Workspace {
                             }
                         }
                     }
+                }
+                HubEvent::MeetingAudioPrompt(prompt) => {
+                    this.prompt_meeting_audio(*prompt, window, cx)
                 }
                 HubEvent::PrefsChanged
                 | HubEvent::MeetingsChanged

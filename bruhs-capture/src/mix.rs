@@ -28,11 +28,11 @@ pub enum MixError {
     Resample(#[from] ResampleError),
 }
 
-/// Mix two WAVs into one mono WAV at the mic's rate. If `sys_path` doesn't
-/// exist (mic-only session), copy `mic_path` to `out_path`.
-pub fn mix(mic_path: &Path, sys_path: &Path, out_path: &Path) -> Result<(), MixError> {
+/// Mix two WAVs into one mono WAV at the mic's rate. When only the microphone
+/// was recorded, copy `mic_path` to `out_path`.
+pub fn mix(mic_path: &Path, sys_path: Option<&Path>, out_path: &Path) -> Result<(), MixError> {
     let mic = MonoFrames::open(mic_path)?;
-    if !sys_path.exists() {
+    let Some(sys_path) = sys_path else {
         // Mic-only — passthrough.
         drop(mic);
         let mut source = File::open(mic_path)?;
@@ -40,7 +40,7 @@ pub fn mix(mic_path: &Path, sys_path: &Path, out_path: &Path) -> Result<(), MixE
         std::io::copy(&mut source, &mut target)?;
         target.sync_all()?;
         return Ok(());
-    }
+    };
     let sys = MonoFrames::open(sys_path)?;
     let mic_spec = mic.spec;
     let sys: Box<dyn Iterator<Item = Result<i16, MixError>>> =
@@ -320,10 +320,12 @@ mod tests {
     fn mix_passes_through_when_only_mic() {
         let dir = TempDir::new().unwrap();
         let mic = dir.path().join("mic.wav");
-        let sys = dir.path().join("sys.wav"); // doesn't exist
+        let sys = dir.path().join("sys.wav");
         let out = dir.path().join("mixed.wav");
         write_test_wav(&mic, 16_000, &[100, 200, 300, 400]);
-        mix(&mic, &sys, &out).unwrap();
+        // A previous session may have used the same path.
+        write_test_wav(&sys, 16_000, &[999; 4]);
+        mix(&mic, None, &out).unwrap();
         let reader = WavReader::open(&out).unwrap();
         let samples: Vec<i16> = reader.into_samples::<i16>().map(|s| s.unwrap()).collect();
         assert_eq!(samples, vec![100, 200, 300, 400]);
@@ -337,7 +339,7 @@ mod tests {
         let out = dir.path().join("mixed.wav");
         write_test_wav(&mic, 16_000, &[100, 200, 300]);
         write_test_wav(&sys, 16_000, &[10, 20, 30]);
-        mix(&mic, &sys, &out).unwrap();
+        mix(&mic, Some(&sys), &out).unwrap();
         let reader = WavReader::open(&out).unwrap();
         let samples: Vec<i16> = reader.into_samples::<i16>().map(|s| s.unwrap()).collect();
         assert_eq!(samples, vec![110, 220, 330]);
@@ -351,7 +353,7 @@ mod tests {
         let out = dir.path().join("mixed.wav");
         write_test_wav(&mic, 16_000, &[30_000]);
         write_test_wav(&sys, 16_000, &[30_000]);
-        mix(&mic, &sys, &out).unwrap();
+        mix(&mic, Some(&sys), &out).unwrap();
         let reader = WavReader::open(&out).unwrap();
         let samples: Vec<i16> = reader.into_samples::<i16>().map(|s| s.unwrap()).collect();
         assert_eq!(samples, vec![i16::MAX]);
@@ -365,7 +367,7 @@ mod tests {
         let out = dir.path().join("mixed.wav");
         write_test_wav(&mic, 16_000, &vec![0; 1600]); // 100ms of silence
         write_test_wav(&sys, 48_000, &vec![100; 4800]); // 100ms at 48k
-        mix(&mic, &sys, &out).unwrap();
+        mix(&mic, Some(&sys), &out).unwrap();
         // Output should be ~1600 samples at 16k.
         let reader = WavReader::open(&out).unwrap();
         let samples_len = reader.duration() as usize;
@@ -440,7 +442,7 @@ mod tests {
             );
             let streamed = dir.path().join("streamed.wav");
             let reference = dir.path().join("reference.wav");
-            mix(&mic, &sys, &streamed).unwrap();
+            mix(&mic, Some(&sys), &streamed).unwrap();
             reference_mix(&mic, &sys, &reference).unwrap();
             let (streamed_spec, streamed) = read(&streamed);
             let (reference_spec, reference) = read(&reference);
@@ -460,7 +462,7 @@ mod tests {
         let out = dir.path().join("mixed.wav");
         write_wav(&mic, 16_000, 1, &signal(1_000, 3));
         write_wav(&sys, 48_000, 1, &signal(3_000, 4));
-        mix(&mic, &sys, &out).unwrap();
+        mix(&mic, Some(&sys), &out).unwrap();
         let mode = std::fs::metadata(&out).unwrap().permissions().mode();
         assert_eq!(mode & 0o777, 0o600);
 
@@ -468,7 +470,7 @@ mod tests {
         let bytes = std::fs::read(&sys).unwrap();
         std::fs::write(&sys, &bytes[..bytes.len() - 1001]).unwrap();
         std::fs::remove_file(&out).unwrap();
-        assert!(mix(&mic, &sys, &out).is_err());
+        assert!(mix(&mic, Some(&sys), &out).is_err());
         let mut names: Vec<_> = std::fs::read_dir(dir.path())
             .unwrap()
             .map(|e| e.unwrap().file_name().into_string().unwrap())

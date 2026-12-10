@@ -34,7 +34,7 @@ pub struct PostprocessOpts {
     pub meeting_id: String,
     pub started_at_ms: f64,
     pub mic_wav: PathBuf,
-    pub sys_wav: PathBuf,
+    pub sys_wav: Option<PathBuf>,
     pub mixed_wav: PathBuf,
     pub transcription: crate::transcribe::TranscriptionJob,
     pub subspeaker_enabled: bool,
@@ -61,9 +61,10 @@ pub async fn postprocess_meeting(state: Arc<CaptureState>, opts: PostprocessOpts
     let mic_path = mic_wav.clone();
     let sys_path = sys_wav.clone();
     let mixed_path = mixed_wav.clone();
-    let mix_result =
-        tokio::task::spawn_blocking(move || crate::mix::mix(&mic_path, &sys_path, &mixed_path))
-            .await;
+    let mix_result = tokio::task::spawn_blocking(move || {
+        crate::mix::mix(&mic_path, sys_path.as_deref(), &mixed_path)
+    })
+    .await;
     if worker::finish_required(&state, &meeting_id, started_at_ms, "mix", mix_result)
         .await
         .is_err()
@@ -128,7 +129,8 @@ pub async fn postprocess_meeting(state: Arc<CaptureState>, opts: PostprocessOpts
     .await
     {
         // 3. If subspeaker_enabled, ensure the sherpa speaker model is cached.
-        let sherpa_path_opt: Option<std::path::PathBuf> = if subspeaker_enabled {
+        let sherpa_path_opt: Option<std::path::PathBuf> = if subspeaker_enabled && sys_wav.is_some()
+        {
             match state
                 .models
                 .ensure_sherpa_speaker(|d, t| {
@@ -148,9 +150,7 @@ pub async fn postprocess_meeting(state: Arc<CaptureState>, opts: PostprocessOpts
                 }
             }
         } else {
-            tracing::info!(
-                "subspeaker_enabled=false; skipping sherpa model download and subdiarization."
-            );
+            tracing::info!("skipping speaker model download and subdiarization.");
             None
         };
 
@@ -169,9 +169,9 @@ pub async fn postprocess_meeting(state: Arc<CaptureState>, opts: PostprocessOpts
                             .map_err(|e| PostprocessStepError::Segments(e.to_string()))?;
                     let mic_env = crate::diarize::compute_envelope(&mic_path_for_diarize)
                         .map_err(|e| PostprocessStepError::Envelope(e.to_string()))?;
-                    let sys_env = if sys_path_for_diarize.exists() {
+                    let sys_env = if let Some(sys_path) = sys_path_for_diarize.as_deref() {
                         Some(
-                            crate::diarize::compute_envelope(&sys_path_for_diarize)
+                            crate::diarize::compute_envelope(sys_path)
                                 .map_err(|e| PostprocessStepError::Envelope(e.to_string()))?,
                         )
                     } else {
@@ -181,10 +181,10 @@ pub async fn postprocess_meeting(state: Arc<CaptureState>, opts: PostprocessOpts
 
                     // Refine "them" → "them_1", "them_2", … via sherpa embeddings.
                     if let Some(ref sherpa_path) = sherpa_path_opt {
-                        if sys_path_for_diarize.exists() {
+                        if let Some(sys_path) = sys_path_for_diarize.as_deref() {
                             match crate::subdiarize::assign_subspeakers(
                                 &mut segments,
-                                &sys_path_for_diarize,
+                                sys_path,
                                 sherpa_path,
                                 max_speakers,
                             ) {

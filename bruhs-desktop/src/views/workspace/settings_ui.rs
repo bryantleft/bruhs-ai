@@ -534,7 +534,16 @@ impl Workspace {
                     "Auto record calendar meetings",
                     cx,
                     move |this, _window, cx| {
-                        this.update_meeting_prefs(|p| p.auto_record.enabled = !settings.enabled, cx)
+                        if settings.enabled {
+                            this.update_meeting_prefs(|p| p.auto_record.enabled = false, cx);
+                        } else {
+                            this.meetings_hub.update(cx, |hub, cx| {
+                                hub.begin_audio_action(
+                                    crate::views::meetings_hub::AudioAction::EnableAutoRecord,
+                                    cx,
+                                )
+                            });
+                        }
                     },
                 ),
             ),

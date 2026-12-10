@@ -1033,6 +1033,7 @@ dependencies = [
  "async-channel",
  "block2 0.6.2",
  "bruhs-core",
+ "bruhs-mock-http",
  "bruhs-models",
  "bruhs-os",
  "bruhs-time",

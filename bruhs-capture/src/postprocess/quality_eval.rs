@@ -134,7 +134,7 @@ async fn offline_postprocess_quality() {
                 meeting_id: case.id.clone(),
                 started_at_ms: 0.0,
                 mic_wav: state.data.mic_wav_path(&case.id).unwrap(),
-                sys_wav: state.data.sys_wav_path(&case.id).unwrap(),
+                sys_wav: Some(state.data.sys_wav_path(&case.id).unwrap()),
                 mixed_wav: state.data.mixed_wav_path(&case.id).unwrap(),
                 transcription: crate::transcribe::TranscriptionJob::Whisper(model),
                 subspeaker_enabled: false,

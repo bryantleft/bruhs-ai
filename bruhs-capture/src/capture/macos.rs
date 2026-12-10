@@ -594,26 +594,47 @@ fn is_user_declined(error: &ns::Error) -> bool {
         && error.domain().eq_ns_string(sc::error::domain())
 }
 
-/// How long the permission probe may take before it reads as undetermined.
-pub const PERMISSION_PROBE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(3);
+/// Core Graphics preflight reads the grant without asking for access.
+pub fn permission_status() -> PermissionStatus {
+    if cidre::cg::screen_capture_access::preflight() {
+        PermissionStatus::Granted
+    } else {
+        PermissionStatus::NotDetermined
+    }
+}
 
-/// Probe whether Screen Recording permission has been granted by asking
-/// ScreenCaptureKit for shareable content: success means `Granted`, the
-/// user-declined error means `Denied`, anything else (including a timeout)
-/// `NotDetermined`.
-///
-/// Blocks for up to [`PERMISSION_PROBE_TIMEOUT`]: call it from
-/// `spawn_blocking`, never on an async worker. It drives the probe with the
-/// caller's tokio runtime (`handle`) instead of building a new one.
-pub fn permission_status_blocking(handle: &tokio::runtime::Handle) -> PermissionStatus {
-    handle.block_on(async {
-        match tokio::time::timeout(PERMISSION_PROBE_TIMEOUT, sc::ShareableContent::current()).await
-        {
-            Ok(Ok(_)) => PermissionStatus::Granted,
-            Ok(Err(e)) if is_user_declined(&e) => PermissionStatus::Denied,
-            Ok(Err(_)) | Err(_) => PermissionStatus::NotDetermined,
-        }
-    })
+pub fn audio_access() -> bruhs_models::api::MeetingAudioAccess {
+    use cidre::av;
+    bruhs_models::api::MeetingAudioAccess {
+        microphone: matches!(
+            av::CaptureDevice::authorization_status_for_media_type(av::MediaType::audio()),
+            Ok(av::AuthorizationStatus::Authorized)
+        ),
+        system_audio: permission_status() == PermissionStatus::Granted,
+    }
+}
+
+/// Run on a blocking thread. Keeping AVFoundation on this thread also keeps
+/// its Objective-C references out of the async HTTP handler's future.
+pub fn request_audio_access(
+    mode: bruhs_models::api::MeetingAudioMode,
+) -> bruhs_models::api::MeetingAudioAccess {
+    use cidre::av;
+    let mut access = audio_access();
+    if !access.microphone {
+        access.microphone = tokio::runtime::Handle::current()
+            .block_on(av::CaptureDevice::request_access_for_media_type(
+                av::MediaType::audio(),
+            ))
+            .unwrap_or(false);
+    }
+    if access.microphone
+        && mode == bruhs_models::api::MeetingAudioMode::MicrophoneAndSystem
+        && !access.system_audio
+    {
+        access.system_audio = cidre::cg::screen_capture_access::request();
+    }
+    access
 }
 
 // ---- Tests -----------------------------------------------------------------

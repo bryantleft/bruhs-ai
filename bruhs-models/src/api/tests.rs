@@ -205,8 +205,9 @@ fn capture_start_body() {
         "model": "base_en", "live_model": "tiny_en",
         "subspeaker_enabled": true, "cross_meeting_linking_auto": false,
         "cross_meeting_linking_threshold": 0.5, "max_speakers": 6,
-        "video_ocr_enabled": false
+        "video_ocr_enabled": false, "audio_mode": "microphone_only"
     }));
+    assert_eq!(full.audio_mode, Some(MeetingAudioMode::MicrophoneOnly));
     assert_eq!(full.max_speakers, Some(6));
     // Unset options are omitted, which the daemon's `StartRequest` defaults.
     round_trips::<CaptureStartBody>(json!({"meeting_id":"m-1","started_at_ms":5}));

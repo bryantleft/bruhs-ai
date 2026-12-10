@@ -34,7 +34,9 @@ mod transcript_map;
 pub use transcript_map::TranscriptMap;
 mod activity_monitor;
 pub mod audio_meter;
+mod audio_setup;
 mod local_focus;
+pub use audio_setup::{AudioAction, AudioPrompt};
 mod meeting_actions;
 mod stream_recovery;
 #[cfg(test)]
@@ -60,6 +62,7 @@ const OAUTH_POLL_INTERVAL: Duration = Duration::from_secs(2);
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct MeetingPrefs {
+    pub audio_mode: Option<bruhs_models::api::MeetingAudioMode>,
     pub transcription: bruhs_models::TranscriptionSettings,
     pub whisper_model: WhisperModel,
     pub live_whisper_model: WhisperModel,
@@ -107,6 +110,7 @@ impl NoticeAction {
 /// What the hub tells the workspace.
 #[derive(Clone, Debug, PartialEq)]
 pub enum HubEvent {
+    MeetingAudioPrompt(AudioPrompt),
     /// Prefs changed; persist the workspace snapshot.
     PrefsChanged,
     PeopleChanged,
@@ -384,6 +388,7 @@ pub struct MeetingsHub {
     monitor_session: Option<Arc<bruhs_models::ActivityMonitorSession>>,
     monitor_generation: u64,
     pub monitor_feedback: String,
+    pub pending_audio_action: Option<AudioAction>,
     pub pending_auto_record: Option<CalendarEvent>,
     pub prompt_countdown: i32,
     pub prompt_paused: bool,
@@ -495,6 +500,7 @@ impl MeetingsHub {
             monitor_session: None,
             monitor_generation: 0,
             monitor_feedback: String::new(),
+            pending_audio_action: None,
             pending_auto_record: None,
             prompt_countdown: PROMPT_COUNTDOWN_SECS,
             prompt_paused: false,
@@ -1208,7 +1214,7 @@ impl MeetingsHub {
             started_at_ms,
             calendar_event_id: None,
         };
-        self.create_and_capture(body, cx);
+        self.begin_audio_action(AudioAction::Record(body), cx);
     }
 
     /// `ms` as a wire timestamp; a clock that reads garbage is reported.
@@ -2080,12 +2086,12 @@ impl MeetingsHub {
             pending: self.pending_auto_record.as_ref(),
             suppressed: &suppressed,
             session_skipped: &self.session_skipped,
-            in_flight: self.auto_record_in_flight,
+            in_flight: self.auto_record_in_flight || self.pending_audio_action.is_some(),
         });
         match decision {
             AutoRecordDecision::Idle => {}
             AutoRecordDecision::AutoStop { .. } => self.stop_live(cx),
-            AutoRecordDecision::AutoStart(event) => self.start_recording_for_event(event, cx),
+            AutoRecordDecision::AutoStart(event) => self.record_event(event, true, cx),
             AutoRecordDecision::Prompt(event) => {
                 self.pending_auto_record = Some(event);
                 self.prompt_countdown = PROMPT_COUNTDOWN_SECS;
@@ -2107,10 +2113,11 @@ impl MeetingsHub {
         }
         self.prompt_countdown -= 1;
         if self.prompt_countdown <= 0 {
-            self.prompt_record(cx);
-        } else {
-            cx.notify();
+            if let Some(event) = self.take_pending() {
+                self.record_event(event, true, cx);
+            }
         }
+        cx.notify();
     }
 
     fn take_pending(&mut self) -> Option<CalendarEvent> {
@@ -2155,6 +2162,10 @@ impl MeetingsHub {
 
     /// Web `auto_record::start_recording_for_event`.
     pub fn start_recording_for_event(&mut self, event: CalendarEvent, cx: &mut Context<'_, Self>) {
+        self.record_event(event, false, cx);
+    }
+
+    fn record_event(&mut self, event: CalendarEvent, automatic: bool, cx: &mut Context<'_, Self>) {
         let link_key = event_key(&event).to_string();
         let Some(started_at_ms) = self.clock_reading(EpochMs::now().as_f64(), cx) else {
             return;
@@ -2164,7 +2175,7 @@ impl MeetingsHub {
             started_at_ms,
             calendar_event_id: Some(link_key),
         };
-        self.create_and_capture(body, cx);
+        self.prepare_audio(AudioAction::Record(body), automatic, cx);
     }
 
     // ── Voice enrollment ────────────────────────────────────────────────
@@ -2319,6 +2330,7 @@ pub fn capture_start_body(
 ) -> Result<CaptureStartBody, ServerError> {
     let d = prefs.diarize;
     Ok(CaptureStartBody {
+        audio_mode: prefs.audio_mode.filter(|_| cfg!(target_os = "macos")),
         transcription: Some(prefs.transcription.clone()),
         meeting_id: MeetingId::try_from(meeting_id)
             .map_err(|_| ServerError::Invalid("The meeting has an invalid id."))?,

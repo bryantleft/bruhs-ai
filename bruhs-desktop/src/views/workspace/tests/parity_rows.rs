@@ -344,16 +344,143 @@ async fn today_recovers_a_day_plan_that_was_not_saved(cx: &mut gpui::TestAppCont
     fs::remove_dir_all(dir).unwrap();
 }
 
+#[cfg(target_os = "macos")]
+#[gpui::test]
+async fn meeting_audio_setup_is_optional_and_auto_record_reuses_the_grants(
+    cx: &mut gpui::TestAppContext,
+) {
+    use crate::views::meetings_hub::AudioAction;
+    use bruhs_mock_http::{
+        matchers::{body_json, method, path},
+        Mock, MockServer, ResponseTemplate,
+    };
+    use bruhs_models::api::{
+        CaptureStatus, MeetingAudioMode, RunningCapture, SystemAudioPermission,
+    };
+    let (workspace, cx) = parity_workspace(cx);
+    let daemon = MockServer::start().await;
+    let granted = ResponseTemplate::new(200)
+        .set_body_json(serde_json::json!({"microphone":true, "system_audio":true}));
+    Mock::given(method("POST"))
+        .and(path("/capture/audio-access"))
+        .and(body_json("microphone_and_system"))
+        .respond_with(granted.clone())
+        .expect(1)
+        .mount(&daemon)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/capture/audio-access"))
+        .respond_with(granted)
+        .up_to_n_times(1)
+        .expect(1)
+        .mount(&daemon)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/capture/audio-access"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_json(serde_json::json!({"microphone":true, "system_audio":false})),
+        )
+        .expect(1)
+        .mount(&daemon)
+        .await;
+    let hub = workspace.read_with(cx, |ws, _| ws.meetings_hub.clone());
+    hub.update(cx, |hub, cx| {
+        hub.set_people_test_client(
+            crate::server_client::ServerClient::new("http://127.0.0.1:9", &daemon.uri())
+                .unwrap()
+                .with_capture_token_file(None),
+        );
+        hub.capture_status = CaptureStatus::Running(RunningCapture {
+            recording: None,
+            system_audio_permission: SystemAudioPermission::NotDetermined,
+            system_audio_capturing: false,
+        });
+        hub.test_recording_starts = Some(vec![]);
+        hub.begin_audio_action(AudioAction::EnableAutoRecord, cx);
+    });
+    cx.run_until_parked();
+    click_debug_selector(cx, "bruhs-prompt-button-2");
+    cx.run_until_parked();
+    assert!(!hub.read_with(cx, |hub, _| hub.prefs.auto_record.enabled));
+    show_view(&workspace, cx, AppView::Meetings);
+    assert_no_rendered_bounds(cx, "bruhs-prompt");
+    assert!(daemon.received_requests().await.unwrap().is_empty());
+    click_debug_selector(cx, "desktop-meeting-audio-setup");
+    click_prompt_button(cx, 0);
+    cx.condition(&hub, |hub, _| {
+        hub.prefs.audio_mode == Some(MeetingAudioMode::MicrophoneAndSystem)
+    })
+    .await;
+    hub.update(cx, |hub, cx| {
+        hub.begin_audio_action(AudioAction::EnableAutoRecord, cx)
+    });
+    cx.condition(&hub, |hub, _| hub.prefs.auto_record.enabled)
+        .await;
+    // A grant revoked in System Settings between meetings must never launch
+    // a setup prompt or silently record a different source from a timer.
+    hub.update(cx, |hub, cx| {
+        hub.prefs.auto_record.prompt_before_starting = false;
+        hub.prefs.auto_record.min_attendees = 0;
+        hub.google_events = vec![google_event(
+            "scheduled",
+            "Scheduled call",
+            EpochMs::now().as_millis() - 1000,
+        )];
+        hub.auto_record_tick(cx);
+    });
+    cx.condition(&hub, |hub, _| {
+        hub.notice
+            .as_ref()
+            .is_some_and(|notice| notice.message.contains("Automatic recording skipped"))
+    })
+    .await;
+    assert_no_rendered_bounds(cx, "bruhs-prompt");
+    assert!(hub.read_with(cx, |hub, _| hub
+        .test_recording_starts
+        .as_ref()
+        .unwrap()
+        .is_empty()));
+}
+
 /// PM-25: a local event's dialog records a meeting through the hub's
 /// auto-record start, with the event's title and id as its link key. A
 /// Google event's read-only dialog has no Record meeting, as on the web.
 #[gpui::test]
-fn event_dialog_records_a_meeting_for_a_local_event(cx: &mut gpui::TestAppContext) {
+async fn event_dialog_records_a_meeting_for_a_local_event(cx: &mut gpui::TestAppContext) {
     let (workspace, cx) = parity_workspace(cx);
+    #[cfg(target_os = "macos")]
+    let daemon = {
+        use bruhs_mock_http::{
+            matchers::{body_json, method, path},
+            Mock, MockServer, ResponseTemplate,
+        };
+        let daemon = MockServer::start().await;
+        for mode in ["microphone_and_system", "microphone_only"] {
+            Mock::given(method("POST"))
+                .and(path("/capture/audio-access"))
+                .and(body_json(mode))
+                .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                    "microphone": true, "system_audio": false
+                })))
+                .expect(1)
+                .mount(&daemon)
+                .await;
+        }
+        daemon
+    };
     workspace.update_in(cx, |workspace, window, cx| {
         workspace
             .meetings_hub
             .update(cx, |hub, _| hub.test_recording_starts = Some(Vec::new()));
+        #[cfg(target_os = "macos")]
+        workspace.meetings_hub.update(cx, |hub, _| {
+            hub.set_people_test_client(
+                crate::server_client::ServerClient::new("http://127.0.0.1:9", &daemon.uri())
+                    .unwrap()
+                    .with_capture_token_file(None),
+            );
+        });
         let mut review = event(
             "design-review",
             dt(2026, 11, 16, 10, 0),
@@ -372,6 +499,29 @@ fn event_dialog_records_a_meeting_for_a_local_event(cx: &mut gpui::TestAppContex
     });
     click_debug_selector(cx, "desktop-event-record-meeting");
     cx.run_until_parked();
+    #[cfg(target_os = "macos")]
+    {
+        use crate::views::meetings_hub::{AudioPrompt, HubEvent};
+        use futures_util::StreamExt as _;
+        let hub = workspace.read_with(cx, |ws, _| ws.meetings_hub.clone());
+        let mut events = cx.events(&hub);
+        assert!(daemon.received_requests().await.unwrap().is_empty());
+        click_prompt_button(cx, 0);
+        while !matches!(
+            events.next().await.unwrap(),
+            HubEvent::MeetingAudioPrompt(AudioPrompt::SystemAudioDenied)
+        ) {}
+        assert!(hub.read_with(cx, |hub, _| hub
+            .test_recording_starts
+            .as_ref()
+            .unwrap()
+            .is_empty()));
+        click_prompt_button(cx, 1);
+        cx.condition(&hub, |hub, _| {
+            hub.prefs.audio_mode == Some(bruhs_models::api::MeetingAudioMode::MicrophoneOnly)
+        })
+        .await;
+    }
     workspace.update_in(cx, |workspace, _window, cx| {
         let starts = workspace
             .meetings_hub

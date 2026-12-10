@@ -1004,6 +1004,24 @@ impl ServerClient {
         Self::decode(resp, REQUEST).await
     }
 
+    pub async fn meeting_audio_access(
+        &self,
+        request: Option<bruhs_models::api::MeetingAudioMode>,
+    ) -> Result<bruhs_models::api::MeetingAudioAccess, ServerError> {
+        let url = format!("{}/capture/audio-access", self.capture.base_url());
+        let http = self.http()?;
+        let request = match request {
+            Some(mode) => http.post(url).json(&mode).timeout(Duration::from_secs(300)),
+            None => http.get(url),
+        };
+        let response = Self::check(
+            self.capture.authorize(request).await.send().await,
+            "Meeting audio setup",
+        )
+        .await?;
+        Self::decode(response, "Meeting audio setup").await
+    }
+
     /// The daemon is spoken to directly for start/stop, with its token.
     pub async fn capture_start(&self, body: CaptureStartBody) -> Result<(), ServerError> {
         let url = format!("{}/capture/start", self.capture.base_url());
@@ -1275,6 +1293,7 @@ mod tests {
                 .with_capture_token_file(Some(token_file.clone()));
             client
                 .capture_start(super::CaptureStartBody {
+                    audio_mode: None,
                     transcription: None,
                     meeting_id: "m-1".parse().unwrap(),
                     started_at_ms: bruhs_models::time::EpochMs::new(1).unwrap(),

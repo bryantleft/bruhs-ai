@@ -24,7 +24,6 @@ pub enum CaptureError {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PermissionStatus {
     Granted,
-    Denied,
     NotDetermined,
     #[cfg_attr(
         target_os = "macos",
@@ -51,10 +50,7 @@ pub trait SystemAudioRecorder: Send {
 pub fn probe_permission() -> PermissionStatus {
     #[cfg(target_os = "macos")]
     {
-        match tokio::runtime::Handle::try_current() {
-            Ok(handle) => macos::permission_status_blocking(&handle),
-            Err(_) => PermissionStatus::NotDetermined,
-        }
+        macos::permission_status()
     }
     #[cfg(not(target_os = "macos"))]
     {
@@ -63,7 +59,7 @@ pub fn probe_permission() -> PermissionStatus {
 }
 
 /// `/status` answers from a cached permission probe. The probe can take
-/// seconds (ScreenCaptureKit round trip), so it runs on a blocking thread,
+/// time in the OS, so it runs on a blocking thread,
 /// at most once per [`PermissionCache::TTL`], and is abandoned after
 /// [`PermissionCache::TIMEOUT`].
 pub struct PermissionCache {
@@ -111,12 +107,7 @@ impl PermissionCache {
     }
 }
 
-pub fn start(out_path: &Path) -> Result<Box<dyn SystemAudioRecorder>, CaptureError> {
-    start_with_opts(out_path, false)
-}
-
-/// Like [`start`] but with explicit video-OCR control. When
-/// `video_ocr_enabled` is `true` the recorder captures video frames at 2fps
+/// When `video_ocr_enabled` is `true` the recorder captures video frames at 2fps
 /// in addition to audio and exposes them via `SystemAudioRecorder::take_video_frames`.
 pub fn start_with_opts(
     out_path: &Path,
@@ -151,14 +142,14 @@ mod tests {
         let seen = probes.clone();
         let cache = PermissionCache::new(move || {
             seen.fetch_add(1, Ordering::SeqCst);
-            PermissionStatus::Denied
+            PermissionStatus::Granted
         });
         for _ in 0..3 {
-            assert_eq!(cache.status().await, PermissionStatus::Denied);
+            assert_eq!(cache.status().await, PermissionStatus::Granted);
         }
         assert_eq!(probes.load(Ordering::SeqCst), 1);
         tokio::time::advance(PermissionCache::TTL).await;
-        assert_eq!(cache.status().await, PermissionStatus::Denied);
+        assert_eq!(cache.status().await, PermissionStatus::Granted);
         assert_eq!(probes.load(Ordering::SeqCst), 2);
     }
 

@@ -333,10 +333,32 @@ impl From<CaptureStatus> for CaptureStatusWire {
     }
 }
 
+/// The audio sources the owner chose for meetings on this device.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MeetingAudioMode {
+    MicrophoneOnly,
+    MicrophoneAndSystem,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MeetingAudioAccess {
+    pub microphone: bool,
+    pub system_audio: bool,
+}
+
+impl MeetingAudioAccess {
+    pub fn allows(self, mode: MeetingAudioMode) -> bool {
+        self.microphone && (mode == MeetingAudioMode::MicrophoneOnly || self.system_audio)
+    }
+}
+
 /// `POST /capture/start` on the capture daemon. `None` options use the
 /// daemon's defaults.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CaptureStartBody {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub audio_mode: Option<MeetingAudioMode>,
     pub meeting_id: MeetingId,
     pub started_at_ms: EpochMs,
     #[serde(default, skip_serializing_if = "Option::is_none")]
