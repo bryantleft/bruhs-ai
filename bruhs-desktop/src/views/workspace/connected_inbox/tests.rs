@@ -345,7 +345,7 @@ async fn native_mail_navigation_reads_searches_and_stops_between_committed_pages
     mail.update(cx, |view, cx| view.sync(false, cx));
     server.page_started.notified().await;
     workspace.update(cx, |workspace, cx| {
-        workspace.active_view = AppView::Today;
+        workspace.active_view = AppView::Calendar;
         cx.notify();
     });
     mail.read_with(cx, |view, _| assert!(view.sync_stop.is_some()));
@@ -443,7 +443,7 @@ async fn native_outlook_control_uses_current_authorization_and_stops_off_route(
     cx.simulate_click(button.center(), Modifiers::default());
     server.page_started.notified().await;
     workspace.update(cx, |workspace, cx| {
-        workspace.active_view = AppView::Today;
+        workspace.active_view = AppView::Calendar;
         cx.notify();
     });
     mail.update(cx, |view, cx| view.action(Action::Stop, cx));

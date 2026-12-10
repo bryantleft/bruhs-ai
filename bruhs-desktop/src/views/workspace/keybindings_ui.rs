@@ -40,10 +40,10 @@ use super::{
     CopyPullNumber, CopyResumeCommand, CopyThreadLink, CopyThreadMarkdown, FocusChatInput,
     FocusCommandBar, FocusCrew, ImportThread, JumpThread, MentionFile, NavigateBack,
     NavigateForward, NewThread, NextThread, OpenCapture, OpenInboxView, OpenKnowledgeView,
-    OpenProjectInEditor, OpenSettings, OpenTaskCreateShortcut, OpenTodayView, PinThread,
-    PrevThread, SaveKnowledgeDocument, SearchThreads, SettleThread, StopAll, ToggleBranchMenu,
-    ToggleDiff, ToggleEffortMenu, ToggleModelPicker, TogglePanel, TogglePreview, ToggleSidebar,
-    ToggleTasks, ToggleTerminal, ToggleWorkspaceMenu, UndoSidebar, UsePreviousWorktree, Workspace,
+    OpenProjectInEditor, OpenSettings, OpenTaskCreateShortcut, PinThread, PlanMyDay, PrevThread,
+    SaveKnowledgeDocument, SearchThreads, SettleThread, StopAll, ToggleBranchMenu, ToggleDiff,
+    ToggleEffortMenu, ToggleModelPicker, TogglePanel, TogglePreview, ToggleSidebar, ToggleTasks,
+    ToggleTerminal, ToggleWorkspaceMenu, UndoSidebar, UsePreviousWorktree, Workspace,
     SETTINGS_CODE_RADIUS_PX, SETTINGS_MODEL_LABEL_TEXT_SIZE_PX,
 };
 
@@ -108,7 +108,7 @@ pub(super) fn startup_bindings() -> Vec<InstalledBinding> {
         ("cmd-shift-j", "workspace::TogglePreview"),
         ("cmd-shift-f", "workspace::SearchThreads"),
         ("cmd-shift-space", "workspace::OpenCapture"),
-        ("cmd-shift-y", "workspace::OpenTodayView"),
+        ("cmd-shift-y", "workspace::PlanMyDay"),
         ("cmd-shift-k", "workspace::OpenKnowledgeView"),
         ("cmd-shift-i", "workspace::OpenInboxView"),
         ("cmd-shift-g", "workspace::ToggleBranchMenu"),
@@ -142,7 +142,7 @@ pub(super) fn binding_names(command: &str) -> &'static [&'static str] {
     match command {
         "command.palette" => &["workspace::FocusCommandBar"],
         "capture.open" => &["workspace::OpenCapture"],
-        "view.today" => &["workspace::OpenTodayView"],
+        "calendar.planDay" => &["workspace::PlanMyDay"],
         "view.knowledge" => &["workspace::OpenKnowledgeView"],
         "view.inbox" => &["workspace::OpenInboxView"],
         "chat.new" => &["workspace::NewThread"],
@@ -1340,7 +1340,7 @@ pub(super) fn command_label(command: &str) -> String {
         id if id.starts_with("thread.jump.") => {
             format!("Go to thread {}", &id["thread.jump.".len()..])
         }
-        "view.today" => "Open Today".into(),
+        "calendar.planDay" => "Plan my day".into(),
         "view.knowledge" => "Open Knowledge".into(),
         "view.inbox" => "Open Inbox".into(),
         "settings.open" => "Open settings".into(),
@@ -1429,7 +1429,7 @@ fn push_rule_bindings(
     match rule.command.as_str() {
         "command.palette" => bind(&shortcut, FocusCommandBar, name, None, add, installed),
         "capture.open" => bind(&shortcut, OpenCapture, name, None, add, installed),
-        "view.today" => bind(&shortcut, OpenTodayView, name, None, add, installed),
+        "calendar.planDay" => bind(&shortcut, PlanMyDay, name, None, add, installed),
         "view.knowledge" => bind(&shortcut, OpenKnowledgeView, name, None, add, installed),
         "view.inbox" => bind(&shortcut, OpenInboxView, name, None, add, installed),
         "chat.new" => bind(&shortcut, NewThread, name, None, add, installed),

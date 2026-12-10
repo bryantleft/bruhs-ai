@@ -341,7 +341,6 @@ impl Workspace {
         cx: &mut Context<'_, Self>,
     ) {
         match action_id {
-            "nav-today" => self.activate_sidebar_view(AppView::Today, window, cx),
             "nav-inbox" => self.open_inbox_view(window, cx),
             "nav-knowledge" => self.open_knowledge_view(window, cx),
             "nav-chat" => self.open_chat_view(&OpenChatView, window, cx),
@@ -386,10 +385,7 @@ impl Workspace {
             "nav-people" => self.activate_sidebar_view(AppView::People, window, cx),
             "nav-search" => self.activate_sidebar_view(AppView::Search, window, cx),
             "new-task" => self.open_task_create(window, cx),
-            "plan-day" => {
-                self.active_view = AppView::Today;
-                self.draft_desktop_day_plan(cx);
-            }
+            "plan-day" => self.plan_my_day(window, cx),
             "smart-scheduling" => {
                 self.active_view = AppView::Calendar;
                 self.scheduling_visible = true;

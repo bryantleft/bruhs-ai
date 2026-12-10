@@ -88,7 +88,7 @@ fn two_hundred_percent_reflows_at_the_web_widths(cx: &mut TestAppContext) {
     let (workspace, cx) = open(cx, None);
     cx.simulate_resize(size(window_px(1280.0), window_px(800.0)));
     workspace.update_in(cx, |workspace, _, cx| {
-        workspace.active_view = AppView::Today;
+        workspace.active_view = AppView::Meetings;
         workspace.sidebar_visible = true;
         cx.notify();
     });
@@ -112,13 +112,11 @@ fn two_hundred_percent_reflows_at_the_web_widths(cx: &mut TestAppContext) {
     cx.update(|window, _| assert_eq!(window.rem_size(), rem * 2.0));
     let title = cx
         .debug_bounds("desktop-page-title")
-        .expect("Today's title");
+        .expect("Meetings' title");
     assert!(
         title.size.width >= window_px(160.0) && title.right() <= window_px(1280.0),
         "{title:?}"
     );
-    let plan = cx.debug_bounds("desktop-today-plan").expect("Plan my day");
-    assert!(plan.right() <= window_px(1280.0), "{plan:?}");
 
     workspace.update_in(cx, |workspace, window, cx| {
         workspace.set_zoom(2.5, window, cx)

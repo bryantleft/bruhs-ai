@@ -1,4 +1,4 @@
-//! Sidebars for Knowledge, Life, Search, People, Agent workflows and Today:
+//! Sidebars for Knowledge, Life, Search, People and Agent workflows:
 //! the choice a page made with tabs, a filter, or a list of the page's
 //! sections. While the sidebar is hidden or a drawer, the pages keep their
 //! tabs.
@@ -470,47 +470,6 @@ impl Workspace {
             )
         });
         sidebar_list("desktop-automations-sidebar", "Agent workflows")
-            .children(rows)
-            .into_any_element()
-    }
-}
-
-/// Today's sections, in page order: (title, icon). The title is also the
-/// anchor's key.
-const TODAY_SECTIONS: [(&str, &str); 6] = [
-    ("Now & next", assets::CALENDAR_ICON_PATH),
-    ("Focus queue", assets::LIST_CHECKS_ICON_PATH),
-    ("Overdue", assets::ALERT_TRIANGLE_ICON_PATH),
-    ("Waiting on", assets::CLOCK_ICON_PATH),
-    ("Follow ups", bruhs_ui::icons::SEND),
-    ("Decisions", assets::CHECK_ICON_PATH),
-];
-
-impl Workspace {
-    /// Today's sections; each scrolls the page to its card.
-    pub(super) fn render_today_sidebar(&self, cx: &Context<'_, Self>) -> AnyElement {
-        let current = self
-            .today_anchors
-            .current(TODAY_SECTIONS.map(|(title, _)| title), &self.today_scroll);
-        let rows = TODAY_SECTIONS.map(|(title, icon)| {
-            let key = title.to_lowercase().replace(" & ", "-").replace(' ', "-");
-            on_press_view(
-                app_sidebar_row(
-                    format!("desktop-today-sidebar-{key}"),
-                    icon,
-                    SharedString::from(title),
-                    None,
-                    current == Some(title),
-                    None,
-                ),
-                cx,
-                move |this, _window, cx| {
-                    this.today_anchors.jump(title, &this.today_scroll);
-                    cx.notify();
-                },
-            )
-        });
-        sidebar_list("desktop-today-sidebar", "Today")
             .children(rows)
             .into_any_element()
     }

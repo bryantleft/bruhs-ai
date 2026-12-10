@@ -57,7 +57,7 @@ use std::{
     rc::Rc,
     time::{Duration, Instant},
 };
-pub(crate) use updates::{unread_badge, unread_label};
+pub(crate) use updates::unread_label;
 
 /// The service's live crew frames: bruh states and its protocol.
 const CREW_STREAM_PATH: &str = "/api/reactive/stream";

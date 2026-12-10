@@ -367,7 +367,7 @@ fn native_palette_terminal_and_editor_entries_should_act_like_web(cx: &mut TestA
     let (workspace, cx) = workspace(cx);
     workspace.update_in(cx, |workspace, window, cx| {
         // Off chat, a new terminal opens the Terminal view.
-        workspace.active_view = AppView::Today;
+        workspace.active_view = AppView::Calendar;
         workspace.execute_command_action("new-terminal", window, cx);
         assert_eq!(workspace.active_view, AppView::Terminal);
         // From chat, it opens in the chat's drawer.

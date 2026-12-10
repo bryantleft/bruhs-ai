@@ -933,6 +933,7 @@ impl Workspace {
                     // Always in the top bar: narrow, the bar sheds the year
                     // and words instead of wrapping onto the grid.
                     .child(self.in_top_bar(self.render_calendar_header(cx)))
+                    .children(self.render_day_plan_strip(cx))
                     .when_some(self.render_search_record_detail(cx), |page, detail| {
                         page.child(detail)
                     })
@@ -1158,6 +1159,7 @@ impl Workspace {
                                 }),
                         )
                     })
+                    .child(self.render_plan_my_day_button(full, cx))
                     .map(|el| {
                         if icons {
                             el.child(self.render_calendar_mode_menu(cx))
@@ -2763,6 +2765,9 @@ mod header_tests {
         let calendar_rows: Vec<_> = bruhs_models::logic::keybindings::default_keybindings()
             .into_iter()
             .filter(|rule| rule.command.starts_with("calendar."))
+            // Plan my day is an app-wide action (`PlanMyDay`), not a key
+            // the Calendar page handles.
+            .filter(|rule| rule.command != "calendar.planDay")
             .collect();
         assert_eq!(calendar_rows.len(), 7);
         for rule in calendar_rows {

@@ -1,6 +1,7 @@
-//! The Tasks app's sidebar: All tasks, then each project with its open
-//! tasks' count, then New project. While this sidebar is hidden or a
-//! drawer, the page's "Projects" button opens the same list in a dialog.
+//! The Tasks app's sidebar: All tasks, the Overdue and Waiting on views,
+//! then each project with its open tasks' count, then New project. While
+//! this sidebar is hidden or a drawer, the page's "Projects" button opens
+//! the same list in a dialog.
 
 use super::inbox_sidebar_ui::{app_sidebar_add_row, app_sidebar_row, sidebar_section_heading};
 use super::sidebar_ui::SIDEBAR_CONTROLS_X_PADDING_PX;
@@ -13,7 +14,92 @@ const TASKS_SIDEBAR_GAP_PX: f32 = 2.0;
 /// Where a project's Delete sits, over the count it replaces on hover.
 const TASKS_SIDEBAR_ACTION_RIGHT_PX: f32 = 4.0;
 
+/// Which tasks the page lists: every task (narrowed by the chosen
+/// project), or the open ones that are overdue or waiting on someone.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) enum TaskView {
+    #[default]
+    All,
+    Overdue,
+    WaitingOn,
+}
+
+impl TaskView {
+    /// The views the sidebar lists under All tasks.
+    pub(super) const VIEWS: [Self; 2] = [Self::Overdue, Self::WaitingOn];
+
+    pub(super) fn label(self) -> &'static str {
+        match self {
+            Self::All => TASKS_ALL_PROJECTS_LABEL,
+            Self::Overdue => "Overdue",
+            Self::WaitingOn => "Waiting on",
+        }
+    }
+
+    pub(super) fn key(self) -> &'static str {
+        match self {
+            Self::All => "all",
+            Self::Overdue => "overdue",
+            Self::WaitingOn => "waiting",
+        }
+    }
+
+    fn icon(self) -> &'static str {
+        match self {
+            Self::All => bruhs_ui::icons::LIST_CHECKS,
+            Self::Overdue => assets::ALERT_TRIANGLE_ICON_PATH,
+            Self::WaitingOn => assets::CLOCK_ICON_PATH,
+        }
+    }
+
+    /// The list's words when the view holds nothing.
+    pub(super) fn empty_heading(self) -> &'static str {
+        match self {
+            Self::All => "No tasks yet",
+            Self::Overdue => bruhs_models::planning_copy::OVERDUE_EMPTY,
+            Self::WaitingOn => bruhs_models::planning_copy::WAITING_ON_EMPTY,
+        }
+    }
+}
+
 impl Workspace {
+    /// Today's date as tasks store due dates, `YYYY-MM-DD`.
+    pub(super) fn task_today_key(&self) -> String {
+        self.planning_now()
+            .date()
+            .format(DESKTOP_DATE_FORMAT)
+            .to_string()
+    }
+
+    /// Whether `item` belongs in `view` on the day `today_key`.
+    pub(super) fn task_in_view(item: &DesktopWorkItem, view: TaskView, today_key: &str) -> bool {
+        let completed = item.status.is_completed();
+        match view {
+            TaskView::All => true,
+            TaskView::Overdue => {
+                bruhs_models::task_is_overdue(completed, item.due_date.as_deref(), today_key)
+            }
+            TaskView::WaitingOn => bruhs_models::task_is_waiting(completed, &item.planning),
+        }
+    }
+
+    /// How many tasks `view` lists, across every project.
+    pub(super) fn task_view_count(&self, view: TaskView) -> usize {
+        let today = self.task_today_key();
+        self.work_items
+            .iter()
+            .filter(|item| Self::task_in_view(item, view, &today))
+            .count()
+    }
+
+    /// Show `view` across every project.
+    pub(super) fn select_task_view(&mut self, view: TaskView, cx: &mut Context<'_, Self>) {
+        self.select_project(None, cx);
+        self.task_view = view;
+        self.reset_task_pages();
+        cx.notify();
+    }
+
     /// Open tasks in all, and in each project.
     pub(super) fn open_task_counts(&self) -> (usize, HashMap<&str, usize>) {
         let mut by_project = HashMap::new();
@@ -39,12 +125,26 @@ impl Workspace {
                 bruhs_ui::icons::LIST_CHECKS,
                 SharedString::from(TASKS_ALL_PROJECTS_LABEL),
                 Some(total).filter(|count| *count > 0),
-                self.selected_project_id.is_none(),
+                self.selected_project_id.is_none() && self.task_view == TaskView::All,
                 None,
             ),
             cx,
             |this, _window, cx| this.select_project(None, cx),
         );
+        let views = TaskView::VIEWS.map(|view| {
+            on_press_view(
+                app_sidebar_row(
+                    format!("desktop-tasks-view-{}", view.key()),
+                    view.icon(),
+                    SharedString::from(view.label()),
+                    Some(self.task_view_count(view)).filter(|count| *count > 0),
+                    self.task_view == view,
+                    None,
+                ),
+                cx,
+                move |this, _window, cx| this.select_task_view(view, cx),
+            )
+        });
         let projects = self.projects.iter().map(|project| {
             let key = element_key(&project.id);
             let group = SharedString::from(format!("desktop-project-row-{key}"));
@@ -96,7 +196,14 @@ impl Workspace {
             .flex()
             .flex_col()
             .gap_3()
-            .child(all)
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(TASKS_SIDEBAR_GAP_PX))
+                    .child(all)
+                    .children(views),
+            )
             .child(
                 div()
                     .flex()

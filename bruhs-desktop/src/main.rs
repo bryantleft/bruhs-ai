@@ -46,7 +46,7 @@ use views::diff_panel::FindInDiff;
 use views::workspace::{
     CloseOverlays, ClosePanel, CopyThreadLink, FocusChatInput, FocusCommandBar, JumpThread,
     MentionFile, NavigateBack, NavigateForward, NewThread, NextThread, OpenCapture, OpenInboxView,
-    OpenKnowledgeView, OpenSettings, OpenTaskCreateShortcut, OpenTodayView, PinThread, PrevThread,
+    OpenKnowledgeView, OpenSettings, OpenTaskCreateShortcut, PinThread, PlanMyDay, PrevThread,
     ResetZoom, SaveKnowledgeDocument, SearchThreads, SettleThread, ToggleBranchMenu, ToggleDiff,
     ToggleEffortMenu, ToggleModelPicker, TogglePanel, TogglePreview, ToggleSidebar, ToggleTasks,
     ToggleTerminal, ToggleWorkspaceMenu, UsePreviousWorktree, ZoomIn, ZoomOut,
@@ -329,7 +329,7 @@ fn main() {
                 KeyBinding::new(DESKTOP_GLOBAL_SHORTCUTS[21], TogglePreview, None),
                 KeyBinding::new(DESKTOP_GLOBAL_SHORTCUTS[22], SearchThreads, None),
                 KeyBinding::new(DESKTOP_GLOBAL_SHORTCUTS[23], OpenCapture, None),
-                KeyBinding::new(DESKTOP_GLOBAL_SHORTCUTS[24], OpenTodayView, None),
+                KeyBinding::new(DESKTOP_GLOBAL_SHORTCUTS[24], PlanMyDay, None),
                 KeyBinding::new(DESKTOP_GLOBAL_SHORTCUTS[25], OpenKnowledgeView, None),
                 KeyBinding::new(DESKTOP_GLOBAL_SHORTCUTS[26], OpenInboxView, None),
                 KeyBinding::new(DESKTOP_GLOBAL_SHORTCUTS[27], ToggleBranchMenu, None),

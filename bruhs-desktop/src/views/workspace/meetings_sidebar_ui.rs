@@ -1,5 +1,6 @@
 //! The Meetings app's sidebar, after Granola: the calendar's next meetings
-//! under Coming up, the views (All meetings, Notes), then the folders the
+//! under Coming up, the views (All meetings, Notes, Follow ups, Decisions),
+//! then the folders the
 //! user files meetings and notes into. The page lists what the chosen view
 //! holds; while this sidebar is hidden or a drawer it shows every meeting
 //! with the notes above them.
@@ -16,6 +17,8 @@ const COMING_UP_TITLE: &str = "Coming up";
 const FOLDERS_TITLE: &str = "Folders";
 const ALL_MEETINGS_LABEL: &str = "All meetings";
 const NOTES_LABEL: &str = "Notes";
+const FOLLOW_UPS_LABEL: &str = "Follow ups";
+const DECISIONS_LABEL: &str = "Decisions";
 const NEW_FOLDER_LABEL: &str = "New folder";
 /// The group a folder's Rename button names for its icon's hover.
 const FOLDER_RENAME_GROUP: &str = "meetings-folder-rename";
@@ -38,7 +41,23 @@ pub(super) enum MeetingsView {
     #[default]
     All,
     Notes,
+    /// Action items people own from recent meetings.
+    FollowUps,
+    /// Decisions from recent meeting summaries.
+    Decisions,
     Folder(String),
+}
+
+impl MeetingsView {
+    /// The page's title for a view other than a folder.
+    pub(super) fn label(&self) -> &'static str {
+        match self {
+            Self::All | Self::Folder(_) => "Meetings",
+            Self::Notes => "Meeting notes",
+            Self::FollowUps => FOLLOW_UPS_LABEL,
+            Self::Decisions => DECISIONS_LABEL,
+        }
+    }
 }
 
 /// A calendar event's place in Coming up: on now, later today, or on a
@@ -284,6 +303,30 @@ impl Workspace {
                 ),
                 cx,
                 |this, _window, cx| this.choose_meetings_view(MeetingsView::Notes, cx),
+            ))
+            .child(on_press_view(
+                app_sidebar_row(
+                    "desktop-meetings-view-follow-ups".to_string(),
+                    bruhs_ui::icons::SEND,
+                    SharedString::from(FOLLOW_UPS_LABEL),
+                    Some(self.meeting_follow_ups(cx).len()).filter(|count| *count > 0),
+                    on_page && view == MeetingsView::FollowUps,
+                    None,
+                ),
+                cx,
+                |this, _window, cx| this.choose_meetings_view(MeetingsView::FollowUps, cx),
+            ))
+            .child(on_press_view(
+                app_sidebar_row(
+                    "desktop-meetings-view-decisions".to_string(),
+                    assets::CHECK_ICON_PATH,
+                    SharedString::from(DECISIONS_LABEL),
+                    Some(self.meeting_decisions(cx).len()).filter(|count| *count > 0),
+                    on_page && view == MeetingsView::Decisions,
+                    None,
+                ),
+                cx,
+                |this, _window, cx| this.choose_meetings_view(MeetingsView::Decisions, cx),
             ));
         let folder_rows = self.meeting_folders.iter().map(|folder| {
             self.render_meeting_folder_row(

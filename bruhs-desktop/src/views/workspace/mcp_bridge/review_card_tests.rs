@@ -249,7 +249,7 @@ fn leaving_the_page_turns_the_dry_run_into_a_waiting_card(cx: &mut TestAppContex
     click(cx, "desktop-automation-new-dry-run");
     workspace.update_in(cx, |w, _, cx| {
         assert!(w.shown_dry_run().is_some());
-        w.active_view = super::super::AppView::Today;
+        w.active_view = super::super::AppView::Calendar;
         cx.notify();
     });
     cx.run_until_parked();

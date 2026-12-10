@@ -86,7 +86,7 @@ async fn person_reminder_background_progress_and_edited_profile_block_whole_undo
         .unwrap();
     cx.simulate_click(bounds.center(), gpui::Modifiers::default());
     workspace.update_in(cx, |w, _, cx| {
-        w.active_view = AppView::Today;
+        w.active_view = AppView::Calendar;
         cx.notify();
     });
     cx.condition(&workspace, |w, _| {

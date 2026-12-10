@@ -26,7 +26,6 @@ const ROUTE_COMPONENT: &AsciiSet = &NON_ALPHANUMERIC
 /// `#/meetings/<id>`. `Search` is the cross-meeting transcript search page.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum AppView {
-    Today,
     Inbox,
     Knowledge,
     Chat,
@@ -253,7 +252,8 @@ impl AppView {
             });
         }
         Some(match route {
-            "/today" => Self::Today,
+            // Today was removed; its plan lives on Calendar.
+            "/today" => Self::Calendar,
             "/inbox" => Self::Inbox,
             "/knowledge" => Self::Knowledge,
             "/chat" => Self::Chat,
@@ -276,7 +276,6 @@ impl AppView {
 
     pub fn as_str(&self) -> &'static str {
         match self {
-            Self::Today => "today",
             Self::Inbox => "inbox",
             Self::Knowledge => "knowledge",
             Self::Chat => "chat",
@@ -458,7 +457,6 @@ mod tests {
     #[test]
     fn every_view_reads_back_from_its_route() {
         let views = [
-            AppView::Today,
             AppView::Inbox,
             AppView::Knowledge,
             AppView::Chat,

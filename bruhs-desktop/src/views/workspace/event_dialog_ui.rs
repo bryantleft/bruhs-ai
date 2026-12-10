@@ -202,7 +202,7 @@ impl Workspace {
             return;
         };
         let Some(event) =
-            today_ui::planning_calendar_events_in(vec![event], local_offset_minutes_east).pop()
+            day_plan_ui::planning_calendar_events_in(vec![event], local_offset_minutes_east).pop()
         else {
             return;
         };

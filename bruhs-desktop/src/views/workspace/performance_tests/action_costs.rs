@@ -17,7 +17,7 @@ fn populate_threads(
     cx: &mut gpui::Context<'_, Workspace>,
 ) {
     workspace.sidebar_visible = false;
-    workspace.active_view = AppView::Today;
+    workspace.active_view = AppView::Calendar;
     workspace.active_thread_id = None;
     workspace.threads = (0..count)
         .map(|index| {
@@ -201,7 +201,7 @@ fn palette_input_cost(cx: &mut TestAppContext) {
     let (workspace, cx) = fixture(cx);
     workspace.update_in(cx, |workspace, window, cx| {
         workspace.sidebar_visible = false;
-        workspace.active_view = AppView::Today;
+        workspace.active_view = AppView::Calendar;
         workspace.meeting_notes = (0..10_000)
             .map(|index| {
                 MeetingNote::new(

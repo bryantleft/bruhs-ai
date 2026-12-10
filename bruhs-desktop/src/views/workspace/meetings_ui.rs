@@ -329,11 +329,10 @@ impl Workspace {
             MeetingsView::All
         };
         let title: SharedString = match &view {
-            MeetingsView::All => "Meetings".into(),
-            MeetingsView::Notes => "Meeting notes".into(),
             MeetingsView::Folder(id) => self
                 .meeting_folder(id)
                 .map_or_else(|| "Meetings".into(), |folder| folder.name.clone().into()),
+            view => view.label().into(),
         };
         div()
             .id("desktop-meetings-page")
@@ -424,6 +423,9 @@ impl Workspace {
                 MeetingsView::Notes => div().flex_1().into_any_element(),
                 MeetingsView::Folder(id) => self.render_meeting_folder_page(id, cx),
                 MeetingsView::All => self.render_all_meetings(running, cx),
+                MeetingsView::FollowUps | MeetingsView::Decisions => self
+                    .render_meetings_recent_page(&view, cx)
+                    .unwrap_or_else(|| div().flex_1().into_any_element()),
             })
             .into_any_element()
     }

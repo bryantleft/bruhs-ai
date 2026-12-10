@@ -157,7 +157,7 @@ pub fn default_keybindings() -> Vec<Keybinding> {
     const ROWS: &[(&str, &str, Option<&str>)] = &[
         ("mod+k", "command.palette", None),
         ("mod+shift+space", "capture.open", None),
-        ("mod+shift+y", "view.today", None),
+        ("mod+shift+y", "calendar.planDay", None),
         ("mod+shift+k", "view.knowledge", None),
         ("mod+shift+i", "view.inbox", None),
         ("mod+n", "chat.new", None),

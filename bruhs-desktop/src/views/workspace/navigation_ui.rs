@@ -156,7 +156,7 @@ mod tests {
         let (workspace, cx) = fixture(cx);
         cx.simulate_resize(gpui::size(gpui::px(1280.0), gpui::px(800.0)));
         workspace.update_in(cx, |workspace, window, cx| {
-            workspace.activate_sidebar_view(AppView::Today, window, cx);
+            workspace.activate_sidebar_view(AppView::Calendar, window, cx);
         });
         cx.run_until_parked();
         let bar = cx
@@ -165,7 +165,9 @@ mod tests {
         let toggle = cx
             .debug_bounds("desktop-sidebar-toggle")
             .expect("the sidebar toggle");
-        let plan = cx.debug_bounds("desktop-today-plan").expect("Plan my day");
+        let plan = cx
+            .debug_bounds("desktop-calendar-new-event")
+            .expect("New event, the bar's last control");
         // The toggle's glyph is centered in its ghost button.
         let glyph_left =
             toggle.left() + (toggle.size.width - gpui::px(crate::theme::ICON_PX)) / 2.0;

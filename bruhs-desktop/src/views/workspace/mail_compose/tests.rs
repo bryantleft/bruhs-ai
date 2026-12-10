@@ -92,7 +92,7 @@ async fn native_compose_keeps_latest_device_text_off_route_after_server_failure(
     cx.simulate_input("Latest private body 東京");
 
     workspace.update(cx, |workspace, cx| {
-        workspace.active_view = AppView::Today;
+        workspace.active_view = AppView::Calendar;
         cx.notify();
     });
     cx.condition(&view, |view, _| {

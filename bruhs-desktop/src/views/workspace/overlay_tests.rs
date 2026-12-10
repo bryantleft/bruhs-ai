@@ -500,14 +500,14 @@ fn closing_project_selection_cannot_open_a_thread_later(cx: &mut TestAppContext)
             cx,
         );
         workspace.close_transient_surfaces();
-        workspace.activate_sidebar_view(AppView::Today, window, cx);
+        workspace.activate_sidebar_view(AppView::Calendar, window, cx);
         // Reopening a picker must not revive the earlier selection.
         workspace.open_project_picker(&super::OpenProjectPicker, window, cx);
     });
     cx.run_until_parked();
     workspace.read_with(cx, |workspace, _| {
         assert_eq!(workspace.threads.len(), count);
-        assert_eq!(workspace.active_view, AppView::Today);
+        assert_eq!(workspace.active_view, AppView::Calendar);
         assert!(workspace.project_picker_visible());
     });
 }

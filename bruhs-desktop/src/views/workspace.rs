@@ -59,7 +59,7 @@ use bruhs_models::{
     InboxConversation, InboxMessage, InboxParticipant, InboxSource, KnowledgeCitation,
     KnowledgeDocument, KnowledgeLink, KnowledgeLinkKind, LifeContext, PersonProfile,
     RelationshipItemKind, RelationshipProfile, SchedulingLink, SchedulingPreferences, SourceClip,
-    TodaySnapshot, WorkItem, WorkItemPlanning, WorkItemSource,
+    WorkItem, WorkItemPlanning, WorkItemSource,
 };
 use bruhs_ui::press::on_press_view;
 use bruhs_ui::text_field::TextInput;
@@ -127,6 +127,7 @@ mod license_browser;
 mod life_ui;
 mod maintenance;
 mod mcp_bridge;
+mod meetings_recent_ui;
 mod meetings_sidebar_ui;
 mod meetings_ui;
 mod microphone_test;
@@ -205,13 +206,13 @@ mod voice_settings;
 mod voice_shortcut;
 mod welcome;
 use setting_source::ScopedSwitch;
+mod day_plan_ui;
 mod fallback_model;
 mod panel_motion;
 mod provider_editor;
 mod secret_source_settings;
 mod text_generators;
 mod threads_ui;
-mod today_ui;
 mod updates_ui;
 mod usage_hubs;
 mod view_restore;
@@ -254,7 +255,7 @@ actions!(
         OpenTaskCreateShortcut,
         OpenCapture,
         OpenChatView,
-        OpenTodayView,
+        PlanMyDay,
         OpenInboxView,
         OpenKnowledgeView,
         SaveKnowledgeDocument,
@@ -339,7 +340,7 @@ pub(crate) const DESKTOP_KEYMAP: &[(&str, &[&str])] = &[
     ("Stash the draft", &["⌘S"]),
     ("Search everything", &["⌘⇧F"]),
     ("Find in the thread or the focused diff", &["⌘F"]),
-    ("Open Today", &["⌘⇧Y"]),
+    ("Plan my day", &["⌘⇧Y"]),
     ("Open Knowledge", &["⌘⇧K"]),
     ("Open Inbox", &["⌘⇧I"]),
     ("Focus the composer", &["/"]),
@@ -1664,12 +1665,12 @@ pub struct Workspace {
     day_plan_error: Option<String>,
     work_item_handoff: work_item_handoff_ui::HandoffUi,
     /// An applied or undone plan waits for the workspace save that carries
-    /// it; a failed save says so on Today (web `DayPlanState::busy`).
+    /// it; a failed save says so above Calendar.
     day_plan_saving: bool,
-    /// Today's recovery is reading the saved workspace again.
+    /// The day plan's recovery is reading the saved workspace again.
     day_plan_reading: bool,
     /// The saved day plan was read at startup. False only when the saved
-    /// workspace could not be read, so Today offers "Retry day-plan
+    /// workspace could not be read, so Calendar offers "Retry day-plan
     /// recovery" (web `DayPlanState::loaded`).
     day_plan_loaded: bool,
     #[cfg(test)]
@@ -1876,6 +1877,8 @@ pub struct Workspace {
     library_pages: library_pages_ui::LibraryPages,
     projects: Vec<DesktopProject>,
     selected_project_id: Option<String>,
+    /// Tasks' Overdue or Waiting on view, or every task.
+    task_view: tasks_sidebar_ui::TaskView,
     work_items: Vec<DesktopWorkItem>,
     selected_work_item_id: Option<String>,
     task_create_project_id: Option<String>,
@@ -2040,9 +2043,6 @@ pub struct Workspace {
     people_filter: library_sidebar_ui::PeopleFilter,
     /// Where Agent workflows' cards sit, for its sidebar's jumps.
     automation_anchors: library_sidebar_ui::SectionAnchors,
-    /// Today's scroll and where its cards sit, for its sidebar's jumps.
-    today_scroll: ScrollHandle,
-    today_anchors: library_sidebar_ui::SectionAnchors,
     inbox_import_source: InboxSource,
     inbox_sender_input: Entity<InputState>,
     /// The import form's email address, shown for Email.
@@ -3217,6 +3217,7 @@ impl Workspace {
                 .unwrap_or(DesktopTaskViewMode::List),
             library_pages: Default::default(),
             projects,
+            task_view: tasks_sidebar_ui::TaskView::All,
             selected_project_id: initial_selected_project_after_start(
                 persisted
                     .as_ref()
@@ -3463,8 +3464,6 @@ impl Workspace {
             search_app_filter: None,
             people_filter: library_sidebar_ui::PeopleFilter::All,
             automation_anchors: library_sidebar_ui::SectionAnchors::default(),
-            today_scroll: ScrollHandle::new(),
-            today_anchors: library_sidebar_ui::SectionAnchors::default(),
             inbox_import_source: InboxSource::Email,
             inbox_sender_input,
             inbox_address_input,
@@ -3610,7 +3609,7 @@ impl Workspace {
             if this
                 .update(cx, |this, cx| {
                     this.compact_idle_if_due(cx);
-                    if matches!(this.active_view, AppView::Today) {
+                    if matches!(this.active_view, AppView::Calendar) {
                         cx.notify();
                     }
                 })
@@ -3878,16 +3877,15 @@ impl Workspace {
         self.persist_and_notify(cx);
     }
 
-    fn open_today_view(
+    fn plan_my_day_action(
         &mut self,
-        _: &OpenTodayView,
-        _window: &mut Window,
+        _: &PlanMyDay,
+        window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        self.active_view = AppView::Today;
         self.compact_sidebar_open = false;
         self.close_transient_surfaces();
-        self.persist_and_notify(cx);
+        self.plan_my_day(window, cx);
     }
 
     fn open_knowledge_view_action(
@@ -3952,7 +3950,6 @@ impl Workspace {
         cx: &mut Context<'_, Self>,
     ) {
         match view {
-            AppView::Today => self.open_today_view(&OpenTodayView, window, cx),
             AppView::Chat => self.open_chat_view(&OpenChatView, window, cx),
             AppView::Tasks => self.open_tasks_view(&OpenTasksView, window, cx),
             AppView::Calendar => self.open_calendar_view(&OpenCalendarView, window, cx),
@@ -4059,7 +4056,6 @@ impl Workspace {
 
     fn render_main_surface(&self, window: &Window, cx: &Context<'_, Self>) -> Div {
         match &self.active_view {
-            AppView::Today => self.render_today_page(window, cx),
             AppView::Inbox => self.render_inbox_page(cx),
             AppView::Knowledge => self.render_knowledge_page(cx),
             AppView::Chat => {
@@ -4782,7 +4778,7 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::open_capture_dialog))
             .on_action(cx.listener(Self::close_overlays))
             .on_action(cx.listener(Self::open_chat_view))
-            .on_action(cx.listener(Self::open_today_view))
+            .on_action(cx.listener(Self::plan_my_day_action))
             .on_action(cx.listener(Self::open_inbox_view_action))
             .on_action(cx.listener(Self::open_knowledge_view_action))
             .on_action(cx.listener(Self::save_knowledge_document_action))

@@ -250,20 +250,23 @@ fn narrow_page_headers_stay_in_the_top_bar(cx: &mut TestAppContext) {
         cx.run_until_parked();
     };
 
-    show(&workspace, cx, AppView::Today);
+    show(&workspace, cx, AppView::Calendar);
     assert!(shown(cx, "desktop-workspace-sidebar"));
     let bar = bounds(cx, "desktop-workspace-navigation");
-    let title = inside(cx, "desktop-page-heading");
-    assert!(
-        title.size.width >= px(40.0) && title.bottom() <= bar.bottom(),
-        "Today's title keeps its width in the bar: {title:?}"
-    );
-    let plan = inside(cx, "desktop-today-plan");
+    let plan = inside(cx, "desktop-day-plan");
     assert!(
         plan.top() >= bar.top() && plan.bottom() <= bar.bottom(),
         "Plan my day stays in the bar: {plan:?} {bar:?}"
     );
-    inside(cx, "desktop-today-more");
+    inside(cx, "desktop-calendar-title");
+    inside(cx, "desktop-calendar-new-event");
+
+    show(&workspace, cx, AppView::Meetings);
+    let title = inside(cx, "desktop-page-heading");
+    assert!(
+        title.size.width >= px(40.0) && title.bottom() <= bar.bottom(),
+        "Meetings' title keeps its width in the bar: {title:?}"
+    );
 
     show(&workspace, cx, AppView::Knowledge);
     inside(cx, "desktop-knowledge-new-document");

@@ -1331,7 +1331,7 @@ mod durability_tests {
         workspace.update_in(cx, |workspace, _, cx| {
             workspace.run_latest_automation_step(cx);
             assert_eq!(workspace.automation_state.jobs[0].next_step, 1);
-            workspace.active_view = super::AppView::Today;
+            workspace.active_view = super::AppView::Calendar;
             cx.notify();
         });
         cx.run_until_parked();

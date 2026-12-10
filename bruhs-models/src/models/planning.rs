@@ -162,15 +162,6 @@ impl WorkItemPlanning {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-pub struct AgendaEntry {
-    pub event_id: String,
-    pub title: String,
-    pub start_at_ms: f64,
-    pub end_at_ms: f64,
-    pub all_day: bool,
-}
-
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct FollowUp {
     pub person_id: String,
@@ -188,221 +179,86 @@ pub struct RecentDecision {
     pub decided_at: i64,
 }
 
-/// App-owned Today copy both surfaces render, so web and desktop match word
-/// for word. Follows `docs/ui-standards.md`: short sentences, no dashes.
-pub mod today_copy {
-    /// The header's links to the Agent workflows and Life pages.
-    pub const AGENT_WORKFLOWS: &str = "Agent workflows";
-    pub const LIFE: &str = "Life";
-    pub const SCHEDULE_EMPTY: &str = "Nothing else on the calendar today.";
-    pub const FOCUS_QUEUE_EMPTY: &str = "No ready tasks. Add one or clear a dependency.";
+/// The empty lists' wording for Tasks' Overdue and Waiting on views and
+/// Meetings' Follow ups and Decisions. Follows `docs/ui-standards.md`:
+/// short sentences, no dashes.
+pub mod planning_copy {
     pub const OVERDUE_EMPTY: &str = "Nothing overdue.";
     pub const WAITING_ON_EMPTY: &str = "Nothing is blocked on someone else.";
     pub const FOLLOW_UPS_EMPTY: &str = "No recent follow ups.";
     pub const DECISIONS_EMPTY: &str = "No recent meeting decisions.";
-
-    /// How many tasks the focus queue holds, beside its title: "3 ready".
-    pub fn ready(count: usize) -> String {
-        format!("{count} ready")
-    }
-
-    /// A focus queue row's estimate: "90m", or 45m when the task has none.
-    pub fn estimate(minutes: Option<u16>) -> String {
-        format!("{}m", minutes.unwrap_or(45))
-    }
-
-    /// A focus queue row's accessible name, on both apps.
-    pub fn focus_row_label(title: &str, priority: &str, estimate: &str) -> String {
-        format!("Open task {title}, {priority} priority, {estimate}")
-    }
-
-    /// An Overdue or Waiting on row's accessible name, on both apps.
-    pub fn task_row_label(title: &str) -> String {
-        format!("Open task {title}")
-    }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-pub struct TodaySnapshot {
-    pub now: Option<AgendaEntry>,
-    pub next: Vec<AgendaEntry>,
-    pub focus_queue: Vec<WorkItem>,
-    pub overdue: Vec<WorkItem>,
-    pub waiting_on: Vec<WorkItem>,
-    pub follow_ups: Vec<FollowUp>,
-    pub recent_decisions: Vec<RecentDecision>,
-    pub briefing: String,
+/// How far back Follow ups and Decisions look: two weeks.
+const RECENT_LOOKBACK_MS: i64 = 14 * 24 * 60 * 60 * 1_000;
+
+/// An open task due before `today_key` (`YYYY-MM-DD`): Tasks' Overdue view.
+pub fn task_is_overdue(completed: bool, due_date: Option<&str>, today_key: &str) -> bool {
+    !completed && due_date.is_some_and(|due| due < today_key)
 }
 
-impl TodaySnapshot {
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "one input per record collection the snapshot joins; callers pass them positionally"
-    )]
-    pub fn build<'a>(
-        now_ms: f64,
-        day_start_ms: f64,
-        day_end_ms: f64,
-        today_key: &str,
-        work_items: &[WorkItem],
-        events: &[CalendarEvent],
-        meetings: &[Meeting],
-        people: impl IntoIterator<Item = &'a PersonProfile>,
-    ) -> Self {
-        let mut agenda = events
-            .iter()
-            .filter(|event| event.end_at_ms > day_start_ms && event.start_at_ms < day_end_ms)
-            .map(|event| AgendaEntry {
-                event_id: event.id.clone(),
-                title: event.title.clone(),
-                start_at_ms: event.start_at_ms,
-                end_at_ms: event.end_at_ms,
-                all_day: event.all_day,
-            })
-            .collect::<Vec<_>>();
-        agenda.sort_by(|left, right| left.start_at_ms.total_cmp(&right.start_at_ms));
+/// An open task waiting on someone or something: Tasks' Waiting on view.
+pub fn task_is_waiting(completed: bool, planning: &WorkItemPlanning) -> bool {
+    !completed
+        && planning
+            .waiting_on
+            .as_deref()
+            .is_some_and(|value| !value.trim().is_empty())
+}
 
-        let now = agenda
-            .iter()
-            .find(|entry| !entry.all_day && entry.start_at_ms <= now_ms && entry.end_at_ms > now_ms)
-            .cloned();
-        let next = agenda
-            .into_iter()
-            .filter(|entry| entry.all_day || entry.start_at_ms >= now_ms)
-            .take(4)
-            .collect();
-
-        let completed = work_items
-            .iter()
-            .filter(|item| item.is_completed())
-            .map(|item| item.id.as_str())
-            .collect::<HashSet<_>>();
-        let active = work_items
-            .iter()
-            .filter(|item| !item.is_completed())
-            .collect::<Vec<_>>();
-
-        let mut overdue = active
-            .iter()
-            .filter(|item| item.due_date.as_deref().is_some_and(|due| due < today_key))
-            .map(|item| (*item).clone())
-            .collect::<Vec<_>>();
-        sort_focus_items(&mut overdue);
-
-        let mut waiting_on = active
-            .iter()
-            .filter(|item| {
-                item.planning
-                    .waiting_on
-                    .as_deref()
-                    .is_some_and(|value| !value.trim().is_empty())
-            })
-            .map(|item| (*item).clone())
-            .collect::<Vec<_>>();
-        sort_focus_items(&mut waiting_on);
-
-        let mut focus_queue = active
-            .iter()
-            .filter(|item| item.planning.waiting_on.is_none())
-            .filter(|item| {
-                item.planning
-                    .dependency_ids
-                    .iter()
-                    .all(|dependency| completed.contains(dependency.as_str()))
-            })
-            .map(|item| (*item).clone())
-            .collect::<Vec<_>>();
-        sort_focus_items(&mut focus_queue);
-        focus_queue.truncate(6);
-
-        let lookback_ms: i64 = 14 * 24 * 60 * 60 * 1_000;
-        let cutoff = EpochMs::saturating_from_f64(now_ms).as_millis() - lookback_ms;
-        let mut follow_ups = people
-            .into_iter()
-            .flat_map(|person| {
-                person
-                    .observations
-                    .iter()
-                    .filter(|observation| {
-                        observation.created_at >= cutoff
-                            && observation.kind == ObservationKind::ActionItemOwner
-                    })
-                    .map(move |observation| FollowUp {
-                        person_id: person.id.clone(),
-                        person_name: person.display_name.clone(),
-                        text: observation.text.clone(),
-                        meeting_id: observation.at_meeting_id.clone(),
-                        created_at: observation.created_at,
-                    })
-            })
-            .collect::<Vec<_>>();
-        follow_ups.sort_by_key(|follow_up| Reverse(follow_up.created_at));
-        follow_ups.truncate(6);
-
-        let mut recent_decisions = meetings
-            .iter()
-            .filter(|meeting| {
-                EpochMs::saturating_from_f64(meeting.started_at_ms).as_millis() >= cutoff
-            })
-            .flat_map(|meeting| {
-                meeting.summary.iter().flat_map(move |summary| {
-                    summary
-                        .decisions
-                        .iter()
-                        .map(move |decision| RecentDecision {
-                            meeting_id: meeting.id.clone(),
-                            meeting_title: meeting.title.clone(),
-                            text: decision.clone(),
-                            decided_at: EpochMs::saturating_from_f64(meeting.started_at_ms)
-                                .as_millis(),
-                        })
+/// Action items people own from the last two weeks of meetings, newest
+/// first: Meetings' Follow ups view.
+pub fn recent_follow_ups<'a>(
+    people: impl IntoIterator<Item = &'a PersonProfile>,
+    now_ms: f64,
+) -> Vec<FollowUp> {
+    let cutoff = EpochMs::saturating_from_f64(now_ms).as_millis() - RECENT_LOOKBACK_MS;
+    let mut follow_ups = people
+        .into_iter()
+        .flat_map(|person| {
+            person
+                .observations
+                .iter()
+                .filter(|observation| {
+                    observation.created_at >= cutoff
+                        && observation.kind == ObservationKind::ActionItemOwner
                 })
-            })
-            .collect::<Vec<_>>();
-        recent_decisions.sort_by_key(|decision| Reverse(decision.decided_at));
-        recent_decisions.truncate(6);
-
-        let briefing = briefing_text(
-            now.as_ref(),
-            focus_queue.first(),
-            overdue.len(),
-            waiting_on.len(),
-            follow_ups.len(),
-        );
-
-        Self {
-            now,
-            next,
-            focus_queue,
-            overdue,
-            waiting_on,
-            follow_ups,
-            recent_decisions,
-            briefing,
-        }
-    }
+                .map(move |observation| FollowUp {
+                    person_id: person.id.clone(),
+                    person_name: person.display_name.clone(),
+                    text: observation.text.clone(),
+                    meeting_id: observation.at_meeting_id.clone(),
+                    created_at: observation.created_at,
+                })
+        })
+        .collect::<Vec<_>>();
+    follow_ups.sort_by_key(|follow_up| Reverse(follow_up.created_at));
+    follow_ups
 }
 
-fn briefing_text(
-    now: Option<&AgendaEntry>,
-    focus: Option<&WorkItem>,
-    overdue: usize,
-    waiting: usize,
-    follow_ups: usize,
-) -> String {
-    let opening = now.map_or_else(
-        || "Your calendar is clear right now.".to_string(),
-        |event| format!("You are in “{}” right now.", event.title),
-    );
-    let focus = focus.map_or_else(
-        || "There is no ready work in the focus queue.".to_string(),
-        |item| format!("Protect the next open block for “{}” first.", item.title),
-    );
-    let pressure = match (overdue, waiting, follow_ups) {
-        (0, 0, 0) => "No overdue work or follow ups need triage.".to_string(),
-        _ => format!("Triage {overdue} overdue, {waiting} waiting, and {follow_ups} to follow up."),
-    };
-    format!("{opening} {focus} {pressure}")
+/// Decisions from the last two weeks of meeting summaries, newest first:
+/// Meetings' Decisions view.
+pub fn recent_decisions(meetings: &[Meeting], now_ms: f64) -> Vec<RecentDecision> {
+    let cutoff = EpochMs::saturating_from_f64(now_ms).as_millis() - RECENT_LOOKBACK_MS;
+    let mut decisions = meetings
+        .iter()
+        .filter(|meeting| EpochMs::saturating_from_f64(meeting.started_at_ms).as_millis() >= cutoff)
+        .flat_map(|meeting| {
+            meeting.summary.iter().flat_map(move |summary| {
+                summary
+                    .decisions
+                    .iter()
+                    .map(move |decision| RecentDecision {
+                        meeting_id: meeting.id.clone(),
+                        meeting_title: meeting.title.clone(),
+                        text: decision.clone(),
+                        decided_at: EpochMs::saturating_from_f64(meeting.started_at_ms).as_millis(),
+                    })
+            })
+        })
+        .collect::<Vec<_>>();
+    decisions.sort_by_key(|decision| Reverse(decision.decided_at));
+    decisions
 }
 
 fn priority_rank(priority: Priority) -> u8 {
@@ -423,17 +279,6 @@ fn status_rank(status: WorkItemStatus) -> u8 {
         WorkItemStatus::Done => 3,
         WorkItemStatus::Canceled => 4,
     }
-}
-
-fn sort_focus_items(items: &mut [WorkItem]) {
-    items.sort_by(|left, right| {
-        status_rank(left.status)
-            .cmp(&status_rank(right.status))
-            .then_with(|| priority_rank(left.priority).cmp(&priority_rank(right.priority)))
-            .then_with(|| left.due_date.cmp(&right.due_date))
-            .then_with(|| right.updated_at.cmp(&left.updated_at))
-            .then_with(|| left.id.cmp(&right.id))
-    });
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -636,21 +481,6 @@ fn round_up(value: f64, quantum: f64) -> f64 {
 
 #[cfg(test)]
 mod tests {
-    #[test]
-    fn today_rows_read_the_same_on_both_apps() {
-        use super::today_copy;
-        assert_eq!(today_copy::estimate(Some(90)), "90m");
-        assert_eq!(today_copy::estimate(None), "45m");
-        assert_eq!(
-            today_copy::focus_row_label("Ship the beta", "Urgent", "90m"),
-            "Open task Ship the beta, Urgent priority, 90m"
-        );
-        assert_eq!(
-            today_copy::task_row_label("Book the venue"),
-            "Open task Book the venue"
-        );
-    }
-
     use super::*;
 
     #[test]
@@ -800,68 +630,74 @@ mod tests {
     }
 
     #[test]
-    fn today_snapshot_assembles_the_daily_loop() {
-        let day = 1_800_000_000_000.0;
-        let now = day + 10.0 * 60.0 * MINUTE_MS;
-        let current = event(
-            "current",
-            day + 9.5 * 60.0 * MINUTE_MS,
-            day + 10.5 * 60.0 * MINUTE_MS,
-        );
-        let next = event(
-            "next",
-            day + 11.0 * 60.0 * MINUTE_MS,
-            day + 12.0 * 60.0 * MINUTE_MS,
-        );
-        let mut overdue = task("overdue", "Overdue", Priority::Urgent);
-        overdue.due_date = Some("2026-09-09".to_string());
-        let mut waiting = task("waiting", "Waiting", Priority::High);
-        waiting.planning.waiting_on = Some("Sam".to_string());
-        let mut blocked = task("blocked", "Blocked", Priority::Urgent);
-        blocked
-            .planning
-            .dependency_ids
-            .push("unfinished".to_string());
+    fn overdue_waiting_follow_ups_and_decisions_read_open_and_recent_work() {
+        let now = 1_800_000_000_000.0;
+        let waiting = WorkItemPlanning {
+            waiting_on: Some("Sam".to_string()),
+            ..WorkItemPlanning::default()
+        };
+        let blank = WorkItemPlanning {
+            waiting_on: Some("  ".to_string()),
+            ..WorkItemPlanning::default()
+        };
+        assert!(task_is_overdue(false, Some("2026-09-09"), "2026-09-10"));
+        assert!(!task_is_overdue(false, Some("2026-09-10"), "2026-09-10"));
+        assert!(!task_is_overdue(true, Some("2026-09-09"), "2026-09-10"));
+        assert!(!task_is_overdue(false, None, "2026-09-10"));
+        assert!(task_is_waiting(false, &waiting));
+        assert!(!task_is_waiting(true, &waiting));
+        assert!(!task_is_waiting(false, &blank));
 
-        let mut person = PersonProfile::new("Sam");
-        person.observations.push(super::super::PersonObservation {
+        let observation = |text: &str, at: f64| super::super::PersonObservation {
             at_meeting_id: "meeting".to_string(),
             kind: ObservationKind::ActionItemOwner,
-            text: "Send the launch copy".to_string(),
-            created_at: EpochMs::saturating_from_f64(now).as_millis(),
-        });
-        let mut meeting = Meeting::new("Launch sync", now);
-        meeting.summary = Some(super::super::MeetingSummary {
-            tldr: String::new(),
-            action_items: Vec::new(),
-            decisions: vec!["Ship on Friday".to_string()],
-            topics: Vec::new(),
-            generated_by: "test".to_string(),
-            generated_at: EpochMs::saturating_from_f64(now).as_millis(),
-        });
-
-        let snapshot = TodaySnapshot::build(
-            now,
-            day,
-            day + 24.0 * 60.0 * MINUTE_MS,
-            "2026-09-10",
-            &[overdue, waiting, blocked],
-            &[current, next],
-            &[meeting],
-            &[person],
-        );
-
+            text: text.to_string(),
+            created_at: EpochMs::saturating_from_f64(at).as_millis(),
+        };
+        let mut person = PersonProfile::new("Sam");
+        person
+            .observations
+            .push(observation("Old", now - 20.0 * 1_440.0 * MINUTE_MS));
+        person
+            .observations
+            .push(observation("Earlier", now - 60.0 * MINUTE_MS));
+        person.observations.push(observation("Latest", now));
+        let follow_ups = recent_follow_ups([&person], now);
         assert_eq!(
-            snapshot.now.as_ref().map(|entry| entry.event_id.as_str()),
-            Some("current")
+            follow_ups
+                .iter()
+                .map(|item| item.text.as_str())
+                .collect::<Vec<_>>(),
+            ["Latest", "Earlier"],
+            "two weeks back, newest first"
         );
-        assert_eq!(snapshot.next.len(), 1);
-        assert_eq!(snapshot.overdue.len(), 1);
-        assert_eq!(snapshot.waiting_on.len(), 1);
-        assert_eq!(snapshot.focus_queue.len(), 1);
-        assert_eq!(snapshot.focus_queue[0].id, "overdue");
-        assert_eq!(snapshot.follow_ups.len(), 1);
-        assert_eq!(snapshot.recent_decisions.len(), 1);
-        assert!(snapshot.briefing.contains("Overdue"));
+
+        let meeting = |title: &str, at: f64| {
+            let mut meeting = Meeting::new(title, at);
+            meeting.summary = Some(super::super::MeetingSummary {
+                tldr: String::new(),
+                action_items: Vec::new(),
+                decisions: vec![format!("{title} decision")],
+                topics: Vec::new(),
+                generated_by: "test".to_string(),
+                generated_at: 0,
+            });
+            meeting
+        };
+        let decisions = recent_decisions(
+            &[
+                meeting("Old", now - 20.0 * 1_440.0 * MINUTE_MS),
+                meeting("Launch", now - 60.0 * MINUTE_MS),
+                meeting("Standup", now),
+            ],
+            now,
+        );
+        assert_eq!(
+            decisions
+                .iter()
+                .map(|item| item.meeting_title.as_str())
+                .collect::<Vec<_>>(),
+            ["Standup", "Launch"]
+        );
     }
 }

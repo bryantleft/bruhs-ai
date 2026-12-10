@@ -6,7 +6,6 @@ use crate::logic::app_link::THREAD_LINK_PREFIX;
 /// Every command the ⌘K palette can run.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PaletteActionId {
-    NavToday,
     NavChat,
     NavInbox,
     NavKnowledge,
@@ -75,13 +74,6 @@ pub struct PaletteAction {
 }
 
 pub const PALETTE_ACTIONS: &[PaletteAction] = &[
-    PaletteAction {
-        action: PaletteActionId::NavToday,
-        id: "nav-today",
-        group: "Navigate",
-        label: "Today",
-        hint: "plan & focus",
-    },
     PaletteAction {
         action: PaletteActionId::NavChat,
         id: "nav-chat",

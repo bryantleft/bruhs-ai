@@ -251,7 +251,7 @@ async fn opted_in_chat_workflow_completes_after_route_change(cx: &mut TestAppCon
         .unwrap();
     cx.simulate_click(bounds.center(), gpui::Modifiers::default());
     workspace.update_in(cx, |w, _, cx| {
-        w.active_view = AppView::Today;
+        w.active_view = AppView::Calendar;
         cx.notify();
     });
     cx.condition(&workspace, |w, _| {

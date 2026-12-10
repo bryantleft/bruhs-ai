@@ -387,28 +387,27 @@ impl SidebarAppSpec {
     fn view(self) -> AppView {
         match self.slot {
             0 => AppView::Chat,
-            1 => AppView::Today,
-            2 => AppView::Inbox,
-            3 => AppView::Tasks,
-            4 => AppView::Calendar,
-            5 => AppView::Meetings,
-            6 => AppView::Knowledge,
-            7 => AppView::People,
-            8 => AppView::Life,
-            9 => AppView::Whiteboards { board_id: None },
-            10 => AppView::Crew,
-            11 => AppView::Terminal,
-            12 => AppView::Workbench,
+            1 => AppView::Inbox,
+            2 => AppView::Tasks,
+            3 => AppView::Calendar,
+            4 => AppView::Meetings,
+            5 => AppView::Knowledge,
+            6 => AppView::People,
+            7 => AppView::Life,
+            8 => AppView::Whiteboards { board_id: None },
+            9 => AppView::Crew,
+            10 => AppView::Terminal,
+            11 => AppView::Workbench,
             _ => AppView::Automations,
         }
     }
 
     fn is_automations(self) -> bool {
-        self.slot == 13
+        self.slot == 12
     }
 }
 
-const SIDEBAR_APP_SPECS: [SidebarAppSpec; 14] = [
+const SIDEBAR_APP_SPECS: [SidebarAppSpec; 13] = [
     SidebarAppSpec {
         slot: 0,
         group: SidebarAppGroup::Workspace,
@@ -419,89 +418,82 @@ const SIDEBAR_APP_SPECS: [SidebarAppSpec; 14] = [
     SidebarAppSpec {
         slot: 1,
         group: SidebarAppGroup::Workspace,
-        label: "Today",
-        icon_path: assets::SUN_ICON_PATH,
-        selector: "desktop-sidebar-nav-today",
-    },
-    SidebarAppSpec {
-        slot: 2,
-        group: SidebarAppGroup::Workspace,
         label: "Inbox",
         icon_path: assets::INBOX_ICON_PATH,
         selector: "desktop-sidebar-nav-inbox",
     },
     SidebarAppSpec {
-        slot: 3,
+        slot: 2,
         group: SidebarAppGroup::Workspace,
         label: "Tasks",
         icon_path: assets::LIST_CHECKS_ICON_PATH,
         selector: "desktop-sidebar-nav-tasks",
     },
     SidebarAppSpec {
-        slot: 4,
+        slot: 3,
         group: SidebarAppGroup::Workspace,
         label: "Calendar",
         icon_path: assets::CALENDAR_ICON_PATH,
         selector: "desktop-sidebar-nav-calendar",
     },
     SidebarAppSpec {
-        slot: 5,
+        slot: 4,
         group: SidebarAppGroup::Workspace,
         label: "Meetings",
         icon_path: assets::MIC_ICON_PATH,
         selector: "desktop-sidebar-nav-meetings",
     },
     SidebarAppSpec {
-        slot: 6,
+        slot: 5,
         group: SidebarAppGroup::Workspace,
         label: "Knowledge",
         icon_path: assets::BOOK_OPEN_ICON_PATH,
         selector: "desktop-sidebar-nav-knowledge",
     },
     SidebarAppSpec {
-        slot: 7,
+        slot: 6,
         group: SidebarAppGroup::Workspace,
         label: "People",
         icon_path: assets::USERS_ICON_PATH,
         selector: "desktop-sidebar-nav-people",
     },
     SidebarAppSpec {
-        slot: 8,
+        slot: 7,
         group: SidebarAppGroup::Workspace,
         label: "Life",
         icon_path: assets::LAYOUT_DASHBOARD_ICON_PATH,
         selector: "desktop-sidebar-nav-life",
     },
     SidebarAppSpec {
-        slot: 9,
+        slot: 8,
         group: SidebarAppGroup::Workspace,
         label: "Whiteboards",
         icon_path: assets::SQUARE_PEN_ICON_PATH,
         selector: "desktop-sidebar-nav-whiteboards",
     },
     SidebarAppSpec {
-        slot: 10,
+        slot: 9,
         group: SidebarAppGroup::ToolsAndAgents,
         label: "Crew",
         icon_path: assets::BOT_ICON_PATH,
         selector: "desktop-sidebar-nav-crew",
     },
     SidebarAppSpec {
-        slot: 11,
+        slot: 10,
         group: SidebarAppGroup::ToolsAndAgents,
         label: "Terminal",
         icon_path: assets::TOOL_TERMINAL_ICON_PATH,
         selector: "desktop-sidebar-nav-terminal",
     },
     SidebarAppSpec {
-        slot: 12,
+        slot: 11,
         group: SidebarAppGroup::ToolsAndAgents,
         label: "Workbench",
         icon_path: assets::WRENCH_ICON_PATH,
         selector: "desktop-sidebar-nav-workbench",
     },
     SidebarAppSpec {
-        slot: 13,
+        slot: 12,
         group: SidebarAppGroup::ToolsAndAgents,
         label: "Agent workflows",
         icon_path: bruhs_ui::icons::ZAP,
@@ -538,7 +530,6 @@ pub(super) enum SidebarMode {
     Search,
     People,
     Automations,
-    Today,
     Other,
 }
 
@@ -931,9 +922,6 @@ impl Workspace {
                 SidebarMode::Automations => inner
                     .child(self.render_automations_sidebar(cx))
                     .children(self.render_agent_status(cx)),
-                SidebarMode::Today => inner
-                    .child(self.render_today_sidebar(cx))
-                    .children(self.render_agent_status(cx)),
                 SidebarMode::Other => inner
                     .child(div().flex_1().min_h_0())
                     .children(self.render_agent_status(cx)),
@@ -994,7 +982,6 @@ impl Workspace {
             AppView::Search => SidebarMode::Search,
             AppView::People => SidebarMode::People,
             AppView::Automations => SidebarMode::Automations,
-            AppView::Today => SidebarMode::Today,
             _ => SidebarMode::Other,
         }
     }
@@ -3142,11 +3129,7 @@ impl Workspace {
         self.task_thread_view = None;
         match view {
             AppView::Crew => self.open_crew_app(window, cx),
-            AppView::Today
-            | AppView::Chat
-            | AppView::Tasks
-            | AppView::Calendar
-            | AppView::Terminal => {
+            AppView::Chat | AppView::Tasks | AppView::Calendar | AppView::Terminal => {
                 self.activate_primary_view(view, window, cx);
             }
             other => {
@@ -3226,7 +3209,6 @@ mod tests {
             (AppView::Search, super::SidebarMode::Search),
             (AppView::People, super::SidebarMode::People),
             (AppView::Automations, super::SidebarMode::Automations),
-            (AppView::Today, super::SidebarMode::Today),
         ] {
             workspace.update_in(cx, |workspace, window, cx| {
                 workspace.activate_sidebar_view(view.clone(), window, cx);
@@ -3283,7 +3265,6 @@ mod tests {
                     "desktop-automations-sidebar",
                     super::SidebarMode::Automations,
                 ),
-                ("desktop-today-sidebar", super::SidebarMode::Today),
             ] {
                 assert_eq!(
                     cx.debug_bounds(selector).is_some(),

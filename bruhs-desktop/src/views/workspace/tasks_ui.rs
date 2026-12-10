@@ -2,6 +2,7 @@
 
 use super::library_pages_ui::LibraryPage;
 use super::navigation_ui::PageBarDensity;
+use super::tasks_sidebar_ui::TaskView;
 use super::*;
 use bruhs_ui::press::on_press_view;
 use bruhs_ui::zoom::px;
@@ -344,19 +345,29 @@ pub(super) fn project_filter_selection_after_change(
 
 impl Workspace {
     pub(super) fn selected_project_name(&self) -> String {
+        if self.task_view != TaskView::All {
+            return self.task_view.label().to_string();
+        }
         selected_project_name_like_web(&self.projects, self.selected_project_id.as_deref())
     }
 
     pub(super) fn filtered_work_items(&self) -> impl Iterator<Item = &DesktopWorkItem> {
+        let view = self.task_view;
+        let today = (view != TaskView::All).then(|| self.task_today_key());
         self.work_items
             .iter()
             .filter(|item| match self.selected_project_id.as_deref() {
                 Some(project_id) => item.project_id.as_deref() == Some(project_id),
                 None => true,
             })
+            .filter(move |item| {
+                today
+                    .as_deref()
+                    .is_none_or(|today| Self::task_in_view(item, view, today))
+            })
     }
 
-    fn reset_task_pages(&mut self) {
+    pub(super) fn reset_task_pages(&mut self) {
         self.library_pages.tasks = 0;
         self.library_pages.columns = [0; 4];
         self.library_pages
@@ -417,6 +428,7 @@ impl Workspace {
             project_filter_selection_after_change(project_id, self.selected_work_item_id.clone());
         self.selected_project_id = selected_project_id;
         self.selected_work_item_id = selected_work_item_id;
+        self.task_view = TaskView::All;
         self.reset_task_pages();
         // Web: choosing a project closes the compact Projects dialog.
         self.dismiss_overlay(|overlay| matches!(overlay, Overlay::TaskProjects));
@@ -924,6 +936,51 @@ impl Workspace {
             })
     }
 
+    /// A row of the compact Projects dialog: All tasks, a view or a
+    /// project filter.
+    fn project_dialog_row(
+        &self,
+        id: &'static str,
+        selector: String,
+        label: &'static str,
+        chosen: bool,
+        cx: &Context<'_, Self>,
+        on_press: impl Fn(&mut Self, &mut Context<'_, Self>) + 'static,
+    ) -> Stateful<Div> {
+        div()
+            .id(id)
+            .debug_selector(move || selector)
+            .h(px(PROJECT_SIDEBAR_ROW_HEIGHT_PX))
+            .w_full()
+            .flex()
+            .items_center()
+            .rounded(px(PROJECT_SIDEBAR_ROW_RADIUS_PX))
+            .px(px(PROJECT_SIDEBAR_ROW_X_PADDING_PX))
+            .font_family(
+                crate::theme::FontFace::Interface.with_default(PROJECT_SIDEBAR_LABEL_FONT_FAMILY),
+            )
+            .text_size(px(PROJECT_SIDEBAR_ROW_TEXT_SIZE_PX))
+            .font_family(theme::UI_SMALL_FONT_FAMILY)
+            .text_color(if chosen {
+                theme::rambutan_200()
+            } else {
+                theme::rambutan_400()
+            })
+            .tab_index(0)
+            .role(Role::Button)
+            .aria_label(label)
+            .border_1()
+            .border_color(gpui::transparent_black())
+            .focus_visible(|el| el.border_color(theme::persimmon_400()))
+            .cursor_pointer()
+            .when(chosen, |el| el.bg(theme::selection()))
+            .when(!chosen, |el| {
+                el.hover(|el| el.bg(theme::fill_hover()).text_color(theme::rambutan_300()))
+            })
+            .map(|el| on_press_view(el, cx, move |this, _window, cx| on_press(this, cx)))
+            .child(label)
+    }
+
     /// All tasks, the projects and New project, filling the Projects
     /// dialog while the app's sidebar is hidden or a drawer.
     fn project_list(&self, cx: &Context<'_, Self>) -> Div {
@@ -957,49 +1014,24 @@ impl Workspace {
                     .flex()
                     .flex_col()
                     .gap(px(PROJECT_SIDEBAR_ROW_STACK_GAP_PX))
-                    .child(
-                        div()
-                            .id("tasks-all-projects")
-                            .debug_selector(|| "desktop-project-all".to_string())
-                            .h(px(PROJECT_SIDEBAR_ROW_HEIGHT_PX))
-                            .w_full()
-                            .flex()
-                            .items_center()
-                            .rounded(px(PROJECT_SIDEBAR_ROW_RADIUS_PX))
-                            .px(px(PROJECT_SIDEBAR_ROW_X_PADDING_PX))
-                            .font_family(
-                                crate::theme::FontFace::Interface
-                                    .with_default(PROJECT_SIDEBAR_LABEL_FONT_FAMILY),
-                            )
-                            .text_size(px(PROJECT_SIDEBAR_ROW_TEXT_SIZE_PX))
-                            .font_family(theme::UI_SMALL_FONT_FAMILY)
-                            .text_color(if self.selected_project_id.is_none() {
-                                theme::rambutan_200()
-                            } else {
-                                theme::rambutan_400()
-                            })
-                            .tab_index(0)
-                            .role(Role::Button)
-                            .aria_label(TASKS_ALL_PROJECTS_LABEL)
-                            .border_1()
-                            .border_color(gpui::transparent_black())
-                            .focus_visible(|el| el.border_color(theme::persimmon_400()))
-                            .cursor_pointer()
-                            .when(self.selected_project_id.is_none(), |el| {
-                                el.bg(theme::selection())
-                            })
-                            .when(self.selected_project_id.is_some(), |el| {
-                                el.hover(|el| {
-                                    el.bg(theme::fill_hover()).text_color(theme::rambutan_300())
-                                })
-                            })
-                            .map(|el| {
-                                on_press_view(el, cx, |this, _window, cx| {
-                                    this.select_project(None, cx);
-                                })
-                            })
-                            .child(TASKS_ALL_PROJECTS_LABEL),
-                    )
+                    .child(self.project_dialog_row(
+                        "tasks-all-projects",
+                        "desktop-project-all".into(),
+                        TASKS_ALL_PROJECTS_LABEL,
+                        self.selected_project_id.is_none() && self.task_view == TaskView::All,
+                        cx,
+                        |this, cx| this.select_project(None, cx),
+                    ))
+                    .children(TaskView::VIEWS.map(|view| {
+                        self.project_dialog_row(
+                            view.key(),
+                            format!("desktop-project-view-{}", view.key()),
+                            view.label(),
+                            self.task_view == view,
+                            cx,
+                            move |this, cx| this.select_task_view(view, cx),
+                        )
+                    }))
                     .children(project_rows),
             )
             .child(
@@ -1485,7 +1517,13 @@ impl Workspace {
                     .min_h_0()
                     .track_scroll(&self.library_pages.task_scroll)
                     .overflow_y_scroll()
-                    .when(rows.is_empty(), |el| {
+                    .when(rows.is_empty() && self.task_view != TaskView::All, |el| {
+                        el.child(
+                            bruhs_ui::empty_state::EmptyState::new()
+                                .heading(self.task_view.empty_heading()),
+                        )
+                    })
+                    .when(rows.is_empty() && self.task_view == TaskView::All, |el| {
                         el.child(
                             bruhs_ui::empty_state::EmptyState::new()
                                 .heading("No tasks yet")

@@ -61,7 +61,8 @@ impl PersistedEnum for AppView {
     /// without their record id, so they (and unknown names) read as Chat.
     fn from_persisted(raw: &str) -> Self {
         match raw {
-            "today" => Self::Today,
+            // Today was removed; its plan lives on Calendar.
+            "today" => Self::Calendar,
             "inbox" => Self::Inbox,
             "knowledge" => Self::Knowledge,
             "tasks" => Self::Tasks,
@@ -195,7 +196,6 @@ mod tests {
         round_trips(&[TaskViewMode::Board, TaskViewMode::List]);
         round_trips(&[CalendarMode::Day, CalendarMode::Week, CalendarMode::Month]);
         round_trips(&[
-            AppView::Today,
             AppView::Inbox,
             AppView::Knowledge,
             AppView::Chat,

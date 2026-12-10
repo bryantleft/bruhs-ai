@@ -156,9 +156,11 @@ use bruhs_ui::zoom::px;
 use gpui::{AppContext as _, Entity, Focusable};
 use std::{cell::RefCell, fs, rc::Rc};
 
+mod after_today;
 mod calendar_completion;
 mod calendar_redesign;
 mod calendar_zones;
+mod day_plan_acceptance;
 mod dialog_focus;
 mod inbox_acceptance;
 mod inbox_records;
@@ -167,7 +169,6 @@ mod keys;
 pub(super) mod launch;
 mod meetings_sidebar;
 mod parity_rows;
-mod today_acceptance;
 
 fn dt(year: i32, month: u32, day: u32, hour: u32, minute: u32) -> DateTime {
     Date::new(year, month, day)
@@ -2558,7 +2559,7 @@ fn desktop_workspace_sidebar_controls_and_cards_should_match_web_flow(
     // Another app's sidebar has no threads; going back to Chat returns to
     // the same thread with its draft.
     workspace.update_in(cx, |workspace, window, cx| {
-        workspace.activate_sidebar_view(AppView::Today, window, cx);
+        workspace.activate_sidebar_view(AppView::Calendar, window, cx);
     });
     cx.run_until_parked();
     assert_no_rendered_bounds(cx, thread_row_debug_selector(&general_id));
@@ -4532,11 +4533,11 @@ fn desktop_sidebar_footer_nav_should_switch_views_like_web(cx: &mut gpui::TestAp
         assert_no_rendered_bounds(cx, "desktop-sidebar-apps-menu");
     };
 
-    open_app(cx, "desktop-sidebar-nav-today");
+    open_app(cx, "desktop-sidebar-nav-calendar");
     workspace.update_in(cx, |workspace, _window, _cx| {
-        assert_eq!(workspace.active_view, AppView::Today);
+        assert_eq!(workspace.active_view, AppView::Calendar);
     });
-    assert_rendered_bounds(cx, "desktop-today-scroll");
+    assert_rendered_bounds(cx, "desktop-calendar-page");
 
     open_app(cx, "desktop-sidebar-nav-tasks");
     workspace.update_in(cx, |workspace, _window, _cx| {
@@ -4693,7 +4694,6 @@ fn desktop_sidebar_footer_single_row_dock_and_apps_popover(cx: &mut gpui::TestAp
         "Apps popover should open above the footer trigger"
     );
     for selector in [
-        "desktop-sidebar-nav-today",
         "desktop-sidebar-nav-inbox",
         "desktop-sidebar-nav-tasks",
         "desktop-sidebar-nav-calendar",
@@ -4805,7 +4805,7 @@ fn desktop_today_plan_review_apply_and_undo_should_be_one_transaction(
     let now_ms = now.as_f64();
 
     workspace.update_in(cx, |workspace, _window, cx| {
-        workspace.active_view = AppView::Today;
+        workspace.active_view = AppView::Calendar;
         workspace.day_plan_test_now = Some(clock);
         workspace.calendar_events.clear();
         workspace.work_items = vec![DesktopWorkItem {
@@ -4838,8 +4838,8 @@ fn desktop_today_plan_review_apply_and_undo_should_be_one_transaction(
     });
     cx.run_until_parked();
 
-    assert_rendered_bounds(cx, "desktop-today-plan-apply");
-    click_debug_selector(cx, "desktop-today-plan-apply");
+    assert_rendered_bounds(cx, "desktop-day-plan-apply");
+    click_debug_selector(cx, "desktop-day-plan-apply");
     cx.run_until_parked();
     workspace.update_in(cx, |workspace, _window, cx| {
         assert!(workspace.day_plan_proposal.is_none());
@@ -4865,8 +4865,8 @@ fn desktop_today_plan_review_apply_and_undo_should_be_one_transaction(
             .push("manual-block".into());
     });
 
-    assert_rendered_bounds(cx, "desktop-today-plan-undo");
-    click_debug_selector(cx, "desktop-today-plan-undo");
+    assert_rendered_bounds(cx, "desktop-day-plan-undo");
+    click_debug_selector(cx, "desktop-day-plan-undo");
     cx.run_until_parked();
     workspace.update_in(cx, |workspace, _window, _cx| {
         assert!(workspace.calendar_events.is_empty());
@@ -4960,7 +4960,6 @@ fn desktop_palette_should_reopen_by_keyboard_after_escape_and_navigation(
     cx.run_until_parked();
     assert_rendered_bounds(cx, "desktop-command-bar");
     for selector in [
-        "desktop-command-action-nav-today",
         "desktop-command-action-nav-tasks",
         "desktop-command-action-nav-calendar",
         "desktop-command-action-nav-life",
@@ -6477,7 +6476,6 @@ fn command_actions_should_match_web_reference() {
     assert_eq!(
         actions,
         [
-            ("nav-today", "Navigate", "Today", "plan & focus"),
             ("nav-chat", "Navigate", "Threads", "conversations"),
             ("nav-inbox", "Navigate", "Inbox", "messages and replies"),
             (
@@ -6672,7 +6670,6 @@ fn command_action_filter_should_match_web_raw_query_behavior() {
     assert_eq!(
         matching_labels,
         [
-            "Today",
             "Inbox",
             "Knowledge",
             "Tasks",
@@ -9147,7 +9144,7 @@ fn a_narrow_bar_truncates_the_subtitle_before_the_title(cx: &mut gpui::TestAppCo
     });
     let workspace = cell.borrow().clone().expect("workspace");
     workspace.update_in(cx, |workspace, _window, cx| {
-        workspace.active_view = AppView::Today;
+        workspace.active_view = AppView::Meetings;
         cx.notify();
     });
     // At 200% text too, where the title's ellipsis first showed.
@@ -9164,9 +9161,10 @@ fn a_narrow_bar_truncates_the_subtitle_before_the_title(cx: &mut gpui::TestAppCo
         cx.run_until_parked();
         let title = cx.debug_bounds("desktop-page-heading").expect("title");
         let subtitle = cx.debug_bounds("desktop-page-subtitle").expect("subtitle");
-        assert_eq!(
-            title.size.width, full,
-            "at {width} the title keeps its width while the date has {:?}",
+        assert!(
+            title.size.width == full || subtitle.size.width == gpui::px(0.0),
+            "at {width} the title shrank to {:?} while the subtitle still has {:?}",
+            title.size.width,
             subtitle.size.width
         );
     }

@@ -448,7 +448,136 @@ impl Workspace {
         cx: &mut Context<'_, Self>,
     ) -> bool {
         match scene {
-            "today" => self.activate_sidebar_view(AppView::Today, window, cx),
+            // Ready tasks, then Plan my day: Calendar's review, or (a few
+            // seconds later, once the view change is saved) the applied plan
+            // with Keep and Undo.
+            "plan-day" | "plan-day-applied" => {
+                let task = |id: &str, title: &str, priority| DesktopWorkItem {
+                    source: None,
+                    id: id.into(),
+                    project_id: None,
+                    title: title.into(),
+                    description: None,
+                    status: DesktopWorkItemStatus::Todo,
+                    priority,
+                    due_date: None,
+                    planning: WorkItemPlanning::default(),
+                    updated_at: EpochMs::now(),
+                };
+                self.work_items = vec![
+                    task("p1", "Draft the launch post", DesktopPriority::Urgent),
+                    task("p2", "Review the onboarding PR", DesktopPriority::High),
+                    task("p3", "Tidy the roadmap", DesktopPriority::Medium),
+                ];
+                self.plan_my_day(window, cx);
+                if scene == "plan-day-applied" {
+                    cx.spawn(async move |workspace, cx| {
+                        cx.background_executor()
+                            .timer(std::time::Duration::from_secs(3))
+                            .await;
+                        let _ = workspace.update(cx, |workspace, cx| {
+                            workspace.apply_desktop_day_plan(cx);
+                        });
+                    })
+                    .detach();
+                }
+            }
+            // Overdue and waiting work: Tasks' Overdue or Waiting on view.
+            "tasks-overdue" | "tasks-waiting" => {
+                let today = Zoned::now().date();
+                let due = |days: i64| {
+                    (today - Span::days(days))
+                        .format(DESKTOP_DATE_FORMAT)
+                        .to_string()
+                };
+                let task = |id: &str, title: &str, due: Option<String>, waiting: Option<&str>| {
+                    DesktopWorkItem {
+                        source: None,
+                        id: id.into(),
+                        project_id: None,
+                        title: title.into(),
+                        description: None,
+                        status: DesktopWorkItemStatus::Todo,
+                        priority: DesktopPriority::Medium,
+                        due_date: due,
+                        planning: WorkItemPlanning {
+                            waiting_on: waiting.map(Into::into),
+                            ..WorkItemPlanning::default()
+                        },
+                        updated_at: EpochMs::now(),
+                    }
+                };
+                self.work_items = vec![
+                    task("o1", "Send the invoice", Some(due(3)), None),
+                    task("o2", "Renew the domain", Some(due(1)), None),
+                    task("o3", "Book the venue", Some(due(-4)), None),
+                    task("w1", "Sign off the logo", None, Some("Grace")),
+                    task("w2", "Merge the API change", None, Some("Ada's review")),
+                ];
+                self.activate_primary_view(AppView::Tasks, window, cx);
+                let view = if scene == "tasks-overdue" {
+                    tasks_sidebar_ui::TaskView::Overdue
+                } else {
+                    tasks_sidebar_ui::TaskView::WaitingOn
+                };
+                self.select_task_view(view, cx);
+            }
+            // Meetings with summaries and people with follow ups: Meetings'
+            // Follow ups or Decisions view.
+            "meetings-follow-ups" | "meetings-decisions" => {
+                use bruhs_models::{
+                    Meeting, MeetingSummary, ObservationKind, PersonObservation, PersonProfile,
+                };
+                let now_ms = EpochMs::now().as_f64();
+                let meeting = |id: &str, title: &str, hours_ago: f64, decisions: &[&str]| {
+                    let mut meeting = Meeting::new(title, now_ms - hours_ago * 3_600_000.0);
+                    meeting.id = id.into();
+                    meeting.status = bruhs_models::MeetingStatus::Ended;
+                    meeting.summary = Some(MeetingSummary {
+                        tldr: String::new(),
+                        action_items: vec![],
+                        decisions: decisions.iter().map(|d| (*d).into()).collect(),
+                        topics: vec![],
+                        generated_by: "smoke".into(),
+                        generated_at: 1,
+                    });
+                    meeting
+                };
+                let person = |id: &str, name: &str, at: &str, hours_ago: f64, text: &str| {
+                    let mut person = PersonProfile::new(name);
+                    person.id = id.into();
+                    person.observations.push(PersonObservation {
+                        at_meeting_id: at.into(),
+                        kind: ObservationKind::ActionItemOwner,
+                        text: text.into(),
+                        created_at: EpochMs::saturating_from_f64(now_ms - hours_ago * 3_600_000.0)
+                            .as_millis(),
+                    });
+                    person
+                };
+                self.meetings_hub.update(cx, |hub, _| {
+                    hub.meetings = vec![
+                        meeting(
+                            "m1",
+                            "Roadmap review",
+                            2.0,
+                            &["Ship the beta on Friday", "Drop the legacy importer"],
+                        ),
+                        meeting("m2", "Design crit", 30.0, &["Keep the mono type scale"]),
+                    ];
+                    hub.people = vec![
+                        person("ada", "Ada", "m1", 2.0, "Send the launch notes").into(),
+                        person("grace", "Grace", "m2", 30.0, "Share the icon set").into(),
+                    ];
+                });
+                self.meetings_view = if scene == "meetings-follow-ups" {
+                    meetings_sidebar_ui::MeetingsView::FollowUps
+                } else {
+                    meetings_sidebar_ui::MeetingsView::Decisions
+                };
+                self.active_view = AppView::Meetings;
+                cx.notify();
+            }
             "knowledge" => self.activate_sidebar_view(AppView::Knowledge, window, cx),
             "crew" => self.activate_sidebar_view(AppView::Crew, window, cx),
             "automations" => self.activate_sidebar_view(AppView::Automations, window, cx),
@@ -823,7 +952,7 @@ impl Workspace {
                 self.toggle_date_picker(date_picker_ui::DatePickerTarget::EventStart, window, cx);
             }
             "settings" => self.open_settings(&OpenSettings, window, cx),
-            // Today's own Plan my day, Apply plan and Undo (TODAY-01), and
+            // Calendar's Plan my day, Apply plan and Undo (TODAY-01), and
             // what they left: the plan, its Undo receipt, the focus blocks
             // and the tasks' links.
             "today-plan" => self.draft_desktop_day_plan(cx),

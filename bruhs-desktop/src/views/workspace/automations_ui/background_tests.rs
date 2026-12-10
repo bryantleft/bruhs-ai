@@ -88,7 +88,7 @@ async fn explicit_background_opt_in_completes_after_route_change(cx: &mut gpui::
     workspace.update_in(cx, |w, _, cx| {
         assert!(w.automation_state.jobs[0].auto_run);
         assert_eq!(w.save_status, SaveStatus::Saving);
-        w.active_view = AppView::Today;
+        w.active_view = AppView::Calendar;
         // A second activation while the opt-in is saving cannot stall the driver.
         w.run_latest_automation_step(cx);
         assert!(w.automation_error.is_none());
@@ -109,7 +109,7 @@ async fn explicit_background_opt_in_completes_after_route_change(cx: &mut gpui::
         (1, 1, 1)
     );
     workspace.update_in(cx, |w, _, cx| {
-        assert_eq!(w.active_view, AppView::Today);
+        assert_eq!(w.active_view, AppView::Calendar);
         w.drive_background_automations(cx);
         assert_eq!(w.work_items[0].id, saved.work_items[0].id);
         assert_eq!(w.work_items.len(), 1);
@@ -135,7 +135,7 @@ async fn opted_in_pause_survives_checkpoint_reload_and_resumes_without_replay(
         assert!(w
             .automation_state
             .pause_job(&id, EpochMs::now().as_millis()));
-        w.active_view = AppView::Today;
+        w.active_view = AppView::Calendar;
         w.persist_and_notify(cx);
     });
     cx.condition(&workspace, |w, _| w.save_status.is_saved())
@@ -188,7 +188,7 @@ async fn background_save_failure_blocks_next_step_and_retry_continues_once(
     })
     .await;
     workspace.update_in(cx, |w, _, cx| {
-        w.active_view = AppView::Today;
+        w.active_view = AppView::Calendar;
         w.drive_background_automations(cx);
         assert_eq!(w.automation_state.jobs[0].next_step, 0);
         assert!(w.work_items.is_empty());
@@ -276,7 +276,7 @@ async fn global_pause_and_revoked_resume_do_not_advance_workflow(cx: &mut gpui::
         .await;
     workspace.update_in(cx, |w, _, cx| {
         w.enable_latest_background_automation(cx);
-        w.active_view = AppView::Today;
+        w.active_view = AppView::Calendar;
     });
     // Render without advancing the writer's debounce timer.
     cx.run_until_parked();
@@ -318,7 +318,7 @@ async fn pause_hands_focus_to_open_workflows(cx: &mut gpui::TestAppContext) {
         .await;
     workspace.update_in(cx, |w, _, cx| {
         w.enable_latest_background_automation(cx);
-        w.active_view = AppView::Today;
+        w.active_view = AppView::Calendar;
     });
     cx.run_until_parked();
     let pause = cx

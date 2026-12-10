@@ -79,7 +79,7 @@ fn tab_cycle(cx: &mut VisualTestContext) -> usize {
 #[gpui::test]
 fn the_app_starts_with_the_keyboard_in_the_workspace(cx: &mut TestAppContext) {
     let state: PersistedWorkspaceState = serde_json::from_value(serde_json::json!({
-        "active_view": AppView::Today.route(),
+        "active_view": AppView::Calendar.route(),
     }))
     .expect("state");
     let (_workspace, cx) = open(cx, Some(state));

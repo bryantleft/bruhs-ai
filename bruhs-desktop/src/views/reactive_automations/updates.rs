@@ -83,11 +83,6 @@ pub(super) fn badge_plain(text: &'static str) -> Div {
     bruhs_ui::badge::badge(text, bruhs_ui::badge::BadgeTone::Neutral)
 }
 
-/// The unread count on the Agent workflows navigation entry.
-pub(crate) fn unread_badge(count: usize) -> Div {
-    bruhs_ui::badge::count_badge(count)
-}
-
 /// Accessible name for a navigation entry that carries the unread badge.
 pub(crate) fn unread_label(label: &str, count: usize) -> String {
     match count {

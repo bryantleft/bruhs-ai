@@ -1,4 +1,4 @@
-//! Today acceptance on desktop (docs/today-completion-2026-11-14.md),
+//! Plan my day acceptance on Calendar (docs/today-completion-2026-11-14.md),
 //! through GPUI test frames and a real state file: an applied day plan and
 //! its Undo survive a restart (TODAY-01), a replayed Apply or a block id
 //! that is already taken adds nothing (TODAY-04), and Undo refuses a focus
@@ -34,7 +34,7 @@ fn ready_task(id: &str, title: &str) -> DesktopWorkItem {
     }
 }
 
-/// The app launched from `path`, on Today at 08:00.
+/// The app launched from `path`, on Calendar at 08:00.
 fn launch<'a>(
     cx: &'a mut gpui::TestAppContext,
     path: &Path,
@@ -42,7 +42,7 @@ fn launch<'a>(
     let (workspace, cx) = super::launch::launch(cx, path);
     workspace.update_in(cx, |workspace, _window, cx| {
         workspace.day_plan_test_now = Some(morning());
-        workspace.active_view = AppView::Today;
+        workspace.active_view = AppView::Calendar;
         cx.notify();
     });
     cx.run_until_parked();
@@ -66,7 +66,7 @@ fn links(workspace: &Workspace) -> Vec<(String, Vec<String>)> {
         .collect()
 }
 
-/// What Today and Undo read: tasks' links, events and the receipt.
+/// What the plan and Undo read: tasks' links, events and the receipt.
 #[derive(Debug, PartialEq)]
 struct PlanState {
     links: Vec<(String, Vec<String>)>,
@@ -86,7 +86,7 @@ fn plan_state(workspace: &Entity<Workspace>, cx: &mut gpui::VisualTestContext) -
 }
 
 /// Seeds ready tasks, saves, then reviews and applies a plan through
-/// Today's buttons and waits for the save that carries it.
+/// Calendar's buttons and waits for the save that carries it.
 async fn apply_a_plan(
     workspace: &Entity<Workspace>,
     cx: &mut gpui::VisualTestContext,
@@ -98,7 +98,7 @@ async fn apply_a_plan(
         workspace.persist_and_notify(cx);
     });
     saved(workspace, cx).await;
-    click_debug_selector(cx, "desktop-today-plan");
+    click_debug_selector(cx, "desktop-day-plan");
     cx.run_until_parked();
     let reviewed = workspace.update_in(cx, |workspace, _window, _cx| {
         workspace
@@ -106,7 +106,7 @@ async fn apply_a_plan(
             .clone()
             .expect("a reviewed plan")
     });
-    click_debug_selector(cx, "desktop-today-plan-apply");
+    click_debug_selector(cx, "desktop-day-plan-apply");
     cx.run_until_parked();
     saved(workspace, cx).await;
     reviewed
@@ -134,7 +134,7 @@ async fn an_applied_plan_and_its_undo_survive_a_restart(cx: &mut gpui::TestAppCo
     )
     .await;
     assert_rendered_bounds(cx, "desktop-day-plan-applied");
-    assert_rendered_bounds(cx, "desktop-today-plan-undo");
+    assert_rendered_bounds(cx, "desktop-day-plan-undo");
     let applied = plan_state(&workspace, cx);
     assert_eq!(applied.events.len(), 2, "one focus block per ready task");
     assert!(applied.links.iter().all(|(_, ids)| ids.len() == 1));
@@ -160,7 +160,7 @@ async fn an_applied_plan_and_its_undo_survive_a_restart(cx: &mut gpui::TestAppCo
         "tasks, events and the receipt come back"
     );
     assert_rendered_bounds(cx, "desktop-day-plan-applied");
-    click_debug_selector(cx, "desktop-today-plan-undo");
+    click_debug_selector(cx, "desktop-day-plan-undo");
     cx.run_until_parked();
     saved(&restarted, cx).await;
     let undone = plan_state(&restarted, cx);
@@ -202,7 +202,7 @@ async fn a_replayed_apply_or_a_taken_block_id_adds_nothing(cx: &mut gpui::TestAp
         workspace.persist_and_notify(cx);
     });
     saved(&workspace, cx).await;
-    click_debug_selector(cx, "desktop-today-plan");
+    click_debug_selector(cx, "desktop-day-plan");
     cx.run_until_parked();
     let reviewed = workspace.update_in(cx, |workspace, _window, _cx| {
         workspace
@@ -210,7 +210,7 @@ async fn a_replayed_apply_or_a_taken_block_id_adds_nothing(cx: &mut gpui::TestAp
             .clone()
             .expect("a reviewed plan")
     });
-    click_debug_selector(cx, "desktop-today-plan-apply");
+    click_debug_selector(cx, "desktop-day-plan-apply");
     cx.run_until_parked();
 
     // The first Apply is still saving: pressing Apply again changes nothing.
@@ -229,7 +229,7 @@ async fn a_replayed_apply_or_a_taken_block_id_adds_nothing(cx: &mut gpui::TestAp
     let block_id = applied.links[0].1[0].clone();
 
     // The review is still open: replaying it is refused.
-    click_debug_selector(cx, "desktop-today-plan-apply");
+    click_debug_selector(cx, "desktop-day-plan-apply");
     cx.run_until_parked();
     let already_applied = DayPlanChangeError::AlreadyApplied.to_string();
     workspace.update_in(cx, |workspace, _window, _cx| {
@@ -252,7 +252,7 @@ async fn a_replayed_apply_or_a_taken_block_id_adds_nothing(cx: &mut gpui::TestAp
         workspace.persist_and_notify(cx);
     });
     saved(&workspace, cx).await;
-    click_debug_selector(cx, "desktop-today-plan");
+    click_debug_selector(cx, "desktop-day-plan");
     cx.run_until_parked();
     let before = plan_state(&workspace, cx);
     workspace.update_in(cx, |workspace, _window, cx| {
@@ -266,7 +266,7 @@ async fn a_replayed_apply_or_a_taken_block_id_adds_nothing(cx: &mut gpui::TestAp
         cx.notify();
     });
     cx.run_until_parked();
-    click_debug_selector(cx, "desktop-today-plan-apply");
+    click_debug_selector(cx, "desktop-day-plan-apply");
     cx.run_until_parked();
     workspace.update_in(cx, |workspace, _window, _cx| {
         assert_eq!(
@@ -293,7 +293,7 @@ async fn a_replayed_apply_or_a_taken_block_id_adds_nothing(cx: &mut gpui::TestAp
         cx.notify();
     });
     cx.run_until_parked();
-    click_debug_selector(cx, "desktop-today-plan-apply");
+    click_debug_selector(cx, "desktop-day-plan-apply");
     cx.run_until_parked();
     restarted.update_in(cx, |restarted, _window, _cx| {
         assert_eq!(
@@ -344,7 +344,7 @@ async fn undo_refuses_a_changed_or_adopted_focus_block(cx: &mut gpui::TestAppCon
     };
     let show_today = |workspace: &Entity<Workspace>, cx: &mut gpui::VisualTestContext| {
         workspace.update_in(cx, |workspace, _window, cx| {
-            workspace.active_view = AppView::Today;
+            workspace.active_view = AppView::Calendar;
             cx.notify();
         });
         cx.run_until_parked();
@@ -373,7 +373,7 @@ async fn undo_refuses_a_changed_or_adopted_focus_block(cx: &mut gpui::TestAppCon
     saved(&workspace, cx).await;
     show_today(&workspace, cx);
     let edited = plan_state(&workspace, cx);
-    click_debug_selector(cx, "desktop-today-plan-undo");
+    click_debug_selector(cx, "desktop-day-plan-undo");
     cx.run_until_parked();
     workspace.update_in(cx, |workspace, _window, _cx| {
         assert_eq!(
@@ -383,7 +383,7 @@ async fn undo_refuses_a_changed_or_adopted_focus_block(cx: &mut gpui::TestAppCon
     });
     assert_eq!(plan_state(&workspace, cx), edited, "Undo changed nothing");
     assert_rendered_bounds(cx, "desktop-day-plan-error");
-    assert_rendered_bounds(cx, "desktop-today-plan-undo");
+    assert_rendered_bounds(cx, "desktop-day-plan-undo");
     click_debug_selector(cx, "desktop-day-plan-dismiss");
     cx.run_until_parked();
 
@@ -404,7 +404,7 @@ async fn undo_refuses_a_changed_or_adopted_focus_block(cx: &mut gpui::TestAppCon
     });
     saved(&workspace, cx).await;
     let adopted = plan_state(&workspace, cx);
-    click_debug_selector(cx, "desktop-today-plan-undo");
+    click_debug_selector(cx, "desktop-day-plan-undo");
     cx.run_until_parked();
     workspace.update_in(cx, |workspace, _window, _cx| {
         assert_eq!(
@@ -413,7 +413,7 @@ async fn undo_refuses_a_changed_or_adopted_focus_block(cx: &mut gpui::TestAppCon
         );
     });
     assert_eq!(plan_state(&workspace, cx), adopted, "Undo changed nothing");
-    assert_rendered_bounds(cx, "desktop-today-plan-undo");
+    assert_rendered_bounds(cx, "desktop-day-plan-undo");
     click_debug_selector(cx, "desktop-day-plan-dismiss");
     cx.run_until_parked();
     workspace.update_in(cx, |workspace, _window, cx| {
@@ -435,7 +435,7 @@ async fn undo_refuses_a_changed_or_adopted_focus_block(cx: &mut gpui::TestAppCon
     cx.run_until_parked();
     saved(&workspace, cx).await;
     show_today(&workspace, cx);
-    click_debug_selector(cx, "desktop-today-plan-undo");
+    click_debug_selector(cx, "desktop-day-plan-undo");
     cx.run_until_parked();
     saved(&workspace, cx).await;
     let undone = plan_state(&workspace, cx);
@@ -448,4 +448,67 @@ async fn undo_refuses_a_changed_or_adopted_focus_block(cx: &mut gpui::TestAppCon
     let on_disk = load_desktop_state_from_path(&path).unwrap().unwrap();
     assert!(on_disk.calendar_events.is_empty());
     assert!(on_disk.day_plan_undo.is_none());
+}
+
+/// Plan my day starts from anywhere (here the command bar on Tasks) and
+/// lands on Calendar's Day view for today with the review above it. Keep
+/// leaves the applied blocks and links, ends the Undo offer, and that is
+/// saved.
+#[gpui::test]
+async fn plan_my_day_opens_calendar_and_keep_ends_the_undo_offer(cx: &mut gpui::TestAppContext) {
+    init(cx);
+    let files = bruhs_os::temp::tempdir().expect("a temporary directory");
+    let path = files.path().join("state.json");
+    let mut second_launch = cx.clone();
+    let (workspace, cx) = launch(cx, &path);
+    workspace.update_in(cx, |workspace, window, cx| {
+        workspace.calendar_events.clear();
+        workspace.work_items = vec![ready_task("task-focus", "Protect focus")];
+        workspace.calendar_mode = DesktopCalendarMode::Month;
+        workspace.calendar_anchor = bruhs_time::Date::new(2026, 1, 1).unwrap();
+        workspace.activate_sidebar_view(AppView::Tasks, window, cx);
+        workspace.persist_and_notify(cx);
+    });
+    saved(&workspace, cx).await;
+    workspace.update_in(cx, |workspace, window, cx| {
+        workspace.execute_command_action("plan-day", window, cx);
+    });
+    cx.run_until_parked();
+    workspace.read_with(cx, |workspace, _| {
+        assert_eq!(workspace.active_view, AppView::Calendar);
+        assert_eq!(workspace.calendar_mode, DesktopCalendarMode::Day);
+        assert_eq!(workspace.calendar_anchor, morning().date());
+        assert!(workspace.day_plan_proposal.is_some());
+    });
+    // Switching Calendar to today's Day view is saved like any view change.
+    saved(&workspace, cx).await;
+    assert_rendered_bounds(cx, "desktop-day-plan-strip");
+    click_debug_selector(cx, "desktop-day-plan-apply");
+    cx.run_until_parked();
+    saved(&workspace, cx).await;
+    let applied = plan_state(&workspace, cx);
+    assert_eq!(applied.events.len(), 1);
+
+    click_debug_selector(cx, "desktop-day-plan-keep");
+    cx.run_until_parked();
+    saved(&workspace, cx).await;
+    let kept = plan_state(&workspace, cx);
+    assert_eq!(kept.events, applied.events, "the blocks stay");
+    assert_eq!(kept.links, applied.links, "the tasks keep their links");
+    assert_eq!(kept.receipt, None, "Undo is no longer offered");
+    assert_no_rendered_bounds(cx, "desktop-day-plan-strip");
+    quit(&workspace, cx);
+
+    let (restarted, cx) = launch(&mut second_launch, &path);
+    assert_eq!(plan_state(&restarted, cx), kept, "Keep was saved");
+    assert_no_rendered_bounds(cx, "desktop-day-plan-applied");
+}
+
+/// A state file or link saved while Today existed opens Calendar, where
+/// its plan now lives.
+#[test]
+fn a_saved_today_view_opens_calendar() {
+    use super::super::persisted_enum::PersistedEnum;
+    assert_eq!(AppView::from_persisted("today"), AppView::Calendar);
+    assert_eq!(AppView::from_route("/today"), Some(AppView::Calendar));
 }

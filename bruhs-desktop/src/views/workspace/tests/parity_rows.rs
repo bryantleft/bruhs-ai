@@ -3,7 +3,6 @@
 //! frames the way a user reaches them.
 
 use super::*;
-use bruhs_models::{Meeting, MeetingSummary, ObservationKind, PersonObservation, PersonProfile};
 use bruhs_ui::zoom::px;
 
 /// A workspace in a window, with the app's theme and dialogs root. Its hub
@@ -74,83 +73,13 @@ fn show_view(workspace: &Entity<Workspace>, cx: &mut gpui::VisualTestContext, vi
     cx.run_until_parked();
 }
 
-/// PM-21, PM-22 and PM-24: Today's decisions open their meeting, its
-/// follow-ups open the person's profile (even past a People search that
-/// hides it), and "Calendar →" opens the calendar.
-#[gpui::test]
-fn today_rows_open_their_meeting_person_and_calendar(cx: &mut gpui::TestAppContext) {
-    let (workspace, cx) = parity_workspace(cx);
-    let hour_ago = EpochMs::now().as_f64() - 3_600_000.0;
-    workspace.update_in(cx, |workspace, window, cx| {
-        workspace.meetings_hub.update(cx, |hub, _| {
-            let mut meeting = Meeting::new("Roadmap review", hour_ago);
-            meeting.id = "meeting-roadmap".into();
-            meeting.summary = Some(MeetingSummary {
-                tldr: String::new(),
-                action_items: vec![],
-                decisions: vec!["Ship the beta on Friday".into()],
-                topics: vec![],
-                generated_by: "fixture".into(),
-                generated_at: 1,
-            });
-            hub.meetings = vec![meeting];
-            let mut ada = PersonProfile::new("Ada");
-            ada.id = "person-ada".into();
-            ada.observations.push(PersonObservation {
-                at_meeting_id: "meeting-roadmap".into(),
-                kind: ObservationKind::ActionItemOwner,
-                text: "Send the launch notes".into(),
-                created_at: EpochMs::saturating_from_f64(hour_ago).as_millis(),
-            });
-            hub.people = vec![ada.into(), PersonProfile::new("Grace").into()];
-        });
-        workspace
-            .people_page
-            .search_input
-            .update(cx, |input, cx| input.set_value("Grace", window, cx));
-    });
-    show_view(&workspace, cx, AppView::Today);
-
-    click_debug_selector(cx, "desktop-today-follow-up-0");
-    cx.run_until_parked();
-    workspace.update_in(cx, |workspace, window, cx| {
-        assert_eq!(workspace.active_view, AppView::People);
-        assert_eq!(workspace.expanded_person_id.as_deref(), Some("person-ada"));
-        assert_eq!(
-            workspace.people_page.search_input.read(cx).value().as_ref(),
-            "",
-            "a search that hides the profile is cleared"
-        );
-        assert!(workspace.workspace_focus_handle.is_focused(window));
-    });
-
-    show_view(&workspace, cx, AppView::Today);
-    click_debug_selector(cx, "desktop-today-decision-0");
-    cx.run_until_parked();
-    workspace.update_in(cx, |workspace, _window, _cx| {
-        assert_eq!(
-            workspace.active_view,
-            AppView::MeetingDetail {
-                meeting_id: "meeting-roadmap".into()
-            }
-        );
-    });
-
-    show_view(&workspace, cx, AppView::Today);
-    click_debug_selector(cx, "desktop-today-calendar-link");
-    cx.run_until_parked();
-    workspace.update_in(cx, |workspace, _window, _cx| {
-        assert_eq!(workspace.active_view, AppView::Calendar);
-    });
-}
-
-/// PM-23: a day plan whose save fails says so on Today. Dismiss clears the
+/// PM-23: a day plan whose save fails says so above Calendar. Dismiss clears the
 /// error; "Refresh saved tasks and calendar" finds the saved workspace
 /// unchanged and saves again, or reports another instance's save; and
 /// "Retry day-plan recovery" reads the saved plan back after a start that
 /// could not read it.
 #[gpui::test]
-async fn today_recovers_a_day_plan_that_was_not_saved(cx: &mut gpui::TestAppContext) {
+async fn calendar_recovers_a_day_plan_that_was_not_saved(cx: &mut gpui::TestAppContext) {
     use crate::views::workspace::{SaveError, SaveStatus};
 
     let (workspace, cx) = parity_workspace(cx);
@@ -166,7 +95,7 @@ async fn today_recovers_a_day_plan_that_was_not_saved(cx: &mut gpui::TestAppCont
         .unwrap();
     workspace.update_in(cx, |workspace, _window, cx| {
         workspace.persistence_test_path = Some(path.clone());
-        workspace.active_view = AppView::Today;
+        workspace.active_view = AppView::Calendar;
         workspace.day_plan_test_now = Some(clock);
         workspace.calendar_events.clear();
         workspace.work_items = vec![DesktopWorkItem {

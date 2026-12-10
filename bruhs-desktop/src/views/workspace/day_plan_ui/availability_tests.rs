@@ -68,11 +68,11 @@ fn native_availability_plan_apply_restore_undo_and_changed_hours_keep_the_meetin
             AvailabilityRule::weekday("Afternoon", 840, 960),
         ];
         workspace.day_plan_test_now = Some(now);
-        workspace.active_view = AppView::Today;
+        workspace.active_view = AppView::Calendar;
         cx.notify();
     });
     cx.run_until_parked();
-    click(cx, "desktop-today-plan");
+    click(cx, "desktop-day-plan");
     workspace.update_in(cx, |workspace, _, _| {
         let plan = workspace.day_plan_proposal.as_ref().unwrap();
         assert_eq!(plan.blocks.len(), 1);
@@ -103,7 +103,7 @@ fn native_availability_plan_apply_restore_undo_and_changed_hours_keep_the_meetin
             .as_f64()
         );
     });
-    click(cx, "desktop-today-plan-apply");
+    click(cx, "desktop-day-plan-apply");
     workspace.update_in(cx, |workspace, _, cx| {
         assert_eq!(workspace.calendar_events.len(), 1);
         assert_eq!(workspace.work_items[0].source, Some(source.clone()));
@@ -119,7 +119,7 @@ fn native_availability_plan_apply_restore_undo_and_changed_hours_keep_the_meetin
         cx.notify();
     });
     cx.run_until_parked();
-    click(cx, "desktop-today-plan-undo");
+    click(cx, "desktop-day-plan-undo");
     workspace.update_in(cx, |workspace, _, cx| {
         assert!(workspace.calendar_events.is_empty());
         assert_eq!(workspace.work_items[0].source, Some(source.clone()));
@@ -136,14 +136,14 @@ fn native_availability_plan_apply_restore_undo_and_changed_hours_keep_the_meetin
         cx.notify();
     });
     cx.run_until_parked();
-    click(cx, "desktop-today-plan");
+    click(cx, "desktop-day-plan");
     workspace.update_in(cx, |workspace, _, cx| {
         workspace.scheduling_preferences.availability =
             vec![AvailabilityRule::weekday("Changed", 540, 570)];
         cx.notify();
     });
     cx.run_until_parked();
-    click(cx, "desktop-today-plan-apply");
+    click(cx, "desktop-day-plan-apply");
     workspace.update_in(cx, |workspace, _, _| {
         assert!(workspace.calendar_events.is_empty());
         assert!(workspace.work_items[0]
@@ -163,7 +163,7 @@ fn native_availability_plan_apply_restore_undo_and_changed_hours_keep_the_meetin
         cx.notify();
     });
     cx.run_until_parked();
-    click(cx, "desktop-today-plan");
+    click(cx, "desktop-day-plan");
     workspace.update_in(cx, |workspace, _, cx| {
         assert_eq!(
             workspace.day_plan_proposal.as_ref().unwrap().blocks.len(),
@@ -181,7 +181,7 @@ fn native_availability_plan_apply_restore_undo_and_changed_hours_keep_the_meetin
         cx.notify();
     });
     cx.run_until_parked();
-    click(cx, "desktop-today-plan-apply");
+    click(cx, "desktop-day-plan-apply");
     workspace.update_in(cx, |workspace, _, _| {
         assert_eq!(workspace.calendar_events.len(), 1);
         assert_eq!(workspace.calendar_events[0].id, "owner-time-off");
@@ -197,7 +197,7 @@ fn native_availability_plan_apply_restore_undo_and_changed_hours_keep_the_meetin
             .unwrap()
             .contains("calendar changed"));
     });
-    click(cx, "desktop-today-plan");
+    click(cx, "desktop-day-plan");
     workspace.update_in(cx, |workspace, _, _| {
         assert!(workspace
             .day_plan_proposal

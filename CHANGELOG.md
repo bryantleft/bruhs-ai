@@ -19,6 +19,7 @@ and [bruhs.ai/changelog](https://bruhs.ai/changelog) shows the same entries.
 ### Changed
 
 - Mail and Google Calendar moved out of Plugins and Vault's Connected accounts into Settings → Inbox. Existing connections carry over with no new sign-in.
+- The Today app is gone; its parts moved to where the work lives. Plan my day (⌘⇧Y) sits on Calendar's top bar and opens today's Day view with the proposed blocks to review, apply and undo, and an applied plan now offers Keep beside Undo. Tasks gains Overdue and Waiting on views, Meetings gains Follow ups and Decisions, and you can ask the agent in chat for a morning overview. A window that was last on Today opens Calendar.
 
 ### Fixed
 
