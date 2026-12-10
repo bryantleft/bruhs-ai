@@ -498,3 +498,45 @@ fn native_live_transcript_follows_tail_without_stealing_review_scroll(cx: &mut T
         assert_eq!(list.item_count(), 10_002);
     });
 }
+
+/// A meeting's bar stays one row in the window's top bar at any width:
+/// wide, it has words and the section jumps; narrow, icons that still fit.
+#[gpui::test]
+fn the_meeting_bar_narrows_to_icons_inside_the_top_bar(cx: &mut TestAppContext) {
+    let (workspace, cx) = fixture(cx);
+    workspace.update_in(cx, |w, _, cx| {
+        install(w, 3, cx);
+        w.active_view = AppView::MeetingDetail {
+            meeting_id: "viewport-meeting".into(),
+        };
+        cx.notify();
+    });
+    cx.simulate_resize(size(px(1440.0), px(900.0)));
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("desktop-meeting-jump-Summary").is_some());
+
+    for width in [900.0, 640.0, 360.0] {
+        cx.simulate_resize(size(px(width), px(800.0)));
+        cx.run_until_parked();
+        let bar = cx
+            .debug_bounds("desktop-workspace-navigation")
+            .expect("the top bar");
+        for control in [
+            "desktop-meeting-back",
+            "desktop-meeting-folder-menu",
+            "desktop-new-linked-note",
+            "desktop-meeting-chat",
+        ] {
+            let bounds = cx.debug_bounds(control).expect(control);
+            assert!(
+                bounds.top() >= bar.top()
+                    && bounds.bottom() <= bar.bottom()
+                    && bounds.right() <= bar.right(),
+                "{control} at {width}: {bounds:?} outside {bar:?}"
+            );
+        }
+        if width < 760.0 {
+            assert!(cx.debug_bounds("desktop-meeting-jump-Summary").is_none());
+        }
+    }
+}

@@ -473,6 +473,7 @@ impl Workspace {
     pub(super) fn render_folder_menu(
         &self,
         item: MeetingFolderItem,
+        words: bool,
         cx: &Context<'_, Self>,
     ) -> AnyElement {
         let filed: Vec<&MeetingFolder> = self
@@ -480,14 +481,12 @@ impl Workspace {
             .iter()
             .filter(|folder| folder.contains(&item))
             .collect();
-        let summary = if filed.is_empty() {
-            ADD_TO_FOLDER_LABEL.to_owned()
-        } else {
-            filed
-                .iter()
-                .map(|folder| folder.name.as_str())
-                .collect::<Vec<_>>()
-                .join(", ")
+        // The first folder's name stands for the rest, so a well-filed
+        // meeting keeps a short trigger; the menu lists them all.
+        let summary = match filed.as_slice() {
+            [] => ADD_TO_FOLDER_LABEL.to_owned(),
+            [only] => only.name.clone(),
+            [first, rest @ ..] => format!("{} +{}", first.name, rest.len()),
         };
         let checked = filed
             .iter()
@@ -563,9 +562,14 @@ impl Workspace {
                 .text_color(theme::rambutan_400())
                 .into_any_element()
         })
-        .leading_icon(bruhs_ui::icons::FOLDER)
         .trigger_variant(DropdownTriggerVariant::Toolbar)
-        .compact()
+        .map(|menu| {
+            if words {
+                menu.leading_icon(bruhs_ui::icons::FOLDER).compact()
+            } else {
+                menu.icon_trigger(bruhs_ui::icons::FOLDER)
+            }
+        })
         .end_aligned_popover(px(FOLDER_MENU_WIDTH_PX))
         .into_any_element()
     }

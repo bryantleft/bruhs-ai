@@ -54,23 +54,23 @@ impl Workspace {
     pub(super) fn linked_note_button(
         &self,
         meeting_id: &str,
+        words: bool,
         cx: &Context<'_, Self>,
     ) -> impl IntoElement {
         let id = meeting_id.to_string();
-        web_button(
+        Self::meeting_bar_button(
             "desktop-new-linked-note",
             WebButtonVariant::Ghost,
-            WebButtonSize::Small,
-            ButtonState::Enabled,
+            bruhs_ui::icons::FILE_PLUS,
+            "New linked note",
+            "New linked note",
+            words,
         )
-        .debug_selector(|| "desktop-new-linked-note".into())
-        .aria_label("New linked note")
         .map(|el| {
             on_press_view(el, cx, move |this, window, cx| {
                 this.begin_linked_note(&id, window, cx);
             })
         })
-        .child("New linked note")
     }
     pub(in crate::views::workspace) fn begin_note_edit(
         &mut self,

@@ -288,9 +288,21 @@ fn observation_kind_label(kind: ObservationKind) -> &'static str {
     }
 }
 
-/// The page width the meeting's top bar needs on one line; narrower, it
-/// is the page's own first row and its actions wrap.
-const MEETING_BAR_MIN_WIDTH_PX: f32 = 760.0;
+/// Below this page width a meeting's or note's top bar drops the section
+/// jumps and shows its actions as icons.
+const MEETING_BAR_FULL_WIDTH_PX: f32 = 760.0;
+/// Below this the back button and the Folder menu are icons too.
+const MEETING_BAR_ICONS_WIDTH_PX: f32 = 480.0;
+
+/// How much of a meeting's or note's top bar has room for words. The bar
+/// always sits in the window's top bar: a wrapped second row misplaces
+/// its trailing group in gpui, so it narrows instead.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) enum MeetingBarDensity {
+    Icons,
+    Compact,
+    Full,
+}
 
 impl Workspace {
     pub(super) fn open_meeting_detail(&mut self, meeting_id: String, cx: &mut Context<'_, Self>) {
@@ -885,7 +897,53 @@ impl Workspace {
             .into_any_element()
     }
 
+    pub(super) fn meeting_bar_density(&self) -> MeetingBarDensity {
+        let width = self.page_width_css.get();
+        if width < MEETING_BAR_ICONS_WIDTH_PX {
+            MeetingBarDensity::Icons
+        } else if width < MEETING_BAR_FULL_WIDTH_PX {
+            MeetingBarDensity::Compact
+        } else {
+            MeetingBarDensity::Full
+        }
+    }
+
+    /// A top-bar button: words when there is room, else its icon with the
+    /// words as tooltip and label.
+    pub(super) fn meeting_bar_button(
+        id: &'static str,
+        variant: WebButtonVariant,
+        icon: &'static str,
+        text: &'static str,
+        aria: &'static str,
+        words: bool,
+    ) -> bruhs_ui::press::Control {
+        web_button(
+            id,
+            variant,
+            if words {
+                WebButtonSize::Small
+            } else {
+                WebButtonSize::IconSmall
+            },
+            ButtonState::Enabled,
+        )
+        .debug_selector(move || id.to_string())
+        .aria_label(aria)
+        .when(!words, |el| {
+            el.tooltip(move |window, cx| bruhs_ui::tooltip::Tooltip::new(aria).build(window, cx))
+        })
+        .child(
+            svg()
+                .path(icon)
+                .size(px(theme::ICON_XS_PX))
+                .text_color(theme::rambutan_400()),
+        )
+        .when(words, |el| el.child(text))
+    }
+
     fn render_meeting_toolbar(&self, meeting_id: &str, cx: &Context<'_, Self>) -> AnyElement {
+        let density = self.meeting_bar_density();
         let hub = self.meetings_hub.read(cx);
         let meeting = hub.meeting(meeting_id);
         let blocked = hub.meeting_action_blocked(meeting_id);
@@ -907,34 +965,35 @@ impl Workspace {
                     .items_center()
                     .gap_1()
                     .child(
-                        web_button(
+                        Self::meeting_bar_button(
                             "desktop-meeting-back",
                             WebButtonVariant::Ghost,
-                            WebButtonSize::Small,
-                            ButtonState::Enabled,
+                            bruhs_ui::icons::ARROW_LEFT,
+                            "Meetings",
+                            "Back to Meetings",
+                            density > MeetingBarDensity::Icons,
                         )
-                        .debug_selector(|| "desktop-meeting-back".into())
-                        .aria_label("Back to Meetings")
-                        .child("← Meetings")
                         .map(|el| on_press_view(el, cx, |this, _, cx| this.open_meetings_list(cx))),
                     )
-                    .children([(true, "Summary"), (false, "Transcript")].map(
-                        |(summary, title)| {
-                            web_button(
-                                SharedString::from(format!("desktop-meeting-jump-{title}")),
-                                WebButtonVariant::Ghost,
-                                WebButtonSize::Small,
-                                ButtonState::Enabled,
-                            )
-                            .debug_selector(move || format!("desktop-meeting-jump-{title}"))
-                            .child(title)
-                            .map(|el| {
-                                on_press_view(el, cx, move |this, window, cx| {
-                                    this.jump_to_meeting_section(summary, window, cx);
+                    .when(density == MeetingBarDensity::Full, |el| {
+                        el.children([(true, "Summary"), (false, "Transcript")].map(
+                            |(summary, title)| {
+                                web_button(
+                                    SharedString::from(format!("desktop-meeting-jump-{title}")),
+                                    WebButtonVariant::Ghost,
+                                    WebButtonSize::Small,
+                                    ButtonState::Enabled,
+                                )
+                                .debug_selector(move || format!("desktop-meeting-jump-{title}"))
+                                .child(title)
+                                .map(|el| {
+                                    on_press_view(el, cx, move |this, window, cx| {
+                                        this.jump_to_meeting_section(summary, window, cx);
+                                    })
                                 })
-                            })
-                        },
-                    )),
+                            },
+                        ))
+                    }),
             )
             .child(crate::views::page_header::drag_space())
             .when_some(meeting, |el, meeting| {
@@ -978,20 +1037,23 @@ impl Workspace {
                         .gap_1()
                         .child(self.render_folder_menu(
                             bruhs_models::MeetingFolderItem::Meeting(meeting_id.clone()),
+                            density > MeetingBarDensity::Icons,
                             cx,
                         ))
-                        .child(self.linked_note_button(&meeting_id, cx))
+                        .child(self.linked_note_button(
+                            &meeting_id,
+                            density == MeetingBarDensity::Full,
+                            cx,
+                        ))
                         .child(
-                            web_button(
+                            Self::meeting_bar_button(
                                 "desktop-meeting-chat",
                                 WebButtonVariant::Outline,
-                                WebButtonSize::Small,
-                                ButtonState::Enabled,
+                                assets::MESSAGE_SQUARE_ICON_PATH,
+                                "Chat",
+                                "Chat with this meeting",
+                                density == MeetingBarDensity::Full,
                             )
-                            .aria_label("Chat with this meeting")
-                            .debug_selector(|| "desktop-meeting-chat".into())
-                            .child(svg().path(assets::MESSAGE_SQUARE_ICON_PATH).size(px(14.0)))
-                            .child("Chat")
                             .map(|el| {
                                 on_press_view(el, cx, move |this, _, cx| {
                                     this.meetings_hub.update(cx, |hub, cx| {
@@ -1027,8 +1089,7 @@ impl Workspace {
                         }),
                 )
             });
-        self.in_top_bar_from(MEETING_BAR_MIN_WIDTH_PX, header)
-            .into_any_element()
+        self.in_top_bar_from(0.0, header).into_any_element()
     }
 
     fn render_meeting_header(&self, meeting_id: &str, cx: &Context<'_, Self>) -> AnyElement {
@@ -1212,7 +1273,8 @@ impl Workspace {
                                             .child(
                                                 svg()
                                                     .path(bruhs_ui::icons::LIST_CHECKS)
-                                                    .size(px(12.0)),
+                                                    .size(px(12.0))
+                                                    .text_color(theme::blueberry_400()),
                                             )
                                             .child(time)
                                             .map(
