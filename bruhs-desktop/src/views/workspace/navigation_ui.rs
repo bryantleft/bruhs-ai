@@ -82,14 +82,17 @@ impl Workspace {
             .then(|| self.active_thread().map(|thread| thread.chat.clone()))
             .flatten();
         let terminal_open = self.terminal_drawer_open;
+        let crumb_words = self.page_bar_density() > PageBarDensity::Icons;
         let chat_header = active_chat.map(|chat| {
             chat.update(cx, |chat, cx| {
                 chat.header_in_workspace_bar = true;
+                chat.header_crumb_words = crumb_words;
                 chat.terminal_drawer_open = terminal_open;
                 chat.render_header(cx)
             })
         });
-        let chat_header = chat_header.or_else(|| self.linked_project_thread_header(cx));
+        let chat_header =
+            chat_header.or_else(|| self.linked_project_thread_header(crumb_words, cx));
         // A page's actions end in a filled button, whose edge shows, where
         // a thread's end in ghost icons. Inset it as far as the sidebar
         // toggle's glyph sits inside its ghost button, so both ends match.

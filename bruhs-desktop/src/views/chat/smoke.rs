@@ -53,6 +53,21 @@ impl ChatView {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
+        // The menu hangs off the context ring, which needs a reply that
+        // reported its context use; seed one on a fresh thread.
+        if self.latest_context_reading().is_none() {
+            let now = bruhs_models::EpochMs::now().as_millis();
+            let mut reply = Message::assistant_streaming(now, Some("claude-sonnet-4-6".into()));
+            reply.content = "Done".into();
+            reply.state = TurnState::Finished;
+            reply.completed_at_ms = Some(now);
+            reply.usage = Some(bruhs_core::UsageInfo {
+                context_tokens: Some(84_000),
+                ..Default::default()
+            });
+            self.messages.push(Message::user("Hi"));
+            self.messages.push(reply);
+        }
         self.open_context_menu(window, cx);
     }
 

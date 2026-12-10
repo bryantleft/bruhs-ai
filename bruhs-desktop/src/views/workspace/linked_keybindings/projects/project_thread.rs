@@ -996,6 +996,7 @@ impl Workspace {
     /// The open linked thread's header, for the workspace's top bar.
     pub(in crate::views::workspace) fn linked_project_thread_header(
         &self,
+        crumb_words: bool,
         cx: &mut Context<'_, Self>,
     ) -> Option<AnyElement> {
         let AppView::LinkedProjectThread { host, .. } = &self.active_view else {
@@ -1008,7 +1009,10 @@ impl Workspace {
             .filter(|open| {
                 open.route == self.active_view && self.linked_project_host(*host).is_some()
             })?;
-        Some(open.panel.update(cx, |panel, cx| panel.render_header(cx)))
+        Some(
+            open.panel
+                .update(cx, |panel, cx| panel.render_header(crumb_words, cx)),
+        )
     }
 
     pub(in crate::views::workspace) fn render_linked_project_thread(
@@ -2812,7 +2816,9 @@ impl Composer {
     /// The thread's breadcrumb and actions, drawn in the workspace's top bar
     /// the way a local thread's header is: host / project / title, the
     /// branch, then the share, terminal and preview buttons.
-    pub(super) fn render_header(&self, cx: &Context<'_, Self>) -> AnyElement {
+    /// `crumb_words`: whether the host and project crumbs have room for
+    /// their names; without it each shows its icon, named in a tooltip.
+    pub(super) fn render_header(&self, crumb_words: bool, cx: &Context<'_, Self>) -> AnyElement {
         let hero = self.draft.is_some();
         let title = self
             .thread
@@ -2844,10 +2850,20 @@ impl Composer {
                 .text_color(theme::rambutan_600())
                 .child("/")
         };
-        let crumb = |path: &'static str, name: String| {
+        let crumb = |id: &'static str, path: &'static str, name: String| {
+            let tip = name.clone();
             div()
+                .id(id)
+                .debug_selector(move || id.to_string())
                 .max_w(px(CHAT_HEADER_CRUMB_MAX_WIDTH_PX))
-                .min_w_0()
+                .when(crumb_words, |el| el.min_w_0())
+                .when(!crumb_words, |el| {
+                    el.flex_shrink_0()
+                        .aria_label(tip.clone())
+                        .tooltip(move |window, cx| {
+                            bruhs_ui::tooltip::Tooltip::new(tip.clone()).build(window, cx)
+                        })
+                })
                 .flex()
                 .items_center()
                 .gap(px(6.0))
@@ -2859,7 +2875,9 @@ impl Composer {
                         .flex_shrink_0()
                         .text_color(theme::rambutan_400()),
                 )
-                .child(div().min_w_0().truncate().child(name))
+                .when(crumb_words, |el| {
+                    el.child(div().min_w_0().truncate().child(name))
+                })
         };
         let trail = div()
             .id("project-thread-header")
@@ -2871,11 +2889,19 @@ impl Composer {
             .items_center()
             .gap_2()
             .text_size(px(CHAT_HEADER_TEXT_SIZE_PX))
-            .child(crumb(bruhs_ui::icons::SERVER, self.host.name()))
+            .child(crumb(
+                "project-thread-host",
+                bruhs_ui::icons::SERVER,
+                self.host.name(),
+            ))
             .child(separator())
             .when_some(project, |el, name| {
-                el.child(crumb(crate::assets::FOLDER_ICON_PATH, name.to_owned()))
-                    .child(separator())
+                el.child(crumb(
+                    "project-thread-project",
+                    crate::assets::FOLDER_ICON_PATH,
+                    name.to_owned(),
+                ))
+                .child(separator())
             })
             .child(
                 div()

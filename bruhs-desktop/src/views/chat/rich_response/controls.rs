@@ -67,6 +67,14 @@ impl ChatView {
     fn restart_widget(&self, key: &BlockKey, reset: bool, cx: &mut Context<'_, Self>) {
         {
             let mut embeds = self.rich_embeds.borrow_mut();
+            // Previews wait on bruhs-server; after it failed to answer,
+            // Reload asks it again.
+            if matches!(embeds.shell, ShellStatus::Failed(_)) {
+                embeds.shell = ShellStatus::Unchecked;
+                drop(embeds);
+                cx.notify();
+                return;
+            }
             let Some(entry) = embeds.entries.get_mut(key) else {
                 return;
             };
@@ -444,6 +452,27 @@ mod tests {
             let embeds = chat.rich_embeds.borrow();
             assert_eq!(embeds.entries[&key].state, WidgetState::default());
             assert_eq!(embeds.entries[&key].revision, 9);
+        });
+    }
+
+    /// After bruhs-server failed to answer, Reload asks it again and leaves
+    /// the widget's own state alone.
+    #[gpui::test]
+    fn reload_checks_the_server_again_after_it_failed(cx: &mut TestAppContext) {
+        let (chat, cx, key) = widget(cx);
+        chat.update(cx, |chat, cx| {
+            let nonce = {
+                let mut embeds = chat.rich_embeds.borrow_mut();
+                embeds.shell = super::ShellStatus::Failed(super::super::SERVER_DOWN_MESSAGE.into());
+                embeds.entries[&key].nonce.clone()
+            };
+            chat.restart_widget(&key, false, cx);
+            let embeds = chat.rich_embeds.borrow();
+            assert!(matches!(embeds.shell, super::ShellStatus::Unchecked));
+            assert_eq!(
+                embeds.entries[&key].nonce, nonce,
+                "the widget is not restarted"
+            );
         });
     }
 

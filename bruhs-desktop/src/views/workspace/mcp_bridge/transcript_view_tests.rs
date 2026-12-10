@@ -540,3 +540,26 @@ fn the_meeting_bar_narrows_to_icons_inside_the_top_bar(cx: &mut TestAppContext) 
         }
     }
 }
+
+/// A thread's project crumb keeps its name while the top bar has room,
+/// and shows only its folder icon when narrow, instead of an ellipsis.
+#[gpui::test]
+fn the_thread_crumb_narrows_to_its_icon(cx: &mut TestAppContext) {
+    let (workspace, cx) = fixture(cx);
+    workspace.update_in(cx, |w, _, cx| {
+        w.active_view = AppView::Chat;
+        cx.notify();
+    });
+    let crumb_width = |width: f32, cx: &mut gpui::VisualTestContext| {
+        cx.simulate_resize(size(px(width), px(800.0)));
+        cx.run_until_parked();
+        cx.debug_bounds("desktop-chat-header-project")
+            .expect("the project crumb")
+            .size
+            .width
+    };
+    let wide = crumb_width(1440.0, cx);
+    let narrow = crumb_width(420.0, cx);
+    assert!(wide > px(60.0), "the crumb names the project: {wide:?}");
+    assert!(narrow < px(32.0), "only the icon is left: {narrow:?}");
+}

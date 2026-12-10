@@ -634,6 +634,14 @@ impl ChatView {
             .breadcrumb_project()
             .or_else(|| self.scratch_folder().map(|_| "Scratch".to_owned()));
         let details_bounds = self.details_trigger_bounds.clone();
+        let crumb_words = self.header_crumb_words;
+        let project_label = project.unwrap_or_else(|| "Add project".into());
+        // Narrow, the crumb is its icon and the tooltip names the project.
+        let project_tip: SharedString = if crumb_words {
+            "Choose project folder".into()
+        } else {
+            format!("{project_label}, choose project folder").into()
+        };
         // The thread's role, by its current name. A deleted role shows nothing.
         let role = self.role_profile.as_ref().map(|role| role.name.clone());
         chat_header(cx)
@@ -655,6 +663,7 @@ impl ChatView {
                             .id("chat-header-project")
                             .debug_selector(|| "desktop-chat-header-project".to_string())
                             .max_w(px(CHAT_HEADER_CRUMB_MAX_WIDTH_PX))
+                            .when(!crumb_words, |el| el.flex_shrink_0())
                             .h(px(32.0))
                             .flex()
                             .items_center()
@@ -669,8 +678,8 @@ impl ChatView {
                             .border_color(gpui::transparent_black())
                             .focus_visible(|el| el.border_color(theme::persimmon_400()))
                             .cursor_pointer()
-                            .tooltip(|window, cx| {
-                                Tooltip::new("Choose project folder").build(window, cx)
+                            .tooltip(move |window, cx| {
+                                Tooltip::new(project_tip.clone()).build(window, cx)
                             })
                             .map(|el| {
                                 on_press_view(el, cx, |_this, _, cx| {
@@ -682,12 +691,9 @@ impl ChatView {
                                 CHAT_HEADER_ICON_SIZE_PX,
                                 theme::rambutan_400(),
                             ))
-                            .child(
-                                div()
-                                    .min_w_0()
-                                    .truncate()
-                                    .child(project.unwrap_or_else(|| "Add project".into())),
-                            ),
+                            .when(crumb_words, |el| {
+                                el.child(div().min_w_0().truncate().child(project_label))
+                            }),
                     )
                     .child(
                         div()
@@ -1125,29 +1131,38 @@ impl ChatView {
                         )),
                 )
             })
-            .when(self.context_menu_open, |el| {
-                el.child(
-                    div()
-                        .absolute()
-                        .right(px(CHAT_COMPOSER_FOOTER_X_PADDING_PX))
-                        .bottom(relative(1.0))
-                        .mb_2()
-                        .occlude()
-                        .child(composer_popover(
-                            "desktop-context-popover",
-                            div()
-                                .child(self.render_context_menu(window, cx))
-                                .child(
-                                    div()
-                                        .size(px(0.0))
-                                        .track_focus(&self.context_menu_end_focus),
-                                )
-                                .into_any_element(),
-                            window,
-                            self.context_menu_trigger_bounds.get(),
-                        )),
-                )
-            })
+            // The menu hangs off the context ring, so it never shows
+            // without a reading to anchor it.
+            .when(
+                self.context_menu_open && self.latest_context_reading().is_some(),
+                |el| {
+                    el.child(
+                        // Pinned at the composer's left, like the model
+                        // picker's, so the menu may open leftwards and end
+                        // at the ring rather than hang past the composer.
+                        div()
+                            .absolute()
+                            .left(px(CHAT_COMPOSER_FOOTER_X_PADDING_PX))
+                            .bottom(relative(1.0))
+                            .mb_2()
+                            .occlude()
+                            .child(anchored_composer_popover(
+                                "desktop-context-popover",
+                                div()
+                                    .child(self.render_context_menu(window, cx))
+                                    .child(
+                                        div()
+                                            .size(px(0.0))
+                                            .track_focus(&self.context_menu_end_focus),
+                                    )
+                                    .into_any_element(),
+                                window,
+                                self.context_menu_trigger_bounds.get(),
+                                Some(self.context_menu_trigger_bounds.get().right()),
+                            )),
+                    )
+                },
+            )
             .when(self.stash_open, |el| {
                 el.child(
                     div()

@@ -1017,6 +1017,10 @@ pub struct ChatView {
     title_rename: Option<title_rename::TitleRename>,
     /// True when the workspace top bar hosts `render_header`, avoiding a second header row.
     pub(crate) header_in_workspace_bar: bool,
+    /// False when the top bar is too narrow for names: the project crumb
+    /// shows its icon, with the name in its tooltip, instead of a name cut
+    /// down to an ellipsis.
+    pub(crate) header_crumb_words: bool,
     /// Mirrors `Workspace::terminal_drawer_open` for the top-bar terminal icon toggle.
     pub(crate) terminal_drawer_open: bool,
     pub input_state: Entity<TextareaState>,
@@ -1592,6 +1596,7 @@ impl ChatView {
             _model_picker_subscription,
             title_rename: None,
             header_in_workspace_bar: false,
+            header_crumb_words: true,
             terminal_drawer_open: false,
             input_state,
             agent_task: None,

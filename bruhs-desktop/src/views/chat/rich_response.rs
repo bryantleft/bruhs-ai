@@ -22,6 +22,11 @@ mod publications;
 mod runtime;
 
 type BlockKey = (usize, usize, SharedString, SharedString);
+
+/// What a preview says when bruhs-server, which hosts previews, does not
+/// answer. Reload checks again.
+const SERVER_DOWN_MESSAGE: &str =
+    "bruhs-server isn't answering, so this can't preview. Start it, then press Reload.";
 type StateWrite =
     futures_util::future::Shared<futures_util::future::BoxFuture<'static, Result<(), String>>>;
 
@@ -559,7 +564,10 @@ impl ChatView {
             let client = crate::server_client::ServerClient::from_env()
                 .map_err(|error| error.to_string())?;
             client.check_rich_response_host().await.map_err(|error| {
-                format!("{error}. Start or restart bruhs-server to enable inline previews.")
+                // The request's detail goes to the log; the reader gets
+                // what to do about it.
+                tracing::warn!("inline previews need bruhs-server: {error}");
+                SERVER_DOWN_MESSAGE.to_string()
             })?;
             Ok::<_, String>(client)
         });
