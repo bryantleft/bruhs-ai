@@ -58,7 +58,7 @@ impl Workspace {
         cx: &Context<'_, Self>,
     ) -> impl IntoElement {
         let id = meeting_id.to_string();
-        Self::meeting_bar_button(
+        Self::page_bar_button(
             "desktop-new-linked-note",
             WebButtonVariant::Ghost,
             bruhs_ui::icons::FILE_PLUS,

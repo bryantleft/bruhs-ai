@@ -4,7 +4,68 @@ use bruhs_ui::zoom::px;
 /// How far the sidebar toggle's glyph sits inside its ghost button.
 pub(super) const PAGE_BAR_END_INSET_PX: f32 = (SIDEBAR_TRIGGER_PX - theme::ICON_PX) / 2.0;
 
+/// Below this page width a page's top bar drops its secondary controls
+/// and shows its actions as icons.
+const PAGE_BAR_WORDS_WIDTH_PX: f32 = 760.0;
+/// Below this the back button and the Folder menu are icons too.
+const PAGE_BAR_ICONS_WIDTH_PX: f32 = 480.0;
+
+/// How much of a page's top bar has room for words. The bar
+/// always sits in the window's top bar: a wrapped second row misplaces
+/// its trailing group in gpui, so it narrows instead.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) enum PageBarDensity {
+    Icons,
+    Compact,
+    Full,
+}
+
 impl Workspace {
+    pub(super) fn page_bar_density(&self) -> PageBarDensity {
+        let width = self.page_width_css.get();
+        if width < PAGE_BAR_ICONS_WIDTH_PX {
+            PageBarDensity::Icons
+        } else if width < PAGE_BAR_WORDS_WIDTH_PX {
+            PageBarDensity::Compact
+        } else {
+            PageBarDensity::Full
+        }
+    }
+
+    /// A top-bar button: words when there is room, else its icon with the
+    /// words as tooltip and label.
+    pub(super) fn page_bar_button(
+        id: &'static str,
+        variant: WebButtonVariant,
+        icon: &'static str,
+        text: &'static str,
+        aria: &'static str,
+        words: bool,
+    ) -> bruhs_ui::press::Control {
+        web_button(
+            id,
+            variant,
+            if words {
+                WebButtonSize::Small
+            } else {
+                WebButtonSize::IconSmall
+            },
+            ButtonState::Enabled,
+        )
+        .debug_selector(move || id.to_string())
+        .aria_label(aria)
+        .when(!words, |el| {
+            el.tooltip(move |window, cx| bruhs_ui::tooltip::Tooltip::new(aria).build(window, cx))
+        })
+        .child(
+            svg()
+                .path(icon)
+                .size(px(theme::ICON_XS_PX))
+                .text_color(theme::rambutan_400()),
+        )
+        .when(words, |el| el.child(text))
+    }
+
     /// The main column's unified 44px top bar: window drag area, sidebar
     /// toggle, and on the same row the active thread's breadcrumb and panel
     /// controls, or the page's title and actions.

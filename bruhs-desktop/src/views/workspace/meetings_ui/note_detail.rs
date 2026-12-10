@@ -1,4 +1,5 @@
 use super::*;
+use crate::views::workspace::navigation_ui::PageBarDensity;
 use bruhs_ui::press::on_press_view;
 use bruhs_ui::zoom::px;
 
@@ -110,7 +111,7 @@ impl Workspace {
         };
         // The note's row in the window's top bar, like a meeting's: back,
         // space that drags the window, then its folders and actions.
-        let words = self.meeting_bar_density() > MeetingBarDensity::Icons;
+        let words = self.page_bar_density() > PageBarDensity::Icons;
         let header = div()
             .flex_1()
             .min_w_0()
@@ -119,7 +120,7 @@ impl Workspace {
             .items_center()
             .gap_1()
             .child(
-                Self::meeting_bar_button(
+                Self::page_bar_button(
                     "desktop-back-to-meeting-notes",
                     WebButtonVariant::Ghost,
                     bruhs_ui::icons::ARROW_LEFT,
@@ -176,7 +177,7 @@ impl Workspace {
                     )
                 })
                 .child(
-                    Self::meeting_bar_button(
+                    Self::page_bar_button(
                         "desktop-edit-meeting-note",
                         WebButtonVariant::Outline,
                         bruhs_ui::icons::PENCIL,

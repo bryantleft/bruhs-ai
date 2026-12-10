@@ -6,12 +6,15 @@ use bruhs_ui::input::{Input, InputEvent};
 use bruhs_ui::zoom::px;
 use gpui::Toggled;
 
+use super::navigation_ui::PageBarDensity;
 use super::*;
 use bruhs_ui::press::on_press_view;
 use bruhs_ui::scroll::{reveal_on_focus, ScrollableElement};
 
 /// The Linked person dropdown's trigger and options.
 const LINKED_PERSON_DROPDOWN_ID: &str = "desktop-inbox-linked-person";
+const LINK_PERSON_LABEL: &str = "Link person";
+const LINKED_PERSON_MENU_WIDTH_PX: f32 = 224.0;
 /// Web `sm:px-5` and `px-3`: a conversation's header, Linked person row and
 /// reply bar.
 const CONVERSATION_GUTTER_PX: f32 = 20.0;
@@ -307,46 +310,62 @@ impl Workspace {
                 this.link_current_conversation_person(value, cx);
             });
         });
+        // A quiet toolbar menu on the people line: "Link person" until one
+        // is chosen, then their name; it floats rather than pushing the
+        // conversation down.
+        let linked = conversation.linked_person_id().unwrap_or_default();
+        let trigger_label = self
+            .meetings_hub
+            .read(cx)
+            .people
+            .iter()
+            .find(|person| !linked.is_empty() && person.id == linked)
+            .map_or_else(
+                || LINK_PERSON_LABEL.to_string(),
+                |person| person.display_name.clone(),
+            );
         div()
             .id("desktop-inbox-linked-person-row")
             .flex_shrink_0()
-            .flex()
-            .items_center()
-            .gap_2()
             .child(
-                div()
-                    .font_family(theme::UI_SMALL_FONT_FAMILY)
-                    .text_size(px(12.0))
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_color(theme::rambutan_500())
-                    .child("Linked person"),
+                crate::views::dropdown::Dropdown::new(
+                    LINKED_PERSON_DROPDOWN_ID,
+                    "Linked person",
+                    linked,
+                    vec![DropdownGroup {
+                        label: None,
+                        mark: None,
+                        options,
+                    }],
+                    if self.inbox_person_menu_open {
+                        Listbox::Popover
+                    } else {
+                        Listbox::Closed
+                    },
+                    on_toggle,
+                    on_select,
+                )
+                .selection_label(trigger_label, None)
+                .trigger_variant(crate::views::dropdown::DropdownTriggerVariant::Toolbar)
+                .leading_icon(bruhs_ui::icons::USER_PLUS)
+                .compact()
+                .end_aligned_popover(px(LINKED_PERSON_MENU_WIDTH_PX)),
             )
-            .child(div().w(px(192.0)).child(dropdown(
-                LINKED_PERSON_DROPDOWN_ID,
-                "Linked person",
-                conversation.linked_person_id().unwrap_or_default(),
-                vec![DropdownGroup {
-                    label: None,
-                    mark: None,
-                    options,
-                }],
-                Listbox::open_if(self.inbox_person_menu_open),
-                on_toggle,
-                on_select,
-            )))
             .into_any_element()
     }
 
     /// Back to Inbox: "← Inbox" at the left while the list is hidden, a
     /// close icon at the toolbar's end while the list is beside.
-    fn inbox_back_button(&self, close: bool, cx: &Context<'_, Self>) -> AnyElement {
+    /// Back to the list: "← Inbox" (an arrow when `words` is false), or
+    /// a close icon beside the list when `close`.
+    fn inbox_back_button(&self, close: bool, words: bool, cx: &Context<'_, Self>) -> AnyElement {
         let button = web_button(
             "back-to-inbox",
             WebButtonVariant::Ghost,
-            if close {
-                WebButtonSize::IconDefault
+            if close || !words {
+                WebButtonSize::IconSmall
             } else {
-                WebButtonSize::Default
+                WebButtonSize::Small
             },
             ButtonState::Enabled,
         )
@@ -364,12 +383,25 @@ impl Workspace {
                 .child(
                     svg()
                         .path(assets::CLOSE_ICON_PATH)
-                        .size(px(theme::ICON_PX))
-                        .text_color(theme::rambutan_300()),
+                        .size(px(theme::ICON_XS_PX))
+                        .text_color(theme::rambutan_400()),
                 )
                 .into_any_element()
         } else {
-            button.child("← Inbox").into_any_element()
+            button
+                .when(!words, |el| {
+                    el.tooltip(|window, cx| {
+                        bruhs_ui::tooltip::Tooltip::new("Back to Inbox").build(window, cx)
+                    })
+                })
+                .child(
+                    svg()
+                        .path(bruhs_ui::icons::ARROW_LEFT)
+                        .size(px(theme::ICON_XS_PX))
+                        .text_color(theme::rambutan_400()),
+                )
+                .when(words, |el| el.child("Inbox"))
+                .into_any_element()
         }
     }
 
@@ -524,11 +556,13 @@ impl Workspace {
                     .when(in_detail, |pane| pane.px_3().pt_3())
                     .when(!in_detail, |pane| pane.px(px(PAGE_GUTTER_PX)).pt_4())
                     .pb_4()
-                    // Start under the page title rather than centred, and
-                    // as tall as its rows: a stretched column would be held
-                    // to the viewport, leaving nothing to scroll to.
+                    // Start under the page title, as tall as its rows: a
+                    // stretched column would be held to the viewport,
+                    // leaving nothing to scroll to. Centred across a wide
+                    // page, as Meetings centres its column.
                     .flex()
                     .items_start()
+                    .justify_center()
                     .child(
                         div()
                             .w_full()
@@ -1290,132 +1324,137 @@ impl Workspace {
             .snoozed_until_ms
             .is_some_and(|at| at > EpochMs::now().as_millis());
 
+        // The conversation's row in the window's top bar: the list's name
+        // beside the list (else back to it), space that drags the window,
+        // then the conversation's actions. It narrows to icons, never wraps.
+        let words = self.page_bar_density() > PageBarDensity::Icons;
+        let bar = div()
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .flex()
+            .items_center()
+            .gap_2()
+            .map(|row| {
+                if split {
+                    row.child(crate::views::page_header::page_title("Inbox"))
+                } else {
+                    row.child(self.inbox_back_button(false, words, cx))
+                }
+            })
+            .child(crate::views::page_header::drag_space())
+            .child(
+                div()
+                    .id("desktop-inbox-actions")
+                    .debug_selector(|| "desktop-inbox-actions".to_string())
+                    .role(Role::Group)
+                    .aria_label("Conversation toolbar")
+                    .flex_shrink_0()
+                    .flex()
+                    .items_center()
+                    .gap_1()
+                    .child(
+                        Self::page_bar_button(
+                            "desktop-inbox-ask-agent",
+                            WebButtonVariant::Ghost,
+                            bruhs_ui::icons::BOT,
+                            "Ask agent",
+                            "Ask agent about this conversation",
+                            words,
+                        )
+                        .map(|el| {
+                            on_press_view(el, cx, |this, window, cx| {
+                                this.ask_agent_about_current_conversation(window, cx);
+                            })
+                        }),
+                    )
+                    .child(
+                        Self::page_bar_button(
+                            "desktop-inbox-archive",
+                            WebButtonVariant::Outline,
+                            assets::ARCHIVE_ICON_PATH,
+                            if archived { "Unarchive" } else { "Archive" },
+                            if archived {
+                                "Unarchive conversation"
+                            } else {
+                                "Archive conversation"
+                            },
+                            words,
+                        )
+                        .map(|el| {
+                            on_press_view(el, cx, move |this, _, cx| {
+                                this.mutate_current_conversation(
+                                    |conversation| conversation.set_archived(!archived),
+                                    cx,
+                                );
+                            })
+                        }),
+                    )
+                    .child(self.detail_actions_menu(
+                        "desktop-inbox-more-actions",
+                        "More conversation actions",
+                        vec![
+                            (
+                                "read",
+                                if unread { "Mark read" } else { "Mark unread" },
+                                assets::MESSAGE_SQUARE_ICON_PATH,
+                            ),
+                            (
+                                "snooze",
+                                if snoozed {
+                                    "Unsnooze"
+                                } else {
+                                    "Snooze for 24 hours"
+                                },
+                                assets::CALENDAR_ICON_PATH,
+                            ),
+                            (
+                                "importance",
+                                if important {
+                                    "Remove importance"
+                                } else {
+                                    "Mark important"
+                                },
+                                assets::BOOKMARK_ICON_PATH,
+                            ),
+                            ("delete", "Delete", IconName::Trash.path()),
+                        ],
+                        move |this, command, window, cx| match command {
+                            "read" => this.mutate_current_conversation(
+                                |conversation| conversation.mark_read(unread),
+                                cx,
+                            ),
+                            "snooze" => this.mutate_current_conversation(
+                                |conversation| {
+                                    conversation.snooze_until(
+                                        (!snoozed).then(|| EpochMs::now().as_millis() + 86_400_000),
+                                    )
+                                },
+                                cx,
+                            ),
+                            "importance" => this.mutate_current_conversation(
+                                |conversation| conversation.toggle_label("important"),
+                                cx,
+                            ),
+                            "delete" => this.request_record_delete(window, cx),
+                            _ => {}
+                        },
+                        cx,
+                    ))
+                    .when(split, |actions| {
+                        actions.child(self.inbox_back_button(true, words, cx))
+                    }),
+            );
         let header = div()
             .flex_shrink_0()
             .px(px(gutter))
-            .pt_2()
+            .pt_4()
             .pb_3()
             .border_b_1()
             .border_color(theme::longan_800())
             .flex()
             .flex_col()
             .gap_2()
-            .child(
-                div()
-                    .flex()
-                    .flex_wrap()
-                    .items_center()
-                    .justify_between()
-                    .gap_2()
-                    .when(!split, |row| row.child(self.inbox_back_button(false, cx)))
-                    .child(
-                        div()
-                            .id("desktop-inbox-actions")
-                            .debug_selector(|| "desktop-inbox-actions".to_string())
-                            .role(Role::Group)
-                            .aria_label("Conversation toolbar")
-                            .ml_auto()
-                            .flex()
-                            .flex_wrap()
-                            .items_center()
-                            .gap_1()
-                            .child(
-                                web_button(
-                                    "inbox-ask-agent",
-                                    WebButtonVariant::Ghost,
-                                    WebButtonSize::Default,
-                                    ButtonState::Enabled,
-                                )
-                                .debug_selector(|| "desktop-inbox-ask-agent".to_string())
-                                .child("Ask agent")
-                                .map(|el| {
-                                    on_press_view(el, cx, |this, window, cx| {
-                                        this.ask_agent_about_current_conversation(window, cx);
-                                    })
-                                }),
-                            )
-                            .child(
-                                web_button(
-                                    "inbox-archive",
-                                    WebButtonVariant::Outline,
-                                    WebButtonSize::Default,
-                                    ButtonState::Enabled,
-                                )
-                                .debug_selector(|| "desktop-inbox-archive".to_string())
-                                .child(
-                                    svg()
-                                        .path(assets::ARCHIVE_ICON_PATH)
-                                        .size(px(theme::ICON_PX))
-                                        .text_color(theme::rambutan_300()),
-                                )
-                                .child(if archived { "Unarchive" } else { "Archive" })
-                                .map(|el| {
-                                    on_press_view(el, cx, move |this, _, cx| {
-                                        this.mutate_current_conversation(
-                                            |conversation| conversation.set_archived(!archived),
-                                            cx,
-                                        );
-                                    })
-                                }),
-                            )
-                            .child(self.detail_actions_menu(
-                                "desktop-inbox-more-actions",
-                                "More conversation actions",
-                                vec![
-                                    (
-                                        "read",
-                                        if unread { "Mark read" } else { "Mark unread" },
-                                        assets::MESSAGE_SQUARE_ICON_PATH,
-                                    ),
-                                    (
-                                        "snooze",
-                                        if snoozed {
-                                            "Unsnooze"
-                                        } else {
-                                            "Snooze for 24 hours"
-                                        },
-                                        assets::CALENDAR_ICON_PATH,
-                                    ),
-                                    (
-                                        "importance",
-                                        if important {
-                                            "Remove importance"
-                                        } else {
-                                            "Mark important"
-                                        },
-                                        assets::BOOKMARK_ICON_PATH,
-                                    ),
-                                    ("delete", "Delete", IconName::Trash.path()),
-                                ],
-                                move |this, command, window, cx| match command {
-                                    "read" => this.mutate_current_conversation(
-                                        |conversation| conversation.mark_read(unread),
-                                        cx,
-                                    ),
-                                    "snooze" => {
-                                        this.mutate_current_conversation(
-                                            |conversation| {
-                                                conversation.snooze_until((!snoozed).then(|| {
-                                                    EpochMs::now().as_millis() + 86_400_000
-                                                }))
-                                            },
-                                            cx,
-                                        )
-                                    }
-                                    "importance" => this.mutate_current_conversation(
-                                        |conversation| conversation.toggle_label("important"),
-                                        cx,
-                                    ),
-                                    "delete" => this.request_record_delete(window, cx),
-                                    _ => {}
-                                },
-                                cx,
-                            ))
-                            .when(split, |actions| {
-                                actions.child(self.inbox_back_button(true, cx))
-                            }),
-                    ),
-            )
             .child(
                 div()
                     .id("desktop-inbox-conversation-title")
@@ -1593,7 +1632,8 @@ impl Workspace {
             .min_w_0()
             .bg(cx.theme().background)
             .flex()
-            .flex_col();
+            .flex_col()
+            .child(self.in_top_bar_from(0.0, bar));
         if short {
             // A short window (or large text) has no room for a pinned header
             // and reply box, so the whole conversation scrolls as one, and

@@ -155,11 +155,24 @@ fn conversation_page_lays_out_like_web(cx: &mut gpui::TestAppContext) {
         .debug_bounds("desktop-inbox-source-inbox-conversation-source")
         .expect("the source icon");
     assert_eq!(source.size.width, gpui::px(14.0));
+    // The conversation's actions are the window's top bar's, at its
+    // small control size, as every page's bar.
+    let bar = cx
+        .debug_bounds("desktop-workspace-navigation")
+        .expect("the top bar");
     for action in ["desktop-inbox-archive", "desktop-inbox-ask-agent"] {
         let bounds = cx
             .debug_bounds(action)
             .unwrap_or_else(|| panic!("{action}"));
-        assert!(bounds.size.height >= px(32.0), "{action} is a 32px control");
+        assert_eq!(
+            bounds.size.height,
+            px(crate::theme::CONTROL_SM_PX),
+            "{action} is a small top-bar control"
+        );
+        assert!(
+            bounds.top() >= bar.top() && bounds.bottom() <= bar.bottom(),
+            "{action} sits in the top bar"
+        );
     }
     assert!(cx.debug_bounds("desktop-inbox-more-actions").is_some());
     assert!(cx
