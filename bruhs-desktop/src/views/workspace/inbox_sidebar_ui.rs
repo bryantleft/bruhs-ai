@@ -222,7 +222,7 @@ impl Workspace {
                             self.render_inbox_sidebar_row(
                                 format!("desktop-inbox-account-{index}"),
                                 account_icon(&row.account),
-                                SharedString::from(row.account.name().to_string()),
+                                SharedString::from(row.account.name().into_owned()),
                                 account_counts.get(index).copied().flatten(),
                                 // A lone account is never narrowed to, so it
                                 // never reads as a second selection.

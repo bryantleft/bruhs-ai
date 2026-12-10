@@ -110,12 +110,14 @@ impl InboxAccount {
         }
     }
 
-    /// The account's name, or its source's when it has none.
-    pub fn name(&self) -> &str {
+    /// The account's name, or "<source> account" when it has none: the
+    /// bare source would read as the app's own control of that name (the
+    /// top bar's Email button, say).
+    pub fn name(&self) -> std::borrow::Cow<'_, str> {
         if self.label.is_empty() {
-            self.source.label()
+            format!("{} account", self.source.label()).into()
         } else {
-            &self.label
+            self.label.as_str().into()
         }
     }
 }
@@ -247,7 +249,7 @@ impl InboxDirectory {
             let order = |source| InboxSource::ALL.iter().position(|s| *s == source);
             order(a.account.source)
                 .cmp(&order(b.account.source))
-                .then_with(|| a.account.name().cmp(b.account.name()))
+                .then_with(|| a.account.name().cmp(&b.account.name()))
         });
         rows
     }
@@ -397,16 +399,16 @@ mod tests {
         let rows = directory.accounts();
         let names: Vec<_> = rows
             .iter()
-            .map(|row| (row.account.name(), row.unread))
+            .map(|row| (row.account.name().into_owned(), row.unread))
             .collect();
         // Email before Slack, as the sources are ordered; a blank account is
         // named for its source.
         assert_eq!(
             names,
             [
-                ("home@example.com", 0),
-                ("work@example.com", 2),
-                ("Slack", 1)
+                ("home@example.com".to_string(), 0),
+                ("work@example.com".to_string(), 2),
+                ("Slack account".to_string(), 1)
             ]
         );
         let work = &rows[1].account;

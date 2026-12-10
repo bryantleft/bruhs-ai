@@ -21,6 +21,9 @@ pub(crate) struct BoardSeat {
 #[derive(Clone)]
 pub(crate) enum WhiteboardEvent {
     OpenLink(BoardLink, String),
+    /// The person chose this folder for boards; the host checks it and
+    /// makes it the project.
+    UseProject(std::path::PathBuf),
 }
 #[derive(Clone, Copy)]
 enum DialogKind {
@@ -163,6 +166,31 @@ impl WhiteboardLibrary {
     }
     pub fn show_commands(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         self.show_dialog(DialogKind::Commands, "", window, cx);
+    }
+    /// Asks for the folder whose boards to show.
+    pub fn choose_project(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        let chooser = cx.prompt_for_paths(PathPromptOptions {
+            files: false,
+            directories: true,
+            multiple: false,
+            prompt: Some("Choose project folder".into()),
+        });
+        cx.spawn_in(window, async move |this, cx| match chooser.await {
+            Ok(Ok(Some(paths))) => {
+                if let Some(path) = paths.into_iter().next() {
+                    let _ = this.update(cx, |_, cx| cx.emit(WhiteboardEvent::UseProject(path)));
+                }
+            }
+            Ok(Ok(None)) | Err(_) => {}
+            Ok(Err(error)) => {
+                let _ = this.update(cx, |this, cx| this.fail(error, cx));
+            }
+        })
+        .detach();
+    }
+    /// Shows `error` above the boards.
+    pub fn show_error(&mut self, error: impl ToString, cx: &mut Context<'_, Self>) {
+        self.fail(error, cx);
     }
     pub fn import(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         self.pick_file(false, window, cx);

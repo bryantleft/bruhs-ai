@@ -9389,27 +9389,50 @@ fn the_workflows_sidebar_scrolls_a_section_to_the_top(cx: &mut gpui::TestAppCont
     // Short enough that Audit timeline starts below the fold.
     let (workspace, cx) = docked_workspace(cx, AppView::Automations, 420.0);
     cx.run_until_parked();
-    let before = workspace.read_with(cx, |workspace, _| {
-        workspace
-            .automation_anchors
-            .top("audit")
-            .expect("audit is measured")
+    let current = |workspace: &Workspace| {
+        workspace.automation_anchors.current(
+            super::library_sidebar_ui::AUTOMATION_SECTIONS.map(|(key, _, _)| key),
+            &workspace.automations_scroll,
+        )
+    };
+    workspace.read_with(cx, |workspace, _| {
+        assert_eq!(
+            current(workspace),
+            Some("mcp"),
+            "the first section at the top"
+        );
     });
     click_debug_selector(cx, "desktop-automations-sidebar-audit");
     cx.run_until_parked();
     workspace.read_with(cx, |workspace, _| {
         let scroll = &workspace.automations_scroll;
-        let top = workspace
+        let audit = workspace
             .automation_anchors
-            .top("audit")
+            .position("audit")
             .expect("audit is measured");
-        assert!(top < before, "the page scrolled: {before:?} -> {top:?}");
-        let at_bottom = scroll.offset().y <= -scroll.max_offset().y + gpui::px(0.5);
-        let gap = top - scroll.bounds().top();
+        let offset = scroll.offset().y;
+        assert!(offset < gpui::px(0.0), "the page scrolled");
+        let at_bottom = offset <= -scroll.max_offset().y + gpui::px(0.5);
         assert!(
-            at_bottom || (gap - gpui::px(16.0)).abs() < gpui::px(1.0),
-            "audit sits 16px under the top, or the page is at its end: gap {gap:?}"
+            at_bottom || (offset + audit - gpui::px(16.0)).abs() < gpui::px(1.0),
+            "audit sits 16px under the top, or the page is at its end: {offset:?} {audit:?}"
         );
+        assert_eq!(
+            current(workspace),
+            Some("audit"),
+            "the row it chose is marked"
+        );
+    });
+    // Scrolled back by hand, the mark follows the page.
+    workspace.update(cx, |workspace, cx| {
+        workspace
+            .automations_scroll
+            .set_offset(gpui::point(gpui::px(0.0), gpui::px(0.0)));
+        cx.notify();
+    });
+    cx.run_until_parked();
+    workspace.read_with(cx, |workspace, _| {
+        assert_eq!(current(workspace), Some("mcp"));
     });
 }
 
@@ -9417,9 +9440,28 @@ fn the_workflows_sidebar_scrolls_a_section_to_the_top(cx: &mut gpui::TestAppCont
 fn whiteboards_actions_live_in_the_top_bar(cx: &mut gpui::TestAppContext) {
     let (workspace, cx) = docked_workspace(cx, AppView::Whiteboards { board_id: None }, 800.0);
     cx.run_until_parked();
+    // No folder yet: the page offers one, and the bar offers nothing that
+    // would fail without it.
+    for action in [
+        "desktop-whiteboard-new",
+        "desktop-whiteboard-import",
+        "desktop-whiteboard-commands",
+    ] {
+        assert!(cx.debug_bounds(action).is_none(), "{action} needs a folder");
+    }
+    let folder = bruhs_os::temp::tempdir().unwrap();
+    workspace.update(cx, |workspace, cx| {
+        workspace.recent_projects = vec![DesktopProjectLocation {
+            path: folder.path().to_string_lossy().into_owned(),
+            name: "boards".into(),
+        }];
+        cx.notify();
+    });
+    cx.run_until_parked();
+    cx.run_until_parked();
     let new_board = cx
         .debug_bounds("desktop-whiteboard-new")
-        .expect("New board is in the bar");
+        .expect("New board is in the bar once there is a folder");
     assert!(
         new_board.bottom() <= gpui::px(44.0),
         "the actions share the 44px top bar: {new_board:?}"

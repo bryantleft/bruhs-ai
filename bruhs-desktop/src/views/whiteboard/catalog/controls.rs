@@ -810,9 +810,20 @@ impl Render for WhiteboardLibrary {
             body = body.child(div().p_4().child("Loading local boards…"));
         } else if self.project.is_empty() {
             body = body.child(
-                div()
-                    .p_4()
-                    .child("Choose a project folder to create and reopen its boards."),
+                bruhs_ui::empty_state::EmptyState::new()
+                    .heading("No project folder")
+                    .description("Boards live in a project folder. Choose one to create and reopen its boards.")
+                    .child(
+                        web_button(
+                            "board-choose-project",
+                            WebButtonVariant::Primary,
+                            WebButtonSize::Small,
+                            ButtonState::Enabled,
+                        )
+                        .aria_label("Choose project folder")
+                        .child("Choose project folder")
+                        .activate(cx, |this, window, cx| this.choose_project(window, cx)),
+                    ),
             );
         } else {
             let mut list = div()
@@ -825,7 +836,22 @@ impl Render for WhiteboardLibrary {
                 .flex()
                 .flex_col();
             if self.boards.is_empty() {
-                list=list.child("Your project has no boards yet. Create one or import a Mermaid diagram, portable board, .tldr or .excalidraw file.");
+                list = list.child(
+                    bruhs_ui::empty_state::EmptyState::new()
+                        .heading("No boards yet")
+                        .description("Create one, or import a Mermaid diagram, a portable board, or a .tldr or .excalidraw file.")
+                        .child(
+                            web_button(
+                                "board-empty-new",
+                                WebButtonVariant::Primary,
+                                WebButtonSize::Small,
+                                ButtonState::Enabled,
+                            )
+                            .aria_label("New board")
+                            .child("New board")
+                            .activate(cx, |this, window, cx| this.new_board(window, cx)),
+                        ),
+                );
             }
             for board in &self.boards {
                 let id = board.id.clone();

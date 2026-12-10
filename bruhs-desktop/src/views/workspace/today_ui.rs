@@ -1015,7 +1015,7 @@ impl Workspace {
         let key = title.to_lowercase().replace(' ', "-");
         div()
             .relative()
-            .child(self.today_anchors.anchor(title))
+            .child(self.today_anchors.anchor(title, &self.today_scroll))
             .id(("desktop-today-section", element_key(title)))
             .debug_selector(move || format!("desktop-today-section-{key}"))
             .role(Role::Group)

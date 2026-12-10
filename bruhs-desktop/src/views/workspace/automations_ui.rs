@@ -860,6 +860,7 @@ impl Workspace {
             })
             .collect::<Vec<_>>();
         let anchors = &self.automation_anchors;
+        let scroll = &self.automations_scroll;
         div()
             .flex_1()
             .h_full()
@@ -884,7 +885,7 @@ impl Workspace {
                     .child(
                         page_column()
                             .mb_4()
-                            .child(anchors.mark("mcp", self.render_mcp_bridge(cx))),
+                            .child(anchors.mark("mcp", scroll, self.render_mcp_bridge(cx))),
                     )
                     .when_some(self.automation_error.clone(), |panel, message| {
                         panel.child(
@@ -917,10 +918,10 @@ impl Workspace {
                                     .gap_4()
                                     .children(self.render_workflow_reviews(cx))
                                     .children(self.render_preview_changes(cx))
-                                    .child(anchors.mark("jobs", self.render_background_jobs(cx)))
-                                    .child(anchors.mark("audit", self.render_audit_timeline()))
+                                    .child(anchors.mark("jobs", scroll, self.render_background_jobs(cx)))
+                                    .child(anchors.mark("audit", scroll, self.render_audit_timeline()))
                                     .child(
-                                        anchors.mark("suggestions", self.render_local_suggestions(cx)),
+                                        anchors.mark("suggestions", scroll, self.render_local_suggestions(cx)),
                                     ),
                             )
                             .child(
@@ -934,6 +935,7 @@ impl Workspace {
                                     .gap_4()
                                     .child(anchors.mark(
                                         "grants",
+                                        scroll,
                                         review_ui::web_card(review_ui::neutral_ring())
                                             .child(review_ui::card_title(
                                                 bruhs_models::logic::workflow_review::CAPABILITY_GRANTS,
@@ -951,8 +953,8 @@ impl Workspace {
                                                     .children(grants),
                                             ),
                                     ))
-                                    .child(anchors.mark("safety", self.render_safety_contract()))
-                                    .child(anchors.mark("history", self.render_workflow_history(cx))),
+                                    .child(anchors.mark("safety", scroll, self.render_safety_contract()))
+                                    .child(anchors.mark("history", scroll, self.render_workflow_history(cx))),
                             ),
                     )
                     .when(!self.settings_visible(), |body| body.child(self.render_mobile(cx).mt_3()))

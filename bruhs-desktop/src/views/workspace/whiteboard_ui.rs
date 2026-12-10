@@ -56,8 +56,10 @@ impl Workspace {
                     cx.notify();
                 }
             }));
-        self._subscriptions.push(
-            cx.subscribe_in(&panel, window, |this, _, event, window, cx| match event {
+        self._subscriptions.push(cx.subscribe_in(
+            &panel,
+            window,
+            |this, panel, event, window, cx| match event {
                 WhiteboardEvent::OpenLink(link, project) => match link {
                     BoardLink::Thread { id } => {
                         this.select_thread_by_id(id, cx);
@@ -98,10 +100,40 @@ impl Workspace {
                     ),
                     BoardLink::PullRequest { url } => cx.open_url(url),
                 },
-            }),
-        );
+                WhiteboardEvent::UseProject(path) => {
+                    this.use_whiteboard_folder(panel.clone(), path.clone(), window, cx)
+                }
+            },
+        ));
         self.whiteboard_panels.insert(project, panel.clone());
         panel
+    }
+    /// Makes the folder chosen on Whiteboards the current project, so its
+    /// boards show; an unusable folder is reported on the page.
+    fn use_whiteboard_folder(
+        &mut self,
+        panel: Entity<WhiteboardLibrary>,
+        path: std::path::PathBuf,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let path = path_to_string(&path);
+        let resolve =
+            cx.background_spawn(
+                async move { project_picker_ui::canonical_project_location(&path, "") },
+            );
+        cx.spawn_in(window, async move |this, cx| {
+            let location = resolve.await;
+            let _ = this.update(cx, |this, cx| match location {
+                Ok(project) => {
+                    this.active_project = Some(project.clone());
+                    this.remember_project(project, cx);
+                    this.persist_and_notify(cx);
+                }
+                Err(error) => panel.update(cx, |library, cx| library.show_error(error, cx)),
+            });
+        })
+        .detach();
     }
     pub(super) fn show_whiteboard(
         &mut self,
@@ -125,12 +157,17 @@ impl Workspace {
         let Some(panel) = self.whiteboard_panel.clone() else {
             return crate::views::page_header::page_header("Whiteboards", None);
         };
-        let (title, folder, has_board) = {
+        let (title, folder, has_board, has_project) = {
             let library = panel.read(cx);
             let folder = std::path::Path::new(library.project())
                 .file_name()
                 .map(|name| SharedString::from(name.to_string_lossy().into_owned()));
-            (library.bar_title(cx), folder, library.has_board())
+            (
+                library.bar_title(cx),
+                folder,
+                library.has_board(),
+                !library.project().is_empty(),
+            )
         };
         let density = self.page_bar_density();
         let full = density == PageBarDensity::Full;
@@ -175,42 +212,45 @@ impl Workspace {
                         WhiteboardLibrary::show_files,
                     ))
                 })
-                .child(library(
-                    Self::page_bar_button(
-                        "desktop-whiteboard-commands",
-                        WebButtonVariant::Outline,
-                        bruhs_ui::icons::COMMAND,
-                        "Commands",
-                        "Commands (⌘K)",
-                        full,
-                    )
-                    .when(full, |el| {
-                        el.gap(px(6.0)).child(bruhs_ui::kbd::shortcut("⌘K"))
-                    }),
-                    WhiteboardLibrary::show_commands,
-                ))
-                .child(library(
-                    Self::page_bar_button(
-                        "desktop-whiteboard-import",
-                        WebButtonVariant::Outline,
-                        bruhs_ui::icons::DOWNLOAD,
-                        "Import",
-                        "Import a board",
-                        full,
-                    ),
-                    WhiteboardLibrary::import,
-                ))
-                .child(library(
-                    Self::page_bar_button(
-                        "desktop-whiteboard-new",
-                        WebButtonVariant::Primary,
-                        bruhs_ui::icons::PLUS,
-                        "New board",
-                        "New board",
-                        density > PageBarDensity::Icons,
-                    ),
-                    WhiteboardLibrary::new_board,
-                )),
+                // Boards need a folder; the page offers to choose one.
+                .when(has_project, |row| {
+                    row.child(library(
+                        Self::page_bar_button(
+                            "desktop-whiteboard-commands",
+                            WebButtonVariant::Outline,
+                            bruhs_ui::icons::COMMAND,
+                            "Commands",
+                            "Commands (⌘K)",
+                            full,
+                        )
+                        .when(full, |el| {
+                            el.gap(px(6.0)).child(bruhs_ui::kbd::shortcut("⌘K"))
+                        }),
+                        WhiteboardLibrary::show_commands,
+                    ))
+                    .child(library(
+                        Self::page_bar_button(
+                            "desktop-whiteboard-import",
+                            WebButtonVariant::Outline,
+                            bruhs_ui::icons::DOWNLOAD,
+                            "Import",
+                            "Import a board",
+                            full,
+                        ),
+                        WhiteboardLibrary::import,
+                    ))
+                    .child(library(
+                        Self::page_bar_button(
+                            "desktop-whiteboard-new",
+                            WebButtonVariant::Primary,
+                            bruhs_ui::icons::PLUS,
+                            "New board",
+                            "New board",
+                            density > PageBarDensity::Icons,
+                        ),
+                        WhiteboardLibrary::new_board,
+                    ))
+                }),
         )
     }
 }

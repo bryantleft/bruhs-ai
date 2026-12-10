@@ -1,12 +1,14 @@
-//! Sidebars for Knowledge and Life: the choice each page made with tabs,
-//! as the app's list. While the sidebar is hidden or a drawer, the pages
-//! keep their tabs.
+//! Sidebars for Knowledge, Life, Search, People, Agent workflows and Today:
+//! the choice a page made with tabs, a filter, or a list of the page's
+//! sections. While the sidebar is hidden or a drawer, the pages keep their
+//! tabs.
 
 use super::inbox_sidebar_ui::app_sidebar_row;
 use super::sidebar_ui::SIDEBAR_CONTROLS_X_PADDING_PX;
 use super::*;
 use bruhs_models::models::ui::KnowledgeKindFilter;
 use bruhs_ui::press::on_press_view;
+use std::collections::HashMap;
 
 const LIBRARY_SIDEBAR_GAP_PX: f32 = 2.0;
 
@@ -327,29 +329,50 @@ impl Workspace {
 
 /// Where each section of a long page sits, measured as it paints, so a
 /// sidebar row can scroll to a card nested anywhere in the page's layout
-/// (a scroll handle only reaches its direct children).
+/// (a scroll handle only reaches its direct children), and the sidebar can
+/// mark the section in view.
+///
+/// Positions are from the top of the scrolled content, which scrolling
+/// doesn't change, so the sidebar reads them right on the frame a scroll
+/// re-renders it, before the page paints again.
 #[derive(Clone, Default)]
-pub(super) struct SectionAnchors(
-    std::rc::Rc<std::cell::RefCell<std::collections::HashMap<&'static str, Bounds<Pixels>>>>,
-);
+pub(super) struct SectionAnchors {
+    positions: Rc<RefCell<HashMap<&'static str, Pixels>>>,
+    /// The section a row last scrolled to and the offset it set: it stays
+    /// marked until the page moves, even when the page ends before that
+    /// section can reach the top.
+    jumped: Rc<Cell<Option<(&'static str, Pixels)>>>,
+}
 
 /// How far below the scroll's top edge a section lands.
 const SECTION_JUMP_MARGIN_PX: f32 = 16.0;
 
 impl SectionAnchors {
-    /// `section`, measured under `key`.
-    pub(super) fn mark(&self, key: &'static str, section: impl IntoElement) -> Div {
-        div().relative().child(section).child(self.anchor(key))
+    /// `section`, measured under `key` inside `scroll`.
+    pub(super) fn mark(
+        &self,
+        key: &'static str,
+        scroll: &ScrollHandle,
+        section: impl IntoElement,
+    ) -> Div {
+        div()
+            .relative()
+            .child(section)
+            .child(self.anchor(key, scroll))
     }
 
     /// Measures its parent, which must be `relative`, under `key`: for a
     /// section that is itself a flex or grid item, where a wrapper would
     /// take its place in the layout.
-    pub(super) fn anchor(&self, key: &'static str) -> impl IntoElement {
-        let store = self.0.clone();
+    pub(super) fn anchor(&self, key: &'static str, scroll: &ScrollHandle) -> impl IntoElement {
+        let positions = self.positions.clone();
+        let scroll = scroll.clone();
         gpui::canvas(
+            // The scroll container sets its bounds and offset before its
+            // children prepaint.
             move |bounds, _window, _cx| {
-                store.borrow_mut().insert(key, bounds);
+                let content = bounds.top() - scroll.bounds().top() - scroll.offset().y;
+                positions.borrow_mut().insert(key, content);
             },
             |_, _, _, _| {},
         )
@@ -360,20 +383,54 @@ impl SectionAnchors {
     }
 
     /// Scrolls `scroll` so the section under `key` sits at its top.
-    pub(super) fn jump(&self, key: &str, scroll: &ScrollHandle) {
-        let Some(section) = self.0.borrow().get(key).copied() else {
+    pub(super) fn jump(&self, key: &'static str, scroll: &ScrollHandle) {
+        let Some(content) = self.positions.borrow().get(key).copied() else {
             return;
         };
-        let offset = scroll.offset();
         let max = scroll.max_offset().y;
-        let target =
-            offset.y - (section.top() - scroll.bounds().top()) + px(SECTION_JUMP_MARGIN_PX);
-        scroll.set_offset(gpui::point(offset.x, target.min(gpui::px(0.0)).max(-max)));
+        let offset = scroll.offset();
+        let target = (px(SECTION_JUMP_MARGIN_PX) - content)
+            .min(gpui::px(0.0))
+            .max(-max);
+        scroll.set_offset(gpui::point(offset.x, target));
+        self.jumped.set(Some((key, target)));
     }
 
+    /// The section in view: the one a row just scrolled to, else the
+    /// lowest of `keys` whose top has reached the top edge (the first when
+    /// none has).
+    pub(super) fn current(
+        &self,
+        keys: impl IntoIterator<Item = &'static str>,
+        scroll: &ScrollHandle,
+    ) -> Option<&'static str> {
+        let offset = scroll.offset().y;
+        if let Some((key, at)) = self.jumped.get() {
+            if (at - offset).abs() < gpui::px(0.5) {
+                return Some(key);
+            }
+            self.jumped.set(None);
+        }
+        let edge = -offset + px(SECTION_JUMP_MARGIN_PX) + gpui::px(1.0);
+        let positions = self.positions.borrow();
+        let mut first = None;
+        let mut best: Option<(&'static str, Pixels)> = None;
+        for key in keys {
+            first = first.or(Some(key));
+            let Some(&top) = positions.get(key) else {
+                continue;
+            };
+            if top <= edge && best.is_none_or(|(_, best)| top > best) {
+                best = Some((key, top));
+            }
+        }
+        best.map(|(key, _)| key).or(first)
+    }
+
+    /// The section's top within the scrolled content.
     #[cfg(test)]
-    pub(super) fn top(&self, key: &str) -> Option<Pixels> {
-        self.0.borrow().get(key).map(|bounds| bounds.top())
+    pub(super) fn position(&self, key: &str) -> Option<Pixels> {
+        self.positions.borrow().get(key).copied()
     }
 }
 
@@ -391,6 +448,10 @@ pub(super) const AUTOMATION_SECTIONS: [(&str, &str, &str); 7] = [
 impl Workspace {
     /// Agent workflows' sections; each scrolls the page to its card.
     pub(super) fn render_automations_sidebar(&self, cx: &Context<'_, Self>) -> AnyElement {
+        let current = self.automation_anchors.current(
+            AUTOMATION_SECTIONS.map(|(key, _, _)| key),
+            &self.automations_scroll,
+        );
         let rows = AUTOMATION_SECTIONS.map(|(key, label, icon)| {
             on_press_view(
                 app_sidebar_row(
@@ -398,7 +459,7 @@ impl Workspace {
                     icon,
                     SharedString::from(label),
                     None,
-                    false,
+                    current == Some(key),
                     None,
                 ),
                 cx,
@@ -428,6 +489,9 @@ const TODAY_SECTIONS: [(&str, &str); 6] = [
 impl Workspace {
     /// Today's sections; each scrolls the page to its card.
     pub(super) fn render_today_sidebar(&self, cx: &Context<'_, Self>) -> AnyElement {
+        let current = self
+            .today_anchors
+            .current(TODAY_SECTIONS.map(|(title, _)| title), &self.today_scroll);
         let rows = TODAY_SECTIONS.map(|(title, icon)| {
             let key = title.to_lowercase().replace(" & ", "-").replace(' ', "-");
             on_press_view(
@@ -436,7 +500,7 @@ impl Workspace {
                     icon,
                     SharedString::from(title),
                     None,
-                    false,
+                    current == Some(title),
                     None,
                 ),
                 cx,
