@@ -1,3 +1,4 @@
+mod restart;
 mod sent;
 use super::super::Workspace;
 use super::{key, Action, Job, MailComposer, Phase};

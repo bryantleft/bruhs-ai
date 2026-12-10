@@ -164,6 +164,7 @@ mod day_plan_acceptance;
 mod dialog_focus;
 mod inbox_acceptance;
 mod inbox_records;
+mod inbox_restart;
 mod inbox_settings;
 mod keys;
 pub(super) mod launch;
