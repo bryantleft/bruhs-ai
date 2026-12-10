@@ -321,3 +321,45 @@ fn calendar_keys_wait_for_an_open_popover(cx: &mut gpui::TestAppContext) {
         );
     });
 }
+
+/// Narrow, the Calendar's bar stays one row in the window's top bar: the
+/// year and New event's words go, then Day / Week / Month become a menu,
+/// rather than the bar wrapping over the grid.
+#[gpui::test]
+fn the_calendar_bar_narrows_inside_the_top_bar(cx: &mut gpui::TestAppContext) {
+    let (_workspace, cx) = calendar(cx);
+    for width in [1280.0, 900.0, 640.0, 420.0] {
+        cx.simulate_resize(gpui::size(gpui::px(width), gpui::px(800.0)));
+        cx.run_until_parked();
+        let bar = cx
+            .debug_bounds("desktop-workspace-navigation")
+            .expect("the top bar");
+        for control in [
+            "desktop-calendar-title",
+            "desktop-calendar-prev",
+            "desktop-calendar-today",
+            "desktop-calendar-next",
+            "desktop-calendar-scheduling",
+            if cx.debug_bounds("desktop-calendar-mode-week").is_some() {
+                "desktop-calendar-mode-week"
+            } else {
+                "desktop-calendar-mode-menu"
+            },
+            "desktop-calendar-new-event",
+        ] {
+            let bounds = cx.debug_bounds(control).expect(control);
+            assert!(
+                bounds.top() >= bar.top()
+                    && bounds.bottom() <= bar.bottom()
+                    && bounds.right() <= bar.right(),
+                "{control} at {width}: {bounds:?} outside {bar:?}"
+            );
+        }
+        if width < 700.0 {
+            assert!(
+                cx.debug_bounds("desktop-calendar-mode-menu").is_some(),
+                "narrow, the views are a menu"
+            );
+        }
+    }
+}

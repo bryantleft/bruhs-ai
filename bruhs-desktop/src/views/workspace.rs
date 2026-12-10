@@ -2026,6 +2026,9 @@ pub struct Workspace {
     detail_actions_open: bool,
     /// The Folder menu in a meeting's or note's top bar.
     meeting_folder_menu_open: bool,
+    /// The Calendar's Day / Week / Month menu, which stands in for the
+    /// segmented switcher when the top bar is narrow.
+    calendar_mode_menu_open: bool,
     inbox_import_source: InboxSource,
     inbox_sender_input: Entity<InputState>,
     /// The import form's email address, shown for Email.
@@ -3436,6 +3439,7 @@ impl Workspace {
             sidebar_docked_now: Cell::new(false),
             detail_actions_open: false,
             meeting_folder_menu_open: false,
+            calendar_mode_menu_open: false,
             inbox_import_source: InboxSource::Email,
             inbox_sender_input,
             inbox_address_input,

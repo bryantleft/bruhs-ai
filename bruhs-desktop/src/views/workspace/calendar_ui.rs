@@ -1,5 +1,6 @@
 //! Calendar page: header, month grid, week/day time grid, event and task pills, time-grid drag, and the date math behind them.
 
+use super::navigation_ui::PageBarDensity;
 use super::*;
 pub(super) use crate::views::meetings_hub::local_offset_minutes_east;
 use bruhs_models::num::{ToFloatLossy, ToIntSaturating};
@@ -462,6 +463,46 @@ pub(super) fn split_title_year(title: &str) -> (&str, Option<&str>) {
     }
 }
 
+/// An hour in the time grid's gutter, in the device's clock: `22:00`, or
+/// `10 PM` on a 12-hour clock.
+pub(super) fn gutter_hour_label(hour: u8) -> String {
+    if crate::clock_format::uses_24_hours() {
+        format!("{hour:02}:00")
+    } else {
+        let meridiem = if hour < 12 { "AM" } else { "PM" };
+        let twelve = match hour % 12 {
+            0 => 12,
+            other => other,
+        };
+        format!("{twelve} {meridiem}")
+    }
+}
+
+/// Whether the current-time chip, centred `now_offset` px down the grid,
+/// covers `hour`'s gutter label; that label steps aside rather than peek out
+/// from behind the chip.
+pub(super) fn gutter_label_under_now_chip(hour: u8, now_offset: Option<f32>) -> bool {
+    let Some(now) = now_offset else {
+        return false;
+    };
+    let top = f32::from(hour) * DESKTOP_HOUR_ROW_PX + CALENDAR_TIMEGRID_HOUR_TOP_PADDING_PX;
+    let bottom = top + CALENDAR_TIMEGRID_HOUR_TEXT_SIZE_PX;
+    let half = CALENDAR_NOW_CHIP_HEIGHT_PX / 2.0;
+    now - half < bottom && now + half > top
+}
+
+/// The current-time chip in the gutter: `22:49`, or `10:49` on a 12-hour
+/// clock, whose hour row beside it already says AM or PM (as macOS
+/// Calendar does), so the chip fits the gutter.
+pub(super) fn now_chip_label(now: DateTime) -> String {
+    now.format(if crate::clock_format::uses_24_hours() {
+        "%H:%M"
+    } else {
+        "%-I:%M"
+    })
+    .to_string()
+}
+
 /// A time range as the grid shows it: `09:00 – 10:30`.
 pub(super) fn format_time_range(start: DateTime, end: DateTime) -> String {
     let pattern = crate::clock_format::pattern();
@@ -541,10 +582,9 @@ pub(super) const CALENDAR_NEXT_LABEL: &str = "Next";
 pub(super) const CALENDAR_NEW_EVENT_LABEL: &str = "New event";
 pub(super) const CALENDAR_TASK_DUE_LABEL: &str = "Task due";
 pub(super) const CALENDAR_BODY_FONT_FAMILY: &str = "Monaspace Neon";
-/// The page width, in CSS pixels, the month's title, ‹ Today › and the
-/// actions need on one line in the top bar.
-const CALENDAR_BAR_MIN_WIDTH_PX: f32 = 760.0;
 pub(super) const CALENDAR_HEADER_BORDER_OPACITY: f32 = 0.40;
+/// The narrow top bar's Day / Week / Month menu.
+const CALENDAR_MODE_MENU_WIDTH_PX: f32 = 160.0;
 pub(super) const CALENDAR_HEADER_TITLE_GROUP_GAP_PX: f32 = 12.0;
 pub(super) const CALENDAR_NAV_GROUP_GAP_PX: f32 = 4.0;
 pub(super) const CALENDAR_NAV_BUTTON_SIZE_PX: f32 = theme::CONTROL_PX;
@@ -890,10 +930,9 @@ impl Workspace {
                     .overflow_hidden()
                     .flex()
                     .flex_col()
-                    .child(self.in_top_bar_from(
-                        CALENDAR_BAR_MIN_WIDTH_PX,
-                        self.render_calendar_header(cx),
-                    ))
+                    // Always in the top bar: narrow, the bar sheds the year
+                    // and words instead of wrapping onto the grid.
+                    .child(self.in_top_bar_from(0.0, self.render_calendar_header(cx)))
                     .when_some(self.render_search_record_detail(cx), |page, detail| {
                         page.child(detail)
                     })
@@ -960,6 +999,12 @@ impl Workspace {
         };
         // The page's row in the window's top bar: the month as the page
         // title, ‹ Today ›, space that drags the window, then the actions.
+        // Below full width the year and New event's words go (the title's
+        // accessible name and the button's tooltip keep them); at icon width
+        // Day / Week / Month become one menu and the title may truncate.
+        let density = self.page_bar_density();
+        let full = density == PageBarDensity::Full;
+        let icons = density == PageBarDensity::Icons;
         div()
             .flex_1()
             .min_w_0()
@@ -969,7 +1014,13 @@ impl Workspace {
             .items_center()
             .child(
                 div()
-                    .flex_shrink_0()
+                    .map(|el| {
+                        if icons {
+                            el.min_w_0()
+                        } else {
+                            el.flex_shrink_0()
+                        }
+                    })
                     .flex()
                     .items_center()
                     .gap(px(CALENDAR_HEADER_TITLE_GROUP_GAP_PX))
@@ -980,10 +1031,16 @@ impl Workspace {
                         crate::views::page_header::page_title(head.to_string())
                             .aria_label(title.clone())
                             .debug_selector(|| "desktop-calendar-title".to_string())
-                            .flex()
-                            .items_baseline()
+                            .map(|el| {
+                                // Narrow, the title alone gives way, with an ellipsis.
+                                if icons {
+                                    el.flex_shrink(1.0).min_w_0().truncate()
+                                } else {
+                                    el.flex().items_baseline()
+                                }
+                            })
                             .gap(px(6.0))
-                            .when_some(year, |el, year| {
+                            .when_some(year.filter(|_| full), |el, year| {
                                 el.child(
                                     div()
                                         .text_color(theme::rambutan_500())
@@ -993,6 +1050,7 @@ impl Workspace {
                     })
                     .child(
                         div()
+                            .flex_shrink_0()
                             .flex()
                             .items_center()
                             .gap(px(CALENDAR_NAV_GROUP_GAP_PX))
@@ -1100,14 +1158,24 @@ impl Workspace {
                                 }),
                         )
                     })
-                    .child(self.render_calendar_mode_tabs(cx))
+                    .map(|el| {
+                        if icons {
+                            el.child(self.render_calendar_mode_menu(cx))
+                        } else {
+                            el.child(self.render_calendar_mode_tabs(cx))
+                        }
+                    })
                     .child(
                         // The theme's soft button at the header's 32px
                         // size: a 16px plus beside 13px words.
                         web_button(
                             "calendar-new-event",
                             WebButtonVariant::Soft,
-                            WebButtonSize::Default,
+                            if full {
+                                WebButtonSize::Default
+                            } else {
+                                WebButtonSize::IconDefault
+                            },
                             ButtonState::Enabled,
                         )
                         .debug_selector(|| "desktop-calendar-new-event".to_string())
@@ -1129,7 +1197,7 @@ impl Workspace {
                                 .flex_shrink_0()
                                 .text_color(theme::accent_soft_text()),
                         )
-                        .child(CALENDAR_NEW_EVENT_LABEL),
+                        .when(full, |el| el.child(CALENDAR_NEW_EVENT_LABEL)),
                     ),
             )
     }
@@ -1163,6 +1231,66 @@ impl Workspace {
                     .ok();
             }
         })
+    }
+
+    /// Day / Week / Month as one toolbar menu naming the current view, for
+    /// a top bar too narrow for the segmented switcher.
+    fn render_calendar_mode_menu(&self, cx: &Context<'_, Self>) -> AnyElement {
+        use crate::views::dropdown::{
+            Dropdown, DropdownGroup, DropdownOption, DropdownTriggerVariant, Listbox,
+            SelectHandler, ToggleHandler,
+        };
+        const MODES: [DesktopCalendarMode; 3] = [
+            DesktopCalendarMode::Day,
+            DesktopCalendarMode::Week,
+            DesktopCalendarMode::Month,
+        ];
+        let options = MODES
+            .iter()
+            .map(|mode| DropdownOption {
+                value: mode.as_str().into(),
+                label: mode.label().into(),
+                description: None,
+            })
+            .collect();
+        let toggle_entity = cx.weak_entity();
+        let toggle: ToggleHandler = std::rc::Rc::new(move |_, cx| {
+            let _ = toggle_entity.update(cx, |this, cx| {
+                this.calendar_mode_menu_open = !this.calendar_mode_menu_open;
+                cx.notify();
+            });
+        });
+        let select_entity = cx.weak_entity();
+        let select: SelectHandler = std::rc::Rc::new(move |value, _, cx| {
+            let _ = select_entity.update(cx, |this, cx| {
+                this.calendar_mode_menu_open = false;
+                if let Some(mode) = MODES.into_iter().find(|mode| mode.as_str() == value) {
+                    this.set_calendar_mode(mode, cx);
+                }
+                cx.notify();
+            });
+        });
+        Dropdown::new(
+            "desktop-calendar-mode-menu",
+            "Calendar view",
+            self.calendar_mode.as_str(),
+            vec![DropdownGroup {
+                label: None,
+                mark: None,
+                options,
+            }],
+            if self.calendar_mode_menu_open {
+                Listbox::Popover
+            } else {
+                Listbox::Closed
+            },
+            toggle,
+            select,
+        )
+        .trigger_variant(DropdownTriggerVariant::Toolbar)
+        .compact()
+        .end_aligned_popover(px(CALENDAR_MODE_MENU_WIDTH_PX))
+        .into_any_element()
     }
 
     pub(super) fn render_calendar_body(&self, cx: &Context<'_, Self>) -> AnyElement {
@@ -1617,6 +1745,9 @@ impl Workspace {
         let week_number = calendar_week_number(start);
         let today = today_date();
         let now = Zoned::now().datetime();
+        let now_offset = days
+            .contains(&today)
+            .then(|| timegrid_datetime_offset_px(now, today));
         let now_chip = days.contains(&today).then(|| {
             div()
                 .absolute()
@@ -1636,7 +1767,7 @@ impl Workspace {
                 .font_family(theme::UI_SMALL_FONT_FAMILY)
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(theme::longan_950())
-                .child(now.format(crate::clock_format::pattern()).to_string())
+                .child(now_chip_label(now))
         });
         let day_columns: Vec<AnyElement> = days
             .iter()
@@ -1651,7 +1782,7 @@ impl Workspace {
                     .into_any_element()
             })
             .collect();
-        let hour_rows: Vec<AnyElement> = (0..24)
+        let hour_rows: Vec<AnyElement> = (0..24u8)
             .map(|hour| {
                 div()
                     .h(px(DESKTOP_HOUR_ROW_PX))
@@ -1664,7 +1795,9 @@ impl Workspace {
                     .text_size(px(CALENDAR_TIMEGRID_HOUR_TEXT_SIZE_PX))
                     .font_family(theme::UI_SMALL_FONT_FAMILY)
                     .text_color(theme::rambutan_500())
-                    .child(format!("{hour:02}:00"))
+                    .when(!gutter_label_under_now_chip(hour, now_offset), |el| {
+                        el.child(gutter_hour_label(hour))
+                    })
                     .into_any_element()
             })
             .collect();
@@ -2548,8 +2681,8 @@ mod day_order_tests {
 #[cfg(test)]
 mod header_tests {
     use super::{
-        calendar_week_number, format_time_range, iso_week_number, split_title_year,
-        CalendarShortcut, DesktopCalendarMode,
+        calendar_week_number, format_time_range, gutter_hour_label, gutter_label_under_now_chip,
+        iso_week_number, now_chip_label, split_title_year, CalendarShortcut, DesktopCalendarMode,
     };
     use bruhs_time::Date;
 
@@ -2584,6 +2717,31 @@ mod header_tests {
         );
         assert_eq!(split_title_year("May 13, 2026"), ("May 13", Some("2026")));
         assert_eq!(split_title_year("Calendar"), ("Calendar", None));
+    }
+
+    #[test]
+    fn the_gutter_and_now_chip_follow_the_device_clock() {
+        let now = date(2026, 12, 9).and_hms(22, 49, 0).expect("time");
+        crate::clock_format::set_for_test(true);
+        assert_eq!(gutter_hour_label(0), "00:00");
+        assert_eq!(gutter_hour_label(22), "22:00");
+        assert_eq!(now_chip_label(now), "22:49");
+        crate::clock_format::set_for_test(false);
+        assert_eq!(gutter_hour_label(0), "12 AM");
+        assert_eq!(gutter_hour_label(12), "12 PM");
+        assert_eq!(gutter_hour_label(22), "10 PM");
+        assert_eq!(now_chip_label(now), "10:49");
+    }
+
+    #[test]
+    fn an_hour_label_steps_aside_only_under_the_now_chip() {
+        let row = super::DESKTOP_HOUR_ROW_PX;
+        // 11:02 sits on the 11 o'clock label; by 11:45 the chip has moved
+        // below it.
+        assert!(gutter_label_under_now_chip(11, Some(row * 11.03)));
+        assert!(!gutter_label_under_now_chip(11, Some(row * 11.75)));
+        assert!(!gutter_label_under_now_chip(10, Some(row * 11.03)));
+        assert!(!gutter_label_under_now_chip(11, None));
     }
 
     #[test]
