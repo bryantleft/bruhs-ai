@@ -212,6 +212,53 @@ fn native_palette_should_search_hydrated_domains(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn the_search_sidebar_narrows_the_page_but_not_the_command_bar(cx: &mut TestAppContext) {
+    use super::library_sidebar_ui::SearchApp;
+    use bruhs_models::{PersonProfile, SearchKind};
+    fn page_kinds(workspace: &Workspace, cx: &gpui::Context<'_, Workspace>) -> HashSet<SearchKind> {
+        workspace
+            .search_page_hits("quartz", cx)
+            .1
+            .into_iter()
+            .map(|hit| hit.document.kind)
+            .collect()
+    }
+    let (workspace, cx) = workspace(cx);
+    workspace.update_in(cx, |workspace, window, cx| {
+        workspace.work_items = vec![task("task", "quartz task")];
+        workspace.meetings_hub.update(cx, |hub, _| {
+            hub.people = vec![PersonProfile::new("quartz person").into()];
+        });
+        assert_eq!(
+            page_kinds(workspace, cx),
+            HashSet::from([SearchKind::Task, SearchKind::Person])
+        );
+        workspace.search_app_filter = Some(SearchApp::People);
+        assert_eq!(
+            page_kinds(workspace, cx),
+            HashSet::from([SearchKind::Person])
+        );
+        workspace.search_app_filter = Some(SearchApp::Tasks);
+        assert_eq!(page_kinds(workspace, cx), HashSet::from([SearchKind::Task]));
+        workspace
+            .command_input
+            .update(cx, |input, cx| input.set_value("quartz", window, cx));
+        let palette: HashSet<_> = workspace
+            .filtered_palette_items(cx)
+            .into_iter()
+            .filter_map(|item| match item {
+                PaletteItem::Record(hit) => Some(hit.document.kind),
+                _ => None,
+            })
+            .collect();
+        assert!(
+            palette.contains(&SearchKind::Person) && palette.contains(&SearchKind::Task),
+            "the command bar searches every app: {palette:?}"
+        );
+    });
+}
+
+#[gpui::test]
 fn native_palette_should_scroll_keyboard_selection_into_view(cx: &mut TestAppContext) {
     let (workspace, cx) = workspace(cx);
     workspace.update_in(cx, |workspace, window, cx| {

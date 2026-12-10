@@ -1,6 +1,8 @@
+use super::navigation_ui::PageBarDensity;
 use super::*;
 use crate::views::whiteboard::catalog::{WhiteboardEvent, WhiteboardLibrary};
 use bruhs_models::whiteboard::BoardLink;
+use bruhs_ui::zoom::px;
 impl Workspace {
     pub(super) fn whiteboard_request_project(
         &self,
@@ -36,7 +38,24 @@ impl Workspace {
         if let Some(panel) = self.whiteboard_panels.get(&project) {
             return panel.clone();
         }
-        let panel = cx.new(|cx| WhiteboardLibrary::new(project.clone(), None, window, cx));
+        let panel = cx.new(|cx| {
+            let mut library = WhiteboardLibrary::new(project.clone(), None, window, cx);
+            library.host_header();
+            library
+        });
+        // The top bar shows the open board's title: redraw it when that or
+        // the open board changes, not on every edit.
+        self._subscriptions
+            .push(cx.observe(&panel, |this, panel, cx| {
+                let bar = {
+                    let library = panel.read(cx);
+                    (library.bar_title(cx), library.has_board())
+                };
+                if this.whiteboard_bar.as_ref() != Some(&bar) {
+                    this.whiteboard_bar = Some(bar);
+                    cx.notify();
+                }
+            }));
         self._subscriptions.push(
             cx.subscribe_in(&panel, window, |this, _, event, window, cx| match event {
                 WhiteboardEvent::OpenLink(link, project) => match link {
@@ -97,5 +116,101 @@ impl Workspace {
         }
         self.whiteboard_panel = Some(panel);
         self.activate_sidebar_view(AppView::Whiteboards { board_id: None }, window, cx);
+    }
+
+    /// The Whiteboards row in the window's top bar: the open board's title
+    /// (or the library's) with its project folder, then the actions, which
+    /// drop their words as the bar narrows so the row never wraps.
+    pub(super) fn render_whiteboards_bar(&self, cx: &Context<'_, Self>) -> Div {
+        let Some(panel) = self.whiteboard_panel.clone() else {
+            return crate::views::page_header::page_header("Whiteboards", None);
+        };
+        let (title, folder, has_board) = {
+            let library = panel.read(cx);
+            let folder = std::path::Path::new(library.project())
+                .file_name()
+                .map(|name| SharedString::from(name.to_string_lossy().into_owned()));
+            (library.bar_title(cx), folder, library.has_board())
+        };
+        let density = self.page_bar_density();
+        let full = density == PageBarDensity::Full;
+        let library = |el: bruhs_ui::press::Control,
+                       act: fn(
+            &mut WhiteboardLibrary,
+            &mut Window,
+            &mut Context<'_, WhiteboardLibrary>,
+        )| {
+            let panel = panel.clone();
+            on_press_view(el, cx, move |_this: &mut Self, window, cx| {
+                panel.update(cx, |library, cx| act(library, window, cx));
+            })
+        };
+        crate::views::page_header::page_header(title, folder).child(
+            div()
+                .flex()
+                .flex_shrink_0()
+                .items_center()
+                .gap_2()
+                .when(has_board, |row| {
+                    row.child(library(
+                        Self::page_bar_button(
+                            "desktop-whiteboard-all",
+                            WebButtonVariant::Outline,
+                            bruhs_ui::icons::ARROW_LEFT,
+                            "All boards",
+                            "All boards",
+                            full,
+                        ),
+                        |library, _, cx| library.show_all(cx),
+                    ))
+                    .child(library(
+                        Self::page_bar_button(
+                            "desktop-whiteboard-file",
+                            WebButtonVariant::Outline,
+                            bruhs_ui::icons::FILE,
+                            "File",
+                            "Board file",
+                            full,
+                        ),
+                        WhiteboardLibrary::show_files,
+                    ))
+                })
+                .child(library(
+                    Self::page_bar_button(
+                        "desktop-whiteboard-commands",
+                        WebButtonVariant::Outline,
+                        bruhs_ui::icons::COMMAND,
+                        "Commands",
+                        "Commands (⌘K)",
+                        full,
+                    )
+                    .when(full, |el| {
+                        el.gap(px(6.0)).child(bruhs_ui::kbd::shortcut("⌘K"))
+                    }),
+                    WhiteboardLibrary::show_commands,
+                ))
+                .child(library(
+                    Self::page_bar_button(
+                        "desktop-whiteboard-import",
+                        WebButtonVariant::Outline,
+                        bruhs_ui::icons::DOWNLOAD,
+                        "Import",
+                        "Import a board",
+                        full,
+                    ),
+                    WhiteboardLibrary::import,
+                ))
+                .child(library(
+                    Self::page_bar_button(
+                        "desktop-whiteboard-new",
+                        WebButtonVariant::Primary,
+                        bruhs_ui::icons::PLUS,
+                        "New board",
+                        "New board",
+                        density > PageBarDensity::Icons,
+                    ),
+                    WhiteboardLibrary::new_board,
+                )),
+        )
     }
 }

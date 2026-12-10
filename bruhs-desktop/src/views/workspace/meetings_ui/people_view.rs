@@ -1014,6 +1014,12 @@ impl Workspace {
             .people
             .iter()
             .filter(|person| person_matches_query(person, &query))
+            // The sidebar's filter, though a person opened from elsewhere
+            // always shows.
+            .filter(|person| {
+                self.people_filter.keeps(person)
+                    || self.expanded_person_id.as_deref() == Some(person.id.as_str())
+            })
             .cloned()
             .collect::<Vec<_>>();
         people.sort_by(|a, b| {

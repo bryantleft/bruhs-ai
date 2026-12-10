@@ -1014,6 +1014,8 @@ impl Workspace {
     ) -> Stateful<Div> {
         let key = title.to_lowercase().replace(' ', "-");
         div()
+            .relative()
+            .child(self.today_anchors.anchor(title))
             .id(("desktop-today-section", element_key(title)))
             .debug_selector(move || format!("desktop-today-section-{key}"))
             .role(Role::Group)
@@ -1580,7 +1582,9 @@ impl Workspace {
                     .debug_selector(|| "desktop-today-scroll".to_string())
                     .flex_1()
                     .min_h_0()
-                    .overflow_y_scrollbar()
+                    .overflow_y_scroll()
+                    .track_scroll(&self.today_scroll)
+                    .vertical_scrollbar(&self.today_scroll)
                     // The page gutter, so the column starts under the sidebar
                     // toggle; the max width caps it on the right.
                     .px(px(PAGE_GUTTER_PX))

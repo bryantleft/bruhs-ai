@@ -55,6 +55,8 @@ pub(crate) struct WhiteboardLibrary {
     pub statuses: BTreeMap<String, ProposalStatus>,
     create_when_ready: bool,
     shown: bool,
+    /// The workspace draws the title and actions in its top bar.
+    header_hosted: bool,
     _activation: Subscription,
 }
 impl EventEmitter<WhiteboardEvent> for WhiteboardLibrary {}
@@ -117,11 +119,53 @@ impl WhiteboardLibrary {
             statuses: BTreeMap::new(),
             create_when_ready: false,
             shown: false,
+            header_hosted: false,
             _activation: activation,
         }
     }
     pub fn set_shown(&mut self, shown: bool) {
         self.shown = shown;
+    }
+    /// The host draws [`Self::bar_title`] and the bar actions itself, so
+    /// the library leaves out its own header row.
+    pub fn host_header(&mut self) {
+        self.header_hosted = true;
+    }
+    /// The open board's title, or the library's name.
+    pub fn bar_title(&self, cx: &App) -> String {
+        self.active().map_or_else(
+            || "Whiteboards".to_string(),
+            |seat| {
+                seat.view
+                    .read(cx)
+                    .input
+                    .borrow()
+                    .editor
+                    .document()
+                    .title
+                    .clone()
+            },
+        )
+    }
+    pub fn project(&self) -> &str {
+        &self.project
+    }
+    pub fn has_board(&self) -> bool {
+        self.active().is_some()
+    }
+    pub fn show_all(&mut self, cx: &mut Context<'_, Self>) {
+        self.current = None;
+        self.dialog = None;
+        cx.notify();
+    }
+    pub fn show_files(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        self.show_dialog(DialogKind::Files, "", window, cx);
+    }
+    pub fn show_commands(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        self.show_dialog(DialogKind::Commands, "", window, cx);
+    }
+    pub fn import(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        self.pick_file(false, window, cx);
     }
     fn active(&self) -> Option<&BoardSeat> {
         self.current.as_ref().and_then(|id| self.seats.get(id))

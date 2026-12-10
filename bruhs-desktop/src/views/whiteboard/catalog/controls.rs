@@ -351,19 +351,7 @@ impl WhiteboardLibrary {
 }
 impl Render for WhiteboardLibrary {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
-        let title = self.active().map_or_else(
-            || "Whiteboards".to_string(),
-            |seat| {
-                seat.view
-                    .read(cx)
-                    .input
-                    .borrow()
-                    .editor
-                    .document()
-                    .title
-                    .clone()
-            },
-        );
+        let title = self.bar_title(cx);
         let status = self.active().map(|seat| match &seat.writer {
             None => (
                 "Read-only".to_string(),
@@ -389,13 +377,7 @@ impl Render for WhiteboardLibrary {
             .p_3()
             .border_b_1()
             .border_color(theme::longan_800())
-            .child(
-                button("board-all", "All boards").activate(cx, |this, _, cx| {
-                    this.current = None;
-                    this.dialog = None;
-                    cx.notify();
-                }),
-            )
+            .child(button("board-all", "All boards").activate(cx, |this, _, cx| this.show_all(cx)))
             .child(
                 div()
                     .flex_1()
@@ -440,7 +422,7 @@ impl Render for WhiteboardLibrary {
             .min_w_0()
             .text_color(theme::rambutan_200())
             .bg(theme::longan_950())
-            .child(header);
+            .when(!self.header_hosted, |body| body.child(header));
         if let Some(error) = &self.error {
             body = body.child(
                 div()

@@ -2314,7 +2314,7 @@ impl Workspace {
         let query = self.search_query_input.read(cx).text();
         match key {
             "enter" => {
-                let hits = self.universal_search(query, cx).1;
+                let hits = self.search_page_hits(query, cx).1;
                 let Some(hit) = hits.get(self.search_selected.min(hits.len().saturating_sub(1)))
                 else {
                     return false;
@@ -2330,7 +2330,7 @@ impl Workspace {
                 true
             }
             _ => {
-                let count = self.universal_search(query, cx).1.len();
+                let count = self.search_page_hits(query, cx).1.len();
                 let Some(next) =
                     Self::move_command_selected_index(self.search_selected, count, key)
                 else {
@@ -2346,7 +2346,7 @@ impl Workspace {
     pub(super) fn render_search_page(&self, window: &Window, cx: &Context<'_, Self>) -> AnyElement {
         let search_focused = self.search_query_input.focus_handle(cx).is_focused(window);
         let query = self.search_query_input.read(cx).text();
-        let (indexed_count, results) = self.universal_search(query, cx);
+        let (indexed_count, results) = self.search_page_hits(query, cx);
         let selected = self.search_selected.min(results.len().saturating_sub(1));
         let transcripts_loading = self.meetings_hub.read(cx).search_loading;
 

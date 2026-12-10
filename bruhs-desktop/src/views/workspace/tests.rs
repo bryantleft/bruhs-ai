@@ -9306,3 +9306,139 @@ fn knowledge_kinds_are_the_sidebar_list_while_it_is_docked(cx: &mut gpui::TestAp
     cx.run_until_parked();
     assert!(cx.debug_bounds("desktop-knowledge-kind-All").is_some());
 }
+
+fn docked_workspace(
+    cx: &mut gpui::TestAppContext,
+    view: AppView,
+    height: f32,
+) -> (Entity<Workspace>, &mut gpui::VisualTestContext) {
+    cx.update(|cx| {
+        bruhs_ui::init(cx);
+        bruhs_ui::Theme::change(bruhs_ui::ThemeMode::Dark, None, cx);
+        theme::apply_bruhs_theme(cx);
+        cx.set_global(DesktopState::new().expect("desktop state should initialize"));
+    });
+    let cell: Rc<RefCell<Option<Entity<Workspace>>>> = Rc::new(RefCell::new(None));
+    let captured = cell.clone();
+    let (_root, cx) = cx.add_window_view(|window, cx| {
+        let workspace = cx.new(|cx| Workspace::new(window, cx));
+        *captured.borrow_mut() = Some(workspace.clone());
+        bruhs_ui::Root::new(workspace, window, cx)
+    });
+    let workspace = cell.borrow().clone().expect("workspace");
+    cx.simulate_resize(gpui::size(gpui::px(1280.0), gpui::px(height)));
+    workspace.update_in(cx, |workspace, window, cx| {
+        workspace.sidebar_visible = true;
+        workspace.activate_sidebar_view(view, window, cx);
+    });
+    cx.run_until_parked();
+    (workspace, cx)
+}
+
+#[gpui::test]
+fn the_search_sidebar_chooses_an_app_and_starts_at_the_first_hit(cx: &mut gpui::TestAppContext) {
+    let (workspace, cx) = docked_workspace(cx, AppView::Search, 800.0);
+    workspace.update(cx, |workspace, _| workspace.search_selected = 3);
+    click_debug_selector(cx, "desktop-search-sidebar-people");
+    cx.run_until_parked();
+    workspace.read_with(cx, |workspace, _| {
+        assert_eq!(
+            workspace.search_app_filter,
+            Some(super::library_sidebar_ui::SearchApp::People)
+        );
+        assert_eq!(workspace.search_selected, 0);
+    });
+    click_debug_selector(cx, "desktop-search-sidebar-all");
+    cx.run_until_parked();
+    workspace.read_with(cx, |workspace, _| {
+        assert_eq!(workspace.search_app_filter, None)
+    });
+}
+
+#[gpui::test]
+fn the_people_sidebar_filters_by_tracking_and_voice(cx: &mut gpui::TestAppContext) {
+    use super::library_sidebar_ui::PeopleFilter;
+    let mut tracked = bruhs_models::PersonProfile::new("Ada");
+    tracked.tracked = true;
+    tracked.voice_embedding = Some(vec![0.5]);
+    let mut quiet = bruhs_models::PersonProfile::new("Grace");
+    quiet.tracked = false;
+    quiet.voice_embedding = None;
+    let kept = |filter: PeopleFilter| {
+        [&tracked, &quiet]
+            .into_iter()
+            .filter(|person| filter.keeps(person))
+            .map(|person| person.display_name.as_str())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(kept(PeopleFilter::All), ["Ada", "Grace"]);
+    assert_eq!(kept(PeopleFilter::Tracked), ["Ada"]);
+    assert_eq!(kept(PeopleFilter::NotTracked), ["Grace"]);
+    assert_eq!(kept(PeopleFilter::Voice), ["Ada"]);
+
+    let (workspace, cx) = docked_workspace(cx, AppView::People, 800.0);
+    click_debug_selector(cx, "desktop-people-sidebar-not-tracked");
+    cx.run_until_parked();
+    workspace.read_with(cx, |workspace, _| {
+        assert_eq!(workspace.people_filter, PeopleFilter::NotTracked);
+    });
+}
+
+#[gpui::test]
+fn the_workflows_sidebar_scrolls_a_section_to_the_top(cx: &mut gpui::TestAppContext) {
+    // Short enough that Audit timeline starts below the fold.
+    let (workspace, cx) = docked_workspace(cx, AppView::Automations, 420.0);
+    cx.run_until_parked();
+    let before = workspace.read_with(cx, |workspace, _| {
+        workspace
+            .automation_anchors
+            .top("audit")
+            .expect("audit is measured")
+    });
+    click_debug_selector(cx, "desktop-automations-sidebar-audit");
+    cx.run_until_parked();
+    workspace.read_with(cx, |workspace, _| {
+        let scroll = &workspace.automations_scroll;
+        let top = workspace
+            .automation_anchors
+            .top("audit")
+            .expect("audit is measured");
+        assert!(top < before, "the page scrolled: {before:?} -> {top:?}");
+        let at_bottom = scroll.offset().y <= -scroll.max_offset().y + gpui::px(0.5);
+        let gap = top - scroll.bounds().top();
+        assert!(
+            at_bottom || (gap - gpui::px(16.0)).abs() < gpui::px(1.0),
+            "audit sits 16px under the top, or the page is at its end: gap {gap:?}"
+        );
+    });
+}
+
+#[gpui::test]
+fn whiteboards_actions_live_in_the_top_bar(cx: &mut gpui::TestAppContext) {
+    let (workspace, cx) = docked_workspace(cx, AppView::Whiteboards { board_id: None }, 800.0);
+    cx.run_until_parked();
+    let new_board = cx
+        .debug_bounds("desktop-whiteboard-new")
+        .expect("New board is in the bar");
+    assert!(
+        new_board.bottom() <= gpui::px(44.0),
+        "the actions share the 44px top bar: {new_board:?}"
+    );
+    // No board is open, so there is no list to go back to.
+    assert!(cx.debug_bounds("desktop-whiteboard-all").is_none());
+    // Narrow, the actions keep their row as icons.
+    let wide = cx
+        .debug_bounds("desktop-whiteboard-import")
+        .expect("Import")
+        .size
+        .width;
+    cx.simulate_resize(gpui::size(gpui::px(640.0), gpui::px(800.0)));
+    workspace.update(cx, |_, cx| cx.notify());
+    cx.run_until_parked();
+    cx.run_until_parked();
+    let import = cx
+        .debug_bounds("desktop-whiteboard-import")
+        .expect("Import");
+    assert!(import.size.width < wide, "{wide:?} -> {import:?}");
+    assert!(import.bottom() <= gpui::px(44.0));
+}

@@ -535,6 +535,10 @@ pub(super) enum SidebarMode {
     Meetings,
     Knowledge,
     Life,
+    Search,
+    People,
+    Automations,
+    Today,
     Other,
 }
 
@@ -918,6 +922,18 @@ impl Workspace {
                 SidebarMode::Life => inner
                     .child(self.render_life_sidebar(cx))
                     .children(self.render_agent_status(cx)),
+                SidebarMode::Search => inner
+                    .child(self.render_search_sidebar(cx))
+                    .children(self.render_agent_status(cx)),
+                SidebarMode::People => inner
+                    .child(self.render_people_sidebar(cx))
+                    .children(self.render_agent_status(cx)),
+                SidebarMode::Automations => inner
+                    .child(self.render_automations_sidebar(cx))
+                    .children(self.render_agent_status(cx)),
+                SidebarMode::Today => inner
+                    .child(self.render_today_sidebar(cx))
+                    .children(self.render_agent_status(cx)),
                 SidebarMode::Other => inner
                     .child(div().flex_1().min_h_0())
                     .children(self.render_agent_status(cx)),
@@ -975,6 +991,10 @@ impl Workspace {
             AppView::Meetings => SidebarMode::Meetings,
             AppView::Knowledge => SidebarMode::Knowledge,
             AppView::Life => SidebarMode::Life,
+            AppView::Search => SidebarMode::Search,
+            AppView::People => SidebarMode::People,
+            AppView::Automations => SidebarMode::Automations,
+            AppView::Today => SidebarMode::Today,
             _ => SidebarMode::Other,
         }
     }
@@ -3203,6 +3223,10 @@ mod tests {
             (AppView::Crew, super::SidebarMode::Crew),
             (AppView::Knowledge, super::SidebarMode::Knowledge),
             (AppView::Life, super::SidebarMode::Life),
+            (AppView::Search, super::SidebarMode::Search),
+            (AppView::People, super::SidebarMode::People),
+            (AppView::Automations, super::SidebarMode::Automations),
+            (AppView::Today, super::SidebarMode::Today),
         ] {
             workspace.update_in(cx, |workspace, window, cx| {
                 workspace.activate_sidebar_view(view.clone(), window, cx);
@@ -3252,6 +3276,21 @@ mod tests {
                 mode == super::SidebarMode::Life,
                 "{view:?}: Finance and Health only in Life"
             );
+            for (selector, own) in [
+                ("desktop-search-sidebar", super::SidebarMode::Search),
+                ("desktop-people-sidebar", super::SidebarMode::People),
+                (
+                    "desktop-automations-sidebar",
+                    super::SidebarMode::Automations,
+                ),
+                ("desktop-today-sidebar", super::SidebarMode::Today),
+            ] {
+                assert_eq!(
+                    cx.debug_bounds(selector).is_some(),
+                    mode == own,
+                    "{view:?}: {selector} only in its own app"
+                );
+            }
             assert!(cx.debug_bounds("desktop-sidebar-apps-trigger").is_some());
         }
         workspace.update_in(cx, |workspace, window, cx| {

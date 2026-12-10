@@ -673,6 +673,9 @@ impl Workspace {
             }
             // Life opens on Finance; this is its Health tab, to compare with
             // the web's.
+            "whiteboards" => {
+                self.activate_sidebar_view(AppView::Whiteboards { board_id: None }, window, cx);
+            }
             "life-health" => {
                 self.activate_sidebar_view(AppView::Life, window, cx);
                 self.life_tab = DesktopLifeTab::Health;

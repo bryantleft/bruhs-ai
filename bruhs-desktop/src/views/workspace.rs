@@ -2032,6 +2032,15 @@ pub struct Workspace {
     task_view_mode_menu_open: bool,
     /// Life's Finance / Health menu, for a narrow top bar.
     life_section_menu_open: bool,
+    /// The app Search's sidebar narrows the results to, or everything.
+    search_app_filter: Option<library_sidebar_ui::SearchApp>,
+    /// Which people the People page lists.
+    people_filter: library_sidebar_ui::PeopleFilter,
+    /// Where Agent workflows' cards sit, for its sidebar's jumps.
+    automation_anchors: library_sidebar_ui::SectionAnchors,
+    /// Today's scroll and where its cards sit, for its sidebar's jumps.
+    today_scroll: ScrollHandle,
+    today_anchors: library_sidebar_ui::SectionAnchors,
     inbox_import_source: InboxSource,
     inbox_sender_input: Entity<InputState>,
     /// The import form's email address, shown for Email.
@@ -2122,6 +2131,9 @@ pub struct Workspace {
         String,
         Entity<crate::views::whiteboard::catalog::WhiteboardLibrary>,
     >,
+    /// The open board's title and whether one is open, as the top bar last
+    /// drew them.
+    whiteboard_bar: Option<(String, bool)>,
     terminal_drawer_open: bool,
     terminal_drawer_height: f32,
     /// Right panel width in px, dragged at its left edge (web `RightPanelWidth`).
@@ -3445,6 +3457,11 @@ impl Workspace {
             calendar_mode_menu_open: false,
             task_view_mode_menu_open: false,
             life_section_menu_open: false,
+            search_app_filter: None,
+            people_filter: library_sidebar_ui::PeopleFilter::All,
+            automation_anchors: library_sidebar_ui::SectionAnchors::default(),
+            today_scroll: ScrollHandle::new(),
+            today_anchors: library_sidebar_ui::SectionAnchors::default(),
             inbox_import_source: InboxSource::Email,
             inbox_sender_input,
             inbox_address_input,
@@ -3516,6 +3533,7 @@ impl Workspace {
             workbench_panel: None,
             whiteboard_panel: None,
             whiteboard_panels: std::collections::BTreeMap::new(),
+            whiteboard_bar: None,
             terminal_drawer_height,
             right_panel_width,
             sidebar_motion: Default::default(),
@@ -4120,6 +4138,7 @@ impl Workspace {
                 .h_full()
                 .min_w_0()
                 .min_h_0()
+                .child(self.in_top_bar(self.render_whiteboards_bar(cx)))
                 .when_some(self.whiteboard_panel.as_ref(), |el, panel| {
                     el.child(panel.clone())
                 }),
