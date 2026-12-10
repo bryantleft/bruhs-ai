@@ -1399,3 +1399,71 @@ async fn backups_past_the_restore_limits_are_refused() {
         assert_eq!(started.load(Ordering::SeqCst), written, "{limits:?}");
     }
 }
+
+/// INBOX-14: a connected mailbox's sign-in (access and refresh tokens)
+/// travels only as its keychain item inside the encrypted stream, and only
+/// with the keychain switch on. Its metadata file and the mail database go
+/// in either way and hold no token.
+#[tokio::test]
+async fn a_mailbox_sign_in_travels_only_with_the_keychain_switch() {
+    let fixture = fixture().await;
+    let access = format!("{}-mail-access", fixture.canary);
+    let refresh = format!("{}-mail-refresh", fixture.canary);
+    write(
+        &fixture
+            .roots
+            .core
+            .join("connections/gmail.0123456789abcdef.json"),
+        br#"{"id":"mail-connection","account":"you@example.test","account_id":"stable-subject","scopes":["https://www.googleapis.com/auth/gmail.modify"],"state":"connected","registration":"r","expires_at_ms":null,"refresh_available":true}"#,
+    );
+    fixture
+        .store
+        .write_item(
+            CONNECTIONS_SERVICE,
+            "gmail:0123456789abcdef",
+            &serde_json::json!({"access_token": access, "refresh_token": refresh}).to_string(),
+        )
+        .unwrap();
+    let host = host(&fixture);
+    let holds_token = |entry: &Entry| {
+        holds(&entry.bytes, access.as_bytes()) || holds(&entry.bytes, refresh.as_bytes())
+    };
+
+    let with = open_backup(&backup_path(
+        &created(&host, request(fresh(&fixture), BackupOptions::default())).await,
+    ));
+    assert!(entry(&with, "core/connections/gmail.0123456789abcdef.json").is_some());
+    assert!(keychain_values(&with).iter().any(|(account, value)| {
+        account == "gmail:0123456789abcdef" && value.contains(&refresh)
+    }));
+    // keychain.json carries it encoded; no file holds it as written.
+    let holding: Vec<&str> = with
+        .iter()
+        .filter(|entry| holds_token(entry))
+        .map(|entry| entry.path.as_str())
+        .collect();
+    assert!(holding.is_empty(), "a mail token is in {holding:?}");
+
+    let without = open_backup(&backup_path(
+        &created(
+            &host,
+            request(
+                fresh(&fixture),
+                BackupOptions {
+                    keychain: false,
+                    ..BackupOptions::default()
+                },
+            ),
+        )
+        .await,
+    ));
+    assert!(entry(&without, "core/connections/gmail.0123456789abcdef.json").is_some());
+    assert!(entry(&without, "core/server/mail.sqlite3").is_some());
+    assert!(entry(&without, "keychain.json").is_none());
+    let holding: Vec<&str> = without
+        .iter()
+        .filter(|entry| holds_token(entry))
+        .map(|entry| entry.path.as_str())
+        .collect();
+    assert!(holding.is_empty(), "a mail token is in {holding:?}");
+}

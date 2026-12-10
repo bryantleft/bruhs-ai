@@ -1293,3 +1293,91 @@ async fn adding_an_account_whose_saved_identity_is_unknown_is_refused() {
     );
     assert_eq!(manager.accounts(provider).await.unwrap().len(), 1);
 }
+
+/// INBOX-14: a refresh the provider refuses (a revoked grant) stops that
+/// account and leaves none of its credentials saved, so a later sign-in
+/// can't bring the revoked refresh token back. The other account is
+/// untouched.
+#[tokio::test]
+async fn a_revoked_mail_refresh_leaves_no_credentials_behind() {
+    let provider = ServiceProvider::Gmail;
+    let server = MockServer::builder().start().await;
+    Mock::given(method("POST"))
+        .and(path("/token"))
+        .respond_with(ResponseTemplate::new(400).set_body_json(
+            serde_json::json!({"error": "invalid_grant", "error_description": "Token has been revoked."}),
+        ))
+        .mount(&server)
+        .await;
+    let manager = manager(provider, &server.uri());
+    let mut revoked = mail_tokens(&manager, provider, "first", "a");
+    revoked.expires_at_ms = Some(0);
+    manager
+        .0
+        .store
+        .lease(provider, storage::Slot::Legacy)
+        .await
+        .unwrap()
+        .write(&revoked)
+        .await
+        .unwrap();
+    seed(
+        &manager,
+        provider,
+        storage::Slot::Account(SECOND.into()),
+        "second",
+        "b",
+    )
+    .await;
+
+    assert!(matches!(
+        manager.access(provider, "first").await,
+        Err(ConnectionError::SignIn)
+    ));
+    let rows = manager.accounts(provider).await.unwrap();
+    assert_eq!(rows[0].state, ConnectionState::NeedsSignIn);
+    assert_eq!(rows[0].account.as_deref(), Some("a@example.test"));
+    let saved = manager
+        .0
+        .store
+        .lease(provider, storage::Slot::Legacy)
+        .await
+        .unwrap()
+        .read()
+        .await
+        .unwrap();
+    assert!(
+        saved.is_none(),
+        "the revoked account's tokens stay saved: {:?}",
+        saved.map(|tokens| (tokens.access_token.clone(), tokens.refresh_token.clone()))
+    );
+    let access = manager.access(provider, "second").await.unwrap();
+    assert_eq!(access.value.as_str(), "second-canary");
+    drop(access);
+
+    // Signing in again, when the provider sends no refresh token, never
+    // revives the revoked one.
+    sign_in_as(&server, provider, "a", false).await;
+    let attempt = login(
+        &manager,
+        manager.reconnect(provider, "first").await.unwrap(),
+    )
+    .await;
+    assert_eq!(attempt.state, AttemptState::Connected);
+    let saved = manager
+        .0
+        .store
+        .lease(provider, storage::Slot::Legacy)
+        .await
+        .unwrap()
+        .read()
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(saved.access_token, "a-access");
+    assert_eq!(saved.refresh_token, None);
+    assert_eq!(
+        rows[0].mailbox_id,
+        manager.accounts(provider).await.unwrap()[0].mailbox_id
+    );
+}
