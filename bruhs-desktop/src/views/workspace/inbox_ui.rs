@@ -519,6 +519,12 @@ impl Workspace {
             self.saved_records_loaded,
             !self.inbox_conversations.is_empty(),
         );
+        let empty_action = inbox_empty_action(
+            &query,
+            self.inbox_filter,
+            self.saved_records_loaded,
+            !self.inbox_conversations.is_empty(),
+        );
 
         div()
             .debug_selector(|| "desktop-inbox-page".into())
@@ -635,7 +641,10 @@ impl Workspace {
                                                     bruhs_ui::empty_state::empty_state_description(
                                                         next_step,
                                                     ),
-                                                ),
+                                                )
+                                                .children(empty_action.map(|action| {
+                                                    self.inbox_empty_action_button(action, cx)
+                                                })),
                                         )
                                     }),
                             ),
@@ -841,6 +850,51 @@ impl Workspace {
 
     /// Import conversation. `compact` beside an open conversation, where it
     /// is an icon.
+    /// The empty list's next step, as a button.
+    fn inbox_empty_action_button(
+        &self,
+        action: InboxEmptyAction,
+        cx: &Context<'_, Self>,
+    ) -> AnyElement {
+        let (id, label, variant): (&'static str, &'static str, _) = match action {
+            InboxEmptyAction::Import => (
+                "desktop-inbox-empty-import",
+                "Import a message",
+                WebButtonVariant::Primary,
+            ),
+            InboxEmptyAction::ShowAll => (
+                "desktop-inbox-empty-all",
+                "Show all",
+                WebButtonVariant::Outline,
+            ),
+            InboxEmptyAction::ClearSearch => (
+                "desktop-inbox-empty-clear",
+                "Clear search",
+                WebButtonVariant::Outline,
+            ),
+        };
+        web_button(id, variant, WebButtonSize::Small, ButtonState::Enabled)
+            .debug_selector(move || id.to_string())
+            .aria_label(label)
+            .mt_2()
+            .child(label)
+            .on_click(cx.listener(move |this, _, window, cx| match action {
+                InboxEmptyAction::Import => this.start_inbox_import(window, cx),
+                InboxEmptyAction::ShowAll => {
+                    this.inbox_filter = InboxFilter::All;
+                    this.inbox_page = 0;
+                    cx.notify();
+                }
+                InboxEmptyAction::ClearSearch => {
+                    this.inbox_search_input
+                        .update(cx, |input, cx| input.set_value("", window, cx));
+                    this.inbox_page = 0;
+                    cx.notify();
+                }
+            }))
+            .into_any_element()
+    }
+
     fn inbox_import_button(&self, compact: bool, cx: &Context<'_, Self>) -> AnyElement {
         let button = web_button(
             "desktop-import-conversation",
@@ -1700,6 +1754,38 @@ pub(super) fn inbox_empty_state(
             "No matching conversations.",
             "Try another search or choose All.",
         )
+    }
+}
+
+/// The button an empty list offers for its next step.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum InboxEmptyAction {
+    /// Nothing imported yet.
+    Import,
+    /// A view with nothing in it, while All has conversations.
+    ShowAll,
+    /// A search that matched nothing.
+    ClearSearch,
+}
+
+/// What [`inbox_empty_state`]'s next step offers to do; nothing when the
+/// records could not be loaded, which no button here can fix.
+pub(super) fn inbox_empty_action(
+    query: &str,
+    filter: InboxFilter,
+    records_loaded: bool,
+    any_records: bool,
+) -> Option<InboxEmptyAction> {
+    if !records_loaded {
+        None
+    } else if !any_records {
+        Some(InboxEmptyAction::Import)
+    } else if !query.trim().is_empty() {
+        Some(InboxEmptyAction::ClearSearch)
+    } else if filter != InboxFilter::All {
+        Some(InboxEmptyAction::ShowAll)
+    } else {
+        None
     }
 }
 

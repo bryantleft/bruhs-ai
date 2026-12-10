@@ -707,6 +707,7 @@ async fn empty_inbox_views_say_what_is_empty(cx: &mut gpui::TestAppContext) {
     // Before the first import: every view and search says so; Import is offered.
     assert_rendered_bounds(cx, "desktop-inbox-empty");
     assert_rendered_bounds(cx, "desktop-import-conversation");
+    assert_rendered_bounds(cx, "desktop-inbox-empty-import");
     assert_eq!(shown(&workspace, cx), FIRST);
     for filter in ["Unread", "Snoozed", "Archived", "All", "Inbox"] {
         click(
@@ -740,7 +741,7 @@ async fn empty_inbox_views_say_what_is_empty(cx: &mut gpui::TestAppContext) {
     assert_rendered_bounds(cx, card(&id));
     assert_no_rendered_bounds(cx, "desktop-inbox-empty");
 
-    // A search with no match is not an empty view.
+    // A search with no match is not an empty view; its button clears it.
     search(&workspace, cx, "Definitely absent Ω");
     assert_rendered_bounds(cx, "desktop-inbox-empty");
     assert_eq!(
@@ -750,7 +751,11 @@ async fn empty_inbox_views_say_what_is_empty(cx: &mut gpui::TestAppContext) {
             "Try another search or choose All."
         )
     );
-    search(&workspace, cx, "");
+    click(cx, "desktop-inbox-empty-clear");
+    workspace.read_with(cx, |workspace, cx| {
+        assert_eq!(workspace.inbox_search_input.read(cx).value(), "");
+    });
+    assert_rendered_bounds(cx, card(&id));
 
     // Archived: the Inbox is clear again while All lists it, and each
     // other filter says what it holds none of.
@@ -772,6 +777,14 @@ async fn empty_inbox_views_say_what_is_empty(cx: &mut gpui::TestAppContext) {
         assert_rendered_bounds(cx, "desktop-inbox-empty");
         assert_eq!(shown(&workspace, cx), (message, IMPORT_NEXT), "{filter}");
     }
+    // Show all takes the empty view to All, which lists it.
+    click(cx, "desktop-inbox-empty-all");
+    workspace.read_with(cx, |workspace, _| {
+        assert_eq!(workspace.inbox_filter, InboxFilter::All);
+    });
+    assert_rendered_bounds(cx, card(&id));
+    assert_no_rendered_bounds(cx, "desktop-inbox-empty");
+    click(cx, "desktop-inbox-view-Inbox");
     click(cx, "desktop-inbox-view-All");
     assert_rendered_bounds(cx, card(&id));
     assert_no_rendered_bounds(cx, "desktop-inbox-empty");
@@ -816,6 +829,17 @@ async fn an_undecodable_state_file_reads_as_a_load_failure(cx: &mut gpui::TestAp
         "Stored conversations were left unchanged.",
     );
     assert_eq!(shown(&workspace, cx), failed);
+    // The save notice says what happened; with no workflows there is no
+    // workflow to send the person to.
+    assert_no_rendered_bounds(cx, "desktop-workflow-status");
+    // No button here would bring them back.
+    for action in [
+        "desktop-inbox-empty-import",
+        "desktop-inbox-empty-all",
+        "desktop-inbox-empty-clear",
+    ] {
+        assert_no_rendered_bounds(cx, action);
+    }
     click(cx, "desktop-inbox-view-All");
     assert_eq!(shown(&workspace, cx), failed, "every view says so");
     click(cx, "desktop-inbox-view-Inbox");

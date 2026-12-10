@@ -1170,6 +1170,30 @@ impl Workspace {
                 self.smoke_inbox_sample();
                 self.open_inbox_view(window, cx);
             }
+            // The Inbox list searched for the text after the colon.
+            scene if scene.starts_with("inbox-search:") => {
+                let text = scene.trim_start_matches("inbox-search:").to_string();
+                self.inbox_search_input
+                    .update(cx, |input, cx| input.set_value(text, window, cx));
+            }
+            // Every conversation archived: the Inbox view is empty while
+            // All is not.
+            "inbox-archive-all" => {
+                for conversation in &mut self.inbox_conversations {
+                    conversation.set_archived(true);
+                }
+            }
+            // The Inbox list on the view named after the colon ("Unread").
+            scene if scene.starts_with("inbox-view:") => {
+                let label = scene.trim_start_matches("inbox-view:");
+                if let Some(filter) = bruhs_models::InboxFilter::ALL
+                    .into_iter()
+                    .find(|filter| filter.label() == label)
+                {
+                    self.inbox_filter = filter;
+                    self.inbox_page = 0;
+                }
+            }
             // The Nth conversation (newest first) opened in detail.
             scene if scene.starts_with("inbox-open:") => {
                 let index = scene

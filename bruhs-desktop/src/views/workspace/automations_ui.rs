@@ -277,9 +277,11 @@ impl Workspace {
     ) -> Option<bruhs_models::logic::workflow_review::WorkflowNotice> {
         bruhs_models::logic::workflow_review::workflow_notice(
             &self.automation_state,
-            // Like the web's failed store: a workflow error or a save that
-            // failed, which also stops background steps.
-            self.automation_error.is_some() || self.save_status.alert().is_some(),
+            // Like the web's failed store: a workflow error, or a save that
+            // failed while there are workflows, whose background steps it
+            // stops. With none, the save notice alone says what happened.
+            self.automation_error.is_some()
+                || (self.save_status.alert().is_some() && !self.automation_state.jobs.is_empty()),
             self.save_status.is_saved(),
             self.mcp_bridge.pending_review(&self.automation_state),
         )
