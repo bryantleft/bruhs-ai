@@ -336,3 +336,77 @@ async fn real_bridge_completion_requires_user_approval_and_durable_save(cx: &mut
     workspace.update_in(cx, |w, _, _| w.mcp_bridge = WorkspaceBridge::default());
     std::fs::remove_dir_all(directory).unwrap();
 }
+
+/// INBOX-14: an agent reads the Inbox only while the Inbox's own Read
+/// grant is on. Grants are per domain: taking the Inbox's back leaves
+/// Tasks readable, and taking Tasks' back leaves the Inbox readable. A
+/// read holds the conversations stored in this workspace, nothing else.
+#[gpui::test]
+async fn inbox_reads_follow_the_inbox_grant_alone(cx: &mut TestAppContext) {
+    use bruhs_models::workspace_bridge::READ_NOT_GRANTED;
+    use bruhs_models::{InboxConversation, InboxMessage, InboxSource};
+    let (workspace, cx) = fixture(cx);
+    workspace.update_in(cx, |w, _, _| {
+        let mut conversation =
+            InboxConversation::new(InboxSource::Import, "Imported plan", vec![], 1);
+        conversation.receive(InboxMessage::incoming("Ann", "imported-needle", 2));
+        w.inbox_conversations = vec![conversation];
+    });
+    connect(&workspace, cx).await;
+    let read = |domain| BridgeRequest::Read {
+        domain,
+        query: String::new(),
+        offset: 0,
+    };
+    let BridgeResponse::Ok(records) = call(&workspace, cx, read(AgentDomain::Inbox)).await else {
+        panic!("the Inbox reads while granted")
+    };
+    let records = records["records"].as_array().unwrap().clone();
+    assert_eq!(records.len(), 1);
+    assert!(serde_json::to_string(&records)
+        .unwrap()
+        .contains("imported-needle"));
+
+    let set = |domain, allowed| {
+        move |w: &mut Workspace, _: &mut gpui::Window, _: &mut gpui::Context<'_, Workspace>| {
+            w.automation_state
+                .permissions
+                .set(domain, AgentAccess::Read, allowed);
+        }
+    };
+    workspace.update_in(cx, set(AgentDomain::Inbox, false));
+    assert_eq!(
+        call(&workspace, cx, read(AgentDomain::Inbox)).await,
+        BridgeResponse::Error(READ_NOT_GRANTED.into())
+    );
+    // A search can't reach it either.
+    assert_eq!(
+        call(
+            &workspace,
+            cx,
+            BridgeRequest::Read {
+                domain: AgentDomain::Inbox,
+                query: "imported-needle".into(),
+                offset: 0,
+            }
+        )
+        .await,
+        BridgeResponse::Error(READ_NOT_GRANTED.into())
+    );
+    assert!(matches!(
+        call(&workspace, cx, read(AgentDomain::Tasks)).await,
+        BridgeResponse::Ok(_)
+    ));
+
+    workspace.update_in(cx, set(AgentDomain::Inbox, true));
+    workspace.update_in(cx, set(AgentDomain::Tasks, false));
+    assert!(matches!(
+        call(&workspace, cx, read(AgentDomain::Inbox)).await,
+        BridgeResponse::Ok(_)
+    ));
+    assert_eq!(
+        call(&workspace, cx, read(AgentDomain::Tasks)).await,
+        BridgeResponse::Error(READ_NOT_GRANTED.into())
+    );
+    workspace.update_in(cx, |w, _, _| w.mcp_bridge = WorkspaceBridge::default());
+}

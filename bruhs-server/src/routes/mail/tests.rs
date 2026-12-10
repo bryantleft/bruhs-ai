@@ -1,5 +1,6 @@
 use super::*;
 mod attachments;
+mod isolation;
 use bruhs_mock_http::{
     matchers::{header, method, path},
     Mock, MockServer, ResponseTemplate,
@@ -27,13 +28,18 @@ impl Drop for Fixture {
 
 impl Fixture {
     async fn new() -> Self {
+        Self::with_connections(
+            bruhs_core::connections::Connections::test_connected(ServiceProvider::Gmail, TOKEN)
+                .await,
+        )
+        .await
+    }
+
+    async fn with_connections(connections: bruhs_core::connections::Connections) -> Self {
         let directory = bruhs_os::temp::tempdir().unwrap();
         let runtime = MailRuntime::open(directory.path().join("mail.sqlite3"))
             .await
             .unwrap();
-        let connections =
-            bruhs_core::connections::Connections::test_connected(ServiceProvider::Gmail, TOKEN)
-                .await;
         let state = Arc::new(
             AppState::builder()
                 .secret_store(bruhs_core::secrets::SecretStore::in_memory())

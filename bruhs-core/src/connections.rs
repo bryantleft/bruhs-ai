@@ -429,8 +429,10 @@ impl Connections {
                     tokens = refreshed;
                     lease.write(&tokens).await?;
                 }
+                // A refused refresh is a revoked or expired grant: keep no
+                // credential of it, so a later sign-in can't revive it.
                 Err(ConnectionError::SignIn) => {
-                    lease.needs_sign_in().await?;
+                    lease.revoked().await?;
                     return Err(ConnectionError::SignIn);
                 }
                 Err(error) => return Err(error),

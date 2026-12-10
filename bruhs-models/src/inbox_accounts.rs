@@ -84,11 +84,13 @@ pub fn add_provider_account(provider: InboxProvider) -> String {
 }
 
 /// What Disconnect account asks before it removes `address`, naming the
-/// sides it ends.
+/// sides it ends and, for mail, what it keeps: the broker deletes the
+/// mail sign-in, but synced mail and drafts stay in the local mail cache
+/// (a reconnect picks them up again).
 pub fn disconnect_account_confirm(address: &str, mail: bool, calendar: bool) -> String {
     let ends = match (mail, calendar) {
-        (true, true) => "Bruhs stops reading its mail and removes its calendar events.",
-        (true, false) => "Bruhs stops reading its mail.",
+        (true, true) => "Bruhs signs out of it, stops reading its mail and removes its calendar events. Mail and drafts already on this computer stay.",
+        (true, false) => "Bruhs signs out of it and stops reading its mail. Mail and drafts already on this computer stay.",
         (false, _) => "Bruhs removes its calendar events.",
     };
     format!("Disconnect {address}? {ends}")
@@ -193,11 +195,16 @@ mod tests {
         );
         assert_eq!(
             disconnect_account_confirm("me@gmail.com", true, true),
-            "Disconnect me@gmail.com? Bruhs stops reading its mail and removes its calendar events."
+            "Disconnect me@gmail.com? Bruhs signs out of it, stops reading its mail and removes its calendar events. Mail and drafts already on this computer stay."
         );
+        // INBOX-14: the question says what disconnecting keeps.
         assert_eq!(
             disconnect_account_confirm("me@outlook.com", true, false),
-            "Disconnect me@outlook.com? Bruhs stops reading its mail."
+            "Disconnect me@outlook.com? Bruhs signs out of it and stops reading its mail. Mail and drafts already on this computer stay."
+        );
+        assert_eq!(
+            disconnect_account_confirm("me@gmail.com", false, true),
+            "Disconnect me@gmail.com? Bruhs removes its calendar events."
         );
         for copy in [
             INBOX_DESCRIPTION,

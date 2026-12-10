@@ -434,6 +434,42 @@ impl Lease {
         .map_err(|_| Error::Storage)?
     }
 
+    /// The provider refused this account's credentials for good (a revoked
+    /// or expired grant): it keeps its identity and asks for sign-in, and
+    /// its tokens are deleted, so a later sign-in can't reuse them.
+    pub async fn revoked(&self) -> Result<(), Error> {
+        let memory = self.store.memory.clone();
+        let provider = self.provider;
+        let slot = self.slot.clone();
+        let guard = self.guard.clone();
+        tokio::task::spawn_blocking(move || {
+            let _guard = guard;
+            if let Some(memory) = memory {
+                if let Some((metadata, value)) = memory
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .get_mut(&(provider, slot))
+                {
+                    metadata.state = ConnectionState::NeedsSignIn;
+                    metadata.refresh_available = false;
+                    *value = None;
+                }
+                return Ok(());
+            }
+            if let Some(mut data) = metadata(provider, &slot)? {
+                data.state = ConnectionState::NeedsSignIn;
+                data.refresh_available = false;
+                persist(provider, &slot, &data)?;
+            }
+            match keychain(provider, &slot)?.delete_credential() {
+                Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+                Err(_) => Err(Error::Storage),
+            }
+        })
+        .await
+        .map_err(|_| Error::Storage)?
+    }
+
     pub async fn clear(&self) -> Result<(), Error> {
         let memory = self.store.memory.clone();
         let provider = self.provider;
