@@ -77,56 +77,65 @@ impl Workspace {
                     .debug_selector(|| "desktop-local-meeting-note-error".into()),
             ),
         };
-        div().flex_1().min_h_0().min_w_0().child(
-            div()
-                .id("desktop-local-meeting-note")
-                .debug_selector(|| "desktop-local-meeting-note".into())
-                .aria_label("Local meeting note")
-                .track_focus(&self.search_record_focus)
-                .border_2()
-                .border_color(gpui::transparent_black())
-                .focus_visible(|el| el.border_color(theme::persimmon_400()))
-                .h_full()
-                .min_w_0()
-                .overflow_y_scroll()
-                .p_6()
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap_3()
-                        .mb_4()
-                        .child(
-                            web_button(
-                                "desktop-back-to-meeting-notes",
-                                WebButtonVariant::Ghost,
-                                WebButtonSize::Default,
-                                ButtonState::Enabled,
-                            )
-                            .debug_selector(|| "desktop-back-to-meeting-notes".into())
-                            .min_h(px(theme::CONTROL_PX))
-                            .aria_label("Back to meeting notes")
-                            .map(|el| {
-                                on_press_view(el, cx, |this, window, cx| {
-                                    this.activate_sidebar_view(AppView::Meetings, window, cx)
-                                })
-                            })
-                            .child("Back to meeting notes"),
-                        )
-                        .child(label("Local text note", LABEL_SM_PX, theme::rambutan_400()))
-                        .when(
-                            bruhs_models::MeetingNote::find_unique(&self.meeting_notes, note_id)
-                                .is_ok(),
-                            |el| {
-                                el.child(div().ml_auto().child(self.render_folder_menu(
-                                    bruhs_models::MeetingFolderItem::Note(note_id.to_owned()),
-                                    cx,
-                                )))
-                            },
-                        ),
+        // The note's row in the window's top bar: back, what it is, space
+        // that drags the window, then its folders.
+        let header = div()
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .flex()
+            .items_center()
+            .gap_3()
+            .child(
+                web_button(
+                    "desktop-back-to-meeting-notes",
+                    WebButtonVariant::Ghost,
+                    WebButtonSize::Small,
+                    ButtonState::Enabled,
                 )
-                .child(self.render_note_editor(cx))
-                .child(content),
-        )
+                .debug_selector(|| "desktop-back-to-meeting-notes".into())
+                .aria_label("Back to meeting notes")
+                .map(|el| {
+                    on_press_view(el, cx, |this, window, cx| {
+                        this.activate_sidebar_view(AppView::Meetings, window, cx)
+                    })
+                })
+                .child("Back to meeting notes"),
+            )
+            .child(label("Local text note", LABEL_SM_PX, theme::rambutan_400()))
+            .child(crate::views::page_header::drag_space())
+            .when(
+                bruhs_models::MeetingNote::find_unique(&self.meeting_notes, note_id).is_ok(),
+                |el| {
+                    el.child(self.render_folder_menu(
+                        bruhs_models::MeetingFolderItem::Note(note_id.to_owned()),
+                        cx,
+                    ))
+                },
+            );
+        div()
+            .flex_1()
+            .min_h_0()
+            .min_w_0()
+            .flex()
+            .flex_col()
+            .child(self.in_top_bar(header))
+            .child(
+                div()
+                    .id("desktop-local-meeting-note")
+                    .debug_selector(|| "desktop-local-meeting-note".into())
+                    .aria_label("Local meeting note")
+                    .track_focus(&self.search_record_focus)
+                    .border_2()
+                    .border_color(gpui::transparent_black())
+                    .focus_visible(|el| el.border_color(theme::persimmon_400()))
+                    .min_h_0()
+                    .min_w_0()
+                    .overflow_y_scroll()
+                    .flex_1()
+                    .p_6()
+                    .child(self.render_note_editor(cx))
+                    .child(content),
+            )
     }
 }

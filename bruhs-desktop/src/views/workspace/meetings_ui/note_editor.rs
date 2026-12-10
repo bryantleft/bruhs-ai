@@ -60,12 +60,11 @@ impl Workspace {
         web_button(
             "desktop-new-linked-note",
             WebButtonVariant::Ghost,
-            WebButtonSize::Default,
+            WebButtonSize::Small,
             ButtonState::Enabled,
         )
         .debug_selector(|| "desktop-new-linked-note".into())
         .aria_label("New linked note")
-        .min_h(px(theme::CONTROL_PX))
         .map(|el| {
             on_press_view(el, cx, move |this, window, cx| {
                 this.begin_linked_note(&id, window, cx);

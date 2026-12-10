@@ -288,6 +288,10 @@ fn observation_kind_label(kind: ObservationKind) -> &'static str {
     }
 }
 
+/// The page width the meeting's top bar needs on one line; narrower, it
+/// is the page's own first row and its actions wrap.
+const MEETING_BAR_MIN_WIDTH_PX: f32 = 760.0;
+
 impl Workspace {
     pub(super) fn open_meeting_detail(&mut self, meeting_id: String, cx: &mut Context<'_, Self>) {
         self.library_pages.meeting_tasks = 0;
@@ -886,164 +890,144 @@ impl Workspace {
         let meeting = hub.meeting(meeting_id);
         let blocked = hub.meeting_action_blocked(meeting_id);
         let meeting_id = meeting_id.to_owned();
-        div()
+        // The meeting's row in the window's top bar: back and the section
+        // jumps, space that drags the window, then the meeting's actions.
+        let header = div()
+            .flex_1()
+            .min_w_0()
+            .h_full()
             .flex()
-            .justify_center()
-            .flex_shrink_0()
-            .border_b_1()
-            .border_color(theme::longan_800())
+            .items_center()
+            .gap_1()
             .child(
                 div()
-                    .w_full()
-                    .max_w(px(PAGE_MAX_WIDTH_PX))
-                    .px(px(PAGE_GUTTER_PX))
-                    .py_2()
                     .flex()
+                    .flex_shrink_0()
                     .flex_wrap()
                     .items_center()
-                    .justify_between()
                     .gap_1()
                     .child(
-                        div()
-                            .flex()
-                            .flex_wrap()
-                            .items_center()
-                            .gap_1()
-                            .child(
-                                web_button(
-                                    "desktop-meeting-back",
-                                    WebButtonVariant::Ghost,
-                                    WebButtonSize::Default,
-                                    ButtonState::Enabled,
-                                )
-                                .debug_selector(|| "desktop-meeting-back".into())
-                                .aria_label("Back to Meetings")
-                                .child("← Meetings")
-                                .map(|el| {
-                                    on_press_view(el, cx, |this, _, cx| this.open_meetings_list(cx))
-                                }),
-                            )
-                            .children([(true, "Summary"), (false, "Transcript")].map(
-                                |(summary, title)| {
-                                    web_button(
-                                        SharedString::from(format!("desktop-meeting-jump-{title}")),
-                                        WebButtonVariant::Ghost,
-                                        WebButtonSize::Default,
-                                        ButtonState::Enabled,
-                                    )
-                                    .debug_selector(move || format!("desktop-meeting-jump-{title}"))
-                                    .child(title)
-                                    .map(|el| {
-                                        on_press_view(el, cx, move |this, window, cx| {
-                                            this.jump_to_meeting_section(summary, window, cx);
-                                        })
-                                    })
-                                },
-                            )),
-                    )
-                    .when_some(meeting, |el, meeting| {
-                        let mut commands = Vec::new();
-                        if !blocked {
-                            if meeting.summary.is_some() {
-                                commands.push((
-                                    "regenerate",
-                                    "Re-summarize",
-                                    assets::CLIPBOARD_LIST_ICON_PATH,
-                                ));
-                            }
-                            commands.push((
-                                "check",
-                                "Check server requests",
-                                assets::REFRESH_ICON_PATH,
-                            ));
-                            commands.push((
-                                "observations",
-                                if meeting.skip_observations {
-                                    "Allow observation extraction"
-                                } else {
-                                    "Skip observation extraction"
-                                },
-                                bruhs_ui::icons::SETTINGS,
-                            ));
-                            if meeting.summary.is_some()
-                                && !meeting.skip_observations
-                                && hub.prefs.personality.extract_observations
-                            {
-                                commands.push((
-                                    "extract",
-                                    "Extract observations again",
-                                    bruhs_ui::icons::LIST_CHECKS,
-                                ));
-                            }
-                        }
-                        let chat_id = meeting_id.clone();
-                        el.child(
-                            div()
-                                .ml_auto()
-                                .flex()
-                                .flex_wrap()
-                                .items_center()
-                                .gap_1()
-                                .child(self.render_folder_menu(
-                                    bruhs_models::MeetingFolderItem::Meeting(meeting_id.clone()),
-                                    cx,
-                                ))
-                                .child(self.linked_note_button(&meeting_id, cx))
-                                .child(
-                                    web_button(
-                                        "desktop-meeting-chat",
-                                        WebButtonVariant::Outline,
-                                        WebButtonSize::Default,
-                                        ButtonState::Enabled,
-                                    )
-                                    .aria_label("Chat with this meeting")
-                                    .debug_selector(|| "desktop-meeting-chat".into())
-                                    .child(
-                                        svg().path(assets::MESSAGE_SQUARE_ICON_PATH).size(px(14.0)),
-                                    )
-                                    .child("Chat")
-                                    .map(|el| {
-                                        on_press_view(el, cx, move |this, _, cx| {
-                                            this.meetings_hub.update(cx, |hub, cx| {
-                                                hub.open_meeting_chat(chat_id.clone(), cx)
-                                            });
-                                        })
-                                    }),
-                                )
-                                .when(!commands.is_empty(), |el| {
-                                    let skip = meeting.skip_observations;
-                                    el.child(self.detail_actions_menu(
-                                        "desktop-meeting-more-actions",
-                                        "More meeting actions",
-                                        commands,
-                                        move |this, command, _, cx| {
-                                            let id = meeting_id.clone();
-                                            let action = match command {
-                                                "regenerate" => {
-                                                    actions::MeetingButtonAction::Generate
-                                                }
-                                                "check" => {
-                                                    actions::MeetingButtonAction::DiscoverPending
-                                                }
-                                                "extract" => {
-                                                    actions::MeetingButtonAction::Reextract
-                                                }
-                                                "observations" => {
-                                                    this.meetings_hub.update(cx, |hub, cx| {
-                                                        hub.set_skip_observations(id, !skip, cx)
-                                                    });
-                                                    return;
-                                                }
-                                                _ => return,
-                                            };
-                                            this.invoke_meeting_action(id, action, cx);
-                                        },
-                                        cx,
-                                    ))
-                                }),
+                        web_button(
+                            "desktop-meeting-back",
+                            WebButtonVariant::Ghost,
+                            WebButtonSize::Small,
+                            ButtonState::Enabled,
                         )
-                    }),
+                        .debug_selector(|| "desktop-meeting-back".into())
+                        .aria_label("Back to Meetings")
+                        .child("← Meetings")
+                        .map(|el| on_press_view(el, cx, |this, _, cx| this.open_meetings_list(cx))),
+                    )
+                    .children([(true, "Summary"), (false, "Transcript")].map(
+                        |(summary, title)| {
+                            web_button(
+                                SharedString::from(format!("desktop-meeting-jump-{title}")),
+                                WebButtonVariant::Ghost,
+                                WebButtonSize::Small,
+                                ButtonState::Enabled,
+                            )
+                            .debug_selector(move || format!("desktop-meeting-jump-{title}"))
+                            .child(title)
+                            .map(|el| {
+                                on_press_view(el, cx, move |this, window, cx| {
+                                    this.jump_to_meeting_section(summary, window, cx);
+                                })
+                            })
+                        },
+                    )),
             )
+            .child(crate::views::page_header::drag_space())
+            .when_some(meeting, |el, meeting| {
+                let mut commands = Vec::new();
+                if !blocked {
+                    if meeting.summary.is_some() {
+                        commands.push((
+                            "regenerate",
+                            "Re-summarize",
+                            assets::CLIPBOARD_LIST_ICON_PATH,
+                        ));
+                    }
+                    commands.push(("check", "Check server requests", assets::REFRESH_ICON_PATH));
+                    commands.push((
+                        "observations",
+                        if meeting.skip_observations {
+                            "Allow observation extraction"
+                        } else {
+                            "Skip observation extraction"
+                        },
+                        bruhs_ui::icons::SETTINGS,
+                    ));
+                    if meeting.summary.is_some()
+                        && !meeting.skip_observations
+                        && hub.prefs.personality.extract_observations
+                    {
+                        commands.push((
+                            "extract",
+                            "Extract observations again",
+                            bruhs_ui::icons::LIST_CHECKS,
+                        ));
+                    }
+                }
+                let chat_id = meeting_id.clone();
+                el.child(
+                    div()
+                        .flex_shrink_0()
+                        .flex()
+                        .flex_wrap()
+                        .items_center()
+                        .gap_1()
+                        .child(self.render_folder_menu(
+                            bruhs_models::MeetingFolderItem::Meeting(meeting_id.clone()),
+                            cx,
+                        ))
+                        .child(self.linked_note_button(&meeting_id, cx))
+                        .child(
+                            web_button(
+                                "desktop-meeting-chat",
+                                WebButtonVariant::Outline,
+                                WebButtonSize::Small,
+                                ButtonState::Enabled,
+                            )
+                            .aria_label("Chat with this meeting")
+                            .debug_selector(|| "desktop-meeting-chat".into())
+                            .child(svg().path(assets::MESSAGE_SQUARE_ICON_PATH).size(px(14.0)))
+                            .child("Chat")
+                            .map(|el| {
+                                on_press_view(el, cx, move |this, _, cx| {
+                                    this.meetings_hub.update(cx, |hub, cx| {
+                                        hub.open_meeting_chat(chat_id.clone(), cx)
+                                    });
+                                })
+                            }),
+                        )
+                        .when(!commands.is_empty(), |el| {
+                            let skip = meeting.skip_observations;
+                            el.child(self.detail_actions_menu(
+                                "desktop-meeting-more-actions",
+                                "More meeting actions",
+                                commands,
+                                move |this, command, _, cx| {
+                                    let id = meeting_id.clone();
+                                    let action = match command {
+                                        "regenerate" => actions::MeetingButtonAction::Generate,
+                                        "check" => actions::MeetingButtonAction::DiscoverPending,
+                                        "extract" => actions::MeetingButtonAction::Reextract,
+                                        "observations" => {
+                                            this.meetings_hub.update(cx, |hub, cx| {
+                                                hub.set_skip_observations(id, !skip, cx)
+                                            });
+                                            return;
+                                        }
+                                        _ => return,
+                                    };
+                                    this.invoke_meeting_action(id, action, cx);
+                                },
+                                cx,
+                            ))
+                        }),
+                )
+            });
+        self.in_top_bar_from(MEETING_BAR_MIN_WIDTH_PX, header)
             .into_any_element()
     }
 
