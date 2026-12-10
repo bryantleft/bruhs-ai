@@ -161,6 +161,7 @@ mod calendar_redesign;
 mod calendar_zones;
 mod dialog_focus;
 mod inbox_acceptance;
+mod inbox_records;
 mod inbox_settings;
 mod keys;
 pub(super) mod launch;

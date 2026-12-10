@@ -2008,6 +2008,8 @@ pub struct Workspace {
     inbox_account: Option<bruhs_models::InboxAccount>,
     inbox_search_input: Entity<InputState>,
     inbox_directory: RefCell<Option<(usize, bruhs_models::InboxDirectory)>>,
+    /// The next snooze end the Inbox redraws at, and its timer.
+    inbox_snooze_wake: Option<(i64, Task<()>)>,
     /// The conversation's Linked person list is open.
     inbox_person_menu_open: bool,
     /// The Inbox filter list beside an open conversation is open.
@@ -3447,6 +3449,7 @@ impl Workspace {
             inbox_account: None,
             inbox_search_input,
             inbox_directory: RefCell::new(None),
+            inbox_snooze_wake: None,
             inbox_person_menu_open: false,
             inbox_filter_menu_open: false,
             page_bar: RefCell::new(None),
@@ -4434,6 +4437,7 @@ impl Render for Workspace {
                 panel.update(cx, |panel, cx| panel.open_handoff(&id, window, cx));
             }
         }
+        self.schedule_inbox_snooze_wake(cx);
         if let AppView::Whiteboards { board_id } = self.active_view.clone() {
             let project = self.whiteboard_project(cx);
             let panel = self.whiteboard_library(project, window, cx);

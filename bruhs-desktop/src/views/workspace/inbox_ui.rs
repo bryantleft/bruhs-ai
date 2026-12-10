@@ -160,6 +160,42 @@ impl Workspace {
         .into_any_element()
     }
 
+    /// While the Inbox shows, redraws it when the next snooze ends, so the
+    /// conversation comes back (and the counts move) with nothing else
+    /// happening. The list reads the clock as it draws; this only wakes it.
+    pub(super) fn schedule_inbox_snooze_wake(&mut self, cx: &mut Context<'_, Self>) {
+        let showing = matches!(
+            self.active_view,
+            AppView::Inbox | AppView::ConversationDetail { .. }
+        );
+        let now = EpochMs::now().as_millis();
+        let next = showing
+            .then(|| {
+                self.inbox_conversations
+                    .iter()
+                    .filter_map(|conversation| conversation.snoozed_until_ms)
+                    .filter(|until| *until > now)
+                    .min()
+            })
+            .flatten();
+        if self.inbox_snooze_wake.as_ref().map(|(at, _)| *at) == next {
+            return;
+        }
+        self.inbox_snooze_wake = next.map(|at| {
+            let wait = u64::try_from(at - now).unwrap_or(0);
+            let task = cx.spawn(async move |this, cx| {
+                cx.background_executor()
+                    .timer(std::time::Duration::from_millis(wait))
+                    .await;
+                let _ = this.update(cx, |this, cx| {
+                    this.inbox_snooze_wake = None;
+                    cx.notify();
+                });
+            });
+            (at, task)
+        });
+    }
+
     pub(super) fn save_inbox_import(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         let sender = self.inbox_sender_input.read(cx).value().trim().to_string();
         let body = self.inbox_body_input.read(cx).value().trim().to_string();
