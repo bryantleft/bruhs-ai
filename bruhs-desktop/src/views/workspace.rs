@@ -2223,6 +2223,7 @@ impl Workspace {
         let day_plan_loaded = persisted.is_some() || persistence_error.is_none();
         let saved_records_loaded = day_plan_loaded;
         let mut subscriptions = Vec::new();
+        subscriptions.push(cx.on_app_quit(|this, cx| this.flush_on_quit(cx)));
         subscriptions.push(cx.observe_window_activation(window, |this, window, cx| {
             if window.is_window_active() {
                 this.reconcile_usage_on_focus(cx);

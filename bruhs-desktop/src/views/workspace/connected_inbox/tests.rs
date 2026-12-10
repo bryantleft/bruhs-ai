@@ -20,6 +20,8 @@ struct Server {
     provider: ServiceProvider,
     base: String,
     requests: Arc<Mutex<Vec<String>>>,
+    /// Every sync request body, in order.
+    syncs: Arc<Mutex<Vec<GmailSyncRequest>>>,
     sync_mode: Arc<AtomicU8>,
     release_page: Arc<tokio::sync::Notify>,
     page_started: Arc<tokio::sync::Notify>,
@@ -89,15 +91,18 @@ impl Server {
         listener.set_nonblocking(true).unwrap();
         let base = format!("http://{}", listener.local_addr().unwrap());
         let requests = Arc::new(Mutex::new(Vec::new()));
+        let syncs = Arc::new(Mutex::new(Vec::new()));
         let sync_mode = Arc::new(AtomicU8::new(0));
         let release_page = Arc::new(tokio::sync::Notify::new());
         let page_started = Arc::new(tokio::sync::Notify::new());
         let started = page_started.clone();
         let (captured, mode, release) = (requests.clone(), sync_mode.clone(), release_page.clone());
+        let sync_bodies = syncs.clone();
         let worker = runtime.spawn(async move {
             let listener = tokio::net::TcpListener::from_std(listener).unwrap();
             while let Ok((mut stream, _)) = listener.accept().await {
                 let (captured, mode, release, started) = (captured.clone(), mode.clone(), release.clone(), started.clone());
+                let sync_bodies = sync_bodies.clone();
                 tokio::spawn(async move {
                     let mut bytes = Vec::new();
                     let header_end = loop {
@@ -142,10 +147,13 @@ impl Server {
                         let request: GmailSyncRequest = serde_json::from_slice(&bytes[header_end..header_end+length]).unwrap();
                         assert_eq!(request.connection_id, "current-generation", "Never reuse cached authorization metadata");
                         assert_eq!(request.host_id, "host-a");
+                        sync_bodies.lock().unwrap().push(request);
                         let sync_mode = mode.load(AtomicOrdering::Acquire);
                         started.notify_one();
                         if sync_mode == 1 { release.notified().await; }
                         if sync_mode == 2 { ("429 Too Many Requests", json!({"error":"synthetic private provider diagnostic"})) }
+                        // The account was disconnected: the server refuses the page.
+                        else if sync_mode == 3 { ("401 Unauthorized", json!({"error":"synthetic disconnected account"})) }
                         else { ("200 OK", serde_json::to_value(MailSyncResult { host_id: "host-a".into(), mailbox_id: "mailbox-a".into(), revision: 2, threads_updated: 1, full_scan_complete: true, caught_up: sync_mode != 1 }).unwrap()) }
                     } else if path.starts_with("/api/mail/mailboxes/mailbox-a/threads/thread-a?") {
                         ("200 OK", serde_json::to_value(thread_for(provider)).unwrap())
@@ -165,6 +173,7 @@ impl Server {
             provider,
             base,
             requests,
+            syncs,
             sync_mode,
             release_page,
             page_started,
@@ -516,4 +525,151 @@ fn a_sync_without_a_mailbox_prefers_a_newly_added_account() {
     assert_eq!(pick(rows.clone(), &all).as_deref(), Some("cached"));
     // No connected Gmail account: nothing to sync.
     assert_eq!(pick(rows[..1].to_vec(), &known), None);
+}
+
+/// A launch from `path` whose Inbox reads mail from `server`, with the
+/// accounts and the first page loaded.
+fn mail_launch<'a>(
+    cx: &'a mut TestAppContext,
+    path: &std::path::Path,
+    server: impl FnOnce(&tokio::runtime::Runtime) -> Option<Server>,
+) -> (
+    gpui::Entity<super::super::Workspace>,
+    gpui::Entity<super::ConnectedInbox>,
+    Option<Server>,
+    &'a mut gpui::VisualTestContext,
+) {
+    let (workspace, cx) = super::super::tests::launch::launch(cx, path);
+    let server = workspace.read_with(cx, |_, cx| server(&cx.global::<DesktopState>().runtime));
+    workspace.update(cx, |workspace, cx| {
+        workspace.active_view = AppView::Inbox;
+        workspace.inbox_mail_visible = true;
+        cx.notify();
+    });
+    let mail = workspace.read_with(cx, |workspace, _| workspace.connected_inbox.clone());
+    (workspace, mail, server, cx)
+}
+
+async fn loaded(mail: &gpui::Entity<super::ConnectedInbox>, cx: &mut gpui::VisualTestContext) {
+    cx.condition(mail, |view, _| {
+        view.snapshot.is_some()
+            && view.rows.is_some()
+            && !view.accounts_loading
+            && !view.rows_loading
+    })
+    .await;
+}
+
+fn point(mail: &gpui::Entity<super::ConnectedInbox>, cx: &mut gpui::VisualTestContext, base: &str) {
+    let client = ServerClient::new(base, base).unwrap();
+    mail.update(cx, |view, cx| {
+        view.client = client;
+        view.refresh(cx);
+    });
+}
+
+/// INBOX-18: quitting while a sync page is on its way stops the sync (the
+/// quit app asks for no further page), and the next launch's Sync resumes
+/// from the server's saved position: it does not ask for a restart, and it
+/// names the same mailbox.
+#[gpui::test]
+async fn quitting_mid_sync_stops_it_and_the_next_launch_resumes_without_restarting(
+    cx: &mut TestAppContext,
+) {
+    super::super::tests::launch::init(cx);
+    let files = bruhs_os::temp::tempdir().unwrap();
+    let path = files.path().join("state.json");
+    let app = cx.clone();
+    let mut relaunch = cx.clone();
+    let (workspace, mail, server, cx) =
+        mail_launch(cx, &path, |runtime| Some(Server::new(runtime)));
+    let server = server.unwrap();
+    point(&mail, cx, &server.base);
+    loaded(&mail, cx).await;
+    server.sync_mode.store(1, AtomicOrdering::Release);
+    mail.update(cx, |view, cx| view.sync(false, cx));
+    server.page_started.notified().await;
+
+    // Quit with the page on its way; the server saves it and replies.
+    drop((workspace, mail));
+    app.quit();
+    server.release_page.notify_one();
+
+    let (_workspace, mail, _, cx) = mail_launch(&mut relaunch, &path, |_| None);
+    point(&mail, cx, &server.base);
+    loaded(&mail, cx).await;
+    server.sync_mode.store(0, AtomicOrdering::Release);
+    mail.update(cx, |view, cx| view.sync(false, cx));
+    cx.condition(&mail, |view, _| {
+        view.sync_stop.is_none()
+            && view
+                .notice
+                .as_ref()
+                .is_some_and(|notice| notice.contains("finished"))
+    })
+    .await;
+    let syncs = server.syncs.lock().unwrap();
+    assert_eq!(
+        syncs.len(),
+        2,
+        "one page before the quit, one after the next launch, none from the quit app"
+    );
+    assert!(
+        syncs.iter().all(|request| !request.restart),
+        "never restarts the scan"
+    );
+    assert_eq!(syncs[1].mailbox_id.as_deref(), Some("mailbox-a"));
+    drop(syncs);
+}
+
+/// INBOX-18: the account is disconnected while a sync runs. The page that
+/// was on its way is kept, the next page is refused and the sync stops with
+/// "Reconnect", keeping the saved list; after reconnecting, Sync resumes
+/// without restarting the scan.
+#[gpui::test]
+async fn a_disconnect_mid_sync_stops_cleanly_and_reconnecting_resumes(cx: &mut TestAppContext) {
+    super::super::tests::launch::init(cx);
+    let files = bruhs_os::temp::tempdir().unwrap();
+    let (_workspace, mail, server, cx) =
+        mail_launch(cx, &files.path().join("state.json"), |runtime| {
+            Some(Server::new(runtime))
+        });
+    let server = server.unwrap();
+    point(&mail, cx, &server.base);
+    loaded(&mail, cx).await;
+    server.sync_mode.store(1, AtomicOrdering::Release);
+    mail.update(cx, |view, cx| view.sync(false, cx));
+    server.page_started.notified().await;
+    // The account goes while the first page is on its way.
+    server.sync_mode.store(3, AtomicOrdering::Release);
+    server.release_page.notify_one();
+    cx.condition(&mail, |view, _| {
+        view.sync_stop.is_none() && view.sync_error.is_some() && !view.accounts_loading
+    })
+    .await;
+    mail.read_with(cx, |view, _| {
+        assert!(view.sync_error.as_ref().unwrap().starts_with("Reconnect"));
+        assert!(view.rows.is_some(), "the saved list stays");
+    });
+    assert_eq!(server.sync_count(), 2, "it stops at the refused page");
+
+    // Reconnected.
+    server.sync_mode.store(0, AtomicOrdering::Release);
+    mail.update(cx, |view, cx| view.sync(false, cx));
+    cx.condition(&mail, |view, _| {
+        view.sync_stop.is_none()
+            && view.sync_error.is_none()
+            && view
+                .notice
+                .as_ref()
+                .is_some_and(|notice| notice.contains("finished"))
+    })
+    .await;
+    let syncs = server.syncs.lock().unwrap();
+    assert_eq!(syncs.len(), 3);
+    assert!(
+        syncs.iter().all(|request| !request.restart),
+        "never restarts the scan"
+    );
+    drop(syncs);
 }

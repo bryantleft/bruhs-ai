@@ -801,6 +801,36 @@ impl Workspace {
         }
     }
 
+    /// Quitting must not drop a change still waiting for its batch or being
+    /// written: one last snapshot is written within gpui's shutdown time,
+    /// and an older write still on its way cannot land after it. With
+    /// nothing waiting, nothing is written.
+    pub(super) fn flush_on_quit(&mut self, cx: &mut Context<'_, Self>) -> Task<()> {
+        #[cfg(not(test))]
+        let path = desktop_state_path();
+        #[cfg(test)]
+        let path = self.persistence_test_path.clone();
+        let waiting = !matches!(self.save_queue, save_queue::SaveQueue::Idle)
+            || matches!(self.save_status, SaveStatus::Failed(_));
+        if path.is_none() || !waiting || !self.save_status.begin() {
+            return Task::ready(());
+        }
+        let generation = self
+            .persistence
+            .latest_generation
+            .fetch_add(1, AtomicOrdering::AcqRel)
+            + 1;
+        let state = self.snapshot(cx);
+        let coordinator = self.persistence.clone();
+        cx.background_spawn(async move {
+            if let Err(error) = save_desktop_state(path, state, coordinator, generation) {
+                tracing::error!(
+                    "The final workspace save did not complete before quitting: {error}"
+                );
+            }
+        })
+    }
+
     pub(super) fn persist_and_notify(&mut self, cx: &mut Context<'_, Self>) {
         self.persist(cx);
         cx.notify();
