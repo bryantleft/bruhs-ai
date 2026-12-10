@@ -4,7 +4,7 @@
 //! holds; while this sidebar is hidden or a drawer it shows every meeting
 //! with the notes above them.
 
-use super::inbox_sidebar_ui::{app_sidebar_row, sidebar_section_heading};
+use super::inbox_sidebar_ui::{app_sidebar_add_row, app_sidebar_row, sidebar_section_heading};
 use super::sidebar_ui::SIDEBAR_CONTROLS_X_PADDING_PX;
 use super::*;
 use crate::views::dropdown::{Dropdown, DropdownTriggerVariant};
@@ -17,6 +17,8 @@ const FOLDERS_TITLE: &str = "Folders";
 const ALL_MEETINGS_LABEL: &str = "All meetings";
 const NOTES_LABEL: &str = "Notes";
 const NEW_FOLDER_LABEL: &str = "New folder";
+/// The group a folder's Rename button names for its icon's hover.
+const FOLDER_RENAME_GROUP: &str = "meetings-folder-rename";
 const ADD_TO_FOLDER_LABEL: &str = "Add to folder";
 /// Folder ids are uuids, so this never names one.
 const NEW_FOLDER_VALUE: &str = "+new-folder";
@@ -291,13 +293,9 @@ impl Workspace {
             )
         });
         let new_folder = on_press_view(
-            app_sidebar_row(
+            app_sidebar_add_row(
                 "desktop-meetings-folder-new".to_string(),
-                bruhs_ui::icons::PLUS,
                 SharedString::from(NEW_FOLDER_LABEL),
-                None,
-                false,
-                None,
             ),
             cx,
             |this, window, cx| this.create_meeting_folder(window, cx),
@@ -426,11 +424,17 @@ impl Workspace {
                     "Rename folder",
                     false,
                 )
+                // An svg keeps its own colour, so it follows the button's
+                // hover through a group, as the Delete icon's does.
+                .group(FOLDER_RENAME_GROUP)
                 .child(
                     svg()
                         .path(bruhs_ui::icons::PENCIL)
                         .size(px(FOLDER_ACTION_ICON_PX))
-                        .text_color(theme::rambutan_500()),
+                        .text_color(theme::rambutan_500())
+                        .group_hover(FOLDER_RENAME_GROUP, |el| {
+                            el.text_color(theme::rambutan_200())
+                        }),
                 ),
                 cx,
                 move |this, window, cx| {

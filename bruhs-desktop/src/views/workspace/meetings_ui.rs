@@ -591,7 +591,11 @@ impl Workspace {
             .border_color(gpui::transparent_black())
             .tab_index(0)
             .role(Role::Button)
-            .aria_label(meeting.title.clone())
+            .aria_label(if has_thread {
+                format!("{}, has a chat", meeting.title)
+            } else {
+                meeting.title.to_string()
+            })
             .focus_visible(|el| el.border_color(theme::persimmon_400()))
             .cursor_pointer()
             .hover(|el| el.bg(theme::fill_hover()))
@@ -627,7 +631,13 @@ impl Workspace {
                                     .overflow_hidden(),
                             )
                             .when(has_thread, |el| {
-                                el.child(label("💬", LABEL_PX, theme::rambutan_400()))
+                                el.child(
+                                    svg()
+                                        .path(bruhs_ui::icons::MESSAGE_SQUARE)
+                                        .flex_shrink_0()
+                                        .size(px(theme::ICON_XS_PX))
+                                        .text_color(theme::rambutan_400()),
+                                )
                             }),
                     )
                     .child(
@@ -1029,7 +1039,7 @@ impl Workspace {
                         }),
                 )
             });
-        self.in_top_bar_from(0.0, header).into_any_element()
+        self.in_top_bar(header).into_any_element()
     }
 
     fn render_meeting_header(&self, meeting_id: &str, cx: &Context<'_, Self>) -> AnyElement {

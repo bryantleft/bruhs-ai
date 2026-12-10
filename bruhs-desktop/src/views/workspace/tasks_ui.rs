@@ -1,6 +1,7 @@
 //! Tasks page: project sidebar, header, list and board views, and the work-item actions behind them.
 
 use super::library_pages_ui::LibraryPage;
+use super::navigation_ui::PageBarDensity;
 use super::*;
 use bruhs_ui::press::on_press_view;
 use bruhs_ui::zoom::px;
@@ -214,6 +215,8 @@ pub(super) fn select_task_detail_priority_option_like_web(
 pub(super) const TASKS_ALL_PROJECTS_LABEL: &str = "All tasks";
 pub(super) const TASKS_NEW_PROJECT_LABEL: &str = "New project";
 pub(super) const TASKS_NEW_TASK_LABEL: &str = "New task";
+/// The List / Board menu's popover width.
+const TASKS_VIEW_MENU_WIDTH_PX: f32 = 160.0;
 /// Web `TasksPage`'s project picker for compact windows.
 pub(super) const TASKS_PROJECTS_LABEL: &str = "Projects";
 pub(super) const TASKS_HEADER_BODY_FONT_FAMILY: &str = "Monaspace Neon";
@@ -1171,7 +1174,12 @@ impl Workspace {
     /// offers web's "Projects" dialog in its place.
     pub(super) fn render_tasks_header(&self, compact: bool, cx: &Context<'_, Self>) -> Div {
         // The page's row in the window's top bar: the project's name as the
-        // page title, space that drags the window, then the actions.
+        // page title, space that drags the window, then the actions. As the
+        // bar narrows, New task and Projects drop their words, then List /
+        // Board becomes a menu, so the row never wraps.
+        let density = self.page_bar_density();
+        let full = density == PageBarDensity::Full;
+        let icons = density == PageBarDensity::Icons;
         div()
             .flex_1()
             .min_w_0()
@@ -1198,6 +1206,11 @@ impl Workspace {
                         .rounded(px(TASKS_HEADER_CONTROL_RADIUS_PX))
                         .border_1()
                         .border_color(theme::longan_700())
+                        .when(icons, |el| {
+                            el.tooltip(|window, cx| {
+                                Tooltip::new(TASKS_PROJECTS_LABEL).build(window, cx)
+                            })
+                        })
                         .px_2()
                         .py_2()
                         .font_family(theme::UI_FONT_FAMILY)
@@ -1212,7 +1225,18 @@ impl Workspace {
                         .on_click(cx.listener(|this, _ev, window, cx| {
                             this.open_task_projects(window, cx);
                         }))
-                        .child(TASKS_PROJECTS_LABEL),
+                        .map(|el| {
+                            if icons {
+                                el.child(
+                                    svg()
+                                        .path(bruhs_ui::icons::FOLDER)
+                                        .size(px(theme::ICON_XS_PX))
+                                        .text_color(theme::rambutan_300()),
+                                )
+                            } else {
+                                el.child(TASKS_PROJECTS_LABEL)
+                            }
+                        }),
                 )
             })
             .child(
@@ -1221,7 +1245,13 @@ impl Workspace {
                     .flex()
                     .items_center()
                     .gap(px(TASKS_HEADER_CONTROL_GAP_PX))
-                    .child(self.render_task_view_mode_tabs(cx))
+                    .map(|el| {
+                        if icons {
+                            el.child(self.render_task_view_mode_menu(cx))
+                        } else {
+                            el.child(self.render_task_view_mode_tabs(cx))
+                        }
+                    })
                     .child(
                         web_button(
                             "tasks-hide-completed",
@@ -1253,7 +1283,11 @@ impl Workspace {
                         web_button(
                             "tasks-open-create",
                             WebButtonVariant::Soft,
-                            WebButtonSize::Small,
+                            if full {
+                                WebButtonSize::Small
+                            } else {
+                                WebButtonSize::IconSmall
+                            },
                             ButtonState::Enabled,
                         )
                         .debug_selector(|| "desktop-task-open-create".to_string())
@@ -1272,9 +1306,65 @@ impl Workspace {
                                 .flex_shrink_0()
                                 .text_color(theme::accent_soft_text()),
                         )
-                        .child(TASKS_NEW_TASK_LABEL),
+                        .when(full, |el| el.child(TASKS_NEW_TASK_LABEL)),
                     ),
             )
+    }
+
+    /// List / Board as a menu, for a top bar too narrow for the switcher.
+    fn render_task_view_mode_menu(&self, cx: &Context<'_, Self>) -> AnyElement {
+        use crate::views::dropdown::{
+            Dropdown, DropdownGroup, DropdownOption, DropdownTriggerVariant, Listbox,
+            SelectHandler, ToggleHandler,
+        };
+        const MODES: [DesktopTaskViewMode; 2] =
+            [DesktopTaskViewMode::List, DesktopTaskViewMode::Board];
+        let options = MODES
+            .iter()
+            .map(|mode| DropdownOption {
+                value: mode.as_str().into(),
+                label: mode.label().into(),
+                description: None,
+            })
+            .collect();
+        let toggle_entity = cx.weak_entity();
+        let toggle: ToggleHandler = std::rc::Rc::new(move |_, cx| {
+            let _ = toggle_entity.update(cx, |this, cx| {
+                this.task_view_mode_menu_open = !this.task_view_mode_menu_open;
+                cx.notify();
+            });
+        });
+        let select_entity = cx.weak_entity();
+        let select: SelectHandler = std::rc::Rc::new(move |value, _, cx| {
+            let _ = select_entity.update(cx, |this, cx| {
+                this.task_view_mode_menu_open = false;
+                if let Some(mode) = MODES.into_iter().find(|mode| mode.as_str() == value) {
+                    this.set_task_view_mode(mode, cx);
+                }
+                cx.notify();
+            });
+        });
+        Dropdown::new(
+            "desktop-task-view-menu",
+            "Task view",
+            self.task_view_mode.as_str(),
+            vec![DropdownGroup {
+                label: None,
+                mark: None,
+                options,
+            }],
+            if self.task_view_mode_menu_open {
+                Listbox::Popover
+            } else {
+                Listbox::Closed
+            },
+            toggle,
+            select,
+        )
+        .trigger_variant(DropdownTriggerVariant::Toolbar)
+        .compact()
+        .end_aligned_popover(px(TASKS_VIEW_MENU_WIDTH_PX))
+        .into_any_element()
     }
 
     /// The List / Board switcher: the theme's segmented control.

@@ -1631,7 +1631,7 @@ impl Workspace {
             .bg(cx.theme().background)
             .flex()
             .flex_col()
-            .child(self.in_top_bar_from(0.0, bar));
+            .child(self.in_top_bar(bar));
         if short {
             // A short window (or large text) has no room for a pinned header
             // and reply box, so the whole conversation scrolls as one, and

@@ -289,6 +289,35 @@ pub(super) fn app_sidebar_row(
     chosen: bool,
     hover_group: Option<SharedString>,
 ) -> Stateful<Div> {
+    sidebar_row(selector, icon, label, count, chosen, hover_group, false)
+}
+
+/// The row at the end of an app's list that makes another (New project,
+/// New folder): quieter than the rows it adds to until it is hovered.
+pub(super) fn app_sidebar_add_row(selector: String, label: SharedString) -> Stateful<Div> {
+    sidebar_row(
+        selector,
+        bruhs_ui::icons::PLUS,
+        label,
+        None,
+        false,
+        None,
+        true,
+    )
+}
+
+/// The rule that groups an add row's icon and words with its hover.
+const SIDEBAR_ADD_ROW_GROUP: &str = "app-sidebar-add-row";
+
+fn sidebar_row(
+    selector: String,
+    icon: &'static str,
+    label: SharedString,
+    count: Option<usize>,
+    chosen: bool,
+    hover_group: Option<SharedString>,
+    muted: bool,
+) -> Stateful<Div> {
     let aria = count.map_or_else(|| label.to_string(), |count| format!("{label}, {count}"));
     div()
         .id(SharedString::from(selector.clone()))
@@ -309,6 +338,7 @@ pub(super) fn app_sidebar_row(
         .border(px(INBOX_SIDEBAR_ROW_BORDER_PX))
         .border_color(gpui::transparent_black())
         .focus_visible(|el| el.border_color(theme::persimmon_400()))
+        .when(muted, |el| el.group(SIDEBAR_ADD_ROW_GROUP))
         .map(|el| {
             if chosen {
                 el.bg(theme::selection())
@@ -323,8 +353,15 @@ pub(super) fn app_sidebar_row(
                 .size(px(theme::ICON_PX))
                 .text_color(if chosen {
                     theme::rambutan_100()
+                } else if muted {
+                    theme::rambutan_500()
                 } else {
                     theme::rambutan_400()
+                })
+                .when(muted, |el| {
+                    el.group_hover(SIDEBAR_ADD_ROW_GROUP, |el| {
+                        el.text_color(theme::rambutan_300())
+                    })
                 }),
         )
         .child(
@@ -335,8 +372,15 @@ pub(super) fn app_sidebar_row(
                 .text_size(px(theme::APP_UI_TEXT_SIZE_PX))
                 .text_color(if chosen {
                     theme::rambutan_100()
+                } else if muted {
+                    theme::rambutan_400()
                 } else {
                     theme::rambutan_200()
+                })
+                .when(muted, |el| {
+                    el.group_hover(SIDEBAR_ADD_ROW_GROUP, |el| {
+                        el.text_color(theme::rambutan_200())
+                    })
                 })
                 .child(label),
         )

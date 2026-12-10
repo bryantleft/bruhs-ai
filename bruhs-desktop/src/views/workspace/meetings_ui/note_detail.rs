@@ -198,7 +198,7 @@ impl Workspace {
             .min_w_0()
             .flex()
             .flex_col()
-            .child(self.in_top_bar_from(0.0, header))
+            .child(self.in_top_bar(header))
             .child(
                 div()
                     .id("desktop-local-meeting-note")

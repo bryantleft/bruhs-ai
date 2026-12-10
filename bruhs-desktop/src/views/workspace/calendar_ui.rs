@@ -932,7 +932,7 @@ impl Workspace {
                     .flex_col()
                     // Always in the top bar: narrow, the bar sheds the year
                     // and words instead of wrapping onto the grid.
-                    .child(self.in_top_bar_from(0.0, self.render_calendar_header(cx)))
+                    .child(self.in_top_bar(self.render_calendar_header(cx)))
                     .when_some(self.render_search_record_detail(cx), |page, detail| {
                         page.child(detail)
                     })
@@ -1874,9 +1874,9 @@ impl Workspace {
     ) -> Div {
         let side = CalendarPopoverSide::for_date(date, self.calendar_columns());
         let workspace = cx.weak_entity();
-        let hour_rows: Vec<AnyElement> = (0..24)
+        let hour_rows: Vec<AnyElement> = (0..24u8)
             .map(|hour| {
-                let start_for_new = at_hour(date, hour);
+                let start_for_new = at_hour(date, u32::from(hour));
                 let workspace = workspace.clone();
                 div()
                     .id((
@@ -1891,8 +1891,9 @@ impl Workspace {
                     .tab_index(0)
                     .role(Role::Button)
                     .aria_label(format!(
-                        "Create event on {} at {hour:02}:00",
-                        date.format("%A, %B %-d, %Y")
+                        "Create event on {} at {}",
+                        date.format("%A, %B %-d, %Y"),
+                        gutter_hour_label(hour)
                     ))
                     .focus_visible(|el| el.border_color(theme::persimmon_400()))
                     .child(
@@ -1925,7 +1926,7 @@ impl Workspace {
                                     .press_y
                                     .take()
                                     .map_or(px(0.0), |press| window.mouse_position().y - press);
-                                let offset_px = hour.to_f32_lossy() * DESKTOP_HOUR_ROW_PX
+                                let offset_px = f32::from(hour) * DESKTOP_HOUR_ROW_PX
                                     + bruhs_ui::zoom::css_px(offset.y - moved);
                                 this.begin_calendar_range(date, offset_px, side, cx);
                             });

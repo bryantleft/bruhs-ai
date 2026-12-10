@@ -363,3 +363,36 @@ fn the_calendar_bar_narrows_inside_the_top_bar(cx: &mut gpui::TestAppContext) {
         }
     }
 }
+
+#[gpui::test]
+fn the_narrow_view_menu_works_from_the_keyboard(cx: &mut gpui::TestAppContext) {
+    let (workspace, cx) = calendar(cx);
+    cx.simulate_resize(gpui::size(gpui::px(420.0), gpui::px(800.0)));
+    cx.run_until_parked();
+    click_debug_selector(cx, "desktop-calendar-mode-menu");
+    cx.run_until_parked();
+    workspace.read_with(cx, |workspace, _| {
+        assert!(workspace.calendar_mode_menu_open, "a click opens the menu");
+    });
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    workspace.read_with(cx, |workspace, _| {
+        assert!(!workspace.calendar_mode_menu_open, "Escape closes it");
+    });
+    // Focus stays on the trigger: Enter opens it, Down lands on the
+    // current view (Week), a second Down on Month, and Enter picks it.
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    workspace.read_with(cx, |workspace, _| {
+        assert!(workspace.calendar_mode_menu_open, "Enter opens the menu");
+    });
+    cx.simulate_keystrokes("down down enter");
+    cx.run_until_parked();
+    workspace.read_with(cx, |workspace, _| {
+        assert_eq!(workspace.calendar_mode, DesktopCalendarMode::Month);
+        assert!(
+            !workspace.calendar_mode_menu_open,
+            "picking closes the menu"
+        );
+    });
+}

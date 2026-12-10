@@ -224,11 +224,13 @@ fn booking_times_use_two_columns_from_sm_like_web(cx: &mut TestAppContext) {
     assert!(second.left() >= first.right());
 }
 
-/// With the sidebar docked at 640px a page is about 390px wide. Like the
-/// web's `flex-wrap` headers, the desktop's wrap their actions under the
-/// title instead of squeezing it or running past the window's edge.
+/// With the sidebar docked at 640px a page is about 390px wide. A page's
+/// header stays on the top bar's one row: its subtitle and secondary
+/// actions give way, never the title, and nothing runs past the window.
+/// (gpui misplaces a wrapping row's trailing group, so headers no longer
+/// wrap as the web's did.)
 #[gpui::test]
-fn narrow_page_headers_wrap_like_web(cx: &mut TestAppContext) {
+fn narrow_page_headers_stay_in_the_top_bar(cx: &mut TestAppContext) {
     let (workspace, cx) = workspace(cx);
     cx.simulate_resize(size(px(640.0), px(480.0)));
     let inside = |cx: &mut VisualTestContext, selector: &'static str| {
@@ -250,13 +252,18 @@ fn narrow_page_headers_wrap_like_web(cx: &mut TestAppContext) {
 
     show(&workspace, cx, AppView::Today);
     assert!(shown(cx, "desktop-workspace-sidebar"));
-    let title = inside(cx, "desktop-page-title");
+    let bar = bounds(cx, "desktop-workspace-navigation");
+    let title = inside(cx, "desktop-page-heading");
     assert!(
-        title.size.width >= px(80.0) && title.size.height <= px(60.0),
-        "Today's title keeps its width: {title:?}"
+        title.size.width >= px(40.0) && title.bottom() <= bar.bottom(),
+        "Today's title keeps its width in the bar: {title:?}"
     );
     let plan = inside(cx, "desktop-today-plan");
-    assert!(plan.top() >= title.bottom(), "the actions wrap under it");
+    assert!(
+        plan.top() >= bar.top() && plan.bottom() <= bar.bottom(),
+        "Plan my day stays in the bar: {plan:?} {bar:?}"
+    );
+    inside(cx, "desktop-today-more");
 
     show(&workspace, cx, AppView::Knowledge);
     inside(cx, "desktop-knowledge-new-document");

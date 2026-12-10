@@ -2,7 +2,7 @@
 //! tasks' count, then New project. While this sidebar is hidden or a
 //! drawer, the page's "Projects" button opens the same list in a dialog.
 
-use super::inbox_sidebar_ui::{app_sidebar_row, sidebar_section_heading};
+use super::inbox_sidebar_ui::{app_sidebar_add_row, app_sidebar_row, sidebar_section_heading};
 use super::sidebar_ui::SIDEBAR_CONTROLS_X_PADDING_PX;
 use super::*;
 use bruhs_ui::press::on_press_view;
@@ -76,13 +76,9 @@ impl Workspace {
             )
         });
         let new_project = on_press_view(
-            app_sidebar_row(
+            app_sidebar_add_row(
                 "desktop-project-new".to_string(),
-                bruhs_ui::icons::PLUS,
                 SharedString::from(TASKS_NEW_PROJECT_LABEL),
-                None,
-                false,
-                None,
             ),
             cx,
             |this, _window, cx| this.create_project(cx),

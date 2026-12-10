@@ -9056,3 +9056,117 @@ fn desktop_sidebar_project_filter_searches_extends_and_clears_without_switching_
         assert_eq!(ws.snapshot(cx).sidebar_project_filter.len(), 1);
     });
 }
+
+#[gpui::test]
+fn the_tasks_bar_narrows_inside_the_top_bar(cx: &mut gpui::TestAppContext) {
+    cx.update(|cx| {
+        bruhs_ui::init(cx);
+        bruhs_ui::Theme::change(bruhs_ui::ThemeMode::Dark, None, cx);
+        theme::apply_bruhs_theme(cx);
+        cx.set_global(DesktopState::new().expect("desktop state should initialize"));
+    });
+    let cell: Rc<RefCell<Option<Entity<Workspace>>>> = Rc::new(RefCell::new(None));
+    let captured = cell.clone();
+    let (_root, cx) = cx.add_window_view(|window, cx| {
+        let workspace = cx.new(|cx| Workspace::new(window, cx));
+        *captured.borrow_mut() = Some(workspace.clone());
+        bruhs_ui::Root::new(workspace, window, cx)
+    });
+    let workspace = cell.borrow().clone().expect("workspace");
+    workspace.update_in(cx, |workspace, _window, cx| {
+        workspace.active_view = AppView::Tasks;
+        workspace.sidebar_visible = true;
+        workspace.task_view_mode = DesktopTaskViewMode::List;
+        cx.notify();
+    });
+    for width in [1280.0, 900.0, 640.0, 420.0] {
+        cx.simulate_resize(gpui::size(gpui::px(width), gpui::px(800.0)));
+        cx.run_until_parked();
+        let bar = cx
+            .debug_bounds("desktop-workspace-navigation")
+            .expect("the top bar");
+        let mut controls = vec!["desktop-task-open-create"];
+        controls.push(if cx.debug_bounds("desktop-task-view-list").is_some() {
+            "desktop-task-view-list"
+        } else {
+            "desktop-task-view-menu"
+        });
+        if cx.debug_bounds("desktop-task-open-projects").is_some() {
+            controls.push("desktop-task-open-projects");
+        }
+        for control in controls {
+            let bounds = cx.debug_bounds(control).expect(control);
+            assert!(
+                bounds.top() >= bar.top()
+                    && bounds.bottom() <= bar.bottom()
+                    && bounds.right() <= bar.right(),
+                "{control} at {width}: {bounds:?} outside {bar:?}"
+            );
+        }
+        if width < 700.0 {
+            assert!(
+                cx.debug_bounds("desktop-task-view-menu").is_some(),
+                "narrow, List and Board are a menu"
+            );
+        }
+    }
+    // The menu works from the keyboard: Enter on the focused trigger
+    // opens it, Down lands on List, a second Down on Board.
+    click_debug_selector(cx, "desktop-task-view-menu");
+    cx.run_until_parked();
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    workspace.read_with(cx, |workspace, _| {
+        assert!(workspace.task_view_mode_menu_open, "Enter opens the menu");
+    });
+    cx.simulate_keystrokes("down down enter");
+    cx.run_until_parked();
+    workspace.read_with(cx, |workspace, _| {
+        assert_eq!(workspace.task_view_mode, DesktopTaskViewMode::Board);
+        assert!(!workspace.task_view_mode_menu_open);
+    });
+}
+
+#[gpui::test]
+fn a_narrow_bar_truncates_the_subtitle_before_the_title(cx: &mut gpui::TestAppContext) {
+    cx.update(|cx| {
+        bruhs_ui::init(cx);
+        bruhs_ui::Theme::change(bruhs_ui::ThemeMode::Dark, None, cx);
+        theme::apply_bruhs_theme(cx);
+        cx.set_global(DesktopState::new().expect("desktop state should initialize"));
+    });
+    let cell: Rc<RefCell<Option<Entity<Workspace>>>> = Rc::new(RefCell::new(None));
+    let captured = cell.clone();
+    let (_root, cx) = cx.add_window_view(|window, cx| {
+        let workspace = cx.new(|cx| Workspace::new(window, cx));
+        *captured.borrow_mut() = Some(workspace.clone());
+        bruhs_ui::Root::new(workspace, window, cx)
+    });
+    let workspace = cell.borrow().clone().expect("workspace");
+    workspace.update_in(cx, |workspace, _window, cx| {
+        workspace.active_view = AppView::Today;
+        cx.notify();
+    });
+    // At 200% text too, where the title's ellipsis first showed.
+    workspace.update_in(cx, |workspace, window, cx| {
+        workspace.set_zoom(2.0, window, cx)
+    });
+    let full = cx
+        .debug_bounds("desktop-page-heading")
+        .expect("title")
+        .size
+        .width;
+    for width in [1280.0, 960.0, 800.0, 720.0] {
+        cx.simulate_resize(gpui::size(gpui::px(width), gpui::px(800.0)));
+        cx.run_until_parked();
+        let title = cx.debug_bounds("desktop-page-heading").expect("title");
+        let subtitle = cx.debug_bounds("desktop-page-subtitle").expect("subtitle");
+        assert_eq!(
+            title.size.width, full,
+            "at {width} the title keeps its width while the date has {:?}",
+            subtitle.size.width
+        );
+    }
+}

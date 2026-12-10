@@ -1454,6 +1454,19 @@ impl Workspace {
                 .into_any_element()
         });
 
+        // A narrow bar keeps Plan my day and folds the two links into a
+        // More menu; Agent workflows stays out while it has news.
+        let full = self.page_bar_density() == super::navigation_ui::PageBarDensity::Full;
+        let show_workflows = full || unread_updates > 0;
+        let mut more = Vec::new();
+        if !show_workflows {
+            more.push((
+                "workflows",
+                today_copy::AGENT_WORKFLOWS,
+                bruhs_ui::icons::ZAP,
+            ));
+        }
+        more.push(("life", today_copy::LIFE, assets::LAYOUT_DASHBOARD_ICON_PATH));
         div()
             .flex_1()
             .h_full()
@@ -1466,50 +1479,80 @@ impl Workspace {
                 self.in_top_bar(
                     crate::views::page_header::page_header("Today", Some(date.into())).child(
                         div()
+                            .flex_shrink_0()
                             .flex()
-                            .flex_wrap()
+                            .items_center()
                             .gap_2()
-                            .child(
-                                web_button(
-                                    "open-agent-workflows",
-                                    WebButtonVariant::Ghost,
-                                    WebButtonSize::Small,
-                                    ButtonState::Enabled,
-                                )
-                                .debug_selector(|| "desktop-today-agent-workflows".to_string())
-                                .aria_label(crate::views::reactive_automations::unread_label(
-                                    today_copy::AGENT_WORKFLOWS,
-                                    unread_updates,
-                                ))
-                                .gap_1()
-                                .child(today_copy::AGENT_WORKFLOWS)
-                                .when(unread_updates > 0, |button| {
-                                    button.child(crate::views::reactive_automations::unread_badge(
+                            .when(show_workflows, |el| {
+                                el.child(
+                                    web_button(
+                                        "open-agent-workflows",
+                                        WebButtonVariant::Ghost,
+                                        WebButtonSize::Small,
+                                        ButtonState::Enabled,
+                                    )
+                                    .debug_selector(|| "desktop-today-agent-workflows".to_string())
+                                    .aria_label(crate::views::reactive_automations::unread_label(
+                                        today_copy::AGENT_WORKFLOWS,
                                         unread_updates,
                                     ))
-                                })
-                                .on_click(cx.listener(
-                                    |this, _event, window, cx| {
-                                        this.activate_sidebar_view(AppView::Automations, window, cx)
-                                    },
-                                )),
-                            )
-                            .child(
-                                web_button(
-                                    "open-life-context",
-                                    WebButtonVariant::Ghost,
-                                    WebButtonSize::Small,
-                                    ButtonState::Enabled,
+                                    .gap_1()
+                                    .child(today_copy::AGENT_WORKFLOWS)
+                                    .when(unread_updates > 0, |button| {
+                                        button.child(
+                                            crate::views::reactive_automations::unread_badge(
+                                                unread_updates,
+                                            ),
+                                        )
+                                    })
+                                    .on_click(cx.listener(
+                                        |this, _event, window, cx| {
+                                            this.activate_sidebar_view(
+                                                AppView::Automations,
+                                                window,
+                                                cx,
+                                            )
+                                        },
+                                    )),
                                 )
-                                .debug_selector(|| "desktop-today-life".to_string())
-                                .aria_label(today_copy::LIFE)
-                                .child(today_copy::LIFE)
-                                .on_click(cx.listener(
-                                    |this, _event, window, cx| {
-                                        this.activate_sidebar_view(AppView::Life, window, cx)
+                            })
+                            .when(!full, |el| {
+                                el.child(self.detail_actions_menu(
+                                    "desktop-today-more",
+                                    "More",
+                                    more,
+                                    |this, command, window, cx| match command {
+                                        "workflows" => this.activate_sidebar_view(
+                                            AppView::Automations,
+                                            window,
+                                            cx,
+                                        ),
+                                        "life" => {
+                                            this.activate_sidebar_view(AppView::Life, window, cx)
+                                        }
+                                        _ => {}
                                     },
-                                )),
-                            )
+                                    cx,
+                                ))
+                            })
+                            .when(full, |el| {
+                                el.child(
+                                    web_button(
+                                        "open-life-context",
+                                        WebButtonVariant::Ghost,
+                                        WebButtonSize::Small,
+                                        ButtonState::Enabled,
+                                    )
+                                    .debug_selector(|| "desktop-today-life".to_string())
+                                    .aria_label(today_copy::LIFE)
+                                    .child(today_copy::LIFE)
+                                    .on_click(cx.listener(
+                                        |this, _event, window, cx| {
+                                            this.activate_sidebar_view(AppView::Life, window, cx)
+                                        },
+                                    )),
+                                )
+                            })
                             .child(
                                 web_button(
                                     "plan-my-day",

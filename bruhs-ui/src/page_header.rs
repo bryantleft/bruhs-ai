@@ -24,9 +24,8 @@ pub fn page_header(title: impl Into<SharedString>, subtitle: Option<SharedString
         .items_center()
         .gap_3()
         .child(
-            // Its own width first (so a wrapping header moves the actions
-            // under it), then whatever room is left; the subtitle gives
-            // way when space is short.
+            // Whatever room the actions leave: the subtitle gives way,
+            // and the title truncates only once it is gone.
             div()
                 .debug_selector(|| "desktop-page-title".to_string())
                 .flex_grow(1.0)
@@ -37,10 +36,13 @@ pub fn page_header(title: impl Into<SharedString>, subtitle: Option<SharedString
                 .flex()
                 .items_center()
                 .gap_3()
-                .child(page_title(title))
+                // Its full width unless it alone is wider than the bar: any
+                // shrinking, even half a pixel, would show an ellipsis.
+                .child(page_title(title).max_w_full().truncate())
                 .when_some(subtitle, |header, subtitle| {
                     header.child(
                         div()
+                            .debug_selector(|| "desktop-page-subtitle".to_string())
                             .min_w_0()
                             .truncate()
                             .font_family(theme::FontFace::Code)
@@ -64,6 +66,7 @@ pub fn page_title(title: impl Into<SharedString>) -> Stateful<Div> {
     let title: SharedString = title.into();
     div()
         .id("page-title")
+        .debug_selector(|| "desktop-page-heading".to_string())
         .role(Role::Heading)
         .aria_level(1)
         .aria_label(title.clone())

@@ -1461,9 +1461,6 @@ const DRAWER_SCRIM_OPACITY: f32 = 0.70;
 const CHAT_NO_ACTIVE_THREAD_LABEL: &str = "Pick a conversation, or start a new one.";
 const CHAT_NO_ACTIVE_THREAD_TEXT_SIZE_PX: f32 = 13.0;
 const WORKSPACE_SIDE_PANEL_WIDTH_PX: f32 = SIDEBAR_WIDTH_PX;
-/// The page width, in CSS pixels, from which a page's header sits in the
-/// top bar rather than in a row of its own.
-const PAGE_BAR_MIN_WIDTH_PX: f32 = 600.0;
 const WORKSPACE_SIDE_PANEL_MIN_WIDTH_PX: f32 = 208.0;
 const TRAFFIC_LIGHT_INSET_PX: f32 = 88.0;
 /// Diff rows need more room than the tasks list.
@@ -2029,6 +2026,9 @@ pub struct Workspace {
     /// The Calendar's Day / Week / Month menu, which stands in for the
     /// segmented switcher when the top bar is narrow.
     calendar_mode_menu_open: bool,
+    /// Tasks' List / Board menu, which stands in for the segmented
+    /// switcher when the top bar is narrow.
+    task_view_mode_menu_open: bool,
     inbox_import_source: InboxSource,
     inbox_sender_input: Entity<InputState>,
     /// The import form's email address, shown for Email.
@@ -3440,6 +3440,7 @@ impl Workspace {
             detail_actions_open: false,
             meeting_folder_menu_open: false,
             calendar_mode_menu_open: false,
+            task_view_mode_menu_open: false,
             inbox_import_source: InboxSource::Email,
             inbox_sender_input,
             inbox_address_input,
@@ -4023,30 +4024,12 @@ impl Workspace {
 
     /// Puts a page's header in the top bar, beside the sidebar toggle, so
     /// the page has no header row of its own. Returns what the page keeps
-    /// in its place: nothing. A page narrower than
-    /// [`PAGE_BAR_MIN_WIDTH_PX`] keeps the header as its own first row
-    /// instead, where the actions wrap under the title.
+    /// in its place: nothing. A header narrows to fit the bar (see
+    /// `PageBarDensity`) rather than wrapping into a row of its own: gpui
+    /// misplaces a wrapping row's trailing group.
     pub(super) fn in_top_bar(&self, header: Div) -> Div {
-        self.in_top_bar_from(PAGE_BAR_MIN_WIDTH_PX, header)
-    }
-
-    /// [`Self::in_top_bar`] for a header that needs `min_width` CSS pixels
-    /// of page to fit on one line.
-    pub(super) fn in_top_bar_from(&self, min_width: f32, header: Div) -> Div {
-        if self.page_width_css.get() >= min_width {
-            *self.page_bar.borrow_mut() = Some(header.into_any_element());
-            return div();
-        }
+        *self.page_bar.borrow_mut() = Some(header.into_any_element());
         div()
-            .flex_shrink_0()
-            .min_h(px(44.0))
-            .px(px(PAGE_GUTTER_PX))
-            .py_2()
-            .flex()
-            .items_center()
-            .border_b_1()
-            .border_color(theme::longan_800().opacity(0.5))
-            .child(header.h_auto().flex_wrap().gap_y_2())
     }
 
     fn render_main_surface(&self, window: &Window, cx: &Context<'_, Self>) -> Div {
