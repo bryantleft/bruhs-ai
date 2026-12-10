@@ -62,7 +62,8 @@ pub const EXCLUDED_TOP: [&str; 11] = [
 /// Top-level entries the desktop app owns, and the text generators' store
 /// that Bruhs keeps beside them. On a one-root computer they sit in the
 /// shared root; on two roots, in the desktop root (D11, ruling F8).
-pub const DESKTOP_ENTRIES: [&str; 7] = [
+/// `mail-device` holds the desktop's device email drafts and their files.
+pub const DESKTOP_ENTRIES: [&str; 8] = [
     "desktop-state.json",
     "desktop-state.json.bak",
     "knowledge-attachments",
@@ -70,6 +71,7 @@ pub const DESKTOP_ENTRIES: [&str; 7] = [
     "diff-viewed.json",
     "keybindings.json",
     "text-generators.sqlite3",
+    "mail-device",
 ];
 
 /// Top-level entries of the core root that Bruhs keeps in
@@ -87,6 +89,18 @@ pub const CONTENT_FOLDERS: [&str; 4] = [
     "rich-responses",
     "knowledge-attachments",
 ];
+
+/// The Inbox's stores outside the content folders, by path from their
+/// root: connected mail (threads, drafts, attachments and the send
+/// journal) and the desktop's device email drafts. Like the content
+/// folders, a restore copies them byte for byte and never rewrites them:
+/// they hold messages and files, never a path Bruhs follows (INBOX-20).
+pub const INBOX_STORES: [&str; 2] = ["server/mail.sqlite3", "mail-device"];
+
+/// The JSON field that holds the desktop's imported conversations and their
+/// drafts. A restore leaves it as it is: a message naming a path in the old
+/// home is the owner's content, not a setting to move (INBOX-20).
+pub const INBOX_FIELD: &str = "inbox_conversations";
 
 /// Other top-level names Bruhs keeps in its roots. With [`EXCLUDED_TOP`],
 /// [`CONTENT_FOLDERS`], [`DESKTOP_ENTRIES`] and [`CONFIG_ENTRIES`], an
@@ -319,12 +333,16 @@ pub fn included(rel: &str, is_dir: bool, options: &BackupOptions) -> bool {
 
 /// Whether a restore may rewrite paths inside the staged file `rel` (D10).
 /// Not under `credentials/` (re-keyed on its own, D12), the content
-/// folders, or a bruh's `work`, `browser` and `browser-cache` folders, all
-/// of which hold the owner's own files.
+/// folders, the [`INBOX_STORES`], or a bruh's `work`, `browser` and
+/// `browser-cache` folders, all of which hold the owner's own files.
 pub fn rewritable(rel: &str) -> bool {
     let parts: Vec<&str> = rel.split('/').collect();
     parts[0] != "credentials"
         && !owner_content(&parts)
+        && !INBOX_STORES.iter().any(|store| {
+            rel.strip_prefix(store)
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+        })
         && !matches!(bruh_folder(&parts), Some("browser" | "browser-cache"))
 }
 
@@ -442,8 +460,9 @@ pub fn rewrite_path(text: &str, rules: &[PathRewrite]) -> Option<String> {
     Some(format!("{}{}", rule.to, &text[rule.from.len()..]))
 }
 
-/// Rewrites every string value and object key in `value` and returns how
-/// many changed. A rewritten key that lands on an existing key replaces it.
+/// Rewrites every string value and object key in `value`, except what an
+/// [`INBOX_FIELD`] holds, and returns how many changed. A rewritten key that
+/// lands on an existing key replaces it.
 pub fn rewrite_json(value: &mut serde_json::Value, rules: &[PathRewrite]) -> usize {
     match value {
         serde_json::Value::String(text) => match rewrite_path(text, rules) {
@@ -460,6 +479,10 @@ pub fn rewrite_json(value: &mut serde_json::Value, rules: &[PathRewrite]) -> usi
             let mut changed = 0;
             let entries = std::mem::take(map);
             for (key, mut item) in entries {
+                if key == INBOX_FIELD {
+                    map.insert(key, item);
+                    continue;
+                }
                 changed += rewrite_json(&mut item, rules);
                 let key = match rewrite_path(&key, rules) {
                     Some(rewritten) => {
@@ -925,10 +948,37 @@ mod tests {
             "diff-viewed.json",
             "keybindings.json",
             "text-generators.sqlite3",
+            "mail-device",
         ] {
             assert!(desktop_entry(name), "{name}");
         }
         assert!(!desktop_entry("server") && !desktop_entry("attachments"));
+    }
+
+    /// INBOX-20: a restore on another home moves paths in settings, never
+    /// in the Inbox's messages, drafts or attachments, even text that
+    /// happens to name a path in the old home.
+    #[test]
+    fn inbox_content_is_never_rewritten() {
+        assert!(!rewritable("server/mail.sqlite3"));
+        assert!(!rewritable("mail-device/drafts.sqlite3"));
+        assert!(rewritable("server/mail.sqlite3.json"));
+        assert!(rewritable("mail-devices/x.json"));
+        let rules = rewrite_rules(&linux(), &mac());
+        let mut doc = json!({
+            "threads": [{"project_path": "/home/ada/src/app"}],
+            "inbox_conversations": [{
+                "id": "c1",
+                "subject": "/home/ada",
+                "messages": [{"id": "m1", "body": "/home/ada/notes.txt"}],
+            }],
+            "notes": {"inbox_conversations": ["/home/ada/a"]},
+        });
+        let inbox = doc["inbox_conversations"].clone();
+        assert_eq!(rewrite_json(&mut doc, &rules), 1);
+        assert_eq!(doc["threads"][0]["project_path"], "/Users/ada/src/app");
+        assert_eq!(doc["inbox_conversations"], inbox);
+        assert_eq!(doc["notes"]["inbox_conversations"][0], "/home/ada/a");
     }
 
     fn linux() -> RootsInfo {

@@ -11,6 +11,8 @@ pub mod gmail;
 pub mod outlook;
 mod ownership;
 #[cfg(test)]
+mod restore_tests;
+#[cfg(test)]
 mod tests;
 
 pub use cache::draft_attachments::{
