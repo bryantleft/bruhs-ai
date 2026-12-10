@@ -350,19 +350,43 @@ impl Workspace {
         // is chosen, then their name; it floats rather than pushing the
         // conversation down.
         let linked = conversation.linked_person_id().unwrap_or_default();
-        let trigger_label = self
+        let linked_name = self
             .meetings_hub
             .read(cx)
             .people
             .iter()
             .find(|person| !linked.is_empty() && person.id == linked)
-            .map_or_else(
-                || LINK_PERSON_LABEL.to_string(),
-                |person| person.display_name.clone(),
-            );
+            .map(|person| person.display_name.clone());
+        let trigger_label = linked_name
+            .clone()
+            .unwrap_or_else(|| LINK_PERSON_LABEL.to_string());
+        // INBOX-08: the linked record opens from the conversation.
+        let open_person = linked_name.map(|name| {
+            let person_id = linked.to_string();
+            let label = format!("Open {name} in People");
+            on_press_view(
+                web_button(
+                    "open-linked-person",
+                    WebButtonVariant::Ghost,
+                    WebButtonSize::Small,
+                    ButtonState::Enabled,
+                )
+                .debug_selector(|| "desktop-inbox-open-person".into())
+                .aria_label(label.clone())
+                .tooltip(move |window, cx| {
+                    bruhs_ui::tooltip::Tooltip::new(label.clone()).build(window, cx)
+                })
+                .child("Open"),
+                cx,
+                move |this, window, cx| this.open_person_profile(&person_id, window, cx),
+            )
+        });
         div()
             .id("desktop-inbox-linked-person-row")
             .flex_shrink_0()
+            .flex()
+            .items_center()
+            .gap_1()
             .child(
                 crate::views::dropdown::Dropdown::new(
                     LINKED_PERSON_DROPDOWN_ID,
@@ -387,6 +411,7 @@ impl Workspace {
                 .compact()
                 .end_aligned_popover(px(LINKED_PERSON_MENU_WIDTH_PX)),
             )
+            .children(open_person)
             .into_any_element()
     }
 
@@ -447,7 +472,7 @@ impl Workspace {
         );
     }
 
-    fn send_inbox_draft(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+    pub(super) fn send_inbox_draft(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         let body = self.inbox_reply_input.read(cx).value().to_string();
         if body.trim().is_empty() {
             return;
@@ -1385,12 +1410,32 @@ impl Workspace {
                                     .child(div().min_w_0().child(message.sender_name.clone()))
                                     .child(
                                         div()
-                                            .debug_selector(move || {
-                                                format!("desktop-inbox-message-time-{index}")
-                                            })
                                             .flex_shrink_0()
-                                            .font_features(theme::tabular_nums())
-                                            .child(inbox_message_time(message.sent_at_ms)),
+                                            .flex()
+                                            .items_baseline()
+                                            .gap_3()
+                                            .when_some(inbox_message_note(message), |row, note| {
+                                                row.child(
+                                                    div()
+                                                        .debug_selector(move || {
+                                                            format!(
+                                                                "desktop-inbox-message-logged-{index}"
+                                                            )
+                                                        })
+                                                        .text_color(theme::rambutan_400())
+                                                        .child(note),
+                                                )
+                                            })
+                                            .child(
+                                                div()
+                                                    .debug_selector(move || {
+                                                        format!(
+                                                            "desktop-inbox-message-time-{index}"
+                                                        )
+                                                    })
+                                                    .font_features(theme::tabular_nums())
+                                                    .child(inbox_message_time(message.sent_at_ms)),
+                                            ),
                                     ),
                             )
                             .child(
@@ -1876,6 +1921,12 @@ pub(super) fn inbox_date(timestamp_ms: i64) -> String {
 
 /// A message's time: the time today, else its day and time
 /// ("Yesterday, 1:52 AM").
+/// The note a message shows beside its time: a reply logged here says it
+/// was not sent, since no provider delivered it (INBOX-07).
+pub(super) fn inbox_message_note(message: &bruhs_models::InboxMessage) -> Option<&'static str> {
+    message.logged_locally().then_some("Logged here, not sent")
+}
+
 pub(super) fn inbox_message_time(timestamp_ms: i64) -> String {
     bruhs_time::Timestamp::from_millis(timestamp_ms).map_or_else(
         || "Unknown date".into(),

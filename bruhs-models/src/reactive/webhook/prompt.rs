@@ -46,7 +46,11 @@ fn starts_with_ignore_ascii_case(haystack: &str, needle: &str) -> bool {
         .is_some_and(|prefix| prefix.eq_ignore_ascii_case(needle.as_bytes()))
 }
 
-fn inert(text: &str) -> std::borrow::Cow<'_, str> {
+/// Untrusted text made inert for an agent prompt: a word joiner breaks
+/// mentions (`@`), slash commands, currency-led skill names and context
+/// tags so the composer and the agent read them as plain text. Inbox's Ask
+/// agent shares it.
+pub(crate) fn inert_prompt_text(text: &str) -> std::borrow::Cow<'_, str> {
     let mut escaped = String::new();
     let mut end = 0;
     let mut pos = 0;
@@ -143,7 +147,7 @@ pub fn render_webhook_prompt(
             Some(value) if !value.is_empty() => {
                 framed = true;
                 append(&format!("<{tag}>"))?;
-                append(&inert(&value))?;
+                append(&inert_prompt_text(&value))?;
                 append(&format!("</{tag}>"))?;
             }
             None if !missing.iter().any(|field| field == expression) => {

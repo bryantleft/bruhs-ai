@@ -948,6 +948,34 @@ impl Workspace {
                     .update(cx, |input, cx| input.set_value(text, window, cx));
                 self.save_inbox_draft(cx);
             }
+            // The open conversation with the text after the colon logged
+            // as a reply.
+            scene if scene.starts_with("inbox-log:") => {
+                let text = scene.trim_start_matches("inbox-log:").to_string();
+                self.inbox_reply_input
+                    .update(cx, |input, cx| input.set_value(text, window, cx));
+                self.send_inbox_draft(window, cx);
+            }
+            // The open conversation's sender added to People and linked.
+            "inbox-link-person" => {
+                let name = match &self.active_view {
+                    AppView::ConversationDetail { conversation_id } => self
+                        .inbox_conversations
+                        .iter()
+                        .find(|conversation| conversation.id == *conversation_id)
+                        .and_then(|conversation| conversation.participants.first())
+                        .map(|participant| participant.display_name.clone()),
+                    _ => None,
+                };
+                if let Some(name) = name {
+                    let person = bruhs_models::PersonProfile::new(name);
+                    let id = person.id.clone();
+                    self.meetings_hub.update(cx, |hub, _| {
+                        hub.people.push(std::sync::Arc::new(person));
+                    });
+                    self.link_current_conversation_person(&id, cx);
+                }
+            }
             "inbox-report" => {
                 let draft = match &self.active_view {
                     AppView::ConversationDetail { conversation_id } => self
