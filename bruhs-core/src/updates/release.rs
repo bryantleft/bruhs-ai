@@ -8,6 +8,7 @@
 //! a team (ad-hoc or unsigned) never installs an update in place; it points
 //! at the download page.
 
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
@@ -450,7 +451,16 @@ pub async fn stage_update_with_progress(
         "This copy of Bruhs is not signed with a Developer ID, so it cannot update itself. Download the new version instead.",
     )?;
     let stage = staging_dir(current_app).ok_or("The app's folder could not be found.")?;
-    let _ = tokio::fs::remove_dir_all(&stage).await;
+    match tokio::fs::remove_dir_all(&stage).await {
+        Ok(()) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => {
+            return Err(format!(
+                "Bruhs could not clear {}: {error}. Install the release DMG using Finder.",
+                stage.display()
+            ))
+        }
+    }
     let staged = download_and_verify(url, expected, version, &team, &stage, progress).await;
     if staged.is_err() {
         let _ = tokio::fs::remove_dir_all(&stage).await;
@@ -468,7 +478,7 @@ async fn download_and_verify(
 ) -> Result<PathBuf, String> {
     tokio::fs::create_dir_all(stage).await.map_err(|error| {
         format!(
-            "Bruhs cannot write to {}: {error}. Move it to Applications, or download the new version.",
+            "Bruhs cannot write to {}: {error}. Open the release DMG and use Finder to copy Bruhs into Applications. If Finder asks, authorize the replacement with an administrator account.",
             stage.parent().map_or_else(String::new, |p| p.display().to_string())
         )
     })?;
@@ -641,6 +651,66 @@ pub(crate) fn verify_command(staged: &Path, team: &str) -> String {
     )
 }
 
+/// Kept in the user's desktop state directory, outside the app and its staging folder.
+pub struct FailedRestart {
+    pub version: String,
+    pub message: String,
+    pub first_launch: bool,
+}
+
+impl FailedRestart {
+    pub fn read(path: &Path, running: &str) -> Option<Self> {
+        version(running).ok()?;
+        // Only the first window after the attempt shows a notification. Keep the
+        // result for Settings and for automatic checks on subsequent launches.
+        let seen = path.with_added_extension("seen");
+        let first_launch = match std::fs::rename(path, &seen) {
+            Ok(()) => true,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => false,
+            Err(_) => return Self::parse(&std::fs::read_to_string(path).ok()?, running, false),
+        };
+        Self::parse(&std::fs::read_to_string(seen).ok()?, running, first_launch)
+    }
+
+    fn parse(record: &str, running: &str, first_launch: bool) -> Option<Self> {
+        let mut lines = record.lines();
+        let from = lines.next()?;
+        let target = lines.next()?;
+        if from != running
+            || !version(target)
+                .ok()?
+                .cmp_precedence(&version(from).ok()?)
+                .is_gt()
+        {
+            return None;
+        }
+        let detail = match lines.next() {
+            Some("signature") => "The downloaded app failed its final signature check. Retry the download or install the release DMG.",
+            Some("replace") => "macOS could not replace Bruhs.app. In Settings → About, open the release page and download the DMG. Use Finder to replace Bruhs. If Finder asks, authorize the replacement with an administrator account.",
+            Some("restore") => "Bruhs could not restore the previous app to its original location. Install the release DMG using Finder.",
+            Some("installed") => "The installer replaced the app, but this copy is still running. Open the updated Bruhs.app from Finder.",
+            _ => "The installer stopped before confirming the update. Retry in Settings → About or install the release DMG.",
+        };
+        Some(Self {
+            first_launch,
+            version: target.into(),
+            message: format!("Bruhs is still on v{from} after the update to v{target}. {detail}"),
+        })
+    }
+}
+
+/// The child inherits this file as stdout. A killed helper leaves a pending
+/// attempt, and a later attempt gets its own inode even if the first is still exiting.
+fn restart_record(path: &Path, from: &str, target: &str) -> std::io::Result<std::fs::File> {
+    let parent = path
+        .parent()
+        .ok_or_else(|| std::io::Error::other("Missing update state folder"))?;
+    std::fs::create_dir_all(parent)?;
+    let mut file = bruhs_os::temp::NamedTempFile::new_in(parent)?;
+    writeln!(file, "{from}\n{target}")?;
+    file.persist(path).map_err(|error| error.error)
+}
+
 /// The script that waits for `pid` to exit, re-runs `verify` (a shell
 /// command) on the staged app, swaps it in, restores the old one if the swap
 /// fails, relaunches, and cleans up. A failed check reopens the old app and
@@ -656,36 +726,61 @@ pub(crate) fn swap_script(
     let (app, new, dir) = (quote(current_app), quote(staged), quote(stage));
     let backup = quote(&stage.join("previous.app"));
     format!(
-        "while kill -0 {pid} 2>/dev/null; do sleep 0.2; done\n\
-         if ! {verify}; then /bin/rm -rf {dir}; /usr/bin/open {app}; exit 1; fi\n\
-         if /bin/mv {app} {backup}; then\n\
-         \x20 if /bin/mv {new} {app}; then /bin/rm -rf {dir}; else /bin/mv {backup} {app}; fi\n\
-         fi\n\
-         /usr/bin/open {app}\n"
+        r#"while kill -0 {pid} 2>/dev/null; do sleep 0.2; done
+failed() {{
+    echo "$1"
+    /usr/bin/open {app}
+    exit 1
+}}
+if ! {verify}; then
+    /bin/rm -rf {dir}
+    failed signature
+elif [ -e {backup} ] || [ -L {backup} ] || ! /bin/mv {app} {backup}; then
+    failed replace
+elif /bin/mv {new} {app}; then
+    echo installed
+    /bin/rm -rf {dir}
+elif /bin/mv {backup} {app}; then
+    failed replace
+else
+    echo restore
+    /usr/bin/open -R {backup}
+    exit 1
+fi
+/usr/bin/open {app}
+"#
     )
 }
 
 /// Swap `staged` into `current_app` after this process exits, then reopen
 /// it. The caller quits right after.
-pub fn install_on_exit(current_app: &Path, staged: &Path) -> Result<(), String> {
+pub fn install_on_exit(
+    current_app: &Path,
+    staged: &Path,
+    from: &str,
+    target: &str,
+    record_path: &Path,
+) -> Result<(), String> {
     let stage = staging_dir(current_app).ok_or("The app's folder could not be found.")?;
     let team = signing_team_blocking(current_app)
         .ok_or("This copy of Bruhs is not signed with a Developer ID.")?;
     let verify = verify_command(staged, &team);
     let script = swap_script(std::process::id(), current_app, staged, &stage, &verify);
+    let record = restart_record(record_path, from, target)
+        .map_err(|error| format!("Bruhs could not save the update attempt: {error}"))?;
     let mut command = std::process::Command::new("/bin/sh");
     command
         .arg("-c")
         .arg(script)
         .stdin(Stdio::null())
-        .stdout(Stdio::null())
+        .stdout(record)
         .stderr(Stdio::null());
     #[cfg(unix)]
     std::os::unix::process::CommandExt::process_group(&mut command, 0);
-    command
-        .spawn()
-        .map(drop)
-        .map_err(|error| format!("The update could not be installed: {error}"))
+    command.spawn().map(drop).map_err(|error| {
+        let _ = std::fs::remove_file(record_path);
+        format!("The update could not be installed: {error}")
+    })
 }
 
 #[cfg(test)]
@@ -881,7 +976,7 @@ mod tests {
             "/bin/mv '/Applications/Bruhs.app' '/Applications/.bruhs-update/previous.app'"
         ));
         assert!(script.contains(
-            "else /bin/mv '/Applications/.bruhs-update/previous.app' '/Applications/Bruhs.app'; fi"
+            "elif /bin/mv '/Applications/.bruhs-update/previous.app' '/Applications/Bruhs.app'; then"
         ));
         assert!(script.ends_with("/usr/bin/open '/Applications/Bruhs.app'\n"));
         let odd = swap_script(
@@ -906,26 +1001,54 @@ mod tests {
         std::fs::create_dir_all(staged.join("Contents")).unwrap();
         std::fs::write(staged.join("Contents/v"), "new").unwrap();
         // u32::MAX is no live pid, so the wait ends at once; skip `open`.
+        let record = dir.path().join("state/update.install");
         let run = |verify: &str| {
-            let script =
-                swap_script(u32::MAX, &app, &staged, &stage, verify).replace("open ", "true ");
+            let script = swap_script(u32::MAX, &app, &staged, &stage, verify)
+                .replace("/usr/bin/open ", "true ");
+            let stdout = restart_record(&record, "0.5.0", "0.6.0").unwrap();
+            assert!(FailedRestart::parse(
+                &std::fs::read_to_string(&record).unwrap(),
+                "0.5.0",
+                true
+            )
+            .unwrap()
+            .message
+            .contains("stopped"));
             std::process::Command::new("/bin/sh")
                 .arg("-c")
                 .arg(script)
+                .stdout(stdout)
                 .status()
                 .unwrap()
                 .success()
         };
-        // A staged app that no longer verifies is dropped; the old one stays.
+        let failure = || FailedRestart::read(&record, "0.5.0").unwrap().message;
         assert!(!run("false"));
+        let first = FailedRestart::read(&record, "0.5.0").unwrap();
+        assert!(first.first_launch && first.message.contains("signature"));
+        assert!(!FailedRestart::read(&record, "0.5.0").unwrap().first_launch);
+        assert!(!stage.exists());
+        // A failure moving the candidate into place restores the old bundle.
+        std::fs::create_dir(&stage).unwrap();
+        assert!(!run("true"));
+        assert!(failure().contains("Finder"));
         assert_eq!(
             std::fs::read_to_string(app.join("Contents/v")).unwrap(),
             "old"
         );
-        assert!(!stage.exists());
         std::fs::create_dir_all(staged.join("Contents")).unwrap();
         std::fs::write(staged.join("Contents/v"), "new").unwrap();
+        // A blocked first rename leaves the original bundle in place as well.
+        std::fs::write(stage.join("previous.app"), b"blocked").unwrap();
+        assert!(!run("true"));
+        assert!(failure().contains("Finder"));
+        assert_eq!(
+            std::fs::read_to_string(app.join("Contents/v")).unwrap(),
+            "old"
+        );
+        std::fs::remove_file(stage.join("previous.app")).unwrap();
         assert!(run("true"));
+        assert!(FailedRestart::read(&record, "0.6.0").is_none());
         assert_eq!(
             std::fs::read_to_string(app.join("Contents/v")).unwrap(),
             "new"
@@ -1015,13 +1138,39 @@ mod live {
             &stage,
             &verify_command(&staged, &team),
         )
-        .replace("open ", "true ");
-        assert!(std::process::Command::new("/bin/sh")
-            .arg("-c")
-            .arg(script)
-            .status()
-            .unwrap()
-            .success());
+        .replace("/usr/bin/open ", "true ");
+        let receipt_dir = bruhs_os::temp::tempdir().unwrap();
+        let receipt = receipt_dir.path().join("update.install");
+        let run = || {
+            let output = restart_record(&receipt, "0.0.9", &version).unwrap();
+            std::process::Command::new("/bin/sh")
+                .arg("-c")
+                .arg(&script)
+                .stdout(output)
+                .status()
+                .unwrap()
+        };
+        #[cfg(target_os = "macos")]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            let permissions = std::fs::metadata(dir.path()).unwrap().permissions();
+            std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o555)).unwrap();
+            // Root can rename entries even in this folder.
+            if std::fs::File::create(dir.path().join("write-probe")).is_err() {
+                let result = run();
+                std::fs::set_permissions(dir.path(), permissions).unwrap();
+                assert!(!result.success());
+                assert!(FailedRestart::read(&receipt, "0.0.9")
+                    .unwrap()
+                    .message
+                    .contains("Finder"));
+                assert!(current.is_dir() && staged.is_dir());
+            } else {
+                std::fs::set_permissions(dir.path(), permissions).unwrap();
+            }
+        }
+        assert!(run().success());
+        assert!(FailedRestart::read(&receipt, &version).is_none());
         assert!(current.join("Contents/MacOS/bruhs-desktop").is_file());
         assert_eq!(
             bundle_version(&current).await.as_deref(),

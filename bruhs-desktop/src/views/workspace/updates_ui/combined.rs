@@ -366,6 +366,10 @@ fn receipt_path(bundle: &Path) -> Option<PathBuf> {
         .map(|state| state.with_added_extension(format!("update-{identity:x}.json")))
 }
 
+pub(super) fn install_record_path(bundle: &Path) -> Option<PathBuf> {
+    receipt_path(bundle).map(|path| path.with_extension("install"))
+}
+
 impl UpdateReceipt {
     fn save(&self, path: &Path) -> std::io::Result<()> {
         let parent = path.parent().expect("desktop state directory");
@@ -377,7 +381,11 @@ impl UpdateReceipt {
         Ok(())
     }
 
-    fn take(path: &Path, installed: &str) -> Option<(String, bool)> {
+    fn take(
+        path: &Path,
+        installed: &str,
+        failure: Option<&release::FailedRestart>,
+    ) -> Option<(String, bool)> {
         if !path.is_file() {
             return None;
         }
@@ -396,13 +404,13 @@ impl UpdateReceipt {
                 receipt.warning,
             ))
         } else {
-            Some((
-                format!(
-                    "The update to v{} did not apply. {}",
-                    receipt.version, receipt.summary
-                ),
-                true,
-            ))
+            let reason = failure
+                .filter(|f| f.version == receipt.version)
+                .map_or_else(
+                    || format!("The update to v{} did not apply.", receipt.version),
+                    |f| f.message.clone(),
+                );
+            Some((format!("{reason} {}", receipt.summary), true))
         }
     }
 }
@@ -591,14 +599,19 @@ impl Workspace {
         if installed.is_empty() {
             return;
         }
-        if let Some((message, warning)) = self
-            .updates
-            .read(cx)
+        let updates = self.updates.read(cx);
+        let failure = updates.last_restart_failure.as_ref();
+        let notice = updates
             .bundle
             .as_deref()
             .and_then(receipt_path)
-            .and_then(|p| UpdateReceipt::take(&p, installed))
-        {
+            .and_then(|p| UpdateReceipt::take(&p, installed, failure))
+            .or_else(|| {
+                failure
+                    .filter(|f| f.first_launch)
+                    .map(|f| (f.message.clone(), true))
+            });
+        if let Some((message, warning)) = notice {
             self.meetings_hub
                 .update(cx, |hub, cx| hub.show_update_notice(message, warning, cx));
         }
@@ -789,11 +802,11 @@ mod tests {
         let dir = bruhs_os::temp::tempdir().unwrap();
         let path = dir.path().join("receipt");
         receipt.save(&path).unwrap();
-        let (message, warning) = UpdateReceipt::take(&path, "v0.2.0").unwrap();
+        let (message, warning) = UpdateReceipt::take(&path, "v0.2.0", None).unwrap();
         assert!(warning && message.contains("updated to v0.2.0"));
-        assert!(UpdateReceipt::take(&path, "v0.2.0").is_none());
+        assert!(UpdateReceipt::take(&path, "v0.2.0", None).is_none());
         receipt.save(&path).unwrap();
-        assert!(UpdateReceipt::take(&path, "0.1.0")
+        assert!(UpdateReceipt::take(&path, "0.1.0", None)
             .unwrap()
             .0
             .contains("did not apply"));

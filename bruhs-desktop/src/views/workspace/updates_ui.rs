@@ -82,6 +82,14 @@ enum AppDownloadTarget {
 }
 
 impl AppInstall {
+    fn failed_restart(failure: &release::FailedRestart) -> Self {
+        Self::Failed {
+            version: failure.version.clone(),
+            error: failure.message.clone(),
+            at: std::time::Instant::now(),
+        }
+    }
+
     fn progress_label(&self) -> Option<String> {
         let Self::Staging { version, progress } = self else {
             return None;
@@ -130,6 +138,7 @@ pub(super) struct DesktopUpdates {
     pub dismissed: HashSet<u64>,
     /// This app's own update, when it is a packaged release.
     pub install: AppInstall,
+    last_restart_failure: Option<release::FailedRestart>,
     starting: HashSet<AgentProvider>,
     combined: Option<CombinedRun>,
     combined_timer: Option<Task<()>>,
@@ -142,8 +151,17 @@ pub(super) struct DesktopUpdates {
 
 impl DesktopUpdates {
     pub(super) fn new(track: UpdateTrack, cx: &mut Context<'_, Self>) -> Self {
+        let bundle = release::current_app_bundle();
+        let last_restart_failure = bundle
+            .as_deref()
+            .and_then(combined::install_record_path)
+            .and_then(|path| release::FailedRestart::read(&path, env!("BRUHS_RELEASE_VERSION")));
+        let install = last_restart_failure
+            .as_ref()
+            .map_or(AppInstall::Idle, AppInstall::failed_restart);
         let mut this = Self {
-            bundle: bruhs_core::updates::release::current_app_bundle(),
+            bundle,
+            last_restart_failure,
             package: UpdatePackage::current(),
             translated: bruhs_core::updates::release::running_under_rosetta(),
             checker: UpdateChecker::new(
@@ -164,7 +182,7 @@ impl DesktopUpdates {
             registry_revision: 0,
             start_error: None,
             dismissed: HashSet::new(),
-            install: AppInstall::Idle,
+            install,
             starting: HashSet::new(),
             combined: None,
             combined_timer: None,
@@ -365,6 +383,14 @@ impl DesktopUpdates {
             AppInstall::Ready { version: v, .. } | AppInstall::Failed { version: v, .. } => Some(v),
         };
         if current == Some(&version) {
+            return;
+        }
+        if let Some(failure) = self
+            .last_restart_failure
+            .as_ref()
+            .filter(|f| !retry && f.version == version)
+        {
+            self.install = AppInstall::failed_restart(failure);
             return;
         }
         self.start_app_download(release, version, AppDownloadTarget::Bundle(app), cx);
@@ -1018,13 +1044,23 @@ impl Workspace {
         if self.updates.read(cx).combined.is_some() {
             return false;
         }
-        let AppInstall::Ready { staged, .. } = self.updates.read(cx).install.clone() else {
+        let AppInstall::Ready {
+            staged, version, ..
+        } = self.updates.read(cx).install.clone()
+        else {
             return false;
         };
         let Some(app) = self.updates.read(cx).bundle.clone() else {
             return false;
         };
-        match bruhs_core::updates::release::install_on_exit(&app, &staged) {
+        let result = combined::install_record_path(&app)
+            .ok_or_else(|| {
+                "Bruhs could not find its update state folder. Install the release DMG using Finder.".to_owned()
+            })
+            .and_then(|path| {
+                release::install_on_exit(&app, &staged, env!("BRUHS_RELEASE_VERSION"), &version, &path)
+            });
+        match result {
             Ok(()) => {
                 self.persist(cx);
                 cx.quit();
@@ -1977,7 +2013,23 @@ impl Workspace {
         let release_url = app
             .as_ref()
             .and_then(|app| app.release.as_ref())
-            .and_then(|release| release.release_url.clone());
+            .and_then(|release| release.release_url.clone())
+            .or_else(|| {
+                let AppInstall::Failed { version, .. } = &install else {
+                    return None;
+                };
+                let failure = self
+                    .updates
+                    .read(cx)
+                    .last_restart_failure
+                    .as_ref()
+                    .filter(|failure| failure.version == *version)?;
+                Some(format!(
+                    "https://github.com/{}/releases/tag/v{}",
+                    bruhs_models::updates::RELEASE_REPO,
+                    failure.version
+                ))
+            });
         let notes_url = app
             .as_ref()
             .filter(|app| app.state == AppUpdateState::Behind)
@@ -2673,4 +2725,42 @@ fn up_to_date_badge() -> AnyElement {
         .icon(bruhs_ui::icons::CHECK)
         .inline()
         .into_any_element()
+}
+
+#[cfg(test)]
+mod restart_tests {
+    use super::*;
+
+    #[gpui::test]
+    fn failed_restart_skips_background_download_until_retry_or_a_new_version(
+        cx: &mut gpui::TestAppContext,
+    ) {
+        let dir = bruhs_os::temp::tempdir().unwrap();
+        let record = dir.path().join("update.install");
+        std::fs::write(&record, "0.5.0\n0.6.0\nreplace\n").unwrap();
+        cx.update(|cx| cx.set_global(crate::app_state::DesktopState::new().unwrap()));
+        for (offered, retry) in [("0.6.0", false), ("0.6.0", true), ("0.7.0", false)] {
+            let updates = cx.new(|cx| DesktopUpdates::new(UpdateTrack::Stable, cx));
+            updates.update(cx, |updates, cx| {
+                updates.bundle = Some(dir.path().join("Bruhs.app"));
+                updates.last_restart_failure = release::FailedRestart::read(&record, "0.5.0");
+                updates.report = Some(serde_json::from_value(serde_json::json!({
+                    "checked_at": 0, "providers": [], "app": {
+                        "state": "behind", "release": {
+                            "current_version": "0.5.0", "latest_version": offered,
+                            "download_url": "http://127.0.0.1:0/update.zip", "sha256": "0".repeat(64)
+                        }
+                    }
+                })).unwrap());
+                updates.stage_app_update(false, cx);
+                if offered == "0.6.0" {
+                    assert!(matches!(&updates.install, AppInstall::Failed { error, .. } if error.contains("Finder")));
+                }
+                if retry {
+                    updates.stage_app_update(true, cx);
+                }
+                assert_eq!(matches!(updates.install, AppInstall::Staging { .. }), retry || offered == "0.7.0");
+            });
+        }
+    }
 }

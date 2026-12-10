@@ -20,6 +20,10 @@ and [bruhs.ai/changelog](https://bruhs.ai/changelog) shows the same entries.
 
 - Mail and Google Calendar moved out of Plugins and Vault's Connected accounts into Settings → Inbox. Existing connections carry over with no new sign-in.
 
+### Fixed
+
+- When a macOS update fails during restart, Bruhs explains what happened and offers a retry or a manual DMG installation. Automatic checks wait for a newer release before downloading again.
+
 ## [0.6.0] - 2026-12-02
 
 ### Added
