@@ -316,7 +316,7 @@ async fn meeting_audio_setup_is_optional_and_auto_record_reuses_the_grants(
     let hub = workspace.read_with(cx, |ws, _| ws.meetings_hub.clone());
     hub.update(cx, |hub, cx| {
         hub.set_people_test_client(
-            crate::server_client::ServerClient::new("http://127.0.0.1:9", &daemon.uri())
+            crate::server_client::ServerClient::new("http://127.0.0.1:9", daemon.uri())
                 .unwrap()
                 .with_capture_token_file(None),
         );
@@ -405,7 +405,7 @@ async fn event_dialog_records_a_meeting_for_a_local_event(cx: &mut gpui::TestApp
         #[cfg(target_os = "macos")]
         workspace.meetings_hub.update(cx, |hub, _| {
             hub.set_people_test_client(
-                crate::server_client::ServerClient::new("http://127.0.0.1:9", &daemon.uri())
+                crate::server_client::ServerClient::new("http://127.0.0.1:9", daemon.uri())
                     .unwrap()
                     .with_capture_token_file(None),
             );
