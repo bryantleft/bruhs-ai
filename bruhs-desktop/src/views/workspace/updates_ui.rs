@@ -2729,12 +2729,15 @@ fn up_to_date_badge() -> AnyElement {
 
 #[cfg(test)]
 mod restart_tests {
-    use super::*;
+    use super::{release, AppInstall, DesktopUpdates, UpdateTrack};
+    use gpui::AppContext as _;
 
     #[gpui::test]
     fn failed_restart_skips_background_download_until_retry_or_a_new_version(
         cx: &mut gpui::TestAppContext,
     ) {
+        // Staging reports progress from the desktop Tokio runtime to GPUI.
+        cx.executor().allow_parking();
         let dir = bruhs_os::temp::tempdir().unwrap();
         let record = dir.path().join("update.install");
         std::fs::write(&record, "0.5.0\n0.6.0\nreplace\n").unwrap();
