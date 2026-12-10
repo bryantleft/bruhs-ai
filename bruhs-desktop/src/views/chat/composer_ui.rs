@@ -635,12 +635,17 @@ impl ChatView {
             .or_else(|| self.scratch_folder().map(|_| "Scratch".to_owned()));
         let details_bounds = self.details_trigger_bounds.clone();
         let crumb_words = self.header_crumb_words;
+        // The crumb's name says which project at every width; narrow, the
+        // crumb is its icon and the tooltip says it too.
+        let project_name: SharedString = match &project {
+            Some(project) => format!("{project}, choose project folder").into(),
+            None => "Add project".into(),
+        };
         let project_label = project.unwrap_or_else(|| "Add project".into());
-        // Narrow, the crumb is its icon and the tooltip names the project.
         let project_tip: SharedString = if crumb_words {
             "Choose project folder".into()
         } else {
-            format!("{project_label}, choose project folder").into()
+            project_name.clone()
         };
         // The thread's role, by its current name. A deleted role shows nothing.
         let role = self.role_profile.as_ref().map(|role| role.name.clone());
@@ -673,7 +678,7 @@ impl ChatView {
                             .hover(|el| el.text_color(theme::rambutan_100()))
                             .tab_index(0)
                             .role(Role::Button)
-                            .aria_label("Choose project folder")
+                            .aria_label(project_name)
                             .border_1()
                             .border_color(gpui::transparent_black())
                             .focus_visible(|el| el.border_color(theme::persimmon_400()))
