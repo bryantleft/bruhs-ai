@@ -105,6 +105,24 @@ fn conversation_links_and_unlinks_a_person_like_web(cx: &mut gpui::TestAppContex
     workspace.read_with(cx, |workspace, _| {
         assert!(!workspace.inbox_person_menu_open, "Escape closes the list");
     });
+    // From the keyboard: focus stays on the trigger and Enter opens the
+    // list. Down lands on the current choice (nobody), as a web select
+    // does, a second Down on the first person, and Enter links them.
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    workspace.read_with(cx, |workspace, _| {
+        assert!(workspace.inbox_person_menu_open, "Enter opens the list");
+    });
+    cx.simulate_keystrokes("down down enter");
+    cx.run_until_parked();
+    workspace.read_with(cx, |workspace, _| {
+        assert_eq!(
+            workspace.inbox_conversations[0].linked_person_id(),
+            Some("person-ada"),
+            "the keyboard links a person"
+        );
+        assert!(!workspace.inbox_person_menu_open);
+    });
 
     click(cx, "desktop-inbox-linked-person");
     workspace.update_in(cx, |workspace, window, cx| {

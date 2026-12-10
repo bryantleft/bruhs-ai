@@ -354,8 +354,6 @@ impl Workspace {
             .into_any_element()
     }
 
-    /// Back to Inbox: "← Inbox" at the left while the list is hidden, a
-    /// close icon at the toolbar's end while the list is beside.
     /// Back to the list: "← Inbox" (an arrow when `words` is false), or
     /// a close icon beside the list when `close`.
     fn inbox_back_button(&self, close: bool, words: bool, cx: &Context<'_, Self>) -> AnyElement {
