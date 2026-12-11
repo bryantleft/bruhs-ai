@@ -387,6 +387,10 @@ mod tests {
         }
         ws.update_in(cx, |ws, window, cx| {
             for path in &paths {
+                // Projects list newest first by their wall-clock creation
+                // millisecond. Space them so the order is always three, two,
+                // one: paths[0] is then the last picker row, below the fold.
+                std::thread::sleep(Duration::from_millis(2));
                 ws.create_project_thread(
                     DesktopProjectLocation {
                         path: path.clone(),
@@ -490,13 +494,33 @@ mod tests {
             cx,
             selector("desktop-project-group", &element_key(&key).to_string()),
         );
-        click(
-            cx,
-            selector(
-                "desktop-project-recent",
-                &element_key(&paths[0]).to_string(),
-            ),
+        let row = selector(
+            "desktop-project-recent",
+            &element_key(&paths[0]).to_string(),
         );
+        // The picker list scrolls above its footer, and a row under the footer
+        // takes no clicks. Wheel the list until the row clears the footer.
+        let revealed = (0..20).any(|_| {
+            cx.run_until_parked();
+            let bounds = cx
+                .debug_bounds(row)
+                .expect("expanded group shows its checkouts");
+            let fold = cx
+                .debug_bounds("desktop-palette-footer")
+                .expect("picker footer")
+                .top();
+            if bounds.bottom() <= fold {
+                return true;
+            }
+            cx.simulate_event(gpui::ScrollEvent {
+                position: gpui::point(bounds.center().x, fold - gpui::px(8.)),
+                delta: gpui::ScrollDelta::Pixels(gpui::point(gpui::px(0.), gpui::px(-16.))),
+                ..Default::default()
+            });
+            false
+        });
+        assert!(revealed, "{row} never scrolled above the picker footer");
+        click(cx, row);
         cx.condition(&ws, |ws, _| {
             ws.active_project.as_ref().is_some_and(|p| {
                 Path::new(&p.path).canonicalize().ok() == Path::new(&paths[0]).canonicalize().ok()
