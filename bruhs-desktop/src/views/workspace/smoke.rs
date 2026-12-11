@@ -1242,6 +1242,19 @@ impl Workspace {
             // calendars, one calendar only) and a Microsoft mailbox (run
             // after `settings-inbox`).
             "inbox-fixture" => self.smoke_inbox_fixture(cx),
+            // The Inbox's connected Email view (reads the server at
+            // BRUHS_SERVER_URL).
+            "inbox-email" => {
+                self.open_inbox_view(window, cx);
+                self.open_connected_inbox(cx);
+            }
+            // The Email view asking whether to remove the named mailbox's
+            // saved mail (run after `inbox-email`).
+            scene if scene.starts_with("inbox-email-remove:") => {
+                let mailbox = scene.trim_start_matches("inbox-email-remove:").to_string();
+                self.connected_inbox
+                    .update(cx, |mail, cx| mail.smoke_ask_remove_saved(&mailbox, cx));
+            }
             // Inbox with sample conversations: unread, read, a draft, a long
             // subject, a snoozed and an archived one, across sources.
             "inbox-sample" => {
@@ -1260,6 +1273,9 @@ impl Workspace {
                 for conversation in &mut self.inbox_conversations {
                     conversation.set_archived(true);
                 }
+                // Edited in place without a save: the list's directory must
+                // read them again (opening Inbox no longer saves).
+                self.inbox_directory_stale.set(true);
             }
             // The Inbox list on the view named after the colon ("Unread").
             scene if scene.starts_with("inbox-view:") => {

@@ -135,7 +135,11 @@ impl Server {
                         stream.write_all(body).await.unwrap();
                         return;
                     }
-                    let (status, body) = if path == "/api/mail" {
+                    let (status, body) = if line.starts_with("DELETE ") && path == "/api/mail/mailboxes/mailbox-a?host_id=host-a" {
+                        // Mode 4: the account is still connected.
+                        if mode.load(AtomicOrdering::Acquire) == 4 { ("409 Conflict", json!({"error":"synthetic connected account"})) }
+                        else { ("200 OK", json!(null)) }
+                    } else if path == "/api/mail" {
                         ("200 OK", serde_json::to_value(MailboxesSnapshot { host_id: "host-a".into(), mailboxes: vec![MailboxSummary { mailbox_id: "mailbox-a".into(), provider, last_connection_id: "old-generation".into(), account_label: "you@example.test".into(), revision: 1, threads: 1, drafts: 0 }] }).unwrap())
                     } else if path.split('?').next() == Some(&format!("/api/connections/{}",provider.id())) {
                         // Only the account that reads the cached mailbox answers for it.
@@ -703,4 +707,111 @@ async fn finish_sync_preserves_a_switched_mailbox_and_open_thread(cx: &mut TestA
     mail.read_with(cx, |view, _| {
         assert_eq!(view.mailbox.as_deref(), Some("mailbox-a"));
     });
+}
+
+/// INBOX-14: Remove saved mail asks first, is refused while the account is
+/// connected, and then removes the server's saved mail and this device's
+/// drafts for that mailbox alone.
+#[gpui::test]
+async fn remove_saved_mail_asks_first_and_takes_only_that_mailbox_s_drafts(
+    cx: &mut TestAppContext,
+) {
+    use bruhs_core::mail::device::{DeviceDraft, MailDeviceStore};
+    super::super::tests::launch::init(cx);
+    let files = bruhs_os::temp::tempdir().unwrap();
+    let (_workspace, mail, server, cx) =
+        mail_launch(cx, &files.path().join("state.json"), |runtime| {
+            Some(Server::new(runtime))
+        });
+    let server = server.unwrap();
+    point(&mail, cx, &server.base);
+    loaded(&mail, cx).await;
+    let store = mail.read_with(cx, |_, cx| {
+        cx.global::<DesktopState>()
+            .runtime
+            .block_on(MailDeviceStore::open(files.path().join("drafts.sqlite3")))
+            .unwrap()
+    });
+    let composer = mail.read_with(cx, |view, _| view.composer.clone());
+    let (removed_scope, kept_scope) = composer.update(cx, |composer, _| {
+        composer.set_test_store(store.clone());
+        (
+            composer.test_scope("host-a", "mailbox-a"),
+            composer.test_scope("host-a", "mailbox-b"),
+        )
+    });
+    let runtime = mail.read_with(cx, |_, cx| cx.global::<DesktopState>().runtime.clone());
+    for scope in [removed_scope.clone(), kept_scope.clone()] {
+        let draft = DeviceDraft::new(
+            scope,
+            ServiceProvider::Gmail,
+            None,
+            MailComposeContent {
+                body: "Unsent device draft".into(),
+                ..Default::default()
+            },
+        );
+        runtime
+            .block_on(store.save(draft, None, Vec::new()))
+            .unwrap();
+    }
+    let count = |scope: &bruhs_core::mail::device::DeviceDraftScope| {
+        runtime
+            .block_on(store.list(scope.clone(), 0))
+            .unwrap()
+            .len()
+    };
+    assert_eq!((count(&removed_scope), count(&kept_scope)), (1, 1));
+
+    // Asking shows the question; Cancel leaves everything.
+    mail.update(cx, |view, cx| view.action(Action::AskRemoveSaved, cx));
+    mail.read_with(cx, |view, _| {
+        assert_eq!(view.confirm_remove_mailbox.as_deref(), Some("mailbox-a"));
+    });
+    mail.update(cx, |view, cx| view.action(Action::CancelRemoveSaved, cx));
+    mail.read_with(cx, |view, _| assert!(view.confirm_remove_mailbox.is_none()));
+
+    // Still connected: the server refuses, and nothing on this device goes.
+    server.sync_mode.store(4, AtomicOrdering::Release);
+    mail.update(cx, |view, cx| {
+        view.action(Action::AskRemoveSaved, cx);
+        view.action(Action::ConfirmRemoveSaved, cx);
+    });
+    cx.condition(&mail, |view, _| {
+        !view.removing_mailbox && view.error.is_some()
+    })
+    .await;
+    mail.read_with(cx, |view, _| {
+        assert!(view
+            .error
+            .as_ref()
+            .unwrap()
+            .starts_with("Disconnect this account"));
+        assert_eq!(view.mailbox.as_deref(), Some("mailbox-a"));
+    });
+    assert_eq!((count(&removed_scope), count(&kept_scope)), (1, 1));
+
+    // Disconnected: the saved mail and that mailbox's drafts go.
+    server.sync_mode.store(0, AtomicOrdering::Release);
+    mail.update(cx, |view, cx| {
+        view.action(Action::AskRemoveSaved, cx);
+        view.action(Action::ConfirmRemoveSaved, cx);
+    });
+    cx.condition(&mail, |view, _| {
+        !view.removing_mailbox
+            && view
+                .notice
+                .as_ref()
+                .is_some_and(|notice| notice.starts_with("Saved mail and drafts removed"))
+    })
+    .await;
+    assert_eq!((count(&removed_scope), count(&kept_scope)), (0, 1));
+    let deletes = server
+        .requests
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|line| line.starts_with("DELETE /api/mail/mailboxes/mailbox-a?host_id=host-a "))
+        .count();
+    assert_eq!(deletes, 2, "the refused try and the one that removed it");
 }

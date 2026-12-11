@@ -235,14 +235,30 @@ impl MailComposer {
             .any(|job| job.sequence != job.saved || !job.added.is_empty() || job.selecting_files)
     }
 
-    /// Removes device-stored drafts for a disconnected mailbox once the server
-    /// cache for that mailbox has been removed.
+    #[cfg(test)]
+    pub(super) fn set_test_store(&mut self, store: MailDeviceStore) {
+        self.store = Some(store);
+    }
+
+    /// The device draft scope this composer writes for `mailbox_id`.
+    #[cfg(test)]
+    pub(super) fn test_scope(&self, host_id: &str, mailbox_id: &str) -> DeviceDraftScope {
+        DeviceDraftScope {
+            origin: self.client.mail_compose_origin().into(),
+            host_id: host_id.into(),
+            mailbox_id: mailbox_id.into(),
+        }
+    }
+
+    /// Removes this device's drafts and their files for a mailbox whose saved
+    /// mail was removed, opening the device store when nothing has yet. The
+    /// task answers how many drafts went.
     pub(super) fn delete_mailbox_drafts(
         &mut self,
         host_id: String,
         mailbox_id: String,
         cx: &mut Context<'_, Self>,
-    ) {
+    ) -> Task<Result<usize, String>> {
         let scope = DeviceDraftScope {
             origin: self.client.mail_compose_origin().into(),
             host_id,
@@ -256,20 +272,32 @@ impl MailComposer {
         {
             self.active = None;
         }
-        if let Some(store) = self.store.clone() {
-            let task = operation(cx, async move {
-                store
-                    .delete_scope(scope)
-                    .await
-                    .map(|_| ())
-                    .map_err(|e| e.to_string())
-            });
-            cx.spawn(async move |_, _| {
-                let _ = task.await;
-            })
-            .detach();
-        }
         cx.notify();
+        let store = self.store.clone();
+        let cell = Arc::clone(&self.store_cell);
+        // Tests inject their own store; never open the real one from a test.
+        #[cfg(test)]
+        let path: Option<std::path::PathBuf> = None;
+        #[cfg(not(test))]
+        let path = crate::paths::desktop_state_file().and_then(|path| {
+            path.parent()
+                .map(|dir| dir.join("mail-device/drafts.sqlite3"))
+        });
+        operation(cx, async move {
+            let store = match store {
+                Some(store) => store,
+                None => {
+                    let Some(path) = path else {
+                        return Ok(0);
+                    };
+                    cell.get_or_try_init(|| MailDeviceStore::open(path))
+                        .await
+                        .cloned()
+                        .map_err(|e| e.to_string())?
+                }
+            };
+            store.delete_scope(scope).await.map_err(|e| e.to_string())
+        })
     }
     fn ensure_store(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         if self.store.is_some() || self.opening {

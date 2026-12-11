@@ -600,6 +600,14 @@ impl ConnectedInbox {
         cx.notify();
     }
 
+    /// `BRUHS_DESKTOP_SMOKE_SCENE=inbox-email-remove:<mailbox>`: the Remove
+    /// saved mail question, as its button asks it.
+    #[cfg(debug_assertions)]
+    pub(super) fn smoke_ask_remove_saved(&mut self, mailbox: &str, cx: &mut Context<'_, Self>) {
+        self.confirm_remove_mailbox = Some(mailbox.to_owned());
+        cx.notify();
+    }
+
     fn remove_saved_mailbox(&mut self, cx: &mut Context<'_, Self>) {
         if self.removing_mailbox || self.sync_stop.is_some() {
             return;
@@ -621,30 +629,49 @@ impl ConnectedInbox {
         });
         self.remove_task = Some(cx.spawn(async move |this, cx| {
             let result = operation.await;
+            // The server's copy goes first; this device's drafts follow, and
+            // the notice waits for both.
+            let drafts = this.update(cx, |this, cx| match result {
+                Ok(()) => {
+                    if this.mailbox.as_deref() == Some(mailbox.as_str()) {
+                        this.clear_selection();
+                        this.mailbox = None;
+                    }
+                    Some(this.composer.update(cx, |composer, cx| {
+                        composer.delete_mailbox_drafts(host_id, mailbox, cx)
+                    }))
+                }
+                Err(error) => {
+                    this.removing_mailbox = false;
+                    this.error = Some(match &error {
+                        ServerError::Status { code, .. } if code.as_u16() == 409 => {
+                            "Disconnect this account in Connections before removing its saved mail, and finish any pending send.".into()
+                        }
+                        _ => mail_error(&error),
+                    });
+                    cx.notify();
+                    None
+                }
+            });
+            let Ok(Some(drafts)) = drafts else {
+                return;
+            };
+            let removed = drafts.await;
             let _ = this.update(cx, |this, cx| {
                 this.removing_mailbox = false;
-                match result {
-                    Ok(()) => {
-                        this.composer.update(cx, |composer, cx| {
-                            composer.delete_mailbox_drafts(host_id, mailbox.clone(), cx);
-                        });
-                        if this.mailbox.as_deref() == Some(mailbox.as_str()) {
-                            this.clear_selection();
-                            this.mailbox = None;
-                        }
+                match removed {
+                    Ok(_) => {
                         this.notice =
                             Some("Saved mail and drafts removed from this computer.".into());
-                        this.refresh(cx);
                     }
-                    Err(error) => {
-                        this.error = Some(match &error {
-                            ServerError::Status { code, .. } if code.as_u16() == 409 => {
-                                "Disconnect this account in Connections before removing its saved mail, and finish any pending send.".into()
-                            }
-                            _ => mail_error(&error),
-                        });
+                    Err(_) => {
+                        this.error = Some(
+                            "Saved mail was removed, but this computer's drafts for it could not be removed."
+                                .into(),
+                        );
                     }
                 }
+                this.refresh(cx);
                 cx.notify();
             });
         }));
@@ -1378,7 +1405,7 @@ impl Render for ConnectedInbox {
                             }))
                         .when(self.confirm_remove_mailbox.is_some(), |el| {
                             el.child(div().flex().flex_wrap().items_center().gap_2()
-                                .child(meta("Remove saved mail and drafts on this computer? Mail on the provider is not deleted. Disconnect the account first if it is still connected."))
+                                .child(meta("Remove this account's saved mail and drafts from this computer? Nothing is deleted in Gmail or Outlook. A connected account has to be disconnected first."))
                                 .child(self.button("desktop-mail-remove-confirm", "Confirm remove", Action::ConfirmRemoveSaved, !syncing && !self.removing_mailbox, cx))
                                 .child(self.button("desktop-mail-remove-cancel", "Cancel", Action::CancelRemoveSaved, !self.removing_mailbox, cx)))
                         }))))
