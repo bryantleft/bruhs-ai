@@ -9,7 +9,7 @@ use bruhs_models::{
     Uuid,
 };
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 pub trait SecretStore: Send + Sync {
     fn get(&self, key: &str) -> ClientResult<Option<Vec<u8>>>;
@@ -24,6 +24,21 @@ pub struct UncertainTask {
     pub at: u64,
 }
 pub type Drafts = BTreeMap<String, String>;
+#[derive(Clone, Default, Deserialize, Serialize, Debug, PartialEq, Eq)]
+pub struct ThreadWorkspace {
+    pub pinned: BTreeSet<String>,
+    pub outbox: Vec<QueuedPrompt>,
+}
+
+#[derive(Clone, Deserialize, Serialize, Debug, PartialEq, Eq)]
+pub struct QueuedPrompt {
+    pub id: Uuid,
+    pub thread_id: String,
+    pub text: String,
+    /// A terminal receipt stops delivery but keeps the text available for review.
+    pub issue: Option<String>,
+}
+
 pub struct Vault<S> {
     store: S,
     development: bool,
@@ -112,7 +127,7 @@ impl<S: SecretStore> Vault<S> {
             return Ok(());
         }
         for id in &catalog.removed {
-            for family in ["pending", "task-pending", "drafts"] {
+            for family in ["pending", "task-pending", "drafts", "workspace"] {
                 self.store.remove(&format!("bruhs.rust.{family}.{id}"))?;
             }
         }
@@ -191,6 +206,15 @@ impl<S: SecretStore> Vault<S> {
             Some(op) => self.write(&key, op),
             None => self.store.remove(&key),
         }
+    }
+    pub fn workspace(&self, host: &Host) -> ClientResult<ThreadWorkspace> {
+        Ok(self
+            .read(&self.key(host, Authority::Desktop, "workspace")?)?
+            .unwrap_or_default())
+    }
+    pub fn save_workspace(&mut self, host: &Host, workspace: &ThreadWorkspace) -> ClientResult<()> {
+        let key = self.key(host, Authority::Desktop, "workspace")?;
+        self.write(&key, workspace)
     }
     pub fn drafts(&self, host: &Host) -> ClientResult<Drafts> {
         Ok(self

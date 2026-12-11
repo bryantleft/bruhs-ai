@@ -18,7 +18,7 @@ scripts/mobile-ios.sh archive
 scripts/mobile-ios.sh device <paired-iphone-identifier>
 ```
 
-The device build uses an installed development provisioning profile and its matching identity. Set `BRUHS_MOBILE_PROFILE` to select a particular profile. Install `cargo-about` to generate the bundled notices for the iOS dependency graph. The release archive is `target/mobile-device/Bruhs.xcarchive` by default. The bundled executable includes the fonts. Xcode distribution and store upload are separate operations.
+The device build uses an installed development provisioning profile and its matching identity. Set `BRUHS_MOBILE_PROFILE` to select a particular profile. Install `cargo-about` to generate the bundled notices for the iOS dependency graph. The release archive is `target/mobile-device/Bruhs.xcarchive` by default. The archive includes a matching arm64 dSYM with Rust line tables. Keep each uploaded archive for crash symbolication. The bundled executable includes the fonts. Xcode distribution and store upload are separate operations.
 
 ## Internal TestFlight
 
@@ -33,6 +33,8 @@ The command writes a distribution-signed `Bruhs.ipa` configured for internal tes
 ## Pair and test
 
 On a new phone, open **Threads → Connect a computer**, then scan the QR code or paste the pairing link from Bruhs desktop. You can also open the link directly on the phone. Check the displayed origin, then tap **Pair**. The next launch reopens your last connection. Use **Connections** in the thread list to switch computers. Desktop pairing and durable-task connections have separate credentials and permissions. The Rust app uses its own Keychain service. Pair again when switching from Expo.
+
+Search by thread title, project or status. Pin a thread from its header to keep it at the top on this phone. **New thread** opens a desktop-owned thread with an optional GitHub repository and requires linked-draft access. Add quotes or UTF-8 text files to a reply. When disconnected, **Queue reply** saves it on the phone. Delivery resumes when the app is in the foreground with permission from the paired computer. Check **Outbox** for queued or rejected replies.
 
 For a standalone HTTPS desktop on a development simulator, use the repository's loopback fixture. The certificate is for localhost. Use a disposable simulator for this test.
 

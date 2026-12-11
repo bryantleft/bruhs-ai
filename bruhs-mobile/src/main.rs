@@ -22,6 +22,9 @@ fn main() {
                     "../../bruhs-desktop/assets/fonts/MonaspaceArgon-Regular.otf"
                 )),
                 Cow::Borrowed(include_bytes!(
+                    "../../bruhs-desktop/assets/fonts/MonaspaceArgonTracked-Medium.ttf"
+                )),
+                Cow::Borrowed(include_bytes!(
                     "../../bruhs-desktop/assets/fonts/MonaspaceXenon-Medium.otf"
                 )),
                 Cow::Borrowed(include_bytes!(

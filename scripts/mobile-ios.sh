@@ -9,6 +9,11 @@ case "$mode" in
     archive|device) triple=aarch64-apple-ios; profile=release; archive="$target/mobile-device/Bruhs.xcarchive"; bundle="$archive/Products/Applications/Bruhs.app"; flags=(--release) ;;
     *) echo 'usage: scripts/mobile-ios.sh sim|archive|device <device-id>' >&2; exit 2 ;;
 esac
+if [[ "$mode" != sim ]]; then
+    export CARGO_PROFILE_RELEASE_DEBUG=line-tables-only
+    export CARGO_PROFILE_RELEASE_SPLIT_DEBUGINFO=packed
+    export CARGO_PROFILE_RELEASE_STRIP=none
+fi
 cargo build --locked -p bruhs-mobile --target "$triple" ${flags[@]+"${flags[@]}"}
 mkdir -p "$bundle"
 cp "$target/$triple/$profile/bruhs-mobile" "$bundle/"
@@ -20,6 +25,24 @@ for entry in '120 Icon-60@2x' '180 Icon-60@3x' '152 Icon-76@2x' '167 Icon-83.5@2
 done
 if [[ "$mode" != sim ]]; then
     /usr/libexec/PlistBuddy -c 'Set CFBundleIdentifier dev.bruhs.mobile' "$bundle/Info.plist"
+    dsym="$target/$triple/$profile/bruhs-mobile.dSYM"
+    mkdir -p "$archive/dSYMs"
+    symbols="$archive/dSYMs/Bruhs.app.dSYM"
+    staged=$(mktemp -d "$archive/dSYMs/staging.XXXXXX")
+    ditto "$dsym" "$staged/Bruhs.app.dSYM"
+    resources="$staged/Bruhs.app.dSYM/Contents/Resources"
+    dwarf_files=("$resources"/DWARF/*)
+    [[ ${#dwarf_files[@]} == 1 && -s "${dwarf_files[0]}" ]]
+    dwarf_name=$(basename "${dwarf_files[0]}")
+    if [[ "$dwarf_name" != bruhs-mobile ]]; then
+        mv "${dwarf_files[0]}" "$resources/DWARF/bruhs-mobile"
+        for relocation in "$resources"/Relocations/*/"$dwarf_name.yml"; do
+            [[ ! -f "$relocation" ]] || mv "$relocation" "$(dirname "$relocation")/bruhs-mobile.yml"
+        done
+    fi
+    rm -rf "$symbols"
+    mv "$staged/Bruhs.app.dSYM" "$symbols"
+    rmdir "$staged"
     xcrun strip -x "$bundle/bruhs-mobile"
     notices="$target/mobile-device/THIRD_PARTY_LICENSES.txt"
     cargo about generate --locked --fail --manifest-path bruhs-mobile/Cargo.toml \

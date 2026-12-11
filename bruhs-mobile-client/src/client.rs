@@ -162,6 +162,27 @@ impl<T: Transport> HostClient<T> {
             _ => Err(incompatible()),
         }
     }
+    pub async fn thread_catalog(&self) -> ClientResult<Vec<MobileThread>> {
+        let mut threads = Vec::new();
+        let mut seen = std::collections::HashSet::new();
+        let mut offset = 0usize;
+        loop {
+            let page = self.threads(offset).await?;
+            let count = page.threads.len();
+            threads.extend(
+                page.threads
+                    .into_iter()
+                    .filter(|t| seen.insert(t.id.clone())),
+            );
+            let Some(next) = page.next_offset else {
+                return Ok(threads);
+            };
+            if count == 0 || offset.checked_add(count) != Some(next) {
+                return Err(incompatible());
+            }
+            offset = next;
+        }
+    }
     pub async fn thread(
         &self,
         id: &str,

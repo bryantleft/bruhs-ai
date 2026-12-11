@@ -445,3 +445,58 @@ async fn cancelling_a_read_drops_the_transport_future() {
     assert!(job.await.unwrap_err().is_cancelled());
     assert!(dropped.load(Ordering::SeqCst));
 }
+
+#[tokio::test]
+async fn catalog_follows_pages_deduplicates_and_checks_progress() {
+    use bruhs_mock_http::matchers::query_param;
+    for valid in [true, false] {
+        let server = MockServer::start().await;
+        let client = HostClient::new(
+            host(server.uri(), Authority::Desktop),
+            HttpsTransport::new().unwrap(),
+            true,
+        )
+        .unwrap();
+        for (offset, ids, next) in [
+            (0, vec!["a"], Some(1)),
+            (1, vec!["a", "b"], if valid { None } else { Some(1) }),
+        ] {
+            let threads = ids
+                .into_iter()
+                .map(|id| MobileThread {
+                    id: id.into(),
+                    title: id.into(),
+                    project: String::new(),
+                    updated_at_ms: 0,
+                    state: MobileThreadState::Idle,
+                    needs_answer: false,
+                })
+                .collect();
+            Mock::given(path("/api/mobile/threads"))
+                .and(query_param("offset", offset.to_string()))
+                .respond_with(
+                    ResponseTemplate::new(200).set_body_json(MobileReadReply::Threads(
+                        MobileThreadPage {
+                            threads,
+                            next_offset: next,
+                        },
+                    )),
+                )
+                .mount(&server)
+                .await;
+        }
+        let result = client.thread_catalog().await;
+        if valid {
+            assert_eq!(
+                result
+                    .unwrap()
+                    .iter()
+                    .map(|t| t.id.as_str())
+                    .collect::<Vec<_>>(),
+                ["a", "b"]
+            );
+        } else {
+            assert!(result.is_err());
+        }
+    }
+}

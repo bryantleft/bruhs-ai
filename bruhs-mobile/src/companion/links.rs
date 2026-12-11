@@ -3,6 +3,7 @@ use super::*;
 use bruhs_models::logic::app_link::{PromptDestination, PromptLink};
 pub(super) struct Linked {
     link: PromptLink,
+    from_new_thread: bool,
     id: Option<Uuid>,
     pub(super) state: Option<MobileLinkStatus>,
 }
@@ -10,13 +11,28 @@ impl Linked {
     pub(super) fn new(link: PromptLink) -> Self {
         Self {
             link,
+            from_new_thread: false,
             id: None,
             state: None,
+        }
+    }
+    pub(super) fn new_thread(link: PromptLink) -> Self {
+        Self {
+            from_new_thread: true,
+            ..Self::new(link)
         }
     }
     pub(super) fn reset_host(&mut self) {
         self.id = None;
         self.state = None;
+    }
+    pub(super) fn new_thread_ready(&self) -> Option<String> {
+        match &self.state {
+            Some(MobileLinkStatus::Ready { thread_id, .. }) if self.from_new_thread => {
+                Some(thread_id.clone())
+            }
+            _ => None,
+        }
     }
     pub(super) fn poll_id(&self) -> Option<Uuid> {
         if matches!(self.state, Some(MobileLinkStatus::Preparing)) {
@@ -41,7 +57,7 @@ impl Linked {
             },
         });
     }
-    fn target(&self) -> MobileLinkTarget {
+    pub(super) fn target(&self) -> MobileLinkTarget {
         let mut target = MobileLinkTarget {
             repository: None,
             provider: None,
@@ -69,7 +85,11 @@ impl Companion {
         let Some(link) = &self.linked else {
             return pane;
         };
-        pane = pane.child(page_title("Review linked draft"));
+        pane = pane.child(page_title(if link.from_new_thread {
+            "New thread"
+        } else {
+            "Review linked draft"
+        }));
         if let Some(p) = &link.link.prompt {
             pane = pane.child(label("linked-text", p.text.clone()));
             if p.removed_hidden_characters {
@@ -114,7 +134,9 @@ impl Companion {
             let id = id.clone();
             let prompt = link.link.prompt.as_ref().map(|p| p.text.clone());
             let occupied = self.drafts.get(&id).is_some_and(|d| !d.is_empty());
-            let action = if occupied {
+            let action = if link.from_new_thread {
+                "Open thread"
+            } else if occupied {
                 "Append to saved draft"
             } else {
                 "Open draft"

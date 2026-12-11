@@ -4,7 +4,7 @@ use bruhs_mobile_client::{
     delivery::{self, Recovery},
     host::{origin_of, parse_pairing, Authority, Host, Pairing},
     transport::HttpsTransport,
-    vault::{Drafts, Vault},
+    vault::{Drafts, QueuedPrompt, ThreadWorkspace, Vault},
     ClientResult, Failure, FailureKind,
 };
 use bruhs_models::{mobile::*, Uuid};
@@ -23,6 +23,8 @@ use std::{
 };
 use tokio::runtime::Runtime;
 
+mod composer;
+mod directory;
 mod links;
 mod media;
 mod question;
@@ -63,7 +65,6 @@ pub struct Companion {
     pairing: Option<Pairing>,
     linked: Option<links::Linked>,
     access: bool,
-    offset: usize,
     connection_page: ConnectionPage,
     brand_mark: Option<std::sync::Arc<RenderImage>>,
     address: TextField,
@@ -72,7 +73,14 @@ pub struct Companion {
     drafts: Drafts,
     session: Option<MobileSessionInfo>,
     threads: Vec<MobileThread>,
-    next: Option<usize>,
+    search: TextField,
+    repository: TextField,
+    creating: bool,
+    thread_limit: usize,
+    active_only: bool,
+    catalog_at: Option<std::time::Instant>,
+    workspace: ThreadWorkspace,
+    prompt_access_until: Option<i64>,
     thread: Option<MobileThreadSnapshot>,
     text: Option<Reader>,
     question: Option<QuestionForm>,
@@ -112,6 +120,16 @@ impl Companion {
                 cx.notify();
             }
         });
+        let search = TextField::new(false, window, cx);
+        search.set_placeholder("Search threads or projects", window, cx);
+        let search_changed = search.subscribe(cx, |this: &mut Self, event, cx| {
+            if matches!(event, InputEvent::Change) {
+                this.thread_limit = PAGE_SIZE;
+                cx.notify();
+            }
+        });
+        let repository = TextField::new(false, window, cx);
+        repository.set_placeholder("owner/repository (optional)", window, cx);
         let token = TextField::new(false, window, cx);
         token.set_placeholder("Task host token", window, cx);
         if let TextField::Line(field) = &token {
@@ -172,7 +190,6 @@ impl Companion {
             pairing: None,
             linked: None,
             access: false,
-            offset: 0,
             connection_page: ConnectionPage::Home,
             brand_mark,
             address,
@@ -181,7 +198,14 @@ impl Companion {
             drafts: Drafts::new(),
             session: None,
             threads: vec![],
-            next: None,
+            search,
+            repository,
+            creating: false,
+            thread_limit: PAGE_SIZE,
+            active_only: false,
+            catalog_at: None,
+            workspace: ThreadWorkspace::default(),
+            prompt_access_until: None,
             thread: None,
             text: None,
             question: None,
@@ -197,7 +221,7 @@ impl Companion {
             operation: None,
             generation: 0,
             foreground: true,
-            _subscriptions: vec![changed, address_changed, activation],
+            _subscriptions: vec![changed, address_changed, search_changed, activation],
         };
         if resume.is_some() {
             companion.select(resume, window, cx);
@@ -276,7 +300,17 @@ impl Companion {
         self.session = None;
         if error.kind == FailureKind::Unauthorized {
             if let Some(host) = self.selected.clone() {
-                let cleared = self.vault.save_drafts(&host, &Drafts::new());
+                let cleared = self
+                    .vault
+                    .save_drafts(&host, &Drafts::new())
+                    .and_then(|()| {
+                        if host.authority == Authority::Desktop {
+                            self.vault
+                                .save_workspace(&host, &ThreadWorkspace::default())?;
+                            self.vault.save_pending(&host, None)?;
+                        }
+                        Ok(())
+                    });
                 self.select(None, w, cx);
                 self.selected = Some(host);
                 self.expired = true;
@@ -383,7 +417,6 @@ impl Companion {
         self.selected = None;
         self.expired = false;
         self.access = false;
-        self.offset = 0;
         if let Some(link) = &mut self.linked {
             link.reset_host();
         }
@@ -398,7 +431,14 @@ impl Companion {
         self.task_pending = None;
         self.task_checked = false;
         self.threads.clear();
-        self.next = None;
+        self.active_only = false;
+        self.search.set_value("", w, cx);
+        self.repository.set_value("", w, cx);
+        self.creating = false;
+        self.thread_limit = PAGE_SIZE;
+        self.catalog_at = None;
+        self.workspace = ThreadWorkspace::default();
+        self.prompt_access_until = None;
         self.drafts.clear();
         self.online = false;
         self.status.clear();
@@ -420,10 +460,16 @@ impl Companion {
                 } else {
                     None
                 };
-                Ok((drafts, pending, marker))
+                let workspace = if h.authority == Authority::Desktop {
+                    self.vault.workspace(&h)?
+                } else {
+                    ThreadWorkspace::default()
+                };
+                Ok((drafts, pending, marker, workspace))
             });
             match records {
-                Ok((d, p, marker)) => {
+                Ok((d, p, marker, workspace)) => {
+                    self.workspace = workspace;
                     if let Err(error) = self.vault.remember_host(&h) {
                         self.status = error.message;
                     }
@@ -453,7 +499,9 @@ impl Companion {
         }
         let thread = self.thread.as_ref().map(|s| s.thread.id.clone());
         let reading = self.text.is_some();
-        let offset = self.offset;
+        let read_catalog = self
+            .catalog_at
+            .is_none_or(|last| last.elapsed() >= Duration::from_secs(8));
         let linked = self.linked.as_ref().and_then(links::Linked::poll_id);
         self.run(
             cx,
@@ -469,8 +517,10 @@ impl Companion {
                     (None, None)
                 } else if let Some(id) = thread {
                     (None, Some(client.thread(&id, None).await?))
+                } else if read_catalog {
+                    (Some(client.thread_catalog().await?), None)
                 } else {
-                    (Some(client.threads(offset).await?), None)
+                    (None, None)
                 };
                 let link = if let Some(id) = linked {
                     Some(client.linked_draft(id).await?)
@@ -487,9 +537,10 @@ impl Companion {
                     let receipt = r.clone();
                     this.receipt(receipt, w, cx);
                 }
-                if let (Some(view), Some(link)) = (&mut this.linked, link) {
+                let created = this.linked.as_mut().zip(link).and_then(|(view, link)| {
                     view.state = Some(link.state);
-                }
+                    view.new_thread_ready()
+                });
                 if this
                     .text
                     .as_ref()
@@ -499,11 +550,19 @@ impl Companion {
                     this.text = None;
                     this.status = "Project preview access ended on the computer.".into();
                 }
+                this.prompt_access_until = session
+                    .device
+                    .scopes
+                    .contains(&MobileScope::Prompt)
+                    .then_some(session.device.expires_at_ms);
                 this.session = Some(session);
+                if !this.online && this.pending.is_none() {
+                    this.status.clear();
+                }
                 this.online = true;
                 if let Some(page) = page {
-                    this.threads = page.threads;
-                    this.next = page.next_offset;
+                    this.threads = page;
+                    this.catalog_at = Some(std::time::Instant::now());
                 }
                 if let Some(mut snapshot) = snapshot {
                     if let Some(old) = &this.thread {
@@ -524,6 +583,11 @@ impl Companion {
                     }
                     this.thread = Some(snapshot);
                 }
+                if let Some(id) = created {
+                    this.open_thread(id, w, cx);
+                } else {
+                    this.deliver_queued(cx);
+                }
             },
         );
     }
@@ -540,6 +604,7 @@ impl Companion {
                     cx,
                 );
                 this.thread = Some(s);
+                this.linked = None;
                 this.status.clear();
             },
         );
@@ -576,6 +641,9 @@ impl Companion {
             })
     }
     fn send(&mut self, action: MobileAction, cx: &mut Context<'_, Self>) {
+        self.send_with_id(Uuid::new_v4(), action, cx);
+    }
+    fn send_with_id(&mut self, id: Uuid, action: MobileAction, cx: &mut Context<'_, Self>) {
         if !self.allowed(action.scope()) {
             return;
         }
@@ -584,7 +652,7 @@ impl Companion {
             return;
         };
         let cmd = MobileCommand {
-            id: Uuid::new_v4(),
+            id,
             sequence: session.next_sequence,
             action,
         };
@@ -647,6 +715,19 @@ impl Companion {
                     self.draft.set_value("", w, cx);
                 }
             }
+        }
+        if self.workspace.outbox.iter().any(|q| q.id == cmd.id) {
+            let mut workspace = self.workspace.clone();
+            if matches!(r.outcome, MobileCommandOutcome::Accepted { .. }) {
+                workspace.outbox.retain(|q| q.id != cmd.id);
+            } else if let Some(q) = workspace.outbox.iter_mut().find(|q| q.id == cmd.id) {
+                q.issue = Some(delivery::delivery_status(&r).into());
+            }
+            if let Err(e) = self.vault.save_workspace(h, &workspace) {
+                self.status = e.message;
+                return;
+            }
+            self.workspace = workspace;
         }
         if let Err(e) = self.vault.save_pending(h, None) {
             self.status = e.message;

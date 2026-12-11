@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import plistlib
+import re
 import shutil
 import subprocess
 import tempfile
@@ -12,6 +13,20 @@ import tempfile
 
 def output(*args):
     return subprocess.check_output(args, text=True).strip()
+
+
+def verify_symbols(archive, bundle, executable):
+    symbols = archive / "dSYMs" / (bundle.name + ".dSYM") / "Contents/Resources/DWARF" / executable
+    def uuids(path):
+        dump = output("xcrun", "dwarfdump", "--uuid", path)
+        return set(re.findall(r"^UUID: ([A-Fa-f0-9-]+) \(([^)]+)\)", dump, re.M))
+
+    binary = uuids(bundle / executable)
+    if not binary or binary != uuids(symbols):
+        raise ValueError("Crash symbols must match every executable UUID in the archive")
+    sections = output("xcrun", "dwarfdump", "--show-section-sizes", symbols)
+    if not re.search(r"^__debug_line\s+[1-9]\d* ", sections, re.M):
+        raise ValueError("Crash symbols are missing source line information")
 
 
 def compile_icons(bundle, temp):
@@ -43,6 +58,7 @@ def prepare_archive(archive, temp, build):
     info = plistlib.loads(info_file.read_bytes())
     if info["CFBundleIdentifier"] != "dev.bruhs.mobile":
         raise ValueError("Expected the Bruhs device archive")
+    verify_symbols(archive, bundle, info["CFBundleExecutable"])
     profile_file = temp / "archive.mobileprovision"
     shutil.copy2(bundle / "embedded.mobileprovision", profile_file)
     profile = plistlib.loads(subprocess.check_output(["security", "cms", "-D", "-i", profile_file]))
@@ -53,6 +69,12 @@ def prepare_archive(archive, temp, build):
         capabilities.append("arm64")
     if build:
         info["CFBundleVersion"] = build
+    symbol_info = archive / "dSYMs" / (bundle.name + ".dSYM") / "Contents/Info.plist"
+    symbol_properties = plistlib.loads(symbol_info.read_bytes())
+    symbol_properties.update(CFBundleIdentifier="com.apple.xcode.dsym." + info["CFBundleIdentifier"],
+                             CFBundleVersion=info["CFBundleVersion"],
+                             CFBundleShortVersionString=info["CFBundleShortVersionString"])
+    symbol_info.write_bytes(plistlib.dumps(symbol_properties))
     sdk = output("xcrun", "--sdk", "iphoneos", "--show-sdk-version")
     sdk_build = output("xcrun", "--sdk", "iphoneos", "--show-sdk-build-version")
     version, build_line = output("xcodebuild", "-version").splitlines()
@@ -85,7 +107,7 @@ def main():
         options = temp / "ExportOptions.plist"
         options.write_bytes(plistlib.dumps(dict(method="app-store-connect", signingStyle="automatic",
             teamID=team, destination="upload" if args.upload else "export", testFlightInternalTestingOnly=True,
-            manageAppVersionAndBuildNumber=False)))
+            uploadSymbols=True, manageAppVersionAndBuildNumber=False)))
         command = ["xcodebuild", "-exportArchive", "-archivePath", str(archive), "-exportPath",
                    str(args.export_dir.resolve()), "-exportOptionsPlist", str(options), "-allowProvisioningUpdates"]
         for flag, variable in [("-authenticationKeyPath", "ASC_KEY_PATH"), ("-authenticationKeyID", "ASC_KEY_ID"),

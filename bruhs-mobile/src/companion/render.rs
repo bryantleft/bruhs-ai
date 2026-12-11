@@ -191,14 +191,21 @@ impl Companion {
         }))
     }
 
-    fn thread_row(&self, thread: &MobileThread, cx: &Context<'_, Self>) -> impl IntoElement {
-        let state = match (&thread.state, thread.needs_answer) {
+    pub(super) fn thread_state(thread: &MobileThread) -> &'static str {
+        match (&thread.state, thread.needs_answer) {
             (MobileThreadState::NeedsApproval, _) => "Needs approval",
             (_, true) => "Needs an answer",
             (MobileThreadState::Running, _) => "Working",
             (MobileThreadState::LaptopAction, _) => "Open on computer",
             (MobileThreadState::Idle, _) => "Idle",
-        };
+        }
+    }
+    pub(super) fn thread_row(
+        &self,
+        thread: &MobileThread,
+        cx: &Context<'_, Self>,
+    ) -> impl IntoElement {
+        let state = Self::thread_state(thread);
         let detail = if thread.project.is_empty() {
             state.to_owned()
         } else {
@@ -240,7 +247,8 @@ impl Companion {
             cx.notify();
             return;
         }
-        if self.linked.take().is_some() {
+        if std::mem::take(&mut self.creating) || self.linked.take().is_some() {
+            self.status.clear();
             cx.notify();
             return;
         }
@@ -309,30 +317,18 @@ impl Companion {
                 div()
                     .flex()
                     .gap_2()
+                    .flex_wrap()
                     .child(self.dictate_button(cx))
-                    .child(button(
-                        "Send",
-                        true,
-                        self.allowed(MobileScope::Prompt)
-                            && !self.draft.value(cx).trim().is_empty(),
-                        cx,
-                        |s, _, cx| {
-                            if let Some(snap) = &s.thread {
-                                s.send(
-                                    MobileAction::Prompt {
-                                        thread_id: snap.thread.id.clone(),
-                                        text: s.draft.value(cx).trim().into(),
-                                    },
-                                    cx,
-                                )
-                            }
-                        },
-                    )),
+                    .child(button("Add text file", false, true, cx, |s, _, cx| {
+                        s.attach_text(cx)
+                    }))
+                    .child(self.prompt_control(cx)),
             )
     }
     fn connected(&self, cx: &Context<'_, Self>) -> Div {
         let mut pane = div().flex().flex_col().gap_3();
-        let list = !self.access
+        let list = !self.creating
+            && !self.access
             && self.linked.is_none()
             && self.text.is_none()
             && self.thread.is_none()
@@ -359,6 +355,9 @@ impl Companion {
         }
         if self.access {
             return self.access_page(pane, cx);
+        }
+        if self.creating {
+            return self.creation_page(pane, cx);
         }
         if self.linked.is_some() {
             return self.link_page(pane, cx);
@@ -404,6 +403,7 @@ impl Companion {
                             .min_w(px(96.))
                             .child(page_title(snapshot.thread.title.clone())),
                     )
+                    .child(self.pin_button(&snapshot.thread.id, cx))
                     .when(
                         self.session
                             .as_ref()
@@ -444,12 +444,34 @@ impl Companion {
                 ));
             }
             for m in &snapshot.messages {
-                pane = pane
-                    .child(
-                        div()
-                            .text_color(theme::rambutan_500())
-                            .child(m.role.clone()),
+                let mut header = div().flex().items_center().justify_between().child(
+                    div()
+                        .text_color(theme::rambutan_500())
+                        .child(m.role.clone()),
+                );
+                if !m.text.is_empty() {
+                    let quote = m.text.clone();
+                    let role = m.role.clone();
+                    let action = web_button(
+                        ("quote", m.index),
+                        WebButtonVariant::Ghost,
+                        WebButtonSize::Small,
+                        ButtonState::Enabled,
                     )
+                    .min_h(px(44.))
+                    .aria_label(format!("Quote message {}", m.index + 1))
+                    .child("Quote");
+                    header = header.child(activate_control(action, true, cx, move |s, w, cx| {
+                        let quoted = quote
+                            .lines()
+                            .map(|line| format!("> {line}"))
+                            .collect::<Vec<_>>()
+                            .join("\n");
+                        s.append_context(&format!("{role} wrote:\n{quoted}"), w, cx);
+                    }));
+                }
+                pane = pane
+                    .child(header)
                     .child(label(("message", m.index), m.text.clone()));
                 if m.byte_offset > 0 || m.full_bytes > m.text.len() {
                     let index = m.index;
@@ -471,6 +493,7 @@ impl Companion {
                     ));
                 }
             }
+            pane = self.outbox_list(pane, cx);
             if let (Some(q), Some(form)) = (&snapshot.question, &self.question) {
                 pane = self.question_page(pane, snapshot, q, form, cx);
             }
@@ -487,33 +510,9 @@ impl Companion {
         {
             pane = self.task_page(pane, cx);
         } else {
-            if self.online && self.threads.is_empty() {
-                pane = pane.child(label(
-                    "no-threads",
-                    "No threads yet. Start a thread on your computer to see it here.",
-                ));
-            } else if !self.online && self.threads.is_empty() && self.status.is_empty() {
-                pane = pane.child(label("reconnecting", "Connecting to your computer…"));
-            }
-            for t in &self.threads {
-                pane = pane.child(self.thread_row(t, cx));
-            }
-            if let Some(offset) = self.next {
-                pane = pane.child(button("More threads", false, true, cx, move |s, w, cx| {
-                    s.cancel();
-                    s.offset = offset;
-                    s.refresh(w, cx);
-                }));
-            }
+            pane = self.directory(pane, cx);
         }
         if self.thread.is_none() && self.task_id.is_none() {
-            if self.offset > 0 {
-                pane = pane.child(button("First page", false, true, cx, |s, w, cx| {
-                    s.cancel();
-                    s.offset = 0;
-                    s.refresh(w, cx);
-                }));
-            }
             pane = pane.child(button("Connection details", false, true, cx, |s, _, cx| {
                 s.access = true;
                 cx.notify();

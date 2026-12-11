@@ -174,3 +174,34 @@ fn startup_restores_the_chosen_host_and_migrates_old_catalogs() {
     reopened.remove_host(desktop.id).unwrap();
     assert_eq!(reopened.launch_hosts().unwrap(), (vec![], None));
 }
+
+#[test]
+fn workspace_survives_restart_isolates_pairings_and_is_erased_on_forget() {
+    let store = Memory::default();
+    let mut vault = Vault::new(store.clone(), false);
+    let first = host(Authority::Desktop);
+    let other = host(Authority::Desktop);
+    vault.save_host(&first).unwrap();
+    vault.save_host(&other).unwrap();
+    let workspace = ThreadWorkspace {
+        pinned: ["a".to_owned()].into(),
+        outbox: vec![QueuedPrompt {
+            id: Uuid::new_v4(),
+            thread_id: "a".into(),
+            text: "Reply after reconnect".into(),
+            issue: None,
+        }],
+    };
+    vault.save_workspace(&first, &workspace).unwrap();
+    let mut vault = Vault::new(store.clone(), false);
+    assert_eq!(vault.workspace(&first).unwrap(), workspace);
+    assert_eq!(vault.workspace(&other).unwrap(), ThreadWorkspace::default());
+    store.fail.store(true, Ordering::SeqCst);
+    assert!(vault
+        .save_workspace(&first, &ThreadWorkspace::default())
+        .is_err());
+    assert_eq!(vault.workspace(&first).unwrap(), workspace);
+    vault.remove_host(first.id).unwrap();
+    vault.save_host(&first).unwrap();
+    assert_eq!(vault.workspace(&first).unwrap(), ThreadWorkspace::default());
+}
