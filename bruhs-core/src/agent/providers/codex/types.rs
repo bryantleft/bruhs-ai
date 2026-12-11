@@ -154,6 +154,38 @@ impl ConfigOverride {
     }
 }
 
+/// The name of the permission profile a turn with
+/// [`QueryOptions::deny_read`] runs on.
+pub(super) const HIDDEN_PROFILE: &str = "bruhs_hidden";
+
+/// The `permissions.<HIDDEN_PROFILE>` table for `sandbox` with `folders`
+/// at access `none`: the sandbox's built-in profile (`:read-only` or
+/// `:workspace`, whose workspace is `--cd`), every folder denied, and the
+/// network off as `--sandbox` keeps it. A plain path denies its whole tree;
+/// a pattern (`bruhs/*/browser`) matches only the folder itself, so it also
+/// gets `<pattern>/**` for what is inside. `None` when a folder isn't
+/// UTF-8, which TOML can't name.
+pub(super) fn hidden_profile(sandbox: SandboxMode, folders: &[PathBuf]) -> Option<String> {
+    let parent = match sandbox {
+        SandboxMode::ReadOnly => ":read-only",
+        SandboxMode::WorkspaceWrite => ":workspace",
+    };
+    let mut entries = Vec::with_capacity(folders.len());
+    for folder in folders {
+        let folder = folder.to_str()?.trim_end_matches('/');
+        entries.push(format!("{}=\"none\"", toml_basic_string(folder)));
+        if folder.contains(['*', '?', '[']) {
+            let inside = format!("{folder}/**");
+            entries.push(format!("{}=\"none\"", toml_basic_string(&inside)));
+        }
+    }
+    Some(format!(
+        "{{extends={}, filesystem={{{}}}, network={{enabled=false}}}}",
+        toml_basic_string(parent),
+        entries.join(", ")
+    ))
+}
+
 /// `text` as a TOML basic string: `"`, `\` and every control character
 /// (TOML counts DEL as one) are escaped; everything else is kept verbatim.
 fn toml_basic_string(text: &str) -> String {
@@ -198,6 +230,12 @@ pub struct QueryOptions {
     pub profile: Option<String>,
     /// Sandbox and approval policy. Defaults to [`CodexAccess::default`].
     pub access: CodexAccess,
+    /// Folders a sandboxed turn may not read or write, in its shell or its
+    /// own tools. When set, the turn runs on a named permission profile
+    /// that extends the sandbox's built-in one and names each folder with
+    /// access `none`, instead of `--sandbox` (which would override any
+    /// named profile). Every path must be UTF-8.
+    pub deny_read: Vec<PathBuf>,
     /// Thread to run in. Defaults to a new, saved thread.
     pub session: Session,
     /// Allow running outside a Git repository (`--skip-git-repo-check`).
@@ -230,6 +268,7 @@ impl Default for QueryOptions {
             standard_cyber_access: false,
             profile: None,
             access: CodexAccess::default(),
+            deny_read: Vec::new(),
             session: Session::New,
             skip_git_repo_check: false,
             ignore_user_config: false,

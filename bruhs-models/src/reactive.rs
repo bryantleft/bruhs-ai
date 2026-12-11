@@ -732,9 +732,12 @@ impl ReactiveSnapshot {
     /// The snapshot as a page that isn't the owner's may see it: see
     /// [`OutboxItem::without_owner_details`]. Every bruh's memory is left
     /// out too, in its agent and in each proposal that carries one, since
-    /// imported memory reaches a bruh through a proposal (final review B I1).
+    /// imported memory reaches a bruh through a proposal (final review B I1),
+    /// and so is each bruh's own memory entries, which such a page can't
+    /// change either (BNLE-83).
     #[must_use]
     pub fn without_owner_details(mut self) -> Self {
+        self.memories.clear();
         self.outbox = self
             .outbox
             .into_iter()
@@ -757,5 +760,29 @@ impl ReactiveSnapshot {
     /// Updates the owner has not read yet.
     pub fn unread_count(&self) -> usize {
         self.outbox.iter().filter(|item| item.is_unread()).count()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// BNLE-83: a page that isn't the owner's can't change a bruh's own
+    /// memory entries, and isn't sent them either, as it isn't sent the
+    /// bruh's memory.
+    #[test]
+    fn other_pages_are_not_sent_memory_entries() {
+        let snapshot = ReactiveSnapshot {
+            memories: vec![MemoryEntry {
+                agent_id: "a".into(),
+                key: "acme".into(),
+                kind: MemoryKind::Note,
+                text: "Entry canary.".into(),
+                updated_at: EpochMs::saturating_from_i64(1),
+                run_id: None,
+            }],
+            ..ReactiveSnapshot::default()
+        };
+        assert!(snapshot.without_owner_details().memories.is_empty());
     }
 }
