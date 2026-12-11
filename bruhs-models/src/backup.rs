@@ -647,8 +647,9 @@ fn fill(template: &str, values: &[(&str, &str)]) -> String {
 }
 
 /// What an opened backup holds, as label and value pairs: when it was
-/// made, what it holds, how its paths move, and what it lacks.
-pub fn preview_facts(preview: &RestorePreview) -> Vec<(&'static str, String)> {
+/// made, whether a newer Bruhs than `running` made it, what it holds, how its
+/// paths move, and what it lacks.
+pub fn preview_facts(preview: &RestorePreview, running: &str) -> Vec<(&'static str, String)> {
     let counts = preview.counts;
     let holds = fill(
         PREVIEW_COUNTS,
@@ -685,7 +686,14 @@ pub fn preview_facts(preview: &RestorePreview) -> Vec<(&'static str, String)> {
             ("version", &preview.app_version),
         ],
     );
-    let mut facts = vec![(PREVIEW_MADE_LABEL, made), (PREVIEW_HOLDS_LABEL, holds)];
+    let mut facts = vec![(PREVIEW_MADE_LABEL, made)];
+    if crate::updates::is_newer(&preview.app_version, running) {
+        facts.push((
+            PREVIEW_NEWER_LABEL,
+            fill(PREVIEW_NEWER, &[("running", running)]),
+        ));
+    }
+    facts.push((PREVIEW_HOLDS_LABEL, holds));
     facts.extend(preview.rewrites.iter().map(|rewrite| {
         (
             PREVIEW_PATHS_LABEL,
@@ -1010,7 +1018,11 @@ mod tests {
 
     #[test]
     fn counts_and_links_agree_with_their_number() {
-        let holds = |n: u32| preview_facts(&preview_with(u64::from(n), n))[1].1.clone();
+        let holds = |n: u32| {
+            preview_facts(&preview_with(u64::from(n), n), "999.0.0")[1]
+                .1
+                .clone()
+        };
         assert_eq!(
             holds(0),
             "0 bruhs, 0 vault entries, 0 keychain items, 0 files, 0 B"
@@ -1024,7 +1036,7 @@ mod tests {
             "2 bruhs, 2 vault entries, 2 keychain items, 2 files, 0 B"
         );
         let missing = |links| {
-            preview_facts(&preview_with(0, links))
+            preview_facts(&preview_with(0, links), "999.0.0")
                 .into_iter()
                 .find(|(label, _)| *label == PREVIEW_MISSING_LABEL)
                 .map(|(_, value)| value)
@@ -1239,7 +1251,7 @@ mod tests {
         };
         let fact = |label: &'static str, value: &str| (label, value.to_owned());
         assert_eq!(
-            preview_facts(&preview),
+            preview_facts(&preview, "0.1.1"),
             [
                 fact(
                     PREVIEW_MADE_LABEL,
@@ -1254,6 +1266,31 @@ mod tests {
                 fact(PREVIEW_MISSING_LABEL, PREVIEW_NO_BROWSERS),
             ]
         );
+
+        // A newer Bruhs made it: the warning follows Made. The same, a newer
+        // or an unreadable running version doesn't warn.
+        assert_eq!(
+            preview_facts(&preview, "0.1.0")[..2],
+            [
+                fact(
+                    PREVIEW_MADE_LABEL,
+                    "2026-11-20 14:30 UTC, desktop app, Bruhs 0.1.1"
+                ),
+                fact(
+                    PREVIEW_NEWER_LABEL,
+                    "This is Bruhs 0.1.0. Settings only the newer one has can be lost. \
+                     Update Bruhs first to keep them."
+                ),
+            ]
+        );
+        for running in ["0.1.1", "0.2.0", "dev", ""] {
+            assert!(
+                preview_facts(&preview, running)
+                    .iter()
+                    .all(|(label, _)| *label != PREVIEW_NEWER_LABEL),
+                "{running}"
+            );
+        }
 
         let bare = RestorePreview {
             rewrites: vec![PathRewrite {
@@ -1270,7 +1307,7 @@ mod tests {
             changed_files: 1,
             ..preview
         };
-        let facts = preview_facts(&bare);
+        let facts = preview_facts(&bare, "0.1.1");
         assert_eq!(
             facts[2..],
             [

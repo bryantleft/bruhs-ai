@@ -500,37 +500,36 @@ impl BackupSettings {
         });
         let cancel = on_press_view(cancel, cx, |this, window, cx| this.discard(window, cx));
         // Short facts, label then value, as a description list.
-        let facts =
-            preview_facts(preview)
-                .into_iter()
-                .enumerate()
-                .map(|(index, (label, value))| {
-                    let selector = format!("desktop-backup-preview-line-{index}");
-                    div()
-                        .id(SharedString::from(selector.clone()))
-                        .role(Role::ListItem)
-                        .aria_label(format!("{label}: {value}"))
-                        .debug_selector(move || selector)
-                        .min_w_0()
-                        .flex()
-                        .gap_4()
-                        .text_size(px(theme::APP_UI_TEXT_SIZE_PX))
-                        .line_height(px(20.))
-                        .child(
-                            div()
-                                .w(px(FACT_LABEL_WIDTH_PX))
-                                .flex_shrink_0()
-                                .text_color(theme::rambutan_400())
-                                .child(label),
-                        )
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .text_color(theme::rambutan_100())
-                                .child(value),
-                        )
-                });
+        let facts = preview_facts(preview, crate::launcher::version())
+            .into_iter()
+            .enumerate()
+            .map(|(index, (label, value))| {
+                let selector = format!("desktop-backup-preview-line-{index}");
+                div()
+                    .id(SharedString::from(selector.clone()))
+                    .role(Role::ListItem)
+                    .aria_label(format!("{label}: {value}"))
+                    .debug_selector(move || selector)
+                    .min_w_0()
+                    .flex()
+                    .gap_4()
+                    .text_size(px(theme::APP_UI_TEXT_SIZE_PX))
+                    .line_height(px(20.))
+                    .child(
+                        div()
+                            .w(px(FACT_LABEL_WIDTH_PX))
+                            .flex_shrink_0()
+                            .text_color(theme::rambutan_400())
+                            .child(label),
+                    )
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .text_color(theme::rambutan_100())
+                            .child(value),
+                    )
+            });
         div()
             .id("desktop-backup-preview")
             .debug_selector(|| "desktop-backup-preview".into())
@@ -697,7 +696,7 @@ mod tests {
         *server(&view, cx).overview.borrow_mut() = Some(staged());
         view.update(cx, |view, cx| view.reload(cx));
         cx.run_until_parked();
-        let lines = preview_facts(&preview());
+        let lines = preview_facts(&preview(), crate::launcher::version());
         assert!(lines.len() >= 5, "{lines:?}");
         let mut last = None;
         for index in 0..lines.len() {

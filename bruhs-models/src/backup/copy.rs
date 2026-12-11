@@ -71,6 +71,11 @@ pub const BRUHS_UNCOUNTED: &str =
 // What a backup holds, shown before a restore: a label, then its value.
 pub const PREVIEW_MADE_LABEL: &str = "Made";
 pub const PREVIEW_MADE: &str = "{date}, {app} app, Bruhs {version}";
+/// A backup a newer Bruhs made: this one may drop settings only that one
+/// knows when it next saves them.
+pub const PREVIEW_NEWER_LABEL: &str = "Newer Bruhs";
+pub const PREVIEW_NEWER: &str =
+    "This is Bruhs {running}. Settings only the newer one has can be lost. Update Bruhs first to keep them.";
 pub const PREVIEW_HOLDS_LABEL: &str = "Holds";
 /// Each value is a count with its noun, from the `COUNT_*` pairs.
 pub const PREVIEW_COUNTS: &str = "{bruhs}, {entries}, {items}, {files}, {size}";
@@ -265,6 +270,8 @@ pub const ALL_COPY: &[&str] = &[
     BRUHS_UNCOUNTED,
     PREVIEW_MADE_LABEL,
     PREVIEW_MADE,
+    PREVIEW_NEWER_LABEL,
+    PREVIEW_NEWER,
     PREVIEW_HOLDS_LABEL,
     PREVIEW_COUNTS,
     COUNT_BRUH,
