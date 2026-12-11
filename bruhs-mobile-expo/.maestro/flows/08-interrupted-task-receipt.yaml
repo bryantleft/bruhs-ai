@@ -1,0 +1,56 @@
+# A task command is accepted but its response is malformed. The app never
+# replays it: the manual review gate stays until the owner confirms the host state.
+appId: dev.bruhs.mobile.development
+name: Malformed task receipt needs a manual review
+tags: [receipts]
+---
+- runFlow: ../subflows/connect-tasks.yaml
+- tapOn:
+    id: task-row
+- extendedWaitUntil:
+    visible:
+      id: detail-title
+      text: Ship the native companion
+    timeout: 20000
+- tapOn:
+    id: composer
+- inputText: Synthetic follow-up from Maestro
+- runScript:
+    file: ../scripts/fixture.js
+    env:
+      STATE: '{"mode":"task-malformed-once"}'
+- tapOn:
+    id: send
+- extendedWaitUntil:
+    visible:
+      id: task-pending
+    timeout: 30000
+- assertVisible: .*may have reached the host.*will not replay.*
+- runScript:
+    file: ../scripts/fixture.js
+- assertTrue: ${output.fixture.taskRequests == 1}
+- extendedWaitUntil:
+    visible:
+      id: connection-status
+      text: Connected
+    timeout: 30000
+- hideKeyboard
+- assertVisible:
+    id: send
+    enabled: false
+- scrollUntilVisible:
+    element:
+      id: task-reviewed
+    direction: DOWN
+- tapOn:
+    id: task-reviewed
+- extendedWaitUntil:
+    visible:
+      id: delivery
+      text: Host state reviewed. No earlier action was replayed.
+    timeout: 20000
+- assertNotVisible:
+    id: task-pending
+- runScript:
+    file: ../scripts/fixture.js
+- assertTrue: ${output.fixture.taskRequests == 1}

@@ -1,0 +1,49 @@
+# Changing scopes on the host takes effect on the next read: withdrawing diff
+# closes an open diff, and read-only access disables sending and approvals.
+appId: dev.bruhs.mobile.development
+name: Changed scopes close the diff and pause actions
+tags: [access]
+---
+- runFlow: ../subflows/pair-desktop.yaml
+- runFlow: ../subflows/open-thread.yaml
+- tapOn:
+    id: review-diff
+- extendedWaitUntil:
+    visible:
+      id: text-page
+    timeout: 20000
+- runScript:
+    file: ../scripts/fixture.js
+    env:
+      STATE: '{"scopes":["read","prompt","approve"]}'
+- extendedWaitUntil:
+    visible:
+      id: problem
+      text: Project preview access ended on the computer.
+    timeout: 20000
+- assertNotVisible:
+    id: text-page
+- assertNotVisible:
+    id: review-diff
+- tapOn:
+    id: problem-dismiss
+- runScript:
+    file: ../scripts/fixture.js
+    env:
+      STATE: '{"scopes":["read"]}'
+- extendedWaitUntil:
+    visible:
+      id: read-only
+    timeout: 20000
+- assertVisible:
+    id: permission-allow
+    enabled: false
+- assertVisible:
+    id: send
+    enabled: false
+- tapOn:
+    id: detail-back
+- tapOn:
+    id: tab-access
+- assertVisible: read
+- assertNotVisible: approve

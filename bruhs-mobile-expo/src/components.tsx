@@ -131,11 +131,13 @@ export function Field({
 export function Notice({
   children,
   error = false,
-}: Readonly<{ children: ReactNode; error?: boolean }>) {
+  testID,
+}: Readonly<{ children: ReactNode; error?: boolean; testID?: string }>) {
   return (
     <Text
       accessibilityRole={error ? 'alert' : 'text'}
       accessibilityLiveRegion="polite"
+      testID={testID}
       style={[s.text, error && s.errorText]}
     >
       {children}

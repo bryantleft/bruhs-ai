@@ -61,20 +61,27 @@ export function PairScreen({
           remain awake.
         </Text>
       </View>
-      {problem ? <Notice error>{problem}</Notice> : null}
+      {problem ? <Notice error testID="pair-problem">{problem}</Notice> : null}
       {offer ? (
-        <View style={s.permission}>
+        <View style={s.permission} testID="pair-review">
           <Text style={s.subheading}>Confirm your computer</Text>
-          <Text selectable style={s.text}>
+          <Text selectable style={s.text} testID="pair-review-origin">
             {offer.origin}
           </Text>
           <Text style={s.small}>
             Only continue for a pairing code you created in Bruhs on a trusted computer. This
             one-use link grants the permissions chosen there.
           </Text>
-          <Field label="Computer name" value={name} onChange={setName} maxLength={128} />
+          <Field
+            label="Computer name"
+            value={name}
+            onChange={setName}
+            maxLength={128}
+            testID="pair-name"
+          />
           <Button
             primary
+            testID="pair-confirm"
             disabled={busy || !name.trim()}
             onPress={() =>
               void onDesktop(offer, name).then((ok) => {
@@ -89,6 +96,7 @@ export function PairScreen({
           </Button>
           <Button
             quiet
+            testID="pair-cancel"
             disabled={busy}
             onPress={() => {
               setPairing(null);
@@ -101,10 +109,18 @@ export function PairScreen({
       ) : (
         <>
           <View style={s.row}>
-            <Button onPress={() => setKind('desktop')} primary={kind === 'desktop'}>
+            <Button
+              testID="pair-kind-desktop"
+              onPress={() => setKind('desktop')}
+              primary={kind === 'desktop'}
+            >
               Desktop session
             </Button>
-            <Button onPress={() => setKind('tasks')} primary={kind === 'tasks'}>
+            <Button
+              testID="pair-kind-tasks"
+              onPress={() => setKind('tasks')}
+              primary={kind === 'tasks'}
+            >
               Task host
             </Button>
           </View>
@@ -143,7 +159,12 @@ export function PairScreen({
                 keyboardType="url"
                 testID="pair-link"
               />
-              <Button primary onPress={() => read(link)} disabled={busy || !link.trim()}>
+              <Button
+                primary
+                testID="pair-review-link"
+                onPress={() => read(link)}
+                disabled={busy || !link.trim()}
+              >
                 Review pairing
               </Button>
             </View>
@@ -153,17 +174,31 @@ export function PairScreen({
                 Use a task access token issued in Workbench → Tasks → Phone and guest access. This
                 connects to durable tasks, separately from desktop chats.
               </Text>
-              <Field label="Computer name" value={name} onChange={setName} maxLength={128} />
+              <Field
+                label="Computer name"
+                value={name}
+                onChange={setName}
+                maxLength={128}
+                testID="task-name"
+              />
               <Field
                 label="Trusted HTTPS task address"
                 value={origin}
                 onChange={setOrigin}
                 keyboardType="url"
                 placeholder="https://your-task-host"
+                testID="task-origin"
               />
-              <Field label="Owner or guest access token" value={token} onChange={setToken} secret />
+              <Field
+                label="Owner or guest access token"
+                value={token}
+                onChange={setToken}
+                secret
+                testID="task-token"
+              />
               <Button
                 primary
+                testID="task-connect"
                 disabled={busy || !name.trim() || !origin.trim() || !token.trim()}
                 onPress={() =>
                   void onTasks(origin, name, token).then((ok) => {

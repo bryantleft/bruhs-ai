@@ -1,0 +1,48 @@
+# Revoking the device on the host clears the transcript, stops reads and offers
+# re-pairing. A fresh one-use link restores access.
+appId: dev.bruhs.mobile.development
+name: Revoked device clears and re-pairs
+tags: [access]
+---
+- runFlow: ../subflows/pair-desktop.yaml
+- runFlow: ../subflows/open-thread.yaml
+- assertVisible: Review the mobile companion before shipping.
+- runScript:
+    file: ../scripts/fixture.js
+    env:
+      STATE: '{"revoked":true}'
+- extendedWaitUntil:
+    visible:
+      id: pair-again
+    timeout: 20000
+- assertVisible:
+    id: connection-status
+    text: Pair again
+- assertNotVisible: Review the mobile companion before shipping.
+- assertNotVisible:
+    id: permission
+- tapOn:
+    id: pair-again-button
+- extendedWaitUntil:
+    visible:
+      id: pair-link
+    timeout: 10000
+- tapOn:
+    id: pair-link
+- inputText: http://127.0.0.1:${FIXTURE_PORT}/#pair=synthetic_bruhs_pairing_offer_for_testing_1234
+- tapOn:
+    id: pair-review-link
+- extendedWaitUntil:
+    visible:
+      id: pair-confirm
+    timeout: 10000
+- hideKeyboard
+- tapOn:
+    id: pair-confirm
+- extendedWaitUntil:
+    visible:
+      id: connection-status
+      text: Connected
+    timeout: 20000
+- assertVisible:
+    id: thread-row

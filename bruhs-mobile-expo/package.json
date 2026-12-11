@@ -15,6 +15,7 @@
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
     "test": "node --experimental-strip-types --test test/*.test.ts",
+    "test:ui": "node scripts/ui-test.mjs",
     "export:web": "expo export --platform web"
   },
   "dependencies": {

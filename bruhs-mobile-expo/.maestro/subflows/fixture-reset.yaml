@@ -1,0 +1,7 @@
+# Puts the synthetic host back to its starting state.
+appId: dev.bruhs.mobile.development
+---
+- runScript:
+    file: ../scripts/fixture.js
+    env:
+      STATE: '{"reset":true}'
