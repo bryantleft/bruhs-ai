@@ -48,6 +48,9 @@ def prepare_archive(archive, temp, build):
     profile = plistlib.loads(subprocess.check_output(["security", "cms", "-D", "-i", profile_file]))
     team, = profile["TeamIdentifier"]
     info.update(compile_icons(bundle, temp))
+    capabilities = info.setdefault("UIRequiredDeviceCapabilities", [])
+    if "arm64" not in capabilities:
+        capabilities.append("arm64")
     if build:
         info["CFBundleVersion"] = build
     sdk = output("xcrun", "--sdk", "iphoneos", "--show-sdk-version")
