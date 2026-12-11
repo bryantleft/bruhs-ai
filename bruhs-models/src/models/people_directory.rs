@@ -98,17 +98,19 @@ pub mod people_copy {
         format!("Discard draft for {name}")
     }
 
-    /// The merge confirmation sentence.
+    /// The merge confirmation sentence. Neither name ends a sentence, so a
+    /// name that ends in a period ("Acme Inc.") never reads "Inc.?".
     pub fn merge_confirm(source: &str, target: &str) -> String {
         format!(
-            "Merge {source} into {target}? Aliases, observations, reminders, voice and links move to {target}. You can undo right after."
+            "Merge {source} into {target} with all its aliases, observations, reminders, voice and links? You can undo right after."
         )
     }
 
-    /// The delete confirmation sentence.
+    /// The delete confirmation sentence. The name does not end a sentence,
+    /// so "Ada L." never reads "Delete Ada L.?".
     pub fn delete_confirm(name: &str) -> String {
         format!(
-            "Delete {name}? Their observations, aliases and reminders are deleted. Meetings and Inbox conversations stay, unlinked. You can undo right after."
+            "Delete {name} and their observations, aliases and reminders? Meetings and Inbox conversations stay, unlinked. You can undo right after."
         )
     }
 
