@@ -9,11 +9,11 @@ description = "Checks bruhs' own randomness, UUID, temp file, base64, byte searc
 [workspace]
 
 [dependencies]
-bruhs-mock-http = { path = "../../bruhs-mock-http" }
-bruhs-models = { path = "../../bruhs-models" }
-bruhs-os = { path = "../../bruhs-os" }
-bruhs-random = { path = "../../bruhs-random" }
-bruhs-stream = { path = "../../bruhs-stream", features = ["tokio-io"] }
+bruhs-mock-http = { path = "../../crates/bruhs-mock-http" }
+bruhs-models = { path = "../../crates/bruhs-models" }
+bruhs-os = { path = "../../crates/bruhs-os" }
+bruhs-random = { path = "../../crates/bruhs-random" }
+bruhs-stream = { path = "../../crates/bruhs-stream", features = ["tokio-io"] }
 bytes = "1"
 futures-core = "0.3"
 futures-util = "0.3"

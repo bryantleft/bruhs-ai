@@ -27,13 +27,13 @@ from bench.lib import owner  # noqa: E402 - script entry point configures the re
 
 ACTIVE = {"ready", "running", "waiting_approval", "waiting_child"}
 SOURCE_INPUTS = [Path(__file__), Path(__file__).with_name("fixture_codex.py"),
-                 ROOT / "bruhs-core/src/agent.rs", ROOT / "bruhs-core/src/coordination.rs",
-                 ROOT / "bruhs-core/src/agent/providers.rs",
-                 ROOT / "bruhs-core/src/agent/providers/chat.rs",
-                 ROOT / "bruhs-core/src/agent/providers/codex.rs",
-                 ROOT / "bruhs-core/src/agent/providers/codex/query.rs",
-                 ROOT / "bruhs-core/src/agent/providers/options.rs",
-                 ROOT / "bruhs-core/src/agent/providers/process.rs",
+                 ROOT / "crates/bruhs-core/src/agent.rs", ROOT / "crates/bruhs-core/src/coordination.rs",
+                 ROOT / "crates/bruhs-core/src/agent/providers.rs",
+                 ROOT / "crates/bruhs-core/src/agent/providers/chat.rs",
+                 ROOT / "crates/bruhs-core/src/agent/providers/codex.rs",
+                 ROOT / "crates/bruhs-core/src/agent/providers/codex/query.rs",
+                 ROOT / "crates/bruhs-core/src/agent/providers/options.rs",
+                 ROOT / "crates/bruhs-core/src/agent/providers/process.rs",
                  ROOT / "Cargo.lock"]
 
 

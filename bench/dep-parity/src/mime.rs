@@ -1,6 +1,6 @@
 //! Parity: `bruhs_models::mime` against `mail-builder` 0.4.4
 //! (`default-features = false`), built the way
-//! `bruhs-core/src/mail/compose/mime.rs` (`prepare`, `address`) builds it.
+//! `crates/bruhs-core/src/mail/compose/mime.rs` (`prepare`, `address`) builds it.
 //!
 //! mail-builder picks its own multipart boundary (time and hash based), so the
 //! call-site categories read the boundary from its output (the closing

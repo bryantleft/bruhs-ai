@@ -2,14 +2,14 @@
 # Speaker-embedding parity (macOS). Runs the capture daemon's embedding code
 # paths (/enroll and sub-speaker diarization) over the same speech clips in
 # this tree and in BASE, then requires bit-identical results. Rerun it when
-# the sherpa-onnx pin in bruhs-sherpa/build.rs moves.
+# the sherpa-onnx pin in crates/bruhs-sherpa/build.rs moves.
 #
 #   scripts/speaker-embedding-parity.sh [BASE_REV]   # default: main
 #
 # Clips: synthesized with `say` (several voices, two lines each, one clip at
 # 48 kHz stereo so the daemon's resampler runs too), unless
 # BRUHS_SPEAKER_PARITY_CLIPS names a directory of .wav files.
-# Model: the one the daemon pins (bruhs-capture/src/models_dir.rs), checked
+# Model: the one the daemon pins (crates/bruhs-capture/src/models_dir.rs), checked
 # against its SHA-256, unless BRUHS_SPEAKER_PARITY_MODEL names a file.
 # Everything lands in target/speaker-parity; BASE builds in its own target
 # directory there (a cold debug build of bruhs-capture the first time).
@@ -22,7 +22,7 @@ mkdir -p "$work"
 step() { printf '\n== %s\n' "$*"; }
 
 # ---- model ------------------------------------------------------------------
-models_rs=bruhs-capture/src/models_dir.rs
+models_rs=crates/bruhs-capture/src/models_dir.rs
 file=$(sed -n 's/^pub const SHERPA_SPEAKER_MODEL_FILENAME: &str = "\(.*\)";/\1/p' "$models_rs")
 sha=$(grep -A1 'const SHERPA_SPEAKER_MODEL_SHA256' "$models_rs" | sed -n 's/.*"\([0-9a-f]\{64\}\)".*/\1/p')
 [[ -n $file && -n $sha ]] || { echo "could not read the model pin from $models_rs" >&2; exit 1; }
@@ -79,9 +79,12 @@ if [[ ! -d $base_tree ]]; then
   git archive "$rev" | tar -x -C "$base_tree.tmp"
   mv "$base_tree.tmp" "$base_tree"
 fi
-mkdir -p "$base_tree/bruhs-capture/src/routes/enroll"
-cp bruhs-capture/src/routes/enroll/speaker_parity.rs "$base_tree/bruhs-capture/src/routes/enroll/"
-enroll_rs=$base_tree/bruhs-capture/src/routes/enroll.rs
+# Revisions before the crates/ move keep the capture crate at the top level.
+base_capture=$base_tree/crates/bruhs-capture
+[[ -d $base_capture ]] || base_capture=$base_tree/bruhs-capture
+mkdir -p "$base_capture/src/routes/enroll"
+cp crates/bruhs-capture/src/routes/enroll/speaker_parity.rs "$base_capture/src/routes/enroll/"
+enroll_rs=$base_capture/src/routes/enroll.rs
 grep -q '^mod speaker_parity;' "$enroll_rs" ||
   printf '\n#[cfg(all(test, target_os = "macos"))]\nmod speaker_parity;\n' >>"$enroll_rs"
 run_dump "$base_tree" "$work/base-target" "$work/base.json"

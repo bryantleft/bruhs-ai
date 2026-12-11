@@ -9,7 +9,7 @@ description = "Checks bruhs-stream and the futures-util replacements against asy
 [workspace]
 
 [dependencies]
-bruhs-stream = { path = "../../bruhs-stream" }
+bruhs-stream = { path = "../../crates/bruhs-stream" }
 # The exact versions the app used before.
 async-stream = "=0.3.6"
 tokio-stream = "=0.1.19"

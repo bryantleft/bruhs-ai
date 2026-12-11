@@ -87,7 +87,7 @@ def prepare_archive(archive, temp, build):
     properties.update(Team=team, CFBundleVersion=info["CFBundleVersion"])
     (archive / "Info.plist").write_bytes(plistlib.dumps(archive_info))
     # Keep the input archive intact. Xcode then re-signs this copy for distribution.
-    subprocess.run(["python3", Path(__file__).resolve().parents[1] / "bruhs-mobile/ios/sign-local.py",
+    subprocess.run(["python3", Path(__file__).resolve().parents[1] / "crates/bruhs-mobile/ios/sign-local.py",
                     bundle], env=dict(os.environ, BRUHS_MOBILE_PROFILE=str(profile_file)), check=True)
     return team
 

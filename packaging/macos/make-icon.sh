@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Regenerate packaging/macos/AppIcon.icns from the site's dot Bruh on its
-# longan tile (bruhs-site/brand/logo.mjs writes both SVGs): AppIcon-small.svg
+# longan tile (site/brand/logo.mjs writes both SVGs): AppIcon-small.svg
 # up to 256px and AppIcon.svg above, the grids the site's bruhDots picks for
 # the art's radius at those sizes.
 # Its 512px render is also the server's tasks icon and the mobile app icon.
@@ -26,7 +26,7 @@ for base in 16 32 128 256 512; do
   render $(( base * 2 )) "icon_${base}x${base}@2x.png"
 done
 iconutil -c icns "$set_dir" -o "$out"
-for copy in bruhs-server/src/routes/coordination/icon-512.png bruhs-mobile-expo/assets/icon.png; do
+for copy in crates/bruhs-server/src/routes/coordination/icon-512.png mobile-expo/assets/icon.png; do
   cp "$set_dir/icon_256x256@2x.png" "$copy"
 done
-echo "wrote $out, bruhs-server/src/routes/coordination/icon-512.png and bruhs-mobile-expo/assets/icon.png"
+echo "wrote $out, crates/bruhs-server/src/routes/coordination/icon-512.png and mobile-expo/assets/icon.png"

@@ -12,11 +12,11 @@ See the crate table in the [README](README.md#architecture).
 
 ```bash
 scripts/dev.sh                      # daemon + server + desktop, Ctrl-C stops all
-cd bruhs-server && cargo run        # API on :3001
+cd crates/bruhs-server && cargo run        # API on :3001
 cargo run -p bruhs-desktop          # native app
 cargo run -p bruhs-capture          # capture daemon on :3002 (macOS)
 cargo run -p bruhs-mcp              # MCP server over stdio
-cd bruhs-site && npm test           # landing page (Node 22.18+)
+cd site && npm test           # landing page (Node 22.18+)
 ```
 
 ## The gate
@@ -111,7 +111,7 @@ The release script checks the native binaries' commit and version, bundles the l
   `packaging/macos/make-dmg.sh` lays out through Finder, so the first build
   asks to let the terminal control Finder. Its art,
   `packaging/macos/dmg-background.tiff`, comes from
-  `bruhs-site/brand/dmg.html` via `bruhs-site/brand/render.sh`; the icon spots
+  `site/brand/dmg.html` via `site/brand/render.sh`; the icon spots
   in both files have to match.
 - Signing uses the first "Developer ID Application" identity in the keychain
   (`BRUHS_SIGN_IDENTITY` overrides). Notarization uses the notarytool
@@ -122,12 +122,12 @@ The release script checks the native binaries' commit and version, bundles the l
   `scripts/third-party-licenses.sh` (needs
   `cargo install --locked cargo-about --features cli`). The same command writes
   `THIRD_PARTY_LICENSES.zip` for the Settings browser. When dependencies or bundled
-  assets change, copy that archive into `bruhs-desktop/assets/` for source builds.
+  assets change, copy that archive into `crates/bruhs-desktop/assets/` for source builds.
 - `BRUHS_RELEASE_VERSION`, set by the bundle script, makes a build a release:
   it then updates from GitHub releases instead of git.
 - The icon is `packaging/macos/AppIcon.icns`, generated from
   `packaging/macos/AppIcon.svg` and `AppIcon-small.svg` (written by
-  `bruhs-site/brand/logo.mjs`) by `packaging/macos/make-icon.sh`.
+  `site/brand/logo.mjs`) by `packaging/macos/make-icon.sh`.
 - gpui's `sum_tree` depends on zed's GPL-3.0 `ztracing`; the workspace patches
   it to the no-op `third_party/ztracing-noop` so the shipped binaries stay
   MIT.

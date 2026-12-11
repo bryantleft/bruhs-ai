@@ -74,7 +74,7 @@ if (( notarize )); then
 fi
 
 # A release build checks GitHub releases instead of the checkout (see
-# bruhs-core/build_info.rs).
+# crates/bruhs-core/build_info.rs).
 export BRUHS_RELEASE_VERSION=$version
 
 step "binaries (cargo build --release)"

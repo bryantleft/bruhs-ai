@@ -104,7 +104,7 @@ unified logs; Ctrl-C stops all three.
 Or run the pieces yourself:
 
 ```bash
-cd bruhs-server && cargo run     # API on :3001
+cd crates/bruhs-server && cargo run     # API on :3001
 cargo run -p bruhs-desktop       # the native app
 ```
 
@@ -197,7 +197,7 @@ in the OS keychain.
    ```bash
    export BRUHS_GOOGLE_CLIENT_ID=<id>.apps.googleusercontent.com
    export BRUHS_GOOGLE_CLIENT_SECRET=<secret>
-   cd bruhs-server && cargo run
+   cd crates/bruhs-server && cargo run
    ```
 
 5. In Settings → Inbox, turn on **Calendar** for a Google account (or
@@ -213,7 +213,7 @@ Google. Gmail and Outlook mailboxes connect in Settings → Inbox too.
 
 ## Meetings
 
-The `bruhs-capture` daemon (`cd bruhs-capture && cargo run`, or started by
+The `bruhs-capture` daemon (`cd crates/bruhs-capture && cargo run`, or started by
 Bruhs.app) records on `127.0.0.1:3002`. Audio, models and transcripts live
 under `~/Library/Application Support/dev.bruhs.bruhs-ai/`. While the daemon
 is down, **+ Record** is disabled.
@@ -262,17 +262,17 @@ is down, **+ Record** is disabled.
 
 | Crate | What it does |
 |---|---|
-| [`bruhs-server/`](bruhs-server/) | Axum API; proxies the capture daemon |
-| [`bruhs-models/`](bruhs-models/) | Types, wire formats and pure logic shared across crates (WASM-safe) |
-| [`bruhs-core/`](bruhs-core/) | Native app logic, including the [internal agent provider interface](bruhs-core/src/agent/providers.rs), threads, tasks, meetings, git, and terminal |
-| [`bruhs-capture/`](bruhs-capture/) | Capture daemon: audio, transcription, diarization |
-| [`bruhs-sherpa/`](bruhs-sherpa/) | Speaker embeddings for the capture daemon, from sherpa-onnx's C API (macOS) |
-| [`bruhs-desktop/`](bruhs-desktop/) | Native GPUI app |
-| [`bruhs-mobile/`](bruhs-mobile/README.md) | Rust and GPUI iOS companion for paired desktop threads and tasks |
-| [`bruhs-mobile-client/`](bruhs-mobile-client/) | Shared pairing, transport, command recovery and secure-storage protocol |
-| [`bruhs-device/`](bruhs-device/) | Mobile platform services for Keychain, camera, attachments and offline speech |
-| [`bruhs-mcp/`](bruhs-mcp/) | MCP server over stdio |
-| [`bruhs-site/`](bruhs-site/) | The bruhs.ai landing page |
+| [`crates/bruhs-server/`](crates/bruhs-server/) | Axum API; proxies the capture daemon |
+| [`crates/bruhs-models/`](crates/bruhs-models/) | Types, wire formats and pure logic shared across crates (WASM-safe) |
+| [`crates/bruhs-core/`](crates/bruhs-core/) | Native app logic, including the [internal agent provider interface](crates/bruhs-core/src/agent/providers.rs), threads, tasks, meetings, git, and terminal |
+| [`crates/bruhs-capture/`](crates/bruhs-capture/) | Capture daemon: audio, transcription, diarization |
+| [`crates/bruhs-sherpa/`](crates/bruhs-sherpa/) | Speaker embeddings for the capture daemon, from sherpa-onnx's C API (macOS) |
+| [`crates/bruhs-desktop/`](crates/bruhs-desktop/) | Native GPUI app |
+| [`crates/bruhs-mobile/`](crates/bruhs-mobile/README.md) | Rust and GPUI iOS companion for paired desktop threads and tasks |
+| [`crates/bruhs-mobile-client/`](crates/bruhs-mobile-client/) | Shared pairing, transport, command recovery and secure-storage protocol |
+| [`crates/bruhs-device/`](crates/bruhs-device/) | Mobile platform services for Keychain, camera, attachments and offline speech |
+| [`crates/bruhs-mcp/`](crates/bruhs-mcp/) | MCP server over stdio |
+| [`site/`](site/) | The bruhs.ai landing page |
 | [`bench/`](bench/) | A task benchmark across agent harnesses; see [results](bench/RESULTS.md) |
 
 Styled with the [bruhs design system](https://design.bruhs.dev/llms.txt):

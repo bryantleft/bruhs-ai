@@ -57,8 +57,8 @@ def main() -> int:
     if gh is None:
         parser.error("Install and authenticate gh before this read-only check.")
     campaign = Campaign(args.server.resolve(), args.output.resolve(), 60)
-    sources = [Path(__file__), ROOT / "bench/workbench/run.py", ROOT / "bruhs-core/src/delivery.rs",
-               *(ROOT / "bruhs-core/src/delivery").rglob("*.rs")]
+    sources = [Path(__file__), ROOT / "bench/workbench/run.py", ROOT / "crates/bruhs-core/src/delivery.rs",
+               *(ROOT / "crates/bruhs-core/src/delivery").rglob("*.rs")]
     hashes = {str(path.relative_to(ROOT)): digest(path) for path in sources}
     for path in sources:
         target = campaign.output / "source" / path.relative_to(ROOT)

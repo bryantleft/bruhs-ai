@@ -156,7 +156,7 @@ def main() -> int:
     atomic_text(binary_dir/'git',f'#!/bin/sh\nexec {shlex.quote(sys.executable)} {shlex.quote(str(proxy))} "$@"\n',0o700)
     for program in ('gh','glab'):
         atomic_text(binary_dir/program,f'#!/bin/sh\nprintf "%s\\n" blocked >> {shlex.quote(str(forge_log))}\nexit 98\n',0o700)
-    sources = [Path(__file__),ROOT/'bruhs-core/src/delivery.rs',ROOT/'bruhs-core/src/delivery/verification.rs',ROOT/'bruhs-core/src/delivery/plan.rs',ROOT/'bruhs-models/src/delivery.rs',ROOT/'bruhs-server/src/routes/delivery_ui.html']
+    sources = [Path(__file__),ROOT/'crates/bruhs-core/src/delivery.rs',ROOT/'crates/bruhs-core/src/delivery/verification.rs',ROOT/'crates/bruhs-core/src/delivery/plan.rs',ROOT/'crates/bruhs-models/src/delivery.rs',ROOT/'crates/bruhs-server/src/routes/delivery_ui.html']
     before = {str(path.relative_to(ROOT)):digest(path) for path in sources}
     for source in sources:
         destination = campaign.output/'source'/source.relative_to(ROOT)

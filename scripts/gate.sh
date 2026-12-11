@@ -42,11 +42,11 @@ step wasm-check cargo check -p bruhs-models -p bruhs-backup --target wasm32-unkn
 
 # The landing page has its own local Node checks.
 if command -v node >/dev/null 2>&1; then
-  step site-test sh -c 'cd bruhs-site && npm test'
-  if [ -d bruhs-site/node_modules ]; then
-    step site-types sh -c 'cd bruhs-site && npm run typecheck'
+  step site-test sh -c 'cd site && npm test'
+  if [ -d site/node_modules ]; then
+    step site-types sh -c 'cd site && npm run typecheck'
   else
-    printf '%-16s skipped (run `npm ci` in bruhs-site)\n' site-types
+    printf '%-16s skipped (run `npm ci` in site)\n' site-types
   fi
 else
   printf '%-16s skipped (node not installed)\n' site-test
@@ -57,11 +57,11 @@ mobile_checks() {
     echo 'The Expo reference checks need Node and npm.' >&2
     return 1
   fi
-  if [ ! -d bruhs-mobile-expo/node_modules ]; then
-    echo 'Run npm ci in bruhs-mobile-expo to install the Expo reference dependencies.' >&2
+  if [ ! -d mobile-expo/node_modules ]; then
+    echo 'Run npm ci in mobile-expo to install the Expo reference dependencies.' >&2
     return 1
   fi
-  (cd bruhs-mobile-expo && npm test && npm run typecheck)
+  (cd mobile-expo && npm test && npm run typecheck)
 }
 step mobile mobile_checks
 step mobile-targets scripts/mobile-targets.sh

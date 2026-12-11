@@ -18,7 +18,7 @@ mod buffered;
     dead_code,
     reason = "the production module also defines unrelated TaskEvent variants"
 )]
-#[path = "../../../bruhs-core/src/models/task.rs"]
+#[path = "../../../crates/bruhs-core/src/models/task.rs"]
 mod task_model;
 use task_model::{BackgroundTask, TaskKind, TaskStatus};
 

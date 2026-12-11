@@ -99,7 +99,7 @@ def resolve_path_constant(expression):
     assert re.fullmatch(r'[A-Z][A-Z0-9_]*', name), ("Resolve this route path before publishing the catalogue", expression)
     pattern = re.compile(r'\bconst\s+' + name + r'\s*:\s*&(?:\'static\s+)?str\s*=\s*"([^"]+)"\s*;')
     found = []
-    for root in ["bruhs-models/src", "bruhs-server/src"]:
+    for root in ["crates/bruhs-models/src", "crates/bruhs-server/src"]:
         for file in sorted((ROOT / root).rglob("*.rs")):
             relative = str(file.relative_to(ROOT))
             text = source(relative)
@@ -150,8 +150,8 @@ def registered_function(path, name, **context):
     start = text.index("{", declaration.start())
     body = balanced(text, start, "{", "}")
     # Keep child composition explicit so new routers cannot disappear.
-    children = {"bruhs-server/src/routes/mail.rs": ("mail", {"outlook", "compose"}, {"outlook"}),
-                "bruhs-server/src/routes/backup.rs": ("backup", {"restore"}, {"restore"})}
+    children = {"crates/bruhs-server/src/routes/mail.rs": ("mail", {"outlook", "compose"}, {"outlook"}),
+                "crates/bruhs-server/src/routes/backup.rs": ("backup", {"restore"}, {"restore"})}
     if path in children:
         module, allowed, required = children[path]
         nested = list(re.finditer(r'\.merge\s*\(', body))
@@ -168,12 +168,12 @@ def registered_function(path, name, **context):
             child_context = {**context, "composition_source": path,
                              "composition_line": text.count("\n", 0, start + merge.start()) + 1,
                              "handler_prefix": f"routes::{module}::{name}::"}
-            registered_function(f"bruhs-server/src/routes/{module}/{name}.rs", "router", **child_context)
+            registered_function(f"crates/bruhs-server/src/routes/{module}/{name}.rs", "router", **child_context)
         assert required <= seen, f"Resolve missing {module} child router registration"
     register_routes(path, text, body, start, **context)
 
 
-path = "bruhs-server/src/main.rs"
+path = "crates/bruhs-server/src/main.rs"
 text = source(path)
 merges = list(re.finditer(r'\.merge\s*\(', text))
 workbench = re.search(r'\bfn workbench_services\s*\(', text)
@@ -228,35 +228,35 @@ for merge in reversed(merges):
     direct_text = direct_text[:merge.start()] + ' ' * (end - merge.start()) + direct_text[end:]
 register_routes(path, text, direct_text)
 for module, registration, context in composed:
-    registered_function(f'bruhs-server/src/routes/{module}.rs', 'router', handler_prefix=f'routes::{module}::', registration_source=path, registration_line=text.count('\n',0,registration.start())+1, **context)
+    registered_function(f'crates/bruhs-server/src/routes/{module}.rs', 'router', handler_prefix=f'routes::{module}::', registration_source=path, registration_line=text.count('\n',0,registration.start())+1, **context)
 if 'routes::coordination::remote_router' in router_calls:
     assert router_calls.count('routes::coordination::remote_router') == 1
     guard = re.search(r'if let Ok\(bind\) = std::env::var\("BRUHS_TASK_BIND"\)\s*\{', text)
     assert guard is not None, "Resolve paired listener enablement"
     guard_body = balanced(text, text.index('{',guard.start()), '{', '}')
     assert re.search(r'routes::coordination::remote_router\(coordination\b', guard_body) and 'axum::serve(remote, remote_app)' in guard_body, "Resolve paired listener registration"
-    registered_function('bruhs-server/src/routes/coordination.rs', 'remote_router', handler_prefix='routes::coordination::', listener='paired_task', enabled_by='BRUHS_TASK_BIND', registration_source=path, registration_line=text.count('\n',0,guard.start())+1)
+    registered_function('crates/bruhs-server/src/routes/coordination.rs', 'remote_router', handler_prefix='routes::coordination::', listener='paired_task', enabled_by='BRUHS_TASK_BIND', registration_source=path, registration_line=text.count('\n',0,guard.start())+1)
 
 # The palette catalogue is shared (bruhs_models::logic::palette); the desktop
 # dispatches it.
-path = "bruhs-models/src/logic/palette.rs"
+path = "crates/bruhs-models/src/logic/palette.rs"
 text = source(path)
 for match in re.finditer(r'\bPaletteAction\s*\{\s*action:\s*PaletteActionId::\w+,\s*id:\s*"([^"]+)",\s*group:\s*"([^"]+)",\s*label:\s*("([^"]+)"|[\w:]+),', text):
     add("palette", f"desktop:{match[1]}", path, text, match.start(), group=match[2], label=match[4] or match[3])
 
-path = "bruhs-models/src/models/ui.rs"
+path = "crates/bruhs-models/src/models/ui.rs"
 text = source(path)
 start = text.index("pub enum AppView")
 body = balanced(text, text.index("{", start), "{", "}")
 for match in re.finditer(r'^    ([A-Z]\w*)(?:,|\s*\{)', body, re.M):
     add("view", match[1], path, text, text.index("{", start) + match.start())
 
-path = "bruhs-models/src/logic/commands.rs"
+path = "crates/bruhs-models/src/logic/commands.rs"
 text = source(path)
 for match in re.finditer(r'SlashCommand\s*\{\s*name:\s*"([^"]+)"', text):
     add("slash", match[1], path, text, match.start())
 
-path = "bruhs-models/src/models/automation.rs"
+path = "crates/bruhs-models/src/models/automation.rs"
 text = source(path)
 start = text.index("pub const fn key(")
 keys = balanced(text, text.index("{", start), "{", "}")
@@ -268,21 +268,21 @@ body = balanced(text, text.index("{", start), "{", "}")
 for match in re.finditer(r'^    ([A-Z]\w*)\s*\{', body, re.M):
     add("workflow", match[1], path, text, text.index("{", start) + match.start())
 
-for path in ["bruhs-mcp/src/tools.rs", "bruhs-mcp/src/tools/workflow_schema.rs"]:
+for path in ["crates/bruhs-mcp/src/tools.rs", "crates/bruhs-mcp/src/tools/workflow_schema.rs"]:
     text = source(path)
     # Parser diagnostics also contain bruhs_* labels; count tool declarations.
     for match in re.finditer(r'(?:\binfo\(\s*|\bname:\s*)"(bruhs_[a-z0-9_]+)"', text):
         if not any(i["kind"] == "mcp" and i["id"] == match[1] for i in items):
             add("mcp", match[1], path, text, match.start())
 
-path = "bruhs-mcp/src/serve.rs"
+path = "crates/bruhs-mcp/src/serve.rs"
 text = source(path)
 start = text.index("{", text.index("async fn handle_request("))
 body = balanced(text, start, "{", "}")
 for match in re.finditer(r'^[ \t]*"([^\"]+)"\s*=>', body, re.M):
     add("mcp_method", match[1], path, text, start + match.start(), transport="stdio")
 
-paths = subprocess.check_output(["rg", "--files", "bruhs-desktop/src"], cwd=ROOT, text=True).splitlines()
+paths = subprocess.check_output(["rg", "--files", "crates/bruhs-desktop/src"], cwd=ROOT, text=True).splitlines()
 for path in paths:
     if not path.endswith(".rs") or "/tests/" in path or path.endswith(("tests.rs", "performance_tests.rs")):
         continue
@@ -299,7 +299,7 @@ for path in paths:
             classification="requires_semantic_and_test_context_review")
 
 for surface, path, marker, pattern in [
-    ("desktop", "bruhs-desktop/src/views/workspace/palette_ui.rs", "match action_id {",
+    ("desktop", "crates/bruhs-desktop/src/views/workspace/palette_ui.rs", "match action_id {",
      r'^[ \t]*("[^"]+"(?:\s*\|\s*"[^"]+")*|_)[ \t]*=>'),
 ]:
     text = source(path)

@@ -1,4 +1,4 @@
-# Root Cargo workspace.
+# Root Cargo workspace. Every member crate lives in crates/.
 #
 # Each member crate keeps its own [package] (name/version/edition) so they
 # remain independently buildable. None are published to crates.io. The
@@ -15,25 +15,7 @@
 
 [workspace]
 resolver = "2"
-members = [
-    "bruhs-server",
-    "bruhs-mobile",
-    "bruhs-device",
-    "bruhs-mobile-client",
-    "bruhs-core",
-    "bruhs-models",
-    "bruhs-desktop",
-    "bruhs-ui",
-    "bruhs-mcp",
-    "bruhs-capture",
-    "bruhs-backup",
-    "bruhs-time",
-    "bruhs-sherpa",
-    "bruhs-os",
-    "bruhs-stream",
-    "bruhs-random",
-    "bruhs-mock-http",
-]
+members = ["crates/*"]
 exclude = ["third_party/gpui-windows", "third_party/gpui-ios"]
 
 [workspace.package]
@@ -49,16 +31,18 @@ rust-version = "1.98"
 # on top (features are additive across the workspace).
 [workspace.dependencies]
 # Internal crates
-bruhs-backup = { path = "bruhs-backup" }
-bruhs-core = { path = "bruhs-core" }
-bruhs-mock-http = { path = "bruhs-mock-http" }
-bruhs-models = { path = "bruhs-models" }
-bruhs-os = { path = "bruhs-os" }
-bruhs-random = { path = "bruhs-random" }
-bruhs-sherpa = { path = "bruhs-sherpa" }
-bruhs-stream = { path = "bruhs-stream" }
-bruhs-time = { path = "bruhs-time" }
-bruhs-ui = { path = "bruhs-ui" }
+bruhs-backup = { path = "crates/bruhs-backup" }
+bruhs-core = { path = "crates/bruhs-core" }
+bruhs-device = { path = "crates/bruhs-device" }
+bruhs-mobile-client = { path = "crates/bruhs-mobile-client" }
+bruhs-mock-http = { path = "crates/bruhs-mock-http" }
+bruhs-models = { path = "crates/bruhs-models" }
+bruhs-os = { path = "crates/bruhs-os" }
+bruhs-random = { path = "crates/bruhs-random" }
+bruhs-sherpa = { path = "crates/bruhs-sherpa" }
+bruhs-stream = { path = "crates/bruhs-stream" }
+bruhs-time = { path = "crates/bruhs-time" }
+bruhs-ui = { path = "crates/bruhs-ui" }
 
 # Async runtime and futures
 tokio = "1"

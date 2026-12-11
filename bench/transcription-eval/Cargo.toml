@@ -7,7 +7,7 @@ publish = false
 [workspace]
 
 [dependencies]
-bruhs-models = { path = "../../bruhs-models" }
+bruhs-models = { path = "../../crates/bruhs-models" }
 hound = "=3.5.1"
 rubato = "=0.15.0"
 serde = { version = "=1.0.228", features = ["derive"] }

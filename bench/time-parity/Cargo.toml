@@ -9,7 +9,7 @@ description = "Checks bruhs-time against chrono and chrono-tz, the crates it rep
 [workspace]
 
 [dependencies]
-bruhs-time = { path = "../../bruhs-time", features = ["serde"] }
+bruhs-time = { path = "../../crates/bruhs-time", features = ["serde"] }
 # The exact versions the app used before bruhs-time.
 chrono = { version = "=0.4.45", default-features = false, features = ["clock", "std", "serde"] }
 chrono-tz = { version = "=0.10.4", default-features = false, features = ["std"] }

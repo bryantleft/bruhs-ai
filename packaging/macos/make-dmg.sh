@@ -7,7 +7,7 @@
 # Finder writes the layout (window size, icon spots, background) into the
 # image's .DS_Store, so this drives Finder over AppleScript: the first run asks
 # to let the terminal control Finder. The spots match the art in
-# packaging/macos/dmg-background.tiff (bruhs-site/brand/dmg.html); change both
+# packaging/macos/dmg-background.tiff (site/brand/dmg.html); change both
 # together.
 set -euo pipefail
 cd "$(dirname "$0")/../.."

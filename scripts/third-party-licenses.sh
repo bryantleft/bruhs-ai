@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Generate the human-readable bundle notice and its searchable desktop catalog.
 # To refresh the embedded source-build catalog, copy the generated .zip to
-# bruhs-desktop/assets/THIRD_PARTY_LICENSES.zip.
+# crates/bruhs-desktop/assets/THIRD_PARTY_LICENSES.zip.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 command -v cargo-about >/dev/null || {

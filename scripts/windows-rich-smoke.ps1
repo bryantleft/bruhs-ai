@@ -9,7 +9,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 # Matches the successful manual Linux save/reopen observation window, 2026-11-13.
 $ObservationMilliseconds = 120000
-# ServerClient::REQUEST_TIMEOUT, in bruhs-desktop/src/server_client.rs.
+# ServerClient::REQUEST_TIMEOUT, in crates/bruhs-desktop/src/server_client.rs.
 $ApiTimeoutMilliseconds = 20000
 # schedule_desktop_terminal_smoke's existing opening interval; used to probe readiness.
 $ProbeMilliseconds = 800

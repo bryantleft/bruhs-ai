@@ -17,8 +17,8 @@ fi
 cargo build --locked -p bruhs-mobile --target "$triple" ${flags[@]+"${flags[@]}"}
 mkdir -p "$bundle"
 cp "$target/$triple/$profile/bruhs-mobile" "$bundle/"
-cp bruhs-mobile/ios/Info.plist "$bundle/"
-icon=bruhs-server/src/routes/coordination/icon-512.png
+cp crates/bruhs-mobile/ios/Info.plist "$bundle/"
+icon=crates/bruhs-server/src/routes/coordination/icon-512.png
 for entry in '120 Icon-60@2x' '180 Icon-60@3x' '152 Icon-76@2x' '167 Icon-83.5@2x'; do
     read -r pixels filename <<< "$entry"
     sips -z "$pixels" "$pixels" "$icon" --out "$bundle/$filename.png" >/dev/null
@@ -45,16 +45,16 @@ if [[ "$mode" != sim ]]; then
     rmdir "$staged"
     xcrun strip -x "$bundle/bruhs-mobile"
     notices="$target/mobile-device/THIRD_PARTY_LICENSES.txt"
-    cargo about generate --locked --fail --manifest-path bruhs-mobile/Cargo.toml \
+    cargo about generate --locked --fail --manifest-path crates/bruhs-mobile/Cargo.toml \
         --target "$triple" --config packaging/licenses/about.toml \
-        -o "$notices" bruhs-mobile/ios/notices.hbs
-    for license in LICENSE third_party/gpui-ios/LICENSE-APACHE bruhs-ui/assets/BRUHS-LICENSE \
-        bruhs-ui/assets/icons/LICENSE-LUCIDE bruhs-desktop/assets/fonts/LICENSE; do
+        -o "$notices" crates/bruhs-mobile/ios/notices.hbs
+    for license in LICENSE third_party/gpui-ios/LICENSE-APACHE crates/bruhs-ui/assets/BRUHS-LICENSE \
+        crates/bruhs-ui/assets/icons/LICENSE-LUCIDE crates/bruhs-desktop/assets/fonts/LICENSE; do
         printf '\n%s\n\n' "$license" >>"$notices"
         cat "$license" >>"$notices"
     done
     python3 -m zipfile -c "$bundle/THIRD_PARTY_LICENSES.zip" "$notices"
-    python3 bruhs-mobile/ios/sign-local.py "$bundle"
+    python3 crates/bruhs-mobile/ios/sign-local.py "$bundle"
     python3 - "$archive" <<'PYARCHIVE'
 from datetime import datetime, timezone
 from pathlib import Path

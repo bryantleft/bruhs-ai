@@ -33,7 +33,7 @@ The proposed starting point is an opportunity page. Returning to a role before a
 
 ## Build milestones
 
-Suggested slices can proceed independently except where a dependency is stated. The existing [Life view](bruhs-desktop/src/views/workspace/life_ui.rs) provides the manual ledger and health journal foundation.
+Suggested slices can proceed independently except where a dependency is stated. The existing [Life view](crates/bruhs-desktop/src/views/workspace/life_ui.rs) provides the manual ledger and health journal foundation.
 
 | Workstream | First user-visible slice | Acceptance example |
 | --- | --- | --- |

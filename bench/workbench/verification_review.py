@@ -61,9 +61,9 @@ def main() -> int:
         campaign.env[name] = str(campaign.home / name.lower())
     sources = [
         Path(__file__), Path(__file__).with_name("fixture_codex.py"),
-        ROOT / "bruhs-models/src/coordination/board.rs",
-        ROOT / "bruhs-models/src/coordination/board/tests/reviews.rs",
-        ROOT / "bruhs-server/src/routes/coordination/remote.html",
+        ROOT / "crates/bruhs-models/src/coordination/board.rs",
+        ROOT / "crates/bruhs-models/src/coordination/board/tests/reviews.rs",
+        ROOT / "crates/bruhs-server/src/routes/coordination/remote.html",
     ]
     before = {str(path.relative_to(ROOT)): digest(path) for path in sources}
     for path in sources:

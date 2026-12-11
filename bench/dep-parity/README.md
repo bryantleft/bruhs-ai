@@ -8,10 +8,10 @@ workspace.
 
 | Original | Replacement |
 | --- | --- |
-| `directories` 6.0.0 | `bruhs_os::{BaseDirs, ProjectDirs, UserDirs}` (`bruhs-os/src/dirs.rs`) |
-| `which` 8.0.6 | `bruhs_os::which` (`bruhs-os/src/which.rs`) |
-| `sys-locale` 0.3.2 | `bruhs_os::preferred_languages` (`bruhs-os/src/locale.rs`) |
-| `iana-time-zone` 0.1.65 | `bruhs_time::local_zone_name` (`bruhs-time/src/zone/os_name.rs`) |
+| `directories` 6.0.0 | `bruhs_os::{BaseDirs, ProjectDirs, UserDirs}` (`crates/bruhs-os/src/dirs.rs`) |
+| `which` 8.0.6 | `bruhs_os::which` (`crates/bruhs-os/src/which.rs`) |
+| `sys-locale` 0.3.2 | `bruhs_os::preferred_languages` (`crates/bruhs-os/src/locale.rs`) |
+| `iana-time-zone` 0.1.65 | `bruhs_time::local_zone_name` (`crates/bruhs-time/src/zone/os_name.rs`) |
 | `semver` 1.0.28 | `bruhs_models::semver` |
 | `indexmap` 2.14.2 | `bruhs_models::ordered_map::OrderedMap` |
 | `serde_bytes` 0.11.19 | `bruhs_models::byte_buf` (a `#[serde(with)]` module) |
@@ -47,7 +47,7 @@ splitmix64, so runs are repeatable.
 | simdutf8 | accept/reject and the `&str` on 102k inputs: overlongs, surrogates, out-of-range and truncated sequences at every offset across 64-byte blocks, random bytes, JSON-like text and random scalars, with and without mutations |
 | csscolorparser | 1.4M strings: named, hex, every function form, relative colors, `calc()`, nesting limits, mutations, random text; `to_rgba8()` and the raw `f32` channels bit for bit |
 | qrcodegen | every length 0 to past the version-40 capacity for all four ECC levels and four text kinds (every length near a version boundary), random texts and pairing URLs: Ok/Err, size, version, mask, ECC and every module |
-| mail-builder | 53k messages built the way `bruhs-core/src/mail/compose/mime.rs` builds them (names, encoded words, long subjects, CC/BCC, replies, attachments) with mail-builder's own boundary handed to ours; the output must be byte-identical |
+| mail-builder | 53k messages built the way `crates/bruhs-core/src/mail/compose/mime.rs` builds them (names, encoded words, long subjects, CC/BCC, replies, attachments) with mail-builder's own boundary handed to ours; the output must be byte-identical |
 
 ## Last result
 
@@ -105,7 +105,7 @@ microsecond once per load. That is not material, so the desktop uses
   and a hash of a stack address, the thread id and a counter; the harness
   hands that boundary to ours. The app now makes boundaries of the same shape
   (three `_`-joined hex numbers) from the time and 128 random bits
-  (`bruhs-core/src/mail/compose/mime.rs`), so boundaries differ by design.
+  (`crates/bruhs-core/src/mail/compose/mime.rs`), so boundaries differ by design.
 - **Windows `iana-time-zone`.** The original asks WinRT
   (`Windows.Globalization.Calendar`); `bruhs-time` asks ICU
   (`ucal_getDefaultTimeZone` from the system `icu.dll`, Windows 10 1903+,

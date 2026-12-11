@@ -72,11 +72,11 @@ def generate(destination):
         record(name, None, syntax_ids.get(syntax["ty"], syntax["ty"]), "Composer syntaxes", None, text)
         sections.append(f"<details>\n<summary>{name}</summary>\n\n````text\n{text}\n````\n</details>\n\n")
 
-    section("Bruhs design tokens", "MIT", "Assets", "bruhs-ui/assets/BRUHS-LICENSE")
-    section("Lucide icons", "ISC / MIT", "Assets", "bruhs-ui/assets/icons/LICENSE-LUCIDE")
-    # bruhs-server/assets/fonts (the Workbench pages' variable web fonts)
+    section("Bruhs design tokens", "MIT", "Assets", "crates/bruhs-ui/assets/BRUHS-LICENSE")
+    section("Lucide icons", "ISC / MIT", "Assets", "crates/bruhs-ui/assets/icons/LICENSE-LUCIDE")
+    # crates/bruhs-server/assets/fonts (the Workbench pages' variable web fonts)
     # ships the same Monaspace release under this same license.
-    section("Monaspace fonts", "OFL-1.1", "Assets", "bruhs-desktop/assets/fonts/LICENSE",
+    section("Monaspace fonts", "OFL-1.1", "Assets", "crates/bruhs-desktop/assets/fonts/LICENSE",
             "https://github.com/githubnext/monaspace")
 
     entries = sorted(components.values(), key=lambda e: (e["name"].casefold(), e["version"] or "", e["bundle"]))

@@ -53,7 +53,7 @@ notes=$(awk -v v="$version" '
   END { if (buf != "") print buf }
 ')
 [[ -n $notes ]] || { echo "CHANGELOG.md has no dated '## [$version] - YYYY-MM-DD' section" >&2; exit 1; }
-node bruhs-site/src/lib/changelog.js --check || exit 1
+node site/src/lib/changelog.js --check || exit 1
 if git rev-parse -q --verify "refs/tags/$tag" >/dev/null || git ls-remote --exit-code --tags origin "$tag" >/dev/null 2>&1; then
   echo "$tag already exists" >&2; exit 1
 fi

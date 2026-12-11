@@ -48,9 +48,9 @@ def main() -> int:
         stub.write_text(f'#!/bin/sh\nprintf "%s\\n" blocked >> {shlex.quote(str(forge_log))}\nexit 98\n')
         stub.chmod(0o700)
     sources = [Path(__file__), Path(__file__).with_name("fixture_git.py"),
-               ROOT / "bruhs-core/src/delivery.rs", ROOT / "bruhs-core/src/delivery/plan.rs",
-               ROOT / "bruhs-core/src/delivery/fingerprint_tests.rs",
-               ROOT / "bruhs-server/src/routes/delivery_ui.html"]
+               ROOT / "crates/bruhs-core/src/delivery.rs", ROOT / "crates/bruhs-core/src/delivery/plan.rs",
+               ROOT / "crates/bruhs-core/src/delivery/fingerprint_tests.rs",
+               ROOT / "crates/bruhs-server/src/routes/delivery_ui.html"]
     before = {str(path.relative_to(ROOT)): digest(path) for path in sources}
     for path in sources:
         copy = campaign.output / "source" / path.relative_to(ROOT)

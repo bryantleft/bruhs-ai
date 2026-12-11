@@ -19,7 +19,7 @@ assert out.is_relative_to(ROOT / 'target') and not out.exists(), 'Use a new dire
 out.mkdir(parents=True)
 sha = lambda path: hashlib.sha256(Path(path).read_bytes()).hexdigest()
 paths = sorted([p for p in CRATE.rglob('*') if p.is_file() and 'target' not in p.relative_to(CRATE).parts])
-paths += [ROOT / 'Cargo.lock', ROOT / 'bruhs-core/src/models/task.rs']
+paths += [ROOT / 'Cargo.lock', ROOT / 'crates/bruhs-core/src/models/task.rs']
 paths += sorted(p for p in (ROOT / 'third_party/axum').rglob('*') if p.is_file())
 manifest = {str(path.relative_to(ROOT)): sha(path) for path in paths}
 (out / 'sources.json').write_text(json.dumps({'captured_unix_ns': time.time_ns(), 'source_sha256': manifest,

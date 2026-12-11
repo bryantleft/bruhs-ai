@@ -9,8 +9,8 @@ main workspace.
 | Original | Replacement |
 | --- | --- |
 | `rand` 0.9.4 (`StdRng`, `rng()`, `random_range`) | `bruhs-random` (OS generator; `bruhs_random::seeded::StdRng`, ChaCha12) |
-| `uuid` 1.29.3 (v4, v5, serde) | `bruhs_models::Uuid` (`bruhs-models/src/uuid.rs`); v5 via `sha1` in `bruhs-core/src/usage_hubs/credits.rs` |
-| `tempfile` 3.27.0 | `bruhs_os::temp` (`bruhs-os/src/temp.rs`) |
+| `uuid` 1.29.3 (v4, v5, serde) | `bruhs_models::Uuid` (`crates/bruhs-models/src/uuid.rs`); v5 via `sha1` in `crates/bruhs-core/src/usage_hubs/credits.rs` |
+| `tempfile` 3.27.0 | `bruhs_os::temp` (`crates/bruhs-os/src/temp.rs`) |
 | `base64` 0.22.1 | `bruhs_models::base64` |
 | `memchr` 2.8.3 | **kept** — the candidate (`src/byte_search_candidate.rs`) is correct but slower |
 | `tokio-util` 0.7.20 (`ReaderStream`) | `bruhs_stream::read_chunks` (feature `tokio-io`) |

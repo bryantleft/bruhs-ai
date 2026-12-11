@@ -1,11 +1,11 @@
 //! Offline evaluation of the production WAV decoder and Whisper wrapper.
 
-#[path = "../../../bruhs-capture/src/transcribe/decode.rs"]
+#[path = "../../../crates/bruhs-capture/src/transcribe/decode.rs"]
 pub mod decode;
-#[path = "../../../bruhs-capture/src/diarize.rs"]
+#[path = "../../../crates/bruhs-capture/src/diarize.rs"]
 pub mod diarize;
 mod legacy_whisper;
-#[path = "../../../bruhs-capture/src/transcribe/whisper.rs"]
+#[path = "../../../crates/bruhs-capture/src/transcribe/whisper.rs"]
 pub mod whisper;
 
 use bruhs_models::num::ToFloatLossy;
