@@ -578,12 +578,13 @@ impl AppsSettings {
     }
 
     /// A Mail or Calendar line: its name and detail, then its switch (or
-    /// nothing, for a side Bruhs can't sync).
+    /// nothing, for a side Bruhs can't sync). The detail's selector names
+    /// what it says, for tests.
     fn side_line(
         &self,
         logo: &'static str,
         label: &'static str,
-        detail: Option<(String, Hsla)>,
+        detail: Option<(String, Hsla, String)>,
         toggle: Option<bruhs_ui::press::Control>,
     ) -> Div {
         div()
@@ -601,7 +602,11 @@ impl AppsSettings {
                     .gap(px(SIDE_GAP_PX))
                     .child(color_mark(logo, theme::ICON_PX))
                     .child(small(label, theme::rambutan_200()).flex_none())
-                    .children(detail.map(|(text, color)| small(text, color).truncate())),
+                    .children(detail.map(|(text, color, selector)| {
+                        small(text, color)
+                            .truncate()
+                            .debug_selector(move || selector)
+                    })),
             )
             .children(toggle)
     }
@@ -617,6 +622,8 @@ impl AppsSettings {
             ConnectionState::Unavailable => Some((MAIL_KEYCHAIN.into(), theme::durian_300())),
             _ => None,
         });
+        let detail =
+            detail.map(|(text, color)| (text, color, format!("desktop-inbox-mail-detail-{key}")));
         let selector = format!("desktop-inbox-mail-{key}");
         let mut toggle = switch(
             crate::views::kept_selector(selector),
@@ -681,11 +688,20 @@ impl AppsSettings {
         let state = account.calendar.as_ref();
         let paused = state.is_some_and(|state| state.paused);
         let detail = state.map(|state| match &state.last_error {
-            _ if state.paused => (CALENDAR_PAUSED.into(), theme::rambutan_400()),
-            Some(error) => (error.clone(), theme::lychee_300()),
+            _ if state.paused => (
+                CALENDAR_PAUSED.into(),
+                theme::rambutan_400(),
+                format!("desktop-inbox-calendar-paused-{key}"),
+            ),
+            Some(error) => (
+                error.clone(),
+                theme::lychee_300(),
+                format!("desktop-inbox-calendar-failed-{key}"),
+            ),
             None => (
                 super::super::settings_ui::calendar_detail(state, EpochMs::now()),
                 theme::rambutan_400(),
+                format!("desktop-inbox-calendar-synced-{key}"),
             ),
         });
         let on = state.is_some() && !paused;
