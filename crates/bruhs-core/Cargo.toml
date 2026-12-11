@@ -44,7 +44,7 @@ tracing = { workspace = true }
 thiserror = { workspace = true }
 # `serde`: keychain items travel inside sealed sets and backups.
 zeroize = { workspace = true, features = ["serde"] }
-mail-parser = { version = "=0.11.9", features = ["full_encoding"] }
+mail-parser = { version = "=1.0.4", features = ["full_encoding"] }
 cssparser = "0.36"
 image = { version = "=0.25.10", default-features = false, features = ["png", "ico"] }
 resvg = { version = "0.46", default-features = false }
