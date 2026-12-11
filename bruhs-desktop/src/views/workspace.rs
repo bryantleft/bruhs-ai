@@ -1603,6 +1603,13 @@ pub struct Workspace {
     /// Each Inbox row's focus, kept while the list is hidden (an element's
     /// own handle goes with it), so Back to Inbox can return to the row.
     inbox_row_focus: RefCell<std::collections::HashMap<String, FocusHandle>>,
+    /// Where the Inbox list's rows were last drawn: the first row's top in
+    /// the list scroll's content, and one row's height. Rows outside the
+    /// view draw empty at that height (`inbox_rows_in_view`).
+    inbox_row_geometry: Rc<Cell<Option<(Pixels, Pixels)>>>,
+    /// Where the open conversation's messages were last drawn
+    /// (`inbox_messages_in_view`).
+    inbox_message_geometry: Rc<RefCell<inbox_ui::MessageGeometry>>,
     /// The conversation Back to Inbox returns focus to.
     inbox_return_row: Option<String>,
     mobile: mobile::MobileUi,
@@ -2011,6 +2018,9 @@ pub struct Workspace {
     inbox_account: Option<bruhs_models::InboxAccount>,
     inbox_search_input: Entity<InputState>,
     inbox_directory: RefCell<Option<(usize, bruhs_models::InboxDirectory)>>,
+    /// A save may have changed a conversation since the directory was
+    /// built: the next read refreshes it (see `with_inbox_directory`).
+    inbox_directory_stale: Cell<bool>,
     /// The next snooze end the Inbox redraws at, and its timer.
     inbox_snooze_wake: Option<(i64, Task<()>)>,
     /// The conversation's Linked person list is open.
@@ -2870,6 +2880,8 @@ impl Workspace {
             workflow_notice_open_focus: cx.focus_handle().tab_stop(true),
             inbox_back_focus: cx.focus_handle().tab_stop(true),
             inbox_row_focus: RefCell::new(std::collections::HashMap::new()),
+            inbox_row_geometry: Rc::new(Cell::new(None)),
+            inbox_message_geometry: Rc::default(),
             inbox_return_row: None,
             mobile: mobile::MobileUi::new(window, cx),
             local_servers: Vec::new(),
@@ -3450,6 +3462,7 @@ impl Workspace {
             inbox_account: None,
             inbox_search_input,
             inbox_directory: RefCell::new(None),
+            inbox_directory_stale: Cell::new(false),
             inbox_snooze_wake: None,
             inbox_person_menu_open: false,
             inbox_filter_menu_open: false,

@@ -77,18 +77,34 @@ impl From<&InboxConversation> for InboxCard {
                 .first()
                 .map_or("Unknown", |person| person.display_name.as_str())
                 .to_owned(),
-            preview: last_message
-                .map_or("Draft only", |message| message.body.as_str())
-                .chars()
-                .take(PREVIEW_CHARS)
-                .map(|c| if c == '\n' { ' ' } else { c })
-                .collect(),
+            preview: preview(last_message.map_or("Draft only", |message| message.body.as_str())),
             unread: conversation.unread,
             important: conversation.labels.iter().any(|label| label == "important"),
             has_draft: !conversation.draft_body().is_empty(),
             message_at_ms: last_message
                 .map_or(conversation.created_at_ms, |message| message.sent_at_ms),
         }
+    }
+}
+
+/// The first `PREVIEW_CHARS` characters on one line, in one allocation.
+fn preview(body: &str) -> String {
+    let end = body
+        .char_indices()
+        .nth(PREVIEW_CHARS)
+        .map_or(body.len(), |(index, _)| index);
+    body[..end].replace('\n', " ")
+}
+
+/// Whether `lower` is `original.to_lowercase()`, without allocating for
+/// ASCII text.
+fn lowercases_to(original: &str, lower: &str) -> bool {
+    if original.is_ascii() {
+        // An ASCII original lowercases byte for byte, and `lower` holds no
+        // uppercase ASCII, so ignoring ASCII case compares exactly.
+        original.as_bytes().eq_ignore_ascii_case(lower.as_bytes())
+    } else {
+        original.to_lowercase() == lower
     }
 }
 
@@ -151,32 +167,71 @@ struct Entry {
 #[derive(PartialEq, Eq)]
 pub struct InboxDirectory(Vec<Entry>);
 
+/// The text a conversation is searched by: subject, each participant's
+/// name and address, then every message.
+fn search_sources(conversation: &InboxConversation) -> impl Iterator<Item = &str> {
+    std::iter::once(conversation.subject.as_str())
+        .chain(
+            conversation
+                .participants
+                .iter()
+                .flat_map(|person| [person.display_name.as_str(), person.address.as_str()]),
+        )
+        .chain(
+            conversation
+                .messages
+                .iter()
+                .map(|message| message.body.as_str()),
+        )
+}
+
 impl InboxDirectory {
     pub fn new(conversations: &[InboxConversation]) -> Self {
-        let mut entries =
-            conversations
-                .iter()
-                .map(|conversation| Entry {
-                    card: InboxCard::from(conversation),
-                    account: InboxAccount::of(conversation),
-                    fields: std::iter::once(conversation.subject.as_str())
-                        .chain(conversation.participants.iter().flat_map(|person| {
-                            [person.display_name.as_str(), person.address.as_str()]
-                        }))
-                        .chain(
-                            conversation
-                                .messages
-                                .iter()
-                                .map(|message| message.body.as_str()),
-                        )
+        Self::build(conversations, |_| None)
+    }
+
+    /// The directory of `conversations` as they are now, keeping this
+    /// directory's lowercased search text for each conversation whose text
+    /// still lowercases to it. Cards, triage state and order are always
+    /// read afresh, so the result equals [`InboxDirectory::new`].
+    pub fn refresh(self, conversations: &[InboxConversation]) -> Self {
+        let mut previous: std::collections::HashMap<String, Vec<String>> = self
+            .0
+            .into_iter()
+            .map(|entry| (entry.card.id, entry.fields))
+            .collect();
+        Self::build(conversations, |conversation| {
+            let fields = previous.remove(&conversation.id)?;
+            let mut sources = search_sources(conversation);
+            let unchanged = fields.iter().all(|field| {
+                sources
+                    .next()
+                    .is_some_and(|source| lowercases_to(source, field))
+            }) && sources.next().is_none();
+            unchanged.then_some(fields)
+        })
+    }
+
+    fn build(
+        conversations: &[InboxConversation],
+        mut reuse: impl FnMut(&InboxConversation) -> Option<Vec<String>>,
+    ) -> Self {
+        let mut entries = conversations
+            .iter()
+            .map(|conversation| Entry {
+                card: InboxCard::from(conversation),
+                account: InboxAccount::of(conversation),
+                fields: reuse(conversation).unwrap_or_else(|| {
+                    search_sources(conversation)
                         .map(str::to_lowercase)
-                        .collect(),
-                    archived: conversation.archived,
-                    snoozed_until: conversation.snoozed_until_ms,
-                    needs_reply: conversation.needs_reply(),
-                    updated_at: conversation.updated_at_ms,
-                })
-                .collect::<Vec<_>>();
+                        .collect()
+                }),
+                archived: conversation.archived,
+                snoozed_until: conversation.snoozed_until_ms,
+                needs_reply: conversation.needs_reply(),
+                updated_at: conversation.updated_at_ms,
+            })
+            .collect::<Vec<_>>();
         entries.sort_unstable_by(|a, b| {
             b.updated_at
                 .cmp(&a.updated_at)
@@ -305,6 +360,61 @@ mod tests {
                 item
             })
             .collect()
+    }
+
+    #[test]
+    fn a_refresh_equals_a_fresh_directory_after_any_edit() {
+        let mut items = records(6);
+        let mut directory = InboxDirectory::new(&items);
+        let edits: [fn(&mut Vec<InboxConversation>); 10] = [
+            // Same length, one character changed: no timestamp or count moves.
+            |items| {
+                let body = &mut items[0].messages[0].body;
+                *body = body.replacen('🦀', "🦞", 1);
+            },
+            // The same, in ASCII text.
+            |items| items[4].subject = items[4].subject.replace("Subject", "Subjekt"),
+            // Case only: the lowercased search text stays the same.
+            |items| items[1].subject = items[1].subject.to_uppercase(),
+            |items| items[2].upsert_draft("Unsent ΟΔΟΣ reply", 7),
+            |items| items[2].upsert_draft("Unsent ΟΔΟΣ reply, longer", 8),
+            |items| {
+                items[3].receive(InboxMessage::incoming("Person", "A new Σ message", 9));
+            },
+            |items| {
+                items[4].participants.push(super::super::InboxParticipant {
+                    id: "added".into(),
+                    display_name: "Zoë".into(),
+                    address: "ZOE@EXAMPLE.COM".into(),
+                    person_id: None,
+                })
+            },
+            |items| items[5].mark_read(true),
+            |items| {
+                items.remove(1);
+            },
+            |items| items.reverse(),
+        ];
+        for edit in edits {
+            edit(&mut items);
+            directory = directory.refresh(&items);
+            assert!(directory == InboxDirectory::new(&items));
+        }
+        // The draft's final sigma lowercases as `str::to_lowercase` does.
+        let found = |query: &str| directory.matching(query, InboxFilter::All, None, 10).len();
+        assert_eq!(found("οδος reply, longer"), 1);
+        assert_eq!(found("οδοσ reply"), 0);
+        assert_eq!(found("unsent οδος reply,"), 1);
+    }
+
+    #[test]
+    fn previews_keep_160_characters_on_one_line() {
+        assert_eq!(preview("a\nb"), "a b");
+        let long = format!("{}\n{}", "é".repeat(159), "x".repeat(10));
+        let short = preview(&long);
+        assert_eq!(short.chars().count(), PREVIEW_CHARS);
+        assert!(short.ends_with(' '));
+        assert_eq!(preview(""), "");
     }
 
     #[test]

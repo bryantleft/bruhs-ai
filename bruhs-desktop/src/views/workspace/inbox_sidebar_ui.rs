@@ -93,21 +93,24 @@ fn account_counts(
 }
 
 impl Workspace {
-    /// The conversations' directory, rebuilt when their number changes.
+    /// The conversations' directory, refreshed after a save or when their
+    /// number changes. A refresh reads every conversation again but keeps
+    /// the search text of those whose text is unchanged.
     pub(super) fn with_inbox_directory<R>(&self, read: impl FnOnce(&InboxDirectory) -> R) -> R {
         let mut cache = self.inbox_directory.borrow_mut();
-        if cache
+        let current = cache
             .as_ref()
-            .is_some_and(|(count, _)| *count != self.inbox_conversations.len())
-        {
-            cache.take();
+            .is_some_and(|(count, _)| *count == self.inbox_conversations.len())
+            && !self.inbox_directory_stale.get();
+        if !current {
+            let directory = match cache.take() {
+                Some((_, previous)) => previous.refresh(&self.inbox_conversations),
+                None => InboxDirectory::new(&self.inbox_conversations),
+            };
+            *cache = Some((self.inbox_conversations.len(), directory));
+            self.inbox_directory_stale.set(false);
         }
-        let (_, directory) = cache.get_or_insert_with(|| {
-            (
-                self.inbox_conversations.len(),
-                InboxDirectory::new(&self.inbox_conversations),
-            )
-        });
+        let (_, directory) = cache.as_ref().expect("the directory was just built");
         read(directory)
     }
 

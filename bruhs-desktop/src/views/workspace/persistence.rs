@@ -719,7 +719,9 @@ impl Workspace {
         // Optimistic edits must be searchable even when their save fails or
         // changes neither the collection length nor a coarse timestamp.
         self.universal_search_index.replace(None);
-        self.inbox_directory.get_mut().take();
+        // The directory is refreshed, not rebuilt: unchanged conversations
+        // keep their search text (`InboxDirectory::refresh`).
+        self.inbox_directory_stale.set(true);
         self.knowledge.invalidate();
         #[cfg(not(test))]
         let path = desktop_state_path();

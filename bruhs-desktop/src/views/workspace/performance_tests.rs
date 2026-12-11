@@ -8,6 +8,7 @@ use std::{cell::RefCell, hint::black_box, rc::Rc, time::Instant};
 
 mod action_costs;
 mod calendar_costs;
+mod inbox_costs;
 mod load_costs;
 mod save_costs;
 
