@@ -9,7 +9,10 @@ use bruhs_mobile_client::{
 };
 use bruhs_models::{mobile::*, Uuid};
 use bruhs_ui::{
+    banner::{banner, BannerTone},
     button::{web_button, ButtonState, WebButtonSize, WebButtonVariant},
+    checkbox::{Checkbox, ChoiceKind},
+    empty_state::EmptyState,
     input::InputEvent,
     page_header::page_title,
     press::Pressable,
@@ -92,7 +95,7 @@ pub struct Companion {
     pending: Option<MobileCommand>,
     online: bool,
     expired: bool,
-    status: String,
+    status: Option<(BannerTone, String)>,
     operation: Option<tokio::task::AbortHandle>,
     generation: u64,
     foreground: bool,
@@ -110,8 +113,8 @@ impl Companion {
         let mut vault = Vault::new(DeviceStore, DEVELOPMENT);
         let (hosts, last_host, status) =
             match vault.cleanup_removed().and_then(|()| vault.launch_hosts()) {
-                Ok((hosts, last)) => (hosts, last, String::new()),
-                Err(e) => (Vec::new(), None, e.to_string()),
+                Ok((hosts, last)) => (hosts, last, None),
+                Err(e) => (Vec::new(), None, Some((BannerTone::Error, e.to_string()))),
             };
         let address = TextField::new(false, window, cx);
         address.set_placeholder("Paste pairing link", window, cx);
@@ -235,7 +238,7 @@ impl Companion {
                     self.select(None, w, cx);
                     self.pairing = Some(pairing);
                 }
-                Err(error) => self.status = error.message,
+                Err(error) => self.status = Some((BannerTone::Error, error.message)),
             }
         } else {
             match bruhs_models::logic::app_link::parse_prompt_link(url) {
@@ -245,9 +248,9 @@ impl Companion {
                     self.thread = None;
                     self.text = None;
                     self.linked = Some(links::Linked::new(link));
-                    self.status.clear();
+                    self.status = None;
                 }
-                Err(error) => self.status = error.to_string(),
+                Err(error) => self.status = Some((BannerTone::Error, error.to_string())),
                 Ok(None) => {}
             }
         }
@@ -316,18 +319,21 @@ impl Companion {
                 self.expired = true;
                 self.access = true;
                 if let Err(storage) = cleared {
-                    self.status = format!("{} {}", error.message, storage.message);
+                    self.status = Some((
+                        BannerTone::Error,
+                        format!("{} {}", error.message, storage.message),
+                    ));
                     return;
                 }
             }
         }
-        self.status = error.message;
+        self.status = Some((BannerTone::Error, error.message));
     }
     fn client(&mut self) -> Option<HostClient<HttpsTransport>> {
         let transport = match &self.transport {
             Ok(t) => t.clone(),
             Err(e) => {
-                self.status = e.to_string();
+                self.status = Some((BannerTone::Error, e.to_string()));
                 return None;
             }
         };
@@ -337,16 +343,19 @@ impl Companion {
         match parse_pairing(&self.address.value(cx), DEVELOPMENT) {
             Ok(p) => {
                 self.pairing = Some(p);
-                self.status.clear();
+                self.status = None;
                 self.address.set_value("", window, cx);
             }
-            Err(e) => self.status = e.message,
+            Err(e) => self.status = Some((BannerTone::Error, e.message)),
         }
         cx.notify();
     }
     fn pair(&mut self, cx: &mut Context<'_, Self>) {
         let Ok(transport) = &self.transport else {
-            self.status = "Device trust settings are unavailable.".into();
+            self.status = Some((
+                BannerTone::Error,
+                "Device trust settings are unavailable.".into(),
+            ));
             return;
         };
         let transport = transport.clone();
@@ -394,7 +403,7 @@ impl Companion {
                 Self::save_host,
             ),
             Err(e) => {
-                self.status = e.message;
+                self.status = Some((BannerTone::Error, e.message));
                 cx.notify();
             }
         }
@@ -408,7 +417,7 @@ impl Companion {
                 self.token.set_value("", w, cx);
                 self.select(Some(h), w, cx);
             }
-            Err(e) => self.status = e.message,
+            Err(e) => self.status = Some((BannerTone::Error, e.message)),
         }
     }
     fn select(&mut self, h: Option<Host>, w: &mut Window, cx: &mut Context<'_, Self>) {
@@ -441,7 +450,7 @@ impl Companion {
         self.prompt_access_until = None;
         self.drafts.clear();
         self.online = false;
-        self.status.clear();
+        self.status = None;
         self.connection_page = ConnectionPage::Home;
         self.pairing = None;
         self.draft.set_value("", w, cx);
@@ -471,7 +480,7 @@ impl Companion {
                 Ok((d, p, marker, workspace)) => {
                     self.workspace = workspace;
                     if let Err(error) = self.vault.remember_host(&h) {
-                        self.status = error.message;
+                        self.status = Some((BannerTone::Error, error.message));
                     }
                     self.task_pending = marker;
                     self.selected = Some(h);
@@ -479,7 +488,7 @@ impl Companion {
                     self.pending = p;
                     self.refresh(w, cx);
                 }
-                Err(e) => self.status = e.message,
+                Err(e) => self.status = Some((BannerTone::Error, e.message)),
             }
         }
         cx.notify();
@@ -530,6 +539,9 @@ impl Companion {
                 Ok((session, page, snapshot, link))
             },
             |this, (session, page, snapshot, link), w, cx| {
+                if !this.online && this.pending.is_none() {
+                    this.status = None;
+                }
                 if let (Some(_), Recovery::Receipt(r)) = (
                     &this.pending,
                     delivery::recover_delivery(this.pending.as_ref(), &session),
@@ -548,7 +560,10 @@ impl Companion {
                     && !session.device.scopes.contains(&MobileScope::Diff)
                 {
                     this.text = None;
-                    this.status = "Project preview access ended on the computer.".into();
+                    this.status = Some((
+                        BannerTone::Warning,
+                        "Project preview access ended on the computer.".into(),
+                    ));
                 }
                 this.prompt_access_until = session
                     .device
@@ -556,9 +571,6 @@ impl Companion {
                     .contains(&MobileScope::Prompt)
                     .then_some(session.device.expires_at_ms);
                 this.session = Some(session);
-                if !this.online && this.pending.is_none() {
-                    this.status.clear();
-                }
                 this.online = true;
                 if let Some(page) = page {
                     this.threads = page;
@@ -605,7 +617,7 @@ impl Companion {
                 );
                 this.thread = Some(s);
                 this.linked = None;
-                this.status.clear();
+                this.status = None;
             },
         );
     }
@@ -623,7 +635,7 @@ impl Companion {
                 self.drafts.insert(key.into(), text.to_string());
             }
             if let Err(e) = self.vault.save_drafts(h, &self.drafts) {
-                self.status = e.message;
+                self.status = Some((BannerTone::Error, e.message));
             }
         }
     }
@@ -662,7 +674,7 @@ impl Companion {
                 self.post(cmd, cx);
             }
             Err(e) => {
-                self.status = e.message;
+                self.status = Some((BannerTone::Error, e.message));
                 cx.notify();
             }
         }
@@ -686,7 +698,15 @@ impl Companion {
         if cmd.id != r.id || cmd.sequence != r.sequence {
             return;
         }
-        self.status = delivery::delivery_status(&r).into();
+        self.status = Some((
+            match &r.outcome {
+                MobileCommandOutcome::Pending => BannerTone::Info,
+                MobileCommandOutcome::Accepted { .. } => BannerTone::Success,
+                MobileCommandOutcome::Unconfirmed => BannerTone::Warning,
+                MobileCommandOutcome::Rejected { .. } => BannerTone::Error,
+            },
+            delivery::delivery_status(&r).into(),
+        ));
         if matches!(r.outcome, MobileCommandOutcome::Pending) {
             return;
         }
@@ -703,7 +723,7 @@ impl Companion {
                 let mut drafts = self.drafts.clone();
                 drafts.remove(thread_id);
                 if let Err(e) = self.vault.save_drafts(h, &drafts) {
-                    self.status = e.message;
+                    self.status = Some((BannerTone::Error, e.message));
                     return;
                 }
                 self.drafts = drafts;
@@ -724,13 +744,13 @@ impl Companion {
                 q.issue = Some(delivery::delivery_status(&r).into());
             }
             if let Err(e) = self.vault.save_workspace(h, &workspace) {
-                self.status = e.message;
+                self.status = Some((BannerTone::Error, e.message));
                 return;
             }
             self.workspace = workspace;
         }
         if let Err(e) = self.vault.save_pending(h, None) {
-            self.status = e.message;
+            self.status = Some((BannerTone::Error, e.message));
             return;
         }
         self.pending = None;

@@ -18,8 +18,8 @@ struct Desktop {
 }
 
 impl Desktop {
-    fn new() -> Result<Self, serde_json::Error> {
-        let snapshot = serde_json::from_value(serde_json::json!({
+    fn new(include_multiselect: bool) -> Result<Self, serde_json::Error> {
+        let mut snapshot: MobileThreadSnapshot = serde_json::from_value(serde_json::json!({
             "thread":{"id":THREAD, "title":"Review the companion", "project":"Fixture", "updated_at_ms":0, "state":"needs_approval", "needs_answer":true},
             "messages":[], "next_before":null, "queued_prompts":0, "laptop_action_required":false,
             "permission":{"request_id":"permission","turn_generation":1,"tool":"Review file","input":"notes.txt",
@@ -27,6 +27,16 @@ impl Desktop {
             "question":{"request_id":"question","turn_generation":1,"review_hash":format!("{:x}", Sha256::digest(b"Which build did you verify? Simulator / Device")),"responding":false,"can_attach":true,
                 "questions":[{"header":"Release check","question":"Which build did you verify?","options":[{"label":"Simulator"},{"label":"Device"}]}]}
         }))?;
+        if let Some(question) = snapshot.question.as_mut().filter(|_| include_multiselect) {
+            question.questions.push(serde_json::from_value(serde_json::json!({
+                "header":"Appearance", "question":"Which appearances did you check?", "multiSelect":true,
+                "options":[{"label":"Light mode"},{"label":"Dark mode"}]
+            }))?);
+            question.review_hash = format!(
+                "{:x}",
+                Sha256::digest(serde_json::to_vec(&question.questions)?)
+            );
+        }
         Ok(Self {
             snapshot,
             links: HashSet::new(),
@@ -117,10 +127,14 @@ impl Desktop {
                 }) =>
             {
                 if let MobileQuestionReply::Answer { answers } = reply {
-                    if answers.len() != 1
-                        || answers[0]
-                            .attachments
+                    if self
+                        .snapshot
+                        .question
+                        .as_ref()
+                        .is_none_or(|q| answers.len() != q.questions.len())
+                        || answers
                             .iter()
+                            .flat_map(|a| &a.attachments)
                             .any(|a| !self.attachments.contains(a))
                     {
                         return Err(MobileError::Invalid("Unknown answer or attachment".into()));
@@ -177,7 +191,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     )?;
     println!("{}", offer.url.as_str());
     tasks::start(std::env::args().any(|arg| arg == "--interrupt-first-task")).await?;
-    let mut desktop = Desktop::new()?;
+    let mut desktop = Desktop::new(std::env::args().any(|arg| arg == "--multi-select"))?;
     while let Some(request) = requests.recv().await {
         match request {
             MobilePending::Read {

@@ -35,6 +35,8 @@ const LINE_PX: f32 = 20.0;
 #[derive(IntoElement)]
 pub struct EmptyState {
     base: Div,
+    accessible_id: Option<gpui::ElementId>,
+    image: Option<AnyElement>,
     heading: Option<SharedString>,
     description: Option<SharedString>,
     children: Vec<AnyElement>,
@@ -50,10 +52,22 @@ impl EmptyState {
     pub fn new() -> Self {
         Self {
             base: div(),
+            accessible_id: None,
+            image: None,
             heading: None,
             description: None,
             children: Vec::new(),
         }
+    }
+
+    pub fn id(mut self, id: impl Into<gpui::ElementId>) -> Self {
+        self.accessible_id = Some(id.into());
+        self
+    }
+
+    pub fn image(mut self, image: impl IntoElement) -> Self {
+        self.image = Some(image.into_any_element());
+        self
     }
 
     /// What is empty, in the text color at weight 500.
@@ -118,9 +132,31 @@ impl RenderOnce for EmptyState {
             .text_center();
         let own = self.base.style().clone();
         base.style().refine(&own);
-        base.children(self.heading.map(empty_state_heading))
+        if let Some(id) = self.accessible_id {
+            use gpui::InteractiveElement as _;
+            return base
+                .id(id)
+                .children(self.image)
+                .children(self.heading.map(|s| {
+                    empty_state_heading(s.clone())
+                        .id("heading")
+                        .role(gpui::Role::Heading)
+                        .aria_label(s)
+                }))
+                .children(self.description.map(|s| {
+                    empty_state_description(s.clone())
+                        .id("description")
+                        .role(gpui::Role::Label)
+                        .aria_label(s)
+                }))
+                .children(self.children)
+                .into_any_element();
+        }
+        base.children(self.image)
+            .children(self.heading.map(empty_state_heading))
             .children(self.description.map(empty_state_description))
             .children(self.children)
+            .into_any_element()
     }
 }
 

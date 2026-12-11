@@ -52,11 +52,16 @@ impl Companion {
     ) -> Div {
         let enabled = self.allowed(MobileScope::Prompt) && !q.responding;
         if let Some(error) = &q.error {
-            pane = pane.child(super::render::label("question-error", error.clone()));
+            pane = pane.child(super::render::feedback(
+                "question-error",
+                BannerTone::Error,
+                error.clone(),
+            ));
         }
         if q.responding {
-            pane = pane.child(super::render::label(
+            pane = pane.child(super::render::feedback(
                 "question-responding",
+                BannerTone::Info,
                 "The computer is processing the answer.",
             ));
         }
@@ -71,24 +76,35 @@ impl Companion {
                     ("question", index),
                     question.question.clone(),
                 ));
+            let multi = question.multi_select;
+            let mut options = div()
+                .id(("question-options", index))
+                .flex()
+                .flex_col()
+                .gap_1()
+                .role(if multi { Role::Group } else { Role::RadioGroup })
+                .aria_label(question.question.clone());
             for (choice, option) in question.options.iter().enumerate() {
-                let multi = question.multi_select;
                 let selected = form.choices[index].contains(&choice);
-                pane = pane.child(keyed_button(
+                options = options.child(super::render::choice(
                     SharedString::from(format!("option-{}-{index}-{choice}", form.request)),
-                    format!("{} {}", if selected { "✓" } else { "○" }, option.label),
+                    option.label.clone(),
+                    if multi {
+                        ChoiceKind::Checkbox
+                    } else {
+                        ChoiceKind::Radio
+                    },
                     selected,
                     enabled,
                     cx,
-                    move |s, _, cx| {
+                    move |s, checked, cx| {
                         if let Some(f) = &mut s.question {
                             let choices = &mut f.choices[index];
-                            if choices.contains(&choice) {
-                                choices.retain(|&c| c != choice);
-                            } else {
-                                if !multi {
-                                    choices.clear()
-                                }
+                            if !multi {
+                                choices.clear();
+                            }
+                            choices.retain(|&c| c != choice);
+                            if checked {
                                 choices.push(choice);
                                 choices.sort_unstable();
                             }
@@ -98,18 +114,19 @@ impl Companion {
                     },
                 ));
                 if !option.description.is_empty() {
-                    pane = pane.child(super::render::label(
+                    options = options.child(super::render::label(
                         SharedString::from(format!("description-{index}-{choice}")),
                         option.description.clone(),
                     ));
                 }
                 if let Some(preview) = &option.preview {
-                    pane = pane.child(super::render::label(
+                    options = options.child(super::render::label(
                         SharedString::from(format!("preview-{index}-{choice}")),
                         preview.clone(),
                     ));
                 }
             }
+            pane = pane.child(options);
             if question.allow_custom {
                 pane = pane.child(form.fields[index].element("Your answer", !enabled));
             }
@@ -119,7 +136,7 @@ impl Companion {
                     ("Attach photo", bruhs_device::Picker::Photo),
                 ] {
                     pane = pane.child(button(
-                        format!("{label} · {}", index + 1),
+                        format!("{label} for question {}", index + 1),
                         false,
                         enabled,
                         cx,
@@ -128,7 +145,7 @@ impl Companion {
                 }
                 for file in &form.files[index] {
                     let id = file.id;
-                    let state = if file.ready { "" } else { " · unconfirmed" };
+                    let state = if file.ready { "" } else { " (unconfirmed)" };
                     pane = pane.child(keyed_button(
                         SharedString::from(format!("remove-{id}")),
                         format!("Remove {}{state}", file.name),
@@ -220,7 +237,10 @@ impl Companion {
                             a.selected.is_empty() && a.text.is_empty() && a.attachments.is_empty()
                         })
                     {
-                        s.status = "Answer each question before submitting.".into();
+                        s.status = Some((
+                            BannerTone::Error,
+                            "Answer each question before submitting.".into(),
+                        ));
                         cx.notify();
                         return;
                     }
@@ -311,7 +331,7 @@ impl Companion {
                 match file {
                     Ok(Some(file)) => s.transfer(index, Uuid::new_v4(), Some(file), cx),
                     Ok(None) => {}
-                    Err(e) => s.status = e.message,
+                    Err(e) => s.status = Some((BannerTone::Error, e.message)),
                 }
                 cx.notify();
             });
@@ -345,7 +365,10 @@ impl Companion {
                 return;
             };
             if files.len() >= 100 {
-                self.status = "An answer supports up to 100 attachments.".into();
+                self.status = Some((
+                    BannerTone::Error,
+                    "An answer supports up to 100 attachments.".into(),
+                ));
                 cx.notify();
                 return;
             }

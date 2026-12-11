@@ -42,7 +42,7 @@ For a standalone HTTPS desktop on a development simulator, use the repository's 
 SIMULATOR_UDID=<booted-simulator-id> scripts/mobile-fixture.sh
 ```
 
-The script uses OpenSSL to issue a two-day localhost certificate, deletes the signing key and installs the public test CA on the selected simulator. Paste the printed one-use link into the companion. The fixture uses the desktop pairing, scope and receipt implementation with an in-memory conversation, approval, question and diff. Relaunch the fixture to get a fresh offer and conversation. The fixture also prints a loopback task address and separate, temporary owner and guest credentials. Pass `--interrupt-first-task` to apply the first task command and interrupt its response. The app should retain the draft and wait for manual review.
+The script uses OpenSSL to issue a two-day localhost certificate, deletes the signing key and installs the public test CA on the selected simulator. Paste the printed one-use link into the companion. The fixture uses the desktop pairing, scope and receipt implementation with an in-memory conversation, approval, question and diff. Relaunch the fixture to get a fresh offer and conversation. The fixture also prints a loopback task address and separate, temporary owner and guest credentials. Pass `--multi-select` to include both a radio question and a checkbox question in the conversation. Pass `--interrupt-first-task` to apply the first task command and interrupt its response. The app should retain the draft and wait for manual review.
 
 ```sh
 cargo test --locked -p bruhs-mobile-client

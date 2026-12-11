@@ -167,7 +167,7 @@ impl Companion {
                             }
                             entry.push_str(&text);
                             if let Err(e) = s.vault.save_drafts(&host, &drafts) {
-                                s.status = e.message;
+                                s.status = Some((BannerTone::Error, e.message));
                                 return;
                             }
                             s.drafts = drafts;
@@ -176,7 +176,7 @@ impl Companion {
                             .set_value(s.drafts.get(&id).cloned().unwrap_or_default(), w, cx);
                         s.thread = Some(snapshot);
                         s.linked = None;
-                        s.status.clear();
+                        s.status = None;
                     },
                 );
             }));
@@ -197,8 +197,16 @@ impl Companion {
                     )
                 },
             )),
-            Some(MobileLinkStatus::Preparing) => pane.child("Preparing on the computer…"),
-            Some(MobileLinkStatus::Failed { message }) => pane.child(message.clone()),
+            Some(MobileLinkStatus::Preparing) => pane.child(super::render::feedback(
+                "preparing",
+                BannerTone::Info,
+                "Preparing on the computer…",
+            )),
+            Some(MobileLinkStatus::Failed { message }) => pane.child(super::render::feedback(
+                "link-error",
+                BannerTone::Error,
+                message.clone(),
+            )),
             Some(MobileLinkStatus::Ready { .. }) => pane,
             Some(state) => {
                 let Some(id) = link.id else { return pane };
@@ -275,11 +283,11 @@ impl Companion {
             Ok(hosts) => self.hosts = hosts,
             Err(e) => {
                 self.hosts.clear();
-                self.status = e.message;
+                self.status = Some((BannerTone::Error, e.message));
             }
         }
         if let Err(e) = result {
-            self.status = e.message;
+            self.status = Some((BannerTone::Error, e.message));
         }
         cx.notify();
     }

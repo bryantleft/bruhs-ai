@@ -43,8 +43,10 @@ impl Companion {
                 };
                 let text = s.draft.value(cx).trim().to_string();
                 if text.is_empty() || text.len() > RESPONSE_BYTES || text.starts_with('/') {
-                    s.status =
-                        "Send plain text up to 32 KiB. Use the computer for slash commands.".into();
+                    s.status = Some((
+                        BannerTone::Error,
+                        "Send plain text up to 32 KiB. Use the computer for slash commands.".into(),
+                    ));
                     cx.notify();
                     return;
                 }
@@ -110,16 +112,27 @@ impl Companion {
                 .find(|t| t.id == q.thread_id)
                 .map_or(q.thread_id.as_str(), |t| &t.title);
             pane = pane
-                .child(label(
-                    SharedString::from(format!("queued-{id}")),
-                    format!(
-                        "{title} · {}\n{}",
-                        q.issue
-                            .as_deref()
-                            .unwrap_or(if reserved { "Sending" } else { "Queued" }),
-                        q.text
-                    ),
-                ))
+                .child(
+                    div()
+                        .id(SharedString::from(format!("queued-{id}")))
+                        .flex()
+                        .flex_col()
+                        .gap_1()
+                        .child(label("thread-title", title.to_owned()))
+                        .child(super::render::feedback(
+                            "delivery-state",
+                            if q.issue.is_some() {
+                                BannerTone::Warning
+                            } else {
+                                BannerTone::Info
+                            },
+                            q.issue
+                                .as_deref()
+                                .unwrap_or(if reserved { "Sending" } else { "Queued" })
+                                .to_owned(),
+                        ))
+                        .child(label("queued-text", q.text.clone())),
+                )
                 .child(keyed_button(
                     SharedString::from(format!("remove-{id}")),
                     "Remove from outbox",
@@ -148,7 +161,10 @@ impl Companion {
         }
         draft.push_str(content);
         if draft.len() > RESPONSE_BYTES {
-            self.status = "This would exceed the 32 KiB prompt limit.".into();
+            self.status = Some((
+                BannerTone::Error,
+                "This would exceed the 32 KiB prompt limit.".into(),
+            ));
         } else {
             self.draft.set_value(draft, w, cx);
             self.save_draft(cx);
@@ -175,10 +191,15 @@ impl Companion {
                         Ok(body) if !body.contains('\0') && body.len() <= RESPONSE_BYTES => {
                             s.append_context(&format!("{}\n{}", file.name, body), w, cx)
                         }
-                        _ => s.status = "Choose a UTF-8 text file up to 32 KiB.".into(),
+                        _ => {
+                            s.status = Some((
+                                BannerTone::Error,
+                                "Choose a UTF-8 text file up to 32 KiB.".into(),
+                            ))
+                        }
                     },
                     Ok(None) => {}
-                    Err(e) => s.status = e.message,
+                    Err(e) => s.status = Some((BannerTone::Error, e.message)),
                 }
                 cx.notify();
             });

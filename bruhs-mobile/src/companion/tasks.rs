@@ -54,9 +54,13 @@ impl Companion {
         if let Some(pending) = &self.task_pending {
             let marker = pending.id;
             pane = pane
-                .child(format!(
-                    "{} may have reached the host. Review its current state before continuing.",
-                    pending.description
+                .child(super::render::feedback(
+                    "task-delivery",
+                    BannerTone::Warning,
+                    format!(
+                        "{} may have reached the host. Review its current state before continuing.",
+                        pending.description
+                    ),
                 ))
                 .child(button(
                     "I checked the host",
@@ -77,7 +81,7 @@ impl Companion {
                                     s.task_pending = None;
                                     s.task_checked = false;
                                 }
-                                Err(e) => s.status = e.message,
+                                Err(e) => s.status = Some((BannerTone::Error, e.message)),
                             }
                         }
                         cx.notify();
@@ -91,14 +95,23 @@ impl Companion {
                 .child(form.path.element("Project path on host", false))
                 .child(form.model.element("Model", false))
                 .child(form.prompt.element("Task instructions", false));
+            let mut permissions = div()
+                .id("permission-modes")
+                .role(Role::RadioGroup)
+                .aria_label("Permission mode")
+                .flex()
+                .flex_col()
+                .gap_1();
             for (name, mode) in [
                 ("Plan", PermissionMode::Plan),
                 ("Ask first", PermissionMode::Default),
                 ("Accept edits", PermissionMode::AcceptEdits),
                 ("Full access", PermissionMode::BypassPermissions),
             ] {
-                pane = pane.child(button(
+                permissions = permissions.child(super::render::choice(
                     name,
+                    name,
+                    ChoiceKind::Radio,
                     mode == form.permission,
                     enabled,
                     cx,
@@ -110,9 +123,19 @@ impl Companion {
                     },
                 ));
             }
+            pane = pane.child(permissions);
+            let mut locations = div()
+                .id("task-locations")
+                .role(Role::RadioGroup)
+                .aria_label("Task folder")
+                .flex()
+                .flex_col()
+                .gap_1();
             for (name, isolated) in [("New worktree", true), ("Current folder", false)] {
-                pane = pane.child(button(
+                locations = locations.child(super::render::choice(
                     name,
+                    name,
+                    ChoiceKind::Radio,
                     isolated == form.isolated,
                     enabled,
                     cx,
@@ -124,6 +147,7 @@ impl Companion {
                     },
                 ));
             }
+            pane = pane.child(locations);
             if form.isolated {
                 pane = pane.child(form.base.element("Worktree base branch", false));
             } else {
@@ -138,7 +162,10 @@ impl Companion {
                     let Some(form) = &s.task_form else { return };
                     let value = |field: &TextField| field.value(cx).trim().to_owned();
                     if form.isolated && value(&form.base).is_empty() {
-                        s.status = "Enter a base branch for the new worktree.".into();
+                        s.status = Some((
+                            BannerTone::Error,
+                            "Enter a base branch for the new worktree.".into(),
+                        ));
                         cx.notify();
                         return;
                     }
@@ -163,7 +190,10 @@ impl Companion {
                         .iter()
                         .any(|v| v.is_empty())
                     {
-                        s.status = "Enter a title, host path, model and instructions.".into();
+                        s.status = Some((
+                            BannerTone::Error,
+                            "Enter a title, host path, model and instructions.".into(),
+                        ));
                         cx.notify();
                         return;
                     }
@@ -222,7 +252,7 @@ impl Companion {
                 ));
             }
             if tasks.tasks.is_empty() {
-                pane = pane.child("No tasks");
+                pane = pane.child(super::render::empty_state("empty-tasks").heading("No tasks"));
             }
             return pane;
         };
@@ -230,16 +260,19 @@ impl Companion {
             .child(page_title(task.title.clone()))
             .child(format!("{:?}", task.state));
         for (i, m) in task.messages.iter().enumerate() {
-            pane = pane.child(label(
-                ("task-message", i),
-                format!("{} · {}", m.role, m.text),
-            ));
+            pane = pane
+                .child(label(("task-role", i), m.role.clone()))
+                .child(label(("task-message", i), m.text.clone()));
         }
         if !task.live_output.is_empty() {
             pane = pane.child(label("live-output", task.live_output.clone()));
         }
         if let Some(err) = &task.error {
-            pane = pane.child(label("task-error", err.clone()));
+            pane = pane.child(super::render::feedback(
+                "task-error",
+                BannerTone::Error,
+                err.clone(),
+            ));
         }
         let id = task.id.clone();
         let owner = tasks.can_control;
@@ -298,7 +331,7 @@ impl Companion {
                     if task.approvals.len() == 1 {
                         format!("{label} {}", approval.tool)
                     } else {
-                        format!("{label} {} · {}", approval.tool, position + 1)
+                        format!("{label} {} (request {})", approval.tool, position + 1)
                     },
                     false,
                     enabled,
@@ -360,7 +393,7 @@ impl Companion {
                     s.draft.value(cx).trim().to_owned()
                 };
                 if prompt.is_empty() {
-                    s.status = "Enter the side question first.".into();
+                    s.status = Some((BannerTone::Error, "Enter the side question first.".into()));
                     cx.notify();
                     return;
                 }
@@ -403,7 +436,7 @@ impl Companion {
             at: u64::try_from(now_ms()).unwrap_or_default(),
         };
         if let Err(e) = self.vault.save_task_pending(&h, Some(&pending)) {
-            self.status = e.message;
+            self.status = Some((BannerTone::Error, e.message));
             cx.notify();
             return;
         }
@@ -433,7 +466,7 @@ impl Companion {
                         .is_err_and(|e| e.delivery == Some(Delivery::Rejected))
                 {
                     if let Err(e) = s.vault.save_task_pending(&h, None) {
-                        s.status = e.message;
+                        s.status = Some((BannerTone::Error, e.message));
                         return;
                     }
                     s.task_pending = None;
@@ -451,7 +484,10 @@ impl Companion {
                             s.save_draft(cx);
                         }
                         s.task_form = None;
-                        s.status = format!("{description} accepted by the host.");
+                        s.status = Some((
+                            BannerTone::Success,
+                            format!("{description} accepted by the host."),
+                        ));
                     }
                     Err(e) => {
                         s.request_failed(e, w, cx);

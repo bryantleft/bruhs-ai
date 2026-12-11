@@ -43,6 +43,7 @@ type ChangeHandler = Rc<dyn Fn(&bool, &mut Window, &mut App)>;
 /// a press through [`Checkbox::on_click`].
 #[derive(IntoElement)]
 pub struct Checkbox {
+    touch_kind: Option<ChoiceKind>,
     id: ElementId,
     debug_selector: Option<SharedString>,
     label: Option<SharedString>,
@@ -55,10 +56,18 @@ pub struct Checkbox {
     on_click: Option<ChangeHandler>,
 }
 
+/// Selection semantics for a full-width, touch-sized choice.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum ChoiceKind {
+    Checkbox,
+    Radio,
+}
+
 impl Checkbox {
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
+            touch_kind: None,
             debug_selector: None,
             label: None,
             aria_label: None,
@@ -103,6 +112,12 @@ impl Checkbox {
         self
     }
 
+    /// Make the label and indicator one focusable, full-width touch target.
+    pub fn touch_row(mut self, kind: ChoiceKind) -> Self {
+        self.touch_kind = Some(kind);
+        self
+    }
+
     /// Marks an unchecked box as wrong (`aria-invalid`): its edge turns
     /// `status-critical`.
     pub fn invalid(mut self, invalid: bool) -> Self {
@@ -135,7 +150,8 @@ impl RenderOnce for Checkbox {
         let mixed = self.indeterminate;
         let filled = checked || mixed;
         let state = Interactivity::disabled_if(self.disabled);
-        let next = mixed || !checked;
+        let radio = self.touch_kind == Some(ChoiceKind::Radio);
+        let next = radio || mixed || !checked;
         let fill = self.color.unwrap_or_else(theme::persimmon_500);
         let handler = self.on_click.filter(|_| !self.disabled);
         let label = self
@@ -144,13 +160,17 @@ impl RenderOnce for Checkbox {
             .or_else(|| self.label.clone())
             .unwrap_or_default();
 
-        let mut check = focusable_control(
+        let mut control = focusable_control(
             div()
                 .id(self.id.clone())
                 .when_some(self.debug_selector, |el, selector| {
                     el.debug_selector(move || selector.to_string())
                 }),
-            gpui::Role::CheckBox,
+            if radio {
+                gpui::Role::RadioButton
+            } else {
+                gpui::Role::CheckBox
+            },
             label,
             state,
         )
@@ -160,52 +180,96 @@ impl RenderOnce for Checkbox {
             Toggled::True
         } else {
             Toggled::False
-        })
-        .flex_none()
-        .size(px(BOX_PX))
-        .rounded(px(BOX_RADIUS_PX))
-        .flex()
-        .items_center()
-        .justify_center()
-        .map(|el| {
-            if filled {
-                el.bg(fill)
-            } else {
-                // Semantic outline keeps unchecked boxes above 3:1 contrast in
-                // both light and dark modes until keyboard focus takes over.
-                el.bg(theme::control_surface())
-                    .border_color(if self.invalid {
-                        theme::status_critical()
-                    } else {
-                        unchecked_border_color()
-                    })
-                    .when(state == Interactivity::Enabled, |el| {
-                        el.hover(|el| el.bg(theme::ring_card()))
-                    })
-            }
-        })
-        .when(checked && !mixed, |el| {
-            el.child(
-                svg()
-                    .path(icons::CHECK)
-                    .size(px(CHECK_PX))
-                    .text_color(theme::longan_950()),
-            )
-        })
-        // The bar is measured from the whole box: half its width, 2px tall.
-        .when(mixed, |el| {
-            el.child(
-                div()
-                    .w(px(BOX_PX / 2.0))
-                    .h(px(MIXED_BAR_PX))
-                    .bg(theme::longan_950()),
-            )
-        })
-        .when(self.disabled, |el| el.opacity(DISABLED_OPACITY));
+        });
         if let Some(handler) = handler.clone() {
-            check = on_press(check, move |window, cx| handler(&next, window, cx));
+            let activate = handler.clone();
+            control = on_press(
+                control.on_a11y_action(gpui::accesskit::Action::Click, move |_, window, cx| {
+                    activate(&next, window, cx)
+                }),
+                move |window, cx| handler(&next, window, cx),
+            );
         }
-
+        let touch = self.touch_kind.is_some();
+        let indicator = |el: crate::press::Control| {
+            el.flex_none()
+                .size(px(BOX_PX))
+                .rounded(px(if radio { BOX_PX / 2. } else { BOX_RADIUS_PX }))
+                .flex()
+                .items_center()
+                .justify_center()
+                .map(|el| {
+                    if filled {
+                        el.bg(fill)
+                    } else {
+                        // Semantic outline keeps unchecked boxes above 3:1 contrast in
+                        // both light and dark modes until keyboard focus takes over.
+                        el.bg(theme::control_surface())
+                            .border_color(if self.invalid {
+                                theme::status_critical()
+                            } else {
+                                unchecked_border_color()
+                            })
+                            .when(state == Interactivity::Enabled, |el| {
+                                el.hover(|el| el.bg(theme::ring_card()))
+                            })
+                    }
+                })
+                .when(radio && checked, |el| {
+                    el.child(div().size(px(8.)).rounded_full().bg(theme::longan_950()))
+                })
+                .when(!radio && checked && !mixed, |el| {
+                    el.child(
+                        svg()
+                            .path(icons::CHECK)
+                            .size(px(CHECK_PX))
+                            .text_color(theme::longan_950()),
+                    )
+                })
+                // The bar is measured from the whole box: half its width, 2px tall.
+                .when(mixed, |el| {
+                    el.child(
+                        div()
+                            .w(px(BOX_PX / 2.0))
+                            .h(px(MIXED_BAR_PX))
+                            .bg(theme::longan_950()),
+                    )
+                })
+                .when(self.disabled, |el| el.opacity(DISABLED_OPACITY))
+        };
+        let text_label = |text| {
+            div()
+                .min_w_0()
+                .font_family(theme::FontFace::Code)
+                .text_size(px(LABEL_TEXT_PX))
+                .font_weight(FontWeight::NORMAL)
+                .text_color(if self.disabled {
+                    theme::rambutan_400()
+                } else {
+                    theme::rambutan_100()
+                })
+                .child(text)
+        };
+        if touch {
+            let mark = crate::press::Control::new(
+                div()
+                    .id("indicator")
+                    .border_1()
+                    .border_color(gpui::transparent_black()),
+                state,
+            );
+            return control
+                .flex()
+                .items_center()
+                .gap(px(LABEL_GAP_PX))
+                .min_h(gpui::px(theme::TOUCH_TARGET_PT))
+                .px(px(8.))
+                .rounded(px(BOX_RADIUS_PX))
+                .child(indicator(mark))
+                .children(self.label.map(text_label))
+                .into_any_element();
+        }
+        let check = indicator(control);
         let Some(text) = self.label else {
             return check.into_any_element();
         };
@@ -220,18 +284,7 @@ impl RenderOnce for Checkbox {
             .child(check)
             // The theme's `choice`: the words in the body face, and the
             // secondary text color while disabled (the box alone fades).
-            .child(
-                div()
-                    .font_family(theme::FontFace::Code)
-                    .text_size(px(LABEL_TEXT_PX))
-                    .font_weight(FontWeight::NORMAL)
-                    .text_color(if self.disabled {
-                        theme::rambutan_400()
-                    } else {
-                        theme::rambutan_100()
-                    })
-                    .child(text),
-            )
+            .child(text_label(text))
             .when_some(handler, |el, handler| {
                 el.cursor_pointer()
                     .on_click(move |event: &ClickEvent, window, cx| {
@@ -259,6 +312,7 @@ mod tests {
         changes: Rc<RefCell<Vec<bool>>>,
         disabled: bool,
         focus: gpui::FocusHandle,
+        touch: Option<ChoiceKind>,
     }
 
     impl Render for Form {
@@ -274,6 +328,7 @@ mod tests {
                         .label("Due tomorrow")
                         .checked(self.checked)
                         .disabled(self.disabled)
+                        .when_some(self.touch, |el, kind| el.touch_row(kind))
                         .on_click(move |checked, _, cx| {
                             changes.borrow_mut().push(*checked);
                             let checked = *checked;
@@ -289,6 +344,7 @@ mod tests {
     fn form(
         cx: &mut TestAppContext,
         disabled: bool,
+        touch: Option<ChoiceKind>,
     ) -> (Rc<RefCell<Vec<bool>>>, &mut VisualTestContext) {
         let changes = Rc::new(RefCell::new(Vec::new()));
         let shared = changes.clone();
@@ -297,6 +353,7 @@ mod tests {
             checked: false,
             changes: shared,
             disabled,
+            touch,
             focus: cx.focus_handle(),
         });
         // gpui dispatches no keys until something in the window has focus.
@@ -309,7 +366,7 @@ mod tests {
 
     #[gpui::test]
     fn a_click_on_the_box_or_its_label_toggles_it(cx: &mut TestAppContext) {
-        let (changes, cx) = form(cx, false);
+        let (changes, cx) = form(cx, false, None);
         cx.simulate_click(gpui::point(px(12.0), px(12.0)), Modifiers::none());
         cx.simulate_click(gpui::point(px(60.0), px(12.0)), Modifiers::none());
         assert_eq!(*changes.borrow(), vec![true, false]);
@@ -317,14 +374,14 @@ mod tests {
 
     #[gpui::test]
     fn space_toggles_the_focused_box_once(cx: &mut TestAppContext) {
-        let (changes, cx) = form(cx, false);
+        let (changes, cx) = form(cx, false, None);
         cx.simulate_keystrokes("tab space");
         assert_eq!(*changes.borrow(), vec![true]);
     }
 
     #[gpui::test]
     fn a_disabled_checkbox_ignores_presses(cx: &mut TestAppContext) {
-        let (changes, cx) = form(cx, true);
+        let (changes, cx) = form(cx, true, None);
         cx.simulate_mouse_down(
             gpui::point(px(12.0), px(12.0)),
             MouseButton::Left,
@@ -336,6 +393,24 @@ mod tests {
             Modifiers::none(),
         );
         assert!(changes.borrow().is_empty());
+    }
+
+    #[gpui::test]
+    fn tapping_the_bottom_of_a_radio_row_keeps_it_selected(cx: &mut TestAppContext) {
+        let (changes, cx) = form(cx, false, Some(ChoiceKind::Radio));
+        for _ in 0..2 {
+            cx.simulate_click(gpui::point(px(60.), px(40.)), Modifiers::none());
+        }
+        assert_eq!(*changes.borrow(), vec![true, true]);
+    }
+
+    #[gpui::test]
+    fn tapping_the_bottom_of_a_checkbox_row_toggles_once(cx: &mut TestAppContext) {
+        let (changes, cx) = form(cx, false, Some(ChoiceKind::Checkbox));
+        for _ in 0..2 {
+            cx.simulate_click(gpui::point(px(60.), px(40.)), Modifiers::none());
+        }
+        assert_eq!(*changes.borrow(), vec![true, false]);
     }
 
     struct Mixed {

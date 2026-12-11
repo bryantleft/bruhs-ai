@@ -157,14 +157,20 @@ define_class!(
             CAMetalLayer::class()
         }
 
-        // This callback also covers iOS 15/16, before UIKit's trait-registration API.
+        #[unsafe(method(gpuiAppearanceDidChange))]
+        fn appearance_did_change(&self) {
+            self.ivars().with_window(IosWindowState::notify_appearance_changed);
+        }
+
+        // UIKit before iOS 17 delivers changes through this override.
         #[unsafe(method(traitCollectionDidChange:))]
         fn trait_collection_did_change(&self, previous: Option<&UITraitCollection>) {
             unsafe {
                 let _: () = msg_send![super(self), traitCollectionDidChange: previous];
-                if self
-                    .traitCollection()
-                    .hasDifferentColorAppearanceComparedToTraitCollection(previous)
+                let traits = self.traitCollection();
+                if !self.respondsToSelector(sel!(registerForTraitChanges:withAction:))
+                    && (traits.hasDifferentColorAppearanceComparedToTraitCollection(previous)
+                        || previous.is_some_and(|old| old.preferredContentSizeCategory() != traits.preferredContentSizeCategory()))
                 {
                     self.ivars()
                         .with_window(IosWindowState::notify_appearance_changed);
@@ -472,6 +478,22 @@ impl IosWindow {
         *self.view.ivars().0.borrow_mut() = window.clone();
         self.text_input_view.set_window(window);
 
+        if self
+            .view
+            .respondsToSelector(sel!(registerForTraitChanges:withAction:))
+        {
+            if let (Some(style), Some(size)) = (
+                AnyClass::get(c"UITraitUserInterfaceStyle"),
+                AnyClass::get(c"UITraitPreferredContentSizeCategory"),
+            ) {
+                let traits = NSArray::<AnyObject>::from_slice(&[style.as_ref(), size.as_ref()]);
+                // UIKit retains this registration for the lifetime of the observing view.
+                unsafe {
+                    let _: Retained<AnyObject> = msg_send![&*self.view,
+                        registerForTraitChanges: &*traits, withAction: sel!(gpuiAppearanceDidChange)];
+                }
+            }
+        }
         self.state.register_keyboard_observers();
     }
 }
@@ -480,6 +502,7 @@ impl IosWindowState {
     pub(super) fn attach_to_scene(&self, scene: &UIWindowScene) {
         self.window.setWindowScene(Some(scene));
         self.window.makeKeyAndVisible();
+        self.notify_appearance_changed();
         self.handle_layout_change();
     }
 

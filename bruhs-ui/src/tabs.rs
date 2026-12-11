@@ -122,6 +122,7 @@ pub struct Tabs {
     selected: usize,
     items: Vec<TabItem>,
     on_select: Option<TabSelectHandler>,
+    touch_targets: bool,
     column_triggers: bool,
     fill: bool,
     radio: bool,
@@ -143,10 +144,16 @@ impl Tabs {
             items: Vec::new(),
             on_select: None,
             column_triggers: false,
+            touch_targets: false,
             fill: false,
             radio: false,
             refinement: StyleRefinement::default(),
         }
+    }
+
+    pub fn touch_targets(mut self) -> Self {
+        self.touch_targets = true;
+        self
     }
 
     pub fn items(mut self, items: impl IntoIterator<Item = TabItem>) -> Self {
@@ -271,11 +278,20 @@ impl RenderOnce for Tabs {
                 .when(fill, |el| el.flex_1().min_w_0())
                 .when(column_triggers, |el| el.flex_col().gap_1().px_1().py_2())
                 .when(item.disabled, |el| el.cursor_not_allowed().opacity(0.5))
+                .when(self.touch_targets, |el| {
+                    el.min_h(gpui::px(theme::TOUCH_TARGET_PT))
+                        .whitespace_normal()
+                })
                 .children(item.content);
 
             if !item.disabled {
                 if let Some(select) = on_select.clone() {
                     let focus_on_press = handle;
+                    let activate = select.clone();
+                    trigger = trigger
+                        .on_a11y_action(gpui::accesskit::Action::Click, move |_, window, cx| {
+                            activate(index, window, cx)
+                        });
                     trigger = on_press(trigger, move |window, cx| {
                         focus_on_press.focus(window, cx);
                         select(index, window, cx);

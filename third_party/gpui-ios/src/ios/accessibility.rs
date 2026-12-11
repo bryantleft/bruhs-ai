@@ -3,7 +3,7 @@ use super::{MetalView, WindowReference};
 use accesskit_consumer::{Node, NodeId, Tree, TreeChangeHandler};
 use gpui::{
     A11yCallbacks,
-    accesskit::{Action, ActionRequest, Role, TreeUpdate},
+    accesskit::{Action, ActionRequest, Role, Toggled, TreeUpdate},
 };
 use objc2::{
     DefinedClass, MainThreadOnly, define_class, msg_send, rc::Retained, runtime::AnyObject,
@@ -11,8 +11,9 @@ use objc2::{
 use objc2_core_foundation::{CGPoint, CGRect, CGSize};
 use objc2_foundation::{NSArray, NSObjectProtocol, NSString};
 use objc2_ui_kit::{
-    UIAccessibilityElement, UIAccessibilityTraitButton, UIAccessibilityTraitHeader,
-    UIAccessibilityTraitLink, UIAccessibilityTraitNotEnabled, UIAccessibilityTraitStaticText,
+    UIAccessibilityElement, UIAccessibilityIdentification, UIAccessibilityTraitButton,
+    UIAccessibilityTraitHeader, UIAccessibilityTraitLink, UIAccessibilityTraitNotEnabled,
+    UIAccessibilityTraitSelected, UIAccessibilityTraitStaticText,
 };
 use std::collections::HashMap;
 
@@ -83,26 +84,49 @@ impl Adapter {
                     });
                     // SAFETY: UIKit requires a live container on the main thread.
                     // MetalView owns the accessibility container for this window.
-                    unsafe { msg_send![super(obj), initWithAccessibilityContainer:view] }
+                    let element: Retained<AccessibleElement> =
+                        unsafe { msg_send![super(obj), initWithAccessibilityContainer:view] };
+                    let identifier = node.data().author_id().map_or_else(
+                        || format!("gpui-{:x}", u128::from(node.id())),
+                        str::to_owned,
+                    );
+                    element.setAccessibilityIdentifier(Some(&NSString::from_str(&identifier)));
+                    element
                 });
                 element.setAccessibilityLabel(Some(&NSString::from_str(&label)));
-                element.setAccessibilityValue(
-                    node.value()
-                        .filter(|v| v != &label)
-                        .as_deref()
-                        .map(NSString::from_str)
-                        .as_deref(),
-                );
+                let toggled = node.toggled();
+                let selected = node.is_selected() == Some(true)
+                    || (node.role() == Role::RadioButton && toggled == Some(Toggled::True));
+                let value = match node.role() {
+                    Role::CheckBox => Some(
+                        match toggled {
+                            Some(Toggled::True) => "Checkbox, checked",
+                            Some(Toggled::Mixed) => "Checkbox, partially checked",
+                            _ => "Checkbox, unchecked",
+                        }
+                        .to_owned(),
+                    ),
+                    Role::RadioButton => Some("Radio button".to_owned()),
+                    Role::Tab => Some("Tab".to_owned()),
+                    _ => node.value().filter(|v| v != &label),
+                };
+                element.setAccessibilityValue(value.as_deref().map(NSString::from_str).as_deref());
                 // SAFETY: UIKit exports these immutable accessibility trait constants.
                 let traits = unsafe {
                     let role = match node.role() {
-                        Role::Button => UIAccessibilityTraitButton,
+                        Role::Button | Role::Tab | Role::CheckBox | Role::RadioButton => {
+                            UIAccessibilityTraitButton
+                        }
                         Role::Heading => UIAccessibilityTraitHeader,
                         Role::Link => UIAccessibilityTraitLink,
                         _ if interactive => 0,
                         _ => UIAccessibilityTraitStaticText,
                     };
-                    role | if node.is_disabled() {
+                    role | if selected {
+                        UIAccessibilityTraitSelected
+                    } else {
+                        0
+                    } | if node.is_disabled() {
                         UIAccessibilityTraitNotEnabled
                     } else {
                         0

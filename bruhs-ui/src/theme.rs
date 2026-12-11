@@ -25,6 +25,8 @@ pub const HEADING_FONT_FAMILY: &str = "Monaspace Xenon";
 // Shared size scale (docs/ui-standards.md), from shadcn's dense Sidebar and
 // menu sizes. Call sites use these names, never raw numbers, so an
 // interface density setting can change them in one place.
+/// Minimum target in platform points for touch controls, independent of text scale.
+pub const TOUCH_TARGET_PT: f32 = 44.0;
 /// Default control: buttons, inputs in bars and menus, menu and list rows
 /// (shadcn `h-8`).
 pub const CONTROL_PX: f32 = 32.0;

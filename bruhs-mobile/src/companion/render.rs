@@ -1,5 +1,16 @@
 use super::*;
 
+const PAGE_INSET_PT: f32 = 20.;
+
+pub(super) fn empty_state(id: &'static str) -> EmptyState {
+    use bruhs_ui::empty_state::{EMPTY_STATE_X_PX, EMPTY_STATE_Y_PX};
+    // Keep the reading column usable when Dynamic Type enlarges the text.
+    EmptyState::new()
+        .id(id)
+        .px(px(EMPTY_STATE_X_PX))
+        .py(px(EMPTY_STATE_Y_PX))
+}
+
 pub(super) fn label(id: impl Into<ElementId>, text: impl Into<SharedString>) -> impl IntoElement {
     let text = text.into();
     div()
@@ -7,6 +18,34 @@ pub(super) fn label(id: impl Into<ElementId>, text: impl Into<SharedString>) -> 
         .role(Role::Label)
         .aria_label(text.clone())
         .child(text)
+}
+pub(super) fn feedback(
+    id: impl Into<ElementId>,
+    tone: BannerTone,
+    message: impl Into<SharedString>,
+) -> impl IntoElement {
+    let text = message.into();
+    banner(id, tone, text.clone()).aria_label(text)
+}
+
+pub(super) fn choice(
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    kind: ChoiceKind,
+    checked: bool,
+    enabled: bool,
+    cx: &Context<'_, Companion>,
+    action: impl Fn(&mut Companion, bool, &mut Context<'_, Companion>) + 'static,
+) -> impl IntoElement {
+    let view = cx.entity().downgrade();
+    Checkbox::new(id)
+        .label(label)
+        .touch_row(kind)
+        .checked(checked)
+        .disabled(!enabled)
+        .on_click(move |checked, _, cx| {
+            let _ = view.update(cx, |s, cx| action(s, *checked, cx));
+        })
 }
 pub(super) fn button(
     label: impl Into<SharedString>,
@@ -39,7 +78,10 @@ pub(super) fn keyed_button(
         ButtonState::disabled_if(!enabled),
     )
     .aria_label(label.clone())
-    .min_h(px(46.))
+    .h_auto()
+    .min_h(px(theme::TOUCH_TARGET_PT))
+    .max_w_full()
+    .whitespace_normal()
     .child(label);
     activate_control(control, enabled, cx, action)
 }
@@ -72,7 +114,7 @@ impl Companion {
         self.cancel();
         self.connection_page = page;
         self.pairing = None;
-        self.status.clear();
+        self.status = None;
         self.address.set_value("", w, cx);
         self.address.set_placeholder(
             if page == ConnectionPage::Task {
@@ -143,31 +185,25 @@ impl Companion {
             }
             ConnectionPage::Home => {}
         }
-        let mut pane = if self.hosts.is_empty() {
-            pane.child(page_title("Threads")).child(
-                div()
-                    .pt_8()
-                    .pb_3()
-                    .flex()
-                    .flex_col()
-                    .gap_4()
-                    .when_some(self.brand_mark.clone(), |el, mark| {
-                        el.child(img(mark).size(px(56.)))
-                    })
-                    .child(
-                        div()
-                            .font_family(theme::FontFace::Heading)
-                            .text_xl()
-                            .child(label("empty-title", "No computer connected")),
-                    )
-                    .child(label(
-                        "empty-description",
-                        "Pair with Bruhs on your computer to see your threads here.",
-                    )),
-            )
-        } else {
-            pane.child(page_title("Connections"))
-        };
+        let connect = button("Connect a computer", true, idle, cx, |s, w, cx| {
+            s.show_connection_page(ConnectionPage::Pair, w, cx)
+        });
+        if self.hosts.is_empty() {
+            let mut state = empty_state("empty-connections")
+                .heading("No computer connected")
+                .description(if self.linked.is_some() {
+                    "Connect the computer for this linked draft."
+                } else {
+                    "Pair with Bruhs on your computer to see your threads here."
+                });
+            if let Some(mark) = self.brand_mark.clone() {
+                state = state.image(img(mark).size(px(56.)));
+            }
+            return pane
+                .child(page_title("Threads"))
+                .child(state.child(connect));
+        }
+        let mut pane = pane.child(page_title("Connections"));
         if self.linked.is_some() {
             pane = pane.child("Choose the computer for this linked draft.");
         }
@@ -179,16 +215,14 @@ impl Companion {
             };
             pane = pane.child(keyed_button(
                 SharedString::from(format!("host-{}", host.id)),
-                format!("{kind} · {}", host.name),
+                format!("{kind}: {}", host.name),
                 false,
                 idle,
                 cx,
                 move |s, w, cx| s.select(Some(host.clone()), w, cx),
             ));
         }
-        pane.child(button("Connect a computer", true, idle, cx, |s, w, cx| {
-            s.show_connection_page(ConnectionPage::Pair, w, cx)
-        }))
+        pane.child(connect)
     }
 
     pub(super) fn thread_state(thread: &MobileThread) -> &'static str {
@@ -209,7 +243,7 @@ impl Companion {
         let detail = if thread.project.is_empty() {
             state.to_owned()
         } else {
-            format!("{} · {state}", thread.project)
+            format!("{}, {state}", thread.project)
         };
         let id = thread.id.clone();
         let control = web_button(
@@ -221,6 +255,7 @@ impl Companion {
         .aria_label(format!("{}, {detail}", thread.title))
         .h_auto()
         .min_h(px(56.))
+        .whitespace_normal()
         .flex_col()
         .items_start()
         .gap_1()
@@ -230,7 +265,13 @@ impl Companion {
             div()
                 .text_sm()
                 .text_color(theme::rambutan_400())
-                .child(detail),
+                .flex()
+                .flex_wrap()
+                .gap_2()
+                .when(!thread.project.is_empty(), |row| {
+                    row.child(thread.project.clone())
+                })
+                .child(state),
         );
         activate_control(control, true, cx, move |s, w, cx| {
             s.open_thread(id.clone(), w, cx)
@@ -248,13 +289,13 @@ impl Companion {
             return;
         }
         if std::mem::take(&mut self.creating) || self.linked.take().is_some() {
-            self.status.clear();
+            self.status = None;
             cx.notify();
             return;
         }
         self.speech.cancel();
         self.cancel();
-        self.status.clear();
+        self.status = None;
         if self.text.take().is_none()
             && self.thread.take().is_none()
             && self.task_form.take().is_none()
@@ -310,7 +351,7 @@ impl Companion {
             .flex_col()
             .gap_2()
             .flex_shrink_0()
-            .px_5()
+            .px(px(PAGE_INSET_PT))
             .py_2()
             .child(self.draft.element("Prompt", false))
             .child(
@@ -342,6 +383,7 @@ impl Companion {
                     .flex()
                     .items_center()
                     .justify_between()
+                    .flex_wrap()
                     .gap_2()
                     .child(page_title("Threads"))
                     .child(button("Connections", false, true, cx, Self::back)),
@@ -458,7 +500,7 @@ impl Companion {
                         WebButtonSize::Small,
                         ButtonState::Enabled,
                     )
-                    .min_h(px(44.))
+                    .min_h(px(theme::TOUCH_TARGET_PT))
                     .aria_label(format!("Quote message {}", m.index + 1))
                     .child("Quote");
                     header = header.child(activate_control(action, true, cx, move |s, w, cx| {
@@ -554,7 +596,7 @@ impl Companion {
         }
         Some(
             div()
-                .px_5()
+                .px(px(PAGE_INSET_PT))
                 .flex_shrink_0()
                 .flex()
                 .flex_col()
@@ -601,8 +643,9 @@ impl Companion {
                 }
                 Recovery::Review => {
                     return Some(
-                        label(
+                        feedback(
                             "delivery-review",
+                            BannerTone::Warning,
                             "Check delivery on the computer before sending another command.",
                         )
                         .into_any_element(),
@@ -627,28 +670,25 @@ impl Render for Companion {
         };
         let thread_open =
             self.thread.is_some() && self.text.is_none() && self.linked.is_none() && !self.access;
-        let mut detail = div().flex_1().min_w_0().h_full().flex().flex_col().child(
-            div()
-                .id("mobile-content")
-                .flex_1()
-                .min_h_0()
-                .overflow_y_scroll()
-                .child(div().p_5().flex().flex_col().gap_3().child(pane).when(
-                    !self.status.is_empty(),
+        let content = div()
+            .p(px(PAGE_INSET_PT))
+            .flex()
+            .flex_col()
+            .gap_3()
+            .child(pane)
+            .when_some(self.status.as_ref(), |p, (tone, message)| {
+                p.child(feedback("status", *tone, message.clone())).when(
+                    cfg!(target_os = "ios") && message.contains("in Settings"),
                     |p| {
-                        p.child(label("status", self.status.clone())).when(
-                            cfg!(target_os = "ios") && self.status.contains("in Settings"),
-                            |p| {
-                                p.child(button("Open Settings", false, true, cx, |_, _, cx| {
-                                    cx.open_url("app-settings:")
-                                }))
-                            },
-                        )
+                        p.child(button("Open Settings", false, true, cx, |_, _, cx| {
+                            cx.open_url("app-settings:")
+                        }))
                     },
-                )),
-        );
+                )
+            });
+        let mut footer = div().flex().flex_col().flex_shrink_0();
         if let Some(recovery) = self.recovery_control(cx) {
-            detail = detail.child(div().flex_shrink_0().px_5().py_1().child(recovery));
+            footer = footer.child(div().px(px(PAGE_INSET_PT)).py_1().child(recovery));
         }
         if thread_open {
             if let Some(actions) = self
@@ -656,9 +696,25 @@ impl Render for Companion {
                 .as_ref()
                 .and_then(|s| self.approval_actions(s, cx))
             {
-                detail = detail.child(actions);
+                footer = footer.child(actions);
             }
-            detail = detail.child(self.composer(cx));
+            footer = footer.child(self.composer(cx));
+        }
+        // Keep the transcript reachable with the keyboard open or accessibility-sized text.
+        let height = window.viewport_size().height - insets.top - insets.bottom;
+        let scroll_footer = bruhs_ui::zoom::css_px(height) < 480.;
+        let mut scroll = div()
+            .id("mobile-content")
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
+            .child(content);
+        let mut detail = div().flex_1().min_w_0().h_full().flex().flex_col();
+        if scroll_footer {
+            scroll = scroll.child(footer);
+            detail = detail.child(scroll);
+        } else {
+            detail = detail.child(scroll).child(footer);
         }
         let wide = bruhs_ui::zoom::css_px(window.viewport_size().width) >= 720.;
         let mut root = div()

@@ -8,26 +8,34 @@ impl Companion {
         pane = pane
             .child(button("New thread", true, self.online, cx, |s, w, cx| {
                 s.creating = true;
-                s.status.clear();
+                s.status = None;
                 s.repository.set_value("", w, cx);
                 cx.notify();
             }))
             .child(self.search.element("Search threads or projects", false));
         if !self.threads.is_empty() {
-            let mut tabs = div().flex().gap_2();
-            for (label, active) in [("All threads", false), ("Active", true)] {
-                tabs = tabs.child(button(
-                    label,
-                    self.active_only == active,
-                    true,
-                    cx,
-                    move |s, _, cx| {
-                        s.active_only = active;
-                        s.thread_limit = PAGE_SIZE;
-                        cx.notify();
-                    },
-                ));
-            }
+            use bruhs_ui::tabs::{TabItem, TabStyle, Tabs};
+            let view = cx.entity().downgrade();
+            let tabs = Tabs::new(
+                "thread-filters",
+                "Thread filter",
+                TabStyle::Segmented,
+                usize::from(self.active_only),
+            )
+            .touch_targets()
+            .fill()
+            .items(
+                ["All threads", "Active"]
+                    .into_iter()
+                    .map(|title| TabItem::new(title, title).child(title)),
+            )
+            .on_select(move |index, _, cx| {
+                let _ = view.update(cx, |s, cx| {
+                    s.active_only = index == 1;
+                    s.thread_limit = PAGE_SIZE;
+                    cx.notify();
+                });
+            });
             pane = pane.child(tabs);
         }
         let query = self.search.value(cx).trim().to_lowercase();
@@ -86,8 +94,7 @@ impl Companion {
                 cx.notify();
             }));
         } else if self.online && total == 0 {
-            pane = pane.child(label(
-                "empty-list",
+            pane = pane.child(super::render::empty_state("empty-list").heading(
                 if self.active_only && query.is_empty() {
                     "No active threads."
                 } else if query.is_empty() {
@@ -96,8 +103,12 @@ impl Companion {
                     "No matching threads."
                 },
             ));
-        } else if self.catalog_at.is_none() && self.status.is_empty() {
-            pane = pane.child(label("connecting", "Connecting to your computer…"));
+        } else if self.catalog_at.is_none() && self.status.is_none() {
+            pane = pane.child(super::render::feedback(
+                "connecting",
+                BannerTone::Info,
+                "Connecting to your computer…",
+            ));
         }
         self.outbox_list(pane, cx)
     }
@@ -128,7 +139,10 @@ impl Companion {
                 } else if let Some(repo) = PromptRepository::parse(&raw) {
                     Some(repo)
                 } else {
-                    s.status = "Enter a GitHub URL or owner/repository.".into();
+                    s.status = Some((
+                        BannerTone::Error,
+                        "Enter a GitHub URL or owner/repository.".into(),
+                    ));
                     cx.notify();
                     return;
                 };
@@ -143,7 +157,7 @@ impl Companion {
                 s.linked = Some(link);
                 s.creating = false;
                 s.catalog_at = None;
-                s.status.clear();
+                s.status = None;
                 s.send(MobileAction::OpenLinkedDraft { target }, cx);
             },
         ))
@@ -159,7 +173,7 @@ impl Companion {
         edit(&mut next);
         match self.vault.save_workspace(host, &next) {
             Ok(()) => self.workspace = next,
-            Err(e) => self.status = e.message,
+            Err(e) => self.status = Some((BannerTone::Error, e.message)),
         }
         cx.notify();
     }

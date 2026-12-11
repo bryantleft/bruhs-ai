@@ -78,7 +78,7 @@ impl Companion {
                             s.draft.set_value(format!("{current}{join}{text}"), w, cx);
                             s.save_draft(cx);
                         }
-                        Err(e) => s.status = e.message,
+                        Err(e) => s.status = Some((BannerTone::Error, e.message)),
                     }
                     cx.notify();
                 });
@@ -96,7 +96,7 @@ impl Companion {
                     }
                     match permission.and_then(|()| Dictation::start()) {
                         Ok(session) => s.speech.session = Some(session),
-                        Err(e) => s.status = e.message,
+                        Err(e) => s.status = Some((BannerTone::Error, e.message)),
                     }
                     cx.notify();
                 });
@@ -118,7 +118,7 @@ impl Companion {
                         .transpose()
                 }) {
                     Ok(pairing) => s.pairing = pairing,
-                    Err(e) => s.status = e.message,
+                    Err(e) => s.status = Some((BannerTone::Error, e.message)),
                 }
                 cx.notify();
             });

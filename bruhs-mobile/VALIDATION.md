@@ -1,5 +1,11 @@
 # Native companion acceptance
 
+## Native design-system verification, December 11, 2026
+
+On an iPhone 17 simulator running iOS 26.5, the open app followed changes between the Bruhs light and dark palettes. The first-launch heading grew and wrapped when the system changed from its default text size to the largest accessibility size. The connect action and both thread filters each measured at least 44 points tall. UIKit accessibility activation moved the selected trait between the two thread filters. Entering an invalid link displayed the pairing error in the accessibility tree.
+
+The Rust HTTPS fixture supplied both a single-choice question and a multiple-choice question with `scripts/mobile-fixture.sh --multi-select`. Invoking the UIKit accessibility action selected a radio option, kept it selected on a second activation, and moved the selected trait to the other option when activated. Both checkboxes could be checked at once and cleared independently. At the largest Dynamic Type setting the tester scrolled to submit both answers and reached the prompt, approval and send controls. In the owner task form, switching folders hid and restored the worktree base field, and the permission options exposed radio-button semantics. Spoken VoiceOver output and the on-device keyboard remain part of the physical iPhone acceptance check.
+
 ## Verified on December 10, 2026
 
 The arm64 Rust app ran on an iPhone 17 simulator using iOS 26.5. The simulator opened a pairing URL, displayed the host's origin for confirmation, stored the credential in Keychain and opened the host's thread list.

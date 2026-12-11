@@ -4,8 +4,46 @@ mod companion;
 use bruhs_ui::Root;
 use companion::Companion;
 use gpui::{prelude::*, *};
+struct MobileAssets;
+impl AssetSource for MobileAssets {
+    fn load(&self, path: &str) -> gpui::Result<Option<Cow<'static, [u8]>>> {
+        Ok(bruhs_ui::icons::load(path).map(Cow::Borrowed))
+    }
+    fn list(&self, path: &str) -> gpui::Result<Vec<SharedString>> {
+        Ok(bruhs_ui::icons::ALL_PATHS
+            .iter()
+            .copied()
+            .filter(|p| p.starts_with(path))
+            .map(Into::into)
+            .collect())
+    }
+}
+
+fn sync_appearance(window: &mut Window, cx: &mut App) {
+    use bruhs_ui::theme::{Theme, ThemeMode};
+    let dark = matches!(
+        window.appearance(),
+        WindowAppearance::Dark | WindowAppearance::VibrantDark
+    );
+    #[cfg(target_os = "ios")]
+    gpui_ios::ios::set_status_bar_style(if dark {
+        gpui_ios::StatusBarContentStyle::Light
+    } else {
+        gpui_ios::StatusBarContentStyle::Dark
+    });
+    Theme::change(
+        if dark {
+            ThemeMode::Dark
+        } else {
+            ThemeMode::Light
+        },
+        Some(window),
+        cx,
+    );
+}
+
 fn main() {
-    let app = gpui_platform::application();
+    let app = gpui_platform::application().with_assets(MobileAssets);
     let (links, incoming) = async_channel::bounded(8);
     app.on_open_urls(move |urls| {
         for url in urls {
@@ -13,8 +51,6 @@ fn main() {
         }
     });
     app.run(move |cx| {
-        #[cfg(target_os = "ios")]
-        gpui_ios::ios::set_status_bar_style(gpui_ios::StatusBarContentStyle::Light);
         bruhs_ui::init(cx);
         cx.text_system()
             .add_fonts(vec![
@@ -41,6 +77,8 @@ fn main() {
             ..WindowOptions::default()
         };
         cx.open_window(options, move |window, cx| {
+            sync_appearance(window, cx);
+            window.observe_window_appearance(sync_appearance).detach();
             let view = cx.new(|cx| Companion::new(window, cx));
             // Let the simulator build wait for the first presented window.
             #[cfg(all(target_os = "ios", debug_assertions))]
