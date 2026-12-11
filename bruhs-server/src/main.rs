@@ -94,7 +94,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .init();
     parent_watch::exit_with_parent();
 
-    let config = Arc::new(Config::from_env()?);
+    let mut config = Config::from_env()?;
     // A restore is applied before any store opens (D16, ruling F20).
     if let Some(code) = restore_control::apply_at_start().await {
         std::process::exit(code);
@@ -133,6 +133,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let addr = format!("{}:{}", bruhs_models::api::SERVER_BIND_HOST, config.port);
     let listener = tokio::net::TcpListener::bind(&addr).await?;
     bruhs_core::workbench_tools::set_endpoint(format!("http://{}", listener.local_addr()?))?;
+    // Host must name the bound port, and the native client reads this
+    // launch's owner token from its file (BNLE-91).
+    let port = listener.local_addr()?.port();
+    config.access = config.access.with_port(port);
+    write_owner_token(&config.access, port);
+    let config = Arc::new(config);
     // Bruh browsers: the host gets every bruh whose Computer is on, before
     // the worker can run one of their steps.
     let tools = bruhs_core::local_tools::LocalToolsHost::new()?;
@@ -253,7 +259,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .merge(workbench_services(
             delivery,
             remote_hosts.clone(),
-            config.access,
+            config.access.clone(),
         ))
         .layer(axum::Extension(remote_hosts.clone()))
         .layer(axum::Extension(relay_mailbox))
@@ -264,7 +270,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .layer(axum::Extension(tools.clone()))
         .layer(axum::Extension(databases))
         .layer(axum::Extension(api_client));
-    let app = telemetry::attach(app, config.access);
+    let app = telemetry::attach(app, config.access.clone());
     if let Ok(bind) = std::env::var("BRUHS_TASK_BIND") {
         let address: std::net::SocketAddr = bind.parse()?;
         let remote = tokio::net::TcpListener::bind(address).await?;
@@ -288,6 +294,22 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     tools.close_all().await;
     result?;
     Ok(())
+}
+
+/// Write this launch's owner token where the desktop reads it. Without the
+/// file owner-only routes refuse every request, so a failure is logged as
+/// an error; the rest of the server still runs.
+fn write_owner_token(policy: &local_access::Policy, port: u16) {
+    let (Some(token), Some(path)) = (
+        policy.owner_token(),
+        bruhs_core::owner_token::token_file(port),
+    ) else {
+        tracing::error!("No folder for the owner token, so the app can't use owner-only routes");
+        return;
+    };
+    if let Err(error) = token.write_to(&path) {
+        tracing::error!(%error, "Couldn't write the owner token, so the app can't use owner-only routes");
+    }
 }
 
 fn workbench_services(
@@ -387,7 +409,7 @@ fn router_with_capture_daemon(
     state: ServerState,
     capture_daemon: bruhs_core::capture_client::DaemonEndpoint,
 ) -> Router {
-    let access = state.config.access;
+    let access = state.config.access.clone();
 
     let router = Router::new()
         .merge(routes::mail::router())

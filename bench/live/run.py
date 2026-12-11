@@ -26,6 +26,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "bench/lib"))
 sys.path.insert(0, str(ROOT))
 from bench.lib.completion import completion  # noqa: E402
+from bench.lib import owner  # noqa: E402
 from bench.lib.metrics import (  # noqa: E402 - sibling CLI helper path
     bruhs_claude_metrics,
     bruhs_codex_metrics,
@@ -208,6 +209,7 @@ def attempt(
             "Content-Type: application/json",
             "--data-binary",
             f"@{body_path}",
+            *owner.curl_args(campaign.port, campaign.env),
             f"http://127.0.0.1:{campaign.port}/api/agent",
         ]
         input_data = b""
@@ -235,6 +237,7 @@ def attempt(
                         campaign.port,
                         stem.with_suffix(".log"),
                         stem.with_suffix(".permission-decisions.jsonl"),
+                        owner.headers(campaign.port, campaign.env),
                     ),
                 )
             else:

@@ -1,8 +1,9 @@
 //! The folders that hold the owner's saved logins, which no bruh run may
 //! read: the vault catalog, the keychains, 1Password's and the Linux
 //! keyring's own folders, both data roots' `backups` folders (Backup
-//! D21), where backups, staged restores and pre-restore sets sit, and
-//! `<core>/imports` (Imports D16), where read exports wait.
+//! D21), where backups, staged restores and pre-restore sets sit,
+//! `<core>/imports` (Imports D16), where read exports wait, and
+//! `<core>/owner`, the server's per-launch owner token (BNLE-91).
 
 use std::path::{Path, PathBuf};
 use std::sync::Once;
@@ -39,14 +40,16 @@ fn home_folders(home: &Path) -> [PathBuf; 5] {
     ]
 }
 
-/// The data roots' folders no bruh run reaches: both `backups` folders
-/// and `<core>/imports`, the import batches.
+/// The data roots' folders no bruh run reaches: both `backups` folders,
+/// `<core>/imports`, the import batches, and `<core>/owner`, the server's
+/// per-launch owner token (BNLE-91).
 pub(crate) fn private_data_folders(roots: &crate::backup::Roots) -> Vec<PathBuf> {
     use crate::backup::RootKey;
     vec![
         roots.backups(RootKey::Core),
         roots.backups(RootKey::Desktop),
         roots.core.join("imports"),
+        roots.core.join(crate::owner_token::DIR),
     ]
 }
 
@@ -199,7 +202,9 @@ mod tests {
             [
                 "/data/core/backups",
                 "/data/desktop/backups",
-                "/data/core/imports"
+                "/data/core/imports",
+                // BNLE-91: the server's per-launch owner token.
+                "/data/core/owner",
             ]
             .map(PathBuf::from)
         );
@@ -210,5 +215,7 @@ mod tests {
         );
         assert!(folders.contains(&PathBuf::from("/data/core/imports")));
         assert!(deny_rule_may_name(Path::new("/data/core/imports")));
+        assert!(folders.contains(&PathBuf::from("/data/core/owner")));
+        assert!(deny_rule_may_name(Path::new("/data/core/owner")));
     }
 }

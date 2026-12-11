@@ -22,6 +22,9 @@ from collections.abc import Callable
 
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+from bench.lib import owner  # noqa: E402 - script entry point configures the repository import path
+
 ACTIVE = {"ready", "running", "waiting_approval", "waiting_child"}
 SOURCE_INPUTS = [Path(__file__), Path(__file__).with_name("fixture_codex.py"),
                  ROOT / "bruhs-core/src/agent.rs", ROOT / "bruhs-core/src/coordination.rs",
@@ -65,6 +68,7 @@ class Campaign:
             "BRUHS_MEETING_DB": str(self.home / "meetings.sqlite3"),
             "BRUHS_CAPTURE_URL": "http://127.0.0.1:0",
             "BRUHS_CAPTURE_TOKEN_FILE": str(self.home / "missing-capture-token"),
+            "BRUHS_SERVER_TOKEN_FILE": str(self.home / "owner-token"),
             "BRUHS_FIXTURE_LOG": str(self.calls),
             "RUST_LOG": "bruhs_server=info", "RUST_BACKTRACE": "1",
             "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull,
@@ -122,7 +126,7 @@ class Campaign:
         connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=self.timeout)
         try:
             connection.request(method, path, json.dumps(body) if body is not None else None,
-                               {"Content-Type": "application/json"})
+                               {"Content-Type": "application/json", **self.owner_headers()})
             response = connection.getresponse()
             value = response.read().decode()
             if response.status != 200:
@@ -130,6 +134,11 @@ class Campaign:
             return json.loads(value)
         finally:
             connection.close()
+
+    def owner_headers(self) -> dict[str, str]:
+        """The server's owner header (BNLE-91), once it wrote its token."""
+        token = Path(self.env["BRUHS_SERVER_TOKEN_FILE"])
+        return {owner.HEADER: owner.token(self.port, self.env)} if token.exists() else {}
 
     def wait(self, observe: Callable, label: str, connecting: bool = False):
         deadline = time.monotonic() + self.timeout

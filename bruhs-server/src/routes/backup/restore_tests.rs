@@ -283,6 +283,7 @@ impl Fixture {
         let config =
             crate::config::Config::from_settings(crate::config::Settings { port: Some("0") })
                 .unwrap();
+        let owner_headers = config.access.owner_headers();
         let as_control: Control = control.clone();
         let app = crate::router(crate::config::ServerState {
             app: Arc::clone(&state),
@@ -301,6 +302,7 @@ impl Fixture {
             axum::serve(listener, app).await.unwrap();
         });
         let client = reqwest::Client::builder()
+            .default_headers(owner_headers)
             .no_proxy()
             .timeout(Duration::from_secs(60))
             .build()

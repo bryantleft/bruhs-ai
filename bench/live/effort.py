@@ -43,6 +43,7 @@ def probe(server: Path, output: Path, requested: str, expected: str, model: str)
             response = subprocess.run([
                 "/usr/bin/curl", "--silent", "--show-error", "--fail-with-body", "--max-time", "60",
                 "-H", "Content-Type: application/json", "--data-binary", json.dumps(body),
+                *pilot.owner.curl_args(campaign.port, campaign.env),
                 f"http://127.0.0.1:{campaign.port}/api/agent",
             ], cwd=campaign.home, env=campaign.env, capture_output=True, timeout=campaign.timeout)
             log = campaign.output / "turn.log"

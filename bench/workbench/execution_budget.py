@@ -137,7 +137,8 @@ class BudgetCampaign(Campaign):
     def request(self, method: str, path: str, body: dict | None = None) -> tuple[int, object]:
         connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=self.timeout)
         try:
-            connection.request(method, path, json.dumps(body) if body is not None else None, {"Content-Type": "application/json"})
+            connection.request(method, path, json.dumps(body) if body is not None else None,
+                               {"Content-Type": "application/json", **self.owner_headers()})
             response = connection.getresponse()
             raw = response.read().decode()
             return response.status, json.loads(raw) if raw else None
@@ -158,7 +159,8 @@ class BudgetCampaign(Campaign):
         result = {"request": body, "events": [], "read_timeout": False}
         wire: list[bytes] = []
         try:
-            connection.request("POST", "/api/agent", json.dumps(body), {"Content-Type": "application/json"})
+            connection.request("POST", "/api/agent", json.dumps(body),
+                               {"Content-Type": "application/json", **self.owner_headers()})
             response = connection.getresponse()
             result["status"] = response.status
             if delayed_read:
