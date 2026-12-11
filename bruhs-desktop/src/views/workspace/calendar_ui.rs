@@ -1341,6 +1341,7 @@ impl Workspace {
             })
             .collect();
 
+        let lines = calendar_month_lines(self.calendar_month_row_px);
         let weeks: Vec<AnyElement> = (0..6)
             .map(|week| {
                 let cells: Vec<AnyElement> = (0..7)
@@ -1360,6 +1361,7 @@ impl Workspace {
                         }
                         self.render_calendar_month_cell(
                             index,
+                            lines,
                             &days[index],
                             date.month() == self.calendar_anchor.month()
                                 && date.year() == self.calendar_anchor.year(),
@@ -1401,16 +1403,46 @@ impl Workspace {
                 div()
                     .flex_1()
                     .min_h_0()
+                    .relative()
                     .overflow_hidden()
                     .flex()
                     .flex_col()
-                    .children(weeks),
+                    .children(weeks)
+                    .child(self.calendar_month_row_probe(cx)),
             )
+    }
+
+    /// Measures the month's six rows each frame, so a short window's cells
+    /// draw only the record lines they have room for.
+    fn calendar_month_row_probe(&self, cx: &Context<'_, Self>) -> impl IntoElement {
+        let workspace = cx.weak_entity();
+        let measured = self.calendar_month_row_px;
+        canvas(
+            move |bounds, _, cx| {
+                let row = bruhs_ui::zoom::css_px(bounds.size.height) / 6.0;
+                if (row - measured).abs() >= 0.5 {
+                    cx.defer(move |cx| {
+                        let _ = workspace.update(cx, |ws, cx| {
+                            if (ws.calendar_month_row_px - row).abs() >= 0.5 {
+                                ws.calendar_month_row_px = row;
+                                cx.notify();
+                            }
+                        });
+                    });
+                }
+            },
+            |_, _, _, _| {},
+        )
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full()
     }
 
     pub(super) fn render_calendar_month_cell(
         &self,
         index: usize,
+        lines: usize,
         day: &CalendarMonthDay<'_>,
         in_month: bool,
         is_today: bool,
@@ -1419,12 +1451,13 @@ impl Workspace {
         let date = day.date;
         let events = &day.events;
         let tasks = &day.tasks;
-        // Three lines at most, so +N more stays inside a clipped cell: with
-        // more records than that, two pills and +N more (as on the web).
-        let capacity = if day.total_records > CALENDAR_MONTH_CELL_LINES {
-            CALENDAR_MONTH_CELL_LINES - 1
+        // Three lines at most, fewer when the cell is short, so no record is
+        // a clipped target: with more records than lines, one line fewer
+        // and +N more (as on the web).
+        let capacity = if day.total_records > lines {
+            lines.saturating_sub(1)
         } else {
-            CALENDAR_MONTH_CELL_LINES
+            lines
         };
         let event_take = events.len().min(capacity);
         let task_take = capacity.saturating_sub(event_take).min(tasks.len());
@@ -1487,7 +1520,13 @@ impl Workspace {
                 .child(date_label),
             )
         } else {
-            div().flex().flex_shrink_0().child(date_label)
+            div().flex().flex_shrink_0().child(
+                div()
+                    .h(px(CALENDAR_MONTH_LINE_PX))
+                    .flex()
+                    .items_center()
+                    .child(date_label),
+            )
         };
         // The first column carries the week's number, muted at the right.
         let date_header = if index.is_multiple_of(7) {
@@ -1549,7 +1588,7 @@ impl Workspace {
             .child(date_header)
             .children(visible_events)
             .children(visible_tasks)
-            .when(extra > 0, |el| {
+            .when(extra > 0 && lines > 0, |el| {
                 el.child(
                     div().flex().flex_shrink_0().child(
                         self.calendar_day_list_trigger(
@@ -1559,6 +1598,8 @@ impl Workspace {
                             date,
                             cx,
                         )
+                        .flex()
+                        .items_center()
                         .text_size(px(CALENDAR_PILL_TEXT_SIZE_PX))
                         .font_family(theme::UI_SMALL_FONT_FAMILY)
                         .font_weight(FontWeight::MEDIUM)
@@ -1588,10 +1629,13 @@ impl Workspace {
             .flex()
             .items_center()
             .gap_1()
-            // The 1px focus border bleeds into the cell's padding and the
-            // gap, like web's outline, so the text gets web's full width
-            // and rows keep web's 22px pitch.
-            .m(px(-1.0))
+            // A 24px target (docs/ui-standards.md) on a 20px line: the box,
+            // with its 1px focus border, bleeds into the cell's padding and
+            // the gaps, so the text keeps the cell's full width and rows a
+            // 24px pitch with no two targets overlapping.
+            .min_h(px(theme::CONTROL_XS_PX))
+            .mx(px(-1.0))
+            .my(px(CALENDAR_MONTH_TARGET_BLEED_PX))
             .text_size(px(CALENDAR_PILL_TEXT_SIZE_PX))
             .font_family(theme::UI_SMALL_FONT_FAMILY)
             .font_weight(FontWeight::MEDIUM)
@@ -1644,10 +1688,13 @@ impl Workspace {
             .flex()
             .items_center()
             .gap_1()
-            // The 1px focus border bleeds into the cell's padding and the
-            // gap, like web's outline, so the text gets web's full width
-            // and rows keep web's 22px pitch.
-            .m(px(-1.0))
+            // A 24px target (docs/ui-standards.md) on a 20px line: the box,
+            // with its 1px focus border, bleeds into the cell's padding and
+            // the gaps, so the text keeps the cell's full width and rows a
+            // 24px pitch with no two targets overlapping.
+            .min_h(px(theme::CONTROL_XS_PX))
+            .mx(px(-1.0))
+            .my(px(CALENDAR_MONTH_TARGET_BLEED_PX))
             .text_size(px(CALENDAR_PILL_TEXT_SIZE_PX))
             .font_family(theme::UI_SMALL_FONT_FAMILY)
             .font_weight(FontWeight::MEDIUM)
@@ -2174,8 +2221,30 @@ impl Workspace {
 }
 
 pub(super) const CALENDAR_DAY_LIST_LABEL: &str = "Calendar day";
-/// Record lines a month cell shows, counting +N more.
+/// Record lines a month cell shows at most, counting +N more.
 const CALENDAR_MONTH_CELL_LINES: usize = 3;
+/// A month line's height in the cell's flow: the date, a record pill and +N
+/// more each take one, their 24px targets bleeding 2px above and below.
+const CALENDAR_MONTH_LINE_PX: f32 = 20.0;
+const CALENDAR_MONTH_TARGET_BLEED_PX: f32 = (CALENDAR_MONTH_LINE_PX - theme::CONTROL_XS_PX) / 2.0;
+/// The space between a month cell's lines (`gap_1`).
+const CALENDAR_MONTH_LINE_GAP_PX: f32 = 4.0;
+
+/// The record lines a month cell of `row_px` (CSS pixels) has room for
+/// under its date, up to three. Unmeasured (0) is the full three.
+pub(super) fn calendar_month_lines(row_px: f32) -> usize {
+    if row_px <= 0.0 {
+        return CALENDAR_MONTH_CELL_LINES;
+    }
+    let room = row_px - 2.0 * CALENDAR_MONTH_CELL_PADDING_PX - CALENDAR_MONTH_LINE_PX;
+    let pitch = CALENDAR_MONTH_LINE_GAP_PX + CALENDAR_MONTH_LINE_PX;
+    let fit = (room / pitch).floor();
+    if fit <= 0.0 {
+        0
+    } else {
+        fit.to_usize_saturating().min(CALENDAR_MONTH_CELL_LINES)
+    }
+}
 const CALENDAR_DAY_LIST_ROW_GAP_PX: f32 = 2.0;
 const CALENDAR_DAY_LIST_PADDING_PX: f32 = 8.0;
 const CALENDAR_DAY_LIST_ROW_RADIUS_PX: f32 = 8.0;
@@ -2415,7 +2484,15 @@ impl Workspace {
             .id(id)
             .debug_selector(move || selector)
             .flex_shrink_0()
-            .m(px(-1.0))
+            // A 24px target (docs/ui-standards.md) on a 20px line: the box
+            // bleeds into the cell's padding and the gaps, which stay free
+            // of other targets, so rows keep a 24px pitch.
+            .min_w(px(theme::CONTROL_XS_PX))
+            .min_h(px(theme::CONTROL_XS_PX))
+            .mx(px(-1.0))
+            .my(px(CALENDAR_MONTH_TARGET_BLEED_PX))
+            .flex()
+            .items_center()
             .tab_index(0)
             .role(Role::Button)
             .aria_label(label)

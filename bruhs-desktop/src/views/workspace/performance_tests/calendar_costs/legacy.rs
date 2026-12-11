@@ -58,7 +58,9 @@ impl Workspace {
             events: events.iter().take(3).collect(),
             tasks: tasks.iter().take(3).collect(),
         };
-        self.render_calendar_month_cell(index, &data, in_month, is_today, cx)
+        let lines =
+            crate::views::workspace::calendar_ui::calendar_month_lines(self.calendar_month_row_px);
+        self.render_calendar_month_cell(index, lines, &data, in_month, is_today, cx)
     }
 
     pub(in crate::views::workspace) fn legacy_render_calendar_timegrid_day_column(
