@@ -32,6 +32,8 @@ pub struct Vault<S> {
 struct Catalog {
     hosts: Vec<Host>,
     removed: Vec<Uuid>,
+    #[serde(default)]
+    last_host: Option<Uuid>,
 }
 #[derive(Deserialize)]
 #[serde(untagged)]
@@ -67,7 +69,7 @@ impl<S: SecretStore> Vault<S> {
             Some(SavedCatalog::Current(c)) => c,
             Some(SavedCatalog::Legacy(hosts)) => Catalog {
                 hosts,
-                removed: vec![],
+                ..Catalog::default()
             },
             None => Catalog::default(),
         };
@@ -78,6 +80,31 @@ impl<S: SecretStore> Vault<S> {
     }
     pub fn hosts(&self) -> ClientResult<Vec<Host>> {
         Ok(self.catalog()?.hosts)
+    }
+    pub fn launch_hosts(&self) -> ClientResult<(Vec<Host>, Option<Uuid>)> {
+        let catalog = self.catalog()?;
+        let last = catalog
+            .last_host
+            .filter(|id| catalog.hosts.iter().any(|h| h.id == *id))
+            .or(match catalog.hosts.as_slice() {
+                [only] => Some(only.id),
+                _ => None,
+            });
+        Ok((catalog.hosts, last))
+    }
+    pub fn remember_host(&mut self, host: &Host) -> ClientResult<()> {
+        let mut catalog = self.catalog()?;
+        if !catalog.hosts.iter().any(|saved| saved.same_scope(host)) {
+            return Err(Failure::new(
+                FailureKind::Conflict,
+                "This connection has changed.",
+            ));
+        }
+        if catalog.last_host != Some(host.id) {
+            catalog.last_host = Some(host.id);
+            self.write(HOSTS, &catalog)?;
+        }
+        Ok(())
     }
     pub fn cleanup_removed(&mut self) -> ClientResult<()> {
         let mut catalog = self.catalog()?;
@@ -113,6 +140,9 @@ impl<S: SecretStore> Vault<S> {
     pub fn remove_host(&mut self, id: Uuid) -> ClientResult<()> {
         let mut catalog = self.catalog()?;
         catalog.hosts.retain(|h| h.id != id);
+        if catalog.last_host == Some(id) {
+            catalog.last_host = None;
+        }
         if !catalog.removed.contains(&id) {
             catalog.removed.push(id);
         }

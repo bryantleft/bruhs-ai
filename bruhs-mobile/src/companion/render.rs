@@ -41,6 +41,14 @@ pub(super) fn keyed_button(
     .aria_label(label.clone())
     .min_h(px(46.))
     .child(label);
+    activate_control(control, enabled, cx, action)
+}
+fn activate_control(
+    control: bruhs_ui::button::Control,
+    enabled: bool,
+    cx: &Context<'_, Companion>,
+    action: impl Fn(&mut Companion, &mut Window, &mut Context<'_, Companion>) + 'static,
+) -> bruhs_ui::button::Control {
     if enabled {
         let action = std::rc::Rc::new(action);
         let accessibility_action = action.clone();
@@ -55,38 +63,111 @@ pub(super) fn keyed_button(
     }
 }
 impl Companion {
+    fn show_connection_page(
+        &mut self,
+        page: ConnectionPage,
+        w: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.cancel();
+        self.connection_page = page;
+        self.pairing = None;
+        self.status.clear();
+        self.address.set_value("", w, cx);
+        self.address.set_placeholder(
+            if page == ConnectionPage::Task {
+                "https://computer.example"
+            } else {
+                "Paste pairing link"
+            },
+            w,
+            cx,
+        );
+        self.token.set_value("", w, cx);
+        cx.notify();
+    }
+
     fn home(&self, cx: &Context<'_, Self>) -> Div {
         let idle = self.operation.is_none();
-        let mut pane = div()
-            .flex()
-            .flex_col()
-            .gap_3()
-            .child(page_title("Connections"));
+        let pane = div().flex().flex_col().gap_3();
+        let back = |s: &mut Self, w: &mut Window, cx: &mut Context<'_, Self>| {
+            let page = if s.pairing.is_none()
+                && matches!(
+                    s.connection_page,
+                    ConnectionPage::Paste | ConnectionPage::Task
+                ) {
+                ConnectionPage::Pair
+            } else {
+                ConnectionPage::Home
+            };
+            s.show_connection_page(page, w, cx);
+        };
         if let Some(p) = &self.pairing {
             return pane
-                .child("Pair with this computer?")
+                .child(page_title("Pair with this computer?"))
                 .child(label("pair-origin", p.origin.clone()))
                 .child(button("Pair", true, idle, cx, |s, _, cx| s.pair(cx)))
-                .child(button("Back", false, idle, cx, |s, _, cx| {
-                    s.pairing = None;
-                    cx.notify();
-                }));
+                .child(button("Back", false, idle, cx, back));
         }
-        if self.task_entry {
-            return pane
-                .child(self.address.element("Task host address", false))
-                .child(self.token.element("Task host token", false))
-                .child(button("Connect to tasks", true, idle, cx, |s, _, cx| {
-                    s.add_tasks(cx)
-                }))
-                .child(button("Back", false, idle, cx, |s, w, cx| {
-                    s.task_entry = false;
-                    s.token.set_value("", w, cx);
-                    s.address.set_value("", w, cx);
-                    s.address.set_placeholder("Paste pairing link", w, cx);
-                    cx.notify();
-                }));
+        match self.connection_page {
+            ConnectionPage::Task => {
+                return pane
+                    .child(page_title("Connect to a task host"))
+                    .child(self.address.element("Task host address", false))
+                    .child(self.token.element("Task host token", false))
+                    .child(button("Connect to tasks", true, idle, cx, |s, _, cx| {
+                        s.add_tasks(cx)
+                    }))
+                    .child(button("Back", false, idle, cx, back));
+            }
+            ConnectionPage::Paste => {
+                return pane
+                    .child(page_title("Paste pairing link"))
+                    .child(self.address.element("Pairing link", false))
+                    .child(button(
+                        "Review pairing link",
+                        true,
+                        idle && !self.address.value(cx).trim().is_empty(),
+                        cx,
+                        Self::review,
+                    ))
+                    .child(button("Back", false, idle, cx, back));
+            }
+            ConnectionPage::Pair => {
+                return pane.child(page_title("Pair your computer"))
+                .child(label("pair-instructions", "On your computer, open Bruhs Settings → Sharing & access, start phone access, then choose Show pairing QR."))
+                .child(button("Scan QR code", true, idle, cx, |s, _, cx| s.scan_code(cx)))
+                .child(button("Paste a pairing link", false, idle, cx, |s,w,cx| s.show_connection_page(ConnectionPage::Paste,w,cx)))
+                .child(button("Add task host", false, idle, cx, |s,w,cx| s.show_connection_page(ConnectionPage::Task,w,cx)))
+                .child(button("Back", false, idle, cx, back));
+            }
+            ConnectionPage::Home => {}
         }
+        let mut pane = if self.hosts.is_empty() {
+            pane.child(page_title("Threads")).child(
+                div()
+                    .pt_8()
+                    .pb_3()
+                    .flex()
+                    .flex_col()
+                    .gap_4()
+                    .when_some(self.brand_mark.clone(), |el, mark| {
+                        el.child(img(mark).size(px(56.)))
+                    })
+                    .child(
+                        div()
+                            .font_family(theme::FontFace::Heading)
+                            .text_xl()
+                            .child(label("empty-title", "No computer connected")),
+                    )
+                    .child(label(
+                        "empty-description",
+                        "Pair with Bruhs on your computer to see your threads here.",
+                    )),
+            )
+        } else {
+            pane.child(page_title("Connections"))
+        };
         if self.linked.is_some() {
             pane = pane.child("Choose the computer for this linked draft.");
         }
@@ -105,18 +186,50 @@ impl Companion {
                 move |s, w, cx| s.select(Some(host.clone()), w, cx),
             ));
         }
-        pane.child(self.address.element("Pairing link", false))
-            .child(button("Scan pairing code", false, idle, cx, |s, _, cx| {
-                s.scan_code(cx)
-            }))
-            .child(button("Review pairing link", true, idle, cx, Self::review))
-            .child(button("Add task host", false, idle, cx, |s, w, cx| {
-                s.task_entry = true;
-                s.address.set_value("", w, cx);
-                s.address.set_placeholder("https://computer.example", w, cx);
-                cx.notify();
-            }))
+        pane.child(button("Connect a computer", true, idle, cx, |s, w, cx| {
+            s.show_connection_page(ConnectionPage::Pair, w, cx)
+        }))
     }
+
+    fn thread_row(&self, thread: &MobileThread, cx: &Context<'_, Self>) -> impl IntoElement {
+        let state = match (&thread.state, thread.needs_answer) {
+            (MobileThreadState::NeedsApproval, _) => "Needs approval",
+            (_, true) => "Needs an answer",
+            (MobileThreadState::Running, _) => "Working",
+            (MobileThreadState::LaptopAction, _) => "Open on computer",
+            (MobileThreadState::Idle, _) => "Idle",
+        };
+        let detail = if thread.project.is_empty() {
+            state.to_owned()
+        } else {
+            format!("{} · {state}", thread.project)
+        };
+        let id = thread.id.clone();
+        let control = web_button(
+            SharedString::from(format!("thread-{id}")),
+            WebButtonVariant::Outline,
+            WebButtonSize::Default,
+            ButtonState::Enabled,
+        )
+        .aria_label(format!("{}, {detail}", thread.title))
+        .h_auto()
+        .min_h(px(56.))
+        .flex_col()
+        .items_start()
+        .gap_1()
+        .py_2()
+        .child(div().child(thread.title.clone()))
+        .child(
+            div()
+                .text_sm()
+                .text_color(theme::rambutan_400())
+                .child(detail),
+        );
+        activate_control(control, true, cx, move |s, w, cx| {
+            s.open_thread(id.clone(), w, cx)
+        })
+    }
+
     fn back(&mut self, w: &mut Window, cx: &mut Context<'_, Self>) {
         if self.expired {
             self.select(None, w, cx);
@@ -218,12 +331,32 @@ impl Companion {
             )
     }
     fn connected(&self, cx: &Context<'_, Self>) -> Div {
-        let mut pane =
-            div()
-                .flex()
-                .flex_col()
-                .gap_3()
-                .child(button("Back", false, true, cx, Self::back));
+        let mut pane = div().flex().flex_col().gap_3();
+        let list = !self.access
+            && self.linked.is_none()
+            && self.text.is_none()
+            && self.thread.is_none()
+            && self
+                .selected
+                .as_ref()
+                .is_some_and(|h| h.authority == Authority::Desktop);
+        if list {
+            pane = pane.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap_2()
+                    .child(page_title("Threads"))
+                    .child(button("Connections", false, true, cx, Self::back)),
+            );
+        } else if self.thread.is_none()
+            || self.text.is_some()
+            || self.access
+            || self.linked.is_some()
+        {
+            pane = pane.child(button("Back", false, true, cx, Self::back));
+        }
         if self.access {
             return self.access_page(pane, cx);
         }
@@ -258,11 +391,30 @@ impl Companion {
             return pane;
         }
         if let Some(snapshot) = &self.thread {
-            pane = pane
-                .child(page_title(snapshot.thread.title.clone()))
-                .child(button("View diff", false, true, cx, |s, _, cx| {
-                    s.read_page(Source::Diff, 0, None, vec![], cx)
-                }));
+            pane = pane.child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .gap_2()
+                    .child(button("Back", false, true, cx, Self::back))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w(px(96.))
+                            .child(page_title(snapshot.thread.title.clone())),
+                    )
+                    .when(
+                        self.session
+                            .as_ref()
+                            .is_some_and(|s| s.device.scopes.contains(&MobileScope::Diff)),
+                        |header| {
+                            header.child(button("View diff", false, true, cx, |s, _, cx| {
+                                s.read_page(Source::Diff, 0, None, vec![], cx)
+                            }))
+                        },
+                    ),
+            );
             if let Some(before) = snapshot.next_before {
                 let id = snapshot.thread.id.clone();
                 pane = pane.child(button(
@@ -335,20 +487,16 @@ impl Companion {
         {
             pane = self.task_page(pane, cx);
         } else {
-            pane = pane.child(page_title("Threads"));
             if self.online && self.threads.is_empty() {
-                pane = pane.child("No threads");
+                pane = pane.child(label(
+                    "no-threads",
+                    "No threads yet. Start a thread on your computer to see it here.",
+                ));
+            } else if !self.online && self.threads.is_empty() && self.status.is_empty() {
+                pane = pane.child(label("reconnecting", "Connecting to your computer…"));
             }
             for t in &self.threads {
-                let id = t.id.clone();
-                pane = pane.child(keyed_button(
-                    SharedString::from(format!("thread-{id}")),
-                    t.title.clone(),
-                    false,
-                    true,
-                    cx,
-                    move |s, w, cx| s.open_thread(id.clone(), w, cx),
-                ));
+                pane = pane.child(self.thread_row(t, cx));
             }
             if let Some(offset) = self.next {
                 pane = pane.child(button("More threads", false, true, cx, move |s, w, cx| {

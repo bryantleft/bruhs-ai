@@ -32,7 +32,7 @@ The command writes a distribution-signed `Bruhs.ipa` configured for internal tes
 
 ## Pair and test
 
-Open a pairing link on the phone, or scan or paste the link from the computer. Check the displayed origin, then tap **Pair**. Desktop pairing and durable-task connections have separate credentials and permissions. The Rust app uses its own Keychain service. Pair again when switching from Expo.
+On a new phone, open **Threads → Connect a computer**, then scan the QR code or paste the pairing link from Bruhs desktop. You can also open the link directly on the phone. Check the displayed origin, then tap **Pair**. The next launch reopens your last connection. Use **Connections** in the thread list to switch computers. Desktop pairing and durable-task connections have separate credentials and permissions. The Rust app uses its own Keychain service. Pair again when switching from Expo.
 
 For a standalone HTTPS desktop on a development simulator, use the repository's loopback fixture. The certificate is for localhost. Use a disposable simulator for this test.
 

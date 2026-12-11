@@ -150,3 +150,27 @@ fn interrupted_forget_invalidates_authority_before_removing_private_records() {
     reopened.save_host(&desktop).unwrap();
     assert!(reopened.drafts(&desktop).unwrap().is_empty());
 }
+
+#[test]
+fn startup_restores_the_chosen_host_and_migrates_old_catalogs() {
+    let store = Memory::default();
+    let desktop = host(Authority::Desktop);
+    let tasks = host(Authority::Tasks);
+    store
+        .set(
+            "bruhs.rust.hosts",
+            &serde_json::to_vec(&vec![desktop.clone()]).unwrap(),
+        )
+        .unwrap();
+    let mut vault = Vault::new(store.clone(), false);
+    assert_eq!(vault.launch_hosts().unwrap().1, Some(desktop.id));
+    vault.save_host(&tasks).unwrap();
+    assert_eq!(vault.launch_hosts().unwrap().1, None);
+    vault.remember_host(&tasks).unwrap();
+    let mut reopened = Vault::new(store, false);
+    assert_eq!(reopened.launch_hosts().unwrap().1, Some(tasks.id));
+    reopened.remove_host(tasks.id).unwrap();
+    assert_eq!(reopened.launch_hosts().unwrap().1, Some(desktop.id));
+    reopened.remove_host(desktop.id).unwrap();
+    assert_eq!(reopened.launch_hosts().unwrap(), (vec![], None));
+}

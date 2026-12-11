@@ -45,6 +45,14 @@ struct Reader {
     previous: Vec<usize>,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ConnectionPage {
+    Home,
+    Pair,
+    Paste,
+    Task,
+}
+
 pub struct Companion {
     runtime: Runtime,
     speech: media::Speech,
@@ -56,7 +64,8 @@ pub struct Companion {
     linked: Option<links::Linked>,
     access: bool,
     offset: usize,
-    task_entry: bool,
+    connection_page: ConnectionPage,
+    brand_mark: Option<std::sync::Arc<RenderImage>>,
     address: TextField,
     token: TextField,
     draft: TextField,
@@ -91,12 +100,18 @@ fn now_ms() -> i64 {
 impl Companion {
     pub fn new(window: &mut Window, cx: &mut Context<'_, Self>) -> Self {
         let mut vault = Vault::new(DeviceStore, DEVELOPMENT);
-        let (hosts, status) = match vault.cleanup_removed().and_then(|()| vault.hosts()) {
-            Ok(v) => (v, String::new()),
-            Err(e) => (Vec::new(), e.to_string()),
-        };
+        let (hosts, last_host, status) =
+            match vault.cleanup_removed().and_then(|()| vault.launch_hosts()) {
+                Ok((hosts, last)) => (hosts, last, String::new()),
+                Err(e) => (Vec::new(), None, e.to_string()),
+            };
         let address = TextField::new(false, window, cx);
         address.set_placeholder("Paste pairing link", window, cx);
+        let address_changed = address.subscribe(cx, |_: &mut Self, event, cx| {
+            if matches!(event, InputEvent::Change) {
+                cx.notify();
+            }
+        });
         let token = TextField::new(false, window, cx);
         token.set_placeholder("Task host token", window, cx);
         if let TextField::Line(field) = &token {
@@ -133,7 +148,17 @@ impl Companion {
             }
         })
         .detach();
-        Self {
+        let icon_size = size(px(56.), px(56.)).to_device_pixels(window.scale_factor());
+        let renderer = cx.svg_renderer();
+        let brand_mark = renderer
+            .parse_svg(include_bytes!("../../bruhs-desktop/assets/bruhs.svg"))
+            .and_then(|svg| renderer.render_parsed(&svg, SvgSize::ExactSize(icon_size)))
+            .ok();
+        let resume = hosts
+            .iter()
+            .find(|host| Some(host.id) == last_host)
+            .cloned();
+        let mut companion = Self {
             speech: media::Speech::new(),
             runtime: tokio::runtime::Builder::new_multi_thread()
                 .worker_threads(2)
@@ -148,7 +173,8 @@ impl Companion {
             linked: None,
             access: false,
             offset: 0,
-            task_entry: false,
+            connection_page: ConnectionPage::Home,
+            brand_mark,
             address,
             token,
             draft,
@@ -171,8 +197,12 @@ impl Companion {
             operation: None,
             generation: 0,
             foreground: true,
-            _subscriptions: vec![changed, activation],
+            _subscriptions: vec![changed, address_changed, activation],
+        };
+        if resume.is_some() {
+            companion.select(resume, window, cx);
         }
+        companion
     }
     pub fn open_link(&mut self, url: &str, w: &mut Window, cx: &mut Context<'_, Self>) {
         if url.starts_with("bruhs://pair") {
@@ -372,7 +402,7 @@ impl Companion {
         self.drafts.clear();
         self.online = false;
         self.status.clear();
-        self.task_entry = false;
+        self.connection_page = ConnectionPage::Home;
         self.pairing = None;
         self.draft.set_value("", w, cx);
         self.token.set_value("", w, cx);
@@ -394,6 +424,9 @@ impl Companion {
             });
             match records {
                 Ok((d, p, marker)) => {
+                    if let Err(error) = self.vault.remember_host(&h) {
+                        self.status = error.message;
+                    }
                     self.task_pending = marker;
                     self.selected = Some(h);
                     self.drafts = d;
