@@ -720,14 +720,41 @@ async fn changing_a_bruhs_memory_is_the_owners() {
             },
             None,
         ),
+        // BNLE-83: such a page is sent the memory blank, so a memory it
+        // proposes (By prompt) was built against nothing; approving it
+        // would replace the stored memory.
         (
             ReactiveCommand::Propose {
                 change: set("Other."),
             },
-            None,
+            Some(OWNER_ONLY_MEMORY),
         ),
         (save("Other."), Some(OWNER_ONLY_MEMORY)),
         (save("Likes tea."), None),
+        // BNLE-83: the bruh's own memory entries, edited, forgotten or
+        // rewritten by a tidy run, are the owner's to change too.
+        (
+            ReactiveCommand::EditMemory {
+                agent_id: "a".into(),
+                key: "k".into(),
+                kind: bruhs_models::reactive::MemoryKind::Note,
+                text: "Planted.".into(),
+            },
+            Some(OWNER_ONLY_MEMORY),
+        ),
+        (
+            ReactiveCommand::ForgetMemory {
+                agent_id: "a".into(),
+                key: "k".into(),
+            },
+            Some(OWNER_ONLY_MEMORY),
+        ),
+        (
+            ReactiveCommand::ConsolidateMemory {
+                agent_id: "a".into(),
+            },
+            Some(OWNER_ONLY_MEMORY),
+        ),
     ] {
         assert_eq!(
             runtime.owner_only_refusal(&command).await.unwrap(),

@@ -279,7 +279,10 @@ impl ReactiveRuntime {
     /// bruh's memory takes the owner too, through `SetMemory` or a save,
     /// applied or approved, so imported memory waits for the owner's own
     /// Approve (final review B I1). A save from another page first gets
-    /// the stored memory back through [`Self::with_stored_memory`].
+    /// the stored memory back through [`Self::with_stored_memory`]. So do
+    /// proposing `SetMemory`, which such a page could only build against
+    /// the blank memory it is sent, and editing, forgetting or tidying a
+    /// bruh's own memory entries (BNLE-83).
     ///
     /// # Errors
     ///
@@ -297,6 +300,17 @@ impl ReactiveRuntime {
             ReactiveCommand::Apply {
                 change: ReactiveChange::SetMemory { .. },
             } => Some(OWNER_ONLY_MEMORY),
+            // Such a page is sent every bruh's memory blank, so a memory
+            // it proposes (By prompt) was built against nothing, and
+            // approving it would replace the stored memory (BNLE-83).
+            ReactiveCommand::Propose {
+                change: ReactiveChange::SetMemory { .. },
+            } => Some(OWNER_ONLY_MEMORY),
+            // A bruh's own memory entries: the owner's corrections, and the
+            // run that rewrites them (BNLE-83).
+            ReactiveCommand::EditMemory { .. }
+            | ReactiveCommand::ForgetMemory { .. }
+            | ReactiveCommand::ConsolidateMemory { .. } => Some(OWNER_ONLY_MEMORY),
             ReactiveCommand::Apply { change } if store::crew::saves_app_poll(change) => {
                 Some(OWNER_ONLY_APPS)
             }

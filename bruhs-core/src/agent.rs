@@ -2724,6 +2724,33 @@ mod tests {
         }
     }
 
+    /// BNLE-83: a Codex bruh turn is kept out of the same folders, at every
+    /// level, through its permission profile, not only a Claude one.
+    #[test]
+    fn every_codex_bruh_turn_denies_the_hidden_folders() {
+        let hidden = [
+            std::path::PathBuf::from("/data/core/imports"),
+            std::path::PathBuf::from("/data/core/backups"),
+            std::path::PathBuf::from("/data/bruhs/*/browser"),
+        ];
+        for level in [AccessLevel::ReadOnly, AccessLevel::Ask, AccessLevel::Full] {
+            let mut options = options(AgentProvider::Codex, PermissionMode::Default, None);
+            restrict_unattended(
+                &mut options,
+                &bruh_access(level, true),
+                false,
+                &hidden,
+                false,
+            );
+            let options = codex(options);
+            assert_eq!(options.deny_read, hidden, "{level:?}");
+            assert!(
+                matches!(options.access, codex_sdk_rs::CodexAccess::Sandboxed { .. }),
+                "{level:?}"
+            );
+        }
+    }
+
     /// Every bruh turn, at every level, is denied reading and editing the
     /// vault folders it is given (a path with spaces kept whole) and running
     /// `security` or `op`, and reading `/proc`.

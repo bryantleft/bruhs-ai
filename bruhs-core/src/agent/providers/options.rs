@@ -331,6 +331,10 @@ pub(in crate::agent) fn restrict_unattended(
                 sandbox,
                 approval: codex_sdk_rs::ApprovalPolicy::Never,
             };
+            // The folders Claude's deny rules name, through a Codex
+            // permission profile: its sandbox reads everywhere otherwise
+            // (BNLE-83).
+            options.deny_read = hidden.to_vec();
             options.enable_web_search = false;
             options.config.clear();
             options

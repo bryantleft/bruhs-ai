@@ -21,6 +21,11 @@ pub enum Error {
     /// contained `=`.
     #[error("invalid config key {0:?}: must be non-empty and contain no '='")]
     InvalidConfigKey(String),
+
+    /// A folder to keep the turn out of isn't UTF-8, so no permission
+    /// profile can name it; the turn doesn't run rather than run without it.
+    #[error("a folder Codex must not read has a name that isn't UTF-8")]
+    InvalidDenyReadPath,
 }
 
 impl Error {
