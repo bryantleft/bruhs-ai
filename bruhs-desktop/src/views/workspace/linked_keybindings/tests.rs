@@ -152,10 +152,7 @@ impl HostFixture {
                                     .unwrap_or("file")
                                     .to_owned();
                                 let bytes = body.len() as u64;
-                                uploads
-                                    .lock()
-                                    .unwrap()
-                                    .push((id.clone(), name.clone(), body));
+                                uploads.lock().unwrap().push((id, name.clone(), body));
                                 (
                                     "200 OK",
                                     serde_json::to_vec(&serde_json::json!({
