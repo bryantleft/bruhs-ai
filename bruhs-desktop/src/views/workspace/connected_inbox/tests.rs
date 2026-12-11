@@ -11,7 +11,7 @@ use bruhs_ui::zoom::px;
 use gpui::{size, Modifiers, TestAppContext};
 use serde_json::json;
 use std::sync::{
-    atomic::{AtomicU8, Ordering as AtomicOrdering},
+    atomic::{AtomicBool, AtomicU8, Ordering as AtomicOrdering},
     Arc, Mutex,
 };
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -23,6 +23,8 @@ struct Server {
     /// Every sync request body, in order.
     syncs: Arc<Mutex<Vec<GmailSyncRequest>>>,
     sync_mode: Arc<AtomicU8>,
+    /// Whether `/api/connections` lists mailbox-a's account as connected.
+    listed_connected: Arc<AtomicBool>,
     release_page: Arc<tokio::sync::Notify>,
     page_started: Arc<tokio::sync::Notify>,
     worker: tokio::task::JoinHandle<()>,
@@ -93,6 +95,8 @@ impl Server {
         let requests = Arc::new(Mutex::new(Vec::new()));
         let syncs = Arc::new(Mutex::new(Vec::new()));
         let sync_mode = Arc::new(AtomicU8::new(0));
+        let listed_connected = Arc::new(AtomicBool::new(true));
+        let listed = listed_connected.clone();
         let release_page = Arc::new(tokio::sync::Notify::new());
         let page_started = Arc::new(tokio::sync::Notify::new());
         let started = page_started.clone();
@@ -103,6 +107,7 @@ impl Server {
             while let Ok((mut stream, _)) = listener.accept().await {
                 let (captured, mode, release, started) = (captured.clone(), mode.clone(), release.clone(), started.clone());
                 let sync_bodies = sync_bodies.clone();
+                let listed = listed.clone();
                 tokio::spawn(async move {
                     let mut bytes = Vec::new();
                     let header_end = loop {
@@ -146,7 +151,11 @@ impl Server {
                         let current = !path.contains("mailbox_id=") || path.ends_with("?mailbox_id=mailbox-a");
                         ("200 OK", serde_json::to_value(ServiceConnection { id: current.then(|| "current-generation".into()), provider, configured: true, account: current.then(|| "you@example.test".into()), scopes: vec![], state: if current { ConnectionState::Connected } else { ConnectionState::Disconnected }, mailbox_id: current.then(|| "mailbox-a".into()) }).unwrap())
                     } else if path == "/api/connections" {
-                        ("200 OK", json!([ServiceConnection { id: Some("current-generation".into()), provider, configured: true, account: Some("you@example.test".into()), scopes: vec![], state: ConnectionState::Connected, mailbox_id: Some("mailbox-a".into()) }]))
+                        if listed.load(AtomicOrdering::Acquire) {
+                            ("200 OK", json!([ServiceConnection { id: Some("current-generation".into()), provider, configured: true, account: Some("you@example.test".into()), scopes: vec![], state: ConnectionState::Connected, mailbox_id: Some("mailbox-a".into()) }]))
+                        } else {
+                            ("200 OK", json!([ServiceConnection { id: None, provider, configured: true, account: None, scopes: vec![], state: ConnectionState::Disconnected, mailbox_id: None }]))
+                        }
                     } else if path == format!("/api/mail/{}/sync",provider.id()) {
                         let request: GmailSyncRequest = serde_json::from_slice(&bytes[header_end..header_end+length]).unwrap();
                         assert_eq!(request.connection_id, "current-generation", "Never reuse cached authorization metadata");
@@ -179,6 +188,7 @@ impl Server {
             requests,
             syncs,
             sync_mode,
+            listed_connected,
             release_page,
             page_started,
             worker,
@@ -709,9 +719,10 @@ async fn finish_sync_preserves_a_switched_mailbox_and_open_thread(cx: &mut TestA
     });
 }
 
-/// INBOX-14: Remove saved mail asks first, is refused while the account is
-/// connected, and then removes the server's saved mail and this device's
-/// drafts for that mailbox alone.
+/// INBOX-14: Remove saved mail waits while the account is connected, asks
+/// first, is still refused if the account came back in the meantime, and then
+/// removes the server's saved mail and this device's drafts for that mailbox
+/// alone.
 #[gpui::test]
 async fn remove_saved_mail_asks_first_and_takes_only_that_mailbox_s_drafts(
     cx: &mut TestAppContext,
@@ -763,6 +774,23 @@ async fn remove_saved_mail_asks_first_and_takes_only_that_mailbox_s_drafts(
     };
     assert_eq!((count(&removed_scope), count(&kept_scope)), (1, 1));
 
+    // Connected: the button waits, and asking anyway shows no question.
+    mail.update(cx, |view, cx| view.action(Action::AskRemoveSaved, cx));
+    mail.read_with(cx, |view, _| {
+        assert!(view.selected_mailbox_held());
+        assert!(view.confirm_remove_mailbox.is_none());
+    });
+
+    // Disconnected in Connections: the next refresh frees it.
+    server
+        .listed_connected
+        .store(false, AtomicOrdering::Release);
+    mail.update(cx, |view, cx| view.refresh(cx));
+    cx.condition(&mail, |view, _| {
+        !view.accounts_loading && !view.selected_mailbox_held()
+    })
+    .await;
+
     // Asking shows the question; Cancel leaves everything.
     mail.update(cx, |view, cx| view.action(Action::AskRemoveSaved, cx));
     mail.read_with(cx, |view, _| {
@@ -771,7 +799,8 @@ async fn remove_saved_mail_asks_first_and_takes_only_that_mailbox_s_drafts(
     mail.update(cx, |view, cx| view.action(Action::CancelRemoveSaved, cx));
     mail.read_with(cx, |view, _| assert!(view.confirm_remove_mailbox.is_none()));
 
-    // Still connected: the server refuses, and nothing on this device goes.
+    // Connected again since the refresh: the server refuses, and nothing on
+    // this device goes.
     server.sync_mode.store(4, AtomicOrdering::Release);
     mail.update(cx, |view, cx| {
         view.action(Action::AskRemoveSaved, cx);

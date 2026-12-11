@@ -117,6 +117,10 @@ pub(super) struct ConnectedInbox {
     syncing_mailbox: Option<String>,
     sync_task: Option<Task<()>>,
     confirm_remove_mailbox: Option<String>,
+    /// Cached mailboxes an account still reads (connected or waiting for
+    /// sign-in), whose saved mail the server won't remove. `None` when the
+    /// connections couldn't be read: the server's refusal still holds.
+    held_mailboxes: Option<Vec<String>>,
     removing_mailbox: bool,
     remove_task: Option<Task<()>>,
     accounts_task: Option<Task<()>>,
@@ -199,6 +203,7 @@ impl ConnectedInbox {
             syncing_mailbox: None,
             sync_task: None,
             confirm_remove_mailbox: None,
+            held_mailboxes: None,
             removing_mailbox: false,
             remove_task: None,
             accounts_task: None,
@@ -259,13 +264,25 @@ impl ConnectedInbox {
         }
         self.accounts_loading = true;
         let client = self.client.clone();
-        let operation = mail_request(cx, async move { client.mailboxes().await });
+        let operation = mail_request(cx, async move {
+            let snapshot = client.mailboxes().await?;
+            // The same rule the server removes by: a mailbox an account
+            // still reads keeps its saved mail.
+            let held = client.connections().await.ok().map(|rows| {
+                rows.into_iter()
+                    .filter(|row| row.id.is_some())
+                    .filter_map(|row| row.mailbox_id)
+                    .collect::<Vec<_>>()
+            });
+            Ok((snapshot, held))
+        });
         self.accounts_task = Some(cx.spawn(async move |this, cx| {
             let result = operation.await;
             let _ = this.update(cx, |this, cx| {
                 this.accounts_loading = false;
                 match result {
-                    Ok(snapshot) => {
+                    Ok((snapshot, held)) => {
+                        this.held_mailboxes = held;
                         let changed_host = this
                             .snapshot
                             .as_ref()
@@ -608,6 +625,16 @@ impl ConnectedInbox {
         cx.notify();
     }
 
+    /// The chosen mailbox's account is still connected (or waiting for
+    /// sign-in), so Remove saved mail waits for a disconnect.
+    fn selected_mailbox_held(&self) -> bool {
+        self.mailbox.as_ref().is_some_and(|mailbox| {
+            self.held_mailboxes
+                .as_ref()
+                .is_some_and(|held| held.contains(mailbox))
+        })
+    }
+
     fn remove_saved_mailbox(&mut self, cx: &mut Context<'_, Self>) {
         if self.removing_mailbox || self.sync_stop.is_some() {
             return;
@@ -729,7 +756,9 @@ impl ConnectedInbox {
             }
             Action::Download(attachment) => self.download(attachment, cx),
             Action::AskRemoveSaved => {
-                self.confirm_remove_mailbox = self.mailbox.clone();
+                if !self.selected_mailbox_held() {
+                    self.confirm_remove_mailbox = self.mailbox.clone();
+                }
             }
             Action::ConfirmRemoveSaved => self.remove_saved_mailbox(cx),
             Action::CancelRemoveSaved => {
@@ -1352,6 +1381,7 @@ impl Render for ConnectedInbox {
             return div().size_full().child(self.composer.clone());
         }
         let syncing = self.sync_stop.is_some();
+        let held = self.selected_mailbox_held();
         let split = bruhs_ui::zoom::css_px(window.viewport_size().width) >= 1024.0;
         let sync_status = if syncing {
             "Syncing mail…"
@@ -1401,8 +1431,11 @@ impl Render for ConnectedInbox {
                         .child(div().flex().flex_wrap().gap_2()
                             .child(self.button("desktop-mail-restart", "Restart sync", Action::Sync(true), !syncing && self.snapshot.is_some() && !self.accounts_loading, cx))
                             .when(self.mailbox.is_some() && self.confirm_remove_mailbox.is_none(), |el| {
-                                el.child(self.button("desktop-mail-remove-saved", "Remove saved mail", Action::AskRemoveSaved, !syncing && !self.removing_mailbox && !self.accounts_loading, cx))
+                                el.child(self.button("desktop-mail-remove-saved", "Remove saved mail", Action::AskRemoveSaved, !syncing && !self.removing_mailbox && !self.accounts_loading && !held, cx))
                             }))
+                        .when(held && self.confirm_remove_mailbox.is_none(), |el| {
+                            el.child(meta("Disconnect this account in Connections to remove its saved mail."))
+                        })
                         .when(self.confirm_remove_mailbox.is_some(), |el| {
                             el.child(div().flex().flex_wrap().items_center().gap_2()
                                 .child(meta("Remove this account's saved mail and drafts from this computer? Nothing is deleted in Gmail or Outlook. A connected account has to be disconnected first."))
