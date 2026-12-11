@@ -39,6 +39,28 @@ impl ServerClient {
         self.get_json("/api/mail").await
     }
 
+    pub async fn delete_mailbox(&self, host_id: &str, mailbox: &str) -> Result<(), ServerError> {
+        let label = "DELETE /api/mail/mailboxes/{mailbox}";
+        let mut url = reqwest::Url::parse(&self.url("/api/mail/mailboxes/"))
+            .map_err(|_| ServerError::Invalid("Invalid mail server URL"))?;
+        {
+            let mut path = url
+                .path_segments_mut()
+                .map_err(|()| ServerError::Invalid("Invalid mail server URL"))?;
+            path.pop_if_empty().push(mailbox);
+        }
+        Self::check(
+            self.http()?
+                .delete(url)
+                .query(&[("host_id", host_id)])
+                .send()
+                .await,
+            label,
+        )
+        .await?;
+        Ok(())
+    }
+
     fn mailbox_url(
         &self,
         mailbox: &str,

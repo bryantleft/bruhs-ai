@@ -80,6 +80,9 @@ enum Action {
     Message(usize),
     CopyMessage,
     Download(MailAttachment),
+    AskRemoveSaved,
+    ConfirmRemoveSaved,
+    CancelRemoveSaved,
 }
 
 pub(super) struct ConnectedInbox {
@@ -113,6 +116,9 @@ pub(super) struct ConnectedInbox {
     sync_stop: Option<Arc<AtomicBool>>,
     syncing_mailbox: Option<String>,
     sync_task: Option<Task<()>>,
+    confirm_remove_mailbox: Option<String>,
+    removing_mailbox: bool,
+    remove_task: Option<Task<()>>,
     accounts_task: Option<Task<()>>,
     rows_task: Option<Task<()>>,
     detail_task: Option<Task<()>>,
@@ -192,6 +198,9 @@ impl ConnectedInbox {
             sync_stop: None,
             syncing_mailbox: None,
             sync_task: None,
+            confirm_remove_mailbox: None,
+            removing_mailbox: false,
+            remove_task: None,
             accounts_task: None,
             rows_task: None,
             detail_task: None,
@@ -575,7 +584,9 @@ impl ConnectedInbox {
         let mailbox = self.syncing_mailbox.take();
         self.sync_stop = None;
         if let Some(mailbox) = mailbox {
-            if self.mailbox.as_ref() != Some(&mailbox) {
+            // Adopt the synced mailbox only when none is chosen yet; never pull
+            // the user away from another mailbox or close their open thread.
+            if self.mailbox.is_none() {
                 self.clear_selection();
                 self.mailbox = Some(mailbox);
             }
@@ -586,6 +597,57 @@ impl ConnectedInbox {
         }
         self.sync_error = error;
         self.refresh(cx);
+        cx.notify();
+    }
+
+    fn remove_saved_mailbox(&mut self, cx: &mut Context<'_, Self>) {
+        if self.removing_mailbox || self.sync_stop.is_some() {
+            return;
+        }
+        let (Some(snapshot), Some(mailbox)) = (&self.snapshot, self.confirm_remove_mailbox.take())
+        else {
+            return;
+        };
+        let host_id = snapshot.host_id.clone();
+        let client = self.client.clone();
+        self.removing_mailbox = true;
+        self.error = None;
+        let mailbox_for_request = mailbox.clone();
+        let host_for_request = host_id.clone();
+        let operation = mail_request(cx, async move {
+            client
+                .delete_mailbox(&host_for_request, &mailbox_for_request)
+                .await
+        });
+        self.remove_task = Some(cx.spawn(async move |this, cx| {
+            let result = operation.await;
+            let _ = this.update(cx, |this, cx| {
+                this.removing_mailbox = false;
+                match result {
+                    Ok(()) => {
+                        this.composer.update(cx, |composer, cx| {
+                            composer.delete_mailbox_drafts(host_id, mailbox.clone(), cx);
+                        });
+                        if this.mailbox.as_deref() == Some(mailbox.as_str()) {
+                            this.clear_selection();
+                            this.mailbox = None;
+                        }
+                        this.notice =
+                            Some("Saved mail and drafts removed from this computer.".into());
+                        this.refresh(cx);
+                    }
+                    Err(error) => {
+                        this.error = Some(match &error {
+                            ServerError::Status { code, .. } if code.as_u16() == 409 => {
+                                "Disconnect this account in Connections before removing its saved mail, and finish any pending send.".into()
+                            }
+                            _ => mail_error(&error),
+                        });
+                    }
+                }
+                cx.notify();
+            });
+        }));
         cx.notify();
     }
 
@@ -604,6 +666,7 @@ impl ConnectedInbox {
                 }
             }
             Action::Mailbox(id) => {
+                self.confirm_remove_mailbox = None;
                 self.clear_selection();
                 self.mailbox = Some(id);
                 self.load_page(cx);
@@ -638,6 +701,13 @@ impl ConnectedInbox {
                 }
             }
             Action::Download(attachment) => self.download(attachment, cx),
+            Action::AskRemoveSaved => {
+                self.confirm_remove_mailbox = self.mailbox.clone();
+            }
+            Action::ConfirmRemoveSaved => self.remove_saved_mailbox(cx),
+            Action::CancelRemoveSaved => {
+                self.confirm_remove_mailbox = None;
+            }
         }
         cx.notify();
     }
@@ -1299,9 +1369,19 @@ impl Render for ConnectedInbox {
                     } else {
                         self.render_rows(cx)
                     })
-                    .child(div().border_t_1().border_color(theme::longan_800()).pt_3()
+                    .child(div().border_t_1().border_color(theme::longan_800()).pt_3().flex().flex_col().gap_2()
                         .child(meta("Sync reads Gmail or Outlook into this server's private cache. Imported conversations remain on this device."))
-                        .child(self.button("desktop-mail-restart", "Restart sync", Action::Sync(true), !syncing && self.snapshot.is_some() && !self.accounts_loading, cx)))))
+                        .child(div().flex().flex_wrap().gap_2()
+                            .child(self.button("desktop-mail-restart", "Restart sync", Action::Sync(true), !syncing && self.snapshot.is_some() && !self.accounts_loading, cx))
+                            .when(self.mailbox.is_some() && self.confirm_remove_mailbox.is_none(), |el| {
+                                el.child(self.button("desktop-mail-remove-saved", "Remove saved mail", Action::AskRemoveSaved, !syncing && !self.removing_mailbox && !self.accounts_loading, cx))
+                            }))
+                        .when(self.confirm_remove_mailbox.is_some(), |el| {
+                            el.child(div().flex().flex_wrap().items_center().gap_2()
+                                .child(meta("Remove saved mail and drafts on this computer? Mail on the provider is not deleted. Disconnect the account first if it is still connected."))
+                                .child(self.button("desktop-mail-remove-confirm", "Confirm remove", Action::ConfirmRemoveSaved, !syncing && !self.removing_mailbox, cx))
+                                .child(self.button("desktop-mail-remove-cancel", "Cancel", Action::CancelRemoveSaved, !self.removing_mailbox, cx)))
+                        }))))
     }
 }
 

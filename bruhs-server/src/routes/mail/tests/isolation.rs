@@ -246,6 +246,32 @@ async fn disconnecting_one_account_stops_its_sync_and_keeps_its_saved_mail() {
     let mut request = fixture.request();
     request.mailbox_id = Some(first.mailbox_id.clone());
     assert!(fixture.client.sync_gmail(&request).await.unwrap().caught_up);
+
+    // Deleting a still-connected mailbox is refused; deleting the disconnected
+    // account's cached mail removes its data while leaving the connected one.
+    let refused = fixture
+        .http
+        .delete(format!(
+            "{}/api/mail/mailboxes/{}?host_id={host}",
+            fixture.base, first.mailbox_id
+        ))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(refused.status(), StatusCode::CONFLICT);
+    let deleted = fixture
+        .http
+        .delete(format!(
+            "{}/api/mail/mailboxes/{}?host_id={host}",
+            fixture.base, second.mailbox_id
+        ))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(deleted.status(), StatusCode::NO_CONTENT);
+    let mailboxes = fixture.client.mailboxes().await.unwrap();
+    assert_eq!(mailboxes.mailboxes.len(), 1);
+    assert_eq!(mailboxes.mailboxes[0].mailbox_id, first.mailbox_id);
 }
 
 #[tokio::test]
@@ -257,9 +283,9 @@ async fn a_provider_that_echoes_the_token_leaves_it_out_of_replies_and_logs() {
         "Request had invalid authentication credentials: Authorization: Bearer {TOKEN}"
     )}});
     for (status, expected) in [
-        (401, StatusCode::FORBIDDEN),
         (500, StatusCode::SERVICE_UNAVAILABLE),
         (502, StatusCode::SERVICE_UNAVAILABLE),
+        (401, StatusCode::FORBIDDEN),
     ] {
         fixture.provider.reset().await;
         Mock::given(method("GET"))
@@ -305,6 +331,17 @@ async fn a_provider_that_echoes_the_token_leaves_it_out_of_replies_and_logs() {
                 .get("authorization")
                 .is_some_and(|value| value.to_str().unwrap().ends_with(TOKEN))));
     }
+    // The 401 during sync also marks the account NeedsSignIn right away.
+    let rows = fixture.client.connections().await.unwrap();
+    let gmail: Vec<_> = rows
+        .iter()
+        .filter(|row| row.provider == ServiceProvider::Gmail)
+        .collect();
+    assert_eq!(gmail.len(), 1);
+    assert_eq!(
+        gmail[0].state,
+        bruhs_models::connections::ConnectionState::NeedsSignIn
+    );
     Logs::refresh();
     let text = logs.text();
     assert!(

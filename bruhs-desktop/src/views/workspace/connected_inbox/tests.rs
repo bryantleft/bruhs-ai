@@ -673,3 +673,34 @@ async fn a_disconnect_mid_sync_stops_cleanly_and_reconnecting_resumes(cx: &mut T
     );
     drop(syncs);
 }
+
+#[gpui::test]
+async fn finish_sync_preserves_a_switched_mailbox_and_open_thread(cx: &mut TestAppContext) {
+    super::super::tests::launch::init(cx);
+    let files = bruhs_os::temp::tempdir().unwrap();
+    let (_workspace, mail, _server, cx) =
+        mail_launch(cx, &files.path().join("state.json"), |_| None);
+    mail.update(cx, |view, cx| {
+        view.mailbox = Some("mailbox-b".into());
+        view.selected_thread = Some("thread-open".into());
+        view.syncing_mailbox = Some("mailbox-a".into());
+        view.accounts_loading = true; // prevent network refresh
+        view.finish_sync(None, cx);
+    });
+    mail.read_with(cx, |view, _| {
+        assert_eq!(view.mailbox.as_deref(), Some("mailbox-b"));
+        assert_eq!(view.selected_thread.as_deref(), Some("thread-open"));
+    });
+
+    // When no mailbox was chosen yet, finish_sync adopts the synced mailbox.
+    mail.update(cx, |view, cx| {
+        view.mailbox = None;
+        view.selected_thread = None;
+        view.syncing_mailbox = Some("mailbox-a".into());
+        view.accounts_loading = true;
+        view.finish_sync(None, cx);
+    });
+    mail.read_with(cx, |view, _| {
+        assert_eq!(view.mailbox.as_deref(), Some("mailbox-a"));
+    });
+}

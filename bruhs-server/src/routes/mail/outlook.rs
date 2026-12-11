@@ -118,8 +118,16 @@ async fn sync(
         client.restart_sync_page(&session).await
     } else {
         client.sync_page(&session).await
-    }
-    .map_err(Error::Provider)?;
+    };
+    let result = match result {
+        Ok(result) => result,
+        Err(error) => {
+            if matches!(error, OutlookError::SignIn) {
+                session.mark_needs_sign_in().await;
+            }
+            return Err(Error::Provider(error));
+        }
+    };
     drop(session);
     Ok(Json(MailSyncResult {
         host_id: runtime.host().as_str().into(),
@@ -159,10 +167,15 @@ async fn attachment(
         )
         .into());
     }
-    let result = client
-        .attachment(&session, &external, &attachment)
-        .await
-        .map_err(Error::Provider)?;
+    let result = match client.attachment(&session, &external, &attachment).await {
+        Ok(result) => result,
+        Err(error) => {
+            if matches!(error, OutlookError::SignIn) {
+                session.mark_needs_sign_in().await;
+            }
+            return Err(Error::Provider(error));
+        }
+    };
     drop(session);
     let mut response = (
         [

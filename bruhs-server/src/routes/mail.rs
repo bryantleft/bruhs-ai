@@ -26,11 +26,12 @@ mod outlook;
 mod tests;
 
 pub fn router() -> axum::Router<crate::config::ServerState> {
-    use axum::routing::{get, post};
+    use axum::routing::{delete, get, post};
     axum::Router::new()
         .merge(compose::router())
         .merge(outlook::router())
         .route("/api/mail", get(mailboxes))
+        .route("/api/mail/mailboxes/{mailbox}", delete(delete_mailbox))
         .route("/api/mail/mailboxes/{mailbox}/threads", get(browse))
         .route(
             "/api/mail/mailboxes/{mailbox}/threads/{external}",
@@ -73,6 +74,44 @@ pub async fn mailboxes(
     State(state): State<Arc<AppState>>,
 ) -> Result<Json<MailboxesSnapshot>, AppError> {
     runtime(&state)?.mailboxes().await.map(Json).map_err(error)
+}
+
+pub async fn delete_mailbox(
+    State(state): State<Arc<AppState>>,
+    Path(mailbox): Path<String>,
+    query: Result<Query<HostQuery>, axum::extract::rejection::QueryRejection>,
+) -> Result<StatusCode, AppError> {
+    let Query(query) = query.map_err(|_| {
+        AppError::BadRequest("Choose the mail server that owns this mailbox.".into())
+    })?;
+    let runtime = runtime(&state)?;
+    if query.host_id != runtime.host().as_str() {
+        return Err(error(MailError::Cache(CacheError::HostChanged)));
+    }
+    let snapshot = runtime.mailboxes().await.map_err(error)?;
+    let Some(summary) = snapshot
+        .mailboxes
+        .iter()
+        .find(|row| row.mailbox_id == mailbox)
+    else {
+        return Err(error(MailError::Cache(CacheError::UnknownMailbox)));
+    };
+    let connection = state
+        .secrets()
+        .connections()
+        .connection_for_mailbox(summary.provider, &mailbox)
+        .await
+        .map_err(|e| AppError::Unavailable(e.to_string()))?;
+    if connection.id.is_some() {
+        return Err(AppError::Conflict(
+            "Disconnect this account before removing its saved mail.".into(),
+        ));
+    }
+    runtime
+        .delete_mailbox(query.host_id, mailbox)
+        .await
+        .map_err(error)?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 pub async fn browse(
@@ -127,10 +166,15 @@ pub async fn attachment(
         )
         .into());
     }
-    let attachment = client
-        .attachment(&session, &external, &attachment)
-        .await
-        .map_err(MailApiError::Provider)?;
+    let attachment = match client.attachment(&session, &external, &attachment).await {
+        Ok(attachment) => attachment,
+        Err(error) => {
+            if matches!(error, GmailError::SignIn) {
+                session.mark_needs_sign_in().await;
+            }
+            return Err(MailApiError::Provider(error));
+        }
+    };
     drop(session);
     // No MIME or filename supplied by an email can turn this response into an
     // inline document or inject headers. Clients use the saved metadata to name
@@ -244,8 +288,16 @@ pub async fn sync_gmail(
         client.restart_sync_page(&session).await
     } else {
         client.sync_page(&session).await
-    }
-    .map_err(MailApiError::Provider)?;
+    };
+    let result = match result {
+        Ok(result) => result,
+        Err(error) => {
+            if matches!(error, GmailError::SignIn) {
+                session.mark_needs_sign_in().await;
+            }
+            return Err(MailApiError::Provider(error));
+        }
+    };
     drop(session);
     Ok(Json(MailSyncResult {
         host_id: runtime.host().as_str().to_owned(),

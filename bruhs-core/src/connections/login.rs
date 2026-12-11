@@ -322,9 +322,13 @@ impl Login {
         if *self.cancel.borrow() {
             return Err(ConnectionError::Cancelled);
         }
-        if lease.metadata().await?.as_ref().map(|p| &p.id) != self.expected.as_ref() {
+        let current = lease.metadata().await?;
+        if current.as_ref().map(|p| &p.id) != self.expected.as_ref() {
             return Err(ConnectionError::Cancelled);
         }
+        let had_account = current
+            .as_ref()
+            .is_some_and(|m| m.state != ConnectionState::Disconnected);
         let previous = lease.read().await?;
         let tokens = oauth::exchange(
             &self.config,
@@ -341,7 +345,7 @@ impl Login {
         {
             return Err(ConnectionError::AccountMismatch);
         }
-        self.commit(lease, previous, &tokens).await
+        self.commit(lease, had_account, previous, &tokens).await
     }
 
     /// Adds whichever account signed in, or updates its saved slot in place.
@@ -379,12 +383,14 @@ impl Login {
                 tokens.refresh_token.clone_from(&previous.refresh_token);
             }
         }
-        self.commit(lease, previous, &tokens).await
+        self.commit(lease, current.is_some(), previous, &tokens)
+            .await
     }
 
     async fn commit(
         &self,
         lease: storage::Lease,
+        had_account: bool,
         previous: Option<Tokens>,
         tokens: &Tokens,
     ) -> Result<(), ConnectionError> {
@@ -393,16 +399,30 @@ impl Login {
         }
         lease.write(tokens).await?;
         if *self.cancel.borrow() {
-            if let Some(previous) = previous {
-                lease.write(&previous).await?;
-            } else {
-                lease.clear().await?;
-            }
+            rollback_cancelled_commit(&lease, had_account, previous).await?;
             return Err(ConnectionError::Cancelled);
         }
         drop(lease);
         Ok(())
     }
+}
+
+pub(super) async fn rollback_cancelled_commit(
+    lease: &storage::Lease,
+    had_account: bool,
+    previous: Option<Tokens>,
+) -> Result<(), ConnectionError> {
+    if let Some(previous) = previous {
+        lease.write(&previous).await?;
+    } else if had_account {
+        // Keep an existing account whose saved sign-in was already gone
+        // in NeedsSignIn rather than tombstoning it, while dropping the
+        // just-written tokens.
+        lease.revoked().await?;
+    } else {
+        lease.clear().await?;
+    }
+    Ok(())
 }
 
 impl Connections {

@@ -1381,3 +1381,55 @@ async fn a_revoked_mail_refresh_leaves_no_credentials_behind() {
         manager.accounts(provider).await.unwrap()[0].mailbox_id
     );
 }
+
+#[tokio::test]
+async fn cancelling_a_reconnect_without_saved_tokens_keeps_the_account_in_needs_sign_in() {
+    let server = MockServer::start().await;
+    let provider = ServiceProvider::Gmail;
+    let manager = manager(provider, &server.uri());
+    let revoked = mail_tokens(&manager, provider, "first", "a");
+    let lease = manager
+        .0
+        .store
+        .lease(provider, storage::Slot::Legacy)
+        .await
+        .unwrap();
+    lease.write(&revoked).await.unwrap();
+    lease.revoked().await.unwrap();
+    drop(lease);
+
+    // Account is in NeedsSignIn with no keychain tokens left.
+    let before = manager.accounts(provider).await.unwrap();
+    assert_eq!(before.len(), 1);
+    assert_eq!(before[0].state, ConnectionState::NeedsSignIn);
+
+    // Simulate a reconnect commit whose cancel flag flipped right after the
+    // new tokens were written: it must revert to NeedsSignIn with no tokens,
+    // not tombstone the account.
+    let lease = manager
+        .0
+        .store
+        .lease(provider, storage::Slot::Legacy)
+        .await
+        .unwrap();
+    let replacement = mail_tokens(&manager, provider, "replacement", "a");
+    lease.write(&replacement).await.unwrap();
+    login::rollback_cancelled_commit(&lease, true, None)
+        .await
+        .unwrap();
+    drop(lease);
+
+    let after = manager.accounts(provider).await.unwrap();
+    assert_eq!(after.len(), 1);
+    assert_eq!(after[0].state, ConnectionState::NeedsSignIn);
+    let saved = manager
+        .0
+        .store
+        .lease(provider, storage::Slot::Legacy)
+        .await
+        .unwrap()
+        .read()
+        .await
+        .unwrap();
+    assert!(saved.is_none());
+}

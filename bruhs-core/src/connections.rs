@@ -113,6 +113,14 @@ pub(crate) struct ConnectionAccess {
     _lease: storage::Lease,
 }
 
+impl ConnectionAccess {
+    /// Marks this connection as needing sign-in after a provider rejects its
+    /// token (HTTP 401), without waiting for the token to expire and fail refresh.
+    pub(crate) async fn mark_needs_sign_in(&self) -> Result<(), ConnectionError> {
+        self._lease.needs_sign_in().await
+    }
+}
+
 struct Attempt {
     provider: ServiceProvider,
     status: ConnectionAttempt,

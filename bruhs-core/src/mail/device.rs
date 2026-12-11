@@ -356,6 +356,16 @@ impl MailDeviceStore {
         })
         .await
     }
+    /// Removes all device-stored drafts and attached files belonging to one
+    /// host/mailbox scope (for removing a disconnected account's saved data).
+    pub async fn delete_scope(&self, scope: DeviceDraftScope) -> Result<usize, DeviceDraftError> {
+        self.call(move |db| {
+            let key = scope.key()?;
+            let removed = db.execute("DELETE FROM device_drafts WHERE scope=?1", [key])?;
+            Ok(removed)
+        })
+        .await
+    }
 }
 fn save_record(
     db: &mut Connection,

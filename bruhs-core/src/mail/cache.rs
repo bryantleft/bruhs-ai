@@ -636,6 +636,35 @@ impl MailCache {
         })
         .collect()
     }
+
+    /// Removes a cached mailbox and all of its local threads, cursors, drafts,
+    /// attachments and completed send history. Refuses if any send is still
+    /// queued, dispatching or uncertain.
+    pub fn delete_mailbox(&mut self, mailbox: &str) -> Result<(), CacheError> {
+        let tx = self
+            .connection
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let exists: bool = tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM mailboxes WHERE id=?1)",
+            [mailbox],
+            |row| row.get(0),
+        )?;
+        if !exists {
+            return Err(CacheError::UnknownMailbox);
+        }
+        let pending_send: bool = tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM send_operations WHERE mailbox=?1 AND state IN ('queued','dispatching','uncertain'))",
+            [mailbox],
+            |row| row.get(0),
+        )?;
+        if pending_send {
+            return Err(CacheError::RevisionConflict);
+        }
+        tx.execute("DELETE FROM send_operations WHERE mailbox=?1", [mailbox])?;
+        tx.execute("DELETE FROM mailboxes WHERE id=?1", [mailbox])?;
+        tx.commit()?;
+        Ok(())
+    }
 }
 
 const FULL_SYNC_SCHEMA: &str = "CREATE TABLE full_sync_seen(mailbox TEXT NOT NULL REFERENCES mailboxes(id) ON DELETE CASCADE,run_id TEXT NOT NULL,external_id TEXT NOT NULL,PRIMARY KEY(mailbox,run_id,external_id));";

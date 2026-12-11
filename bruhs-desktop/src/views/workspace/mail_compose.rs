@@ -234,6 +234,43 @@ impl MailComposer {
             .values()
             .any(|job| job.sequence != job.saved || !job.added.is_empty() || job.selecting_files)
     }
+
+    /// Removes device-stored drafts for a disconnected mailbox once the server
+    /// cache for that mailbox has been removed.
+    pub(super) fn delete_mailbox_drafts(
+        &mut self,
+        host_id: String,
+        mailbox_id: String,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let scope = DeviceDraftScope {
+            origin: self.client.mail_compose_origin().into(),
+            host_id,
+            mailbox_id,
+        };
+        self.jobs.retain(|_, job| job.value.scope != scope);
+        if self
+            .active
+            .as_ref()
+            .is_some_and(|key| !self.jobs.contains_key(key))
+        {
+            self.active = None;
+        }
+        if let Some(store) = self.store.clone() {
+            let task = operation(cx, async move {
+                store
+                    .delete_scope(scope)
+                    .await
+                    .map(|_| ())
+                    .map_err(|e| e.to_string())
+            });
+            cx.spawn(async move |_, _| {
+                let _ = task.await;
+            })
+            .detach();
+        }
+        cx.notify();
+    }
     fn ensure_store(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         if self.store.is_some() || self.opening {
             return;

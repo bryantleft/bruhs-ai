@@ -346,6 +346,21 @@ impl MailRuntime {
         .await
     }
 
+    /// Removes one cached mailbox's saved threads, cursors, drafts and send
+    /// history from this host's store. Refuses while a send is queued,
+    /// dispatching or uncertain.
+    pub async fn delete_mailbox(
+        &self,
+        expected_host: String,
+        mailbox: String,
+    ) -> Result<(), MailError> {
+        if expected_host != self.host.as_str() {
+            return Err(CacheError::HostChanged.into());
+        }
+        self.call(true, move |cache| Ok(cache.delete_mailbox(&mailbox)?))
+            .await
+    }
+
     /// While the returned guard lives, every cache call waits, as behind a
     /// long sync. For tests.
     #[cfg(any(test, feature = "test-support"))]
@@ -379,6 +394,12 @@ impl MailRuntime {
 impl MailSession {
     pub fn authorization(&self) -> &MailAuthorizationRef {
         &self.authorization
+    }
+
+    /// Marks the leased account as needing sign-in when the provider rejects
+    /// the access token during a sync or attachment read (HTTP 401).
+    pub async fn mark_needs_sign_in(&self) {
+        let _ = self._access.mark_needs_sign_in().await;
     }
 
     pub async fn revision(&self) -> Result<i64, MailError> {
