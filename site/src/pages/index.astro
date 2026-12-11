@@ -22,7 +22,7 @@ import GetButton from "../components/GetButton.astro";
       <img
         src="/shots/hero-1440.webp"
         srcset="/shots/hero-1440.webp 1440w, /shots/hero-2880.webp 2880w"
-        sizes="(min-width: 1168px) 680px, (min-width: 801px) 60vw, calc(100vw - 48px)"
+        sizes="(600px <= width <= 960px) and (max-height: 500px) 46vw, (min-width: 1168px) 680px, (min-width: 801px) 60vw, (min-width: 688px) 640px, calc(100vw - 2 * clamp(16px, 4vw, 24px))"
         width="1440"
         height="900"
         fetchpriority="high"
@@ -49,19 +49,28 @@ import GetButton from "../components/GetButton.astro";
   .home h1 { font-size: clamp(2.125rem, 3.8vw, 3rem); line-height: 1.04; }
   .home .lede { max-width: 40ch; }
   .home .get-row { width: 100%; margin-top: 4px; }
-  .home-note { margin: -6px 0 0; font: 400 .8125rem/1.4 var(--argon); color: var(--rambutan-500); }
+  .home-note { margin: -6px 0 0; font: 400 .8125rem/1.4 var(--argon); color: var(--rambutan-500); text-wrap: balance; }
   .app-preview { min-width: 0; margin: 0; border-radius: var(--lychee); background: var(--longan-900); }
   .app-preview img { width: 100%; height: auto; border-radius: inherit; outline: 1px solid var(--ring-10); outline-offset: -1px; }
 
   @media (max-width: 800px) {
-    .home { grid-template-columns: minmax(0, 1fr); max-width: 640px; gap: 32px; padding-block: 28px 40px; }
-    .home-copy { justify-items: center; text-align: center; }
+    .home { grid-template-columns: minmax(0, 1fr); align-content: center; max-width: 640px; gap: 32px; padding-block: 28px 40px; }
+    .home-copy { justify-items: center; text-align: center; text-wrap: balance; }
+    .home h1 { font-size: clamp(2.125rem, 9.5vw, 3rem); }
     .home .get-row { justify-content: center; }
   }
 
-  @media (600px <= width <= 800px) and (max-height: 500px) and (orientation: landscape) {
-    .home { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; padding-block: 16px; }
-    .home-copy { justify-items: start; gap: 8px; text-align: left; }
+  @media (max-width: 560px) {
+    .home { gap: 24px; padding-block: 20px 28px; }
+    .home-copy { gap: 14px; }
+    .home .lede { font-size: 1rem; }
+    .home .get-row > :global(.btn) { width: 100%; min-height: 44px; }
+    .app-preview { border-radius: var(--grape); }
+  }
+
+  @media (600px <= width <= 960px) and (max-height: 500px) {
+    .home { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: none; gap: 24px; padding-block: 12px; }
+    .home-copy { justify-items: start; gap: 8px; text-align: left; text-wrap: wrap; }
     .mascot { width: 48px; }
     .home h1 { font-size: 1.75rem; }
     .home .lede { font-size: .9375rem; }

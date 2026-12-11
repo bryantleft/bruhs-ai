@@ -16,11 +16,21 @@ const here = (href: string) => (href === path ? "page" : undefined);
       <span class="brand-name">bruhs</span>
     </a>
     <nav class="nav-actions" aria-label="Main">
-      <a class="nav-link" href="/changelog" aria-current={here("/changelog")}>Changelog</a>
-      <a class="nav-link" href="/privacy" aria-current={here("/privacy")}>Privacy</a>
-      <a class="nav-link" href="https://report.bruhs.dev/bruhs-ai">Report a bug</a>
-      <a class="nav-link hide-sm" href="https://github.com/bryantleft/bruhs-ai"><Icon name="github" />GitHub</a>
+      <div class="nav-links" id="nav-links" popover="auto">
+        <a class="nav-link" href="/changelog" aria-current={here("/changelog")}>Changelog</a>
+        <a class="nav-link" href="/privacy" aria-current={here("/privacy")}>Privacy</a>
+        <a class="nav-link" href="https://report.bruhs.dev/bruhs-ai">Report a bug</a>
+      </div>
+      <a class="nav-icon" href="https://github.com/bryantleft/bruhs-ai" aria-label="GitHub repository" title="GitHub repository">
+        <Icon name="github" size={21} />
+      </a>
       <a class="btn btn-primary" href="/download" aria-current={here("/download")}>Download</a>
+      <button type="button" class="nav-icon nav-toggle" popovertarget="nav-links" aria-label="Menu">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true">
+          <path class="menu-open" d="M3 6h18M3 12h18M3 18h18" />
+          <path class="menu-close" d="m5 5 14 14M19 5 5 19" />
+        </svg>
+      </button>
     </nav>
   </div>
 </header>
@@ -31,26 +41,43 @@ const here = (href: string) => (href === path ? "page" : undefined);
 
 <style>
   .nav { position: sticky; top: 0; z-index: 10; background: var(--longan-950); box-shadow: inset 0 -1px 0 var(--ring-5); }
-  .nav .wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; min-height: 64px; padding-block: 8px; }
-  .brand { display: inline-flex; align-items: center; gap: 10px; font: 600 1.0625rem/1 var(--xenon); text-decoration: none; }
-  .nav-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; min-width: 0; margin-inline-start: auto; }
-  .nav-link { display: inline-flex; align-items: center; gap: 6px; font: 500 .875rem/1 var(--argon); color: var(--rambutan-400); text-decoration: none; padding: 12px 10px; border-radius: var(--grape); }
-  .nav-link:hover, .nav-link[aria-current="page"] { color: var(--rambutan-100); }
+  .nav .wrap { display: flex; align-items: center; gap: 8px; min-height: 64px; padding-block: 8px; }
+  .brand { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; font: 600 1.0625rem/1 var(--xenon); text-decoration: none; }
+  .nav-actions, .nav-links { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .nav-actions { margin-inline-start: auto; justify-content: flex-end; }
+  .nav-links { position: static; margin: 0; padding: 0; border: 0; background: transparent; overflow: visible; }
+  .nav-link, .nav-icon { display: inline-flex; align-items: center; min-height: 44px; color: var(--rambutan-400); text-decoration: none; border-radius: var(--grape); }
+  .nav-link { font: 500 .875rem/1.35 var(--argon); padding: 10px; }
+  .nav-icon { --icon-lift: 0; justify-content: center; width: 44px; padding: 0; border: 0; background: none; cursor: pointer; }
+  .nav-link:hover, .nav-link[aria-current="page"], .nav-icon:hover { color: var(--rambutan-100); }
+  .nav-toggle, .menu-close { display: none; }
 
-  @media (pointer: coarse) {
-    .brand { min-height: 44px; min-width: 44px; }
-    .nav-link { min-height: 44px; }
-  }
-  @media (max-width: 640px) {
-    .hide-sm { display: none; }
-  }
-  @media (max-width: 560px) {
-    .nav .wrap { width: calc(100% - 32px); gap: 8px 10px; }
+  @media (max-width: 42rem) {
     .nav-actions { gap: 4px; }
-    .nav-link { padding: 12px 6px; font-size: .8125rem; }
-    .nav .btn-primary { padding: 0 8px; font-size: .8125rem; }
+    .nav .btn-primary { padding-inline: 10px; min-height: 44px; }
+    .brand { gap: 6px; }
+    @supports selector(:popover-open) {
+      .nav-toggle { display: inline-flex; }
+      .nav-links:not(:popover-open) { display: none; }
+      .nav-links:popover-open {
+        position: fixed;
+        inset: var(--nav-height, 64px) 0 auto;
+        width: 100%;
+        max-height: calc(100dvh - var(--nav-height, 64px));
+        overflow-y: auto;
+        display: grid;
+        gap: 0;
+        padding: 8px var(--gutter);
+        background: var(--longan-900);
+        box-shadow: inset 0 -1px 0 var(--ring-10);
+      }
+      .nav-link:hover, .nav-link[aria-current="page"] { background: var(--longan-800); }
+      .nav-links:popover-open ~ .nav-toggle .menu-open { display: none; }
+      .nav-links:popover-open ~ .nav-toggle .menu-close { display: block; }
+    }
   }
-  @media (max-width: 375px) {
+  @media (max-width: 19.5rem) {
     .brand-name { display: none; }
+    .brand { min-width: 44px; }
   }
 </style>

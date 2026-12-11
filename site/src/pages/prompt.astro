@@ -78,5 +78,11 @@ import Base from "../layouts/Base.astro";
   }
   .prompt-footer label { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; }
   .prompt-footer input { accent-color: var(--persimmon-500); }
-  .prompt-footer a { color: var(--rambutan-300); }
+  .prompt-footer a { display: inline-flex; align-items: center; min-height: 44px; color: var(--rambutan-300); }
+  @media (max-width: 440px) {
+    .prompt-page { padding-block: 32px; }
+    .prompt-actions { display: grid; grid-template-columns: minmax(0, 1fr); }
+    .prompt-actions .btn { min-height: 44px; }
+    .prompt-footer { justify-content: space-between; }
+  }
 </style>

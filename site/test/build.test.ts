@@ -22,7 +22,12 @@ describe("built pages", () => {
       assert.match(header, /<nav\b[^>]*aria-label="Main"/);
       assert.match(header, /<a class="nav-link" href="\/privacy"[^>]*>Privacy<\/a>/);
       assert.match(header, /<a class="nav-link" href="https:\/\/report\.bruhs\.dev\/bruhs-ai"[^>]*>Report a bug<\/a>/);
-      assert.match(header, /<a class="btn btn-primary" href="\/download"[^>]*>Download<\/a>/);
+      const menu = header.match(/<div\b[^>]*id="nav-links"[^>]*popover="auto"[^>]*>[\s\S]*?<\/div>/)?.[0] ?? "";
+      assert.match(menu, /href="\/changelog"/);
+      assert.match(header, /<button\b[^>]*popovertarget="nav-links"[^>]*aria-label="Menu"/);
+      const bar = header.replace(menu, "");
+      assert.match(bar, /<a\b[^>]*href="https:\/\/github\.com\/bryantleft\/bruhs-ai"[^>]*aria-label="GitHub repository"[^>]*>\s*<svg\b[^>]*icon-github/);
+      assert.match(bar, /<a class="btn btn-primary" href="\/download"[^>]*>Download<\/a>/);
       assert.doesNotMatch(html, /<footer\b/);
 
       const activeLinks = [...header.matchAll(/<a\b[^>]*href="([^"]+)"[^>]*aria-current="page"/g)];

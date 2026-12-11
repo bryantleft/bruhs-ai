@@ -320,6 +320,14 @@ const packages = [
     .downloads-head { margin-bottom: 2.25rem; }
   }
   @media (max-width: 560px) {
-    .platform-card, .source-panel { padding: 20px; }
+    .downloads { padding-block: 28px 48px; }
+    .downloads-head { margin-bottom: 28px; }
+    .downloads-head h1 { font-size: clamp(1.875rem, 9.5vw, 2.4rem); }
+    .downloads-head .get-row { display: grid; grid-template-columns: .9fr 1.1fr; }
+    .os-cta { grid-column: 1 / -1; }
+    .get-row .btn { padding-inline: 6px; min-height: 44px; }
+    .platform-card, .source-panel { padding: var(--gutter); }
+    .source-panel .get-row { flex-direction: column; }
+    .source-panel .get-row .btn { background: var(--longan-800); }
   }
 </style>
