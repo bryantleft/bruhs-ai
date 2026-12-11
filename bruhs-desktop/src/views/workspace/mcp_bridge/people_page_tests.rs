@@ -351,6 +351,72 @@ async fn delete_needs_confirmation_cascades_and_undo_restores(cx: &mut TestAppCo
     });
 }
 
+/// Undo brings a deleted profile back where the person can see it: open, on
+/// its directory page, and scrolled into the visible page, even though its
+/// old change time sorts it to the end of the directory.
+#[gpui::test]
+async fn undo_of_a_delete_reveals_the_restored_profile(cx: &mut TestAppContext) {
+    let (workspace, cx) = super::test_fixture::fixture(cx);
+    cx.simulate_resize(gpui::size(gpui::px(1280.0), gpui::px(800.0)));
+    cx.run_until_parked();
+    offline(&workspace, cx);
+    let people = (0..40i64)
+        .map(|n| {
+            let mut p = person(&format!("p-{n:02}"), &format!("Person {n}"), &[]);
+            p.updated_at = 100 + n;
+            p
+        })
+        .collect::<Vec<_>>();
+    // The oldest change sorts last: page 2, at its bottom.
+    let oldest = people[0].clone();
+    workspace.update_in(cx, |w, _, cx| {
+        w.meetings_hub.update(cx, |hub, _| {
+            hub.people = people.iter().cloned().map(Arc::new).collect();
+        });
+        cx.notify();
+    });
+    cx.run_until_parked();
+    workspace.update_in(cx, |w, _, cx| {
+        w.meetings_hub.update(cx, |hub, cx| {
+            hub.forget_person("p-00", cx);
+            cx.emit(HubEvent::PersonDeleted {
+                person: Box::new(oldest.clone()),
+                local_only: true,
+            });
+        });
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("desktop-people-undo").is_some());
+    workspace.update_in(cx, |w, _, _| {
+        assert_eq!(w.people_page.page.get(), 0, "the delete left page 1 open");
+        assert_eq!(w.expanded_person_id, None);
+    });
+    click(cx, "desktop-people-undo");
+    cx.run_until_parked();
+    workspace.update_in(cx, |w, _, cx| {
+        assert!(w.meetings_hub.read(cx).person("p-00").is_some());
+        assert_eq!(
+            w.expanded_person_id.as_deref(),
+            Some("p-00"),
+            "the restored profile is selected"
+        );
+        assert_eq!(w.people_page.page.get(), 1, "its page is shown");
+    });
+    // The reveal scrolls after the frame that placed the card.
+    cx.run_until_parked();
+    let page = cx
+        .debug_bounds("desktop-people-page")
+        .expect("Missing desktop-people-page");
+    let name = cx
+        .debug_bounds("desktop-person-name-p-00")
+        .expect("the restored profile is drawn");
+    assert!(
+        page.contains(&name.center()),
+        "the restored profile is scrolled into the visible page: {name:?} in {page:?}"
+    );
+}
+
 #[gpui::test]
 async fn reminders_use_kind_and_due_options_and_can_be_edited_and_deleted(cx: &mut TestAppContext) {
     let (workspace, cx) = fixture(cx);

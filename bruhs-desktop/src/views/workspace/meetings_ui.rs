@@ -3218,10 +3218,10 @@ impl Workspace {
                     this.finish_person_delete(person.as_ref().clone(), *local_only, cx);
                 }
                 HubEvent::PersonRestored { person_id } => {
-                    this.finish_person_restore(person_id, cx);
+                    this.finish_person_restore(person_id, window, cx);
                 }
                 HubEvent::PersonUnmerged { source_id } => {
-                    this.finish_person_unmerge(source_id, cx);
+                    this.finish_person_unmerge(source_id, window, cx);
                 }
                 HubEvent::PeopleUndoReady(undo) => {
                     this.people_page.undo = Some(undo.as_ref().clone());
