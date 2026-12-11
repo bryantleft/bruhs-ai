@@ -871,3 +871,122 @@ async fn a_failed_calendar_sync_stays_visible_in_settings(cx: &mut gpui::TestApp
         );
     });
 }
+
+/// CAL-01, mouse targets in Month: the day number that opens the day list,
+/// every record pill and +N more are at least 24px tall and wide
+/// (docs/ui-standards.md), at the 1280×800 and 640×480 cells. A record a
+/// short cell has no room for moves into +N more instead of drawing a
+/// clipped target, and the grid still fits the window.
+#[gpui::test]
+fn month_day_numbers_and_records_are_full_size_targets(cx: &mut gpui::TestAppContext) {
+    let (workspace, cx) = calendar_workspace(cx);
+    let anchor = Date::new(2026, 5, 12).expect("a date");
+    workspace.update_in(cx, |workspace, _window, cx| {
+        workspace.active_view = AppView::Calendar;
+        workspace.calendar_mode = DesktopCalendarMode::Month;
+        workspace.calendar_anchor = anchor;
+        // Three records on the 12th, five on the 13th.
+        workspace.calendar_events = [
+            ("twelve-0", 12, 9),
+            ("twelve-1", 12, 10),
+            ("thirteen-0", 13, 9),
+            ("thirteen-1", 13, 10),
+            ("thirteen-2", 13, 11),
+        ]
+        .into_iter()
+        .map(|(id, day, hour)| event(id, dt(2026, 5, day, hour, 0), dt(2026, 5, day, hour, 30)))
+        .collect();
+        workspace.work_items = vec![
+            due_task("twelve-task", "Due on the twelfth", "2026-05-12"),
+            due_task("thirteen-task-0", "Due on the thirteenth", "2026-05-13"),
+            due_task(
+                "thirteen-task-1",
+                "Also due on the thirteenth",
+                "2026-05-13",
+            ),
+        ];
+        cx.notify();
+    });
+    let pills = [
+        calendar_event_pill_debug_selector("twelve-0"),
+        calendar_event_pill_debug_selector("twelve-1"),
+        calendar_task_pill_debug_selector("twelve-task"),
+        calendar_event_pill_debug_selector("thirteen-0"),
+        calendar_event_pill_debug_selector("thirteen-1"),
+        calendar_event_pill_debug_selector("thirteen-2"),
+        calendar_task_pill_debug_selector("thirteen-task-0"),
+        calendar_task_pill_debug_selector("thirteen-task-1"),
+    ];
+    let full = gpui::px(theme::CONTROL_XS_PX);
+    for (width, height) in [(1280.0, 800.0), (640.0, 480.0)] {
+        cx.simulate_resize(gpui::size(gpui::px(width), gpui::px(height)));
+        cx.run_until_parked();
+        // Settle a measured layout, if the month measures its rows.
+        cx.run_until_parked();
+        let viewport = cx.update(|window, _| window.viewport_size());
+        for (day, selector) in [
+            ("2026-05-12", "desktop-calendar-day-open-2026-05-12"),
+            ("2026-05-13", "desktop-calendar-day-open-2026-05-13"),
+        ] {
+            let cell = rendered_bounds(
+                cx,
+                leaked_debug_selector(format!("desktop-calendar-day-{day}")),
+            );
+            let open = rendered_bounds(cx, selector);
+            assert!(
+                open.size.width >= full && open.size.height >= full,
+                "{selector} at {width}x{height} is {:?}",
+                open.size
+            );
+            assert!(
+                open.top() >= cell.top() && open.bottom() <= cell.bottom(),
+                "{selector} inside its cell"
+            );
+        }
+        let mut drawn = 0;
+        for (selector, day) in pills
+            .iter()
+            .zip(["12", "12", "12", "13", "13", "13", "13", "13"])
+            .map(|(selector, day)| (*selector, day))
+            .chain([("desktop-calendar-day-more-2026-05-13", "13")])
+        {
+            let Some(bounds) = cx.debug_bounds(selector) else {
+                continue;
+            };
+            drawn += 1;
+            let cell = rendered_bounds(
+                cx,
+                leaked_debug_selector(format!("desktop-calendar-day-2026-05-{day}")),
+            );
+            assert!(
+                bounds.size.height >= full && bounds.size.width >= full,
+                "{selector} at {width}x{height} is {:?}",
+                bounds.size
+            );
+            assert!(
+                bounds.top() >= cell.top() && bounds.bottom() <= cell.bottom(),
+                "{selector} at {width}x{height} is clipped by its cell: {bounds:?} in {cell:?}"
+            );
+        }
+        assert!(drawn > 0, "some records are drawn at {width}x{height}");
+        // Every record is still reachable: a cell that hides any shows +N more.
+        let twelve_hidden = pills[..3]
+            .iter()
+            .any(|selector| cx.debug_bounds(selector).is_none());
+        if twelve_hidden {
+            assert_rendered_bounds(cx, "desktop-calendar-day-more-2026-05-12");
+        }
+        assert_rendered_bounds(cx, "desktop-calendar-day-more-2026-05-13");
+        // The grid's last day still ends inside the window.
+        let last = rendered_bounds(cx, "desktop-calendar-day-2026-06-06");
+        assert!(
+            last.right() <= viewport.width && last.bottom() <= viewport.height,
+            "the month fits {width}x{height}: {last:?}"
+        );
+        let first = rendered_bounds(cx, "desktop-calendar-day-2026-04-26");
+        assert!(
+            (first.size.height - last.size.height).abs() < gpui::px(1.0),
+            "weeks share the height at {width}x{height}"
+        );
+    }
+}
