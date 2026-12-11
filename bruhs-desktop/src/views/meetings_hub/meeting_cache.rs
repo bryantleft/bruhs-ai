@@ -208,6 +208,40 @@ impl MeetingsHub {
         Ok(true)
     }
 
+    /// Drop meetings the server no longer has from every cache, and keep a
+    /// late reply from bringing them back.
+    pub(super) fn forget_meetings(
+        &mut self,
+        removed: &HashSet<String>,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if self
+            .live_meeting_id
+            .as_ref()
+            .is_some_and(|id| removed.contains(id))
+        {
+            self.stop_local_focus("Local app context is off: meeting removed.", cx);
+        }
+        self.local_focus.rows.retain(|id, _| !removed.contains(id));
+        self.deleted_meeting_ids.extend(removed.iter().cloned());
+        self.meeting_cache
+            .records
+            .retain(|id, _| !removed.contains(id));
+        self.meeting_cache
+            .transcripts
+            .retain(|id, _| !removed.contains(id));
+        self.segments.retain(|id, _| !removed.contains(id));
+        self.removed_chunks.retain(|id, _| !removed.contains(id));
+        self.meeting_cache
+            .fragments
+            .retain(|id, _| !removed.contains(id));
+        self.transcript_indexes
+            .retain(|id, _| !removed.contains(id));
+        self.search_cached.retain(|id| !removed.contains(id));
+        self.meetings
+            .retain(|meeting| !removed.contains(&meeting.id));
+    }
+
     pub(super) fn merge_meetings(
         &mut self,
         meetings: Vec<Meeting>,
@@ -247,31 +281,7 @@ impl MeetingsHub {
             .map(|(id, _)| id.clone())
             .collect();
         if !removed.is_empty() {
-            if self
-                .live_meeting_id
-                .as_ref()
-                .is_some_and(|id| removed.contains(id))
-            {
-                self.stop_local_focus("Local app context is off: meeting removed.", cx);
-            }
-            self.local_focus.rows.retain(|id, _| !removed.contains(id));
-            self.deleted_meeting_ids.extend(removed.iter().cloned());
-            self.meeting_cache
-                .records
-                .retain(|id, _| !removed.contains(id));
-            self.meeting_cache
-                .transcripts
-                .retain(|id, _| !removed.contains(id));
-            self.segments.retain(|id, _| !removed.contains(id));
-            self.removed_chunks.retain(|id, _| !removed.contains(id));
-            self.meeting_cache
-                .fragments
-                .retain(|id, _| !removed.contains(id));
-            self.transcript_indexes
-                .retain(|id, _| !removed.contains(id));
-            self.search_cached.retain(|id| !removed.contains(id));
-            self.meetings
-                .retain(|meeting| !removed.contains(&meeting.id));
+            self.forget_meetings(&removed, cx);
             changed = true;
         }
         let mut positions: std::collections::HashMap<_, _> = self

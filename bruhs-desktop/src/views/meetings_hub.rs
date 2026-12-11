@@ -42,6 +42,8 @@ mod stream_recovery;
 #[cfg(test)]
 pub(crate) use meeting_actions::test_support::ActionServer;
 pub use meeting_actions::{ActionCheckpoints, MeetingActionStatus};
+#[cfg(test)]
+pub use meeting_actions::{MEETING_DELETE_FAILED, MEETING_DELETE_LIVE};
 
 /// Web `auto_record.rs` `TICK_INTERVAL_MS`.
 pub const AUTO_RECORD_TICK_MS: u64 = 60_000;
@@ -148,6 +150,11 @@ pub enum HubEvent {
     PersonDeleted {
         person: Box<PersonProfile>,
         local_only: bool,
+    },
+    /// This client deleted a meeting and dropped it from every cache. The
+    /// workspace leaves its page and forgets it in meeting folders.
+    MeetingDeleted {
+        meeting_id: String,
     },
     /// An undo of a delete put the contact back.
     PersonRestored {

@@ -63,6 +63,10 @@ const DISPLAY_SM_PX: f32 = 32.0;
 const BODY_FONT: &str = "Monaspace Neon";
 const LABEL_FONT: &str = "Monaspace Argon";
 const PAGE_MAX_WIDTH_PX: f32 = 768.0;
+/// Delete meeting: its menu entry and confirmation title.
+pub(super) const DELETE_MEETING_TITLE: &str = "Delete meeting";
+/// What Delete meeting removes and what stays.
+pub(super) const DELETE_MEETING_DETAIL: &str = "This permanently deletes the meeting, its transcript and summary, and the observations People learned from it. Notes linked to it and tasks made from it stay. Audio files that capture saved on this Mac are not deleted.";
 const LIVE_PANEL_WIDTH_PX: f32 = 480.0;
 const LIVE_PANEL_MAX_HEIGHT_PX: f32 = 260.0;
 const SEARCH_RESULT_PREVIEW_CHARS: usize = 120;
@@ -299,6 +303,33 @@ impl Workspace {
         self.editing_speaker = None;
         self.speaker_menu = None;
         self.close_transient_surfaces();
+        self.persist_and_notify(cx);
+    }
+
+    /// Delete meeting, after the confirmation: the hub asks the server.
+    pub(super) fn delete_current_meeting(&mut self, cx: &mut Context<'_, Self>) {
+        let AppView::MeetingDetail { meeting_id } = &self.active_view else {
+            return;
+        };
+        let id = meeting_id.clone();
+        self.meetings_hub
+            .update(cx, |hub, cx| hub.delete_meeting(id, cx));
+    }
+
+    /// The server deleted the meeting. Leave its page and drop it from
+    /// meeting folders. Notes linked to it keep the link and say the
+    /// recording is no longer here, and tasks made from it keep their source,
+    /// as for any recording missing from this device.
+    pub(super) fn finish_meeting_delete(&mut self, meeting_id: &str, cx: &mut Context<'_, Self>) {
+        bruhs_models::forget_folder_item(
+            &mut self.meeting_folders,
+            &bruhs_models::MeetingFolderItem::Meeting(meeting_id.to_string()),
+        );
+        if matches!(&self.active_view, AppView::MeetingDetail { meeting_id: open } if open == meeting_id)
+        {
+            self.active_view = AppView::Meetings;
+            self.close_transient_surfaces();
+        }
         self.persist_and_notify(cx);
     }
 
@@ -1025,6 +1056,14 @@ impl Workspace {
                             bruhs_ui::icons::LIST_CHECKS,
                         ));
                     }
+                    // A recording meeting cannot be deleted; stop it first.
+                    if hub.live_meeting_id.as_deref() != Some(meeting_id.as_str()) {
+                        commands.push((
+                            "delete",
+                            DELETE_MEETING_TITLE,
+                            bruhs_ui::icons::IconName::Trash.path(),
+                        ));
+                    }
                 }
                 let chat_id = meeting_id.clone();
                 el.child(
@@ -1067,9 +1106,13 @@ impl Workspace {
                                 "desktop-meeting-more-actions",
                                 "More meeting actions",
                                 commands,
-                                move |this, command, _, cx| {
+                                move |this, command, window, cx| {
                                     let id = meeting_id.clone();
                                     let action = match command {
+                                        "delete" => {
+                                            this.request_record_delete(window, cx);
+                                            return;
+                                        }
                                         "regenerate" => actions::MeetingButtonAction::Generate,
                                         "check" => actions::MeetingButtonAction::DiscoverPending,
                                         "extract" => actions::MeetingButtonAction::Reextract,
@@ -3216,6 +3259,9 @@ impl Workspace {
                 }
                 HubEvent::PersonDeleted { person, local_only } => {
                     this.finish_person_delete(person.as_ref().clone(), *local_only, cx);
+                }
+                HubEvent::MeetingDeleted { meeting_id } => {
+                    this.finish_meeting_delete(meeting_id, cx);
                 }
                 HubEvent::PersonRestored { person_id } => {
                     this.finish_person_restore(person_id, window, cx);
