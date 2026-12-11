@@ -20,6 +20,16 @@ scripts/mobile-ios.sh device <paired-iphone-identifier>
 
 The device build uses an installed development provisioning profile and its matching identity. Set `BRUHS_MOBILE_PROFILE` to select a particular profile. Install `cargo-about` to generate the bundled notices for the iOS dependency graph. The release archive is `target/mobile-device/Bruhs.xcarchive` by default. The bundled executable includes the fonts. Xcode distribution and store upload are separate operations.
 
+## Internal TestFlight
+
+Create an iOS app record in App Store Connect for `dev.bruhs.mobile`. Use the same Xcode toolchain that built the device archive and install ImageMagick for the app icon. The export uses your signed-in Xcode account or the team API key specified by `ASC_KEY_PATH`, `ASC_KEY_ID` and `ASC_ISSUER_ID`.
+
+```sh
+python3 scripts/mobile-testflight.py target/mobile-device/Bruhs.xcarchive target/internal-testflight
+```
+
+The command writes a distribution-signed `Bruhs.ipa` configured for internal testing. Add `--upload` to send a build to App Store Connect. For a subsequent build, pass a new number with `--build-number`. After Apple processes it, assign the build and your tester account to an internal TestFlight group.
+
 ## Pair and test
 
 Open a pairing link on the phone, or scan or paste the link from the computer. Check the displayed origin, then tap **Pair**. Desktop pairing and durable-task connections have separate credentials and permissions. The Rust app uses its own Keychain service. Pair again when switching from Expo.
