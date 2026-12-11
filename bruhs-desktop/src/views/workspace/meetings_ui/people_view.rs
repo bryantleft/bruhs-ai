@@ -48,6 +48,11 @@ pub(in crate::views::workspace) struct PeoplePageState {
     /// opened from elsewhere onto its page.
     pub(in crate::views::workspace) page: Cell<usize>,
     seen_expanded: RefCell<Option<String>>,
+    /// The People page's scroll area.
+    pub(in crate::views::workspace) scroll: ScrollHandle,
+    /// A profile undo brought back: the next frame that draws its card
+    /// scrolls it into view, once.
+    reveal: RefCell<Option<String>>,
     pub(in crate::views::workspace) due_tomorrow: bool,
     pub(in crate::views::workspace) editing_item: Option<ItemEdit>,
     /// Shown when an item edit is saved blank; the edit stays open.
@@ -150,6 +155,8 @@ impl PeoplePageState {
             notice: None,
             page: Cell::new(0),
             seen_expanded: RefCell::new(None),
+            scroll: ScrollHandle::new(),
+            reveal: RefCell::new(None),
             due_tomorrow: false,
             editing_item: None,
             item_error: None,
@@ -694,6 +701,13 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
+        self.select_person(person_id, window, cx);
+        self.activate_sidebar_view(AppView::People, window, cx);
+    }
+
+    /// Open one profile in the directory: on its page, with a search that
+    /// hides it cleared. A profile that is gone changes nothing.
+    fn select_person(&mut self, person_id: &str, window: &mut Window, cx: &mut Context<'_, Self>) {
         let hidden_by_search = self.meetings_hub.read(cx).person(person_id).map(|person| {
             let query = self.people_page.search_input.read(cx).value().to_string();
             !person_matches_query(person, &query)
@@ -711,7 +725,21 @@ impl Workspace {
             // Render moves the directory to the person's page.
             *self.people_page.seen_expanded.borrow_mut() = None;
         }
-        self.activate_sidebar_view(AppView::People, window, cx);
+    }
+
+    /// Undo brought a profile back. Its old change time can sort it to the
+    /// end of the directory, so open it on its page and scroll it into view.
+    fn reveal_restored_person(
+        &mut self,
+        person_id: &str,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if self.meetings_hub.read(cx).person(person_id).is_none() {
+            return;
+        }
+        self.select_person(person_id, window, cx);
+        *self.people_page.reveal.borrow_mut() = Some(person_id.to_string());
     }
 
     /// Web `BackToPeople`: the way back lasts while the record opened from
@@ -871,6 +899,7 @@ impl Workspace {
     pub(in crate::views::workspace) fn finish_person_restore(
         &mut self,
         person_id: &str,
+        window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
         let Some(PeopleUndo::Delete {
@@ -900,6 +929,7 @@ impl Workspace {
             &mut self.inbox_conversations,
             &mut self.knowledge_documents,
         );
+        self.reveal_restored_person(person_id, window, cx);
         self.persist_and_notify(cx);
     }
 
@@ -908,6 +938,7 @@ impl Workspace {
     pub(in crate::views::workspace) fn finish_person_unmerge(
         &mut self,
         source_id: &str,
+        window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
         let Some(PeopleUndo::Merge {
@@ -935,6 +966,7 @@ impl Workspace {
             &mut self.inbox_conversations,
             &mut self.knowledge_documents,
         );
+        self.reveal_restored_person(source_id, window, cx);
         self.persist_and_notify(cx);
     }
 
@@ -1074,6 +1106,7 @@ impl Workspace {
             .min_w_0()
             .min_h_0()
             .overflow_y_scroll()
+            .track_scroll(&self.people_page.scroll)
             .bg(theme::longan_950())
             // Web `px-4 py-4 sm:px-6`; desktop windows are at least sm.
             .px(px(PAGE_GUTTER_PX))
@@ -1976,6 +2009,20 @@ impl Workspace {
                     .child(self.render_person_aliases(&profile, cx))
                     .child(self.render_observations_by_kind(index, &profile.observations, cx)),
             );
+        }
+        // Undo brought this profile back: scroll it into view, once.
+        let reveal = {
+            let mut request = self.people_page.reveal.borrow_mut();
+            let take = request.as_deref() == Some(profile.id.as_str());
+            if take {
+                *request = None;
+            }
+            take
+        };
+        if reveal {
+            return bruhs_ui::scroll::reveal_now(&self.people_page.scroll, card)
+                .id(("desktop-person-reveal", index))
+                .into_any_element();
         }
         card.into_any_element()
     }
