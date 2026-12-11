@@ -62,8 +62,9 @@ pub const EXCLUDED_TOP: [&str; 11] = [
 /// Top-level entries the desktop app owns, and the text generators' store
 /// that Bruhs keeps beside them. On a one-root computer they sit in the
 /// shared root; on two roots, in the desktop root (D11, ruling F8).
-/// `mail-device` holds the desktop's device email drafts and their files.
-pub const DESKTOP_ENTRIES: [&str; 8] = [
+/// `mail-device` holds the desktop's device email drafts and their files,
+/// and `whiteboards` holds the desktop's whiteboard boards.
+pub const DESKTOP_ENTRIES: [&str; 9] = [
     "desktop-state.json",
     "desktop-state.json.bak",
     "knowledge-attachments",
@@ -72,6 +73,7 @@ pub const DESKTOP_ENTRIES: [&str; 8] = [
     "keybindings.json",
     "text-generators.sqlite3",
     "mail-device",
+    "whiteboards",
 ];
 
 /// Top-level entries of the core root that Bruhs keeps in
@@ -101,6 +103,12 @@ pub const INBOX_STORES: [&str; 2] = ["server/mail.sqlite3", "mail-device"];
 /// drafts. A restore leaves it as it is: a message naming a path in the old
 /// home is the owner's content, not a setting to move (INBOX-20).
 pub const INBOX_FIELD: &str = "inbox_conversations";
+
+/// String-valued JSON fields that hold chat transcript prose rather than a
+/// filesystem path Bruhs follows. Leaving string values under these keys alone
+/// prevents a cross-home restore from altering message or reasoning text that
+/// happens to start with the old home path.
+const TRANSCRIPT_TEXT_FIELDS: [&str; 2] = ["content", "thinking"];
 
 /// Other top-level names Bruhs keeps in its roots. With [`EXCLUDED_TOP`],
 /// [`CONTENT_FOLDERS`], [`DESKTOP_ENTRIES`] and [`CONFIG_ENTRIES`], an
@@ -480,6 +488,12 @@ pub fn rewrite_json(value: &mut serde_json::Value, rules: &[PathRewrite]) -> usi
             let entries = std::mem::take(map);
             for (key, mut item) in entries {
                 if key == INBOX_FIELD {
+                    map.insert(key, item);
+                    continue;
+                }
+                if TRANSCRIPT_TEXT_FIELDS.contains(&key.as_str())
+                    && matches!(item, serde_json::Value::String(_))
+                {
                     map.insert(key, item);
                     continue;
                 }
@@ -966,7 +980,15 @@ mod tests {
         assert!(rewritable("mail-devices/x.json"));
         let rules = rewrite_rules(&linux(), &mac());
         let mut doc = json!({
-            "threads": [{"project_path": "/home/ada/src/app"}],
+            "threads": [{
+                "project_path": "/home/ada/src/app",
+                "messages": [{
+                    "role": "user",
+                    "content": "/home/ada/notes.txt",
+                    "thinking": "/home/ada/thought.txt",
+                    "files": [{"path": "/home/ada/upload.png"}],
+                }],
+            }],
             "inbox_conversations": [{
                 "id": "c1",
                 "subject": "/home/ada",
@@ -975,10 +997,23 @@ mod tests {
             "notes": {"inbox_conversations": ["/home/ada/a"]},
         });
         let inbox = doc["inbox_conversations"].clone();
-        assert_eq!(rewrite_json(&mut doc, &rules), 1);
+        assert_eq!(rewrite_json(&mut doc, &rules), 2);
         assert_eq!(doc["threads"][0]["project_path"], "/Users/ada/src/app");
+        assert_eq!(
+            doc["threads"][0]["messages"][0]["content"],
+            "/home/ada/notes.txt"
+        );
+        assert_eq!(
+            doc["threads"][0]["messages"][0]["thinking"],
+            "/home/ada/thought.txt"
+        );
+        assert_eq!(
+            doc["threads"][0]["messages"][0]["files"][0]["path"],
+            "/Users/ada/upload.png"
+        );
         assert_eq!(doc["inbox_conversations"], inbox);
         assert_eq!(doc["notes"]["inbox_conversations"][0], "/home/ada/a");
+        assert!(desktop_entry("whiteboards"));
     }
 
     fn linux() -> RootsInfo {
