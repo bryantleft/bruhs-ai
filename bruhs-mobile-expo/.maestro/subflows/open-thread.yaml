@@ -1,0 +1,10 @@
+# Opens the fixture's only desktop thread from the Desktop threads list.
+appId: dev.bruhs.mobile.development
+---
+- tapOn:
+    id: thread-row
+- extendedWaitUntil:
+    visible:
+      id: detail-title
+      text: Mobile companion review
+    timeout: 20000

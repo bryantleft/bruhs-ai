@@ -592,6 +592,7 @@ enum RecordDeleteTarget {
     Document(String),
     SourceClip(String),
     Conversation(String),
+    Meeting(String),
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -1589,6 +1590,9 @@ pub struct Workspace {
     /// before now each time it is shown (`calendar_timegrid_autoscroll`).
     calendar_timegrid_scroll: ScrollHandle,
     calendar_timegrid_autoscroll: std::cell::Cell<bool>,
+    /// The month grid's row height from the last frame, in CSS pixels; 0
+    /// until measured. A cell shows only the record lines that fit it.
+    calendar_month_row_px: f32,
     /// The page's own dry run (New dry run, a suggestion's or a draft's
     /// preview), reviewed in Preview changes while it waits.
     dry_run_workflow_id: Option<String>,
@@ -2875,6 +2879,7 @@ impl Workspace {
             automations_scroll: ScrollHandle::new(),
             calendar_timegrid_scroll: ScrollHandle::new(),
             calendar_timegrid_autoscroll: std::cell::Cell::new(true),
+            calendar_month_row_px: 0.0,
             dry_run_workflow_id: None,
             workflow_disclosures: HashSet::new(),
             dismissed_workflow_notice: None,

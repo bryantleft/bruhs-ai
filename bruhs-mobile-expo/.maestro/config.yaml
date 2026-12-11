@@ -1,0 +1,5 @@
+# Maestro workspace for the native companion. Run it with `npm run test:ui`,
+# which starts the synthetic host (test/host-fixture.mjs) and Metro first.
+# Every flow resets the fixture and the app, so flows can run alone or in any order.
+flows:
+  - 'flows/*'

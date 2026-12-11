@@ -1,7 +1,9 @@
 use super::super::process::{apply_env, CliProcess, Ending};
 use super::error::{Error, Result};
 use super::rollout;
-use super::types::{CodexAccess, QueryEvent, QueryOptions, Session, UsageInfo};
+use super::types::{
+    hidden_profile, CodexAccess, QueryEvent, QueryOptions, Session, UsageInfo, HIDDEN_PROFILE,
+};
 use futures_core::Stream;
 use std::ffi::OsString;
 use std::io;
@@ -25,8 +27,9 @@ use tokio::sync::mpsc;
 /// # Errors
 ///
 /// [`Error::InvalidSessionId`] for a resume id starting with `-`,
-/// [`Error::CliNotFound`] when `codex` is not on `PATH`, and
-/// [`Error::Spawn`] for other spawn failures.
+/// [`Error::InvalidDenyReadPath`] for a [`QueryOptions::deny_read`] folder
+/// that isn't UTF-8, [`Error::CliNotFound`] when `codex` is not on `PATH`,
+/// and [`Error::Spawn`] for other spawn failures.
 ///
 /// # Panics
 ///
@@ -37,7 +40,7 @@ pub fn query(options: QueryOptions) -> Result<QueryStream> {
             return Err(Error::InvalidSessionId(thread_id.clone()));
         }
     }
-    let mut cmd = command(&options);
+    let mut cmd = command(&options).ok_or(Error::InvalidDenyReadPath)?;
     cmd.stdin(Stdio::piped());
     // Where this turn's rollout lines will start: before the CLI runs, the
     // resumed thread's rollout ends at its current length.
@@ -85,13 +88,24 @@ pub fn query(options: QueryOptions) -> Result<QueryStream> {
 /// Value-taking options use the single-argument `--flag=value` form so a
 /// value that starts with `-` cannot be read as another flag. The operands
 /// come last, after `--`: `[SESSION_ID] -`, where `-` makes codex read the
-/// prompt from stdin.
-fn command(options: &QueryOptions) -> Command {
+/// prompt from stdin. `None` when a [`QueryOptions::deny_read`] folder
+/// can't be named.
+fn command(options: &QueryOptions) -> Option<Command> {
     let mut cmd = crate::process::background_tokio_command("codex");
 
     for entry in &options.config {
         cmd.arg(format!("--config={}={}", entry.key(), entry.value()));
     }
+    // A named profile, since `--sandbox` would override it (BNLE-83).
+    let hidden = match options.access {
+        CodexAccess::Sandboxed { sandbox, .. } if !options.deny_read.is_empty() => {
+            let profile = hidden_profile(sandbox, &options.deny_read)?;
+            cmd.arg(format!("--config=default_permissions=\"{HIDDEN_PROFILE}\""));
+            cmd.arg(format!("--config=permissions.{HIDDEN_PROFILE}={profile}"));
+            true
+        }
+        _ => false,
+    };
 
     match options.access {
         CodexAccess::Sandboxed { approval, .. } => {
@@ -120,7 +134,9 @@ fn command(options: &QueryOptions) -> Command {
     }
 
     if let CodexAccess::Sandboxed { sandbox, .. } = options.access {
-        cmd.arg(format!("--sandbox={}", sandbox.as_str()));
+        if !hidden {
+            cmd.arg(format!("--sandbox={}", sandbox.as_str()));
+        }
     }
 
     let mut cd = OsString::from("--cd=");
@@ -168,7 +184,7 @@ fn command(options: &QueryOptions) -> Command {
         &options.env_remove,
         &options.env,
     );
-    cmd
+    Some(cmd)
 }
 
 /// What one turn learned along the way that its usage depends on.
@@ -486,6 +502,163 @@ mod tests {
     use super::parse_cli_line;
     use super::QueryEvent;
 
+    fn args_of(options: &super::QueryOptions) -> Vec<String> {
+        super::command(options)
+            .unwrap()
+            .as_std()
+            .get_args()
+            .map(|a| a.to_str().unwrap().to_owned())
+            .collect()
+    }
+
+    /// BNLE-83: a bruh's private folders reach Codex as a named permission
+    /// profile, never with `--sandbox`, which would override it.
+    #[test]
+    fn hidden_folders_run_on_a_named_profile_instead_of_the_sandbox_flag() {
+        use super::super::types::{ApprovalPolicy, CodexAccess, SandboxMode};
+        let folders: Vec<std::path::PathBuf> = vec![
+            "/data/core/imports".into(),
+            "/Users/a/Library/Application Support/x \"y\"".into(),
+            "/data/bruhs/*/browser/".into(),
+        ];
+        for (sandbox, parent) in [
+            (SandboxMode::ReadOnly, ":read-only"),
+            (SandboxMode::WorkspaceWrite, ":workspace"),
+        ] {
+            let mut options = super::QueryOptions::new("hi");
+            options.access = CodexAccess::Sandboxed {
+                sandbox,
+                approval: ApprovalPolicy::Never,
+            };
+            options.deny_read = folders.clone();
+            let args = args_of(&options);
+            assert!(!args.iter().any(|a| a.starts_with("--sandbox")), "{args:?}");
+            assert!(
+                args.iter()
+                    .any(|a| a == "--config=default_permissions=\"bruhs_hidden\""),
+                "{args:?}"
+            );
+            let expected = format!(
+                "--config=permissions.bruhs_hidden={{extends=\"{parent}\", filesystem={{\
+                 \"/data/core/imports\"=\"none\", \
+                 \"/Users/a/Library/Application Support/x \\\"y\\\"\"=\"none\", \
+                 \"/data/bruhs/*/browser\"=\"none\", \
+                 \"/data/bruhs/*/browser/**\"=\"none\"}}, \
+                 network={{enabled=false}}}}"
+            );
+            assert!(args.contains(&expected), "{expected}\n{args:?}");
+            // The profile comes before `exec`, as every global override does.
+            let exec = args.iter().position(|a| a == "exec").unwrap();
+            let profile = args.iter().position(|a| *a == expected).unwrap();
+            assert!(profile < exec);
+
+            options.deny_read.clear();
+            let args = args_of(&options);
+            assert!(args.contains(&format!("--sandbox={}", sandbox.as_str())));
+            assert!(!args.iter().any(|a| a.contains("bruhs_hidden")), "{args:?}");
+        }
+        // No sandbox to narrow: nothing is added.
+        let mut options = super::QueryOptions::new("hi");
+        options.access = CodexAccess::DangerouslyUnsandboxed;
+        options.deny_read = folders;
+        assert!(!args_of(&options).iter().any(|a| a.contains("bruhs_hidden")));
+    }
+
+    /// A folder TOML can't name stops the turn rather than run it unhidden.
+    #[cfg(unix)]
+    #[test]
+    fn a_folder_that_is_not_utf8_stops_the_turn() {
+        use std::os::unix::ffi::OsStrExt;
+        let mut options = super::QueryOptions::new("hi");
+        options.deny_read = vec![std::path::PathBuf::from(std::ffi::OsStr::from_bytes(
+            b"/data/\xff",
+        ))];
+        assert!(super::command(&options).is_none());
+        assert!(matches!(
+            super::query(options),
+            Err(super::Error::InvalidDenyReadPath)
+        ));
+    }
+
+    /// The profile the turn gets keeps the installed CLI's own sandbox out
+    /// of a hidden folder while the rest still reads (and, for
+    /// workspace-write, writes in the workspace only). Run by hand:
+    /// `cargo test -p bruhs-core codex_keeps_out -- --ignored`.
+    #[cfg(target_os = "macos")]
+    #[test]
+    #[ignore = "runs the installed codex CLI (0.175 or later)"]
+    fn codex_keeps_out_of_hidden_folders_in_its_sandbox() {
+        use super::super::types::SandboxMode;
+        let root = bruhs_os::temp::tempdir().unwrap();
+        let root = std::fs::canonicalize(root.path()).unwrap();
+        let (hidden, work) = (root.join("imports"), root.join("work"));
+        std::fs::create_dir_all(hidden.join("batch")).unwrap();
+        std::fs::create_dir_all(&work).unwrap();
+        std::fs::write(hidden.join("batch/batch.json"), "canary").unwrap();
+        std::fs::write(work.join("open.txt"), "open").unwrap();
+        // Every bruh's browser profile, by pattern.
+        let profiles = root.join("bruhs/*/browser");
+        std::fs::create_dir_all(root.join("bruhs/b1/browser")).unwrap();
+        std::fs::write(root.join("bruhs/b1/browser/Cookies"), "cookie").unwrap();
+        std::fs::write(root.join("bruhs/b1/notes.md"), "notes").unwrap();
+        for sandbox in [SandboxMode::ReadOnly, SandboxMode::WorkspaceWrite] {
+            let profile =
+                super::hidden_profile(sandbox, &[hidden.clone(), profiles.clone()]).unwrap();
+            let run = |script: &str| {
+                std::process::Command::new("codex")
+                    .args(["sandbox", "--permission-profile", super::HIDDEN_PROFILE])
+                    .arg("--cd")
+                    .arg(&work)
+                    .arg(format!(
+                        "--config=permissions.{}={profile}",
+                        super::HIDDEN_PROFILE
+                    ))
+                    .args(["--", "/bin/sh", "-c", script])
+                    .output()
+                    .unwrap()
+            };
+            let read = run(&format!(
+                "cat {}",
+                hidden.join("batch/batch.json").display()
+            ));
+            assert!(!read.status.success(), "{sandbox:?} read the hidden file");
+            assert!(!String::from_utf8_lossy(&read.stdout).contains("canary"));
+            let list = run(&format!("ls {}", hidden.display()));
+            assert!(
+                !list.status.success(),
+                "{sandbox:?} listed the hidden folder"
+            );
+            let open = run("cat open.txt");
+            assert_eq!(String::from_utf8_lossy(&open.stdout), "open", "{sandbox:?}");
+            let cookie = run(&format!(
+                "cat {}",
+                root.join("bruhs/b1/browser/Cookies").display()
+            ));
+            assert!(
+                !cookie.status.success(),
+                "{sandbox:?} read a browser profile"
+            );
+            let notes = run(&format!("cat {}", root.join("bruhs/b1/notes.md").display()));
+            assert_eq!(
+                String::from_utf8_lossy(&notes.stdout),
+                "notes",
+                "{sandbox:?}"
+            );
+            let write = run("echo x > written.txt");
+            assert_eq!(
+                write.status.success(),
+                sandbox == SandboxMode::WorkspaceWrite,
+                "{sandbox:?}"
+            );
+            let _ = std::fs::remove_file(work.join("written.txt"));
+            let into_hidden = run(&format!("echo x > {}", hidden.join("x").display()));
+            assert!(
+                !into_hidden.status.success(),
+                "{sandbox:?} wrote the hidden folder"
+            );
+        }
+    }
+
     #[test]
     fn fresh_and_resumed_turns_attach_each_image_to_the_selected_command() {
         use super::{QueryOptions, Session};
@@ -493,7 +666,7 @@ mod tests {
             let mut options = QueryOptions::new("name this");
             options.session = session.clone();
             options.images = vec!["/tmp/a b.png".into(), "/tmp/c.png".into()];
-            let cmd = super::command(&options);
+            let cmd = super::command(&options).unwrap();
             let args: Vec<_> = cmd
                 .as_std()
                 .get_args()

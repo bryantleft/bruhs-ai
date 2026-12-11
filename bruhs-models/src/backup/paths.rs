@@ -44,8 +44,9 @@ pub const MAX_ENTRY_DEPTH: usize = 64;
 /// Top-level entries of either root that never go in: machine-local state,
 /// caches, agents' working folders (`worktrees`, and `scratch`, main's
 /// projectless chats: post-merge ruling 1), short-lived import batches
-/// (Imports D16) and the backups themselves.
-pub const EXCLUDED_TOP: [&str; 11] = [
+/// (Imports D16), the server's per-launch owner token (`owner`, BNLE-91)
+/// and the backups themselves.
+pub const EXCLUDED_TOP: [&str; 12] = [
     "backups",
     "capture",
     "codex-lean-sessions",
@@ -53,6 +54,7 @@ pub const EXCLUDED_TOP: [&str; 11] = [
     "imports",
     "logs",
     "models",
+    "owner",
     "scratch",
     "service",
     "updates",
@@ -944,7 +946,7 @@ mod tests {
         // worktrees.
         assert_eq!(excluded("scratch", true), Excluded::Always);
         assert_eq!(excluded("scratch/c1/Cargo.toml", false), Excluded::Always);
-        assert_eq!(EXCLUDED_TOP.len(), 11);
+        assert_eq!(EXCLUDED_TOP.len(), 12);
         assert!(!rewritable("audio/m1.jsonl"));
         assert!(!rewritable("knowledge-attachments/k.json"));
         assert!(!rewritable("server/bruhs/a1/browser/Default/Preferences"));
@@ -1234,6 +1236,19 @@ mod tests {
         assert_eq!(excluded("imports", true), Excluded::Always);
         assert_eq!(excluded("imports/a1/batch.json", false), Excluded::Always);
         for path in ["core/imports/x", "desktop/imports/x", "core/Imports/x"] {
+            assert_eq!(safe_entry_path(path), Err(UNSAFE_ENTRY), "{path}");
+        }
+    }
+
+    /// The server's per-launch owner token (BNLE-91) is machine-local and
+    /// stale once the server restarts: a backup never takes `<core>/owner`,
+    /// and a restore neither carries nor moves it.
+    #[test]
+    fn backup_leaves_out_the_owner_token() {
+        assert!(EXCLUDED_TOP.contains(&"owner"));
+        assert_eq!(excluded("owner", true), Excluded::Always);
+        assert_eq!(excluded("owner/server-3001", false), Excluded::Always);
+        for path in ["core/owner/server-3001", "core/Owner/x"] {
             assert_eq!(safe_entry_path(path), Err(UNSAFE_ENTRY), "{path}");
         }
     }

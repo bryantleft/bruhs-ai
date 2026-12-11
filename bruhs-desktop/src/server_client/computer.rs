@@ -107,9 +107,21 @@ impl ServerClient {
         let config = WebSocketConfig::default()
             .max_message_size(Some(MAX_MESSAGE_BYTES))
             .max_frame_size(Some(MAX_MESSAGE_BYTES));
+        // The live view is owner only, so it carries this launch's owner
+        // token (BNLE-91).
+        let mut request = tungstenite::client::IntoClientRequest::into_client_request(url)
+            .map_err(|_| ServerError::Invalid(LIVE_VIEW_UNREACHABLE))?;
+        if let Some(token) = self
+            .owner_token()
+            .and_then(|token| tungstenite::http::HeaderValue::from_str(&token).ok())
+        {
+            request
+                .headers_mut()
+                .insert(bruhs_core::owner_token::HEADER, token);
+        }
         let connected = tokio::time::timeout(
             REQUEST_TIMEOUT,
-            tokio_tungstenite::connect_async_with_config(url, Some(config), true),
+            tokio_tungstenite::connect_async_with_config(request, Some(config), true),
         )
         .await;
         let socket = match connected {

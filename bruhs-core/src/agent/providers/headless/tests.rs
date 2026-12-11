@@ -230,24 +230,37 @@ fn read_only_config_overrides_inherited_write_permissions() {
         .contains(&json!("Mcp(*:*)")));
 }
 
+/// No bruh run starts on these runtimes, so none can read the folders a
+/// bruh is kept out of (BNLE-83): they can't take Claude's deny rules or
+/// Codex's permission profile.
 #[test]
 fn unattended_runs_fail_before_spawning() {
-    let mut options = Options::new(
+    for provider in [
+        AgentProvider::Cursor,
+        AgentProvider::Antigravity,
         AgentProvider::Grok,
-        "hello",
-        "/tmp",
-        "grok/default",
-        PermissionMode::Plan,
-        None,
-        None,
-    );
-    options.unattended();
-    assert!(options
-        .prepare()
-        .err()
-        .unwrap()
-        .to_string()
-        .contains("unattended"));
+        AgentProvider::OpenCode,
+    ] {
+        let mut options = Options::new(
+            provider,
+            "hello",
+            "/tmp",
+            &format!("{}/default", provider.as_str()),
+            PermissionMode::BypassPermissions,
+            None,
+            None,
+        );
+        options.unattended();
+        assert!(
+            options
+                .prepare()
+                .err()
+                .unwrap()
+                .to_string()
+                .contains("unattended"),
+            "{provider:?}"
+        );
+    }
 }
 
 #[test]

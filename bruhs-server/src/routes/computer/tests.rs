@@ -37,6 +37,8 @@ struct Fixture {
     client: reqwest::Client,
     server: tokio::task::JoinHandle<()>,
     _directory: bruhs_os::temp::TempDir,
+    /// This launch's owner token, which `connect` sends.
+    owner: (&'static str, String),
 }
 
 impl Drop for Fixture {
@@ -75,6 +77,8 @@ impl Fixture {
         let config =
             crate::config::Config::from_settings(crate::config::Settings { port: Some("0") })
                 .unwrap();
+        let owner_headers = config.access.owner_headers();
+        let owner = config.access.owner_header();
         let app = crate::router(crate::config::ServerState {
             app: state,
             config: Arc::new(config),
@@ -90,6 +94,7 @@ impl Fixture {
             axum::serve(listener, app).await.unwrap();
         });
         let client = reqwest::Client::builder()
+            .default_headers(owner_headers)
             .no_proxy()
             .timeout(Duration::from_secs(5))
             .build()
@@ -102,6 +107,7 @@ impl Fixture {
             client,
             server,
             _directory: directory,
+            owner,
         };
         fixture
             .command(ReactiveCommand::Apply {
@@ -276,8 +282,21 @@ impl Fixture {
         self.runtime.claim_run_for_tests().await.unwrap().unwrap()
     }
 
-    /// Connects to the live view of `session`, with these headers.
+    /// Connects to the live view of `session` with this launch's owner
+    /// token and these headers.
     async fn connect(
+        &self,
+        session: &str,
+        headers: &[(&'static str, &str)],
+    ) -> Result<Socket, StatusCode> {
+        let (name, token) = &self.owner;
+        let mut with_owner = vec![(*name, token.as_str())];
+        with_owner.extend_from_slice(headers);
+        self.connect_as(session, &with_owner).await
+    }
+
+    /// Connects to the live view of `session` with only these headers.
+    async fn connect_as(
         &self,
         session: &str,
         headers: &[(&'static str, &str)],
@@ -529,6 +548,20 @@ async fn foreign_pages_and_the_bruh_browser_cannot_open_a_live_view() {
         .is_ok());
     // The desktop's native client sends no Origin.
     assert!(fixture.connect(&session, &[]).await.is_ok());
+    // A loopback process without this launch's token is refused, with or
+    // without an Origin, and so is a wrong token (BNLE-91).
+    let wrong = "0".repeat(64);
+    for headers in [
+        vec![],
+        vec![("origin", fixture.base.as_str())],
+        vec![(fixture.owner.0, wrong.as_str())],
+    ] {
+        assert_eq!(
+            fixture.connect_as(&session, &headers).await.unwrap_err(),
+            StatusCode::FORBIDDEN,
+            "{headers:?}"
+        );
+    }
 }
 
 /// Ruling BC I1: only the owner's own app opens, takes or hands back a

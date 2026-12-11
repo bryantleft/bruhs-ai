@@ -21,16 +21,32 @@ pub fn reveal_on_focus(
 ) -> RevealOnFocus {
     RevealOnFocus {
         id: ElementId::CodeLocation(*Location::caller()),
-        focus: focus.clone(),
+        focus: Some(focus.clone()),
         scroll: scroll.clone(),
         child: child.into_any_element(),
     }
 }
 
-/// See [`reveal_on_focus`].
+/// Wraps `child` so that the frame that draws it moves `scroll` just enough
+/// to show it, focused or not. Draw it this way for one frame, when
+/// something asks for the reveal (an undo that brings a row back), or the
+/// person could not scroll away from it. `scroll` must be the handle of a
+/// scroll area that holds `child`, at any depth.
+#[track_caller]
+pub fn reveal_now(scroll: &ScrollHandle, child: impl IntoElement) -> RevealOnFocus {
+    RevealOnFocus {
+        id: ElementId::CodeLocation(*Location::caller()),
+        focus: None,
+        scroll: scroll.clone(),
+        child: child.into_any_element(),
+    }
+}
+
+/// See [`reveal_on_focus`] and [`reveal_now`].
 pub struct RevealOnFocus {
     id: ElementId,
-    focus: FocusHandle,
+    /// `None` reveals on every frame that draws it ([`reveal_now`]).
+    focus: Option<FocusHandle>,
     scroll: ScrollHandle,
     child: AnyElement,
 }
@@ -102,12 +118,17 @@ impl Element for RevealOnFocus {
         window: &mut Window,
         cx: &mut App,
     ) -> Self::PrepaintState {
-        let focused = self.focus.contains_focused(window, cx);
-        let arrived = id.is_some_and(|id| {
-            window.with_element_state(id, |was: Option<bool>, _| {
-                (focused && !was.unwrap_or(false), focused)
-            })
-        });
+        let arrived = match &self.focus {
+            Some(focus) => {
+                let focused = focus.contains_focused(window, cx);
+                id.is_some_and(|id| {
+                    window.with_element_state(id, |was: Option<bool>, _| {
+                        (focused && !was.unwrap_or(false), focused)
+                    })
+                })
+            }
+            None => true,
+        };
         if arrived {
             let view = self.scroll.bounds();
             let offset = self.scroll.offset();

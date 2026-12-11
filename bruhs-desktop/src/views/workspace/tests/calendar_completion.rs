@@ -760,3 +760,233 @@ fn calendar_records_open_from_the_keyboard(cx: &mut gpui::TestAppContext) {
         assert_eq!(workspace.selected_work_item_id.as_deref(), Some("task-due"));
     });
 }
+
+/// CAL-09 in Settings, Inbox: Sync calendar on an account's menu, a refresh
+/// request the server refuses, then the server's failed sync tick. Each
+/// failure is shown and stays shown; the account's last sync time does not
+/// move, and the synced line does not come back until a sync starts again.
+#[gpui::test]
+async fn a_failed_calendar_sync_stays_visible_in_settings(cx: &mut gpui::TestAppContext) {
+    const GMAIL: &str = "inbox-google-sample@gmail.com";
+    // The refresh crosses real (refused) loopback IO.
+    cx.executor().allow_parking();
+    let (workspace, cx, _, _) = thread_menu_workspace(cx);
+    cx.simulate_resize(gpui::size(gpui::px(1400.0), gpui::px(2000.0)));
+    workspace.update_in(cx, |ws, window, cx| {
+        ws.open_settings(&OpenSettings, window, cx);
+        ws.set_settings_section(super::super::SettingsSection::Inbox, cx);
+        assert!(ws.smoke_scene("inbox-fixture", window, cx));
+    });
+    cx.run_until_parked();
+    let hub = workspace.read_with(cx, |ws, _| ws.meetings_hub.clone());
+    let account = bruhs_models::LEGACY_GOOGLE_ACCOUNT;
+    let synced_before = hub.read_with(cx, |hub, _| {
+        hub.google_account(account)
+            .and_then(|state| state.last_synced_at)
+    });
+    assert!(synced_before.is_some(), "the fixture account has synced");
+    let synced = leaked_debug_selector(format!("desktop-inbox-calendar-synced-{GMAIL}"));
+    let failed = leaked_debug_selector(format!("desktop-inbox-calendar-failed-{GMAIL}"));
+    assert_rendered_bounds(cx, synced);
+    assert_no_rendered_bounds(cx, failed);
+
+    // Sync calendar from the account's menu.
+    let menu = format!("desktop-apps-actions-{GMAIL}");
+    click_debug_selector(cx, leaked_debug_selector(menu.clone()));
+    cx.run_until_parked();
+    click_debug_selector(cx, leaked_debug_selector(format!("{menu}-option-refresh")));
+    cx.run_until_parked();
+    assert_eq!(
+        workspace
+            .read_with(cx, |ws, cx| ws
+                .apps_settings
+                .read(cx)
+                .inbox_requests_for_test())
+            .last()
+            .map(String::as_str),
+        Some("CALENDAR sync")
+    );
+    // The test build records the menu's request instead of sending it, so
+    // send the same refresh to a server that refuses it.
+    hub.update(cx, |hub, cx| {
+        hub.set_people_test_client(
+            crate::server_client::ServerClient::new("http://127.0.0.1:9", "http://127.0.0.1:9")
+                .unwrap_or_else(|error| crate::server_client::ServerClient::unavailable(&error)),
+        );
+        hub.refresh_google_sync(cx);
+    });
+    cx.condition(&hub, |hub, _| !hub.google_busy).await;
+    cx.run_until_parked();
+    let refresh_error = hub.read_with(cx, |hub, _| hub.google_error.clone());
+    assert!(
+        refresh_error
+            .as_deref()
+            .is_some_and(|error| error.starts_with("Refresh failed")),
+        "{refresh_error:?}"
+    );
+    assert_rendered_bounds(cx, "desktop-inbox-calendar-error");
+
+    // The server's sync tick fails.
+    hub.update(cx, |hub, cx| {
+        for event in [
+            bruhs_models::CalendarSyncEvent::SyncStarted {
+                at_ms: 1.0,
+                account: Some(account.into()),
+            },
+            bruhs_models::CalendarSyncEvent::SyncFailed {
+                at_ms: 2.0,
+                message: "Google Calendar could not be reached.".into(),
+                account: Some(account.into()),
+            },
+        ] {
+            hub.apply_calendar_event(event, cx);
+        }
+    });
+    cx.run_until_parked();
+    assert_rendered_bounds(cx, failed);
+    assert_no_rendered_bounds(cx, synced);
+    assert_rendered_bounds(cx, "desktop-inbox-calendar-error");
+
+    // Later frames that are not a new sync leave both errors in place.
+    hub.update(cx, |hub, cx| {
+        hub.apply_calendar_event(
+            bruhs_models::CalendarSyncEvent::CalendarsRefreshed {
+                calendars: hub.calendars.clone(),
+                account: Some(account.into()),
+            },
+            cx,
+        );
+        hub.apply_calendar_event(bruhs_models::CalendarSyncEvent::StreamOpened, cx);
+    });
+    cx.run_until_parked();
+    assert_rendered_bounds(cx, failed);
+    assert_no_rendered_bounds(cx, synced);
+    assert_rendered_bounds(cx, "desktop-inbox-calendar-error");
+    hub.read_with(cx, |hub, _| {
+        let state = hub.google_account(account).expect("account kept");
+        assert_eq!(state.last_synced_at, synced_before, "sync time unchanged");
+        assert_eq!(
+            state.last_error.as_deref(),
+            Some("Google Calendar could not be reached.")
+        );
+    });
+}
+
+/// CAL-01, mouse targets in Month: the day number that opens the day list,
+/// every record pill and +N more are at least 24px tall and wide
+/// (docs/ui-standards.md), at the 1280×800 and 640×480 cells. A record a
+/// short cell has no room for moves into +N more instead of drawing a
+/// clipped target, and the grid still fits the window.
+#[gpui::test]
+fn month_day_numbers_and_records_are_full_size_targets(cx: &mut gpui::TestAppContext) {
+    let (workspace, cx) = calendar_workspace(cx);
+    let anchor = Date::new(2026, 5, 12).expect("a date");
+    workspace.update_in(cx, |workspace, _window, cx| {
+        workspace.active_view = AppView::Calendar;
+        workspace.calendar_mode = DesktopCalendarMode::Month;
+        workspace.calendar_anchor = anchor;
+        // Three records on the 12th, five on the 13th.
+        workspace.calendar_events = [
+            ("twelve-0", 12, 9),
+            ("twelve-1", 12, 10),
+            ("thirteen-0", 13, 9),
+            ("thirteen-1", 13, 10),
+            ("thirteen-2", 13, 11),
+        ]
+        .into_iter()
+        .map(|(id, day, hour)| event(id, dt(2026, 5, day, hour, 0), dt(2026, 5, day, hour, 30)))
+        .collect();
+        workspace.work_items = vec![
+            due_task("twelve-task", "Due on the twelfth", "2026-05-12"),
+            due_task("thirteen-task-0", "Due on the thirteenth", "2026-05-13"),
+            due_task(
+                "thirteen-task-1",
+                "Also due on the thirteenth",
+                "2026-05-13",
+            ),
+        ];
+        cx.notify();
+    });
+    let pills = [
+        calendar_event_pill_debug_selector("twelve-0"),
+        calendar_event_pill_debug_selector("twelve-1"),
+        calendar_task_pill_debug_selector("twelve-task"),
+        calendar_event_pill_debug_selector("thirteen-0"),
+        calendar_event_pill_debug_selector("thirteen-1"),
+        calendar_event_pill_debug_selector("thirteen-2"),
+        calendar_task_pill_debug_selector("thirteen-task-0"),
+        calendar_task_pill_debug_selector("thirteen-task-1"),
+    ];
+    let full = gpui::px(theme::CONTROL_XS_PX);
+    for (width, height) in [(1280.0, 800.0), (640.0, 480.0)] {
+        cx.simulate_resize(gpui::size(gpui::px(width), gpui::px(height)));
+        cx.run_until_parked();
+        // Settle a measured layout, if the month measures its rows.
+        cx.run_until_parked();
+        let viewport = cx.update(|window, _| window.viewport_size());
+        for (day, selector) in [
+            ("2026-05-12", "desktop-calendar-day-open-2026-05-12"),
+            ("2026-05-13", "desktop-calendar-day-open-2026-05-13"),
+        ] {
+            let cell = rendered_bounds(
+                cx,
+                leaked_debug_selector(format!("desktop-calendar-day-{day}")),
+            );
+            let open = rendered_bounds(cx, selector);
+            assert!(
+                open.size.width >= full && open.size.height >= full,
+                "{selector} at {width}x{height} is {:?}",
+                open.size
+            );
+            assert!(
+                open.top() >= cell.top() && open.bottom() <= cell.bottom(),
+                "{selector} inside its cell"
+            );
+        }
+        let mut drawn = 0;
+        for (selector, day) in pills
+            .iter()
+            .zip(["12", "12", "12", "13", "13", "13", "13", "13"])
+            .map(|(selector, day)| (*selector, day))
+            .chain([("desktop-calendar-day-more-2026-05-13", "13")])
+        {
+            let Some(bounds) = cx.debug_bounds(selector) else {
+                continue;
+            };
+            drawn += 1;
+            let cell = rendered_bounds(
+                cx,
+                leaked_debug_selector(format!("desktop-calendar-day-2026-05-{day}")),
+            );
+            assert!(
+                bounds.size.height >= full && bounds.size.width >= full,
+                "{selector} at {width}x{height} is {:?}",
+                bounds.size
+            );
+            assert!(
+                bounds.top() >= cell.top() && bounds.bottom() <= cell.bottom(),
+                "{selector} at {width}x{height} is clipped by its cell: {bounds:?} in {cell:?}"
+            );
+        }
+        assert!(drawn > 0, "some records are drawn at {width}x{height}");
+        // Every record is still reachable: a cell that hides any shows +N more.
+        let twelve_hidden = pills[..3]
+            .iter()
+            .any(|selector| cx.debug_bounds(selector).is_none());
+        if twelve_hidden {
+            assert_rendered_bounds(cx, "desktop-calendar-day-more-2026-05-12");
+        }
+        assert_rendered_bounds(cx, "desktop-calendar-day-more-2026-05-13");
+        // The grid's last day still ends inside the window.
+        let last = rendered_bounds(cx, "desktop-calendar-day-2026-06-06");
+        assert!(
+            last.right() <= viewport.width && last.bottom() <= viewport.height,
+            "the month fits {width}x{height}: {last:?}"
+        );
+        let first = rendered_bounds(cx, "desktop-calendar-day-2026-04-26");
+        assert!(
+            (first.size.height - last.size.height).abs() < gpui::px(1.0),
+            "weeks share the height at {width}x{height}"
+        );
+    }
+}

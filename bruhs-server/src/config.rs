@@ -16,7 +16,8 @@ pub const DEFAULT_PORT: u16 = 3001;
 pub struct Config {
     /// Loopback port to listen on (`BRUHS_SERVER_PORT`).
     pub port: u16,
-    /// Which browser origins may call the API: loopback pages only.
+    /// Which browser origins may call the API (loopback pages only), the
+    /// Host it answers to, and this launch's owner token.
     pub access: Policy,
 }
 
@@ -53,9 +54,14 @@ impl Config {
             })?,
             None => DEFAULT_PORT,
         };
+        // A fresh owner token every launch (BNLE-91); port 0 is pinned
+        // once the server has bound one (`Policy::with_port`).
         Ok(Self {
             port,
-            access: Policy,
+            access: Policy::new(
+                (port != 0).then_some(port),
+                bruhs_core::owner_token::OwnerToken::generate(),
+            ),
         })
     }
 }

@@ -1,0 +1,30 @@
+# A bruhs://pair deep link opens the origin review; it never exchanges the
+# one-use secret on its own. Cancelling returns to the pairing screen.
+appId: dev.bruhs.mobile.development
+name: Pairing deep link stops at the origin review
+tags: [pairing]
+---
+- runFlow: ../subflows/launch-fresh.yaml
+- openLink: bruhs://pair?url=http%3A%2F%2F127.0.0.1%3A${FIXTURE_PORT}%2F%23pair%3Dsynthetic_bruhs_pairing_offer_for_testing_1234
+- runFlow:
+    when:
+      visible: 'Open'
+      platform: iOS
+    commands:
+      - tapOn: 'Open'
+- extendedWaitUntil:
+    visible:
+      id: pair-review
+    timeout: 10000
+- assertVisible:
+    id: pair-review-origin
+    text: http://127.0.0.1:${FIXTURE_PORT}
+- assertVisible:
+    id: connection-status
+    text: Local first
+- tapOn:
+    id: pair-cancel
+- assertVisible:
+    id: pair-link
+- assertNotVisible:
+    id: pair-review

@@ -148,6 +148,14 @@ codex_default_model() {
   sed -n 's/^model *= *"\(.*\)"/\1/p' "$config" | head -1
 }
 
+# The running server's per-launch owner token header (BNLE-91): /api/agent and
+# /api/agent/second-opinion are owner-only. BRUHS_SERVER_TOKEN_FILE overrides
+# where the server wrote it.
+bruhs_owner_header() {
+  local port="${BRUHS_URL##*:}"
+  python3 "$LIB/owner.py" header "${port%%/*}" 2>/dev/null || printf 'X-Bruhs-Owner: missing'
+}
+
 bruhs_reachable() {
   local code
   code="$(curl -sS -m 3 -o /dev/null -w '%{http_code}' "$BRUHS_URL/api/agent/auth" 2>/dev/null || true)"
@@ -337,7 +345,7 @@ bruhs_post() { # bruhs_post <logbase> <body.json> <cwd>: writes <logbase>.{log,h
   python3 "$LIB/run.py" --timeout "$TIMEOUT" --time-file "$logbase.time" --cwd "$3" \
     --stdout "$logbase.http" --stderr "$logbase.err" -- \
     curl -sS -N -o "$logbase.log" -w '%{http_code}' -H 'Content-Type: application/json' \
-    --data-binary "@$body" "$BRUHS_URL/api/agent" || status=$?
+    -H "$(bruhs_owner_header)" --data-binary "@$body" "$BRUHS_URL/api/agent" || status=$?
   if [ "$(cat "$logbase.http" 2>/dev/null)" != "200" ]; then
     say "  bruhs: HTTP $(cat "$logbase.http" 2>/dev/null): $(head -c 300 "$logbase.log" 2>/dev/null)"
     [ "$status" = 0 ] && status=1
@@ -403,7 +411,8 @@ run_review_with() { # run_review_with <provider> <model> <task> <workdir> <logba
   python3 "$LIB/run.py" --timeout "$TIMEOUT" --time-file "$logbase.review.time" --cwd "$work" \
     --stdout "$logbase.review.http" --stderr "$logbase.review.err" -- \
     curl -sS -o "$logbase.review.json" -w '%{http_code}' -H 'Content-Type: application/json' \
-    --data-binary "@$logbase.review.body.json" "$BRUHS_URL/api/agent/second-opinion" || true
+    -H "$(bruhs_owner_header)" --data-binary "@$logbase.review.body.json" \
+    "$BRUHS_URL/api/agent/second-opinion" || true
   say "  review: HTTP $(cat "$logbase.review.http" 2>/dev/null), $(cat "$logbase.review.time" 2>/dev/null)s"
   if ! python3 "$LIB/review.py" followup "$logbase.review.json" "$logbase.t2.prompt.md" >"$logbase.review.skip"; then
     say "  review: $(cat "$logbase.review.skip")"

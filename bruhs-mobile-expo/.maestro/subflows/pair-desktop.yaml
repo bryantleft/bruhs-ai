@@ -1,0 +1,34 @@
+# Pairs with the fixture's desktop session through the pasted one-use link.
+# Ends on the Desktop threads list.
+appId: dev.bruhs.mobile.development
+---
+- runFlow: launch-fresh.yaml
+- tapOn:
+    id: pair-link
+- inputText: http://127.0.0.1:${FIXTURE_PORT}/#pair=synthetic_bruhs_pairing_offer_for_testing_1234
+- tapOn:
+    id: pair-review-link
+- extendedWaitUntil:
+    visible:
+      id: pair-review
+    timeout: 10000
+- assertVisible:
+    id: pair-review-origin
+    text: http://127.0.0.1:${FIXTURE_PORT}
+- tapOn:
+    id: pair-name
+- eraseText: 40
+- inputText: Maestro fixture
+- hideKeyboard
+- tapOn:
+    id: pair-confirm
+- extendedWaitUntil:
+    visible:
+      id: work-list-heading
+      text: Desktop threads
+    timeout: 20000
+- extendedWaitUntil:
+    visible:
+      id: connection-status
+      text: Connected
+    timeout: 20000

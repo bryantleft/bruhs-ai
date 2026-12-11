@@ -680,6 +680,9 @@ impl Workspace {
             AppView::ConversationDetail { conversation_id } => {
                 Some(RecordDeleteTarget::Conversation(conversation_id.clone()))
             }
+            AppView::MeetingDetail { meeting_id } => {
+                Some(RecordDeleteTarget::Meeting(meeting_id.clone()))
+            }
             _ => None,
         }
     }
@@ -719,6 +722,7 @@ impl Workspace {
                 RecordDeleteTarget::Document(_) => self.delete_current_document(cx),
                 RecordDeleteTarget::SourceClip(_) => self.delete_current_source_clip(cx),
                 RecordDeleteTarget::Conversation(_) => self.delete_current_conversation(cx),
+                RecordDeleteTarget::Meeting(_) => self.delete_current_meeting(cx),
             }
         }
         cx.notify();
@@ -742,6 +746,10 @@ impl Workspace {
             RecordDeleteTarget::Conversation(_) => (
                 bruhs_models::DELETE_CONVERSATION_TITLE,
                 bruhs_models::DELETE_CONVERSATION_DETAIL,
+            ),
+            RecordDeleteTarget::Meeting(_) => (
+                super::meetings_ui::DELETE_MEETING_TITLE,
+                super::meetings_ui::DELETE_MEETING_DETAIL,
             ),
         };
         self.render_modal_shell(

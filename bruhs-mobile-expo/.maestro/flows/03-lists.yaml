@@ -1,0 +1,63 @@
+# Main lists: desktop threads, a thread's transcript, approval and diff, then the
+# durable task host's task list and task transcript.
+appId: dev.bruhs.mobile.development
+name: Desktop threads and task workspaces
+tags: [lists]
+---
+- runFlow: ../subflows/pair-desktop.yaml
+- runFlow: ../subflows/open-thread.yaml
+- assertVisible: Review the mobile companion before shipping.
+- assertVisible: Native pairing, secure drafts and exact approval receipts are ready to review.
+- assertVisible:
+    id: permission
+- assertVisible: Write mobile companion
+- assertVisible:
+    id: permission-allow
+    enabled: true
+- tapOn:
+    id: review-diff
+- extendedWaitUntil:
+    visible:
+      id: text-page
+    timeout: 20000
+- assertVisible: Working tree diff
+- assertVisible: .*export const nativeCompanion = true;.*
+- tapOn:
+    id: text-back
+- extendedWaitUntil:
+    visible:
+      id: detail-title
+    timeout: 10000
+- tapOn:
+    id: detail-back
+- assertVisible:
+    id: work-list-heading
+    text: Desktop threads
+# The durable task host is a separate connection with its own credentials.
+- tapOn:
+    id: tab-hosts
+- tapOn:
+    id: add-computer
+- runFlow: ../subflows/add-task-host.yaml
+- assertVisible:
+    id: task-row
+- assertVisible: .*Ship the native companion.*
+- tapOn:
+    id: task-row
+- extendedWaitUntil:
+    visible:
+      id: detail-title
+      text: Ship the native companion
+    timeout: 20000
+- assertVisible: Review the mobile companion before shipping.
+- assertVisible:
+    id: send
+- tapOn:
+    id: detail-back
+- tapOn:
+    id: tab-access
+- assertVisible: Owner task controls are enabled.
+- tapOn:
+    id: tab-hosts
+- assertVisible: Maestro fixture
+- assertVisible: Maestro tasks
