@@ -1,0 +1,6 @@
+# Fresh app connected only to the fixture's durable task host.
+# Ends on the Task workspaces list.
+appId: dev.bruhs.mobile.development
+---
+- runFlow: launch-fresh.yaml
+- runFlow: add-task-host.yaml

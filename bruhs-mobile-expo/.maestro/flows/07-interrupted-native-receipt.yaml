@@ -1,0 +1,63 @@
+# The host reserves an approval and then fails the response. The app keeps the
+# exact saved command across a restart, and the explicit check resends the same
+# UUID/sequence/payload: two requests, exactly one dispatch.
+appId: dev.bruhs.mobile.development
+name: Interrupted approval receipt retries exactly once
+tags: [receipts]
+---
+- runFlow: ../subflows/pair-desktop.yaml
+- runFlow: ../subflows/open-thread.yaml
+- runScript:
+    file: ../scripts/fixture.js
+    env:
+      STATE: '{"mode":"native-pending-once"}'
+- tapOn:
+    id: permission-allow
+- extendedWaitUntil:
+    visible:
+      id: retry-saved-command
+    timeout: 30000
+- assertVisible:
+    id: delivery
+- runScript:
+    file: ../scripts/fixture.js
+- assertTrue: ${output.fixture.nativeRequests == 1 && output.fixture.nativeDispatches == 0}
+# Restart without clearing data: the saved command must survive.
+- launchApp:
+    clearState: false
+- runFlow: ../subflows/open-dev-client.yaml
+- extendedWaitUntil:
+    visible:
+      id: host-row
+    timeout: 180000
+- tapOn:
+    id: host-row
+- extendedWaitUntil:
+    visible:
+      id: thread-row
+    timeout: 20000
+- runFlow: ../subflows/open-thread.yaml
+- extendedWaitUntil:
+    visible:
+      id: retry-saved-command
+    timeout: 20000
+- assertVisible:
+    id: delivery
+    text: .*(Check this same command|exact original UUID).*
+- runScript:
+    file: ../scripts/fixture.js
+- assertTrue: ${output.fixture.nativeRequests == 1 && output.fixture.nativeDispatches == 0}
+- tapOn:
+    id: retry-saved-command
+- extendedWaitUntil:
+    visible:
+      id: delivery
+      text: Accepted by the computer.
+    timeout: 20000
+- assertNotVisible:
+    id: retry-saved-command
+- assertNotVisible:
+    id: permission
+- runScript:
+    file: ../scripts/fixture.js
+- assertTrue: ${output.fixture.nativeRequests == 2 && output.fixture.nativeDispatches == 1 && output.fixture.permission == false}

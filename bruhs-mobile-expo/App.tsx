@@ -271,8 +271,9 @@ function CompanionApp() {
       {reviewInComposer ? null : promptReview}
       {model.problem || linkError ? (
         <View style={s.banner}>
-          <Notice error>{model.problem || linkError}</Notice>
+          <Notice error testID="problem">{model.problem || linkError}</Notice>
           <Button
+            testID="problem-dismiss"
             onPress={() => {
               model.clearProblem();
               setLinkError('');
@@ -284,13 +285,14 @@ function CompanionApp() {
         </View>
       ) : null}
       {model.host && !online && tab === 'work' ? (
-        <View style={s.banner}>
+        <View style={s.banner} testID="offline-banner">
           <Text style={s.small}>
             {model.phase === 'expired'
               ? 'Access ended. Create a new pairing on the computer.'
               : 'Showing the last received state. Sending and approvals are paused until the host reconnects.'}
           </Text>
           <Button
+            testID="reconnect"
             disabled={model.busy || model.phase === 'expired'}
             onPress={() => void model.refresh()}
             quiet
@@ -313,13 +315,15 @@ function CompanionApp() {
           </Text>
           <View style={s.status}>
             {model.host ? (
-              <Text numberOfLines={1} style={[s.small, { maxWidth: '100%' }]}>
+              <Text numberOfLines={1} style={[s.small, { maxWidth: '100%' }]} testID="host-name">
                 {model.host.name}
               </Text>
             ) : null}
             <View style={[s.row, { gap: 7, justifyContent: 'flex-end' }]}>
               <View style={[s.dot, online && s.online]} />
-              <Text style={s.small}>{connection}</Text>
+              <Text style={s.small} testID="connection-status">
+                {connection}
+              </Text>
             </View>
           </View>
         </View>
@@ -380,6 +384,7 @@ function CompanionApp() {
                     <Pressable
                       key={host.id}
                       accessibilityRole="button"
+                      testID="host-row"
                       disabled={model.busy}
                       onPress={() => {
                         model.chooseHost(host);
@@ -400,7 +405,12 @@ function CompanionApp() {
                       </Text>
                     </Pressable>
                   ))}
-                  <Button primary onPress={() => setAdding(true)} disabled={model.busy}>
+                  <Button
+                    primary
+                    testID="add-computer"
+                    onPress={() => setAdding(true)}
+                    disabled={model.busy}
+                  >
                     Add computer
                   </Button>
                   {ephemeralStorage ? (
@@ -440,6 +450,7 @@ function CompanionApp() {
               <Pressable
                 key={id}
                 accessibilityRole="tab"
+                testID={`tab-${id}`}
                 accessibilityState={{ selected: tab === id }}
                 onPress={() => {
                   setTab(id);
@@ -465,7 +476,7 @@ function Empty({ onAdd }: Readonly<{ onAdd: () => void }>) {
         Pair with Bruhs to read live conversations, review work and answer approvals while your
         agents stay on your computer.
       </Text>
-      <Button onPress={onAdd} primary>
+      <Button onPress={onAdd} primary testID="empty-pair">
         Pair a computer
       </Button>
     </PageScroll>
@@ -483,12 +494,14 @@ function WorkScreen({ model, onPair, onChooseConversation, promptReview }: Reado
   if (model.phase === 'expired')
     return (
       <PageScroll contentContainerStyle={[s.page, s.narrow, s.empty]}>
-        <Text style={s.heading}>Pair again to continue</Text>
+        <Text style={s.heading} testID="pair-again">
+          Pair again to continue
+        </Text>
         <Text style={s.text}>
           This saved connection no longer has access. Create a new pairing or task access token on
           your computer.
         </Text>
-        <Button primary onPress={onPair}>
+        <Button primary onPress={onPair} testID="pair-again-button">
           Pair a computer
         </Button>
       </PageScroll>
@@ -530,9 +543,16 @@ function WorkList({ model, onChooseConversation }: Readonly<{
   return (
     <PageScroll contentContainerStyle={{ paddingBottom: 24 }} keyboardShouldPersistTaps="handled">
       <View style={s.page}>
-        <Text style={s.heading}>{taskHost ? 'Task workspaces' : 'Desktop threads'}</Text>
+        <Text style={s.heading} testID="work-list-heading">
+          {taskHost ? 'Task workspaces' : 'Desktop threads'}
+        </Text>
         <View style={s.row}>
-          <Button onPress={() => void model.refresh()} quiet disabled={model.busy}>
+          <Button
+            onPress={() => void model.refresh()}
+            quiet
+            disabled={model.busy}
+            testID="work-refresh"
+          >
             Refresh
           </Button>
           {taskHost && model.tasks?.can_control ? (
@@ -549,6 +569,7 @@ function WorkList({ model, onChooseConversation }: Readonly<{
             <Pressable
               key={task.id}
               accessibilityRole="button"
+              testID="task-row"
               accessibilityState={{ selected: task.id === model.selection?.id }}
               onPress={() => onChooseConversation(task.id)}
               style={({ pressed }) => [
@@ -581,6 +602,7 @@ function WorkList({ model, onChooseConversation }: Readonly<{
           <Pressable
             key={thread.id}
             accessibilityRole="button"
+            testID="thread-row"
             accessibilityState={{ selected: thread.id === model.selection?.id }}
             onPress={() => onChooseConversation(thread.id)}
             style={({ pressed }) => [
@@ -706,7 +728,7 @@ function WorkDetail({ model, promptReview }: Readonly<{ model: Companion; prompt
   if (selectedText)
     return (
       <PageScroll contentContainerStyle={s.page}>
-        <Button onPress={() => model.showText(null)} quiet>
+        <Button onPress={() => model.showText(null)} quiet testID="text-back">
           ← Conversation
         </Button>
         <Text style={s.heading}>
@@ -714,7 +736,7 @@ function WorkDetail({ model, promptReview }: Readonly<{ model: Companion; prompt
         </Text>
         {model.textPage ? (
           <>
-            <Text selectable style={s.code}>
+            <Text selectable style={s.code} testID="text-page">
               {model.textPage.text || (selectedText.kind === 'question-link' ? 'This file is empty.' : 'No changes.')}
             </Text>
             {model.textPage.source_truncated ? (
@@ -798,7 +820,7 @@ function WorkDetail({ model, promptReview }: Readonly<{ model: Companion; prompt
       >
         <View style={[s.page, { gap: 8, paddingBottom: 12 }]}>
           <View style={[s.row, s.between]}>
-            <Button onPress={() => model.chooseItem(null)} quiet>
+            <Button onPress={() => model.chooseItem(null)} quiet testID="detail-back">
               ← Work
             </Button>
             <Button
@@ -812,12 +834,16 @@ function WorkDetail({ model, promptReview }: Readonly<{ model: Companion; prompt
               Message ↓
             </Button>
             {desktop && model.session?.device.scopes.includes('diff') ? (
-              <Button onPress={() => model.showText({ kind: 'diff', offset: 0 })} quiet>
+              <Button
+                onPress={() => model.showText({ kind: 'diff', offset: 0 })}
+                quiet
+                testID="review-diff"
+              >
                 Review diff
               </Button>
             ) : null}
           </View>
-          <Text style={[s.subheading, { marginBottom: 0 }]}>
+          <Text style={[s.subheading, { marginBottom: 0 }]} testID="detail-title">
             {title ?? 'Loading conversation…'}
           </Text>
           {task ? <StateBadge value={task.state} /> : null}
@@ -840,7 +866,7 @@ function WorkDetail({ model, promptReview }: Readonly<{ model: Companion; prompt
               })} />
           ) : null}
           {permission ? (
-            <View style={s.permission}>
+            <View style={s.permission} testID="permission">
               <Text style={s.subheading}>{permission.tool}</Text>
               <Text selectable style={s.code}>
                 {permission.input}
@@ -854,6 +880,7 @@ function WorkDetail({ model, promptReview }: Readonly<{ model: Companion; prompt
               <View style={s.row}>
                 {permission.can_allow ? (
                   <Button
+                    testID="permission-allow"
                     onPress={() => void model.decide(permission, 'allow')}
                     primary
                     disabled={!mutable || !model.session?.device.scopes.includes('approve')}
@@ -862,6 +889,7 @@ function WorkDetail({ model, promptReview }: Readonly<{ model: Companion; prompt
                   </Button>
                 ) : null}
                 <Button
+                  testID="permission-deny"
                   onPress={() => void model.decide(permission, 'deny')}
                   danger
                   disabled={!mutable || !model.session?.device.scopes.includes('approve')}
@@ -943,19 +971,27 @@ function WorkDetail({ model, promptReview }: Readonly<{ model: Companion; prompt
             </Button>
           ) : null}
           {task && ownsTasks ? <TaskActions task={task} model={model} enabled={mutable} /> : null}
-          {model.delivery ? <Notice>{model.delivery}</Notice> : null}
+          {model.delivery ? <Notice testID="delivery">{model.delivery}</Notice> : null}
           {model.pending ? (
-            <Button onPress={() => void model.retry()} disabled={!online || model.busy}>
+            <Button
+              testID="retry-saved-command"
+              onPress={() => void model.retry()}
+              disabled={!online || model.busy}
+            >
               Check exact saved command
             </Button>
           ) : null}
           {model.taskPending ? (
-            <View style={s.permission}>
+            <View style={s.permission} testID="task-pending">
               <Notice>
                 {model.taskPending.description} may have reached the host. Review its transcript and
                 current files before continuing. This action will not replay.
               </Notice>
-              <Button onPress={() => void model.reviewedTask()} disabled={!online || model.busy}>
+              <Button
+                testID="task-reviewed"
+                onPress={() => void model.reviewedTask()}
+                disabled={!online || model.busy}
+              >
                 I reviewed the host state
               </Button>
             </View>
@@ -967,7 +1003,7 @@ function WorkDetail({ model, promptReview }: Readonly<{ model: Companion; prompt
             <Dictation value={model.draft} onText={model.setDraft} />
           </View>
           {desktop && !messageAllowed ? (
-            <Text style={s.small}>
+            <Text style={s.small} testID="read-only">
               This connection has read access. Grant prompt access on the computer to send messages.
             </Text>
           ) : null}
@@ -996,6 +1032,7 @@ function WorkDetail({ model, promptReview }: Readonly<{ model: Companion; prompt
             <View style={{ maxWidth: '40%', alignSelf: 'center' }}>
               <Button
                 primary
+                testID="send"
                 onPress={() => void model.sendPrompt()}
                 disabled={!mutable || !messageAllowed || !model.draft.trim()}
               >
@@ -1222,7 +1259,9 @@ function AccessScreen({ model, onPair }: Readonly<{ model: Companion; onPair: ()
     );
   return (
     <PageScroll contentContainerStyle={[s.page, s.narrow]}>
-      <Text style={s.heading}>Access to {host.name}</Text>
+      <Text style={s.heading} testID="access-heading">
+        Access to {host.name}
+      </Text>
       <Text selectable style={s.text}>
         {host.origin}
       </Text>
@@ -1233,7 +1272,7 @@ function AccessScreen({ model, onPair }: Readonly<{ model: Companion; onPair: ()
       {model.session ? (
         <>
           <Text style={s.subheading}>Granted on the computer</Text>
-          <View style={s.row}>
+          <View style={s.row} testID="access-scopes">
             {model.session.device.scopes.map((scope) => (
               <StateBadge key={scope} value={scope === 'linked_drafts' ? 'Open linked drafts' : scope} />
             ))}
@@ -1267,6 +1306,7 @@ function AccessScreen({ model, onPair }: Readonly<{ model: Companion; onPair: ()
       <Button
         disabled={model.busy}
         danger
+        testID="access-remove"
         onPress={() =>
           Alert.alert(
             host.authority === 'desktop' ? 'Disconnect this device?' : 'Remove saved task host?',

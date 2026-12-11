@@ -1,0 +1,11 @@
+# Points the development client at the local Metro server without the dev menu
+# onboarding sheet or the floating tools button.
+appId: dev.bruhs.mobile.development
+---
+- openLink: exp+bruhs-mobile://expo-development-client/?url=http%3A%2F%2F127.0.0.1%3A${METRO_PORT}&disableOnboarding=1&disableFab=1&disableAutoLaunch=1
+- runFlow:
+    when:
+      visible: 'Open'
+      platform: iOS
+    commands:
+      - tapOn: 'Open'

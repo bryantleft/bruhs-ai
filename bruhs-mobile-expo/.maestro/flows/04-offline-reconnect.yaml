@@ -1,0 +1,43 @@
+# Losing the host keeps the last received transcript, pauses sending and
+# approvals, and reconnects by itself when the host returns.
+appId: dev.bruhs.mobile.development
+name: Offline keeps the last state and reconnects
+tags: [connection]
+---
+- runFlow: ../subflows/pair-desktop.yaml
+- runFlow: ../subflows/open-thread.yaml
+- assertVisible:
+    id: permission-allow
+    enabled: true
+- runScript:
+    file: ../scripts/fixture.js
+    env:
+      STATE: '{"offline":true}'
+- extendedWaitUntil:
+    visible:
+      id: offline-banner
+    timeout: 30000
+- assertVisible:
+    id: connection-status
+    text: Offline
+- assertVisible: Native pairing, secure drafts and exact approval receipts are ready to review.
+- assertVisible:
+    id: permission-allow
+    enabled: false
+- assertVisible:
+    id: send
+    enabled: false
+- runScript:
+    file: ../scripts/fixture.js
+    env:
+      STATE: '{"offline":false}'
+- extendedWaitUntil:
+    visible:
+      id: connection-status
+      text: Connected
+    timeout: 30000
+- assertNotVisible:
+    id: offline-banner
+- assertVisible:
+    id: permission-allow
+    enabled: true

@@ -1,0 +1,29 @@
+# Fills the task host form with the fixture's address and synthetic owner token.
+# Starts on the pairing screen; ends on the Task workspaces list.
+appId: dev.bruhs.mobile.development
+---
+- tapOn:
+    id: pair-kind-tasks
+- tapOn:
+    id: task-name
+- eraseText: 40
+- inputText: Maestro tasks
+- tapOn:
+    id: task-origin
+- inputText: http://127.0.0.1:${FIXTURE_PORT}
+- tapOn:
+    id: task-token
+- inputText: synthetic-task-owner-token
+- hideKeyboard
+- tapOn:
+    id: task-connect
+- extendedWaitUntil:
+    visible:
+      id: work-list-heading
+      text: Task workspaces
+    timeout: 20000
+- extendedWaitUntil:
+    visible:
+      id: connection-status
+      text: Connected
+    timeout: 20000

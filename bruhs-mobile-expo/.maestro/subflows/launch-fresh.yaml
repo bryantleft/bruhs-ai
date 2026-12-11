@@ -1,0 +1,13 @@
+# Fresh app with no saved computers (clears app data and the iOS Keychain) and a
+# reset fixture. Ends on the pairing screen.
+appId: dev.bruhs.mobile.development
+---
+- runFlow: fixture-reset.yaml
+- launchApp:
+    clearState: true
+    clearKeychain: true
+- runFlow: open-dev-client.yaml
+- extendedWaitUntil:
+    visible:
+      id: pair-link
+    timeout: 180000

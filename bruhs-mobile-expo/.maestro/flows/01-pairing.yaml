@@ -1,0 +1,36 @@
+# Pairing: a malformed link is refused, a valid one-use link shows the origin
+# review, and confirming it saves the computer with the fixture's scopes.
+appId: dev.bruhs.mobile.development
+name: Pairing with the fixture host
+tags: [pairing]
+---
+- runFlow: ../subflows/launch-fresh.yaml
+- tapOn:
+    id: pair-link
+- inputText: https://example.invalid/#pair=short
+- tapOn:
+    id: pair-review-link
+- assertVisible:
+    id: pair-problem
+- assertNotVisible:
+    id: pair-review
+- runFlow: ../subflows/pair-desktop.yaml
+- assertVisible:
+    id: host-name
+    text: Maestro fixture
+- assertVisible:
+    id: thread-row
+- assertVisible: .*Mobile companion review.*
+- tapOn:
+    id: tab-hosts
+- assertVisible: Your computers
+- assertVisible:
+    id: host-row
+- tapOn:
+    id: tab-access
+- assertVisible:
+    id: access-heading
+    text: Access to Maestro fixture
+- assertVisible: Granted on the computer
+- assertVisible: diff
+- assertVisible: approve
