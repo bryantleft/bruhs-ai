@@ -7,7 +7,7 @@ fixtures check fixes across an entire documented contract, beyond the visible
 bug report. A pilot can expose execution or coding gaps; four attempts cannot
 establish a competitive ranking.
 
-A later [runtime audit](../../docs/evidence/repository-coding-campaign-2026-11-16.json)
+A later runtime audit (2026-11-16)
 found automatic skill catalogs varying between four and 58 skills in the
 retained pilot, despite ignored user configuration. Its correctness receipts
 remain useful, but its context was not fully controlled. For a configuration
@@ -76,15 +76,15 @@ preserve coverage and earlier attempts.
 
 Submitted Python and the tests still share an interpreter. The receipt detects
 premature exits and skipped coverage; it is not protection against arbitrary
-in-process tampering. The [completion checkpoint](../../docs/evidence/live-grader-completion-2026-11-16.json)
+in-process tampering. The completion checkpoint (2026-11-16)
 retains the reproduced false passes, a retained replay driver, rejection after the fix and regrading
 of the six earlier live submissions. Regrading adds no new provider attempts.
 
 The task bench now uses the same frozen-test inventory and completion receipts
 through `bench/lib/test_receipts.py` and `bench/lib/test_runner.py`. The live
 pilot keeps its Seatbelt process wrapper in `bench/live/grading.py`; the
-separate task bench remains a local execution path. The [shared completion
-checkpoint](../../docs/evidence/task-bench-grader-completion-2026-11-16.json)
+separate task bench remains a local execution path. The shared completion
+checkpoint (2026-11-16)
 records both-path regression checks and another recheck of the retained live
 submissions. Historical results keep their original versions and scope.
 

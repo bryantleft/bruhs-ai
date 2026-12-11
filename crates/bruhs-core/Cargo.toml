@@ -65,7 +65,7 @@ notify = "8.2.0"
 
 [target.'cfg(all(target_os = "macos", target_arch = "aarch64"))'.dependencies]
 # sha2 0.10 otherwise uses its software ARM backend. Save/checksum measurements
-# are recorded in docs/performance-goal-2026-11-09.md; CPU detection retains the
+# are recorded in docs/performance.md; CPU detection retains the
 # portable fallback when SHA instructions are unavailable.
 sha2 = { workspace = true, features = ["asm"] }
 

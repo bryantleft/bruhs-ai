@@ -23,7 +23,7 @@ use gpui::{size, Modifiers};
 use std::time::Duration;
 
 /// The performance goal's only numeric bar for an interactive frame: one
-/// 60 Hz frame (docs/performance-goal-2026-11-09.md, large-record pass).
+/// 60 Hz frame (docs/performance.md, large-record pass).
 const FRAME_BUDGET_MS: f64 = 16.7;
 
 #[derive(Clone, Copy)]

@@ -1,4 +1,4 @@
-//! The local MCP workspace connection (`docs/local-mcp-workspace.md`): the
+//! The local MCP workspace connection (`docs/connections.md`): the
 //! request protocol and the pure logic every app answers it with.
 //!
 //! `bruhs-mcp` turns a tool call into a [`BridgeRequest`] and a transport

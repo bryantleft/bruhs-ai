@@ -1,4 +1,4 @@
-//! Inbox acceptance on desktop (docs/inbox-completion-2026-11-13.md), through
+//! Inbox acceptance on desktop (docs/mail.md), through
 //! GPUI test frames and a real state file, checked the way the web Inbox
 //! harness checks it: a reply draft survives leaving the conversation and a
 //! restart (INBOX-06), deleting asks first and stays deleted (INBOX-09),

@@ -3,7 +3,7 @@
 //! and many agent worktrees cost little more disk than one.
 //!
 //! Git checks the worktree out as usual first; only ignored build output is
-//! cloned (see `docs/worktree-disk.md`):
+//! cloned (see `docs/workbench.md`):
 //!
 //! - Cargo `target/debug` beside each tracked `Cargo.toml`, without the
 //!   path-keyed `incremental/`, and never while a build holds `.cargo-lock`.

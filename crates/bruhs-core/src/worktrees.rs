@@ -1,7 +1,7 @@
 //! Every worktree bruhs created on this machine, from chat, Workbench tasks
 //! and issue work: listing them, removing one without losing work, and
 //! checking its branch out again when something next runs there. See
-//! `docs/worktree-disk.md`.
+//! `docs/workbench.md`.
 //!
 //! Removal keeps the branch and refuses anything that could lose work Git
 //! cannot get back: uncommitted or untracked changes, a detached HEAD,

@@ -3,7 +3,7 @@
 This campaign tests a real upstream repository feature through installed Codex
 and Bruhs's Codex path. Results are diagnostic evidence for one feature, with
 three fresh attempts per entrant. This document describes the protocol; the
-[checkpoint](../../docs/evidence/repository-coding-campaign-2026-11-16.json)
+checkpoint (2026-11-16)
 records results and controls. They do not establish product leadership.
 
 A second [Go scheduler campaign](cron-pause/README.md) adds concurrent pause/resume
@@ -118,4 +118,4 @@ One public repository may overlap model training. This benchmark excludes extern
 product-default campaign or complete personal-workflow delivery is measured.
 Token counts do not establish billed cost. Broader repository coverage, matched
 external-product runs, human/machine costs and complete capture-to-delivery
-workflows remain required by the [competitive goal](../../docs/competitive-evaluation-goal-2026-11-15.md).
+workflows remain required by the [competitive goal](../../docs/product.md).

@@ -268,7 +268,7 @@ are execution accounting rather than adversarial attestation. Current coding
 fixtures use literal top-level unittest methods; dynamic or inherited test
 layouts need an explicit inventory contract.
 
-The [task-bench completion checkpoint](../docs/evidence/task-bench-grader-completion-2026-11-16.json)
+The task-bench completion checkpoint (2026-11-16)
 records frozen reproductions, fixture controls and synthetic campaign checks.
 It adds no model attempts or competitive results.
 
@@ -286,7 +286,7 @@ scripts/task-bench.sh --self-check
 
 These checks run in `scripts/gate.sh`, including its quick mode. They validate
 the measurement machinery; they establish no competitive product ranking.
-The broader [competitive evaluation goal](../docs/competitive-evaluation-goal-2026-11-15.md)
+The broader [competitive evaluation goal](../docs/product.md)
 requires complete workflows beyond this small coding/chat suite.
 
 Caveats:

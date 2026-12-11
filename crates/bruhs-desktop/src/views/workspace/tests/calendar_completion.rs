@@ -1,4 +1,4 @@
-//! Calendar completion checks (docs/calendar-completion-2026-11-14.md):
+//! Calendar completion checks (docs/calendar.md):
 //! read-only provider events (CAL-06), task links (CAL-14), instants on
 //! disk (CAL-13) and fall-back planning, through GPUI test frames.
 

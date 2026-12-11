@@ -1,4 +1,4 @@
-//! PEOPLE-06 on desktop (docs/people-completion-2026-11-14.md), as the web
+//! PEOPLE-06 on desktop (docs/people.md), as the web
 //! People harness checks it: a profile opens the person's meeting, Inbox
 //! conversation and follow up, each showing Back to People, which returns to
 //! the open profile. Synthetic records; the hub talks to a closed loopback

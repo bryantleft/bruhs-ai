@@ -60,4 +60,4 @@ stdout but will not exit.
 This suite does not measure model intelligence, live Codex authentication,
 complete billing/descendant costs, real PR delivery, browser/native UX,
 forced host crashes or physical devices. Those remain part of the
-[competitive evaluation goal](../../docs/competitive-evaluation-goal-2026-11-15.md).
+[competitive evaluation goal](../../docs/product.md).

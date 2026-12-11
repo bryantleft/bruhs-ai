@@ -3,9 +3,9 @@
 This fixture tests concurrent per-entry pause/resume in a pinned public Go
 scheduler through installed Codex and Bruhs's Codex API/SDK path. The current
 version includes a clock regression missed by the first campaign. The
-[original checkpoint](../../../docs/evidence/repository-go-campaign-2026-11-16.json)
+original checkpoint (2026-11-16)
 keeps version 1, supplemental review and assisted repair separate. The
-[fresh version-2 checkpoint](../../../docs/evidence/repository-go-v2-campaign-2026-11-16.json)
+fresh version-2 checkpoint (2026-11-16)
 records Codex 3/3 and Bruhs 2/3 completed, checked and reviewed attempts. All six
 code submissions pass the strengthened checks; one Bruhs provider run timed out.
 Neither experiment establishes an overall product ranking.
@@ -119,7 +119,7 @@ One additional feature and language do not establish market leadership or a
 speed/cost advantage. No product-default comparison, physical capture or PR
 publication ran in those Codex cohorts. The separate Claude profile below
 uses a different model and constrained tool configuration. The
-[competitive goal](../../../docs/competitive-evaluation-goal-2026-11-15.md)
+[competitive goal](../../../docs/product.md)
 remains open.
 
 ## Constrained Claude CLI cohort
@@ -159,7 +159,7 @@ python3 -B bench/repository/claude_campaign.py \
 ```
 
 This makes real provider calls. Inspect the preflight and retain every planned
-cell, error and timeout. The [Claude checkpoint](../../../docs/evidence/repository-claude-campaign-2026-11-17.json)
+cell, error and timeout. The Claude checkpoint (2026-11-17)
 records the measured cohort: Claude and Bruhs each completed and passed frozen
 checks, submitted suites and unblinded review in 3/3 attempts. Every cell passes
 66 frozen top-level checks and 27 nested cases. The submitted suites pass

@@ -2,7 +2,7 @@
 //! bruhs-desktop (direct calls): status, unified diff, branch list, checkout,
 //! adding a worktree, and checkpointing that worktree for Edit from here.
 //! New worktrees reuse the checkout's build folders through copy-on-write
-//! clones where the filesystem allows (`docs/worktree-disk.md`).
+//! clones where the filesystem allows (`docs/workbench.md`).
 //!
 //! Callers resolve and confine the repository path themselves; every
 //! function here trusts `dir`. Every `git` child is killed when its future is
@@ -1128,7 +1128,7 @@ async fn checkout_pull_head(
 /// Git checks the worktree out as usual. Then, unless the project turns it
 /// off (`.bruhs/config.json` `worktree`), the checkout's ignored build
 /// folders are cloned in copy-on-write, so the agent's first build or
-/// install starts warm at almost no disk cost; see `docs/worktree-disk.md`.
+/// install starts warm at almost no disk cost; see `docs/workbench.md`.
 pub async fn add_worktree(
     repo: &Path,
     base: &str,

@@ -1,4 +1,4 @@
-//! Plan my day acceptance on Calendar (docs/today-completion-2026-11-14.md),
+//! Plan my day acceptance on Calendar (docs/calendar.md),
 //! through GPUI test frames and a real state file: an applied day plan and
 //! its Undo survive a restart (TODAY-01), a replayed Apply or a block id
 //! that is already taken adds nothing (TODAY-04), and Undo refuses a focus

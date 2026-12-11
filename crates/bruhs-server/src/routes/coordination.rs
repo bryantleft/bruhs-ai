@@ -332,12 +332,12 @@ fn remote_router_with_state(
 }
 
 // First tested size with positive HTTP/TCP payload savings in every small-body
-// fixture. See docs/performance-task-compression-2026-11-13.md.
+// fixture. See docs/performance.md.
 const MIN_REMOTE_COMPRESS_BYTES: u16 = 768;
 
 fn remote_response_compression() -> CompressionLayer<impl Predicate> {
     // Keep finite responses cheap; the default predicate leaves SSE immediate.
-    // Quality tradeoffs: docs/performance-task-compression-2026-11-13.md.
+    // Quality tradeoffs: docs/performance.md.
     CompressionLayer::new()
         .gzip(true)
         .no_br()

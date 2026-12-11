@@ -1,11 +1,9 @@
 # bruhs
 
 bruhs is your local-first digital brain. Capture a thought while you work,
-search a transcript for the decision you remember, or open Today to see
+search a transcript for the decision you remember, or open Meetings to see
 who needs a follow-up. Your notes, people, tasks, calendar and agent
 conversations share one keyboard-native workspace.
-
-See the [product ideas](PERSONAL-SUITE.md#ideas-for-recalling-work) for proposed ways to explore that history.
 
 bruhs is a native desktop app (GPUI) for macOS, Windows and Linux, backed by
 a local Rust server. Agents run through Claude Code, Codex,
@@ -75,9 +73,8 @@ configuration. OpenCode connects additional API providers and local models.
 Every action is reachable from the command bar (`⌘K`), and most are one
 shortcut away.
 
-The [personal suite roadmap](PERSONAL-SUITE.md) covers Finance, Health,
-Life Admin, Weekly Review, and the optional connection to Ditz for travel,
-places, shopping, and household plans.
+Planned next: Finance, Health, Life Admin, Weekly Review, and an optional
+connection to Ditz for travel, places, shopping, and household plans.
 
 ## Install
 

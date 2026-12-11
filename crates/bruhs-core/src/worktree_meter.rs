@@ -17,7 +17,7 @@
 //! - `off` (the default elsewhere): no size is shown, rather than a wrong one.
 //!
 //! The choice lives in `worktree-meter.json` in bruhs-ai's data directory
-//! (`BRUHS_WORKTREE_METER` names another file); see `docs/worktree-disk.md`.
+//! (`BRUHS_WORKTREE_METER` names another file); see `docs/workbench.md`.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;

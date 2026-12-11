@@ -1,5 +1,5 @@
 //! Inbox acceptance on desktop for the local records
-//! (docs/inbox-completion-2026-11-13.md): importing (INBOX-01), search
+//! (docs/mail.md): importing (INBOX-01), search
 //! (INBOX-02), the five views and paging (INBOX-03), triage that survives a
 //! restart and snoozes that end on their own (INBOX-04), what a row
 //! shows (INBOX-05), a logged reply that says it was not sent

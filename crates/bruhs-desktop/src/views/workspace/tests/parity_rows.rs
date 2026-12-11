@@ -1,5 +1,5 @@
 //! Capability matrix rows closed on desktop
-//! (docs/parity-capability-matrix-2026-11-16.md), checked through GPUI test
+//! (docs/product.md), checked through GPUI test
 //! frames the way a user reaches them.
 
 use super::*;

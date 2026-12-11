@@ -64,6 +64,6 @@ python3 -m bench.delivery.source_guard \
 Use a fresh output directory. A retained old server can reproduce the bypass
 with `--legacy-negative-control`; it reaches a blocked Git add
 without changing HEAD or the index. The
-[source-review checkpoint](../../docs/evidence/delivery-source-fingerprint-2026-11-16.json)
+source-review checkpoint (2026-11-16)
 retains both runs and the native mutation controls. These checks do not prove
 an atomic source snapshot or live forge delivery.

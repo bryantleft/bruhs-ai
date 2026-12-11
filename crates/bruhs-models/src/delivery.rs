@@ -81,7 +81,7 @@ pub struct ProjectScripts {
 /// How bruhs fills a new worktree of this project (`.bruhs/config.json`
 /// `worktree`). By default the checkout's ignored build folders are cloned
 /// into it copy-on-write where the filesystem supports that; see
-/// `docs/worktree-disk.md`.
+/// `docs/workbench.md`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WorktreeConfig {

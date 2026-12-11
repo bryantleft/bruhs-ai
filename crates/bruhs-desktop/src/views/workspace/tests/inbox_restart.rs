@@ -1,4 +1,4 @@
-//! INBOX-18 for the local Inbox (docs/inbox-completion-2026-11-13.md):
+//! INBOX-18 for the local Inbox (docs/mail.md):
 //! quitting while a change waits to be written, and a newer edit made while
 //! an older save is on disk. Each runs through GPUI test frames on a real
 //! state file and restarts from it.

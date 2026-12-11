@@ -1,4 +1,4 @@
-//! Calendar time zones on desktop (docs/calendar-completion-2026-11-14.md),
+//! Calendar time zones on desktop (docs/calendar.md),
 //! in the zones the web harness uses. Each zone runs in a child process with
 //! its own TZ, never by changing the parallel test runner's zone:
 //!
