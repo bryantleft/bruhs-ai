@@ -69,13 +69,16 @@ impl Fixture {
             .with_agent_roots(AgentRoots::under(&home));
         #[cfg(unix)]
         let host = host.with_free_space(Arc::new(|_: &Path| Ok(u64::MAX)));
-        let app = crate::router(server_state()).layer(Extension(host));
+        let state = server_state();
+        let owner_headers = state.config.access.owner_headers();
+        let app = crate::router(state).layer(Extension(host));
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let base = format!("http://{}", listener.local_addr().unwrap());
         let server = tokio::spawn(async move {
             axum::serve(listener, app).await.unwrap();
         });
         let client = reqwest::Client::builder()
+            .default_headers(owner_headers)
             .no_proxy()
             .timeout(Duration::from_secs(60))
             .build()

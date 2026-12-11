@@ -2,19 +2,24 @@
 //! revisions for the server's own usage page (`agent_extensions.html`).
 
 use crate::sse::{Event, KeepAlive, Sse};
-use axum::{extract::State, http::HeaderMap};
+use axum::{
+    extract::{RawQuery, State},
+    http::HeaderMap,
+};
 use bruhs_models::api::live_events::USAGE;
 use futures_core::Stream;
 use futures_util::StreamExt as _;
 use std::{convert::Infallible, sync::Arc};
 
 /// GET /api/events/stream: one `usage` frame on open, then one whenever
-/// saved usage changes. Only the owner's own pages receive frames.
+/// saved usage changes. Only the owner's own pages receive frames; the
+/// page's `EventSource` sends the owner token as `?owner=` (BNLE-91).
 pub async fn get_events_stream(
     State(config): State<Arc<crate::config::Config>>,
     headers: HeaderMap,
+    RawQuery(query): RawQuery,
 ) -> Sse<impl Stream<Item = Result<Event, Infallible>>> {
-    let owner = config.access.owner_request(&headers);
+    let owner = config.access.owner_stream(&headers, query.as_deref());
     Sse::new(usage_changes(owner).map(|frame| frame.map(|event| event.event(USAGE))))
         .keep_alive(KeepAlive::default())
 }
@@ -88,11 +93,16 @@ mod tests {
         let config =
             crate::config::Config::from_settings(crate::config::Settings { port: Some("0") })
                 .unwrap();
-        let mut body = get_events_stream(State(Arc::new(config)), HeaderMap::new())
-            .await
-            .into_response()
-            .into_body()
-            .into_data_stream();
+        let query = format!("owner={}", config.access.owner_header().1);
+        let mut body = get_events_stream(
+            State(Arc::new(config)),
+            HeaderMap::new(),
+            RawQuery(Some(query)),
+        )
+        .await
+        .into_response()
+        .into_body()
+        .into_data_stream();
         let mut text = String::new();
         while !text.contains("\n\n") {
             let chunk = tokio::time::timeout(std::time::Duration::from_secs(5), body.next())
@@ -110,5 +120,28 @@ mod tests {
             .expect("usage handshake");
         let revision: String = serde_json::from_str(data).unwrap();
         assert!(revision.len() == 16 && revision.bytes().all(|byte| byte.is_ascii_hexdigit()));
+    }
+
+    /// BNLE-91: a stream opened without this launch's token (another
+    /// process with no `Origin`, a stale token) gets no frame.
+    #[tokio::test]
+    async fn a_connection_without_the_owner_token_gets_nothing() {
+        for query in [None, Some(format!("owner={}", "0".repeat(64)))] {
+            let config =
+                crate::config::Config::from_settings(crate::config::Settings { port: Some("0") })
+                    .unwrap();
+            let mut body =
+                get_events_stream(State(Arc::new(config)), HeaderMap::new(), RawQuery(query))
+                    .await
+                    .into_response()
+                    .into_body()
+                    .into_data_stream();
+            let first =
+                tokio::time::timeout(std::time::Duration::from_millis(300), body.next()).await;
+            assert!(
+                !matches!(&first, Ok(Some(Ok(chunk))) if String::from_utf8_lossy(chunk).contains("event: usage")),
+                "{first:?}"
+            );
+        }
     }
 }

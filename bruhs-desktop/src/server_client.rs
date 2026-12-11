@@ -147,9 +147,60 @@ impl ServerError {
     }
 }
 
+/// The HTTP client for one request, which adds this launch's owner token
+/// (`bruhs_core::owner_token`) to a request for the server's own address:
+/// owner-only routes take only requests that carry it (BNLE-91). Every
+/// other address (the capture daemon, anywhere else) never sees it.
+pub(crate) struct ServerHttp<'a> {
+    client: &'a reqwest::Client,
+    /// The server's origin and its token, when the token file was read.
+    owner: Option<(reqwest::Url, reqwest::header::HeaderValue)>,
+}
+
+impl ServerHttp<'_> {
+    pub(crate) fn request<U>(&self, method: reqwest::Method, url: U) -> reqwest::RequestBuilder
+    where
+        U: reqwest::IntoUrl + AsRef<str>,
+    {
+        let token = self.owner.as_ref().and_then(|(server, token)| {
+            reqwest::Url::parse(url.as_ref())
+                .ok()
+                .filter(|url| url.origin() == server.origin())
+                .map(|_| token.clone())
+        });
+        let request = self.client.request(method, url);
+        match token {
+            Some(token) => request.header(bruhs_core::owner_token::HEADER, token),
+            None => request,
+        }
+    }
+
+    pub(crate) fn get<U: reqwest::IntoUrl + AsRef<str>>(&self, url: U) -> reqwest::RequestBuilder {
+        self.request(reqwest::Method::GET, url)
+    }
+
+    pub(crate) fn post<U: reqwest::IntoUrl + AsRef<str>>(&self, url: U) -> reqwest::RequestBuilder {
+        self.request(reqwest::Method::POST, url)
+    }
+
+    pub(crate) fn put<U: reqwest::IntoUrl + AsRef<str>>(&self, url: U) -> reqwest::RequestBuilder {
+        self.request(reqwest::Method::PUT, url)
+    }
+
+    pub(crate) fn delete<U: reqwest::IntoUrl + AsRef<str>>(
+        &self,
+        url: U,
+    ) -> reqwest::RequestBuilder {
+        self.request(reqwest::Method::DELETE, url)
+    }
+}
+
 #[derive(Clone)]
 pub struct ServerClient {
     base: String,
+    /// Where the server writes this launch's owner token, read on every
+    /// request (a restarted server writes a new one). `None`: send none.
+    owner_token_file: Option<std::path::PathBuf>,
     capture: bruhs_core::capture_client::DaemonEndpoint,
     /// `Err` when the client could not be built; every request then fails
     /// with [`ServerError::Client`].
@@ -188,8 +239,9 @@ impl ServerClient {
         Ok(url)
     }
 
-    async fn local_owner_http(&self) -> Result<&reqwest::Client, ServerError> {
-        self.local_context_http
+    async fn local_owner_http(&self) -> Result<ServerHttp<'_>, ServerError> {
+        let client = self
+            .local_context_http
             .get_or_try_init(|| async {
                 reqwest::Client::builder()
                     .no_proxy()
@@ -198,7 +250,19 @@ impl ServerClient {
                     .build()
             })
             .await
-            .map_err(|error| ServerError::Client(Arc::new(error)))
+            .map_err(|error| ServerError::Client(Arc::new(error)))?;
+        Ok(self.server_http(client))
+    }
+
+    /// `client` with this launch's owner token for the server's address.
+    fn server_http<'a>(&self, client: &'a reqwest::Client) -> ServerHttp<'a> {
+        let owner = self.owner_token_file.as_deref().and_then(|path| {
+            let token = bruhs_core::owner_token::read(path)?;
+            let server = reqwest::Url::parse(&self.base).ok()?;
+            let value = reqwest::header::HeaderValue::from_str(token.as_str()).ok()?;
+            Some((server, value))
+        });
+        ServerHttp { client, owner }
     }
 
     async fn local_context_request(
@@ -270,8 +334,10 @@ impl ServerClient {
             .ok()
             .filter(|s| !s.trim().is_empty())
             .unwrap_or_else(|| DEFAULT_CAPTURE_URL.to_string());
+        let owner_token_file = bruhs_core::owner_token::token_file_for_base(&base);
         Ok(Self::new(base, capture_base)?
-            .with_capture_token_file(bruhs_core::capture_client::token_file_from_env()))
+            .with_capture_token_file(bruhs_core::capture_client::token_file_from_env())
+            .with_owner_token_file(owner_token_file))
     }
 
     /// A client for the server at `base` and the capture daemon at
@@ -300,6 +366,9 @@ impl ServerClient {
                 Err(cause) => Arc::new(cause),
                 Ok(http) => {
                     return Self::with_http(DEFAULT_SERVER_URL, DEFAULT_CAPTURE_URL, Ok(http))
+                        .with_owner_token_file(bruhs_core::owner_token::token_file_for_base(
+                            DEFAULT_SERVER_URL,
+                        ))
                 }
             },
         };
@@ -317,6 +386,7 @@ impl ServerClient {
     ) -> Self {
         Self {
             base: normalize_base(&base.into()),
+            owner_token_file: None,
             capture: bruhs_core::capture_client::DaemonEndpoint::new(
                 normalize_base(&capture_base.into()),
                 None,
@@ -327,10 +397,27 @@ impl ServerClient {
         }
     }
 
-    fn http(&self) -> Result<&reqwest::Client, ServerError> {
+    fn http(&self) -> Result<ServerHttp<'_>, ServerError> {
         self.http
             .as_ref()
+            .map(|client| self.server_http(client))
             .map_err(|error| ServerError::Client(Arc::clone(error)))
+    }
+
+    /// Where to read the server's owner token (none: send no token, and
+    /// owner-only routes refuse).
+    pub fn with_owner_token_file(mut self, token_file: Option<std::path::PathBuf>) -> Self {
+        self.owner_token_file = token_file;
+        self
+    }
+
+    /// The owner token header for a request the client builds itself (the
+    /// live view's WebSocket), when the token file was read.
+    pub(crate) fn owner_token(&self) -> Option<String> {
+        self.owner_token_file
+            .as_deref()
+            .and_then(bruhs_core::owner_token::read)
+            .map(|token| token.as_str().to_owned())
     }
 
     /// Where to read the capture daemon's bearer token (none: send no token).

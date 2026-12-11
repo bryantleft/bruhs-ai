@@ -16,6 +16,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "bench/lib"))
+from bench.lib import owner  # noqa: E402 - script entry point configures sibling helper imports
 from bench.lib.metrics import read_jsonl  # noqa: E402 - script entry point configures sibling helper imports
 from bench.lib.run import stop_process_group  # noqa: E402 - script entry point configures sibling helper imports
 from bench.live.run import attempt  # noqa: E402 - script entry point configures sibling helper imports
@@ -249,6 +250,7 @@ def main() -> int:
             "Content-Type: application/json",
             "--data-binary",
             json.dumps(preflight),
+            *owner.curl_args(campaign.port, campaign.env),
             f"http://127.0.0.1:{campaign.port}/api/agent",
         ]
         with (

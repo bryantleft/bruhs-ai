@@ -137,8 +137,10 @@ impl Fixture {
         let host = BackupHost::new(roots.clone(), SecretStore::in_memory())
             .for_tests(false)
             .with_env(move |name| env(name));
-        let app = crate::router(server_state()).layer(Extension(host.clone()));
-        let (base, server, client) = serve(app).await;
+        let state = server_state();
+        let owner = state.config.access.owner_headers();
+        let app = crate::router(state).layer(Extension(host.clone()));
+        let (base, server, client) = serve(app, owner).await;
         Self {
             base,
             client,
@@ -207,14 +209,19 @@ fn server_state() -> crate::config::ServerState {
     }
 }
 
-/// `app` on a loopback port: its base URL, its task and a client for it.
-async fn serve(app: axum::Router) -> (String, tokio::task::JoinHandle<()>, reqwest::Client) {
+/// `app` on a loopback port: its base URL, its task and a client for it
+/// that sends `owner` (this launch's owner token).
+async fn serve(
+    app: axum::Router,
+    owner: reqwest::header::HeaderMap,
+) -> (String, tokio::task::JoinHandle<()>, reqwest::Client) {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
     let server = tokio::spawn(async move {
         axum::serve(listener, app).await.unwrap();
     });
     let client = reqwest::Client::builder()
+        .default_headers(owner)
         .no_proxy()
         .timeout(Duration::from_secs(60))
         .build()
@@ -293,10 +300,12 @@ async fn pages_can_not_make_or_restore_backups() {
 /// only: 503 with the fixed copy.
 #[tokio::test]
 async fn elsewhere_every_route_answers_unsupported_platform() {
+    let state = server_state();
+    let owner = state.config.access.owner_headers();
     let app = axum::Router::new()
         .merge(crate::routes::backup_unsupported::router())
-        .with_state(server_state());
-    let (base, server, client) = serve(app).await;
+        .with_state(state);
+    let (base, server, client) = serve(app, owner).await;
     for (method, path) in ROUTES {
         let request = || {
             client.request(

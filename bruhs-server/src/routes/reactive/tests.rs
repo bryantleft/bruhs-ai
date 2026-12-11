@@ -8,6 +8,8 @@ struct Fixture {
     client: reqwest::Client,
     server: tokio::task::JoinHandle<()>,
     directory: bruhs_os::temp::TempDir,
+    /// This launch's owner token, as the server writes it for the desktop.
+    owner_token_file: std::path::PathBuf,
 }
 
 impl Drop for Fixture {
@@ -25,6 +27,14 @@ impl Fixture {
         let config =
             crate::config::Config::from_settings(crate::config::Settings { port: Some("0") })
                 .unwrap();
+        let owner_headers = config.access.owner_headers();
+        let owner_token_file = directory.path().join("owner").join("server");
+        config
+            .access
+            .owner_token()
+            .unwrap()
+            .write_to(&owner_token_file)
+            .unwrap();
         let app = crate::router(crate::config::ServerState {
             app: Arc::new(
                 bruhs_core::AppState::builder()
@@ -44,6 +54,7 @@ impl Fixture {
             axum::serve(listener, app).await.unwrap();
         });
         let client = reqwest::Client::builder()
+            .default_headers(owner_headers)
             .no_proxy()
             .timeout(std::time::Duration::from_secs(5))
             .build()
@@ -54,7 +65,16 @@ impl Fixture {
             client,
             server,
             directory,
+            owner_token_file,
         }
+    }
+
+    /// The desktop's client for this server, reading the token file as the
+    /// app does.
+    fn native(&self) -> crate::desktop_server_client::ServerClient {
+        crate::desktop_server_client::ServerClient::new(&self.base, "http://127.0.0.1:9")
+            .unwrap()
+            .with_owner_token_file(Some(self.owner_token_file.clone()))
     }
 
     async fn command(&self, value: Value) -> Value {
@@ -273,6 +293,69 @@ async fn other_pages_never_read_or_approve_a_bruhs_memory() {
     assert_eq!(approved["agents"][0]["memory"], IMPORTED);
 }
 
+/// BNLE-83: another page can't read, edit, forget or have a bruh rewrite
+/// its own memory entries, and can't propose a memory it was sent blank
+/// (By prompt would build it against nothing and approving it would
+/// replace the bruh's memory).
+#[tokio::test]
+async fn other_pages_never_change_a_bruhs_memory_entries() {
+    const OTHER_PAGE: &str = "http://localhost:5173";
+    const ENTRY: &str = "Entry canary 7b3f.";
+    let fixture = Fixture::new().await;
+    fixture.configured().await;
+    let edit = |text: &str| json!({"action":"edit_memory","agent_id":"bills","key":"acme","kind":"note","text":text});
+    fixture.command(edit(ENTRY)).await;
+    let other = |method: reqwest::Method, path: &str| {
+        fixture
+            .client
+            .request(method, format!("{}{path}", fixture.base))
+            .header("origin", OTHER_PAGE)
+    };
+    let entries = || async {
+        let snapshot = fixture.runtime.snapshot().await.unwrap();
+        snapshot
+            .memories
+            .iter()
+            .map(|entry| entry.text.clone())
+            .collect::<Vec<_>>()
+    };
+
+    let read = other(reqwest::Method::GET, "/api/reactive")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(read.status(), StatusCode::OK);
+    let text = read.text().await.unwrap();
+    assert!(!text.contains(ENTRY), "{text}");
+
+    for command in [
+        edit("Planted by another page."),
+        json!({"action":"forget_memory","agent_id":"bills","key":"acme"}),
+        json!({"action":"consolidate_memory","agent_id":"bills"}),
+        json!({"action":"propose","change":{"type":"set_memory","agent_id":"bills","memory":"Pasted answer."}}),
+    ] {
+        let refused = other(reqwest::Method::POST, "/api/reactive/commands")
+            .json(&command)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(refused.status(), StatusCode::FORBIDDEN, "{command}");
+        let body: Value = refused.json().await.unwrap();
+        assert_eq!(body["error"], bruhs_models::imports::OWNER_ONLY_MEMORY);
+        assert_eq!(entries().await, [ENTRY]);
+    }
+    let snapshot = fixture.runtime.snapshot().await.unwrap();
+    assert!(snapshot.proposals.is_empty(), "{:?}", snapshot.proposals);
+
+    // The owner's own app still edits and forgets them.
+    fixture.command(edit("Owner fix.")).await;
+    assert_eq!(entries().await, ["Owner fix."]);
+    fixture
+        .command(json!({"action":"forget_memory","agent_id":"bills","key":"acme"}))
+        .await;
+    assert!(entries().await.is_empty());
+}
+
 fn bruh(id: &str, name: &str, dir: &std::path::Path) -> Value {
     json!({"action":"create_bruh","agent":{"id":id,"name":name,"instructions":"Help.","model":"sonnet","project_path":dir,"enabled":true}})
 }
@@ -405,9 +488,7 @@ async fn room_messages_route_pages_one_rooms_messages() {
     assert_eq!(older.len(), 1);
     assert_eq!(older[0].text, "m0");
     assert!(get("nobody", String::new()).await.is_empty());
-    let native =
-        crate::desktop_server_client::ServerClient::new(&fixture.base, "http://127.0.0.1:9")
-            .unwrap();
+    let native = fixture.native();
     let first = native.room_messages("r", None).await.unwrap();
     assert_eq!(first, page);
     let older = native.room_messages("r", Some(&page[49].id)).await.unwrap();
@@ -476,9 +557,7 @@ async fn oversized_hook_does_not_advance_an_event_receipt() {
 async fn weekly_report_preset_and_run_retry_use_the_same_http_contract_for_native() {
     use bruhs_models::weekly_reports::*;
     let fixture = Fixture::new().await;
-    let native =
-        crate::desktop_server_client::ServerClient::new(&fixture.base, "http://127.0.0.1:9")
-            .unwrap();
+    let native = fixture.native();
     let mut preset = WeeklyReportPreset {
         id: bruhs_models::Uuid::new_v4().to_string(),
         project_path: fixture.directory.path().display().to_string(),

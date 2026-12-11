@@ -16,8 +16,16 @@ from pathlib import Path
 
 
 class PermissionDenier:
-    def __init__(self, port: int, stream: Path, audit: Path) -> None:
+    def __init__(
+        self,
+        port: int,
+        stream: Path,
+        audit: Path,
+        headers: dict[str, str] | None = None,
+    ) -> None:
         self.port = port
+        # The server's owner header: /api/agent/approve is owner-only.
+        self.headers = headers or {}
         self.stream = stream
         self.audit = audit
         self.offset = 0
@@ -54,7 +62,7 @@ class PermissionDenier:
                         "POST",
                         "/api/agent/approve",
                         json.dumps({"requestId": identity, "approved": False}),
-                        {"Content-Type": "application/json"},
+                        {"Content-Type": "application/json", **self.headers},
                     )
                     response = connection.getresponse()
                     status, body = response.status, response.read()

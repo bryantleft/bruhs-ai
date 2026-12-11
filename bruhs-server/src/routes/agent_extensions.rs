@@ -190,8 +190,22 @@ pub async fn refresh() -> Result<Json<UsageSnapshot>, AppError> {
         .map_err(|e| AppError::bad_gateway("Could not refresh Codex usage limits", e))?;
     usage().await
 }
-pub async fn ui() -> Html<&'static str> {
-    Html(include_str!("agent_extensions.html"))
+/// Where the page's owner token goes: a `<meta>` its script reads and
+/// sends on owner-only calls (BNLE-91).
+const OWNER_TOKEN_SLOT: &str = "__BRUHS_OWNER_TOKEN__";
+
+/// The usage and providers page, with this launch's owner token for its
+/// owner-only calls (history following, the usage stream). Another loopback
+/// page can't read it: the server answers no CORS, and the page can be
+/// framed only by this server's own pages.
+pub async fn ui(
+    axum::extract::State(config): axum::extract::State<std::sync::Arc<crate::config::Config>>,
+) -> Html<String> {
+    let token = config
+        .access
+        .owner_token()
+        .map_or("", bruhs_core::owner_token::OwnerToken::as_str);
+    Html(include_str!("agent_extensions.html").replacen(OWNER_TOKEN_SLOT, token, 1))
 }
 pub async fn pools_script() -> impl axum::response::IntoResponse {
     (

@@ -95,14 +95,22 @@ const env = {
   BRUHS_MEETING_DB: join(artifacts, 'meetings.sqlite3'),
   BRUHS_CAPTURE_URL: `http://127.0.0.1:${capture.address().port}`,
   BRUHS_CAPTURE_TOKEN_FILE: tokenFile,
+  // The server writes its per-launch owner token here (BNLE-91).
+  BRUHS_SERVER_TOKEN_FILE: join(artifacts, 'owner-token'),
   RUST_LOG: 'warn',
 };
 for (const name of ['BRUHS_API_URL', 'BRUHS_WEB_ORIGIN', 'ANTHROPIC_API_KEY', 'BRUHS_CLAUDE_USE_API_KEY']) delete env[name];
 
 const api = async (method, path, body) => {
+  // Owner routes (second opinion) need the launch's token, as the app sends it.
+  const owner = (await readFile(env.BRUHS_SERVER_TOKEN_FILE, 'utf8')).trim();
   const response = await fetch(origin + path, {
     method,
-    headers: { Origin: origin, ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
+    headers: {
+      Origin: origin,
+      'x-bruhs-owner': owner,
+      ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+    },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const text = await response.text();

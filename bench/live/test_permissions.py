@@ -21,6 +21,7 @@ class DenialAdapter(unittest.TestCase):
         self.stream = self.root / "stream.jsonl"
         self.stream.write_text("")
         self.calls: list[dict] = []
+        self.owner_tokens: list[str | None] = []
         self.status = 200
         self.signal = self.root / "answered"
         owner = self
@@ -31,6 +32,7 @@ class DenialAdapter(unittest.TestCase):
                     self.rfile.read(int(self.headers["Content-Length"]))
                 )
                 owner.calls.append({"path": self.path, **payload})
+                owner.owner_tokens.append(self.headers.get("X-Bruhs-Owner"))
                 self.send_response(owner.status)
                 self.end_headers()
                 self.wfile.write(b'{"success":true}')
@@ -43,7 +45,10 @@ class DenialAdapter(unittest.TestCase):
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()
         self.denier = PermissionDenier(
-            self.server.server_port, self.stream, self.root / "audit.jsonl"
+            self.server.server_port,
+            self.stream,
+            self.root / "audit.jsonl",
+            {"X-Bruhs-Owner": "launch-token"},
         )
 
     def tearDown(self) -> None:
@@ -77,6 +82,7 @@ class DenialAdapter(unittest.TestCase):
                 for identity in ["owned-request", "second"]
             ],
         )
+        self.assertEqual(self.owner_tokens, ["launch-token", "launch-token"])
         audit = [
             json.loads(line) for line in self.denier.audit.read_text().splitlines()
         ]

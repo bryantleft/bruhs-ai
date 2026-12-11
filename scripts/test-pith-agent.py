@@ -9,11 +9,15 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import sys
 import tempfile
 import time
 import urllib.parse
 import urllib.request
 import uuid
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from bench.lib import owner  # noqa: E402 - the server's owner token (BNLE-91)
 
 
 TOOLS = {"pith_status", "pith_scan", "pith_cleanup_candidates", "pith_inspect_path", "pith_estimate_cleanup"}
@@ -92,7 +96,8 @@ say what failed rather than substituting shell commands or pretending this passe
     if args.model:
         body["model"] = args.model
     request = urllib.request.Request(args.server_url.rstrip("/") + "/api/agent",
-                                     json.dumps(body).encode(), {"Content-Type": "application/json"})
+                                     json.dumps(body).encode(), {"Content-Type": "application/json",
+                                     **owner.headers(urllib.parse.urlparse(args.server_url).port or 80)})
     deadline = time.monotonic() + args.timeout
     events, calls, results, answer = [], {}, {}, None
     text_parts, completed_usage = [], False
