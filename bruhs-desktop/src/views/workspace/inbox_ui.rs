@@ -105,7 +105,7 @@ impl Workspace {
         self.compact_sidebar_open = false;
         self.close_transient_surfaces();
         self.workspace_focus_handle.focus(window, cx);
-        self.persist_and_notify(cx);
+        self.persist_view_and_notify(cx);
     }
 
     /// Back to Inbox: the list, with focus on the row the conversation was
@@ -288,8 +288,14 @@ impl Workspace {
         else {
             return;
         };
+        let was_unread = conversation.unread;
         conversation.mark_read(true);
         let draft = conversation.draft_body().to_string();
+        if was_unread {
+            if let Some((_, directory)) = self.inbox_directory.borrow_mut().as_mut() {
+                directory.set_unread(id, false);
+            }
+        }
         self.inbox_person_menu_open = false;
         self.detail_actions_open = false;
         self.inbox_reply_input
@@ -303,7 +309,7 @@ impl Workspace {
             .set_offset(gpui::Point::default());
         self.inbox_mail_visible = false;
         self.workspace_focus_handle.focus(window, cx);
-        self.persist_and_notify(cx);
+        self.persist_view_and_notify(cx);
     }
 
     fn mutate_current_conversation(
@@ -2020,6 +2026,96 @@ impl Workspace {
                     .vertical_scrollbar(scroll),
             )
             .child(reply)
+    }
+
+    #[cfg(any(test, debug_assertions))]
+    pub(super) fn smoke_inbox_fixture(&mut self, cx: &mut Context<'_, Self>) {
+        use bruhs_models::connections::{ConnectionState, ServiceConnection, ServiceProvider};
+        let calendar = |id: &str, name: &str, primary: bool, account: Option<&str>, color: &str| {
+            bruhs_models::Calendar {
+                id: id.into(),
+                source: bruhs_models::EventSource::Google,
+                provider_id: Some(id.into()),
+                name: name.into(),
+                color: Some(color.into()),
+                sync_enabled: primary,
+                primary,
+                last_synced_at: None,
+                account: account.map(str::to_owned),
+            }
+        };
+        self.meetings_hub.update(cx, |hub, cx| {
+            let ago = |ms: i64| Some(EpochMs::now().as_millis().saturating_sub(ms));
+            hub.google_accounts = vec![
+                bruhs_models::GoogleCalendarSyncState {
+                    last_synced_at: ago(120_000),
+                    ..bruhs_models::GoogleCalendarSyncState::connected(Some(
+                        "sample@gmail.com".into(),
+                    ))
+                },
+                bruhs_models::GoogleCalendarSyncState {
+                    last_synced_at: ago(3_600_000),
+                    ..bruhs_models::GoogleCalendarSyncState::connected(Some(
+                        "work@example.com".into(),
+                    ))
+                    .with_account("sample-work")
+                },
+            ];
+            hub.calendars = vec![
+                calendar("primary", "sample@gmail.com", true, None, "blueberry"),
+                calendar("team", "Team", false, None, "pandan"),
+                calendar(
+                    "work-primary",
+                    "work@example.com",
+                    true,
+                    Some("sample-work"),
+                    "mangosteen",
+                ),
+            ];
+            hub.google_busy = false;
+            hub.google_error = None;
+            cx.notify();
+        });
+        let mail =
+            |id: &str, provider: ServiceProvider, account: &str, mailbox: &str| ServiceConnection {
+                id: Some(id.into()),
+                provider,
+                configured: true,
+                account: Some(account.into()),
+                scopes: Vec::new(),
+                state: ConnectionState::Connected,
+                mailbox_id: Some(mailbox.into()),
+            };
+        self.apps_settings.update(cx, |apps, cx| {
+            apps.smoke_fixture(cx);
+            apps.smoke_inbox_fixture(
+                vec![
+                    mail(
+                        "sample-gmail",
+                        ServiceProvider::Gmail,
+                        "sample@gmail.com",
+                        "sample-mail",
+                    ),
+                    mail(
+                        "sample-outlook",
+                        ServiceProvider::Outlook,
+                        "sample@outlook.com",
+                        "sample-outlook-mail",
+                    ),
+                ],
+                cx,
+            );
+        });
+    }
+
+    #[cfg(any(test, debug_assertions))]
+    pub(super) fn smoke_inbox_paused(&mut self, cx: &mut Context<'_, Self>) {
+        self.meetings_hub.update(cx, |hub, cx| {
+            if let Some(state) = hub.google_accounts.get_mut(1) {
+                state.paused = true;
+            }
+            cx.notify();
+        });
     }
 }
 

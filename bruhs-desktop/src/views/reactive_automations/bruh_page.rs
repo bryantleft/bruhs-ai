@@ -685,7 +685,7 @@ impl ReactiveAutomations {
     /// `BRUHS_DESKTOP_SMOKE_SCENE=bruh-routine:<agent>:<subscription>`: the
     /// Routines tab with that routine's editor open, as Edit automation
     /// opens it. False when the snapshot has no such routine.
-    #[cfg(debug_assertions)]
+    #[cfg(any(test, debug_assertions))]
     pub(crate) fn smoke_edit_routine(
         &mut self,
         agent_id: &str,

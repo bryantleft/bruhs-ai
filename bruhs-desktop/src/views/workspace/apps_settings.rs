@@ -344,7 +344,7 @@ impl AppsSettings {
     /// GitHub and Linear connected, Notion locked and two mailboxes (for
     /// `inbox-fixture`'s bruh switches), for captures without a service or
     /// real tokens.
-    #[cfg(debug_assertions)]
+    #[cfg(any(test, debug_assertions))]
     pub(in crate::views::workspace) fn smoke_fixture(&mut self, cx: &mut Context<'_, Self>) {
         let account = |app: &str, name: &str, account: &str| AppAccount {
             id: format!("sample-{app}"),

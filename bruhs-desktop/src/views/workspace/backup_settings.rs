@@ -992,7 +992,7 @@ impl BackupSettings {
 }
 
 /// The data the smoke scenes and the tests show.
-#[cfg(debug_assertions)]
+#[cfg(any(test, debug_assertions))]
 mod fixtures {
     use bruhs_models::backup::{
         BackupApp, BackupCounts, BackupOverview, BackupSizes, PathRewrite, PreRestoreInfo,

@@ -29,7 +29,7 @@ impl ChatView {
 
     /// `BRUHS_DESKTOP_SMOKE_SCENE=secret-use-saved`: the open credential
     /// form's Use saved, as its button does. False when no form is open.
-    #[cfg(debug_assertions)]
+    #[cfg(any(test, debug_assertions))]
     pub(crate) fn smoke_use_saved(
         &mut self,
         window: &mut Window,

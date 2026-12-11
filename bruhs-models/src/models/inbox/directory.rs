@@ -240,6 +240,16 @@ impl InboxDirectory {
         Self(entries)
     }
 
+    /// Updates one conversation's unread flag in place, keeping its card,
+    /// search text and order intact. Returns whether the entry was found.
+    pub fn set_unread(&mut self, id: &str, unread: bool) -> bool {
+        let Some(entry) = self.0.iter_mut().find(|entry| entry.card.id == id) else {
+            return false;
+        };
+        entry.card.unread = unread;
+        true
+    }
+
     /// Conversations in `filter` that match `query`, from `account` alone
     /// when one is given.
     pub fn matching(
@@ -405,6 +415,19 @@ mod tests {
         assert_eq!(found("οδος reply, longer"), 1);
         assert_eq!(found("οδοσ reply"), 0);
         assert_eq!(found("unsent οδος reply,"), 1);
+    }
+
+    #[test]
+    fn set_unread_matches_a_fresh_directory() {
+        let mut items = records(4);
+        let mut directory = InboxDirectory::new(&items);
+        items[1].mark_read(true);
+        assert!(directory.set_unread(&items[1].id, false));
+        assert!(directory == InboxDirectory::new(&items));
+        items[1].mark_read(false);
+        assert!(directory.set_unread(&items[1].id, true));
+        assert!(directory == InboxDirectory::new(&items));
+        assert!(!directory.set_unread("missing", false));
     }
 
     #[test]

@@ -711,6 +711,16 @@ impl Workspace {
     }
 
     pub(super) fn persist(&mut self, cx: &mut Context<'_, Self>) {
+        self.persist_inner(true, cx);
+    }
+
+    /// Saves view-only state (such as switching between the Inbox list and a
+    /// conversation) without marking the Inbox directory stale.
+    pub(super) fn persist_view(&mut self, cx: &mut Context<'_, Self>) {
+        self.persist_inner(false, cx);
+    }
+
+    fn persist_inner(&mut self, inbox_changed: bool, cx: &mut Context<'_, Self>) {
         #[cfg(test)]
         {
             self.persist_requests += 1;
@@ -719,9 +729,11 @@ impl Workspace {
         // Optimistic edits must be searchable even when their save fails or
         // changes neither the collection length nor a coarse timestamp.
         self.universal_search_index.replace(None);
-        // The directory is refreshed, not rebuilt: unchanged conversations
-        // keep their search text (`InboxDirectory::refresh`).
-        self.inbox_directory_stale.set(true);
+        if inbox_changed {
+            // The directory is refreshed, not rebuilt: unchanged conversations
+            // keep their search text (`InboxDirectory::refresh`).
+            self.inbox_directory_stale.set(true);
+        }
         self.knowledge.invalidate();
         #[cfg(not(test))]
         let path = desktop_state_path();
@@ -835,6 +847,11 @@ impl Workspace {
 
     pub(super) fn persist_and_notify(&mut self, cx: &mut Context<'_, Self>) {
         self.persist(cx);
+        cx.notify();
+    }
+
+    pub(super) fn persist_view_and_notify(&mut self, cx: &mut Context<'_, Self>) {
+        self.persist_view(cx);
         cx.notify();
     }
 }

@@ -437,7 +437,7 @@ impl AppsSettings {
 
     /// `BRUHS_DESKTOP_SMOKE_SCENE=inbox-fixture`: mail accounts as the
     /// broker would list them (the hub's calendars come from the scene).
-    #[cfg(debug_assertions)]
+    #[cfg(any(test, debug_assertions))]
     pub(in crate::views::workspace) fn smoke_inbox_fixture(
         &mut self,
         mail: Vec<ServiceConnection>,

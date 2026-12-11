@@ -18,7 +18,7 @@ fn inbox_page(cx: &mut gpui::TestAppContext) -> (Entity<Workspace>, &mut gpui::V
     workspace.update_in(cx, |ws, window, cx| {
         ws.open_settings(&OpenSettings, window, cx);
         ws.set_settings_section(super::super::SettingsSection::Inbox, cx);
-        assert!(ws.smoke_scene("inbox-fixture", window, cx));
+        ws.smoke_inbox_fixture(cx);
     });
     cx.run_until_parked();
     (workspace, cx)
@@ -107,8 +107,8 @@ fn turning_a_calendar_off_pauses_that_account_alone(cx: &mut gpui::TestAppContex
         .any(|request| request.to_lowercase().contains("disconnect")));
     // Paused (as the hub records it), the switch is off, its calendars
     // hide, and turning it on resumes without a sign-in.
-    workspace.update_in(cx, |ws, window, cx| {
-        assert!(ws.smoke_scene("inbox-paused", window, cx));
+    workspace.update(cx, |ws, cx| {
+        ws.smoke_inbox_paused(cx);
     });
     cx.run_until_parked();
     assert_no_rendered_bounds(cx, selector(format!("desktop-inbox-calendars-{WORK}")));
@@ -175,8 +175,8 @@ fn paused_and_unchecked_calendars_hide_their_events(cx: &mut gpui::TestAppContex
     });
     // Team is unchecked in the fixture.
     assert_eq!(shown(&workspace, cx), ["home", "work", "unknown"]);
-    workspace.update_in(cx, |ws, window, cx| {
-        assert!(ws.smoke_scene("inbox-paused", window, cx));
+    workspace.update(cx, |ws, cx| {
+        ws.smoke_inbox_paused(cx);
     });
     assert_eq!(shown(&workspace, cx), ["home", "unknown"]);
     workspace.read_with(cx, |ws, cx| {

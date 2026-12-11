@@ -360,85 +360,6 @@ impl Workspace {
         }
     }
 
-    pub(super) fn smoke_inbox_fixture(&mut self, cx: &mut Context<'_, Self>) {
-        use bruhs_models::connections::{ConnectionState, ServiceConnection, ServiceProvider};
-        let calendar = |id: &str, name: &str, primary: bool, account: Option<&str>, color: &str| {
-            bruhs_models::Calendar {
-                id: id.into(),
-                source: bruhs_models::EventSource::Google,
-                provider_id: Some(id.into()),
-                name: name.into(),
-                color: Some(color.into()),
-                sync_enabled: primary,
-                primary,
-                last_synced_at: None,
-                account: account.map(str::to_owned),
-            }
-        };
-        self.meetings_hub.update(cx, |hub, cx| {
-            let ago = |ms: i64| Some(EpochMs::now().as_millis().saturating_sub(ms));
-            hub.google_accounts = vec![
-                bruhs_models::GoogleCalendarSyncState {
-                    last_synced_at: ago(120_000),
-                    ..bruhs_models::GoogleCalendarSyncState::connected(Some(
-                        "sample@gmail.com".into(),
-                    ))
-                },
-                bruhs_models::GoogleCalendarSyncState {
-                    last_synced_at: ago(3_600_000),
-                    ..bruhs_models::GoogleCalendarSyncState::connected(Some(
-                        "work@example.com".into(),
-                    ))
-                    .with_account("sample-work")
-                },
-            ];
-            hub.calendars = vec![
-                calendar("primary", "sample@gmail.com", true, None, "blueberry"),
-                calendar("team", "Team", false, None, "pandan"),
-                calendar(
-                    "work-primary",
-                    "work@example.com",
-                    true,
-                    Some("sample-work"),
-                    "mangosteen",
-                ),
-            ];
-            hub.google_busy = false;
-            hub.google_error = None;
-            cx.notify();
-        });
-        let mail =
-            |id: &str, provider: ServiceProvider, account: &str, mailbox: &str| ServiceConnection {
-                id: Some(id.into()),
-                provider,
-                configured: true,
-                account: Some(account.into()),
-                scopes: Vec::new(),
-                state: ConnectionState::Connected,
-                mailbox_id: Some(mailbox.into()),
-            };
-        self.apps_settings.update(cx, |apps, cx| {
-            apps.smoke_fixture(cx);
-            apps.smoke_inbox_fixture(
-                vec![
-                    mail(
-                        "sample-gmail",
-                        ServiceProvider::Gmail,
-                        "sample@gmail.com",
-                        "sample-mail",
-                    ),
-                    mail(
-                        "sample-outlook",
-                        ServiceProvider::Outlook,
-                        "sample@outlook.com",
-                        "sample-outlook-mail",
-                    ),
-                ],
-                cx,
-            );
-        });
-    }
-
     /// `BRUHS_DESKTOP_SMOKE_SCENE`: put the window in one named state for a
     /// comparison screenshot. Returns false for an unknown scene.
     pub fn smoke_scene(
@@ -1372,14 +1293,7 @@ impl Workspace {
             // (run after `inbox-fixture`).
             // Settings, Inbox with the second Google account's calendar
             // paused (run after `inbox-fixture`).
-            "inbox-paused" => {
-                self.meetings_hub.update(cx, |hub, cx| {
-                    if let Some(state) = hub.google_accounts.get_mut(1) {
-                        state.paused = true;
-                    }
-                    cx.notify();
-                });
-            }
+            "inbox-paused" => self.smoke_inbox_paused(cx),
             "inbox-asking" => {
                 self.apps_settings.update(cx, |apps, cx| {
                     let first = apps.inbox_ids(cx).into_iter().next();
