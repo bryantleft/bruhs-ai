@@ -15,6 +15,7 @@ and [bruhs.ai/changelog](https://bruhs.ai/changelog) shows the same entries.
 - Hovers across the desktop app use the theme's hover fill, so they show on cards and dialogs too, and chosen rows, tabs and chips (the open thread, a selected task, the current Settings page, the active panel button) take the persimmon selection tint instead of grey. Dialogs and notices fade in (notices rise as they do) unless reduced motion is on. Command palette group names are no longer all caps, and Life's Exact amounts toggle shows when it is on.
 - A thread on a linked computer looks like a local one: its host, project, title and branch sit in the top bar with icon buttons for the guest link, SSH terminal and preview, and the composer puts Attach on the left and the model and Send on the right.
 - Settings → Inbox lists every Google and Microsoft account. Add as many Gmail and Outlook mailboxes and Google Calendar accounts as you like; each account has its own Mail switch, and each Google account a Calendar switch and the calendars it syncs. Each shows Gmail, Outlook and Google Calendar by their own marks, Disconnect account asks before it removes anything, and an empty page offers Add Google account and Add Microsoft account. Turning a Calendar switch off now pauses that account: it keeps its sign-in, its events hide until you turn it back on, and nothing needs a browser. Each calendar's checkbox takes the calendar's Google color, and unchecking a calendar hides its events too. Switches and checkboxes everywhere take the theme's sizes (a 36×20 toggle, a 16px checkbox) instead of touch sizes, and a plugin's or mailbox's bruhs line now reads "Bruhs with access".
+- Delete a meeting from its page (`More meeting actions → Delete meeting`) after a confirmation that explains linked notes, tasks, and capture audio files remain; deleting is disabled while the meeting is recording.
 
 ### Changed
 
@@ -24,6 +25,10 @@ and [bruhs.ai/changelog](https://bruhs.ai/changelog) shows the same entries.
 ### Fixed
 
 - When a macOS update fails during restart, Bruhs explains what happened and offers a retry or a manual DMG installation. Automatic checks wait for a newer release before downloading again.
+- Editing, forgetting, consolidating, or proposing a bruh's memory now requires owner access, and non-Claude bruh runs are kept out of private folders (vault, backups, imports, and owner tokens).
+- The local server authenticates owner-only routes with a per-launch owner token, pins `Host` checks to literal loopback names on its bound port, and forbids third-party framing.
+- Undoing a deleted or merged profile in People now opens the restored profile and scrolls it into view, and delete or merge confirmations read cleanly for names ending in a period.
+- Calendar Month view day numbers and record pills now use 24px pointer targets without overlapping adjacent rows.
 
 ## [0.6.0] - 2026-12-02
 
