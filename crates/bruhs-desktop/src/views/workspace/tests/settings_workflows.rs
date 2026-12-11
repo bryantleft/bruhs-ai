@@ -3434,7 +3434,7 @@ fn notifications_open_from_settings_search(cx: &mut gpui::TestAppContext) {
 }
 
 #[gpui::test]
-fn t3_parity_settings_browser_labs_access_environments_and_devices_persist_across_relaunch(
+fn settings_browser_labs_access_environments_and_devices_persist_across_relaunch(
     cx: &mut gpui::TestAppContext,
 ) {
     use super::super::SettingsSection;
@@ -3553,9 +3553,7 @@ fn voice_picker_persists_a_preference_and_search_reveals_cleanup(cx: &mut gpui::
 }
 
 #[gpui::test]
-fn t3_parity_batch2_voice_env_shared_favorites_builtin_presets_and_offline_webhooks(
-    cx: &mut gpui::TestAppContext,
-) {
+fn voice_env_shared_favorites_builtin_presets_and_offline_webhooks(cx: &mut gpui::TestAppContext) {
     use super::super::SettingsSection;
     let (workspace, cx, _, _) = thread_menu_workspace(cx);
     workspace.update_in(cx, |ws, w, cx| {
@@ -3616,7 +3614,7 @@ fn t3_parity_batch2_voice_env_shared_favorites_builtin_presets_and_offline_webho
 }
 
 #[gpui::test]
-fn t3_parity_batch3_relay_simlock_and_guest_links_enforcement(cx: &mut gpui::TestAppContext) {
+fn relay_simlock_and_guest_links_enforcement(cx: &mut gpui::TestAppContext) {
     use super::super::SettingsSection;
     let (workspace, cx, _, _) = thread_menu_workspace(cx);
     workspace.update_in(cx, |ws, w, cx| {
