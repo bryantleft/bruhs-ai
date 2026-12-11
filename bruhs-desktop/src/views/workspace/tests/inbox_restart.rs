@@ -226,3 +226,112 @@ async fn logging_a_reply_twice_logs_it_once(cx: &mut gpui::TestAppContext) {
         assert_eq!(logged(&workspace.inbox_conversations[0]), 1);
     });
 }
+
+fn reply(workspace: &Entity<Workspace>, cx: &mut gpui::VisualTestContext) -> String {
+    workspace.read_with(cx, |workspace, cx| {
+        workspace.inbox_reply_input.read(cx).value().to_string()
+    })
+}
+
+fn draft(workspace: &Entity<Workspace>, cx: &mut gpui::VisualTestContext, id: &str) -> String {
+    workspace.read_with(cx, |workspace, _| {
+        workspace
+            .inbox_conversations
+            .iter()
+            .find(|conversation| conversation.id == id)
+            .expect("the conversation")
+            .draft_body()
+            .to_owned()
+    })
+}
+
+/// Types into the reply box the way a person does: with it focused.
+fn type_focused(workspace: &Entity<Workspace>, cx: &mut gpui::VisualTestContext, text: &str) {
+    workspace.update_in(cx, |workspace, window, cx| {
+        workspace.inbox_reply_input.update(cx, |input, cx| {
+            input.focus(window, cx);
+            input.set_value(text, window, cx);
+        });
+    });
+    cx.run_until_parked();
+}
+
+/// INBOX-18: reply text never saved with Save draft becomes the
+/// conversation's draft when another conversation opens, when the reply
+/// loses focus going back to the list, and when the app quits with the
+/// conversation open. Leaving without a change leaves the conversation as it
+/// was.
+#[gpui::test]
+async fn unsaved_reply_text_survives_leaving_and_quitting(cx: &mut gpui::TestAppContext) {
+    init(cx);
+    let files = bruhs_os::temp::tempdir().expect("a temporary directory");
+    let path = files.path().join("state.json");
+    let app = cx.clone();
+    let mut relaunch = cx.clone();
+    let (workspace, cx) = launch(cx, &path);
+    workspace.update_in(cx, |workspace, _window, cx| {
+        workspace.inbox_conversations = vec![
+            conversation("lunch", "Lunch plans", "Ada", 2),
+            conversation("trip", "Trip", "Grace", 1),
+        ];
+        workspace.persist_and_notify(cx);
+    });
+    saved(&workspace, cx).await;
+
+    // Another conversation opens: the first keeps its text.
+    open(&workspace, cx, "lunch");
+    type_reply(&workspace, cx, "Friday works");
+    open(&workspace, cx, "trip");
+    assert_eq!(draft(&workspace, cx, "lunch"), "Friday works");
+    assert_eq!(reply(&workspace, cx), "", "the trip has no draft");
+
+    // Back to the list with the reply focused: the trip keeps its text.
+    // Focus events need an active window.
+    cx.update(|window, _| window.activate_window());
+    type_focused(&workspace, cx, "Window seat");
+    workspace.update_in(cx, |workspace, window, cx| {
+        workspace.back_to_inbox(window, cx);
+    });
+    cx.run_until_parked();
+    assert_eq!(draft(&workspace, cx, "trip"), "Window seat");
+
+    // Opening and leaving without typing changes nothing.
+    let updated = |workspace: &Entity<Workspace>, cx: &mut gpui::VisualTestContext| {
+        workspace.read_with(cx, |workspace, _| {
+            workspace
+                .inbox_conversations
+                .iter()
+                .find(|conversation| conversation.id == "trip")
+                .expect("the trip")
+                .updated_at_ms
+        })
+    };
+    let before = updated(&workspace, cx);
+    open(&workspace, cx, "trip");
+    assert_eq!(reply(&workspace, cx), "Window seat");
+    type_focused(&workspace, cx, "Window seat");
+    workspace.update_in(cx, |workspace, window, cx| {
+        workspace.back_to_inbox(window, cx);
+    });
+    cx.run_until_parked();
+    assert_eq!(
+        updated(&workspace, cx),
+        before,
+        "an unchanged reply is not saved again"
+    );
+
+    // Quitting with a conversation open writes its text.
+    open(&workspace, cx, "lunch");
+    assert_eq!(reply(&workspace, cx), "Friday works");
+    type_reply(&workspace, cx, "Friday works, 1pm");
+    app.quit();
+    assert_eq!(stored(&path, "lunch").draft_body(), "Friday works, 1pm");
+    assert_eq!(stored(&path, "trip").draft_body(), "Window seat");
+
+    let (restarted, cx) = launch(&mut relaunch, &path);
+    assert_eq!(
+        reply(&restarted, cx),
+        "Friday works, 1pm",
+        "the conversation left open reopens with its text"
+    );
+}

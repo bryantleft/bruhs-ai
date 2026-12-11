@@ -2066,6 +2066,9 @@ pub struct Workspace {
     /// Import was pressed with a required field empty; the empty fields say so.
     inbox_import_tried: bool,
     inbox_reply_input: Entity<TextareaState>,
+    /// The conversation whose draft the reply box holds, so leaving it or
+    /// quitting keeps unsaved text (INBOX-18).
+    inbox_reply_for: Option<String>,
     relationship_company_input: Entity<InputState>,
     relationship_role_input: Entity<InputState>,
     relationship_email_input: Entity<InputState>,
@@ -3490,6 +3493,7 @@ impl Workspace {
             inbox_body_input,
             inbox_import_tried: false,
             inbox_reply_input,
+            inbox_reply_for: None,
             relationship_company_input,
             relationship_role_input,
             relationship_email_input,

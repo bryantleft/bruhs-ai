@@ -820,6 +820,8 @@ impl Workspace {
     /// and an older write still on its way cannot land after it. With
     /// nothing waiting, nothing is written.
     pub(super) fn flush_on_quit(&mut self, cx: &mut Context<'_, Self>) -> Task<()> {
+        // Unsaved reply text goes into this save as its conversation's draft.
+        self.keep_inbox_reply(cx);
         #[cfg(not(test))]
         let path = desktop_state_path();
         #[cfg(test)]

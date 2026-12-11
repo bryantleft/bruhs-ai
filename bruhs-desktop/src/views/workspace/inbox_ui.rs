@@ -281,6 +281,8 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
+        // The reply box is about to hold this conversation's draft.
+        self.keep_inbox_reply(cx);
         let Some(conversation) = self
             .inbox_conversations
             .iter_mut()
@@ -300,6 +302,7 @@ impl Workspace {
         self.detail_actions_open = false;
         self.inbox_reply_input
             .update(cx, |input, cx| input.set_value(draft, window, cx));
+        self.inbox_reply_for = Some(id.to_string());
         self.active_view = AppView::ConversationDetail {
             conversation_id: id.to_string(),
         };
@@ -507,6 +510,29 @@ impl Workspace {
                 .when(words, |el| el.child("Inbox"))
                 .into_any_element()
         }
+    }
+
+    /// Keeps the reply box's text as its conversation's draft when it
+    /// differs, so leaving the conversation (the box loses focus, or another
+    /// conversation opens) or quitting never drops it (INBOX-18). Unchanged
+    /// text leaves the conversation as it was.
+    pub(super) fn keep_inbox_reply(&mut self, cx: &mut Context<'_, Self>) {
+        let Some(id) = self.inbox_reply_for.as_deref() else {
+            return;
+        };
+        let body = self.inbox_reply_input.read(cx).value().to_string();
+        let Some(conversation) = self
+            .inbox_conversations
+            .iter_mut()
+            .find(|conversation| conversation.id == id)
+        else {
+            return;
+        };
+        if conversation.draft_body() == body {
+            return;
+        }
+        conversation.upsert_draft(body, EpochMs::now().as_millis());
+        self.persist_and_notify(cx);
     }
 
     pub(super) fn save_inbox_draft(&mut self, cx: &mut Context<'_, Self>) {
@@ -2338,6 +2364,8 @@ impl Workspace {
                     let body = reply_without_submit_newline(&value, cursor);
                     input.update(cx, |input, cx| input.set_value(body, window, cx));
                     this.send_inbox_draft(window, cx);
+                } else if matches!(event, InputEvent::Blur) {
+                    this.keep_inbox_reply(cx);
                 }
             },
         ));
