@@ -215,6 +215,35 @@ impl ConnectedInbox {
         self.composer.clone()
     }
 
+    #[cfg(test)]
+    pub(super) fn set_test_client(&mut self, client: ServerClient) {
+        self.client = client;
+    }
+
+    /// The mailbox list or a page of rows is still being fetched.
+    #[cfg(test)]
+    pub(super) fn test_loading(&self) -> bool {
+        self.accounts_loading || self.rows_loading
+    }
+
+    #[cfg(test)]
+    pub(super) fn test_error(&self) -> Option<&str> {
+        self.error.as_deref()
+    }
+
+    /// Drops the requests still out and everything they loaded.
+    #[cfg(test)]
+    pub(super) fn reset_test_requests(&mut self) {
+        self.accounts_task = None;
+        self.rows_task = None;
+        self.accounts_loading = false;
+        self.rows_loading = false;
+        self.error = None;
+        self.snapshot = None;
+        self.mailbox = None;
+        self.rows = None;
+    }
+
     pub(super) fn refresh(&mut self, cx: &mut Context<'_, Self>) {
         if self.accounts_loading {
             return;

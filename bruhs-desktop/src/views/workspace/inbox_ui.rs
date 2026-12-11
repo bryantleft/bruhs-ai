@@ -1,6 +1,7 @@
 //! Native provider-neutral Inbox, sharing the same persisted records and
 //! triage semantics as the web surface.
 
+use bruhs_models::num::ToIntSaturating;
 use bruhs_models::{InboxCard, InboxDirectory, InboxFilter, INBOX_PAGE_SIZE};
 use bruhs_ui::input::{Input, InputEvent};
 use bruhs_ui::zoom::px;
@@ -28,6 +29,44 @@ const REPLY_BOX_HEIGHT_PX: f32 = 75.0;
 /// The page width (CSS pixels) the Inbox filter tabs fit in, with the
 /// page's gutters.
 const INBOX_FILTER_TABS_MIN_PX: f32 = 460.0;
+/// A message's height before it has been drawn, when none has.
+const MESSAGE_ESTIMATE_PX: f32 = 80.0;
+
+/// Where a conversation's messages were last drawn: the first one's top in
+/// the conversation scroll's content, the gap between them, and each one's
+/// height at the column's width (`None` until it has been drawn).
+#[derive(Default)]
+pub(super) struct MessageGeometry {
+    conversation: String,
+    width: Pixels,
+    top: Pixels,
+    gap: Pixels,
+    heights: Vec<Option<Pixels>>,
+}
+
+impl MessageGeometry {
+    /// The mean drawn height, for messages not drawn yet.
+    fn estimate(&self) -> Option<Pixels> {
+        let (sum, count) = self
+            .heights
+            .iter()
+            .flatten()
+            .fold((0.0, 0.0), |(sum, count), height| {
+                (sum + f32::from(*height), count + 1.0)
+            });
+        (count > 0.0).then(|| gpui::px(sum / count))
+    }
+}
+
+/// For each message, `Some(height)` when it is out of view and drawn empty.
+#[derive(Clone)]
+struct MessageRows(Rc<Vec<Option<Pixels>>>);
+
+impl MessageRows {
+    fn empty_height(&self, index: usize) -> Option<Pixels> {
+        self.0.get(index).copied().flatten()
+    }
+}
 
 /// A row's accessible name, in the order the web row reads from its
 /// content: read state, sender, date, subject, Important, preview and source.
@@ -536,33 +575,28 @@ impl Workspace {
         }
         let now = EpochMs::now().as_millis();
         let query = self.inbox_search_input.read(cx).value();
-        let mut cache = self.inbox_directory.borrow_mut();
-        if cache
-            .as_ref()
-            .is_some_and(|(count, _)| *count != self.inbox_conversations.len())
-        {
-            cache.take();
-        }
-        let (_, directory) = cache.get_or_insert_with(|| {
+        let (counts, total, page) = self.with_inbox_directory(|directory| {
+            let account = self.current_inbox_account(&directory.accounts());
+            let matches = directory.matching(&query, self.inbox_filter, account.as_ref(), now);
             (
-                self.inbox_conversations.len(),
-                InboxDirectory::new(&self.inbox_conversations),
+                directory.counts(account.as_ref(), now),
+                matches.len(),
+                directory.page(&matches, self.inbox_page),
             )
         });
-        let account = self.current_inbox_account(&directory.accounts());
-        let matches = directory.matching(&query, self.inbox_filter, account.as_ref(), now);
-        let counts = directory.counts(account.as_ref(), now);
         // The docked sidebar lists the views; without it the page does.
         let views_on_page = !self.sidebar_docked_now.get();
-        let total = matches.len();
         let start = InboxDirectory::page_start(total, self.inbox_page);
         let in_detail = matches!(self.active_view, AppView::ConversationDetail { .. });
         // The five filter tabs need about 400 CSS pixels; a narrower list
         // (beside a conversation, or a small window or large text) picks
         // its filter from a menu instead of clipping the tabs.
         let filter_menu = in_detail || self.page_width_css.get() < INBOX_FILTER_TABS_MIN_PX;
-        let page = directory.page(&matches, self.inbox_page);
         let last = page.len().saturating_sub(1);
+        // Rows outside the list's view draw empty at a row's height, with
+        // their name, focus and press: a page lays out only what shows.
+        let in_view = self.inbox_rows_in_view(page.len());
+        let row_height = self.inbox_row_geometry.get().map(|(_, height)| height);
         let cards = page
             .into_iter()
             .enumerate()
@@ -571,9 +605,40 @@ impl Workspace {
                     first: index == 0,
                     last: index == last,
                 };
-                self.render_inbox_card(&card, in_detail, edge, cx)
+                let empty = row_height.filter(|_| !in_view.contains(&index));
+                self.render_inbox_card(&card, in_detail, edge, empty, cx)
             })
             .collect::<Vec<_>>();
+        let measure = {
+            let geometry = self.inbox_row_geometry.clone();
+            let scroll = self.library_pages.inbox_scroll.clone();
+            let full = in_view.start;
+            let measured = !in_view.is_empty();
+            let rendered_offset = scroll.offset().y;
+            let rendered_view = scroll.bounds().size.height;
+            let view_id = cx.entity_id();
+            move |rows: Vec<Bounds<Pixels>>, _window: &mut Window, cx: &mut App| {
+                let mut moved = (scroll.offset().y - rendered_offset).abs() > gpui::px(0.5)
+                    || (scroll.bounds().size.height - rendered_view).abs() > gpui::px(0.5);
+                if measured {
+                    if let (Some(first), Some(row)) = (rows.first(), rows.get(full)) {
+                        let top = first.top() - scroll.bounds().top() - scroll.offset().y;
+                        let next = (top, row.size.height);
+                        if geometry.get().is_none_or(|(old_top, old_height)| {
+                            (old_top - next.0).abs() > gpui::px(0.5)
+                                || (old_height - next.1).abs() > gpui::px(0.5)
+                        }) {
+                            geometry.set(Some(next));
+                            moved = true;
+                        }
+                    }
+                }
+                if moved {
+                    // Draw again with the rows the new layout shows.
+                    cx.defer(move |cx| cx.notify(view_id));
+                }
+            }
+        };
         let (empty, next_step) = inbox_empty_state(
             &query,
             self.inbox_filter,
@@ -674,6 +739,7 @@ impl Workspace {
                             )
                             .child(
                                 div()
+                                    .on_children_prepainted(measure)
                                     .id("desktop-inbox-conversations")
                                     .role(Role::Region)
                                     .aria_label("Conversations")
@@ -1021,11 +1087,134 @@ impl Workspace {
 
     /// One conversation row. `compact` beside an open conversation, where
     /// the row leaves out its source so the sender has room.
+    /// Which of a conversation's `count` messages the view shows (with
+    /// some margin either side), from the heights they were last drawn at.
+    fn inbox_messages_in_view(&self, conversation_id: &str, count: usize) -> MessageRows {
+        const MARGIN_PX: f32 = 400.0;
+        let geometry = self.inbox_message_geometry.borrow();
+        let scroll = &self.library_pages.conversation_scroll;
+        let fresh = geometry.conversation != conversation_id;
+        let view = f32::from(scroll.bounds().size.height);
+        // Until the view has a size, draw the opening screenful.
+        let view = if view < 1.0 { 2000.0 } else { view };
+        let top = if fresh { 0.0 } else { f32::from(geometry.top) };
+        let from = f32::from(-scroll.offset().y) - MARGIN_PX;
+        let to = from + view + 2.0 * MARGIN_PX;
+        let estimate = if fresh { None } else { geometry.estimate() };
+        let gap = if fresh { 0.0 } else { f32::from(geometry.gap) };
+        let mut y = top;
+        let rows = (0..count)
+            .map(|index| {
+                let measured = (!fresh)
+                    .then(|| geometry.heights.get(index).copied().flatten())
+                    .flatten();
+                let height = measured.or(estimate).map_or(MESSAGE_ESTIMATE_PX, f32::from);
+                let shown = y + height >= from && y <= to;
+                y += height + gap;
+                // An unmeasured message is drawn in full once in view.
+                (!shown).then(|| {
+                    measured
+                        .or(estimate)
+                        .unwrap_or(gpui::px(MESSAGE_ESTIMATE_PX))
+                })
+            })
+            .collect();
+        MessageRows(Rc::new(rows))
+    }
+
+    /// Records the drawn messages' heights, the column's top and the gap
+    /// between messages; draws again when they moved.
+    fn measure_inbox_messages(
+        &self,
+        conversation_id: &str,
+        rows: MessageRows,
+        view_id: gpui::EntityId,
+    ) -> impl Fn(Vec<Bounds<Pixels>>, &mut Window, &mut App) + 'static {
+        let geometry = self.inbox_message_geometry.clone();
+        let scroll = self.library_pages.conversation_scroll.clone();
+        let conversation_id = conversation_id.to_string();
+        let rendered_offset = scroll.offset().y;
+        let rendered_view = scroll.bounds().size.height;
+        move |bounds, _window, cx| {
+            let Some(first) = bounds.first() else {
+                return;
+            };
+            let mut geometry = geometry.borrow_mut();
+            let width = first.size.width;
+            if geometry.conversation != conversation_id
+                || (geometry.width - width).abs() > gpui::px(0.5)
+            {
+                // Another conversation, or another width: wrapping changed.
+                *geometry = MessageGeometry {
+                    conversation: conversation_id.clone(),
+                    width,
+                    ..MessageGeometry::default()
+                };
+            }
+            let mut moved = (scroll.offset().y - rendered_offset).abs() > gpui::px(0.5)
+                || (scroll.bounds().size.height - rendered_view).abs() > gpui::px(0.5);
+            let top = first.top() - scroll.bounds().top() - scroll.offset().y;
+            if (geometry.top - top).abs() > gpui::px(0.5) {
+                geometry.top = top;
+                moved = true;
+            }
+            if let [a, b, ..] = bounds.as_slice() {
+                let gap = b.top() - a.bottom();
+                if (geometry.gap - gap).abs() > gpui::px(0.5) {
+                    geometry.gap = gap;
+                    moved = true;
+                }
+            }
+            geometry.heights.resize(bounds.len(), None);
+            for (index, row) in bounds.iter().enumerate() {
+                if rows.empty_height(index).is_some() {
+                    continue;
+                }
+                let height = Some(row.size.height);
+                if geometry.heights[index]
+                    .is_none_or(|old| (old - row.size.height).abs() > gpui::px(0.5))
+                {
+                    geometry.heights[index] = height;
+                    moved = true;
+                }
+            }
+            if moved {
+                cx.defer(move |cx| cx.notify(view_id));
+            }
+        }
+    }
+
+    /// The rows of a page of `rows` that the list's view shows, with a few
+    /// either side; every row until the list has been drawn once.
+    fn inbox_rows_in_view(&self, rows: usize) -> std::ops::Range<usize> {
+        const OVERSCAN: usize = 3;
+        let Some((top, height)) = self.inbox_row_geometry.get() else {
+            return 0..rows;
+        };
+        let scroll = &self.library_pages.inbox_scroll;
+        let height = f32::from(height);
+        let view = f32::from(scroll.bounds().size.height);
+        if height < 1.0 || view < 1.0 {
+            return 0..rows;
+        }
+        let from = f32::from(-scroll.offset().y - top);
+        let first = (from / height).floor().max(0.0).to_usize_saturating();
+        let end = ((from + view) / height)
+            .ceil()
+            .max(0.0)
+            .to_usize_saturating();
+        let first = first.saturating_sub(OVERSCAN).min(rows);
+        first..end.saturating_add(OVERSCAN).clamp(first, rows)
+    }
+
+    /// One row of the list; `empty` draws it at that height with its name,
+    /// focus and press but without its content, for rows out of view.
     fn render_inbox_card(
         &self,
         conversation: &InboxCard,
         compact: bool,
         edge: RowEdge,
+        empty: Option<Pixels>,
         cx: &Context<'_, Self>,
     ) -> AnyElement {
         let id = conversation.id.clone();
@@ -1082,7 +1271,7 @@ impl Workspace {
                 .line_height(relative(1.5))
                 .child(text)
         };
-        div()
+        let row = div()
             .id(("inbox-card", key))
             .aria_selected(selected)
             .debug_selector(move || format!("desktop-inbox-card-{key}"))
@@ -1119,13 +1308,18 @@ impl Workspace {
                     this.select_inbox_conversation(&id, window, cx);
                     this.inbox_back_focus.focus(window, cx);
                 })
-            })
+            });
+        if let Some(height) = empty {
+            return row.h(height).into_any_element();
+        }
+        row
             // Unread rows are told by their semibold, brighter sender: no
             // dot, which would read as a bulleted list.
             .flex()
             .items_start()
             .child(
                 div()
+                    .debug_selector(move || format!("desktop-inbox-card-body-{key}"))
                     .min_w_0()
                     .flex_1()
                     .flex()
@@ -1360,12 +1554,23 @@ impl Workspace {
         } else {
             CONVERSATION_GUTTER_PX
         };
+        let shown_messages = conversation
+            .messages
+            .iter()
+            .filter(|message| message.send_state != bruhs_models::MessageSendState::Draft)
+            .count();
+        // Messages outside the view draw empty at their measured (or
+        // estimated) height: a long thread lays out only what shows.
+        let message_rows = self.inbox_messages_in_view(conversation_id, shown_messages);
         let messages = conversation
             .messages
             .iter()
             .filter(|message| message.send_state != bruhs_models::MessageSendState::Draft)
             .enumerate()
             .map(|(index, message)| {
+                if let Some(height) = message_rows.empty_height(index) {
+                    return div().w_full().h(height).into_any_element();
+                }
                 let outgoing = message.direction == bruhs_models::MessageDirection::Outgoing;
                 // Web: a block 88% of the column, at its left when
                 // received and its right when sent.
@@ -1654,20 +1859,25 @@ impl Workspace {
                     )
                     .child(self.render_linked_person(conversation, cx)),
             );
-        let column = // In line with the title, `max-w-3xl` wide.
-                        div()
-                            .id("desktop-inbox-messages")
-                            .role(Role::Region)
-                            .aria_label("Conversation messages")
-                            .debug_selector(|| "desktop-inbox-message-column".to_string())
-                            .w_full()
-                            .max_w(px(CONVERSATION_COLUMN_PX + 2.0 * gutter))
-                            .px(px(gutter))
-                            .py_4()
-                            .flex()
-                            .flex_col()
-                            .gap_3()
-                            .children(messages);
+        // In line with the title, `max-w-3xl` wide.
+        let column = div()
+            .on_children_prepainted(self.measure_inbox_messages(
+                conversation_id,
+                message_rows,
+                cx.entity_id(),
+            ))
+            .id("desktop-inbox-messages")
+            .role(Role::Region)
+            .aria_label("Conversation messages")
+            .debug_selector(|| "desktop-inbox-message-column".to_string())
+            .w_full()
+            .max_w(px(CONVERSATION_COLUMN_PX + 2.0 * gutter))
+            .px(px(gutter))
+            .py_4()
+            .flex()
+            .flex_col()
+            .gap_3()
+            .children(messages);
         let reply = div()
             .flex_shrink_0()
             .border_t_1()
@@ -1792,14 +2002,22 @@ impl Workspace {
                     .vertical_scrollbar(scroll),
             );
         }
+        let scroll = &self.library_pages.conversation_scroll;
         page.child(header)
             .child(
                 div()
+                    .id("desktop-inbox-conversation-messages")
                     .flex_1()
                     .min_h_0()
-                    .overflow_y_scrollbar()
+                    .track_scroll(scroll)
+                    .overflow_y_scroll()
+                    // Keep the message column at its content height rather
+                    // than stretching it to the viewport, which leaves
+                    // nothing to scroll to.
                     .flex()
-                    .child(column),
+                    .items_start()
+                    .child(column)
+                    .vertical_scrollbar(scroll),
             )
             .child(reply)
     }
