@@ -683,6 +683,16 @@ impl ServerClient {
             .await
     }
 
+    /// Delete a meeting, its transcript and the observations derived from
+    /// it. A meeting the server no longer has is a `NotFound` error.
+    pub async fn delete_meeting(&self, meeting_id: &str) -> Result<(), ServerError> {
+        let url = self.meetings_url(&[meeting_id])?;
+        let request = format!("DELETE {url}");
+        Self::check(self.http()?.delete(url).send().await, &request)
+            .await
+            .map(|_| ())
+    }
+
     pub async fn remove_transcript_segment(
         &self,
         meeting_id: &str,

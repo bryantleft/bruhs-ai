@@ -9,6 +9,15 @@ pub(super) use state::Entry;
 use state::{Action, Checkpoint, Expected, Phase};
 pub use state::{ActionCheckpoints, MeetingActionStatus};
 
+/// Delete meeting refused while the meeting records.
+pub const MEETING_DELETE_LIVE: &str = "Stop recording before deleting this meeting.";
+/// Delete meeting refused while a summary or other action on it runs.
+pub const MEETING_DELETE_BUSY: &str =
+    "Wait for this meeting's summary or check to finish, then delete it.";
+/// The server did not delete the meeting; nothing changed.
+pub const MEETING_DELETE_FAILED: &str =
+    "The meeting was not deleted. Check that the local server is running, then try again.";
+
 impl MeetingsHub {
     pub fn summarize(
         &mut self,
@@ -41,6 +50,48 @@ impl MeetingsHub {
             },
             cx,
         );
+    }
+
+    /// Delete a meeting after the person confirmed it: the server drops the
+    /// meeting, its transcript and the observations derived from it in one
+    /// commit, then this hub forgets it and emits
+    /// [`HubEvent::MeetingDeleted`]. Refused while it records or while an
+    /// action on it runs; a failed delete changes nothing.
+    pub fn delete_meeting(&mut self, id: String, cx: &mut Context<'_, Self>) {
+        if self.live_meeting_id.as_deref() == Some(id.as_str()) {
+            self.notify_notice(MEETING_DELETE_LIVE, true, cx);
+            return;
+        }
+        if self.meeting_action_blocked(&id) {
+            self.notify_notice(MEETING_DELETE_BUSY, true, cx);
+            return;
+        }
+        if self.meeting(&id).is_none() {
+            return;
+        }
+        let client = self.client.clone();
+        let key = id.clone();
+        self.run(
+            async move { client.delete_meeting(&key).await },
+            move |hub, result, cx| match result {
+                Ok(()) => hub.finish_meeting_delete(id, cx),
+                // A meeting already gone from the server is deleted too.
+                Err(error) if error.is_not_found() => hub.finish_meeting_delete(id, cx),
+                Err(error) => {
+                    hub.note_request_failure(&error);
+                    hub.notify_notice(MEETING_DELETE_FAILED, true, cx);
+                }
+            },
+        );
+    }
+
+    pub(super) fn finish_meeting_delete(&mut self, id: String, cx: &mut Context<'_, Self>) {
+        self.meeting_actions.remove(&id);
+        self.forget_meetings(&std::iter::once(id.clone()).collect(), cx);
+        self.bump_search_revision();
+        cx.emit(HubEvent::MeetingDeleted { meeting_id: id });
+        cx.emit(HubEvent::MeetingsChanged);
+        cx.notify();
     }
 
     pub fn set_skip_observations(&mut self, id: String, skip: bool, cx: &mut Context<'_, Self>) {

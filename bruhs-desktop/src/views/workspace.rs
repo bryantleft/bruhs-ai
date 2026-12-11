@@ -592,6 +592,7 @@ enum RecordDeleteTarget {
     Document(String),
     SourceClip(String),
     Conversation(String),
+    Meeting(String),
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

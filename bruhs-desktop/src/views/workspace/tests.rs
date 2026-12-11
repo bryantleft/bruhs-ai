@@ -168,6 +168,7 @@ mod inbox_restart;
 mod inbox_settings;
 mod keys;
 pub(super) mod launch;
+mod meeting_delete;
 mod meetings_sidebar;
 mod parity_rows;
 

@@ -815,7 +815,10 @@ fn router_with_capture_daemon(
             get(routes::local_focus::list).post(routes::local_focus::append),
         )
         .route("/api/meetings", post(routes::meetings::create_meeting))
-        .route("/api/meetings/{id}", get(routes::meetings::get_meeting))
+        .route(
+            "/api/meetings/{id}",
+            get(routes::meetings::get_meeting).delete(routes::meetings::delete_meeting),
+        )
         .route(
             "/api/meetings/{id}/stop",
             post(routes::meetings::stop_meeting),
