@@ -1,4 +1,4 @@
-import { parsePromptFragment, promptAppUrl, promptFragment } from '../../../bruhs-mobile/shared/promptLink.ts';
+import { parsePromptFragment, promptAppUrl, promptFragment } from '../promptLink.ts';
 
 const choiceKey = 'bruhs-prompt-opener';
 

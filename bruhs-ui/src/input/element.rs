@@ -249,6 +249,7 @@ impl<K: FieldKind> Element for EditorElement<K> {
         }
         let hitbox = prepainted.hitbox.clone();
         let down = self.state.clone();
+        let editable = !self.readonly;
         window.on_mouse_event(move |event: &MouseDownEvent, phase, window, cx| {
             if !phase.bubble() || event.button != MouseButton::Left || !hitbox.is_hovered(window) {
                 return;
@@ -262,6 +263,9 @@ impl<K: FieldKind> Element for EditorElement<K> {
                     cx,
                 );
             });
+            if editable {
+                window.request_virtual_keyboard();
+            }
         });
         let menu = self.state.clone();
         let menu_hitbox = prepainted.hitbox.clone();

@@ -1,0 +1,47 @@
+[
+  {
+    "input": "https://bruhs.ai/prompt#thread/id-1?prompt=Say%E2%80%8B+hello%0D%0A%F0%9F%91%A9%E2%80%8D%F0%9F%92%BB+%26+reset%3F",
+    "kind": "prompt",
+    "thread_id": "id-1",
+    "text": "Say hello\n👩‍💻 & reset?"
+  },
+  {
+    "input": "bruhs://new?prompt=Review+the+notes&permissions=full",
+    "kind": "prompt",
+    "thread_id": null,
+    "text": "Review the notes"
+  },
+  {
+    "input": "bruhs://pair?url=x",
+    "kind": "ignored"
+  },
+  {
+    "input": "https://other.test/prompt#/new?prompt=x",
+    "kind": "ignored"
+  },
+  {
+    "input": "bruhs://thread/id-1",
+    "kind": "ignored"
+  },
+  {
+    "input": "https://bruhs.ai/prompt#/new?prompt=one&prompt=two",
+    "kind": "invalid"
+  },
+  {
+    "input": "https://bruhs.ai/prompt#/new?prompt=%E2%80%8B",
+    "kind": "invalid"
+  },
+  {
+    "input": "https://bruhs.ai/prompt#thread/id/path?prompt=test",
+    "kind": "invalid"
+  },
+  {
+    "input": "https://bruhs.ai/prompt#thread/id#other?prompt=test",
+    "kind": "invalid"
+  },
+  {
+    "input": "bruhs://new?prompt=",
+    "repeat_x": 8001,
+    "kind": "invalid"
+  }
+]

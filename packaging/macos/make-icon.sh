@@ -26,7 +26,7 @@ for base in 16 32 128 256 512; do
   render $(( base * 2 )) "icon_${base}x${base}@2x.png"
 done
 iconutil -c icns "$set_dir" -o "$out"
-for copy in bruhs-server/src/routes/coordination/icon-512.png bruhs-mobile/assets/icon.png; do
+for copy in bruhs-server/src/routes/coordination/icon-512.png bruhs-mobile-expo/assets/icon.png; do
   cp "$set_dir/icon_256x256@2x.png" "$copy"
 done
-echo "wrote $out, bruhs-server/src/routes/coordination/icon-512.png and bruhs-mobile/assets/icon.png"
+echo "wrote $out, bruhs-server/src/routes/coordination/icon-512.png and bruhs-mobile-expo/assets/icon.png"

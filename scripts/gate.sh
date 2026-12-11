@@ -54,16 +54,17 @@ fi
 
 mobile_checks() {
   if ! command -v node >/dev/null 2>&1 || ! command -v npm >/dev/null 2>&1; then
-    echo 'Native companion checks need Node and npm.' >&2
+    echo 'The Expo reference checks need Node and npm.' >&2
     return 1
   fi
-  if [ ! -d bruhs-mobile/node_modules ]; then
-    echo 'Native companion dependencies are missing. Run npm ci in bruhs-mobile, then repeat the gate.' >&2
+  if [ ! -d bruhs-mobile-expo/node_modules ]; then
+    echo 'Run npm ci in bruhs-mobile-expo to install the Expo reference dependencies.' >&2
     return 1
   fi
-  (cd bruhs-mobile && npm test && npm run typecheck)
+  (cd bruhs-mobile-expo && npm test && npm run typecheck)
 }
 step mobile mobile_checks
+step mobile-targets scripts/mobile-targets.sh
 
 # Harness benchmark fixtures: each hidden check fails on the starting repo
 # and passes on its reference solution. No agent runs, so no tokens.

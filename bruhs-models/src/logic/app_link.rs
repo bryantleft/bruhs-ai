@@ -51,6 +51,8 @@ pub enum PromptDestination {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum PromptLinkError {
+    #[error("The link has an invalid thread identifier.")]
+    ThreadId,
     #[error("The link has no prompt.")]
     Missing,
     #[error("Prompt links support up to 8,000 characters.")]
@@ -138,9 +140,12 @@ pub fn parse_prompt_link(link: &str) -> Result<Option<PromptLink>, PromptLinkErr
     let link = link.trim();
     let (link, new_route, thread_prefix) = match link.strip_prefix(HOSTED_PROMPT_LINK) {
         Some(fragment) => (fragment, "/new", "thread/"),
-        None => (link, NEW_PROMPT_LINK, THREAD_LINK_PREFIX),
+        None => (
+            link.split('#').next().unwrap_or_default(),
+            NEW_PROMPT_LINK,
+            THREAD_LINK_PREFIX,
+        ),
     };
-    let link = link.split('#').next().unwrap_or_default();
     let (route, query) = link.split_once('?').unwrap_or((link, ""));
     let route = route.trim_end_matches('/');
     let thread_id = if route == new_route {
@@ -176,6 +181,13 @@ pub fn parse_prompt_link(link: &str) -> Result<Option<PromptLink>, PromptLinkErr
         return Ok(None);
     }
     let destination = if let Some(id) = thread_id {
+        if id.len() > 128
+            || !id
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"_.:-".contains(&b))
+        {
+            return Err(PromptLinkError::ThreadId);
+        }
         PromptDestination::Thread(id)
     } else if let Some(pr) = param("pr")?
         .map(str::trim)

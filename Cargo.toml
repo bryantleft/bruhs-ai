@@ -17,6 +17,9 @@
 resolver = "2"
 members = [
     "bruhs-server",
+    "bruhs-mobile",
+    "bruhs-device",
+    "bruhs-mobile-client",
     "bruhs-core",
     "bruhs-models",
     "bruhs-desktop",
@@ -31,7 +34,7 @@ members = [
     "bruhs-random",
     "bruhs-mock-http",
 ]
-exclude = ["third_party/gpui-windows"]
+exclude = ["third_party/gpui-windows", "third_party/gpui-ios"]
 
 [workspace.package]
 edition = "2021"
@@ -108,6 +111,8 @@ proptest = { version = "1.12.0", default-features = false, features = ["std"] }
 # sum_tree only uses its no-op `#[instrument]`. This keeps the distributed
 # binaries MIT. See third_party/ztracing-noop/README.md.
 ztracing = { path = "third_party/ztracing-noop" }
+# Exposes the GPUI accessibility tree through UIKit.
+gpui_ios = { path = "third_party/gpui-ios" }
 # Clears a dropped window's activation callback; see third_party/gpui-windows/VENDORED.md.
 gpui_windows = { path = "third_party/gpui-windows" }
 

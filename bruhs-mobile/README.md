@@ -1,24 +1,44 @@
 # Bruhs mobile
 
-Native iOS and Android companion built with Expo 58, React Native and TypeScript. Agents and credentials for providers stay on your computer.
+The iOS companion uses Rust, GPUI and the same Bruhs widgets as the desktop. It connects to an existing Bruhs computer. The computer owns the agent session and runs approved work.
+
+## Run locally
+
+From the repository root, run the following on a Mac with Xcode, its Metal toolchain and an iOS Simulator runtime installed.
 
 ```sh
-npm ci
-BRUHS_MOBILE_VARIANT=development npm run ios
-# With a local Android SDK and emulator/device:
-BRUHS_MOBILE_VARIANT=development npm run android
+rustup target add aarch64-apple-ios-sim aarch64-apple-ios
+scripts/mobile-ios.sh sim
 ```
 
-Use a local development build; the speech module requires native compilation. Builds use your installed Xcode/Android toolchain. There is no EAS or managed relay configuration.
-
-[Local Android setup and synthetic emulator checks](ANDROID.md) include Android Studio toolchain discovery without changing your shell profile.
-
-Desktop session pairing and durable task tokens are separate connections.
+Set `SIMULATOR_UDID` to choose a simulator. The script builds, installs and launches the app, then writes a screenshot in the Cargo target directory under `mobile-ios`. For a phone-sized macOS development window, run `cargo run -p bruhs-mobile`.
 
 ```sh
-npm run typecheck
-npm test
-npm run export:web
+scripts/mobile-ios.sh archive
+scripts/mobile-ios.sh device <paired-iphone-identifier>
 ```
 
-The web target is a diagnostic preview with memory-only credentials. The mobile app uses native views and device secure storage.
+The device build uses an installed development provisioning profile and its matching identity. Set `BRUHS_MOBILE_PROFILE` to select a particular profile. Install `cargo-about` to generate the bundled notices for the iOS dependency graph. The release archive is `target/mobile-device/Bruhs.xcarchive` by default. The bundled executable includes the fonts. Xcode distribution and store upload are separate operations.
+
+## Pair and test
+
+Open a pairing link on the phone, or scan or paste the link from the computer. Check the displayed origin, then tap **Pair**. Desktop pairing and durable-task connections have separate credentials and permissions. The Rust app uses its own Keychain service. Pair again when switching from Expo.
+
+For a standalone HTTPS desktop on a development simulator, use the repository's loopback fixture. The certificate is for localhost. Use a disposable simulator for this test.
+
+```sh
+SIMULATOR_UDID=<booted-simulator-id> scripts/mobile-fixture.sh
+```
+
+The script uses OpenSSL to issue a two-day localhost certificate, deletes the signing key and installs the public test CA on the selected simulator. Paste the printed one-use link into the companion. The fixture uses the desktop pairing, scope and receipt implementation with an in-memory conversation, approval, question and diff. Relaunch the fixture to get a fresh offer and conversation. The fixture also prints a loopback task address and separate, temporary owner and guest credentials. Pass `--interrupt-first-task` to apply the first task command and interrupt its response. The app should retain the draft and wait for manual review.
+
+```sh
+cargo test --locked -p bruhs-mobile-client
+scripts/mobile-targets.sh
+```
+
+The target checks compile the iOS UI and the Android client and device interfaces when those Rust targets are installed. Android additionally needs an NDK compiler. Android UI and hardware acceptance are deferred.
+
+## Device acceptance
+
+Keep the Expo reference through the iPhone comparison. Install each release build on the same phone, pair with the same host and use the same transcript. Record installed size, cold launch to the usable thread list, memory footprint at that list and frame times during the same scroll. Also exercise the camera, file and photo selection, offline speech, and VoiceOver with the software keyboard and large type. Simulator checks and archive bundle sizes are recorded separately from measurements on a phone.

@@ -1,0 +1,23 @@
+[package]
+name = "bruhs-mobile-client"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+bruhs-models.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+url = "2"
+reqwest.workspace = true
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+rustls-platform-verifier = "0.7"
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+bruhs-mock-http.workspace = true

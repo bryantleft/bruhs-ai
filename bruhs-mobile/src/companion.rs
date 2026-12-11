@@ -1,0 +1,628 @@
+use bruhs_device::DeviceStore;
+use bruhs_mobile_client::{
+    client::{pair_desktop, HostClient, TextSource},
+    delivery::{self, Recovery},
+    host::{origin_of, parse_pairing, Authority, Host, Pairing},
+    transport::HttpsTransport,
+    vault::{Drafts, Vault},
+    ClientResult, Failure, FailureKind,
+};
+use bruhs_models::{mobile::*, Uuid};
+use bruhs_ui::{
+    button::{web_button, ButtonState, WebButtonSize, WebButtonVariant},
+    input::InputEvent,
+    page_header::page_title,
+    press::Pressable,
+    text_field::TextField,
+    theme,
+};
+use gpui::{prelude::*, *};
+use std::{
+    future::Future,
+    time::{Duration, SystemTime, UNIX_EPOCH},
+};
+use tokio::runtime::Runtime;
+
+mod links;
+mod media;
+mod question;
+mod render;
+use question::QuestionForm;
+mod tasks;
+use bruhs_mobile_client::vault::UncertainTask;
+use bruhs_models::ids::ThreadId;
+const DEVELOPMENT: bool = cfg!(debug_assertions);
+
+#[derive(Clone)]
+enum Source {
+    Diff,
+    Message(usize, String),
+    QuestionLink(String, MobileQuestion),
+}
+struct Reader {
+    source: Source,
+    page: MobileTextPage,
+    previous: Vec<usize>,
+}
+
+pub struct Companion {
+    runtime: Runtime,
+    speech: media::Speech,
+    transport: ClientResult<HttpsTransport>,
+    vault: Vault<DeviceStore>,
+    hosts: Vec<Host>,
+    selected: Option<Host>,
+    pairing: Option<Pairing>,
+    linked: Option<links::Linked>,
+    access: bool,
+    offset: usize,
+    task_entry: bool,
+    address: TextField,
+    token: TextField,
+    draft: TextField,
+    drafts: Drafts,
+    session: Option<MobileSessionInfo>,
+    threads: Vec<MobileThread>,
+    next: Option<usize>,
+    thread: Option<MobileThreadSnapshot>,
+    text: Option<Reader>,
+    question: Option<QuestionForm>,
+    tasks: Option<bruhs_mobile_client::tasks::TaskSnapshot>,
+    task_id: Option<ThreadId>,
+    task_form: Option<tasks::TaskForm>,
+    task_pending: Option<UncertainTask>,
+    task_checked: bool,
+    pending: Option<MobileCommand>,
+    online: bool,
+    expired: bool,
+    status: String,
+    operation: Option<tokio::task::AbortHandle>,
+    generation: u64,
+    foreground: bool,
+    _subscriptions: Vec<Subscription>,
+}
+fn now_ms() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .ok()
+        .and_then(|d| i64::try_from(d.as_millis()).ok())
+        .unwrap_or(i64::MAX)
+}
+impl Companion {
+    pub fn new(window: &mut Window, cx: &mut Context<'_, Self>) -> Self {
+        let mut vault = Vault::new(DeviceStore, DEVELOPMENT);
+        let (hosts, status) = match vault.cleanup_removed().and_then(|()| vault.hosts()) {
+            Ok(v) => (v, String::new()),
+            Err(e) => (Vec::new(), e.to_string()),
+        };
+        let address = TextField::new(false, window, cx);
+        address.set_placeholder("Paste pairing link", window, cx);
+        let token = TextField::new(false, window, cx);
+        token.set_placeholder("Task host token", window, cx);
+        if let TextField::Line(field) = &token {
+            field.update(cx, |state, cx| state.set_masked(true, window, cx));
+        }
+        let draft = TextField::new(true, window, cx);
+        draft.set_placeholder("Write a prompt", window, cx);
+        let changed = draft.subscribe(cx, |this: &mut Self, event, cx| {
+            if matches!(event, InputEvent::Change) {
+                this.save_draft(cx);
+                cx.notify();
+            }
+        });
+        let activation = cx.observe_window_activation(window, |this, window, cx| {
+            this.foreground = window.is_window_active();
+            this.speech.foreground(this.foreground);
+            if !this.foreground {
+                this.cancel();
+                this.online = false;
+            } else {
+                this.refresh(window, cx);
+            }
+            cx.notify();
+        });
+        cx.spawn(async move |view, cx| loop {
+            cx.background_executor()
+                .timer(Duration::from_millis(REFRESH_MS))
+                .await;
+            if view
+                .update_in(cx, |this, window, cx| this.refresh(window, cx))
+                .is_err()
+            {
+                break;
+            }
+        })
+        .detach();
+        Self {
+            speech: media::Speech::new(),
+            runtime: tokio::runtime::Builder::new_multi_thread()
+                .worker_threads(2)
+                .enable_all()
+                .build()
+                .expect("mobile I/O runtime"),
+            transport: HttpsTransport::new(),
+            vault,
+            hosts,
+            selected: None,
+            pairing: None,
+            linked: None,
+            access: false,
+            offset: 0,
+            task_entry: false,
+            address,
+            token,
+            draft,
+            drafts: Drafts::new(),
+            session: None,
+            threads: vec![],
+            next: None,
+            thread: None,
+            text: None,
+            question: None,
+            tasks: None,
+            task_id: None,
+            task_form: None,
+            task_pending: None,
+            task_checked: false,
+            pending: None,
+            online: false,
+            expired: false,
+            status,
+            operation: None,
+            generation: 0,
+            foreground: true,
+            _subscriptions: vec![changed, activation],
+        }
+    }
+    pub fn open_link(&mut self, url: &str, w: &mut Window, cx: &mut Context<'_, Self>) {
+        if url.starts_with("bruhs://pair") {
+            match parse_pairing(url, DEVELOPMENT) {
+                Ok(pairing) => {
+                    self.select(None, w, cx);
+                    self.pairing = Some(pairing);
+                }
+                Err(error) => self.status = error.message,
+            }
+        } else {
+            match bruhs_models::logic::app_link::parse_prompt_link(url) {
+                Ok(Some(link)) => {
+                    self.cancel();
+                    self.speech.cancel();
+                    self.thread = None;
+                    self.text = None;
+                    self.linked = Some(links::Linked::new(link));
+                    self.status.clear();
+                }
+                Err(error) => self.status = error.to_string(),
+                Ok(None) => {}
+            }
+        }
+        cx.notify();
+    }
+    fn cancel(&mut self) {
+        self.generation += 1;
+        if let Some(task) = self.operation.take() {
+            task.abort();
+        }
+    }
+    fn run<R: Send + 'static>(
+        &mut self,
+        cx: &mut Context<'_, Self>,
+        work: impl Future<Output = ClientResult<R>> + Send + 'static,
+        done: impl FnOnce(&mut Self, R, &mut Window, &mut Context<'_, Self>) + 'static,
+    ) {
+        if self.operation.is_some() || !self.foreground {
+            return;
+        }
+        let generation = self.generation;
+        let job = self.runtime.spawn(work);
+        self.operation = Some(job.abort_handle());
+        cx.spawn(async move |this, cx| {
+            let result = job.await.unwrap_or_else(|_| {
+                Err(Failure::new(
+                    FailureKind::Network,
+                    "The request was interrupted.",
+                ))
+            });
+            let _ = this.update_in(cx, |this, w, cx| {
+                if generation != this.generation {
+                    return;
+                }
+                this.operation = None;
+                match result {
+                    Ok(v) => done(this, v, w, cx),
+                    Err(e) => {
+                        this.request_failed(e, w, cx);
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+    fn request_failed(&mut self, error: Failure, w: &mut Window, cx: &mut Context<'_, Self>) {
+        self.online = false;
+        self.session = None;
+        if error.kind == FailureKind::Unauthorized {
+            if let Some(host) = self.selected.clone() {
+                let cleared = self.vault.save_drafts(&host, &Drafts::new());
+                self.select(None, w, cx);
+                self.selected = Some(host);
+                self.expired = true;
+                self.access = true;
+                if let Err(storage) = cleared {
+                    self.status = format!("{} {}", error.message, storage.message);
+                    return;
+                }
+            }
+        }
+        self.status = error.message;
+    }
+    fn client(&mut self) -> Option<HostClient<HttpsTransport>> {
+        let transport = match &self.transport {
+            Ok(t) => t.clone(),
+            Err(e) => {
+                self.status = e.to_string();
+                return None;
+            }
+        };
+        HostClient::new(self.selected.clone()?, transport, DEVELOPMENT).ok()
+    }
+    fn review(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        match parse_pairing(&self.address.value(cx), DEVELOPMENT) {
+            Ok(p) => {
+                self.pairing = Some(p);
+                self.status.clear();
+                self.address.set_value("", window, cx);
+            }
+            Err(e) => self.status = e.message,
+        }
+        cx.notify();
+    }
+    fn pair(&mut self, cx: &mut Context<'_, Self>) {
+        let Ok(transport) = &self.transport else {
+            self.status = "Device trust settings are unavailable.".into();
+            return;
+        };
+        let transport = transport.clone();
+        let Some(p) = self.pairing.take() else { return };
+        self.run(
+            cx,
+            async move {
+                let r = pair_desktop(&transport, &p, "Bruhs mobile", DEVELOPMENT).await?;
+                Ok(Host {
+                    id: r.device.id,
+                    name: p.origin.clone(),
+                    origin: p.origin,
+                    authority: Authority::Desktop,
+                    token: r.token,
+                    expires_at_ms: Some(r.device.expires_at_ms),
+                })
+            },
+            Self::save_host,
+        );
+    }
+    fn add_tasks(&mut self, cx: &mut Context<'_, Self>) {
+        let outcome = origin_of(&self.address.value(cx), DEVELOPMENT).and_then(|origin| {
+            let h = Host {
+                id: Uuid::new_v4(),
+                name: origin.clone(),
+                origin,
+                authority: Authority::Tasks,
+                token: self.token.value(cx).to_string(),
+                expires_at_ms: None,
+            };
+            let t = self
+                .transport
+                .as_ref()
+                .map_err(|e| Failure::new(e.kind, &e.message))?
+                .clone();
+            Ok((HostClient::new(h.clone(), t, DEVELOPMENT)?, h))
+        });
+        match outcome {
+            Ok((client, h)) => self.run(
+                cx,
+                async move {
+                    client.tasks().await?;
+                    Ok(h)
+                },
+                Self::save_host,
+            ),
+            Err(e) => {
+                self.status = e.message;
+                cx.notify();
+            }
+        }
+    }
+    fn save_host(&mut self, h: Host, w: &mut Window, cx: &mut Context<'_, Self>) {
+        match self.vault.save_host(&h) {
+            Ok(()) => {
+                self.hosts.retain(|v| v.id != h.id);
+                self.hosts.push(h.clone());
+                self.address.set_value("", w, cx);
+                self.token.set_value("", w, cx);
+                self.select(Some(h), w, cx);
+            }
+            Err(e) => self.status = e.message,
+        }
+    }
+    fn select(&mut self, h: Option<Host>, w: &mut Window, cx: &mut Context<'_, Self>) {
+        self.cancel();
+        self.speech.cancel();
+        self.selected = None;
+        self.expired = false;
+        self.access = false;
+        self.offset = 0;
+        if let Some(link) = &mut self.linked {
+            link.reset_host();
+        }
+        self.thread = None;
+        self.question = None;
+        self.text = None;
+        self.session = None;
+        self.pending = None;
+        self.tasks = None;
+        self.task_id = None;
+        self.task_form = None;
+        self.task_pending = None;
+        self.task_checked = false;
+        self.threads.clear();
+        self.next = None;
+        self.drafts.clear();
+        self.online = false;
+        self.status.clear();
+        self.task_entry = false;
+        self.pairing = None;
+        self.draft.set_value("", w, cx);
+        self.token.set_value("", w, cx);
+        self.address.set_value("", w, cx);
+        self.address.set_placeholder("Paste pairing link", w, cx);
+        if let Some(h) = h {
+            let records = self.vault.drafts(&h).and_then(|drafts| {
+                let pending = if h.authority == Authority::Desktop {
+                    self.vault.pending(&h)?
+                } else {
+                    None
+                };
+                let marker = if h.authority == Authority::Tasks {
+                    self.vault.task_pending(&h)?
+                } else {
+                    None
+                };
+                Ok((drafts, pending, marker))
+            });
+            match records {
+                Ok((d, p, marker)) => {
+                    self.task_pending = marker;
+                    self.selected = Some(h);
+                    self.drafts = d;
+                    self.pending = p;
+                    self.refresh(w, cx);
+                }
+                Err(e) => self.status = e.message,
+            }
+        }
+        cx.notify();
+    }
+    fn refresh(&mut self, _: &mut Window, cx: &mut Context<'_, Self>) {
+        if self.operation.is_some() || !self.foreground || self.expired {
+            return;
+        }
+        let Some(client) = self.client() else { return };
+        if client.host().authority == Authority::Tasks {
+            self.run(cx, async move { client.tasks().await }, |this, t, _, _| {
+                this.tasks = Some(t);
+                this.task_checked = this.task_pending.is_some();
+                this.online = true;
+            });
+            return;
+        }
+        let thread = self.thread.as_ref().map(|s| s.thread.id.clone());
+        let reading = self.text.is_some();
+        let offset = self.offset;
+        let linked = self.linked.as_ref().and_then(links::Linked::poll_id);
+        self.run(
+            cx,
+            async move {
+                let session = client.session().await?;
+                if session.device.revoked || session.device.expires_at_ms <= now_ms() {
+                    return Err(Failure::new(
+                        FailureKind::Unauthorized,
+                        "This pairing has expired or been revoked. Pair again.",
+                    ));
+                }
+                let (page, snapshot) = if reading {
+                    (None, None)
+                } else if let Some(id) = thread {
+                    (None, Some(client.thread(&id, None).await?))
+                } else {
+                    (Some(client.threads(offset).await?), None)
+                };
+                let link = if let Some(id) = linked {
+                    Some(client.linked_draft(id).await?)
+                } else {
+                    None
+                };
+                Ok((session, page, snapshot, link))
+            },
+            |this, (session, page, snapshot, link), w, cx| {
+                if let (Some(_), Recovery::Receipt(r)) = (
+                    &this.pending,
+                    delivery::recover_delivery(this.pending.as_ref(), &session),
+                ) {
+                    let receipt = r.clone();
+                    this.receipt(receipt, w, cx);
+                }
+                if let (Some(view), Some(link)) = (&mut this.linked, link) {
+                    view.state = Some(link.state);
+                }
+                if this
+                    .text
+                    .as_ref()
+                    .is_some_and(|r| matches!(r.source, Source::Diff | Source::QuestionLink(..)))
+                    && !session.device.scopes.contains(&MobileScope::Diff)
+                {
+                    this.text = None;
+                    this.status = "Project preview access ended on the computer.".into();
+                }
+                this.session = Some(session);
+                this.online = true;
+                if let Some(page) = page {
+                    this.threads = page.threads;
+                    this.next = page.next_offset;
+                }
+                if let Some(mut snapshot) = snapshot {
+                    if let Some(old) = &this.thread {
+                        let first = snapshot.messages.first().map(|m| m.index);
+                        if let Some(first) = first {
+                            let mut earlier: Vec<_> = old
+                                .messages
+                                .iter()
+                                .filter(|m| m.index < first)
+                                .cloned()
+                                .collect();
+                            if !earlier.is_empty() {
+                                earlier.append(&mut snapshot.messages);
+                                snapshot.messages = earlier;
+                                snapshot.next_before = old.next_before;
+                            }
+                        }
+                    }
+                    this.thread = Some(snapshot);
+                }
+            },
+        );
+    }
+    fn open_thread(&mut self, id: String, _: &mut Window, cx: &mut Context<'_, Self>) {
+        self.cancel();
+        let Some(c) = self.client() else { return };
+        self.run(
+            cx,
+            async move { c.thread(&id, None).await },
+            |this, s, w, cx| {
+                this.draft.set_value(
+                    this.drafts.get(&s.thread.id).cloned().unwrap_or_default(),
+                    w,
+                    cx,
+                );
+                this.thread = Some(s);
+                this.status.clear();
+            },
+        );
+    }
+    fn save_draft(&mut self, cx: &App) {
+        let key = self
+            .thread
+            .as_ref()
+            .map(|s| s.thread.id.as_str())
+            .or_else(|| self.task_id.as_ref().map(ThreadId::as_str));
+        if let (Some(key), Some(h)) = (key, &self.selected) {
+            let text = self.draft.value(cx);
+            if text.is_empty() {
+                self.drafts.remove(key);
+            } else {
+                self.drafts.insert(key.into(), text.to_string());
+            }
+            if let Err(e) = self.vault.save_drafts(h, &self.drafts) {
+                self.status = e.message;
+            }
+        }
+    }
+    fn allowed(&self, scope: MobileScope) -> bool {
+        self.foreground
+            && self.selected.as_ref().is_some_and(|h| {
+                delivery::can_mutate(
+                    h,
+                    self.online,
+                    self.pending.as_ref(),
+                    self.session.as_ref(),
+                    scope,
+                    now_ms(),
+                )
+            })
+    }
+    fn send(&mut self, action: MobileAction, cx: &mut Context<'_, Self>) {
+        if !self.allowed(action.scope()) {
+            return;
+        }
+        self.cancel();
+        let (Some(h), Some(session)) = (&self.selected, &self.session) else {
+            return;
+        };
+        let cmd = MobileCommand {
+            id: Uuid::new_v4(),
+            sequence: session.next_sequence,
+            action,
+        };
+        match self.vault.save_pending(h, Some(&cmd)) {
+            Ok(()) => {
+                self.pending = Some(cmd.clone());
+                self.post(cmd, cx);
+            }
+            Err(e) => {
+                self.status = e.message;
+                cx.notify();
+            }
+        }
+    }
+    fn post(&mut self, cmd: MobileCommand, cx: &mut Context<'_, Self>) {
+        let Some(c) = self.client() else { return };
+        self.session = None;
+        self.run(
+            cx,
+            async move { c.command(&cmd).await },
+            |this, receipt, w, cx| {
+                this.receipt(receipt, w, cx);
+                this.refresh(w, cx);
+            },
+        );
+    }
+    fn receipt(&mut self, r: MobileCommandReceipt, w: &mut Window, cx: &mut Context<'_, Self>) {
+        let (Some(h), Some(cmd)) = (&self.selected, &self.pending) else {
+            return;
+        };
+        if cmd.id != r.id || cmd.sequence != r.sequence {
+            return;
+        }
+        self.status = delivery::delivery_status(&r).into();
+        if matches!(r.outcome, MobileCommandOutcome::Pending) {
+            return;
+        }
+        if let Some(link) = &mut self.linked {
+            link.receipt(cmd, &r);
+        }
+        if let MobileAction::Prompt { thread_id, text } = &cmd.action {
+            if matches!(r.outcome, MobileCommandOutcome::Accepted { .. })
+                && self
+                    .drafts
+                    .get(thread_id)
+                    .is_some_and(|current| current.trim() == text)
+            {
+                let mut drafts = self.drafts.clone();
+                drafts.remove(thread_id);
+                if let Err(e) = self.vault.save_drafts(h, &drafts) {
+                    self.status = e.message;
+                    return;
+                }
+                self.drafts = drafts;
+                if self
+                    .thread
+                    .as_ref()
+                    .is_some_and(|s| &s.thread.id == thread_id)
+                {
+                    self.draft.set_value("", w, cx);
+                }
+            }
+        }
+        if let Err(e) = self.vault.save_pending(h, None) {
+            self.status = e.message;
+            return;
+        }
+        self.pending = None;
+        if let Some(s) = &mut self.session {
+            s.next_sequence = s.next_sequence.max(r.sequence.saturating_add(1));
+            s.last_command = Some(r);
+        }
+    }
+}

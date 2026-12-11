@@ -268,6 +268,9 @@ is down, **+ Record** is disabled.
 | [`bruhs-capture/`](bruhs-capture/) | Capture daemon: audio, transcription, diarization |
 | [`bruhs-sherpa/`](bruhs-sherpa/) | Speaker embeddings for the capture daemon, from sherpa-onnx's C API (macOS) |
 | [`bruhs-desktop/`](bruhs-desktop/) | Native GPUI app |
+| [`bruhs-mobile/`](bruhs-mobile/README.md) | Rust and GPUI iOS companion for paired desktop threads and tasks |
+| [`bruhs-mobile-client/`](bruhs-mobile-client/) | Shared pairing, transport, command recovery and secure-storage protocol |
+| [`bruhs-device/`](bruhs-device/) | Mobile platform services for Keychain, camera, attachments and offline speech |
 | [`bruhs-mcp/`](bruhs-mcp/) | MCP server over stdio |
 | [`bruhs-site/`](bruhs-site/) | The bruhs.ai landing page |
 | [`bench/`](bench/) | A task benchmark across agent harnesses; see [results](bench/RESULTS.md) |
