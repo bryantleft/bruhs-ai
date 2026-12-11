@@ -330,3 +330,32 @@ fn deleting_a_meeting_drops_only_its_observations() {
     assert_eq!(ada.observations[0].at_meeting_id, "kept");
     assert_eq!(drop_meeting_observations(&mut ada, "gone"), 0);
 }
+
+/// A name that ends a sentence itself ("Ada L.", "Acme Inc.", "Yahoo!")
+/// never sits against the confirmation's own punctuation, so neither
+/// confirmation reads "Delete Ada L.?" or "move to Acme Inc.. You".
+#[test]
+fn confirmations_read_cleanly_for_names_that_end_in_punctuation() {
+    let names = ["Ada L.", "Acme Inc.", "Yahoo!", "Who?", "Ada"];
+    let doubled = ["..", ".?", "?.", "!?", "!.", "?!", ".,", "??"];
+    for name in names {
+        let delete = people_copy::delete_confirm(name);
+        assert!(delete.contains(&format!("{name} ")), "{delete}");
+        let merge = people_copy::merge_confirm(name, "Bea K.");
+        assert!(merge.contains(&format!("{name} ")), "{merge}");
+        assert!(merge.contains("Bea K. "), "{merge}");
+        for text in [&delete, &merge] {
+            for pair in doubled {
+                assert!(!text.contains(pair), "{pair:?} in {text}");
+            }
+        }
+    }
+    assert_eq!(
+        people_copy::delete_confirm("Ada L."),
+        "Delete Ada L. and their observations, aliases and reminders? Meetings and Inbox conversations stay, unlinked. You can undo right after."
+    );
+    assert_eq!(
+        people_copy::merge_confirm("Acme Inc.", "Ada L."),
+        "Merge Acme Inc. into Ada L. with all its aliases, observations, reminders, voice and links? You can undo right after."
+    );
+}
